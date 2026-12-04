@@ -26,7 +26,6 @@ type decider struct {
 	relaxing     eraseRelaxing
 	changeRemedy func(View) string
 	floor        stagedFloor
-	restore      *restorePlan
 }
 
 func (s Service) decider(scope *reconciliation.PreparationScope) decider {
@@ -62,18 +61,16 @@ func (s Service) decideShared(ctx context.Context, name string, verb reconciliat
 // from the context it read. Changed desired state never turns a continuation
 // into a reconciliation. An operation whose finalization is due is marked
 // before any other decision is taken.
+// Every decision is of a verb: no decision path chooses one.
 func (d decider) decide(ctx context.Context, view View, verb reconciliation.Verb, selection reconciliation.Selection) (operationPlan, error) {
-	decided, _, err := d.decideAs(ctx, view, verb, selection)
-	return decided, err
-}
-
-// decideAs reports the verb it decided as; no verb chooses one, as a preview does.
-func (d decider) decideAs(ctx context.Context, view View, verb reconciliation.Verb, selection reconciliation.Selection) (operationPlan, reconciliation.Verb, error) {
-	decided, chosen, err := d.decideFrom(ctx, view, verb, selection)
+	if verb != reconciliation.Apply && verb != reconciliation.Destroy {
+		return operationPlan{}, engineRequestDefect.Fail("a decision was asked for no verb; only apply and destroy decide", "")
+	}
+	decided, err := d.decideFrom(ctx, view, verb, selection)
 	decided.basis.context = view.Identity().Name
 	decided, err = d.withPhases(ctx, d.store(view), decided, err)
 	decided, err = d.withEntry(ctx, view, decided, err)
-	return decided, chosen, err
+	return decided, err
 }
 
 func (d decider) withEntry(ctx context.Context, view View, decided operationPlan, err error) (operationPlan, error) {
@@ -107,80 +104,52 @@ func (d decider) withPhases(ctx context.Context, store recordReader, decided ope
 	return decided, err
 }
 
-func (d decider) decideFrom(ctx context.Context, view View, verb reconciliation.Verb, selection reconciliation.Selection) (operationPlan, reconciliation.Verb, error) {
+func (d decider) decideFrom(ctx context.Context, view View, verb reconciliation.Verb, selection reconciliation.Selection) (operationPlan, error) {
 	store := d.store(view)
 	index, err := store.Index(ctx)
 	if err != nil {
-		return operationPlan{}, verb, err
+		return operationPlan{}, err
 	}
 	if index.Current == "" {
-		if verb == "" {
-			verb = reconciliation.Apply
-		}
 		if classify(verb, standing{}) == transitionSettle {
-			decided, err := unclaimed(ctx, view, store)
-			return decided, verb, err
+			return unclaimed(ctx, view, store)
 		}
 		// A lost index reads as no operation, and an apply registered over it
 		// would leave the effects its records name to nothing.
 		if err := refuseUnindexed(ctx, view, store); err != nil {
-			return operationPlan{}, verb, err
+			return operationPlan{}, err
 		}
-		decided, err := d.freshApply(ctx, view, selection)
-		return decided, verb, err
+		return d.freshApply(ctx, view, selection)
 	}
 	operation, err := store.ReadOperation(ctx, index.Current)
 	if err != nil {
-		return operationPlan{}, verb, err
+		return operationPlan{}, err
 	}
 	frozen, err := store.ReadPlan(ctx, operation.ID)
 	if err != nil {
-		return operationPlan{}, verb, err
+		return operationPlan{}, err
 	}
 	states, attempts, err := blockRecords(ctx, store, operation.ID, frozen)
 	if err != nil {
-		return operationPlan{}, verb, err
-	}
-	var known *additiveVerdict
-	if verb == "" {
-		held := standing{held: true, verb: operation.Verb, state: operation.State, trimmed: trimmed(operation)}
-		if held.trimmed {
-			planned, err := d.planRestore(ctx, view, store, operation)
-			if err != nil {
-				return operationPlan{}, verb, err
-			}
-			d.restore = &planned
-			_, refused := d.admitRestore(view.Identity().Name, operation, planned)
-			held.restorable = refused == nil
-		}
-		admitted, refused := d.additive(ctx, view, store, operation, frozen, states, true)
-		known = &additiveVerdict{admitted: admitted, refused: refused}
-		held.additive = admitted != nil
-		if verb = chosenVerb(held); verb == reconciliation.Destroy {
-			selection = reconciliation.Selection{}
-		}
-		if verb == reconciliation.Destroy && staged(operation) && operation.State != reconciliation.OperationDone {
-			d.floor = floorOf(operation.Stage)
-		}
+		return operationPlan{}, err
 	}
 	if verb == reconciliation.Apply && d.preparation != nil && d.preparation.Command != string(reconciliation.Apply) &&
 		frozen.Preparation != nil && frozen.Preparation.Command == string(reconciliation.Apply) {
 		if err := d.admitPreparationCommand(frozen, operation); err != nil {
-			return operationPlan{}, verb, err
+			return operationPlan{}, err
 		}
 	}
 	if marked, err := finalization(ctx, view, store, verb, operation, frozen, states, attempts); err != nil || marked.finalize {
-		return marked, verb, err
+		return marked, err
 	}
-	decided, err := d.decideOver(ctx, view, store, verb, selection, operation, frozen, states, attempts, known)
-	return decided, verb, err
+	return d.decideOver(ctx, view, store, verb, selection, operation, frozen, states, attempts)
 }
 
 // decideOver is the decision over a current operation whose finalization is
 // not due. A preview also takes it over the record a due finalization would
 // leave, so it decides as the verb does once that finalization is done.
-func (d decider) decideOver(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, selection reconciliation.Selection, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int, known *additiveVerdict) (operationPlan, error) {
-	decided, err := d.decideBy(ctx, view, store, verb, selection, operation, frozen, states, attempts, known)
+func (d decider) decideOver(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, selection reconciliation.Selection, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) (operationPlan, error) {
+	decided, err := d.decideBy(ctx, view, store, verb, selection, operation, frozen, states, attempts)
 	if err != nil {
 		return decided, err
 	}
@@ -198,12 +167,7 @@ func (d decider) decideOver(ctx context.Context, view View, store decisionRecord
 	return decided, err
 }
 
-type additiveVerdict struct {
-	admitted *additiveAdmission
-	refused  error
-}
-
-func (d decider) decideBy(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, selection reconciliation.Selection, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int, known *additiveVerdict) (operationPlan, error) {
+func (d decider) decideBy(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, selection reconciliation.Selection, operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState, attempts map[string]int) (operationPlan, error) {
 	if decided, handled, err := d.decideStaged(ctx, view, store, verb, selection, operation, frozen, states, attempts); handled {
 		return decided, err
 	}
@@ -212,11 +176,7 @@ func (d decider) decideBy(ctx context.Context, view View, store decisionRecords,
 	var admitted *additiveAdmission
 	var refused error
 	if verb == reconciliation.Apply {
-		if known == nil {
-			admitted, refused = d.additive(ctx, view, store, operation, frozen, states, true)
-		} else {
-			admitted, refused = known.admitted, known.refused
-		}
+		admitted, refused = d.additive(ctx, view, store, operation, frozen, states, true)
 		if refused != nil && (d.preparation != nil || frozen.Preparation != nil) {
 			return operationPlan{}, refused
 		}

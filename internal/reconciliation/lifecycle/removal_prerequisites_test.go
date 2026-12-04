@@ -25,7 +25,7 @@ func TestAFreshApplyRefusesABlockItsDestroyCouldNotRemoveAndAdmitsTheDeclaredExi
 	t.Parallel()
 	h := newHarness(t, "alpha", "beta")
 	h.capability.unremovable = map[string][]Unremovable{"beta": {uncoveredDisk}}
-	_, planned := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	_, planned := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	_, applied := apply(h)
 	want := []diagnostics.Diagnostic{unremovableRefusal(uncoveredDisk)}
 	for verb, err := range map[string]error{"plan": planned, "apply": applied} {
@@ -39,7 +39,7 @@ func TestAFreshApplyRefusesABlockItsDestroyCouldNotRemoveAndAdmitsTheDeclaredExi
 			len(h.workspace.area.files), len(h.workspace.logArea.files), h.workspace.mutations, h.binder.bound, h.workspace.reservations, h.capability.applies)
 	}
 	h.capability.unremovable = nil
-	if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); err != nil {
+	if _, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName}); err != nil {
 		t.Fatalf("the declared exit does not plan: %v", diagnostics.Of(err))
 	}
 	if result, err := apply(h); err != nil || result.Receipt.State != "done" {
@@ -73,7 +73,7 @@ func TestAContinuationAndADestroyAreNeverRefusedForARemovalPrerequisite(t *testi
 	h.capability.unremovable = map[string][]Unremovable{"alpha": {uncoveredDisk}, "beta": {uncoveredDisk}}
 	warning := unremovableRefusal(uncoveredDisk)
 	warning.Severity = "warning"
-	if preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); err != nil || !preview.Continuation ||
+	if preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName}); err != nil || !preview.Continuation ||
 		!reflect.DeepEqual(preview.Warnings, []diagnostics.Diagnostic{warning, warning}) {
 		t.Fatalf("the continuation preview = %+v (%v), want each unmet removal prerequisite as a warning", preview, diagnostics.Of(err))
 	}
@@ -119,7 +119,7 @@ func TestARestoringApplyRefusesARestoredStepItsDestroyCouldNotRemove(t *testing.
 	h.capability.unremovable = map[string][]Unremovable{"alpha": {uncoveredDisk}, "charlie": {uncoveredDisk}}
 	h.capability.applies = nil
 	files, logs, mutations, bound, reserved := len(h.workspace.area.files), len(h.workspace.logArea.files), h.workspace.mutations, len(h.binder.bound), len(h.workspace.reservations)
-	_, planned := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
+	_, planned := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	_, applied := apply(h)
 	want := []diagnostics.Diagnostic{unremovableRefusal(uncoveredDisk)}
 	for verb, err := range map[string]error{"plan": planned, "apply": applied} {

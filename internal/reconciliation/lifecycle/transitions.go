@@ -21,14 +21,12 @@ const (
 )
 
 type standing struct {
-	held       bool
-	verb       reconciliation.Verb
-	state      reconciliation.OperationState
-	pending    bool
-	unknown    bool
-	additive   bool
-	trimmed    bool
-	restorable bool
+	held     bool
+	verb     reconciliation.Verb
+	state    reconciliation.OperationState
+	pending  bool
+	unknown  bool
+	additive bool
 }
 
 func standingOf(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) standing {
@@ -75,18 +73,4 @@ func classify(requested reconciliation.Verb, held standing) transitionKind {
 func replaces(verb reconciliation.Verb, state reconciliation.OperationState) bool {
 	return verb == reconciliation.Apply && state != reconciliation.OperationDone ||
 		verb == reconciliation.Destroy && state == reconciliation.OperationFailed
-}
-
-func chosenVerb(held standing) reconciliation.Verb {
-	switch {
-	case !held.held:
-		return reconciliation.Apply
-	case held.state != reconciliation.OperationDone:
-		return held.verb
-	case held.trimmed && held.restorable:
-		return reconciliation.Apply
-	case held.trimmed, held.verb == reconciliation.Apply && !held.additive:
-		return reconciliation.Destroy
-	}
-	return reconciliation.Apply
 }

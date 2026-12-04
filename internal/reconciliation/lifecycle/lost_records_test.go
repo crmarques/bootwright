@@ -54,7 +54,7 @@ func requireRefused(t *testing.T, h *harness, verb reconciliation.Verb, want dia
 func requirePreviewRefused(t *testing.T, h *harness, want diagnostics.Stop, message, remedy string) {
 	t.Helper()
 	before := untouchedOf(h)
-	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	_, err := h.service.Plan(context.Background(), PlanRequest{Verb: dryRunVerb(h.service, testContextName), ContextName: testContextName})
 	if reported := refusedAs(t, err, want); reported.Message != message || reported.Remediation != remedy {
 		t.Fatalf("the preview = %+v (%v), want the refusal %q", reported, err, message)
 	}

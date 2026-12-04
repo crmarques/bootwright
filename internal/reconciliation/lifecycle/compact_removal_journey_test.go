@@ -37,7 +37,7 @@ func TestCompactRemovalNamesEveryMachineToStopBeforeRemovingAnyEffect(t *testing
 	for _, name := range names {
 		h.capability.quiescence["machine-"+name] = Quiescence{State: Live, Stop: "bootwright machine stop --context lab --name " + name}
 	}
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: "lab"})
 	if err != nil || !slices.Equal(preview.Stops, names) {
 		t.Fatal("compact removal does not name every Machine under Stop before running", preview, err)
 	}

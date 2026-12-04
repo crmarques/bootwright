@@ -80,7 +80,7 @@ func TestAPlanMarksTheStepsAnAuthorizationAcknowledges(t *testing.T) {
 	t.Parallel()
 	network := stagedDefinition("network", reconciliation.StageSubstrates, "artifacts")
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{destructive("artifacts"), network})
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestAnUnattendedAuthorizationIsBoundToTheStepsItAuthorizes(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{destructive("artifacts")})
-	preview, err := h.service.Plan(ctx, PlanRequest{ContextName: "lab"})
+	preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	if err != nil || len(preview.Authorizations) != 1 || !strings.HasPrefix(preview.Authorizations[0], "data-loss=") {
 		t.Fatalf("preview = %+v (%v)", preview, err)
 	}

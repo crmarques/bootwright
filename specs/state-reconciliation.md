@@ -1954,7 +1954,8 @@ what has settled: once a worked block fails, none start. A selection that admits
 ### Previewing a decision
 
 The operator selects `apply --dry-run` or `destroy --dry-run`. Each uses the decision
-path of its named verb. A fresh
+path of its named verb; no preview chooses a verb, and a decision asked for
+none is refused as a defect. A fresh
 apply's decision refuses, over no operation, state no index
 accounts for, and over a completed destroy one holding a block that is not
 `done` ([lifecycle unit](#lifecycle-unit)); it then compiles the frozen input,

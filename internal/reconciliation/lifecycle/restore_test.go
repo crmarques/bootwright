@@ -280,7 +280,7 @@ func TestARestoreReadsThePowerOfOnlyTheMachinesItRealizes(t *testing.T) {
 		t.Fatalf("the fresh apply read %d Machines", len(read))
 	}
 	stagedDestroy(t, h, reconciliation.StageMachines)
-	if preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName}); err != nil || !slices.Equal(preview.Stops, []string{"made"}) {
+	if preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName}); err != nil || !slices.Equal(preview.Stops, []string{"made"}) {
 		t.Fatalf("the restore's preview names the Machines %v to stop first (%v)", preview, err)
 	}
 	read, machine.on["kept"], machine.on["made"] = nil, true, true
@@ -390,7 +390,7 @@ func TestATrimmedContextOffersTheRestore(t *testing.T) {
 		!slices.Equal(status.NextSteps, []string{"bootwright apply --dry-run --context lab", "bootwright apply --context lab", "bootwright destroy --context lab"}) {
 		t.Fatalf("status over the trimmed context reads %+v %+v %d (%v)", status.Lifecycle, status.NextSteps, status.Secrets.Bindings, err)
 	}
-	preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
+	preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	if err != nil || preview.Verb != "apply" || preview.Restores == "" || preview.AddsTo != "" || len(preview.Steps) != 1 {
 		t.Fatalf("the preview over the trimmed context reads %+v (%v)", preview, err)
 	}
@@ -571,7 +571,7 @@ func TestARestoreRefusesAStepNoStagedDestroyTookBack(t *testing.T) {
 	install.Kind, install.Object, install.Implementation, install.Stage = "Machine", "kept", "os-install-v1", reconciliation.StageMachines
 	install.Dependencies = []string{"machine-first-v1-kept"}
 	installs.definitions = []reconciliation.BlockDefinition{install}
-	if preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName}); err != nil || preview.Verb != "destroy" || preview.Restores != "" {
+	if preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName}); err != nil || preview.Verb != "destroy" || preview.Restores != "" {
 		t.Fatalf("the preview over a new step reads %+v (%v)", preview, err)
 	}
 	if status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName}); err != nil || status.Lifecycle.Next != "destroy" {
@@ -668,7 +668,7 @@ func TestARestoreCarriesAChangedInputInsideItsScope(t *testing.T) {
 		!slices.Equal(status.NextSteps, []string{"bootwright apply --dry-run --context lab", "bootwright apply --context lab", "bootwright destroy --context lab"}) {
 		t.Fatalf("status under a changed input reads %+v %+v (%v)", status.Lifecycle, status.NextSteps, err)
 	}
-	if preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName}); err != nil || preview.Verb != "apply" || preview.Restores == "" {
+	if preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName}); err != nil || preview.Verb != "apply" || preview.Restores == "" {
 		t.Fatalf("the preview under a changed input reads %+v (%v)", preview, err)
 	}
 	h.capability.executions = nil
@@ -720,7 +720,7 @@ func TestARestoreOfNothingRefusesNamingTheWholeDestroy(t *testing.T) {
 		!slices.Equal(status.NextSteps, []string{"bootwright destroy --dry-run --context lab", "bootwright destroy --context lab"}) {
 		t.Fatalf("status over an input that drops what was taken back reads %+v %+v (%v)", status.Lifecycle, status.NextSteps, err)
 	}
-	if preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName}); err != nil || preview.Verb != "destroy" || preview.Restores != "" {
+	if preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName}); err != nil || preview.Verb != "destroy" || preview.Restores != "" {
 		t.Fatalf("the preview over an input that drops what was taken back reads %+v (%v)", preview, err)
 	}
 	if kept, err := h.service.KeptChanges(ctx, testContextName, h.workspace.inputs); err != nil || !kept.Empty || kept.Removal != removal.ID || !strings.Contains(kept.Remedy, "bootwright destroy --context lab") {

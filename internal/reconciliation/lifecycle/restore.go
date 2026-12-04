@@ -36,9 +36,6 @@ type restorePlan struct {
 }
 
 func (d decider) planRestore(ctx context.Context, view View, store recordReader, removal operationstore.Operation) (restorePlan, error) {
-	if d.restore != nil && d.restore.removal == removal.ID && d.restore.preparation == d.preparation {
-		return *d.restore, nil
-	}
 	head, err := store.ReadOperation(ctx, removal.Source)
 	if err != nil {
 		return restorePlan{}, err

@@ -17,7 +17,7 @@ func TestACapabilitysPlanWarningsAreShownAndNeverStored(t *testing.T) {
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{stagedDefinition("host", reconciliation.StageSubstrates)})
 	row := diagnostics.Diagnostic{Severity: "warning", Code: "test.preview-row", Message: "a preview row only", Remediation: "read it"}
 	h.capability.warnings = []diagnostics.Diagnostic{row}
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	if err != nil {
 		t.Fatal(err)
 	}

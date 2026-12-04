@@ -126,11 +126,11 @@ func TestAPlannedWaiverOfAPhysicalEraseDestroysWithoutBootingTheWorker(t *testin
 		t.Fatalf("the apply = %+v (%v)", applied, diagnostics.Of(err))
 	}
 	relaxations := map[string]string{machine: lifecycle.EraseRetain}
-	declared, err := journey.Service.Plan(ctx, lifecycle.PlanRequest{ContextName: lifecycle.JourneyContext})
+	declared, err := journey.Service.Plan(ctx, lifecycle.PlanRequest{Verb: reconciliation.Destroy, ContextName: lifecycle.JourneyContext})
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	preview, err := journey.Service.Plan(ctx, lifecycle.PlanRequest{ContextName: lifecycle.JourneyContext, Relaxations: relaxations})
+	preview, err := journey.Service.Plan(ctx, lifecycle.PlanRequest{Verb: reconciliation.Destroy, ContextName: lifecycle.JourneyContext, Relaxations: relaxations})
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}

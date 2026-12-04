@@ -1615,7 +1615,7 @@ func killReadable(ctx context.Context, service Service) []string {
 	if _, err := service.Status(ctx, StatusRequest{ContextName: testContextName, History: true}); err != nil {
 		failures = append(failures, "the history page fails: "+err.Error())
 	}
-	if _, err := service.Plan(ctx, PlanRequest{ContextName: testContextName}); err != nil {
+	if _, err := service.Plan(ctx, PlanRequest{Verb: dryRunVerb(service, testContextName), ContextName: testContextName}); err != nil {
 		failures = append(failures, "the plan preview fails: "+err.Error())
 	}
 	return failures

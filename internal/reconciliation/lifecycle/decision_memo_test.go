@@ -32,20 +32,16 @@ func countedAddition(t *testing.T) (*additiveFixture, *int) {
 }
 
 func TestADecisionCompilesEachRevisionOnceAndLendsProducedMaterialOnce(t *testing.T) {
-	for name, verb := range map[string]reconciliation.Verb{"a plan's decision": "", "an apply's decision": reconciliation.Apply} {
-		t.Run(name, func(t *testing.T) {
-			f, calls := countedAddition(t)
-			lent := f.binder.producedReads
-			for round := 1; round <= 2; round++ {
-				decided, _, err := f.service.decideShared(context.Background(), testContextName, verb, reconciliation.Selection{}, nil)
-				if err != nil || decided.predecessor == "" {
-					t.Fatalf("the decision = %+v (%v), want the additive apply", decided, err)
-				}
-				if *calls != 2*round || f.binder.producedReads-lent != round {
-					t.Fatalf("after %d decisions the compiler ran %d times and custody lent %d times, want each revision compiled and the produced input lent once per decision", round, *calls, f.binder.producedReads-lent)
-				}
-			}
-		})
+	f, calls := countedAddition(t)
+	lent := f.binder.producedReads
+	for round := 1; round <= 2; round++ {
+		decided, _, err := f.service.decideShared(context.Background(), testContextName, reconciliation.Apply, reconciliation.Selection{}, nil)
+		if err != nil || decided.predecessor == "" {
+			t.Fatalf("the decision = %+v (%v), want the additive apply", decided, err)
+		}
+		if *calls != 2*round || f.binder.producedReads-lent != round {
+			t.Fatalf("after %d decisions the compiler ran %d times and custody lent %d times, want each revision compiled and the produced input lent once per decision", round, *calls, f.binder.producedReads-lent)
+		}
 	}
 }
 
@@ -59,7 +55,7 @@ func TestAPlanOverAnAdditionCompilesEachRevisionOnce(t *testing.T) {
 		}
 	})
 	lent := f.binder.producedReads
-	if _, err := f.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); err != nil {
+	if _, err := f.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName}); err != nil {
 		t.Fatal(err)
 	}
 	if inspected != 1 || *calls != 2 || f.binder.producedReads-lent != 1 {

@@ -31,7 +31,7 @@ func untilDefinitions() []reconciliation.BlockDefinition {
 func TestApplyUntilAnAddOnPausesAndALaterApplyResumes(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, untilDefinitions())
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab", Until: "lab.second"})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab", Until: "lab.second"})
 	if err != nil {
 		t.Fatal(err)
 	}

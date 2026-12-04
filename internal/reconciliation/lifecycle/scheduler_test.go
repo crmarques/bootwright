@@ -682,7 +682,7 @@ func TestPlanPreviewNamesPredecessorsAndWaves(t *testing.T) {
 	t.Parallel()
 	h := scheduled(t, 4, definition("alpha"), definition("zulu"),
 		dependent("bravo", "alpha", "zulu"), dependent("charlie", "bravo"))
-	result, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	result, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	if err != nil {
 		t.Fatal(err)
 	}

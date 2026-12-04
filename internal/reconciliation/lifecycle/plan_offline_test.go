@@ -7,6 +7,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 // PlanOffline runs the engine's unscoped unsupported check before it plans, so
@@ -27,7 +28,7 @@ func TestAPlantedUnsupportedReportRefusesTheServiceAndPlanOfflineAlike(t *testin
 		t.Fatalf("PlanOffline refuses an unrefused state: %v", diagnostics.Of(err))
 	}
 	h.capability.unsupported = []Refusal{{Kind: "Machine", Name: "guest", Reason: "the planted report refuses it"}}
-	_, served := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	_, served := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	planned := offline()
 	if len(diagnostics.Of(served)) == 0 || diagnostics.Of(served)[0].Code != "plan.object-unsupported" {
 		t.Fatalf("the Service previews %v", diagnostics.Of(served))

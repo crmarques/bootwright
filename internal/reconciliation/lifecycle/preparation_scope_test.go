@@ -237,7 +237,7 @@ func TestAPreparationJudgesUnclaimedObjectsByItsOwnEffectBearing(t *testing.T) {
 			return Bearing{Reason: "the preparation bears every object"}, object.Kind() == api.Environment
 		}
 	})
-	if _, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName}); err != nil {
+	if _, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName}); err != nil {
 		t.Fatalf("an ordinary plan = %v: %+v", err, diagnostics.Of(err))
 	}
 	_, err := h.service.PlanPreparation(ctx, requestPreparation())

@@ -23,7 +23,7 @@ func TestPublicInspectionReportsUnknownWithoutBlockingPurePreview(t *testing.T) 
 			return []PlanCheck{{ID: "listener-firewall", Status: "unknown", Summary: "runtime firewall unavailable", Remedy: "verify manually"}}, nil
 		}
 	})
-	result, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	result, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	if err != nil || calls != 1 || result.Checks[0].Status != "unknown" {
 		t.Fatal(result, err, calls)
 	}

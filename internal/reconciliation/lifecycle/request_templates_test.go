@@ -107,7 +107,7 @@ func TestAPlanRefusesARequestHoldingATemplateDelimiter(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			h := newPlannedHarness(t, test.definitions)
-			_, planned := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+			_, planned := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 			_, applied := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 			for verb, err := range map[string]error{"plan": planned, "apply": applied} {
 				if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, test.want) {
@@ -128,7 +128,7 @@ func TestTheControllerPrerequisitesBlockIsScannedLikeEveryOther(t *testing.T) {
 	prerequisite := requesting("controller-prerequisites", "lab", `{"egress":{"noProxy":["{{ 7*6 }}"]}}`)
 	prerequisite.Stage, prerequisite.Kind = reconciliation.StageController, string(api.Environment)
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{prerequisite, definition("alpha")})
-	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	_, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	want := []diagnostics.Diagnostic{delimiterRefusal("Environment", "lab", "{{", "egress.noProxy[0]")}
 	if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, want) {
 		t.Fatalf("plan reported %+v, want %+v", reported, want)
@@ -146,7 +146,7 @@ func TestARequestWithoutATemplateDelimiterPlans(t *testing.T) {
 		requesting("alpha", "alpha", `{"nmstate":{"__ANSIBLE_TYPE":"x","__ansible":"x","__ansible_note":"x","__ansible_unsafe_":"x","_ansible_vault":"x"},`+
 			`"values":["{","{x}","${HOME}","%}","#}","}}","{ {","{}"],"}}":"%}"}`),
 	})
-	result, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	result, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	if err != nil || result == nil || len(result.Steps) != 1 {
 		t.Fatalf("a request holding no template delimiter planned %+v (%v)", result, diagnostics.Of(err))
 	}

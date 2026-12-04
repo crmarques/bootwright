@@ -17,7 +17,7 @@ const unfixed = "data-loss=" + DigestPlaceholder
 // now, which is what an operator reads before repeating a remedy.
 func shownBinding(t *testing.T, h *harness, contextName string) string {
 	t.Helper()
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: contextName})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: dryRunVerb(h.service, contextName), ContextName: contextName})
 	if err != nil || len(preview.Authorizations) != 1 || !strings.HasPrefix(preview.Authorizations[0], "data-loss=") {
 		t.Fatalf("the plan of %s = %+v (%v), want one bound data-loss authorization", contextName, preview, err)
 	}

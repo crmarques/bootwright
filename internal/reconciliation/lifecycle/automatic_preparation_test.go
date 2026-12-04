@@ -88,7 +88,7 @@ func TestAutomaticPreparationPreviewAndControllerStageHaveNoInventoryEffects(t *
 	t.Parallel()
 	ctx := context.Background()
 	h := automaticHarness(t)
-	preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Stages: []string{"controller"}})
+	preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName, Stages: []string{"controller"}})
 	if err != nil || preview == nil || len(h.capability.applies) != 0 || len(h.binder.bound) != 0 {
 		t.Fatalf("preview mutated or failed: %v", err)
 	}
@@ -104,7 +104,7 @@ func TestAutomaticPreparationPreviewAndControllerStageHaveNoInventoryEffects(t *
 		t.Fatalf("inventory did not stop at authorization: %v %+v", err, result)
 	}
 	refusedAs(t, err, authorizeMissing)
-	plan, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
+	plan, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestScopedPreparationPreservesClusterMachineOwnershipAcrossPhases(t *testin
 		history.History.Operations[0].State != reconciliation.OperationDone {
 		t.Fatalf("invocation after denied installation = %+v (%v)", history, err)
 	}
-	plan, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Clusters: request.Clusters})
+	plan, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName, Clusters: request.Clusters})
 	if err != nil || len(plan.Authorizations) != 1 {
 		t.Fatalf("scoped install preview = %+v, %v", plan, diagnostics.Of(err))
 	}

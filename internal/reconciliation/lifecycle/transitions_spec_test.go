@@ -64,7 +64,7 @@ type stateMachineCase struct {
 	lower, higher  string
 	clusters       []string
 	other          string
-	previewed      reconciliation.Verb
+	dryRun         reconciliation.Verb
 	next           string
 	reopens        bool
 	finalizes      bool
@@ -122,14 +122,14 @@ func stateMachineRows() map[string]stateMachineRow {
 		"no operation, or completed destroy": {
 			transition: "start a fresh apply; a `destroy`, with or without `--stage`, settles without effect, over no operation first releasing what an interrupted registration left",
 			cases: map[string]stateMachineCase{
-				"no operation": {arrange: func(*testing.T, *harness) {}, apply: "fresh apply", staged: "settle", floor: reconciliation.StageClusters, destroy: "settle", previewed: reconciliation.Apply, next: "", shown: planning("apply")},
+				"no operation": {arrange: func(*testing.T, *harness) {}, apply: "fresh apply", staged: "settle", floor: reconciliation.StageClusters, destroy: "settle", dryRun: reconciliation.Apply, next: "", shown: planning("apply")},
 				"no operation beside what an interrupted registration left": {
 					arrange: func(t *testing.T, h *harness) {
 						h.workspace.evidence = evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
 					},
-					apply: "fresh apply", staged: "release", floor: reconciliation.StageClusters, destroy: "release", previewed: reconciliation.Apply, next: "", shown: planning("apply"),
+					apply: "fresh apply", staged: "release", floor: reconciliation.StageClusters, destroy: "release", dryRun: reconciliation.Apply, next: "", shown: planning("apply"),
 				},
-				"a completed destroy": {arrange: destroyed, apply: "fresh apply", staged: "settle", floor: reconciliation.StageClusters, destroy: "settle", previewed: reconciliation.Apply, next: "none", shown: planning("apply")},
+				"a completed destroy": {arrange: destroyed, apply: "fresh apply", staged: "settle", floor: reconciliation.StageClusters, destroy: "settle", dryRun: reconciliation.Apply, next: "none", shown: planning("apply")},
 			},
 		},
 		"no operation beside evidence or records no index accounts for": {
@@ -137,15 +137,15 @@ func stateMachineRows() map[string]stateMachineRow {
 			cases: map[string]stateMachineCase{
 				"a lost index beside a completed apply": {
 					arrange: func(t *testing.T, h *harness) { completeApply(t, h); lose(h, "index.json") },
-					apply:   refuses(engineUnindexedRecords), staged: refuses(engineUnindexedRecords), floor: reconciliation.StageClusters, destroy: refuses(engineUnindexedRecords), previewed: reconciliation.Apply, next: "", shown: refused,
+					apply:   refuses(engineUnindexedRecords), staged: refuses(engineUnindexedRecords), floor: reconciliation.StageClusters, destroy: refuses(engineUnindexedRecords), dryRun: reconciliation.Apply, next: "", shown: refused,
 				},
 				"a lost index beside a completed removal": {
 					arrange: func(t *testing.T, h *harness) { destroyed(t, h); lose(h, "index.json") },
-					apply:   refuses(engineUnindexedRecords), staged: refuses(engineUnindexedRecords), floor: reconciliation.StageClusters, destroy: refuses(engineUnindexedRecords), previewed: reconciliation.Apply, next: "", shown: refused,
+					apply:   refuses(engineUnindexedRecords), staged: refuses(engineUnindexedRecords), floor: reconciliation.StageClusters, destroy: refuses(engineUnindexedRecords), dryRun: reconciliation.Apply, next: "", shown: refused,
 				},
 				"no operation beside evidence the guard cannot read": {
 					arrange: func(_ *testing.T, h *harness) { h.workspace.evidence = []byte("{") },
-					apply:   refuses(engineUnindexedRecords), staged: refuses(engineUnindexedRecords), floor: reconciliation.StageClusters, destroy: refuses(engineUnindexedRecords), previewed: reconciliation.Apply, next: "", shown: refused,
+					apply:   refuses(engineUnindexedRecords), staged: refuses(engineUnindexedRecords), floor: reconciliation.StageClusters, destroy: refuses(engineUnindexedRecords), dryRun: reconciliation.Apply, next: "", shown: refused,
 				},
 			},
 		},
@@ -157,7 +157,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						destroyed(t, h)
 						lose(h, path.Join(currentOperation(t, h), "blocks", "charlie")+"/")
 					},
-					apply: refuses(destroyRecordsMissing), staged: refuses(destroyRecordsMissing), floor: reconciliation.StageClusters, destroy: refuses(destroyRecordsMissing), previewed: reconciliation.Apply, next: "none", shown: refused,
+					apply: refuses(destroyRecordsMissing), staged: refuses(destroyRecordsMissing), floor: reconciliation.StageClusters, destroy: refuses(destroyRecordsMissing), dryRun: reconciliation.Apply, next: "none", shown: refused,
 				},
 			},
 		},
@@ -169,14 +169,14 @@ func stateMachineRows() map[string]stateMachineRow {
 						failed("alpha", reconciliation.OutcomeFailed)(t, h)
 						leaveExecutorDead(t, h, "alpha")
 					},
-					apply: "continue", staged: refuses(destroyStageKeepsUnfinished), floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply"),
+					apply: "continue", staged: refuses(destroyStageKeepsUnfinished), floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply"),
 				},
 			},
 		},
 		"apply failed": {
 			transition: "continue that exact apply, or start a fresh destroy of the blocks it started; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
 			cases: map[string]stateMachineCase{
-				"an apply whose last block failed": {arrange: failed("charlie", reconciliation.OutcomeFailed), apply: "continue", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply")},
+				"an apply whose last block failed": {arrange: failed("charlie", reconciliation.OutcomeFailed), apply: "continue", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply")},
 			},
 		},
 		"apply failed, every block `done`": {
@@ -184,7 +184,7 @@ func stateMachineRows() map[string]stateMachineRow {
 			cases: map[string]stateMachineCase{
 				"an apply whose record lags its blocks": {
 					arrange: func(t *testing.T, h *harness) { completeApply(t, h); leaveFailedWithEveryBlockDone(t, h) },
-					apply:   "finalize", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Apply, next: "continue-apply", reopens: true, finalizes: true, shown: finalizing("continue-apply"),
+					apply:   "finalize", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Apply, next: "continue-apply", reopens: true, finalizes: true, shown: finalizing("continue-apply"),
 				},
 			},
 		},
@@ -195,22 +195,22 @@ func stateMachineRows() map[string]stateMachineRow {
 					arrange: func(t *testing.T, h *harness) {
 						applyChained(t, h, nil, string(reconciliation.StageInfrastructureServices))
 					},
-					apply: "continue", staged: "settle", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply"),
+					apply: "continue", staged: "settle", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply"),
 				},
 			},
 		},
 		"apply unknown": {
 			transition: "continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or start a fresh destroy of the blocks it started, which resolves them first; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
 			cases: map[string]stateMachineCase{
-				"an apply whose last block lost its outcome": {arrange: failed("charlie", reconciliation.OutcomeUnknown), apply: "continue", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Apply, next: "resolve", reopens: true, shown: continuing("resolve")},
+				"an apply whose last block lost its outcome": {arrange: failed("charlie", reconciliation.OutcomeUnknown), apply: "continue", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Apply, next: "resolve", reopens: true, shown: continuing("resolve")},
 			},
 		},
 		"apply done": {
 			transition: "start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`; `destroy --stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
 			cases: map[string]stateMachineCase{
-				"a completed apply": {arrange: func(t *testing.T, h *harness) { completeApply(t, h) }, apply: "settle", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy")},
+				"a completed apply": {arrange: func(t *testing.T, h *harness) { completeApply(t, h) }, apply: "settle", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy")},
 				"a completed apply under an input that only adds an instance": {
-					arrange: additiveOver(false), apply: "add", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Apply, next: "none", reopens: true, shown: planning("apply"),
+					arrange: additiveOver(false), apply: "add", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Apply, next: "none", reopens: true, shown: planning("apply"),
 				},
 				"a completed restoring apply": {
 					arrange: func(t *testing.T, h *harness) {
@@ -218,13 +218,13 @@ func stateMachineRows() map[string]stateMachineRow {
 						stagedDestroy(t, h, reconciliation.StageClusters)
 						completeApply(t, h)
 					},
-					apply: "settle", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply: "settle", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed additive apply": {
-					arrange: additiveOver(true), apply: "settle", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					arrange: additiveOver(true), apply: "settle", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input that mixes an addition with a change": {
-					arrange: additiveMixed, apply: refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					arrange: additiveMixed, apply: refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under a changed input": {
 					arrange: func(t *testing.T, h *harness) {
@@ -233,40 +233,40 @@ func stateMachineRows() map[string]stateMachineRow {
 							desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
 						}}
 					},
-					apply: refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply: refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input that adds an object": {
 					arrange: changedOver(diffState(servers("v1", "alpha", "bravo", "charlie", "delta")...)),
-					apply:   refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply:   refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input that changes an object": {
 					arrange: changedOver(diffState(append(servers("v1", "alpha", "bravo"), serverObject("charlie", "v2"))...)),
-					apply:   refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply:   refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input that removes an object": {
 					arrange: changedOver(diffState(servers("v1", "alpha", "bravo")...)),
-					apply:   refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply:   refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input whose bytes changed but declare the same objects": {
 					arrange: changedOver(diffState(servers("v1", "alpha", "bravo", "charlie")...)),
-					apply:   refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply:   refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input that no longer compiles": {
 					arrange: changedOver(nil),
-					apply:   refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply:   refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under another build": {
 					arrange: func(t *testing.T, h *harness) {
 						changedOver(diffState(servers("v1", "alpha", "bravo")...))(t, h)
 						otherBuilds()[0].switchTo(h)
 					},
-					apply: refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply: refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply that lost a block record": {
 					arrange: func(t *testing.T, h *harness) {
 						lose(h, path.Join(completeApply(t, h), "blocks", "charlie")+"/")
 					},
-					apply: refuses(applyRecordsMissing), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply: refuses(applyRecordsMissing), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 			},
 		},
@@ -278,7 +278,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						failedChainedRemoval(t, h)
 						rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationRunning))
 					},
-					apply: refuses(engineOtherVerbIncomplete), staged: refuses(destroyStageChanged), floor: reconciliation.StageClusters, destroy: "continue", previewed: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
+					apply: refuses(engineOtherVerbIncomplete), staged: refuses(destroyStageChanged), floor: reconciliation.StageClusters, destroy: "continue", dryRun: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
 				},
 			},
 		},
@@ -302,14 +302,14 @@ func stateMachineRows() map[string]stateMachineRow {
 							t.Fatalf("online boundary = %+v (%v)", result, err)
 						}
 					},
-					apply: refuses(engineOtherVerbIncomplete), staged: refuses(destroyStageChanged), floor: reconciliation.StageClusters, destroy: "continue", previewed: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
+					apply: refuses(engineOtherVerbIncomplete), staged: refuses(destroyStageChanged), floor: reconciliation.StageClusters, destroy: "continue", dryRun: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
 				},
 			},
 		},
 		"destroy failed": {
 			transition: "start a fresh destroy of what it has not removed; `destroy --stage` refuses `destroy.stage-changed`, since any floor would narrow it",
 			cases: map[string]stateMachineCase{
-				"a removal whose block failed": {arrange: failedChainedRemoval, apply: refuses(engineOtherVerbIncomplete), staged: refuses(destroyStageChanged), floor: reconciliation.StageClusters, destroy: "fresh destroy", previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy")},
+				"a removal whose block failed": {arrange: failedChainedRemoval, apply: refuses(engineOtherVerbIncomplete), staged: refuses(destroyStageChanged), floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy")},
 			},
 		},
 		"staged destroy done (trimmed)": {
@@ -317,11 +317,11 @@ func stateMachineRows() map[string]stateMachineRow {
 			cases: map[string]stateMachineCase{
 				"a staged destroy from the clusters stage": {
 					arrange: func(t *testing.T, h *harness) { completeApply(t, h); stagedDestroy(t, h, reconciliation.StageClusters) },
-					apply:   "restore", destroy: "fresh destroy", staged: "settle", previewed: reconciliation.Apply, next: "apply", reopens: true, shown: planning("apply"),
+					apply:   "restore", destroy: "fresh destroy", staged: "settle", dryRun: reconciliation.Apply, next: "apply", reopens: true, shown: planning("apply"),
 				},
 				"a staged destroy from the clusters stage of one cluster": {
 					arrange: func(t *testing.T, h *harness) { narrowedStagedRemoval(t, h, false) },
-					apply:   "restore", destroy: "fresh destroy", staged: "settle", clusters: []string{"b"}, other: "fresh destroy", previewed: reconciliation.Apply, next: "apply", reopens: true, shown: planning("apply"),
+					apply:   "restore", destroy: "fresh destroy", staged: "settle", clusters: []string{"b"}, other: "fresh destroy", dryRun: reconciliation.Apply, next: "apply", reopens: true, shown: planning("apply"),
 				},
 				"a staged destroy from the clusters stage under a changed input": {
 					arrange: func(t *testing.T, h *harness) {
@@ -331,7 +331,7 @@ func stateMachineRows() map[string]stateMachineRow {
 							desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
 						}}
 					},
-					apply: "restore", destroy: "fresh destroy", staged: "settle", previewed: reconciliation.Apply, next: "apply", reopens: true, shown: planning("apply"),
+					apply: "restore", destroy: "fresh destroy", staged: "settle", dryRun: reconciliation.Apply, next: "apply", reopens: true, shown: planning("apply"),
 				},
 				"a staged destroy from the clusters stage under an input that changes a kept step": {
 					arrange: func(t *testing.T, h *harness) {
@@ -339,7 +339,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						stagedDestroy(t, h, reconciliation.StageClusters)
 						h.capability.definitions[1].Request = []byte(`{"moved":true,"name":"bravo"}`)
 					},
-					apply: refuses(applyKeptBlockChanged), destroy: "fresh destroy", staged: "settle", previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
+					apply: refuses(applyKeptBlockChanged), destroy: "fresh destroy", staged: "settle", dryRun: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
 				},
 				"a staged destroy from the clusters stage under an input that drops what it took back": {
 					arrange: func(t *testing.T, h *harness) {
@@ -347,7 +347,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						stagedDestroy(t, h, reconciliation.StageClusters)
 						h.capability.definitions = h.capability.definitions[:2]
 					},
-					apply: refuses(applyRestoreEmpty), destroy: "fresh destroy", staged: "settle", previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
+					apply: refuses(applyRestoreEmpty), destroy: "fresh destroy", staged: "settle", dryRun: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
 				},
 			},
 		},
@@ -356,19 +356,19 @@ func stateMachineRows() map[string]stateMachineRow {
 			cases: map[string]stateMachineCase{
 				"a restoring apply whose block failed": {
 					arrange: failedRestore, apply: "continue", destroy: "fresh destroy", staged: "fresh destroy", floor: reconciliation.StageClusters,
-					previewed: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply"),
+					dryRun: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply"),
 				},
 				"a restoring apply whose executor died": {
 					arrange: runningRestore, apply: "continue", destroy: "fresh destroy", staged: "fresh destroy", floor: reconciliation.StageClusters,
-					previewed: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply"),
+					dryRun: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply"),
 				},
 				"a restoring apply paused at a stage boundary": {
 					arrange: pausedRestore, apply: "continue", destroy: "fresh destroy", staged: "fresh destroy", floor: reconciliation.StageClusters,
-					previewed: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply"),
+					dryRun: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply"),
 				},
 				"a restoring apply whose block lost its outcome": {
 					arrange: unknownRestore, apply: "continue", destroy: "fresh destroy", staged: "fresh destroy", floor: reconciliation.StageClusters,
-					previewed: reconciliation.Apply, next: "resolve", reopens: true, shown: continuing("resolve"),
+					dryRun: reconciliation.Apply, next: "resolve", reopens: true, shown: continuing("resolve"),
 				},
 			},
 		},
@@ -376,24 +376,24 @@ func stateMachineRows() map[string]stateMachineRow {
 			transition: stagedUnfinishedTransition,
 			cases: map[string]stateMachineCase{
 				"a staged destroy whose block failed": {
-					arrange: failedStagedRemoval, apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "fresh destroy", lower: "fresh destroy", higher: refuses(destroyStageChanged), previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
+					arrange: failedStagedRemoval, apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "fresh destroy", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
 				},
 				"a staged destroy narrowed to one cluster whose block failed": {
-					arrange: func(t *testing.T, h *harness) { narrowedStagedRemoval(t, h, true) }, apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "fresh destroy", lower: "fresh destroy", higher: refuses(destroyStageChanged), clusters: []string{"b"}, other: refuses(destroyStageChanged), previewed: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
+					arrange: func(t *testing.T, h *harness) { narrowedStagedRemoval(t, h, true) }, apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "fresh destroy", lower: "fresh destroy", higher: refuses(destroyStageChanged), clusters: []string{"b"}, other: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
 				},
 				"a staged destroy whose executor died": {
 					arrange: func(t *testing.T, h *harness) {
 						failedStagedRemoval(t, h)
 						rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationRunning))
 					},
-					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), previewed: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
 				},
 				"a staged destroy paused before its next block": {
 					arrange: func(t *testing.T, h *harness) {
 						failedStagedRemoval(t, h)
 						rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationPaused))
 					},
-					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), previewed: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
 				},
 				"a staged destroy whose block lost its outcome": {
 					arrange: func(t *testing.T, h *harness) {
@@ -404,7 +404,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						}
 						h.capability.outcomes = nil
 					},
-					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), previewed: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
 				},
 			},
 		},
@@ -420,7 +420,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						}
 						h.capability.outcomes = nil
 					},
-					apply: refuses(engineOtherVerbIncomplete), staged: refuses(destroyStageChanged), floor: reconciliation.StageClusters, destroy: "continue", previewed: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
+					apply: refuses(engineOtherVerbIncomplete), staged: refuses(destroyStageChanged), floor: reconciliation.StageClusters, destroy: "continue", dryRun: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
 				},
 			},
 		},
@@ -557,12 +557,9 @@ func checkStateMachine(t *testing.T, lines []string) {
 			if got, err := decisionUnder(t, h, relaxingDestroy, map[string]string{"alpha": EraseRetain}); got != relaxed {
 				t.Errorf("row %q, %s: a destroy under an erase relaxation its plan does not hold decides %q (%v), want %q", row[0], name, got, err, relaxed)
 			}
-			decision, previewed := decidedAs(t, h, "")
-			if previewed != test.previewed {
-				t.Errorf("row %q, %s: the preview decides as the %s, want the %s", row[0], name, previewed, test.previewed)
-			}
-			if want := previewedDecision(t, h, test); decision != want {
-				t.Errorf("row %q, %s: the preview decides %q, but the %s it chose decides %q", row[0], name, decision, test.previewed, want)
+			request := dryRunOf(t, h, test.dryRun)
+			if decision, want := dryRunDecision(t, h, request), dryRunWants(test, request); decision != want {
+				t.Errorf("row %q, %s: %s decides %q, want %q", row[0], name, dryRunNamed(request), decision, want)
 			}
 			if next := currentNextAction(t, h); next != test.next {
 				t.Errorf("row %q, %s: the next action is %q, want %q", row[0], name, next, test.next)
@@ -580,16 +577,76 @@ func checkStateMachine(t *testing.T, lines []string) {
 	}
 }
 
-// decisionOver names the decision verb takes over what the harness holds,
-// read under the shared lock as the verb reads it, without acting on it.
-// previewedDecision is the decision of the verb a preview chooses: a destroy
-// over an unfinished staged destroy at the stage it froze.
-func previewedDecision(t *testing.T, h *harness, test stateMachineCase) string {
+// dryRunOf is the dry run of verb an operator types over what the harness
+// holds: the floor and clusters the current operation's continuation command
+// names for that verb, and no other.
+func dryRunOf(t *testing.T, h *harness, verb reconciliation.Verb) PlanRequest {
 	t.Helper()
-	if test.staged != "" && test.previewed == reconciliation.Destroy && unfinishedStaged(t, h) {
-		return test.staged
+	request := PlanRequest{Verb: verb, ContextName: testContextName}
+	fields := strings.Fields(currentContinuation(t, h))
+	if verb != reconciliation.Destroy || len(fields) < 2 || fields[1] != string(verb) {
+		return request
 	}
-	return decisionOver(t, h, test.previewed)
+	for index := 2; index+1 < len(fields); index++ {
+		switch fields[index] {
+		case "--stage":
+			request.Floor = fields[index+1]
+		case "--clusters":
+			request.FloorClusters = strings.Split(fields[index+1], ",")
+		}
+	}
+	return request
+}
+
+// dryRunVerb is the dry run an operator previews first over what the context
+// named holds: the verb of an unfinished operation, a destroy after a
+// completed apply, and an apply otherwise.
+func dryRunVerb(service Service, name string) reconciliation.Verb {
+	ctx := context.Background()
+	verb := reconciliation.Apply
+	_ = service.workspace.ReadLifecycle(ctx, name, func(view View) error {
+		store := service.store(view)
+		index, err := store.Index(ctx)
+		if err != nil || index.Current == "" {
+			return err
+		}
+		operation, err := store.ReadOperation(ctx, index.Current)
+		switch {
+		case err != nil:
+		case operation.State != reconciliation.OperationDone:
+			verb = operation.Verb
+		case operation.Verb == reconciliation.Apply:
+			verb = reconciliation.Destroy
+		}
+		return err
+	})
+	return verb
+}
+
+func dryRunNamed(request PlanRequest) string {
+	return strings.Join(append([]string{string(request.Verb), "--dry-run"}, stagedFloor{stage: reconciliation.Stage(request.Floor), clusters: request.FloorClusters}.flags()...), " ")
+}
+
+// dryRunWants is the decision the row names for the dry run: its verb's, or
+// the destroy's at the stage it froze where the dry run names that stage.
+func dryRunWants(test stateMachineCase, request PlanRequest) string {
+	switch {
+	case request.Floor != "":
+		return test.staged
+	case request.Verb == reconciliation.Destroy:
+		return test.destroy
+	}
+	return test.apply
+}
+
+// dryRunDecision is the decision the dry run's verb takes at its floor.
+func dryRunDecision(t *testing.T, h *harness, request PlanRequest) string {
+	t.Helper()
+	if request.Floor == "" {
+		return decisionOver(t, h, request.Verb)
+	}
+	decision, _ := decisionAtFloor(t, h, stagedFloor{stage: reconciliation.Stage(request.Floor), clusters: request.FloorClusters})
+	return decision
 }
 
 func decisionAtFloor(t *testing.T, h *harness, floor stagedFloor) (string, operationPlan) {
@@ -600,7 +657,7 @@ func decisionAtFloor(t *testing.T, h *harness, floor stagedFloor) (string, opera
 		decision := h.service.decider(nil)
 		decision.floor = floor
 		var err error
-		decided, _, err = decision.decideAs(ctx, view, reconciliation.Destroy, reconciliation.Selection{})
+		decided, err = decision.decide(ctx, view, reconciliation.Destroy, reconciliation.Selection{})
 		return err
 	})
 	if err != nil {
@@ -611,12 +668,6 @@ func decisionAtFloor(t *testing.T, h *harness, floor stagedFloor) (string, opera
 		return "refuse " + code, operationPlan{}
 	}
 	return decisionNamed(decided), decided
-}
-
-func unfinishedStaged(t *testing.T, h *harness) bool {
-	t.Helper()
-	operation, _ := currentRecord(t, h)
-	return staged(operation) && operation.State != reconciliation.OperationDone
 }
 
 // floorBeside is the floor offset stages from the one the current operation froze.
@@ -654,22 +705,15 @@ func currentFloor(t *testing.T, h *harness) stagedFloor {
 	return floorOf(operation.Stage)
 }
 
+// decisionOver names the decision verb takes over what the harness holds,
+// read under the shared lock as the verb reads it, without acting on it.
 func decisionOver(t *testing.T, h *harness, verb reconciliation.Verb) string {
-	t.Helper()
-	decision, _ := decidedAs(t, h, verb)
-	return decision
-}
-
-// decidedAs is decisionOver that also names the verb decided as, which is the
-// one a preview chooses when verb is empty.
-func decidedAs(t *testing.T, h *harness, verb reconciliation.Verb) (string, reconciliation.Verb) {
 	t.Helper()
 	ctx := context.Background()
 	var decided operationPlan
-	var chosen reconciliation.Verb
 	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
 		var err error
-		decided, chosen, err = h.service.decider(nil).decideAs(ctx, view, verb, reconciliation.Selection{})
+		decided, err = h.service.decider(nil).decide(ctx, view, verb, reconciliation.Selection{})
 		return err
 	})
 	if err != nil {
@@ -677,9 +721,9 @@ func decidedAs(t *testing.T, h *harness, verb reconciliation.Verb) (string, reco
 		if !refusedBeforeEffect(code) {
 			t.Fatalf("the %s refuses %s: %v", verb, code, err)
 		}
-		return "refuse " + code, chosen
+		return "refuse " + code
 	}
-	return decisionNamed(decided), chosen
+	return decisionNamed(decided)
 }
 
 func decisionNamed(decided operationPlan) string {
@@ -715,46 +759,73 @@ func currentFrozenReopen(t *testing.T, h *harness) frozenReopen {
 	return reopened
 }
 
+// requirePreviewShape runs the row's dry run as the operator types it and
+// holds what it shows, and the decision it leaves once a due finalization is
+// done, to the row.
 func requirePreviewShape(t *testing.T, h *harness, where string, test stateMachineCase) {
 	t.Helper()
 	ctx := context.Background()
-	var result *PlanResult
-	var after operationPlan
-	var chosen reconciliation.Verb
-	var refusal error
-	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
-		if _, chosen, refusal = h.service.decider(nil).decideAs(ctx, view, "", reconciliation.Selection{}); refusal != nil {
-			return nil
-		}
-		decision := h.service.decider(nil)
-		if test.staged != "" && chosen == reconciliation.Destroy && unfinishedStaged(t, h) {
-			decision.floor = currentFloor(t, h)
-		}
-		result, after, _, refusal = h.service.preview(ctx, decision, view, chosen, reconciliation.Selection{})
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	request := dryRunOf(t, h, test.dryRun)
+	want := dryRunWants(test, request)
+	result, refusal := h.service.Plan(ctx, request)
 	if refusal != nil {
 		code := firstCode(refusal)
 		if !test.shown.refused || !refusedBeforeEffect(code) {
-			t.Errorf("%s: the preview refuses %s (%v), want %+v", where, code, refusal, test.shown)
-		} else if want := previewedDecision(t, h, test); want != "refuse "+code {
-			t.Errorf("%s: the preview refuses %s, but the %s it chose decides %q", where, code, test.previewed, want)
+			t.Errorf("%s: %s refuses %s (%v), want %+v", where, dryRunNamed(request), code, refusal, test.shown)
+		} else if want != "refuse "+code {
+			t.Errorf("%s: %s refuses %s, but the row decides %q", where, dryRunNamed(request), code, want)
 		}
 		return
 	}
 	got := previewShape{continuation: result.Continuation, finalizes: result.Finalizes, next: result.Receipt.Next}
-	if test.shown.refused || got != test.shown {
-		t.Errorf("%s: the preview shows %+v, want %+v", where, got, test.shown)
+	if test.shown.refused || got != test.shown || result.Verb != string(test.dryRun) {
+		t.Errorf("%s: %s shows %+v of the %s, want %+v", where, dryRunNamed(request), got, result.Verb, test.shown)
 	}
-	if result.Verb != string(chosen) || chosen != test.previewed {
-		t.Errorf("%s: the preview is of the %s, which decided as the %s, want the %s", where, result.Verb, chosen, test.previewed)
+	service, err := h.service.withFloor(request.Floor, request.FloorClusters, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if want := previewedDecision(t, h, test); result.Finalizes && decisionNamed(after) != "settle" || !result.Finalizes && decisionNamed(after) != want {
-		t.Errorf("%s: the preview returns the decision %q after finalization, beside the %s's %q", where, decisionNamed(after), test.previewed, want)
+	var after operationPlan
+	if err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
+		var err error
+		_, after, _, err = service.preview(ctx, service.decider(nil), view, request.Verb, reconciliation.Selection{})
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
+	if result.Finalizes && decisionNamed(after) != "settle" || !result.Finalizes && decisionNamed(after) != want {
+		t.Errorf("%s: %s returns the decision %q after finalization, beside the row's %q", where, dryRunNamed(request), decisionNamed(after), want)
+	}
+}
+
+// currentContinuation is the command the current operation's records name to
+// continue it, or empty where the index names none.
+func currentContinuation(t *testing.T, h *harness) string {
+	t.Helper()
+	ctx := context.Background()
+	var command string
+	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
+		store := h.service.store(view)
+		index, err := store.Index(ctx)
+		if err != nil || index.Current == "" {
+			return err
+		}
+		operation, err := store.ReadOperation(ctx, index.Current)
+		if err != nil {
+			return err
+		}
+		frozen, err := store.ReadPlan(ctx, operation.ID)
+		if err != nil {
+			return err
+		}
+		states, _, err := blockRecords(ctx, store, operation.ID, frozen)
+		command = continuationCommand(testContextName, operation, frozen, states)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return command
 }
 
 // currentNextAction is what the current operation's records call for, or empty

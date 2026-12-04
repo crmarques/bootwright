@@ -580,7 +580,7 @@ func requireDecidesIfOffered(t *testing.T, h *harness, verb reconciliation.Verb,
 func requirePreviewDecidesIfOffered(t *testing.T, h *harness, verb reconciliation.Verb, steps []string, next string, left leftOut) {
 	t.Helper()
 	before := untouchedOf(h)
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: verb, ContextName: testContextName})
 	if offers(steps, verb) {
 		if err != nil || preview.Verb != string(verb) || preview.Receipt.Next != next {
 			t.Fatalf("the preview of the offered %s = %+v (%v), want one naming %q", verb, preview, err, next)
@@ -646,7 +646,7 @@ func TestStatusAndPlanNameTheSameNextAction(t *testing.T) {
 			if err != nil || status.Lifecycle == nil {
 				t.Fatalf("status = %+v (%v)", status, err)
 			}
-			preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
+			preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Verb(status.Lifecycle.Verb), ContextName: testContextName})
 			if err != nil {
 				t.Fatal(err)
 			}

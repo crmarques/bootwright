@@ -62,7 +62,7 @@ func TestAContinuationUnderAnotherBuildNamesTheStepsThisBuildRuns(t *testing.T) 
 			t.Run(build.name+" "+test.name, func(t *testing.T) {
 				h := anotherBuildPreview(t)
 				build.switchTo(h)
-				preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Stages: test.stages})
+				preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName, Stages: test.stages})
 				if err != nil || !preview.Continuation || preview.Finalizes {
 					t.Fatalf("the preview = %+v (%v)", preview, err)
 				}
@@ -104,7 +104,7 @@ func TestARemovalUnderAnotherBuildNamesTheBuildThatRegisteredIt(t *testing.T) {
 			h := newHarness(t, "artifact-server-lab")
 			unknownRemoval(t, h)
 			build.switchTo(h)
-			preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+			preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
 			if err != nil || preview.Verb != string(reconciliation.Destroy) || !preview.Continuation || !namesBuild(preview.AnotherBuild, "devel (abcdef1)", 1) {
 				t.Fatalf("the removal's preview under %s = %+v (%v)", build.name, preview, err)
 			}
@@ -129,9 +129,9 @@ func TestARemovalUnderAnotherBuildNamesTheBuildThatRegisteredIt(t *testing.T) {
 func TestAPreviewNamesNoOtherBuildWhereNoContinuationRunsUnderOne(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	preview := func(t *testing.T, h *harness) *PlanResult {
+	preview := func(t *testing.T, h *harness, verb reconciliation.Verb) *PlanResult {
 		t.Helper()
-		result, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
+		result, err := h.service.Plan(ctx, PlanRequest{Verb: verb, ContextName: testContextName})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -139,7 +139,7 @@ func TestAPreviewNamesNoOtherBuildWhereNoContinuationRunsUnderOne(t *testing.T) 
 	}
 	t.Run("the registering build", func(t *testing.T) {
 		h := anotherBuildPreview(t)
-		if got := preview(t, h); !got.Continuation || got.AnotherBuild != nil {
+		if got := preview(t, h, reconciliation.Apply); !got.Continuation || got.AnotherBuild != nil {
 			t.Fatalf("the registering build previewed %+v", got.AnotherBuild)
 		}
 		if shown := confirmationOf(t, h); !shown.Continuation || shown.AnotherBuild != nil {
@@ -151,7 +151,7 @@ func TestAPreviewNamesNoOtherBuildWhereNoContinuationRunsUnderOne(t *testing.T) 
 			h := anotherBuildPreview(t)
 			build.switchTo(h)
 			h.capability.definitions[0].ContentDigest = "8888888888888888888888888888888888888888888888888888888888888888"
-			if got := preview(t, h); !got.Continuation || got.AnotherBuild != nil {
+			if got := preview(t, h, reconciliation.Apply); !got.Continuation || got.AnotherBuild != nil {
 				t.Fatalf("the preview under %s whose proof refuses named %+v", build.name, got.AnotherBuild)
 			}
 		}
@@ -160,7 +160,7 @@ func TestAPreviewNamesNoOtherBuildWhereNoContinuationRunsUnderOne(t *testing.T) 
 		for _, build := range otherBuilds() {
 			h, _ := laggingApply(t)
 			build.switchTo(h)
-			if got := preview(t, h); !got.Finalizes || got.AnotherBuild != nil {
+			if got := preview(t, h, reconciliation.Apply); !got.Finalizes || got.AnotherBuild != nil {
 				t.Fatalf("the finalization preview under %s named %+v", build.name, got.AnotherBuild)
 			}
 		}
@@ -169,7 +169,7 @@ func TestAPreviewNamesNoOtherBuildWhereNoContinuationRunsUnderOne(t *testing.T) 
 		for _, build := range otherBuilds() {
 			h := newHarness(t, "alpha")
 			build.switchTo(h)
-			if got := preview(t, h); got.Continuation || got.AnotherBuild != nil {
+			if got := preview(t, h, reconciliation.Apply); got.Continuation || got.AnotherBuild != nil {
 				t.Fatalf("the fresh plan under %s named %+v", build.name, got.AnotherBuild)
 			}
 		}
@@ -181,7 +181,7 @@ func TestAPreviewNamesNoOtherBuildWhereNoContinuationRunsUnderOne(t *testing.T) 
 				t.Fatal(err)
 			}
 			build.switchTo(h)
-			got := preview(t, h)
+			got := preview(t, h, reconciliation.Destroy)
 			if got.Verb != string(reconciliation.Destroy) || got.Continuation || got.AnotherBuild != nil {
 				t.Fatalf("the fresh removal under %s previewed %+v", build.name, got)
 			}

@@ -325,7 +325,7 @@ func TestACephClusterRetiresWithEveryHostItRunsOnWithoutContactingThem(t *testin
 	t.Parallel()
 	journey, runner, machines := fleetJourney(t, false)
 	destroy := lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true}
-	preview, err := journey.Service.Plan(context.Background(), lifecycle.PlanRequest{ContextName: lifecycle.JourneyContext})
+	preview, err := journey.Service.Plan(context.Background(), lifecycle.PlanRequest{Verb: reconciliation.Destroy, ContextName: lifecycle.JourneyContext})
 	if err != nil || !slices.Equal(preview.Stops, fleetHosts) || len(preview.StopsAfterOnline) != 0 {
 		t.Fatalf("the destroy preview stops %v first and %v after online removal (%v), want every host first", preview.Stops, preview.StopsAfterOnline, err)
 	}

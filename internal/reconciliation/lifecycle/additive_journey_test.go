@@ -85,7 +85,7 @@ func TestAPlanOverACompletedApplyPreviewsTheAdditiveApplyAndAnApplyPresentsIt(t 
 	f := newAdditiveFixture(t)
 	root := f.root(t)
 	f.publish("rev-2", addonBinding("cluster", "nmstate"))
-	preview, err := f.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	preview, err := f.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,11 +112,11 @@ func TestAPlanOverACompletedApplyPreviewsTheAdditiveApplyOnlyForAnAddedInstance(
 	}
 	for name, want := range map[string]preview{
 		"unchanged input":                          {verb: "destroy"},
-		"unchanged input under a stage selection":  {stages: []string{"add-ons"}, code: "destroy.stage-selected"},
+		"unchanged input under a stage selection":  {stages: []string{"add-ons"}, verb: "destroy", code: "destroy.stage-selected"},
 		"an added instance":                        {next: []api.Object{addonBinding("cluster", "nmstate")}, verb: "apply", adds: true},
 		"an added instance under --stage add-ons":  {next: []api.Object{addonBinding("cluster", "nmstate")}, stages: []string{"add-ons"}, verb: "apply", adds: true},
 		"a changed object":                         {initial: []api.Object{serverObject("s", "v1")}, next: []api.Object{serverObject("s", "v2")}, verb: "destroy"},
-		"a changed object under a stage selection": {initial: []api.Object{serverObject("s", "v1")}, next: []api.Object{serverObject("s", "v2")}, stages: []string{"add-ons"}, code: "destroy.stage-selected"},
+		"a changed object under a stage selection": {initial: []api.Object{serverObject("s", "v1")}, next: []api.Object{serverObject("s", "v2")}, stages: []string{"add-ons"}, verb: "destroy", code: "destroy.stage-selected"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newAdditiveFixture(t, want.initial...)
@@ -124,7 +124,7 @@ func TestAPlanOverACompletedApplyPreviewsTheAdditiveApplyOnlyForAnAddedInstance(
 			if want.next != nil {
 				f.publish("rev-2", want.next...)
 			}
-			result, err := f.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Stages: want.stages})
+			result, err := f.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Verb(want.verb), ContextName: testContextName, Stages: want.stages})
 			if want.code != "" {
 				if found := diagnostics.Of(err); len(found) == 0 || found[0].Code != want.code {
 					t.Fatalf("plan = %+v (%v), want %s", result, found, want.code)

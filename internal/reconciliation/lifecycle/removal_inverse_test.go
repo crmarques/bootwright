@@ -81,7 +81,7 @@ func TestARecomputedLeavesWithThatDiffersRefusesBeforeAnyEffect(t *testing.T) {
 			if !strings.Contains(reported.Message, "storage") || !strings.Contains(reported.Remediation, registered.ID) {
 				t.Fatalf("refusal = %+v, want the step and the removal named", reported)
 			}
-			if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); firstCode(err) != "destroy.inverse-moved" {
+			if _, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName}); firstCode(err) != "destroy.inverse-moved" {
 				t.Fatalf("the preview of a moved answer = %v", diagnostics.Of(err))
 			}
 			if after, _ := durableOperation(t, h); after.ID != registered.ID || after.State != registered.State {
@@ -303,7 +303,7 @@ func TestARecordedAnswerThatMovedRefusesBeforeAnyEffect(t *testing.T) {
 			if reported := diagnostics.Of(err)[0]; !strings.Contains(reported.Message, "service") || !strings.Contains(reported.Remediation, registered.ID) {
 				t.Fatalf("refusal = %+v, want the step and the removal named", reported)
 			}
-			if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); firstCode(err) != "destroy.inverse-moved" {
+			if _, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName}); firstCode(err) != "destroy.inverse-moved" {
 				t.Fatalf("the preview of a moved answer = %v", diagnostics.Of(err))
 			}
 			if after, _ := durableOperation(t, h); after.ID != registered.ID || after.State != registered.State {
@@ -450,7 +450,7 @@ func TestALostAttemptNamesNoStopWhateverItsResolutionReports(t *testing.T) {
 	}
 	h.capability.observeErr = nil
 	read := len(recorded.read)
-	if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); err != nil {
+	if _, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName}); err != nil {
 		t.Fatalf("the preview = %v (%v)", diagnostics.Of(err), err)
 	}
 	if !slices.ContainsFunc(recorded.read[read:], func(records RemovalRecords) bool {

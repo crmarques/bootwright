@@ -122,11 +122,11 @@ func TestAnErasePreviewShowsTheRelaxedRemovalAndTheDigestThatBindsIt(t *testing.
 	h, _ := relaxingHarness(t)
 	completeApply(t, h)
 	ctx := context.Background()
-	declared, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
+	declared, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
 	if err != nil {
 		t.Fatal(err)
 	}
-	relaxed, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Relaxations: map[string]string{"bravo": EraseRetain}})
+	relaxed, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName, Relaxations: map[string]string{"bravo": EraseRetain}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestAnInapplicableRelaxationRefusesBeforeAnythingRuns(t *testing.T) {
 			if len(reported) != 1 || reported[0].Code != test.code || reported[0].Message != test.message || reported[0].Remediation != test.remedy {
 				t.Fatalf("the destroy refused %+v (%v)", reported, err)
 			}
-			_, err = h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Relaxations: test.relaxations})
+			_, err = h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName, Relaxations: test.relaxations})
 			if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != test.message {
 				t.Fatalf("the preview refused %+v (%v)", reported, err)
 			}
@@ -256,7 +256,7 @@ func decisionUnder(t *testing.T, h *harness, command string, relaxations map[str
 	service := h.service.relaxingFor(command, relaxations, nil)
 	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
 		var err error
-		decided, _, err = service.decider(nil).decideAs(ctx, view, reconciliation.Destroy, reconciliation.Selection{})
+		decided, err = service.decider(nil).decide(ctx, view, reconciliation.Destroy, reconciliation.Selection{})
 		return err
 	})
 	if err != nil {

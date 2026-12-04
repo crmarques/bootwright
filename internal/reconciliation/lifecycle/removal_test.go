@@ -120,7 +120,7 @@ func TestARemovalIsPlannedInTheWordsOfWhatItRemoves(t *testing.T) {
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: "lab"})
 	if err != nil {
 		t.Fatalf("plan: %v", err)
 	}
@@ -379,7 +379,7 @@ func TestADestroyPlanNamesTheMachinesToStop(t *testing.T) {
 	if len(h.presenter.presented) != 1 || len(h.presenter.presented[0].Stops) != 0 {
 		t.Fatalf("an apply's plan named Machines to stop: %+v", h.presenter.presented)
 	}
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: "lab"})
 	if err != nil || preview.Verb != string(reconciliation.Destroy) || !slices.Equal(preview.Stops, []string{"rhel-01"}) {
 		t.Fatalf("destroy preview = %+v (%v), want rhel-01 to stop first", preview, err)
 	}

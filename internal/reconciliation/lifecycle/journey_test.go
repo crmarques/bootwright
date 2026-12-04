@@ -2275,7 +2275,7 @@ func TestAnUnclaimedObjectRefusesNamingItsReasonAndRemedy(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: withEnabledPlaybook()} })
-	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	_, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	want := []diagnostics.Diagnostic{{
 		Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Message: "no capability of this executable runs an enabled CustomPlaybook",
 		Remediation: "remove CustomPlaybook/tune from the selected Environment, or use an example within the supported shape such as " + supportedExample,
@@ -3837,7 +3837,7 @@ func TestEmptyCurrentSelectionRefuses(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	h.reconfigure(func(c *TestConfig) { c.Options.Selection = func(context.Context) (string, error) { return "", nil } })
-	if _, err := h.service.Plan(context.Background(), PlanRequest{}); firstCode(err) != "context.state" {
+	if _, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply}); firstCode(err) != "context.state" {
 		t.Fatalf("empty selection = %v", err)
 	}
 }
@@ -4831,7 +4831,7 @@ func TestUnknownBlockIsResolvedRegardlessOfStage(t *testing.T) {
 func TestPlanPreviewMarksStartDeferredAndNotSelected(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, nestedDefinitions())
-	result, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab", Stages: []string{"substrates"}})
+	result, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab", Stages: []string{"substrates"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4841,7 +4841,7 @@ func TestPlanPreviewMarksStartDeferredAndNotSelected(t *testing.T) {
 	if result.Receipt.State != "preview" || h.workspace.mutations != 0 {
 		t.Fatalf("a preview allocated state: %+v", result.Receipt)
 	}
-	plain, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	plain, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4946,7 +4946,7 @@ func TestSelectingALaterStageWaitsForTheControllerBlock(t *testing.T) {
 func TestPlanWithoutAControllerBlockGainsNoDependency(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, nestedDefinitions())
-	result, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	result, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	if err != nil {
 		t.Fatal(err)
 	}

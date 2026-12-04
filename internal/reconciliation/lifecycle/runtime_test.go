@@ -395,7 +395,7 @@ func TestWithRuntimeRegistersNoOperation(t *testing.T) {
 	if len(owned) != 0 {
 		t.Fatalf("a bounded operation published ownership: %+v", owned)
 	}
-	result, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	result, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	if err != nil {
 		t.Fatal(err)
 	}

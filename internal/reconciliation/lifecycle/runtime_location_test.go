@@ -279,7 +279,7 @@ func TestAnApplyOverARemovalWithAMissingRuntimeNamesItsContinuation(t *testing.T
 			if len(reported) != 1 || reported[0].Remediation != "continue it with bootwright destroy --context lab" {
 				t.Fatalf("the apply over the removal reported %+v (%v)", reported, err)
 			}
-			preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+			preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
 			if err != nil || preview.Verb != string(reconciliation.Destroy) {
 				t.Fatalf("the preview over the removal = %+v (%v)", preview, err)
 			}

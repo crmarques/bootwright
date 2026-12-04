@@ -22,7 +22,7 @@ func TestControllerApplyAuthorizesOnlyReachableDestructiveEffects(t *testing.T) 
 	install.Dependencies = []string{controller.ID}
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{install, controller, firewall})
 	request := ApplyRequest{ContextName: testContextName, Stages: []string{"controller"}, SkipConfirmation: true, Unattended: true}
-	plan, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Stages: request.Stages})
+	plan, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName, Stages: request.Stages})
 	if err != nil || plan.Startable != 1 || plan.Later != 1 || plan.Excluded != 1 || plan.Waves != 2 || len(plan.Authorizations) != 0 {
 		t.Fatalf("controller preview = %+v, %v", plan, err)
 	}
@@ -39,7 +39,7 @@ func TestControllerApplyAuthorizesOnlyReachableDestructiveEffects(t *testing.T) 
 	if _, err := h.service.Apply(ctx, request); firstCode(err) != "authorize.missing" {
 		t.Fatalf("wider apply without authorization = %v", err)
 	}
-	plan, err = h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Stages: request.Stages})
+	plan, err = h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName, Stages: request.Stages})
 	if err != nil || len(plan.Authorizations) != 1 || !slices.Equal(plan.AuthorizationSteps, []int{3}) {
 		t.Fatalf("installation preview = %+v, %v", plan, err)
 	}
@@ -95,11 +95,11 @@ func TestMachineTargetsKeepAuthorizationAndRecoveryWithinTheFrozenGraph(t *testi
 		c.Capabilities = testResolver{capability: h.capability,
 			bindings: []CapabilityBinding{{Kind: "Machine", Implementation: base.Implementation}}}
 	})
-	full, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
+	full, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	if err != nil || len(full.Authorizations) != 1 {
 		t.Fatalf("full preview = %+v, %v", full, err)
 	}
-	if _, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Machines: []string{"first"}, Stages: []string{"machines"}}); firstCode(err) != "apply.stage-empty" ||
+	if _, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName, Machines: []string{"first"}, Stages: []string{"machines"}}); firstCode(err) != "apply.stage-empty" ||
 		!strings.Contains(diagnostics.Of(err)[0].Remediation, "--stage substrates,machines --machines first") {
 		t.Fatalf("blocked target remedy = %+v", diagnostics.Of(err))
 	}
@@ -108,7 +108,7 @@ func TestMachineTargetsKeepAuthorizationAndRecoveryWithinTheFrozenGraph(t *testi
 		t.Fatalf("full grant passed a narrower invocation: %v, effects %v", err, h.capability.applies)
 	}
 	preview := func(target string) []string {
-		plan, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Machines: []string{target}})
+		plan, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName, Machines: []string{target}})
 		if err != nil || len(plan.AuthorizationSteps) != 1 || len(plan.Authorizations) != 1 {
 			t.Fatalf("preview for %s = %+v, %v", target, plan, err)
 		}
@@ -126,7 +126,7 @@ func TestMachineTargetsKeepAuthorizationAndRecoveryWithinTheFrozenGraph(t *testi
 			t.Fatalf("a scoped failure proposed an executable grant: %+v", diagnostic)
 		}
 	}
-	if _, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Machines: []string{"second"}}); firstCode(err) != "apply.stage-excludes-retry" {
+	if _, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName, Machines: []string{"second"}}); firstCode(err) != "apply.stage-excludes-retry" {
 		t.Fatalf("preview skipped an unrelated failed attempt: %+v", diagnostics.Of(err))
 	}
 	h.capability.outcomeFor = nil

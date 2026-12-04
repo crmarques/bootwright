@@ -61,7 +61,7 @@ func TestDiscoveryPreviewNeverExecutesOrConfirmsAnyPreparationState(t *testing.T
 			h.reconfigure(func(c *TestConfig) { c.Workspace = previewOnlyWorkspace{h.service.workspace, t} })
 			before := previewEffects(h)
 			for range 2 {
-				preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
+				preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 				if err != nil || preview == nil || preview.Receipt.Verb != "plan" || preview.Receipt.State != "preview" {
 					t.Fatalf("%s preview: %v %+v", phase, err, preview)
 				}

@@ -118,7 +118,7 @@ func TestFreshPlanAndApplyShareOneDecision(t *testing.T) {
 				tc.prepare(h)
 			}
 			before := countWrites(h)
-			preview, previewErr := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab", Stages: tc.stages})
+			preview, previewErr := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab", Stages: tc.stages})
 			assertNothingWritten(t, h, before)
 			result, applyErr := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true, Stages: tc.stages})
 			if tc.refusal != "" {
@@ -148,7 +148,7 @@ func TestAPlanWhoseOwnSocketsConflictNamesBoth(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, nestedDefinitions())
 	h.capability.reservations = conflictingSockets()
-	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	_, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != "plan.socket-conflict" ||
 		reported[0].Message != "this context's artifact-server alpha at 192.0.2.1:8443 and proxy beta at [::]:8443 cannot both listen on the controller" ||
@@ -241,7 +241,7 @@ func TestTwoMachinesReachingOneSSHHostConflictThere(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, nestedDefinitions())
 	h.capability.sshClaims = sshSockets("services", "alias")
-	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	_, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != "plan.socket-conflict" ||
 		reported[0].Message != "this context's proxy gamma at 0.0.0.0:3128 and dns delta at 192.0.2.9:3128 cannot both listen on the SSH host at 192.0.2.10:22, which Machine/alias and Machine/services both reach" ||
@@ -279,7 +279,7 @@ func TestAMachineReachingTheControllerConflictsThere(t *testing.T) {
 			h := newPlannedHarness(t, nestedDefinitions())
 			h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: withControllerAddress()} })
 			h.capability.reservations, h.capability.sshClaims = tc.reservations, tc.claims
-			_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+			_, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 			reported := diagnostics.Of(err)
 			want := "this context's artifact-server alpha at 192.0.2.1:8443 and artifact-server beta at 192.0.2.1:8443 cannot both listen on " + tc.host
 			if len(reported) != 1 || reported[0].Code != "plan.socket-conflict" || reported[0].Message != want {
@@ -297,7 +297,7 @@ func TestAPlanWhoseOwnSocketsConflictOnAnSSHHostNamesTheHost(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, nestedDefinitions())
 	h.capability.sshClaims = append(sshSockets("storage", "storage"), sshSockets("services", "services")...)
-	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	_, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != "plan.socket-conflict" ||
 		reported[0].Message != "this context's proxy gamma at 0.0.0.0:3128 and dns delta at 192.0.2.9:3128 cannot both listen on the SSH host Machine/services" ||
@@ -345,7 +345,7 @@ func TestAnSSHAddressTooLongToQualifyItsClaimsRefuses(t *testing.T) {
 	long := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + ".example"
 	h.capability.sshClaims = []SSHReservation{{Machine: "services", Address: long, Port: 22,
 		Reservation: infrastructureservices.HostReservation{Context: testContextName, Kind: "proxy", Service: "gamma", Keys: []string{"path:/srv/bootwright/proxies/gamma/" + strings.Repeat("d", 24)}}}}
-	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	_, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "plan.reservation-key-too-long" || !strings.Contains(reported[0].Message, "of Machine/services is too long") {
 		t.Fatalf("refusal = %+v (%v)", reported, err)
 	}
@@ -358,7 +358,7 @@ func TestAClaimTooLongToKeyByItsHostKeyRefuses(t *testing.T) {
 	h := newPlannedHarness(t, nestedDefinitions())
 	h.capability.sshClaims = []SSHReservation{sshClaim("services", infrastructureservices.HostReservation{Context: testContextName, Kind: "proxy", Service: "gamma",
 		Keys: []string{"path:/srv/" + strings.Repeat("d", 256-infrastructureservices.SSHHostKeyQualifierBytes-len("path:/srv/")+1)}})}
-	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	_, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "plan.reservation-key-too-long" ||
 		!strings.Contains(reported[0].Message, "of proxy gamma, placed on Machine/services, is too long to be keyed by that host's SSH host key") {
 		t.Fatalf("refusal = %+v (%v)", reported, err)
@@ -470,7 +470,7 @@ func TestAFreshPlanAfterADestroyRefusesAsItsApplyDoes(t *testing.T) {
 	}
 	h.capability.unsupported = []Refusal{{Kind: "Machine", Name: "guest", Reason: "unsupported"}}
 	mutations, files := h.workspace.mutations, len(h.workspace.area.files)
-	_, previewErr := h.service.Plan(context.Background(), PlanRequest{ContextName: "lab"})
+	_, previewErr := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	if h.workspace.mutations != mutations || len(h.workspace.area.files) != files {
 		t.Fatal("the preview wrote durable state")
 	}
@@ -544,7 +544,7 @@ func TestEveryPreviewDecidesAsItsVerbDoes(t *testing.T) {
 			c := row.prepare(t)
 			current := currentIn(t, c.service)
 			records, evidence, mutations := c.workspace.area.clone(), slices.Clone(c.workspace.evidence), c.workspace.mutations
-			preview, previewErr := c.service.Plan(ctx, PlanRequest{ContextName: testContextName, Stages: c.stages})
+			preview, previewErr := c.service.Plan(ctx, PlanRequest{Verb: c.verb, ContextName: testContextName, Stages: c.stages})
 			if !sameFiles(c.workspace.area, records) || !bytes.Equal(c.workspace.evidence, evidence) || c.workspace.mutations != mutations {
 				t.Fatal("the preview wrote durable state or took the exclusive lock")
 			}
@@ -815,7 +815,7 @@ func TestAStagePreviewMarksWhatTheNextApplyAdmits(t *testing.T) {
 			}
 			h.capability.outcomeFor, h.capability.calls = nil, nil
 			h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 0 })
-			preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Stages: []string{tc.stage}})
+			preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName, Stages: []string{tc.stage}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -880,7 +880,7 @@ func TestADestroyPreviewRefusesAStageSelection(t *testing.T) {
 			h := newHarness(t, "alpha")
 			prepare(t, h)
 			records, evidence, mutations := h.workspace.area.clone(), slices.Clone(h.workspace.evidence), h.workspace.mutations
-			_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName, Stages: []string{"infrastructure-services"}})
+			_, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName, Stages: []string{"infrastructure-services"}})
 			reported := diagnostics.Of(err)
 			if len(reported) != 1 || reported[0].Code != "destroy.stage-selected" || reported[0].Remediation != "repeat bootwright destroy --dry-run --context lab without --stage" {
 				t.Fatalf("preview = %+v (%v)", reported, err)

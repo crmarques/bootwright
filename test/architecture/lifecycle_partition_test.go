@@ -43,7 +43,7 @@ func lifecycleFileClasses() map[string]string {
 
 func lifecyclePlannerEntries() []string {
 	return []string{
-		"decider.decideAs", "decider.decideFrom", "decider.decideOver", "decider.decideBy", "decider.freshApply",
+		"decider.decide", "decider.decideFrom", "decider.decideOver", "decider.decideBy", "decider.freshApply",
 		"Service.freshDestroy", "decider.supersede", "Service.planFrom", "Service.removalOf", "decider.additive",
 		"Service.computePhases", "Service.presentation", "planPreview", "authorize",
 	}
@@ -80,7 +80,7 @@ func lifecycleExecutorEntries() []string {
 func lifecycleReplanningTargets() []string {
 	return []string{
 		"Service.planFrom", "decider.freshApply", "Service.freshDestroy", "Service.removalOf", "Service.computePhases",
-		"decider.additive", "decider.decideFrom", "decider.decideOver", "decider.decideBy", "decider.decideAs",
+		"decider.additive", "decider.decide", "decider.decideFrom", "decider.decideOver", "decider.decideBy",
 	}
 }
 

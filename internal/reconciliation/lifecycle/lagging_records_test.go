@@ -65,7 +65,7 @@ func TestAFailedApplyWhoseBlocksAreAllDoneIsFinalizedByTheApply(t *testing.T) {
 			t.Fatalf("status = %+v (%v)", status, err)
 		}
 		before := untouchedOf(h)
-		preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
+		preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 		if err != nil || preview.Verb != string(reconciliation.Apply) || !preview.Finalizes || preview.Receipt.Next != "continue-apply" {
 			t.Fatalf("the preview = %+v (%v)", preview, err)
 		}
@@ -242,7 +242,7 @@ func statusOf(t *testing.T, h *harness) statusReport {
 func previewOf(t *testing.T, h *harness) verbReport {
 	t.Helper()
 	before := untouchedOf(h)
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: dryRunVerb(h.service, testContextName), ContextName: testContextName})
 	before.require(t, h)
 	if err != nil {
 		return refusalReport(t, err)

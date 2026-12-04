@@ -55,13 +55,13 @@ func TestACapabilityThatBindsASecretNoBlockNamesRefusesToPlan(t *testing.T) {
 func TestPlanningRefusesACapabilityThatBindsASecretNoBlockNames(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "alpha")
-	if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); err != nil {
+	if _, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName}); err != nil {
 		t.Fatalf("a capability naming what it binds does not plan: %v", diagnostics.Of(err))
 	}
 	h.reconfigure(func(c *TestConfig) {
 		c.Capabilities = testResolver{capability: overbindingCapability{testCapability: h.capability, extra: "unnamed-key"}}
 	})
-	_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	_, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	if issues := diagnostics.Of(err); len(issues) != 1 || !strings.Contains(issues[0].Message, "binds Secret unnamed-key, which none of its blocks") {
 		t.Fatalf("plan = %+v", issues)
 	}

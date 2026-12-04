@@ -345,7 +345,7 @@ func TestAFrozenPlanItsOperationDidNotRecordRefusesEveryReader(t *testing.T) {
 			return err
 		},
 		"plan": func() error {
-			_, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName})
+			_, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 			return err
 		},
 		"evidence": func() error {

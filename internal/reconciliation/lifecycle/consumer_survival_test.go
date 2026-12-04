@@ -105,7 +105,7 @@ func arrangedPreview(t *testing.T, h *harness, c *consumingTestCapability, arran
 	t.Helper()
 	consumed(c)
 	arrange(c, machines)
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 	if err == nil && preview.Verb != string(reconciliation.Apply) {
 		t.Fatalf("apply preview = %+v", preview)
 	}

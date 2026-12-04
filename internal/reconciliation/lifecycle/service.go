@@ -151,6 +151,9 @@ func (s Service) store(view View) OperationStore {
 }
 
 func (s Service) Plan(ctx context.Context, request PlanRequest) (*PlanResult, error) {
+	if request.Verb != reconciliation.Apply && request.Verb != reconciliation.Destroy {
+		return nil, engineRequestDefect.Fail("a plan preview was asked for no verb; only apply --dry-run and destroy --dry-run preview", "")
+	}
 	s, err := s.withParallelism(request.Parallelism)
 	if err != nil {
 		return nil, err
@@ -187,7 +190,7 @@ func (s Service) planWithin(ctx context.Context, request PlanRequest, scope *rec
 		return nil, err
 	}
 	if scope == nil && request.Verb != reconciliation.Destroy {
-		if scope, _, err = s.automaticPreparation(ctx, name, selection, request.Readiness || request.Verb == ""); err != nil {
+		if scope, _, err = s.automaticPreparation(ctx, name, selection, true); err != nil {
 			return nil, err
 		}
 	}
@@ -276,10 +279,8 @@ func (s Service) previewReadiness(ctx context.Context, view View, decided operat
 // returns that decision and the durable state it was read from, before any
 // finalization it previews.
 func (s Service) preview(ctx context.Context, decision decider, view View, previewed reconciliation.Verb, selection reconciliation.Selection) (*PlanResult, operationPlan, basis, error) {
-	if previewed == "" && (len(decision.relaxing.methods) != 0 || len(decision.relaxing.unregistered) != 0) {
-		previewed = reconciliation.Destroy
-	}
-	decided, verb, err := decision.decideAs(ctx, view, previewed, selection)
+	verb := previewed
+	decided, err := decision.decide(ctx, view, verb, selection)
 	if err != nil {
 		return nil, operationPlan{}, basis{}, err
 	}

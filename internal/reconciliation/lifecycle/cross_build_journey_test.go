@@ -102,7 +102,7 @@ func TestACephClusterLeftUnknownContinuesUnderARebuiltBinary(t *testing.T) {
 			registering := operationstore.Build{AutomationDigest: registered.AutomationDigest, ContentDigest: ceph.ContentDigest(), Executable: registered.Executable}
 
 			journey.Rebuild(automation, rebuilt)
-			preview, err := journey.Service.Plan(ctx, lifecycle.PlanRequest{ContextName: lifecycle.JourneyContext, Stages: continuation.Stages})
+			preview, err := journey.Service.Plan(ctx, lifecycle.PlanRequest{Verb: reconciliation.Apply, ContextName: lifecycle.JourneyContext, Stages: continuation.Stages})
 			if err != nil || !preview.Continuation || preview.AnotherBuild == nil || preview.AnotherBuild.RegisteredBy != "devel (abcdef1)" {
 				t.Fatalf("the preview under the rebuilt binary = %+v (%v), want it to name the registering build", preview.AnotherBuild, err)
 			}

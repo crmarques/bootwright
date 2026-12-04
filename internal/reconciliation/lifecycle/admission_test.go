@@ -24,7 +24,7 @@ func TestApplyAdmissionRefusesBeforeClaimBindingAndNativeEffects(t *testing.T) {
 			return refused
 		}
 	})
-	if _, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName}); err != nil {
+	if _, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName}); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 0 {

@@ -29,7 +29,7 @@ func TestPreStopRemovalRunsBeforeTheStopProof(t *testing.T) {
 	h, capability := preStopHarness(t, false)
 	completeApply(t, h)
 	h.capability.quiescence = map[string]Quiescence{"machine": {State: Live, Reason: "its domain is running", Stop: preStopMachineStop}}
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
 	if err != nil || slices.Contains(preview.Stops, "machine") || !slices.Equal(preview.StopsAfterOnline, []string{"machine"}) {
 		t.Fatalf("pre-stop preview = %+v (%v)", preview, err)
 	}
@@ -49,7 +49,7 @@ func TestPreStopRemovalRunsBeforeTheStopProof(t *testing.T) {
 		t.Fatalf("boundary lost its stop remedy: %v", err)
 	}
 	paused := result.Receipt.Operation
-	preview, err = h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	preview, err = h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
 	if err != nil || !preview.Continuation || !slices.Equal(preview.StopsAfterOnline, []string{"machine"}) {
 		t.Fatalf("paused preview = %+v (%v)", preview, err)
 	}
@@ -70,7 +70,7 @@ func TestPreStopRemovalKeepsHostBoundRetirement(t *testing.T) {
 	completeApply(t, h)
 	applied := len(h.capability.executions)
 	h.capability.quiescence = map[string]Quiescence{"machine": {State: Live, Reason: "its domain is running", Stop: "bootwright machine stop --context lab --name rhel-01"}}
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
 	if err != nil || !slices.Equal(preview.StopsAfterOnline, []string{"rhel-01"}) {
 		t.Fatalf("retiring pre-stop preview = %+v (%v)", preview, err)
 	}
@@ -144,7 +144,7 @@ func TestPreStopRemovalKeepsUnrelatedMachinesStopFirst(t *testing.T) {
 	completeApply(t, h)
 	before, _ := durableOperation(t, h)
 	h.capability.quiescence = map[string]Quiescence{"unrelated": {State: Live, Reason: "in use"}}
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
 	if err != nil || !slices.Contains(preview.Stops, "unrelated") || slices.Contains(preview.Stops, "machine") || !slices.Equal(preview.StopsAfterOnline, []string{"machine"}) {
 		t.Fatalf("unrelated preview = %+v (%v)", preview, err)
 	}
@@ -192,7 +192,7 @@ func TestPreStopRemovalLeavesOnlineDeferredMachinesToTheOnlineBoundary(t *testin
 	h.capability.outcomeFor = map[string]Result{"storage": changedWithKubeconfig()}
 	completeApply(t, h)
 	h.capability.quiescence = map[string]Quiescence{"machine": {State: Live, Reason: "its domain is running", Stop: preStopMachineStop}}
-	preview, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
 	if err != nil || slices.Contains(preview.Stops, "machine") || !slices.Equal(preview.StopsAfterOnline, []string{"machine"}) {
 		t.Fatalf("pre-stop online preview = %+v (%v)", preview, err)
 	}

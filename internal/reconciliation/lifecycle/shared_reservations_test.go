@@ -9,6 +9,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 func sharedMedia(keys ...string) infrastructureservices.HostReservation {
@@ -63,7 +64,7 @@ func TestSharedReservationsRefuseConflictingIdentityMetadataBeforeEffects(t *tes
 			h.capability.reservations = claims
 			before := previewEffects(h)
 			for range 2 {
-				_, err := h.service.Plan(context.Background(), PlanRequest{ContextName: testContextName})
+				_, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
 				if found := diagnostics.Of(err); len(found) != 1 || found[0].Code != "engine.request-defect" {
 					t.Fatalf("conflicting reservation metadata did not refuse preview: %+v", found)
 				}
