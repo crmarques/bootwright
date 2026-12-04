@@ -479,7 +479,8 @@ for a refused request and up to 5 for a fetch the BMC reports failed, 15, 30,
 60 and 120 s apart within the insert window (B2301), 60 task polls 2 s apart,
 24 media probes 5 s apart, 60 power polls 2 s apart and 12 boot read-backs 5 s
 apart. A GET lost in transport or answered 429, 500, 502, 503 or 504 is
-read twice more, 2 and 4 s later (B2302); a busy boot-selection PATCH (409,
+read twice more, 2 and 4 s later, inside one 30 s window from the first request, so a
+read that timed out is never repeated (B2302); a busy boot-selection PATCH (409,
 429, 503) is sent again with a fresh ETag (B2306). How long an installation waits for the
 installer, the identity channel and the fleet account are the managed-OS
 budgets in
