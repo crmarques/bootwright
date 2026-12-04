@@ -106,6 +106,9 @@ func (d decider) withPhases(ctx context.Context, store recordReader, decided ope
 	}
 	decided.phases = phases
 	if !decided.fresh {
+		err = d.planner.proveEffects(ctx, decided.plan, phases, decided.operation)
+	}
+	if err == nil && !decided.fresh {
 		err = proveRecorded(ctx, d.capabilities, store, decided.plan, decided.operation)
 	}
 	if err == nil && !decided.fresh {
@@ -705,6 +708,9 @@ func (d decider) replacing(ctx context.Context, store decisionRecords, decided o
 	decided.replacedPhases = d.planner.computePhases(frozen)
 	if len(unprovedOutside(frozen, states, nil)) != 0 {
 		if decided.replacedPhases, err = proveInverse(frozen, decided.replacedPhases, operation); err != nil {
+			return operationPlan{}, err
+		}
+		if err = d.planner.proveEffects(ctx, frozen, decided.replacedPhases, operation); err != nil {
 			return operationPlan{}, err
 		}
 		if err = proveRecorded(ctx, d.capabilities, store, frozen, operation); err != nil {

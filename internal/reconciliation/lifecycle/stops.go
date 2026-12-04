@@ -167,11 +167,11 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRegisteringBuild}}}
 	destroyInverseMoved = diagnostics.Stop{Code: "destroy.inverse-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRegisteringBuild,
-		Meaning: "this executable computes another answer than the removal plan froze for which blocks a step's effect leaves with, what a Machine's removal covers or what a host-bound step needs, or for whether the original apply's records leave the step nothing to take back, so it performed no effect", Remedy: "continue or replace the removal with the build that registered it",
+		Meaning: "this executable computes another answer than the removal plan froze for which blocks a step's effect leaves with, what a Machine's removal covers, what a host-bound step needs, where a step's effects are and what becomes of each, or whether a step is settled by declaration, or for whether the original apply's records leave the step nothing to take back, so it performed no effect", Remedy: "continue or replace the removal with the build that registered it",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRegisteringBuild}}}
 	destroyInverseUnstated = diagnostics.Stop{Code: "destroy.inverse-unstated", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
-		Meaning: "a removal step states no effect, nothing it keeps, no step it leaves with and no reason it has nothing to take back, or nothing to take back beside steps it leaves with, so nothing was registered", Remedy: "report this message as a defect of the build that planned the removal",
+		Meaning: "a removal step states no effect, nothing it keeps, no step it leaves with and no reason it has nothing to take back, nothing to take back beside steps it leaves with, an effect outside the closed sets or with no disposition, or no action of its own beside an effect it performs or removes, so nothing was registered", Remedy: "report this message as a defect of the build that planned the removal",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	enginePlanMoved = diagnostics.Stop{Code: "engine.plan-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryRepeat,

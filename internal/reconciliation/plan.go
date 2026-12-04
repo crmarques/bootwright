@@ -90,14 +90,16 @@ type BlockDefinition struct {
 }
 
 type Inverse struct {
-	Retains    []string   `json:"retains,omitempty"`
-	LeavesWith []string   `json:"leavesWith,omitempty"`
-	Nothing    string     `json:"nothing,omitempty"`
-	KeptHosts  []string   `json:"keptHosts,omitempty"`
-	Blanks     []string   `json:"blanks,omitempty"`
-	Covers     string     `json:"covers,omitempty"`
-	Needs      string     `json:"needs,omitempty"`
-	Survivors  []Survivor `json:"survivors,omitempty"`
+	Retains    []string        `json:"retains,omitempty"`
+	LeavesWith []string        `json:"leavesWith,omitempty"`
+	Nothing    string          `json:"nothing,omitempty"`
+	KeptHosts  []string        `json:"keptHosts,omitempty"`
+	Blanks     []string        `json:"blanks,omitempty"`
+	Covers     string          `json:"covers,omitempty"`
+	Needs      string          `json:"needs,omitempty"`
+	Survivors  []Survivor      `json:"survivors,omitempty"`
+	Effects    []LocatedEffect `json:"effects,omitempty"`
+	Basis      string          `json:"basis,omitempty"`
 }
 
 type Survivor struct {
@@ -131,7 +133,7 @@ func RootGone(coverage string) bool {
 }
 
 func (i *Inverse) Stated() bool {
-	return i != nil && (len(i.Retains) != 0 || len(i.LeavesWith) != 0 || i.Nothing != "" || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0)
+	return i != nil && (len(i.Retains) != 0 || len(i.LeavesWith) != 0 || i.Nothing != "" || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "")
 }
 
 type Block struct {
@@ -734,6 +736,9 @@ func validateInverse(definition BlockDefinition) error {
 	if len(inverse.Blanks) != 0 && !slices.Contains(definition.Consumes, AuthorizationDataLoss) {
 		return planError("lifecycle block blanks a root disk without consuming data-loss")
 	}
+	if err := validEffects(definition); err != nil {
+		return err
+	}
 	if inverse.Nothing == "" {
 		return nil
 	}
@@ -831,7 +836,7 @@ func clone(definition BlockDefinition) BlockDefinition {
 	if definition.Inverse != nil {
 		inverse := *definition.Inverse
 		inverse.Retains, inverse.LeavesWith, inverse.KeptHosts = slices.Clone(inverse.Retains), slices.Clone(inverse.LeavesWith), slices.Clone(inverse.KeptHosts)
-		inverse.Blanks = slices.Clone(inverse.Blanks)
+		inverse.Blanks, inverse.Survivors, inverse.Effects = slices.Clone(inverse.Blanks), slices.Clone(inverse.Survivors), slices.Clone(inverse.Effects)
 		definition.Inverse = &inverse
 	}
 	return definition

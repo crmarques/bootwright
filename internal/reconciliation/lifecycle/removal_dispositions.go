@@ -1,0 +1,250 @@
+package lifecycle
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+)
+
+type removalClaim struct {
+	effects  []reconciliation.LocatedEffect
+	noAction bool
+}
+
+func claimOf(removal Removal) removalClaim {
+	return removalClaim{effects: slices.Clone(removal.Effects), noAction: removal.TakesNoAction}
+}
+
+type effectCover struct {
+	block, coverage string
+}
+
+type effectLocations struct {
+	covers   map[string][]effectCover
+	reasons  map[string]string
+	nodes    map[string][]string
+	installs map[string]bool
+}
+
+func (s Service) effectLocations(plan reconciliation.Plan, phases removalPhases) effectLocations {
+	installed, provided := s.hostRoles(plan)
+	locations := effectLocations{covers: map[string][]effectCover{}, reasons: map[string]string{}, nodes: map[string][]string{}, installs: installed}
+	released, waived, abandoned := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, block := range plan.Blocks {
+		abandoned[block.Object] = abandoned[block.Object] || block.Relaxation == Abandon
+		facts, _ := s.factsOf(block)
+		for _, machine := range facts.Machines(NodeOf) {
+			if !slices.Contains(locations.nodes[block.Object], machine) {
+				locations.nodes[block.Object] = append(locations.nodes[block.Object], machine)
+			}
+		}
+		link, own := s.ownHost(block)
+		if !own {
+			continue
+		}
+		if coverage := phases.covers[block.ID]; coverage != "" {
+			locations.covers[link.Machine] = append(locations.covers[link.Machine], effectCover{block: block.ID, coverage: coverage})
+			waived[link.Machine] = waived[link.Machine] || coverage == reconciliation.CoverageWaived
+		}
+		if release, releases := s.capabilityOf(block).(MachineRelease); releases && release.ReleasesMachine(block) && link.Relation == Realizes {
+			released[link.Machine] = true
+		}
+	}
+	for machine := range abandoned {
+		if abandoned[machine] {
+			locations.reasons[machine] = reconciliation.RetainedAbandonment
+		}
+	}
+	for _, reasons := range []struct {
+		machines map[string]bool
+		reason   string
+	}{{waived, reconciliation.RetainedOperatorWaiver}, {released, reconciliation.RetainedReleasedMachine}, {provided, reconciliation.RetainedOperatorHost}} {
+		for machine, holds := range reasons.machines {
+			if holds && locations.reasons[machine] == "" {
+				locations.reasons[machine] = reasons.reason
+			}
+		}
+	}
+	return locations
+}
+
+func goneBy(location reconciliation.Location, coverage string) bool {
+	switch location.Part {
+	case reconciliation.MachineRoot:
+		return reconciliation.RootGone(coverage)
+	case reconciliation.MachineDisk:
+		return slices.Contains([]string{reconciliation.CoverageDeleted, reconciliation.CoverageDataDisks, reconciliation.CoverageRootErased}, coverage)
+	}
+	return coverage == reconciliation.CoverageDeleted
+}
+
+func (l effectLocations) machineGone(location reconciliation.Location, machine string) []string {
+	var covering []string
+	for _, cover := range l.covers[machine] {
+		if goneBy(location, cover.coverage) {
+			covering = append(covering, cover.block)
+		}
+	}
+	return covering
+}
+
+func (l effectLocations) gone(location reconciliation.Location, nodes []string) []string {
+	switch location.Scope {
+	case reconciliation.LocationMachine:
+		return l.machineGone(location, location.Machine)
+	case reconciliation.LocationCluster:
+		machines := l.clusterNodes(location.Name, nodes)
+		var covering []string
+		for _, machine := range machines {
+			steps := l.machineGone(reconciliation.Location{Scope: reconciliation.LocationMachine, Part: reconciliation.MachineRoot}, machine)
+			if len(steps) == 0 {
+				return nil
+			}
+			covering = append(covering, steps...)
+		}
+		return covering
+	}
+	return nil
+}
+
+func (l effectLocations) clusterNodes(cluster string, nodes []string) []string {
+	machines := slices.Clone(l.nodes[cluster])
+	for _, machine := range nodes {
+		if !slices.Contains(machines, machine) {
+			machines = append(machines, machine)
+		}
+	}
+	slices.Sort(machines)
+	return machines
+}
+
+func (l effectLocations) reason(location reconciliation.Location, nodes []string) string {
+	switch location.Scope {
+	case reconciliation.LocationMachine:
+		return l.reasons[location.Machine]
+	case reconciliation.LocationCluster:
+		shared := ""
+		for index, machine := range l.clusterNodes(location.Name, nodes) {
+			reason := l.reasons[machine]
+			if reason == "" || index != 0 && reason != shared {
+				return ""
+			}
+			shared = reason
+		}
+		return shared
+	}
+	return ""
+}
+
+func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, claims map[string]removalClaim) (map[string][]reconciliation.LocatedEffect, map[string]string, error) {
+	locations := s.effectLocations(plan, phases)
+	effects, bases := map[string][]reconciliation.LocatedEffect{}, map[string]string{}
+	for _, block := range plan.Blocks {
+		claim := claims[block.ID]
+		facts, _ := s.factsOf(block)
+		nodes := facts.Machines(NodeOf)
+		retires := len(phases.leavesWith[block.ID]) != 0
+		removes := false
+		for _, declared := range claim.effects {
+			if !declared.ValidClaim() {
+				return nil, nil, destroyInverseUnstated.Fail(
+					"the removal step "+block.ID+" declares the effect "+declared.Line()+" outside the closed classes, location grammar, dispositions or reasons", "")
+			}
+			location, _ := reconciliation.ParseLocation(declared.Location)
+			effect := declared
+			covering := locations.gone(location, nodes)
+			switch {
+			case slices.Contains(covering, block.ID):
+				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}
+			case len(covering) != 0 && (retires || declared.Disposition.Kind == ""):
+				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Block: leavingWith(covering, phases.leavesWith[block.ID])}
+			case declared.Disposition.Kind == reconciliation.DispositionRemoved:
+			case locations.reason(location, nodes) != "":
+				effect.Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: locations.reason(location, nodes)}
+			case declared.Disposition.Kind != reconciliation.DispositionRetained:
+				return nil, nil, destroyInverseUnstated.Fail(
+					"the removal step "+block.ID+" declares the effect "+declared.Line()+" with no disposition: its location stays, the step does not remove it, and neither the engine nor its capability names a reason it is kept", "")
+			}
+			if effect.Disposition.Kind == reconciliation.DispositionLeavesWith && !slices.Contains(phases.leavesWith[block.ID], effect.Disposition.Block) {
+				return nil, nil, destroyInverseUnstated.Fail(
+					"the removal step "+block.ID+" declares the effect "+declared.Line()+", which leaves with the step "+effect.Disposition.Block+" while the step itself leaves with "+leavesWithList(phases.leavesWith[block.ID]), "")
+			}
+			removes = removes || effect.Disposition.Kind == reconciliation.DispositionRemoved
+			effects[block.ID] = append(effects[block.ID], effect)
+		}
+		slices.SortFunc(effects[block.ID], reconciliation.CompareEffects)
+		if !claim.noAction {
+			continue
+		}
+		if len(block.Impacts) != 0 || block.Relaxation != "" || removes {
+			return nil, nil, destroyInverseUnstated.Fail(
+				"the removal step "+block.ID+" declares it takes no action of its own while it performs an effect, is relaxed or removes what it placed: its capability is defective", "")
+		}
+		bases[block.ID] = reconciliation.BasisDeclared
+	}
+	return effects, bases, nil
+}
+
+func leavingWith(covering, leavesWith []string) string {
+	for _, block := range covering {
+		if slices.Contains(leavesWith, block) {
+			return block
+		}
+	}
+	return covering[0]
+}
+
+func (s Service) proveEffects(ctx context.Context, plan reconciliation.Plan, phases removalPhases, operation operationstore.Operation) error {
+	remedy := "continue or replace the removal with the build that registered it"
+	if operation.ID != "" {
+		remedy = "continue or replace the removal " + operation.ID + " with " + registeredWith(operation.Executable)
+	}
+	inputs, claims := frozenInputs(plan), map[string]removalClaim{}
+	for _, frozen := range plan.Blocks {
+		block := frozen
+		block.Inverse = nil
+		removal, _, err := s.removalFor(ctx, block, operation.Executable, inputs)
+		if err != nil {
+			return err
+		}
+		claims[block.ID] = claimOf(removal)
+	}
+	effects, bases, err := s.dispositionsOf(plan, phases, claims)
+	if err != nil {
+		return destroyInverseMoved.Fail("this executable no longer states the effects of the removal plan it froze: "+firstMessage(err), remedy)
+	}
+	for _, block := range plan.Blocks {
+		frozen := block.Inverse
+		if frozen == nil {
+			frozen = &reconciliation.Inverse{}
+		}
+		if slices.Equal(frozen.Effects, effects[block.ID]) && frozen.Basis == bases[block.ID] {
+			continue
+		}
+		return destroyInverseMoved.Fail(
+			"the removal plan froze for the step "+block.ID+" "+effectList(frozen.Effects)+" and "+basisOf(frozen.Basis)+", and this executable computes "+effectList(effects[block.ID])+" and "+basisOf(bases[block.ID]),
+			remedy)
+	}
+	return nil
+}
+
+func effectList(effects []reconciliation.LocatedEffect) string {
+	if len(effects) == 0 {
+		return "no effects"
+	}
+	lines := make([]string, 0, len(effects))
+	for _, effect := range effects {
+		lines = append(lines, effect.Line())
+	}
+	return "the effects " + strings.Join(lines, "; ")
+}
+
+func basisOf(basis string) string {
+	if basis == reconciliation.BasisDeclared {
+		return "settles it by declaration"
+	}
+	return "no basis"
+}

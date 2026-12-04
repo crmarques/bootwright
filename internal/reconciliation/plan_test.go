@@ -228,6 +228,58 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 			t.Fatal("the inverse moves a request digest")
 		}
 	}
+	located := func(effects []LocatedEffect, basis string) Inverse {
+		return Inverse{LeavesWith: []string{"bravo"}, Effects: effects, Basis: basis}
+	}
+	leaves := LocatedEffect{Class: EffectConfiguration, Location: "machine/node-1/root", Object: "the unit of alpha", Disposition: Disposition{Kind: DispositionLeavesWith, Block: "bravo"}}
+	setting := LocatedEffect{Class: EffectHostSetting, Location: "machine/node-1/root", Object: "the clock source", Disposition: Disposition{Kind: DispositionRetained, Reason: RetainedOperatorHost}}
+	removed := LocatedEffect{Class: EffectData, Location: "service/CephCluster/ceph", Object: "the pool", Disposition: Disposition{Kind: DispositionRemoved}}
+	effective, err := NewPlan(Destroy, stated(located([]LocatedEffect{leaves, setting}, BasisDeclared)))
+	if err != nil {
+		t.Fatalf("a removal refused located effects: %v", diagnostics.Of(err))
+	}
+	if encoded, _ := json.Marshal(effective); !strings.Contains(string(encoded), `"effects":[{"class":"configuration","location":"machine/node-1/root","object":"the unit of alpha","disposition":{"kind":"leaves-with","block":"bravo"}},{"class":"host-setting","location":"machine/node-1/root","object":"the clock source","disposition":{"kind":"retained","reason":"operator-owned-host"}}],"basis":"declared"`) {
+		t.Fatalf("located effects encode %s", encoded)
+	}
+	for name, inverse := range map[string]Inverse{
+		"unknown class":           located([]LocatedEffect{{Class: "residue", Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionRemoved}}}, ""),
+		"outside the grammar":     located([]LocatedEffect{{Class: EffectData, Location: "machine/node-1/attic", Object: "x", Disposition: Disposition{Kind: DispositionRemoved}}}, ""),
+		"no disposition":          located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x"}}, ""),
+		"unknown reason":          located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionRetained, Reason: "forgotten"}}}, ""),
+		"leaves with another":     located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionLeavesWith, Block: "alpha"}}}, ""),
+		"unordered":               located([]LocatedEffect{setting, leaves}, ""),
+		"repeated":                located([]LocatedEffect{setting, setting}, ""),
+		"unknown basis":           located(nil, "observed"),
+		"declared beside removal": located([]LocatedEffect{removed}, BasisDeclared),
+	} {
+		if _, err := NewPlan(Destroy, stated(inverse)); err == nil {
+			t.Errorf("a removal froze the %s effects", name)
+		}
+	}
+	if _, err := NewPlan(Destroy, stated(located(nil, BasisDeclared), "remove-unit alpha")); err == nil {
+		t.Error("a removal settled by declaration performs an effect")
+	}
+	baseline, _ := effective.Digest()
+	for name, change := range map[string]func(*Inverse){
+		"class":       func(inverse *Inverse) { inverse.Effects[1].Class = EffectData },
+		"object":      func(inverse *Inverse) { inverse.Effects[1].Object = "the clock" },
+		"disposition": func(inverse *Inverse) { inverse.Effects[1].Disposition.Reason = RetainedSetOnly },
+		"basis":       func(inverse *Inverse) { inverse.Basis = "" },
+	} {
+		moved, _ := effective.Block("alpha")
+		change(moved.Inverse)
+		other, _ := effective.Block("bravo")
+		definitions := []BlockDefinition{moved.BlockDefinition, other.BlockDefinition}
+		replanned, err := NewPlan(Destroy, definitions)
+		if digest, _ := replanned.Digest(); err != nil || digest == baseline {
+			t.Errorf("a moved effect %s keeps the plan digest (%v)", name, diagnostics.Of(err))
+		}
+	}
+	aliased, _ := effective.Block("alpha")
+	aliased.Inverse.Effects[0].Object = "changed"
+	if again, _ := effective.Block("alpha"); again.Inverse.Effects[0].Object != "the unit of alpha" {
+		t.Fatal("a block's effects alias the frozen plan")
+	}
 }
 
 func TestPlanRefusesInvalidGraphs(t *testing.T) {

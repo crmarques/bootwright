@@ -1032,6 +1032,10 @@ type testCapability struct {
 	removalErrs  map[string]error
 	factsErr     error
 	consumes     map[string][]string
+	// effects are the located effects each block's removal declares, and
+	// noAction the blocks whose removal declares no action of its own.
+	effects  map[string][]reconciliation.LocatedEffect
+	noAction map[string]bool
 	// unremovable answers RemovalPrerequisites per block, and unreadable
 	// names a block whose request it cannot read.
 	unremovable map[string][]Unremovable
@@ -1221,12 +1225,17 @@ func (c *testCapability) Removal(_ context.Context, block reconciliation.Block) 
 	if err := c.removalErrs[block.ID]; err != nil {
 		return Removal{}, err
 	}
-	return Removal{
+	removal := Removal{
 		Description: "remove " + block.Object,
 		Impacts:     []string{"remove-" + block.Object},
 		Consumes:    c.consumes[block.ID],
 		Groups:      []reconciliation.Group{{ID: "remove", Description: "remove it", Machines: []string{block.Object}}},
-	}, nil
+		Effects:     slices.Clone(c.effects[block.ID]),
+	}
+	if c.noAction[block.ID] {
+		removal.Impacts, removal.TakesNoAction = nil, true
+	}
+	return removal, nil
 }
 
 // Quiescent answers from the fixture, and settles by default so a removal that

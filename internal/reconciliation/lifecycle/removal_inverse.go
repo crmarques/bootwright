@@ -51,9 +51,13 @@ func inverseOf(retains []string, nothing string, leavesWith, keptHosts, blanks [
 	return inverse
 }
 
-func (s Service) freezeInverse(plan reconciliation.Plan) (reconciliation.Plan, error) {
+func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]removalClaim) (reconciliation.Plan, error) {
 	phases := s.computePhases(plan)
 	if err := s.refuseUnsafeAbandonment(plan, phases); err != nil {
+		return reconciliation.Plan{}, err
+	}
+	effects, bases, err := s.dispositionsOf(plan, phases, claims)
+	if err != nil {
 		return reconciliation.Plan{}, err
 	}
 	definitions := make([]reconciliation.BlockDefinition, 0, len(plan.Blocks))
@@ -65,8 +69,8 @@ func (s Service) freezeInverse(plan reconciliation.Plan) (reconciliation.Plan, e
 		if definition.Inverse != nil {
 			retains, nothing, keptHosts, blanks = definition.Inverse.Retains, definition.Inverse.Nothing, definition.Inverse.KeptHosts, definition.Inverse.Blanks
 		}
-		definition.Inverse = inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID])
-		if len(definition.Impacts) == 0 && inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks, "", "", nil) == nil {
+		definition.Inverse = withEffects(inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), effects[block.ID], bases[block.ID])
+		if len(definition.Impacts) == 0 && withEffects(inverseOf(retains, nothing, phases.leavesWith[block.ID], keptHosts, blanks, "", "", nil), effects[block.ID], "") == nil {
 			unstated = append(unstated, block.ID)
 		}
 		if nothing != "" && len(phases.leavesWith[block.ID]) != 0 {
@@ -85,6 +89,17 @@ func (s Service) freezeInverse(plan reconciliation.Plan) (reconciliation.Plan, e
 			"")
 	}
 	return reconciliation.NewPlan(reconciliation.Destroy, definitions)
+}
+
+func withEffects(inverse *reconciliation.Inverse, effects []reconciliation.LocatedEffect, basis string) *reconciliation.Inverse {
+	if len(effects) == 0 && basis == "" {
+		return inverse
+	}
+	if inverse == nil {
+		inverse = &reconciliation.Inverse{}
+	}
+	inverse.Effects, inverse.Basis = slices.Clone(effects), basis
+	return inverse
 }
 
 func proveInverse(plan reconciliation.Plan, phases removalPhases, operation operationstore.Operation) (removalPhases, error) {

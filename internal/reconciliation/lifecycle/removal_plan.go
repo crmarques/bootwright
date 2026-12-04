@@ -71,34 +71,13 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 		return reconciliation.Plan{}, err
 	}
 	definitions := make([]reconciliation.BlockDefinition, 0, len(inverted.Blocks))
+	claims := map[string]removalClaim{}
 	for _, block := range inverted.Blocks {
-		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
-		if !ok {
-			return reconciliation.Plan{}, engineOtherBuild.Fail(
-				"this executable provides no "+block.Implementation+" to remove the block "+block.ID+" with",
-				removeWith(executable))
-		}
-		removal, err := capability.Removal(ctx, block)
-		if err == nil {
-			_, err = capability.Facts(block)
-		}
-		if err != nil {
-			return reconciliation.Plan{}, unreadable(block, executable, err)
-		}
-		if err := s.misLinked(block); err != nil {
-			return reconciliation.Plan{}, err
-		}
-		block.Relaxation = ""
-		hosts, relaxation := inputs.keptHosts[block.ID], ""
-		if len(hosts) != 0 {
-			removal, err = keptRemoval(ctx, capability, block, executable)
-			removal = blankedRemoval(removal, inputs.blanks[block.ID])
-		} else {
-			removal, relaxation, err = s.selectedRemoval(ctx, capability, block, removal, inputs)
-		}
+		removal, relaxation, err := s.removalFor(ctx, block, executable, inputs)
 		if err != nil {
 			return reconciliation.Plan{}, err
 		}
+		claims[block.ID] = claimOf(removal)
 		definition := block.BlockDefinition
 		definition.Relaxation = relaxation
 		definition.Dependencies = slices.Clone(definition.Dependencies)
@@ -108,14 +87,39 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 		definition.Requires = nil
 		definition.Description, definition.Impacts = removal.Description, removal.Impacts
 		definition.Consumes, definition.Groups = removal.Consumes, removal.Groups
-		definition.Inverse = inverseOf(removal.Retains, removal.Nothing, nil, hosts, inputs.blanks[block.ID], "", "", nil)
+		definition.Inverse = inverseOf(removal.Retains, removal.Nothing, nil, inputs.keptHosts[block.ID], inputs.blanks[block.ID], "", "", nil)
 		definitions = append(definitions, definition)
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Destroy, definitions)
 	if err != nil {
 		return reconciliation.Plan{}, err
 	}
-	return s.freezeInverse(plan)
+	return s.freezeInverse(plan, claims)
+}
+
+func (s Service) removalFor(ctx context.Context, block reconciliation.Block, executable operationstore.Executable, inputs removalInputs) (Removal, string, error) {
+	capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
+	if !ok {
+		return Removal{}, "", engineOtherBuild.Fail(
+			"this executable provides no "+block.Implementation+" to remove the block "+block.ID+" with",
+			removeWith(executable))
+	}
+	removal, err := capability.Removal(ctx, block)
+	if err == nil {
+		_, err = capability.Facts(block)
+	}
+	if err != nil {
+		return Removal{}, "", unreadable(block, executable, err)
+	}
+	if err := s.misLinked(block); err != nil {
+		return Removal{}, "", err
+	}
+	block.Relaxation = ""
+	if hosts := inputs.keptHosts[block.ID]; len(hosts) != 0 {
+		removal, err = keptRemoval(ctx, capability, block, executable)
+		return blankedRemoval(removal, inputs.blanks[block.ID]), "", err
+	}
+	return s.selectedRemoval(ctx, capability, block, removal, inputs)
 }
 
 func keptRemoval(ctx context.Context, capability Capability, block reconciliation.Block, executable operationstore.Executable) (Removal, error) {

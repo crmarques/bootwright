@@ -505,13 +505,15 @@ type SurvivingConsumer struct {
 // Removal describes inverse effects and authorization, deliberately excluding
 // identity, request and digests so planning cannot change what is removed.
 type Removal struct {
-	Description string
-	Impacts     []string
-	Retains     []string
-	Nothing     string
-	Consumes    []string
-	Groups      []reconciliation.Group
-	ReplaySafe  bool
+	Description   string
+	Impacts       []string
+	Retains       []string
+	Nothing       string
+	Consumes      []string
+	Groups        []reconciliation.Group
+	ReplaySafe    bool
+	Effects       []reconciliation.LocatedEffect
+	TakesNoAction bool
 }
 
 // Probe reads quiescence without mutation, attempt, log or before-state hooks.
@@ -752,6 +754,7 @@ type decisionPlanner interface {
 	refuseUnremovable(reconciliation.Plan) error
 	freshDestroy(context.Context, string, operationstore.Executable, string, removalScope, bool) (operationPlan, error)
 	computePhases(reconciliation.Plan) removalPhases
+	proveEffects(context.Context, reconciliation.Plan, removalPhases, operationstore.Operation) error
 	entryTargets(context.Context, View, operationPlan) ([]reconciliation.Block, error)
 	takeBackScope(context.Context, string, stagedFloor, liveState) ([]string, keptAnswer, error)
 	exitFrom(context.Context, string, stagedFloor, liveState, error) error

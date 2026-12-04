@@ -1090,6 +1090,15 @@ member, fails the test.
 | `.blocks[].inverse.survivors` | optional | the provided hosts its effects survive on |
 | `.blocks[].inverse.survivors[].machine` | required | the surviving host |
 | `.blocks[].inverse.survivors[].removedBy` | optional: absent means left | the step that removes its effects there |
+| `.blocks[].inverse.effects` | optional | the step's located effects, see [removal dispositions](#removal-dispositions) |
+| `.blocks[].inverse.effects[].class` | required | the effect's class |
+| `.blocks[].inverse.effects[].location` | required | where the effect lives |
+| `.blocks[].inverse.effects[].object` | required | the object phrase |
+| `.blocks[].inverse.effects[].disposition` | required | what the removal does about it |
+| `.blocks[].inverse.effects[].disposition.kind` | required | `removed`, `leaves-with` or `retained` |
+| `.blocks[].inverse.effects[].disposition.block` | `leaves-with` only | the covering step it leaves with |
+| `.blocks[].inverse.effects[].disposition.reason` | `retained` only | the reason code it is kept |
+| `.blocks[].inverse.basis` | optional: absent means its removal runs | `declared`: the engine settles the step by declaration |
 | `.blocks[].kind` | required | the object kind |
 | `.blocks[].object` | required | the object name |
 | `.blocks[].implementation` | required | the resolved implementation identity |
@@ -3164,7 +3173,7 @@ held the same way.
 | `clients.publication-missing` | the controller prerequisites block runs without the stage capability that publishes its clients, so nothing ran |
 | `clusterobjects.identity-unavailable` | the apply that owns the cluster objects named no ownership identity, so no adapter ran |
 | `clusterobjects.operation-unsupported` | a cluster object run was asked for an operation other than apply or observe, so no adapter ran |
-| `destroy.inverse-unstated` | a removal step states no effect, nothing it keeps, no step it leaves with and no reason it has nothing to take back, or nothing to take back beside steps it leaves with, so nothing was registered |
+| `destroy.inverse-unstated` | a removal step states no effect, nothing it keeps, no step it leaves with and no reason it has nothing to take back, nothing to take back beside steps it leaves with, an effect outside the closed sets or with no disposition, or no action of its own beside an effect it performs or removes, so nothing was registered |
 | `destroy.machines-left-running` | a warning that a destroy started Machines for a hosted removal and completed without stopping them again |
 | `discovery.records-conflict` | more than one owned disk inventory competes for one Machine |
 | `discovery.records-mismatch` | a recorded disk inventory or attempt names another Machine, request or execution than the block froze |
@@ -3258,7 +3267,7 @@ remedy.
 | Gate | When it runs | What it reads | Stop |
 | --- | --- | --- | --- |
 | Leaves-with containment | at the decision under the shared lock, preview included, for a fresh staged destroy or a widening to a floor | each frozen inverse's `leavesWith` against the staged plan | [`destroy.stage-keeps-host`](cli/stops.md#staged-destroy-decisions) |
-| Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors | [`destroy.inverse-moved`](cli/stops.md#decisions) |
+| Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors, effects and basis | [`destroy.inverse-moved`](cli/stops.md#decisions) |
 | Kept contracts | at the decision of a continuation, preview included, and at each attempt before its effect | the kept-hosts and root-reset contract fingerprints against the operation's recorded contracts | [`engine.other-build`](cli/stops.md#decisions) |
 | Binding reopen | after confirmation, before the exclusive lock; the preview only checks the listing | each Secret binding the removal presents ([bindings of a removal](#bindings-of-a-removal)) | [`engine.binding-lost`](cli/stops.md#decisions) |
 | Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview | the survivors each removal phase froze | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
@@ -3528,13 +3537,14 @@ states what it keeps by design (`retains`), the blocks of the same removal its
 effect leaves with (`leavesWith`), the kept Machines a staged removal is
 complete on (`keptHosts`), a Machine step's host coverage (`covers`), a
 host-bound step's [retirement need](#retirement-need-and-host-coverage)
-(`needs`), the provided hosts its effects survive on (`survivors`), the kept
-Machines whose root disks it blanks (`blanks`, which does not count as
-stating), or why it has nothing to take back (`nothing`), which a capability states through `lifecycle.Removal`. `nothing`
+(`needs`), the provided hosts its effects survive on (`survivors`), its located
+effects and its basis ([removal dispositions](#removal-dispositions),
+`effects`, `basis`), the kept Machines whose root disks it blanks (`blanks`,
+which does not count as stating), or why it has nothing to take back (`nothing`), which a capability states through `lifecycle.Removal`. `nothing`
 stands alone, and only a removal plan carries the member
 (`TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt`). A removal whose
 block lists no impact and states none of `retains`, `leavesWith`, `keptHosts`,
-`covers`, `needs`, `survivors` and `nothing` refuses `destroy.inverse-unstated` before
+`effects` and `nothing` refuses `destroy.inverse-unstated` before
 registration (`TestARemovalStepThatStatesNoInverseRefusesBeforeRegistration`,
 `TestEveryExampleRemovalStepStatesItsInverse`).
 
@@ -3656,6 +3666,53 @@ mark proves as foreign and refuses, leaving them in place, so its cost is a
 stuck or partial destroy. A change loosening what an observation accepts as
 this context's own has no such backstop, so it requires explicit safety review
 and updated current contract evidence under the development policy.
+
+### Removal dispositions
+
+Each capability declares, in `lifecycle.Removal.Effects`, the effects its
+block's apply left, each a `reconciliation.LocatedEffect` built from the
+frozen request: a class (`configuration`, `host-setting`,
+`regenerable-content`, `data`, `credential`, `disk-overwrite`), a location
+of the closed grammar `machine/<m>/root`, `machine/<m>/disk/<id>`,
+`machine/<m>/bmc`, `machine/<m>/firmware`, `cluster/<c>`,
+`service/<kind>/<name>`, `controller`, `provider/<host>` or
+`external/<ref>` (`reconciliation.ParseLocation` refuses any other), an
+object phrase, and its own claim: removed, retained with a reason, or none.
+Needs stay declared in `Contract()`; an effect's location decides only its
+disposition, never a [retirement need](#retirement-need-and-host-coverage).
+
+The engine gives each effect exactly one disposition as the removal plan
+freezes. A location is gone through a covering step whose frozen `covers`
+leaves it gone: a root gone for `machine/<m>/root`, `deleted`, `data-disks`
+or `root-erased` for `machine/<m>/disk/*`, `deleted` for every location of
+the Machine, and `cluster/<c>` once every Machine it has nodes on has its
+root gone. An effect on a gone location leaves with the covering step when
+its step retires with its hosts or claims nothing of it, and is removed when
+its step is the covering step or removes it; every `leaves-with` block is in
+the step's `leavesWith`. An effect on a location that stays is removed when
+its step removes it, else retained, the engine's reason first: under
+`abandon=<m>` `operator-abandonment`, under `erase=<m>:retain`
+`operator-waiver`, on a released Machine (`lifecycle.MachineRelease`)
+`released-machine`, on a provided Machine `operator-owned-host`; then the
+capability's own reason, `shared-host-software`, `set-only-setting` or
+`outlives-context`. A cluster takes the reason all its node Machines share.
+An effect left with none, outside the closed sets, or a claim of another
+kind refuses `destroy.inverse-unstated` before registration, naming the step
+and the effect (`TestAnEffectWithNoDispositionRefusesBeforeRegistration`,
+`TestAnEffectOnACoveredLocationLeavesWithItsCoveringStep`).
+
+A capability whose removal takes no action of its own says so
+(`Removal.TakesNoAction`); the step then freezes `basis` `declared`, which
+needs no impacts, no relaxation and no removed effect, or the freeze refuses
+`destroy.inverse-unstated` as a defect of the capability. The plan freezes
+`effects` and `basis` in the inverse, and every later decision that
+continues the removal, its preview included, and a replacement that resolves
+its unproved blocks, re-derives both through the same removal path under the
+plan's frozen relaxations and kept hosts and compares them as structures; a
+difference refuses `destroy.inverse-moved` before any effect
+(`TestARecomputedEffectOrBasisThatDiffersRefusesBeforeAnyEffect`). One guard
+holds every member of the frozen inverse to such a proof
+(`TestProveInverseRefusesEveryFrozenMemberMoved`).
 
 ## Keep-going removal
 
