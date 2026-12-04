@@ -1018,6 +1018,27 @@ func walkGates(runner *walkRunner, input string, planned *lifecycle.PlanResult, 
 // whose child Machines its phases defer behind an online removal.
 var walkCorpus = []string{"physical-tiebreaker-signon", "lab-rhel+firewall", "lab-kubevirt-nested"}
 
+// walkHeavy are the walked inputs whose walk takes minutes on a loaded host,
+// its cost the engine's plan and record JSON coding: they walk only when
+// BOOTWRIGHT_REMOVAL_WALK=all, as make walk sets it.
+var walkHeavy = map[string]bool{"physical-tiebreaker-signon": true, "lab-kubevirt-nested": true}
+
+// walkAll is the environment setting that walks the heavy inputs too.
+const walkAll = "BOOTWRIGHT_REMOVAL_WALK"
+
+// walkSkip skips a walk under the race detector, whose engine concurrency the
+// composed real-runner test holds, and a heavy input unless walkAll asks for
+// every input.
+func walkSkip(t *testing.T, input string) {
+	t.Helper()
+	if raceEnabled {
+		t.Skip("the removal walk is too slow under the race detector; the composed real-runner test holds the engine's concurrency")
+	}
+	if walkHeavy[input] && os.Getenv(walkAll) != "all" {
+		t.Skipf("the walk of %s runs only with %s=all; run make walk", input, walkAll)
+	}
+}
+
 // walkStops is, by walked input, every Machine its destroy preview names to
 // stop, and walkStopsFirst those RemovalPreview stops before any removal: a
 // physical host retired with its cluster is stopped by its own release, and
@@ -1041,7 +1062,8 @@ var (
 // the preview names to stop first are running, then, once they are stopped,
 // passes its entry proof, phases and online boundary as RemovalPreview
 // derives them, and ends done. At least one input defers a Machine behind an
-// online removal, so the boundary gate holds something.
+// online removal, so the boundary gate holds something, when every input
+// walks.
 func TestEveryCorpusRemovalPassesItsGates(t *testing.T) {
 	t.Parallel()
 	var mutex sync.Mutex
@@ -1054,6 +1076,7 @@ func TestEveryCorpusRemovalPassesItsGates(t *testing.T) {
 	for _, input := range walkCorpus {
 		t.Run(input, func(t *testing.T) {
 			t.Parallel()
+			walkSkip(t, input)
 			engine := walkOf(t, input)
 			engine.applyWhole()
 			planned, preview := engine.previewDestroy()
@@ -1118,6 +1141,7 @@ func TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof(t *testing.T) {
 	for _, input := range []string{"physical-tiebreaker-signon", "lab-rhel+firewall"} {
 		t.Run(input, func(t *testing.T) {
 			t.Parallel()
+			walkSkip(t, input)
 			engine := walkOf(t, input)
 			engine.applyWhole()
 			planned, preview := engine.previewDestroy()
@@ -1153,8 +1177,12 @@ func TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof(t *testing.T) {
 // then stops at the boundary: it removes no deferred Machine. The destroy
 // after it, once the answer is known, resumes the finished online removals
 // as done, running none of them again, and takes the Machines back.
+//
+// It runs in make check although lab-kubevirt-nested is a heavy input: it is
+// the walk's one gate on the online boundary.
 func TestRemovalStopsAtTheBoundaryOnAnUnknownHost(t *testing.T) {
 	t.Parallel()
+	walkSkip(t, "")
 	engine := walkOf(t, "lab-kubevirt-nested")
 	engine.applyWhole()
 	planned, preview := engine.previewDestroy()

@@ -1,4 +1,4 @@
-.PHONY: build release wheels vulngate licenses licenses-check tool-table tool-table-outdated tool-records-refresh tool-records-verify container-build test vet fmt-check modules-check tidy-check completion-test vulncheck ansible-check docs-check acceptance-report execution-contracts-check focus quick race check-offline check check-go staticcheck cover cover-floors fix-pack
+.PHONY: build release wheels vulngate licenses licenses-check tool-table tool-table-outdated tool-records-refresh tool-records-verify container-build test vet fmt-check modules-check tidy-check completion-test vulncheck ansible-check docs-check acceptance-report execution-contracts-check focus quick race walk check-offline check check-go staticcheck cover cover-floors fix-pack
 
 GO := ./scripts/go
 VULNDB ?= https://vuln.go.dev
@@ -302,6 +302,13 @@ RACE_PACKAGES = ./internal/machine/account/... ./internal/reconciliation/... ./i
 	./internal/workspace/selectionfs
 
 RACE_TIMEOUT = 30m
+
+# The removal walk over every input it walks, the heavy ones included; make
+# check runs only its fast subset, and the race detector none of it.
+WALK_TESTS = ^(TestEveryCorpusRemovalPassesItsGates|TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof|TestRemovalStopsAtTheBoundaryOnAnUnknownHost|TestTheWalkGuardFindsTheLocalControllerPorts)$$
+
+walk: wheels
+	BOOTWRIGHT_REMOVAL_WALK=all $(GO) test -timeout 60m -count=1 -run '$(WALK_TESTS)' ./cmd/bootwright
 
 race: wheels
 	$(GO) test -race -timeout $(RACE_TIMEOUT) $(RACE_PACKAGES)
