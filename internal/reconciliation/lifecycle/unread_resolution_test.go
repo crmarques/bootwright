@@ -170,7 +170,7 @@ func TestATakenBackStepMarksNothingRetired(t *testing.T) {
 
 func TestKeepGoingDefersSourceProofInAContextWithAFill(t *testing.T) {
 	t.Parallel()
-	h := scheduled(t, 1, definition("provider"), dependent("enrollment", "provider"), definition("artifact"), definition("registry"), dependent("fill", "registry"))
+	h := scheduled(t, 1, definition("registry"), dependent("fill", "registry"), definition("base"), dependent("provider", "base"), dependent("enrollment", "provider"), definition("artifact"))
 	h.reconfigure(func(c *TestConfig) {
 		c.Capabilities = testResolver{capability: &abandoningTestCapability{testCapability: h.capability, abandonable: map[string]bool{"enrollment": true}}}
 	})
@@ -185,6 +185,10 @@ func TestKeepGoingDefersSourceProofInAContextWithAFill(t *testing.T) {
 	partial, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: true}, SkipConfirmation: true})
 	if err == nil || partial == nil || partial.Receipt.State != "paused" || !slices.Contains(h.capability.destroys, "registry") {
 		t.Fatalf("a keep-going destroy beside a fill = %+v, %v, effects = %v", partial, diagnostics.Of(err), h.capability.destroys)
+	}
+	plan := currentPlan(t, h)
+	if fill := blockOf(&plan, "fill"); fill.Inverse == nil || len(fill.Inverse.Takers()) != 1 {
+		t.Fatalf("the destroy carries no taken-back fill: %+v", fill.Inverse)
 	}
 	again, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: true}, SkipConfirmation: true})
 	if err == nil || again == nil || again.Receipt.State != "paused" || again.Receipt.Operation != partial.Receipt.Operation {
