@@ -83,14 +83,14 @@ func receiptEvidence(receipt EraseReceipt) json.RawMessage {
 func TestARelaxedEraseStatesWhatItStillDoesAndWhatItLeaves(t *testing.T) {
 	_, block, _ := relaxableErase(t, relaxableMachine(EraseLogicalOverwrite, EraseMetadataClear))
 	capability := New(nil)
-	if !capability.RelaxesMachine(block) {
+	if !lifecycle.OffersRelaxation(capability, block, block.Object, lifecycle.EraseRetain) || !lifecycle.OffersRelaxation(capability, block, block.Object, lifecycle.EraseMetadataClear) || lifecycle.OffersRelaxation(capability, block, block.Object, lifecycle.Abandon) {
 		t.Fatal("the erase block does not offer a relaxation for its Machine")
 	}
 	declared, err := capability.Removal(context.Background(), block)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	cleared, err := capability.Relax(context.Background(), block, lifecycle.EraseMetadataClear)
+	cleared, err := capability.Relax(context.Background(), block, lifecycle.EraseMetadataClear, block.Object)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
@@ -100,7 +100,7 @@ func TestARelaxedEraseStatesWhatItStillDoesAndWhatItLeaves(t *testing.T) {
 	}) || !slices.Equal(cleared.Consumes, []string{reconciliation.AuthorizationDataLoss}) {
 		t.Fatalf("the metadataClear relaxation is %+v", cleared)
 	}
-	retained, err := capability.Relax(context.Background(), block, lifecycle.EraseRetain)
+	retained, err := capability.Relax(context.Background(), block, lifecycle.EraseRetain, block.Object)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
@@ -111,7 +111,7 @@ func TestARelaxedEraseStatesWhatItStillDoesAndWhatItLeaves(t *testing.T) {
 		t.Fatalf("the retain relaxation is %+v", retained)
 	}
 	for _, method := range []string{lifecycle.EraseMetadataClear, lifecycle.EraseRetain} {
-		again, err := capability.Relax(context.Background(), block, method)
+		again, err := capability.Relax(context.Background(), block, method, block.Object)
 		first := map[string]lifecycle.Removal{lifecycle.EraseMetadataClear: cleared, lifecycle.EraseRetain: retained}[method]
 		if err != nil || !reflect.DeepEqual(again, first) {
 			t.Fatalf("a repeated %s relaxation planned %+v, then %+v (%v)", method, first, again, err)
@@ -190,7 +190,7 @@ func TestAnEraseRelaxationThatChangesNothingOrIsNoRelaxationRefuses(t *testing.T
 		}(), lifecycle.EraseRetain, "is not the removal erase", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := New(nil).Relax(context.Background(), test.block, test.method)
+			_, err := New(nil).Relax(context.Background(), test.block, test.method, test.block.Object)
 			expectRefusal(t, err, "erase.relaxation-inapplicable")
 			reported := diagnostics.Of(err)[0]
 			if !strings.Contains(reported.Message, test.message) || !strings.Contains(reported.Remediation, test.remedy) {
@@ -198,10 +198,10 @@ func TestAnEraseRelaxationThatChangesNothingOrIsNoRelaxationRefuses(t *testing.T
 			}
 		})
 	}
-	if New(nil).RelaxesMachine(foreign) || New(nil).RelaxesMachine(renamed) {
+	if len(New(nil).Loci(foreign)) != 0 || len(New(nil).Loci(renamed)) != 0 {
 		t.Fatal("a block not named for its Machine's erase offered a relaxation")
 	}
-	if _, err := New(nil).Relax(context.Background(), cleared, lifecycle.EraseRetain); err != nil {
+	if _, err := New(nil).Relax(context.Background(), cleared, lifecycle.EraseRetain, cleared.Object); err != nil {
 		t.Fatalf("a metadata-only policy refused to be waived: %v", diagnostics.Of(err))
 	}
 }

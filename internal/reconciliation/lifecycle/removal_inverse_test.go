@@ -215,9 +215,11 @@ func (c *recordedCapability) Destroy(ctx context.Context, execution Execution) (
 	return c.testCapability.Destroy(ctx, execution)
 }
 
-func (c *recordedCapability) RelaxesMachine(reconciliation.Block) bool { return c.relaxes }
+func (c *recordedCapability) Loci(block reconciliation.Block) []Locus {
+	return machineLocus(block, c.relaxes, eraseRelaxations...)
+}
 
-func (c *recordedCapability) Relax(_ context.Context, block reconciliation.Block, _ string) (Removal, error) {
+func (c *recordedCapability) Relax(_ context.Context, block reconciliation.Block, _, _ string) (Removal, error) {
 	return Removal{Description: "retain " + block.Object, Effects: keptEffects("what " + block.Object + " holds")}, nil
 }
 

@@ -15,15 +15,18 @@ func (p plannedCapability) Unregistered(ctx context.Context, block reconciliatio
 	return unregisterer.Unregistered(ctx, block)
 }
 
-func (p plannedCapability) RelaxesMachine(block reconciliation.Block) bool {
-	relaxer, ok := p.Capability.(RemovalRelaxer)
-	return ok && relaxer.RelaxesMachine(block)
+func (p plannedCapability) Loci(block reconciliation.Block) []Locus {
+	loci, ok := p.Capability.(RemovalLoci)
+	if !ok {
+		return nil
+	}
+	return loci.Loci(block)
 }
 
-func (p plannedCapability) Relax(ctx context.Context, block reconciliation.Block, method string) (Removal, error) {
-	relaxer, ok := p.Capability.(RemovalRelaxer)
+func (p plannedCapability) Relax(ctx context.Context, block reconciliation.Block, method, machine string) (Removal, error) {
+	loci, ok := p.Capability.(RemovalLoci)
 	if !ok {
 		return Removal{}, errors.New("the journey capability relaxes no removal")
 	}
-	return relaxer.Relax(ctx, block, method)
+	return loci.Relax(ctx, block, method, machine)
 }

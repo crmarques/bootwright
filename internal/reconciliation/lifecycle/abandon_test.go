@@ -21,11 +21,11 @@ type abandoningTestCapability struct {
 	abandonable map[string]bool
 }
 
-func (c *abandoningTestCapability) AbandonsMachine(block reconciliation.Block) bool {
-	return c.abandonable[block.ID]
+func (c *abandoningTestCapability) Loci(block reconciliation.Block) []Locus {
+	return machineLocus(block, c.abandonable[block.ID], Abandon)
 }
 
-func (c *abandoningTestCapability) Abandon(_ context.Context, block reconciliation.Block) (Removal, error) {
+func (c *abandoningTestCapability) Relax(_ context.Context, block reconciliation.Block, _, _ string) (Removal, error) {
 	return Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object}, Consumes: []string{reconciliation.AuthorizationDataLoss}}, nil
 }
 

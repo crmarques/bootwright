@@ -178,9 +178,14 @@ type abandoning struct {
 	blocks map[string]bool
 }
 
-func (c abandoning) AbandonsMachine(block reconciliation.Block) bool { return c.blocks[block.ID] }
+func (c abandoning) Loci(block reconciliation.Block) []lifecycle.Locus {
+	if !c.blocks[block.ID] {
+		return nil
+	}
+	return []lifecycle.Locus{{Machine: block.Object, Methods: []string{lifecycle.Abandon}}}
+}
 
-func (c abandoning) Abandon(_ context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
+func (c abandoning) Relax(_ context.Context, block reconciliation.Block, _, _ string) (lifecycle.Removal, error) {
 	return lifecycle.Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object}, Reads: true}, nil
 }
 

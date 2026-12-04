@@ -72,11 +72,11 @@ func (d killDeclarer) Removal(ctx context.Context, block reconciliation.Block) (
 
 type killEraser struct{ *killHost }
 
-func (killEraser) RelaxesMachine(block reconciliation.Block) bool {
-	return block.Object == killErased
+func (killEraser) Loci(block reconciliation.Block) []Locus {
+	return machineLocus(block, block.Object == killErased, eraseRelaxations...)
 }
 
-func (killEraser) Relax(_ context.Context, block reconciliation.Block, method string) (Removal, error) {
+func (killEraser) Relax(_ context.Context, block reconciliation.Block, method, _ string) (Removal, error) {
 	return Removal{
 		Description: "remove the host state of " + block.Object + " and " + method + " its disks",
 		Impacts:     []string{"remove-host-state " + block.Object, "erase-" + method + " " + block.Object},

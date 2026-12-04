@@ -22,11 +22,20 @@ type relaxingTestCapability struct {
 	relaxed   []string
 }
 
-func (c *relaxingTestCapability) RelaxesMachine(block reconciliation.Block) bool {
-	return c.relaxable[block.ID]
+var eraseRelaxations = []string{EraseMetadataClear, EraseRetain}
+
+func machineLocus(block reconciliation.Block, offers bool, methods ...string) []Locus {
+	if !offers {
+		return nil
+	}
+	return []Locus{{Machine: block.Object, Methods: methods}}
 }
 
-func (c *relaxingTestCapability) Relax(_ context.Context, block reconciliation.Block, method string) (Removal, error) {
+func (c *relaxingTestCapability) Loci(block reconciliation.Block) []Locus {
+	return machineLocus(block, c.relaxable[block.ID], eraseRelaxations...)
+}
+
+func (c *relaxingTestCapability) Relax(_ context.Context, block reconciliation.Block, method, _ string) (Removal, error) {
 	c.record(&c.relaxed, block.ID+":"+method+":"+block.Relaxation)
 	if err := c.refused[method]; err != nil {
 		return Removal{}, err

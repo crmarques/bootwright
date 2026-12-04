@@ -30,9 +30,11 @@ func (m coveringMachine) Coverage(block reconciliation.Block) string {
 	return *m.coverage
 }
 
-func (coveringMachine) RelaxesMachine(block reconciliation.Block) bool { return block.ID == "machine" }
+func (coveringMachine) Loci(block reconciliation.Block) []Locus {
+	return machineLocus(block, block.ID == "machine", eraseRelaxations...)
+}
 
-func (coveringMachine) Relax(_ context.Context, block reconciliation.Block, method string) (Removal, error) {
+func (coveringMachine) Relax(_ context.Context, block reconciliation.Block, method, _ string) (Removal, error) {
 	return Removal{Description: "remove " + block.Object + " relaxed to " + method, Impacts: []string{method + "-" + block.Object},
 		Effects: keptEffects("the disks of " + block.Object + ", erase waived")}, nil
 }
@@ -61,11 +63,14 @@ func (needingStep) Quiescent(context.Context, Probe) (Quiescence, error) {
 // Machine, as the provided-Machine enrollment does.
 type abandoningInstallation struct{ coveringMachine }
 
-func (abandoningInstallation) AbandonsMachine(block reconciliation.Block) bool {
-	return block.ID == "installation"
+func (a abandoningInstallation) Loci(block reconciliation.Block) []Locus {
+	return append(a.coveringMachine.Loci(block), machineLocus(block, block.ID == "installation", Abandon)...)
 }
 
-func (abandoningInstallation) Abandon(_ context.Context, block reconciliation.Block) (Removal, error) {
+func (a abandoningInstallation) Relax(ctx context.Context, block reconciliation.Block, method, machine string) (Removal, error) {
+	if method != Abandon {
+		return a.coveringMachine.Relax(ctx, block, method, machine)
+	}
 	return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Effects: keptEffects("the installation, left in place"), Consumes: []string{}}, nil
 }
 

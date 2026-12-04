@@ -16,11 +16,11 @@ import (
 // operator may abandon, as the provided-Machine enrollment's is.
 type killAbandoner struct{ *killHost }
 
-func (a killAbandoner) AbandonsMachine(block reconciliation.Block) bool {
-	return a.abandonable[block.ID]
+func (a killAbandoner) Loci(block reconciliation.Block) []Locus {
+	return machineLocus(block, a.abandonable[block.ID], Abandon)
 }
 
-func (killAbandoner) Abandon(_ context.Context, block reconciliation.Block) (Removal, error) {
+func (killAbandoner) Relax(_ context.Context, block reconciliation.Block, _, _ string) (Removal, error) {
 	return Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object}, Consumes: []string{reconciliation.AuthorizationDataLoss}}, nil
 }
 

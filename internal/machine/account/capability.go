@@ -180,15 +180,20 @@ func removal(request Request) lifecycle.Removal {
 		}}
 }
 
-func (Capability) AbandonsMachine(block reconciliation.Block) bool {
-	_, err := decode(block)
-	return err == nil
+func (Capability) Loci(block reconciliation.Block) []lifecycle.Locus {
+	if _, err := decode(block); err != nil {
+		return nil
+	}
+	return []lifecycle.Locus{{Machine: block.Object, Methods: []string{lifecycle.Abandon}}}
 }
 
-func (Capability) Abandon(_ context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
+func (c Capability) Relax(_ context.Context, block reconciliation.Block, method, machine string) (lifecycle.Removal, error) {
 	request, err := decode(block)
 	if err != nil {
 		return lifecycle.Removal{}, err
+	}
+	if !lifecycle.OffersRelaxation(c, block, machine, method) {
+		return lifecycle.Removal{}, fmt.Errorf("the enrollment of Machine/%s offers no %s relaxation for Machine/%s", block.Object, method, machine)
 	}
 	place := request.Placement
 	return lifecycle.Removal{Reads: true, Description: "leave the owned login " + place.User + " on " + place.Machine + " in place, contacting nothing",

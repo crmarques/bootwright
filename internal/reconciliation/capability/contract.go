@@ -26,7 +26,6 @@ const (
 	Deletion               Face = "deletion"
 	Release                Face = "release"
 	Relax                  Face = "relax"
-	Abandon                Face = "abandon"
 	ControllerIndependence Face = "controller-independence"
 	RecordProves           Face = "record-proves"
 	ProducedIdentity       Face = "produced-identity"
@@ -34,7 +33,7 @@ const (
 )
 
 func Faces() []Face {
-	return []Face{StartPower, RootReset, Deletion, Release, Relax, Abandon, ControllerIndependence, RecordProves, ProducedIdentity, Carries}
+	return []Face{StartPower, RootReset, Deletion, Release, Relax, ControllerIndependence, RecordProves, ProducedIdentity, Carries}
 }
 
 type EntryPower string

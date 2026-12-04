@@ -108,21 +108,18 @@ func contractRemovalFaces(t *testing.T, capability lifecycle.Capability, block r
 		faced.Inverse = &reconciliation.Inverse{KeptHosts: []string{block.Object}}
 		add("KeptHostsRemoval", removal, err, faced)
 	}
-	if abandoner, ok := capability.(lifecycle.RemovalAbandoner); ok && abandoner.AbandonsMachine(block) {
-		removal, err := abandoner.Abandon(context.Background(), block)
-		faced := block
-		faced.Relaxation = lifecycle.Abandon
-		add("Abandon", removal, err, faced)
-	}
-	if relaxer, ok := capability.(lifecycle.RemovalRelaxer); ok && relaxer.RelaxesMachine(block) {
-		for _, method := range []string{lifecycle.EraseRetain, lifecycle.EraseMetadataClear} {
-			removal, err := relaxer.Relax(context.Background(), block, method)
-			if err != nil {
-				continue
+	if loci, ok := capability.(lifecycle.RemovalLoci); ok {
+		for _, locus := range loci.Loci(block) {
+			for _, method := range locus.Methods {
+				removal, err := loci.Relax(context.Background(), block, method, locus.Machine)
+				faced := block
+				faced.Relaxation = method
+				if method == lifecycle.Abandon {
+					add("Abandon", removal, err, faced)
+				} else if err == nil {
+					add("Relax "+method, removal, nil, faced)
+				}
 			}
-			faced := block
-			faced.Relaxation = method
-			add("Relax "+method, removal, nil, faced)
 		}
 	}
 	if recorded, ok := capability.(lifecycle.RecordedRemoval); ok {

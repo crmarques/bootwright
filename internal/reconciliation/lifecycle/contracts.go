@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -286,9 +287,25 @@ type PowerContainment interface {
 	PowerContainer(reconciliation.Block) (reconciliation.ObjectRef, error)
 }
 
-type RemovalRelaxer interface {
-	RelaxesMachine(reconciliation.Block) bool
-	Relax(context.Context, reconciliation.Block, string) (Removal, error)
+type Locus struct {
+	Machine      string
+	Methods      []string
+	GuardsOthers bool
+}
+
+// RemovalLoci opts in only a part whose effect lives on the host of the
+// Machine its locus names, and whose next apply refuses, never adopts, what a
+// relaxed part leaves there.
+type RemovalLoci interface {
+	Loci(reconciliation.Block) []Locus
+	Relax(ctx context.Context, block reconciliation.Block, method, machine string) (Removal, error)
+}
+
+func OffersRelaxation(capability Capability, block reconciliation.Block, machine, method string) bool {
+	loci, has := capability.(RemovalLoci)
+	return has && slices.ContainsFunc(loci.Loci(block), func(locus Locus) bool {
+		return locus.Machine == machine && slices.Contains(locus.Methods, method)
+	})
 }
 
 type RecordedRemoval interface {
@@ -373,14 +390,6 @@ type RootReset struct {
 
 type RemovalUnregisterer interface {
 	Unregistered(context.Context, reconciliation.Block) (Removal, bool, error)
-}
-
-// RemovalAbandoner opts in only a block whose effect lives on the host of the
-// Machine its Object names, and whose next apply refuses, never adopts, what
-// that effect leaves there.
-type RemovalAbandoner interface {
-	AbandonsMachine(reconciliation.Block) bool
-	Abandon(context.Context, reconciliation.Block) (Removal, error)
 }
 
 type Hosts interface {

@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -14,18 +15,17 @@ type modifierCapability struct {
 	*testCapability
 }
 
-func (c *modifierCapability) RelaxesMachine(reconciliation.Block) bool { return true }
+func (c *modifierCapability) Loci(block reconciliation.Block) []Locus {
+	return machineLocus(block, true, append(slices.Clone(eraseRelaxations), Abandon)...)
+}
 
-func (c *modifierCapability) Relax(ctx context.Context, block reconciliation.Block, method string) (Removal, error) {
+func (c *modifierCapability) Relax(ctx context.Context, block reconciliation.Block, method, _ string) (Removal, error) {
+	if method == Abandon {
+		return Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object}}, nil
+	}
 	removal, err := c.testCapability.Removal(ctx, block)
 	removal.Description = "remove " + block.Object + " relaxed to " + method
 	return removal, err
-}
-
-func (c *modifierCapability) AbandonsMachine(reconciliation.Block) bool { return true }
-
-func (c *modifierCapability) Abandon(_ context.Context, block reconciliation.Block) (Removal, error) {
-	return Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object}}, nil
 }
 
 func (c *modifierCapability) Unregistered(ctx context.Context, block reconciliation.Block) (Removal, bool, error) {

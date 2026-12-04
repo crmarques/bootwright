@@ -172,10 +172,8 @@ func (s Service) removalFacts(block reconciliation.Block, fact *BlockFacts) erro
 	if facts.KeptOnline {
 		fact.OnlineKeptHosts = facts.OnlineKept
 	}
-	relaxer, relaxes := capability.(RemovalRelaxer)
-	fact.RelaxesMachine = relaxes && relaxer.RelaxesMachine(block)
-	abandoner, abandons := capability.(RemovalAbandoner)
-	fact.AbandonsMachine = abandons && abandoner.AbandonsMachine(block)
+	fact.RelaxesMachine = OffersRelaxation(capability, block, block.Object, EraseMetadataClear) || OffersRelaxation(capability, block, block.Object, EraseRetain)
+	fact.AbandonsMachine = OffersRelaxation(capability, block, block.Object, Abandon)
 	_, fact.KeepsHosts = capability.(KeptHostRemoval)
 	fact.RetiresOffline = contractOf(capability).RetiresOffline
 	if hosted, hosts := capability.(HostedConsumer); hosts {

@@ -53,9 +53,11 @@ func (c underReporting) Hosts(reconciliation.Block) ([]hostuse.HostUse, error) {
 // abandoningClaim offers abandonment of a provided Machine's hardware claim.
 type abandoningClaim struct{ machineBinding }
 
-func (abandoningClaim) AbandonsMachine(block reconciliation.Block) bool { return block.ID == "claim" }
+func (abandoningClaim) Loci(block reconciliation.Block) []Locus {
+	return machineLocus(block, block.ID == "claim", Abandon)
+}
 
-func (abandoningClaim) Abandon(_ context.Context, block reconciliation.Block) (Removal, error) {
+func (abandoningClaim) Relax(_ context.Context, block reconciliation.Block, _, _ string) (Removal, error) {
 	return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Effects: keptEffects("the server, left in place"), Consumes: []string{}}, nil
 }
 

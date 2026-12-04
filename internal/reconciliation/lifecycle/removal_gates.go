@@ -141,8 +141,7 @@ func (s Service) abandonExit(contextName string, floor stagedFloor, plan reconci
 			return ""
 		}
 		capability, resolved := s.capabilities.Resolve(block.Kind, block.Implementation)
-		abandoner, abandons := capability.(RemovalAbandoner)
-		if !resolved || !abandons || !abandoner.AbandonsMachine(block) || methods[block.Object] != "" {
+		if !resolved || !OffersRelaxation(capability, block, block.Object, Abandon) || methods[block.Object] != "" {
 			return ""
 		}
 		added[block.Object] = Abandon

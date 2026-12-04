@@ -30,7 +30,7 @@ func removalArms(resolver lifecycle.CapabilityResolver, applied reconciliation.P
 		if !ok {
 			continue
 		}
-		if relaxer, relaxes := capability.(lifecycle.RemovalRelaxer); relaxes && relaxer.RelaxesMachine(block) {
+		if lifecycle.OffersRelaxation(capability, block, block.Object, lifecycle.EraseRetain) {
 			for _, method := range relaxationsThatChange(block) {
 				if arms[method] == nil {
 					arms[method] = map[string]string{}
@@ -38,7 +38,7 @@ func removalArms(resolver lifecycle.CapabilityResolver, applied reconciliation.P
 				arms[method][block.Object] = method
 			}
 		}
-		if abandoner, abandons := capability.(lifecycle.RemovalAbandoner); abandons && abandoner.AbandonsMachine(block) {
+		if lifecycle.OffersRelaxation(capability, block, block.Object, lifecycle.Abandon) {
 			if arms[lifecycle.Abandon] == nil {
 				arms[lifecycle.Abandon] = map[string]string{}
 			}
@@ -124,7 +124,7 @@ func TestTheMetadataClearArmRelaxesOnlyMachinesItChanges(t *testing.T) {
 	every := map[string]string{}
 	for _, block := range applied.Blocks {
 		capability, _ := resolver.Resolve(block.Kind, block.Implementation)
-		if relaxer, relaxes := capability.(lifecycle.RemovalRelaxer); relaxes && relaxer.RelaxesMachine(block) {
+		if lifecycle.OffersRelaxation(capability, block, block.Object, lifecycle.EraseMetadataClear) {
 			every[block.Object] = lifecycle.EraseMetadataClear
 		}
 	}
@@ -177,9 +177,8 @@ func TestARemovalThatActsNeverDeclaresNoAction(t *testing.T) {
 				continue
 			}
 			declared[block.Implementation] = true
-			_, relaxes := capability.(lifecycle.RemovalRelaxer)
-			_, abandons := capability.(lifecycle.RemovalAbandoner)
-			if len(removal.Impacts) != 0 || relaxes || abandons || slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
+			_, relaxes := capability.(lifecycle.RemovalLoci)
+			if len(removal.Impacts) != 0 || relaxes || slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
 				return effect.Disposition.Kind == reconciliation.DispositionRemoved
 			}) {
 				t.Errorf("%s: the declared removal %s (%s) acts: %+v", planned.name, block.ID, block.Implementation, removal)

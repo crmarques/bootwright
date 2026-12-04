@@ -101,11 +101,10 @@ func relaxedRemoval(ctx context.Context, capability Capability, block reconcilia
 	if named && method == Abandon {
 		return abandonedRemoval(ctx, capability, block, removal)
 	}
-	relaxer, relaxes := capability.(RemovalRelaxer)
-	if !named || !relaxes || !relaxer.RelaxesMachine(block) {
+	if !named || !OffersRelaxation(capability, block, block.Object, method) {
 		return removal, "", nil
 	}
-	relaxed, err := relaxer.Relax(ctx, block, method)
+	relaxed, err := capability.(RemovalLoci).Relax(ctx, block, method, block.Object)
 	if err != nil {
 		return Removal{}, "", err
 	}
@@ -114,11 +113,10 @@ func relaxedRemoval(ctx context.Context, capability Capability, block reconcilia
 }
 
 func abandonedRemoval(ctx context.Context, capability Capability, block reconciliation.Block, removal Removal) (Removal, string, error) {
-	abandoner, abandons := capability.(RemovalAbandoner)
-	if !abandons || !abandoner.AbandonsMachine(block) {
+	if !OffersRelaxation(capability, block, block.Object, Abandon) {
 		return removal, "", nil
 	}
-	abandoned, err := abandoner.Abandon(ctx, block)
+	abandoned, err := capability.(RemovalLoci).Relax(ctx, block, Abandon, block.Object)
 	if err != nil {
 		return Removal{}, "", err
 	}
@@ -225,14 +223,14 @@ func replacingTokens(ctx context.Context, capabilities CapabilityResolver, froze
 		if !resolved || states.Of(block.ID) == reconciliation.BlockDone || records && RecordedNoAction(block) {
 			continue
 		}
-		if relaxer, relaxes := capability.(RemovalRelaxer); relaxes && relaxer.RelaxesMachine(block) {
+		if OffersRelaxation(capability, block, block.Object, EraseMetadataClear) || OffersRelaxation(capability, block, block.Object, EraseRetain) {
 			for _, method := range []string{EraseMetadataClear, EraseRetain} {
 				if methods[block.Object] != method {
 					add("--authorize " + relaxationToken(block.Object, method))
 				}
 			}
 		}
-		if abandoner, abandons := capability.(RemovalAbandoner); abandons && abandoner.AbandonsMachine(block) && methods[block.Object] != Abandon {
+		if OffersRelaxation(capability, block, block.Object, Abandon) && methods[block.Object] != Abandon {
 			add("--authorize " + relaxationToken(block.Object, Abandon))
 		}
 		unregisterer, unregisters := capability.(RemovalUnregisterer)

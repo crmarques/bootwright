@@ -21,8 +21,7 @@ func ContractFaces() []ContractFace {
 		{capability.RootReset, "RootDiskReset", func(c Capability) bool { _, has := c.(RootDiskReset); return has }},
 		{capability.Deletion, "MachineDeletion", func(c Capability) bool { _, has := c.(MachineDeletion); return has }},
 		{capability.Release, "MachineRelease", func(c Capability) bool { _, has := c.(MachineRelease); return has }},
-		{capability.Relax, "RemovalRelaxer", func(c Capability) bool { _, has := c.(RemovalRelaxer); return has }},
-		{capability.Abandon, "RemovalAbandoner", func(c Capability) bool { _, has := c.(RemovalAbandoner); return has }},
+		{capability.Relax, "RemovalLoci", func(c Capability) bool { _, has := c.(RemovalLoci); return has }},
 		{capability.ControllerIndependence, "ControllerIndependent", func(c Capability) bool { _, has := c.(ControllerIndependent); return has }},
 		{capability.RecordProves, "NothingLive", func(c Capability) bool { _, has := c.(NothingLive); return has }},
 		{capability.ProducedIdentity, "ProducedIdentifier", func(c Capability) bool { _, has := c.(ProducedIdentifier); return has }},
@@ -74,7 +73,7 @@ func CheckContract(binding CapabilityBinding, bound Capability) error {
 		return refuse("realizes a Machine and must name its root reset or say why it has none")
 	case contract.Has(capability.RootReset) != (contract.RootReset != capability.Identity{}):
 		return refuse("names a root reset contract exactly when it has the root-reset face, and this one does not")
-	case (contract.Has(capability.Relax) || contract.Has(capability.Abandon)) && contract.Role != capability.PreparesHost && contract.Role != capability.RunsOnHost:
+	case contract.Has(capability.Relax) && contract.Role != capability.PreparesHost && contract.Role != capability.RunsOnHost:
 		return refuse("relaxes or abandons only an effect on a Machine's host, which its role does not hold")
 	case contract.Has(capability.Carries) != (contract.Role == capability.InputCarrier) || contract.Has(capability.Carries) != (len(contract.Carried) != 0):
 		return refuse("carries objects exactly when its role is " + string(capability.InputCarrier) + " and it names their kinds, and this one does not")

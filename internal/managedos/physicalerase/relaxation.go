@@ -24,7 +24,7 @@ const (
 	withdrawDeadline         = 10 * time.Minute
 )
 
-func (Capability) RelaxesMachine(block reconciliation.Block) bool {
+func relaxesMachine(block reconciliation.Block) bool {
 	if block.Kind != installation.Kind || block.Implementation != EraseImplementation || block.ID != EraseBlockID(block.Object) {
 		return false
 	}
@@ -32,9 +32,16 @@ func (Capability) RelaxesMachine(block reconciliation.Block) bool {
 	return err == nil && request.Install.Identity.Object == block.Object
 }
 
-func (c Capability) Relax(_ context.Context, block reconciliation.Block, method string) (lifecycle.Removal, error) {
-	token := "--authorize " + lifecycle.EraseAuthorization + block.Object + ":" + method
-	if !c.RelaxesMachine(block) {
+func (Capability) Loci(block reconciliation.Block) []lifecycle.Locus {
+	if !relaxesMachine(block) {
+		return nil
+	}
+	return []lifecycle.Locus{{Machine: block.Object, Methods: []string{lifecycle.EraseMetadataClear, lifecycle.EraseRetain}}}
+}
+
+func (c Capability) Relax(_ context.Context, block reconciliation.Block, method, machine string) (lifecycle.Removal, error) {
+	token := "--authorize " + lifecycle.EraseAuthorization + machine + ":" + method
+	if !relaxesMachine(block) || machine != block.Object {
 		return lifecycle.Removal{}, stopRelaxationInapplicable.Fail(token+" names a block that is not the removal erase of Machine/"+block.Object, "repeat the command without "+token)
 	}
 	request, err := DecodeEraseRequest(block.Request)
