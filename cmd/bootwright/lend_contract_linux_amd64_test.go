@@ -53,7 +53,7 @@ func lendContractProblems(t *testing.T, resolver capabilityResolver, runner *con
 		if plant != nil && !plant(row) {
 			continue
 		}
-		if row.completedFrom != "" || contractPlanningOnly(row) || !contractRunsAny(row) {
+		if contractPlanningOnly(row) || !contractRunsAny(row) {
 			continue
 		}
 		example, built := examples[row.example]
