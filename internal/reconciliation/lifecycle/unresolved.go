@@ -131,7 +131,7 @@ func unresolvedFailure(block string, unresolved Unresolved, command string) erro
 // what the last resolution of its last attempt recorded, when one observed it,
 // read for the verb the operation froze. Each resolution supersedes the one
 // before it, so that record is the one that left the block unknown. A block
-// no resolution observed names command, which observes it.
+// no resolution observed names command, or the log fault that stopped one.
 func (s Service) unresolvedOf(ctx context.Context, store OperationStore, operation operationstore.Operation, block reconciliation.Block, command string) (Unresolved, error) {
 	record, err := store.Block(ctx, operation.ID, block.ID)
 	if err != nil {
@@ -143,6 +143,9 @@ func (s Service) unresolvedOf(ctx context.Context, store OperationStore, operati
 	resolution, resolved, err := store.LastResolution(ctx, operation.ID, block.ID, record.Attempts)
 	if err != nil {
 		return Unresolved{}, err
+	}
+	if resolved && resolution.Phase != "observed" && operation.LogFault {
+		return Unresolved{Reason: "its last observation never ran past its start, and its operation records a log fault: a private operation log could not be maintained", Remedy: engineLogUnmaintained.Remedy}, nil
 	}
 	if !resolved || resolution.Phase != "observed" {
 		attempt, err := store.Attempt(ctx, operation.ID, block.ID, record.Attempts)

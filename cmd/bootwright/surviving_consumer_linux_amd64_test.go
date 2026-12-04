@@ -163,7 +163,7 @@ func appliedDone(t *testing.T, repository interface {
 	MutateLifecycle(context.Context, string, func(lifecycle.Transaction) error) error
 }, plan reconciliation.Plan) {
 	t.Helper()
-	evidence, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationDone)
+	evidence, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationDone, false)
 	if err != nil {
 		t.Fatal(err)
 	}

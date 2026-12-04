@@ -729,6 +729,7 @@ type OperationStore interface {
 	StartResolution(context.Context, string, string, int, operationstore.Build, bool) (int, error)
 	LastResolution(context.Context, string, string, int) (operationstore.Attempt, bool, error)
 	CompleteResolution(context.Context, string, string, int, int, reconciliation.Outcome, reconciliation.EffectState, reconciliation.BlockState, json.RawMessage, *operationstore.ObservationFailure) error
+	RollForward(context.Context, string, string) (reconciliation.BlockState, bool, error)
 	OpenLog(context.Context, string) (*operationstore.Log, error)
 	OpenAdapterOutput(context.Context, string) *operationstore.AdapterOutput
 	LogPaths(context.Context, string, reconciliation.Plan) ([]string, error)

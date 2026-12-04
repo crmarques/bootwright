@@ -900,11 +900,12 @@ the one it continues: `none` once the operation is `done`, but once a
 [restoring apply](state-reconciliation.md#restoring-apply) follows, where the
 preview and `status` name `destroy` instead when that restore's admission
 refuses the selected input;
-`destroy` for a `failed` destroy holding a block that is not `done`, an
-`unknown` one included, because `destroy` replaces it with a fresh removal of
-what it has not removed rather than continuing or resolving it; `resolve` while
-a block of any other operation reads `unknown`, whatever state the operation
-records, because that block is resolved before anything else starts; and
+`destroy` for a destroy whose block records give it `failed`, because
+`destroy` replaces it with a fresh removal of what it has not removed rather
+than continuing or resolving it; `resolve` while a block of any other
+operation reads `unknown`, or `running` with no live invocation holding it,
+whatever state the operation records, because that block is resolved before
+anything else starts; and
 otherwise the continuation of the operation's own verb,
 which is also how that verb completes a
 [finalization](state-reconciliation.md#lifecycle-unit). A settled verb reports

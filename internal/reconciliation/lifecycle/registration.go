@@ -77,8 +77,8 @@ func (s Service) allocate(record *registering) (string, error) {
 	return identity, nil
 }
 
-func impliedEvidence(verb reconciliation.Verb, state reconciliation.OperationState) ([]byte, error) {
-	evidence, err := reconciliation.EvidenceFor(verb, state)
+func impliedEvidence(verb reconciliation.Verb, state reconciliation.OperationState, staged bool) ([]byte, error) {
+	evidence, err := reconciliation.EvidenceFor(verb, state, staged)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func impliedEvidence(verb reconciliation.Verb, state reconciliation.OperationSta
 // raise publishes the running evidence of verb before the step it protects,
 // unless the context already reads so, and records the attempt first.
 func (s Service) raise(ctx context.Context, tx Transaction, verb reconciliation.Verb, record *registering) error {
-	running, err := impliedEvidence(verb, reconciliation.OperationRunning)
+	running, err := impliedEvidence(verb, reconciliation.OperationRunning, false)
 	if err != nil {
 		return err
 	}
@@ -102,7 +102,7 @@ func (s Service) raise(ctx context.Context, tx Transaction, verb reconciliation.
 // settle publishes the evidence of verb in state unless the context already
 // reads so.
 func (s Service) settle(ctx context.Context, tx Transaction, verb reconciliation.Verb, state reconciliation.OperationState) error {
-	data, err := impliedEvidence(verb, state)
+	data, err := impliedEvidence(verb, state, false)
 	if err != nil || bytes.Equal(tx.Evidence(), data) {
 		return err
 	}
@@ -313,7 +313,7 @@ func (s Service) restoreEvidence(ctx context.Context, name string, record *regis
 		if current.Verb == reconciliation.Destroy && current.State == reconciliation.OperationDone && !staged(current) && holdsReservation(tx) {
 			return nil
 		}
-		data, err := impliedEvidenceOf(current)
+		data, err := impliedEvidence(current.Verb, current.State, staged(current))
 		if err != nil {
 			return err
 		}
@@ -339,11 +339,11 @@ func (s Service) restoreEvidence(ctx context.Context, name string, record *regis
 // Reclaiming is housekeeping, so one that fails refuses nothing and leaves the
 // rest for the next resting publication, settling destroy or registration.
 func reclaim(ctx context.Context, tx Transaction, store OperationStore) {
-	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone)
+	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
 	if err != nil {
 		return
 	}
-	resting, err := reconciliation.Evidence{Operation: reconciliation.MutationNone, Ownership: reconciliation.OwnershipRetained}.Bytes()
+	resting, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, true)
 	if err != nil || !bytes.Equal(tx.Evidence(), pristine) && !bytes.Equal(tx.Evidence(), resting) {
 		return
 	}
@@ -400,7 +400,7 @@ func unclaimed(ctx context.Context, view View, store decisionRecords) (operation
 	if err := refuseUnindexed(ctx, view, store); err != nil {
 		return operationPlan{}, err
 	}
-	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone)
+	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
 	if err != nil {
 		return operationPlan{}, err
 	}
@@ -455,11 +455,11 @@ func refuseUnindexed(ctx context.Context, view View, store decisionRecords) erro
 // directory, so it is an operation whose index was lost rather than a claim or
 // an interrupted registration, and its effects may be on a host.
 func unindexed(ctx context.Context, view View, store decisionRecords) ([]string, error) {
-	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone)
+	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
 	if err != nil {
 		return nil, err
 	}
-	running, err := impliedEvidence(reconciliation.Apply, reconciliation.OperationRunning)
+	running, err := impliedEvidence(reconciliation.Apply, reconciliation.OperationRunning, false)
 	if err != nil {
 		return nil, err
 	}

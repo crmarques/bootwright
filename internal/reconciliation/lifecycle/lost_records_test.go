@@ -208,6 +208,26 @@ func failedRemovalWithEveryBlockDone(t *testing.T) (*harness, string) {
 	return failedRemovalResolvedAs(t, reconciliation.EffectCompleted, reconciliation.BlockDone)
 }
 
+// startRetry records the start of block's next attempt in operation and
+// nothing after it, as an attempt whose executor died once its start landed
+// leaves the block: running, with an attempt that recorded no outcome.
+func startRetry(t *testing.T, h *harness, operation, block string) {
+	t.Helper()
+	ctx := context.Background()
+	store := h.service.store(h.workspace.view())
+	plan, err := store.ReadPlan(ctx, operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozen, found := plan.Block(block)
+	if !found {
+		t.Fatalf("the operation %s froze no block %s", operation, block)
+	}
+	if _, err := store.StartAttempt(ctx, operation, block, h.service.ranUnder(frozen)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // failedRemovalResolvedAs removes alpha with a removal that fails and is then
 // left running, as a kill before it recorded the failure leaves it; continues
 // it with a retry whose start lands and then reports a failure, which records
@@ -226,17 +246,12 @@ func failedRemovalResolvedAs(t *testing.T, effect reconciliation.EffectState, al
 		t.Fatal("a removal whose block failed reported success")
 	}
 	removal := currentOperation(t, h)
-	rewriteState(t, h, path.Join(removal, "operation.json"), string(reconciliation.OperationRunning))
 	record := path.Join(removal, "blocks", "alpha", "state.json")
-	h.workspace.area.failAfter["replace "+record] = errors.New("interrupted")
-	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
-		t.Fatal("a continuation whose retry start reported a failure reported success")
-	}
+	startRetry(t, h, removal, "alpha")
 	if landed := string(h.workspace.area.files[record]); !strings.Contains(landed, `"state":"running","attempts":2`) {
-		t.Fatalf("the retry start did not land before it failed: %s", landed)
+		t.Fatalf("the retry start did not land: %s", landed)
 	}
-	requireRemovalRecords(t, h, removal, reconciliation.OperationRunning, reconciliation.BlockRunning)
-	rewriteState(t, h, path.Join(removal, "operation.json"), string(reconciliation.OperationFailed))
+	requireRemovalRecords(t, h, removal, reconciliation.OperationFailed, reconciliation.BlockRunning)
 	h.capability.observations = []Observation{{Effect: effect}}
 	killed := false
 	h.workspace.area.landing = func(_, _ string, files map[string][]byte) error {
@@ -251,8 +266,11 @@ func failedRemovalResolvedAs(t *testing.T, effect reconciliation.EffectState, al
 	}
 	h.workspace.area.landing = nil
 	if !killed {
-		t.Fatal("the superseding removal never resolved alpha")
+		t.Fatal("the removal never resolved alpha")
 	}
+	// The removal's record lags its blocks, as one written before alpha's
+	// resolution landed reads.
+	rewriteState(t, h, path.Join(removal, "operation.json"), string(reconciliation.OperationFailed))
 	requireRemovalRecords(t, h, removal, reconciliation.OperationFailed, alpha)
 	return h, removal
 }
@@ -356,7 +374,7 @@ func TestAContinuationOverContradictedRecordsRefusesBeforeItMarksItsOperation(t 
 				}
 				h.capability.outcomes = nil
 				removal := currentOperation(t, h)
-				rewriteState(t, h, path.Join(removal, "operation.json"), string(reconciliation.OperationRunning))
+				leaveExecutorDead(t, h, "bravo")
 				lose(h, path.Join(removal, "blocks", "charlie", "state.json"))
 				return removal
 			},
@@ -463,9 +481,10 @@ func TestStatusNamesAnIncompleteApplyThatRecordsNoStartedBlock(t *testing.T) {
 // A failed removal holding a block not done is replaced by a fresh removal of
 // what it has not proved gone, which reads no block record of it, so a record
 // it lost contradicts nothing status offers: status names no contradiction
-// beside the replacing destroy, and that destroy decides. A running removal
-// is continued, which reads every record, so its lost record is still named
-// and nothing is offered.
+// beside the replacing destroy, and that destroy decides. A running removal,
+// whose executor died with its block running, is resolved and continued,
+// which reads every record, so its lost record is still named and nothing is
+// offered.
 func TestAFailedDestroysLostRecordIsNoContradiction(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -482,7 +501,7 @@ func TestAFailedDestroysLostRecordIsNoContradiction(t *testing.T) {
 			failedChainedRemoval(t, h)
 			removal := currentOperation(t, h)
 			if test.state != reconciliation.OperationFailed {
-				rewriteState(t, h, path.Join(removal, "operation.json"), string(test.state))
+				leaveExecutorDead(t, h, "bravo")
 			}
 			lose(h, path.Join(removal, "blocks", "charlie", "state.json"))
 			status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})

@@ -294,7 +294,7 @@ func (s Service) lifecycleSummary(ctx context.Context, view View, store Operatio
 		return nil, err
 	}
 	summary := &LifecycleSummary{
-		Operation: operation.ID, Verb: string(operation.Verb), State: string(operation.State),
+		Operation: operation.ID, Verb: string(operation.Verb), State: string(observedState(operation, plan, states)),
 		Next: next, Blocks: blocks, Logs: logs, Live: []LiveBlock{},
 		Executable: buildIdentity(operation.Executable), AnotherBuild: s.otherBuild(operation),
 	}
@@ -878,7 +878,15 @@ func ReadUnfinished(ctx context.Context, workspace Workspace, operations Operati
 		if err != nil || operation.State == reconciliation.OperationDone {
 			return err
 		}
-		found, unfinished = UnfinishedOperation{ID: operation.ID, Verb: string(operation.Verb), State: string(operation.State), Build: buildIdentity(operation.Executable)}, true
+		frozen, err := store.ReadPlan(ctx, operation.ID)
+		if err != nil {
+			return err
+		}
+		states, err := store.BlockStates(ctx, operation.ID, frozen)
+		if err != nil {
+			return err
+		}
+		found, unfinished = UnfinishedOperation{ID: operation.ID, Verb: string(operation.Verb), State: string(observedState(operation, frozen, states)), Build: buildIdentity(operation.Executable)}, true
 		return nil
 	})
 	return found, unfinished, err

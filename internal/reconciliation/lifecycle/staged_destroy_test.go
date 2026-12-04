@@ -111,7 +111,7 @@ func TestAStagedDestroyTrimsTheContextAndAWholeDestroyFinishesIt(t *testing.T) {
 	if whole.Stage != nil || whole.Replaces != removal.ID || whole.Source != applied || !slices.Equal(planIDs(wholePlan), []string{"bravo", "alpha"}) {
 		t.Fatalf("the whole destroy recorded %+v over %v", whole, planIDs(wholePlan))
 	}
-	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone)
+	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
 	if err != nil || !bytes.Equal(h.workspace.evidence, pristine) {
 		t.Fatalf("the whole destroy left the evidence %s (%v)", h.workspace.evidence, err)
 	}

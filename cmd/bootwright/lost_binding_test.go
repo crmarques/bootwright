@@ -89,7 +89,7 @@ func failedApplyNaming(t *testing.T, repository *contextfs.Store, binding string
 	if err != nil {
 		t.Fatal(err)
 	}
-	evidence, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationFailed)
+	evidence, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationFailed, false)
 	if err != nil {
 		t.Fatal(err)
 	}

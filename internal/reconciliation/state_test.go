@@ -84,30 +84,31 @@ func TestResolutionOutcomeRecordsWhatTheCapabilityProved(t *testing.T) {
 
 func TestNextOperationStateLetsUnknownDominate(t *testing.T) {
 	for name, tc := range map[string]struct {
-		states   []BlockState
-		boundary bool
-		want     OperationState
+		states []BlockState
+		pause  Pause
+		want   OperationState
 	}{
-		"all done":                       {[]BlockState{BlockDone, BlockDone}, false, OperationDone},
-		"pending remains":                {[]BlockState{BlockDone, BlockPending}, false, OperationRunning},
-		"failed":                         {[]BlockState{BlockDone, BlockFailed}, false, OperationFailed},
-		"unknown over failed":            {[]BlockState{BlockFailed, BlockUnknown}, false, OperationUnknown},
-		"unknown over done":              {[]BlockState{BlockDone, BlockUnknown}, false, OperationUnknown},
-		"running":                        {[]BlockState{BlockRunning}, false, OperationRunning},
-		"empty":                          {nil, false, OperationDone},
-		"stage boundary":                 {[]BlockState{BlockDone, BlockPending}, true, OperationPaused},
-		"boundary never hides a failure": {[]BlockState{BlockFailed, BlockPending}, true, OperationFailed},
-		"boundary never hides unknown":   {[]BlockState{BlockUnknown, BlockPending}, true, OperationUnknown},
-		"boundary with everything done":  {[]BlockState{BlockDone}, true, OperationDone},
+		"all done":                       {[]BlockState{BlockDone, BlockDone}, NotPaused, OperationDone},
+		"pending remains":                {[]BlockState{BlockDone, BlockPending}, NotPaused, OperationRunning},
+		"failed":                         {[]BlockState{BlockDone, BlockFailed}, NotPaused, OperationFailed},
+		"unknown over failed":            {[]BlockState{BlockFailed, BlockUnknown}, NotPaused, OperationUnknown},
+		"unknown over done":              {[]BlockState{BlockDone, BlockUnknown}, NotPaused, OperationUnknown},
+		"running":                        {[]BlockState{BlockRunning}, NotPaused, OperationRunning},
+		"empty":                          {nil, NotPaused, OperationDone},
+		"stage boundary":                 {[]BlockState{BlockDone, BlockPending}, PausedAtBoundary, OperationPaused},
+		"boundary never hides a failure": {[]BlockState{BlockFailed, BlockPending}, PausedAtBoundary, OperationFailed},
+		"boundary never hides unknown":   {[]BlockState{BlockUnknown, BlockPending}, PausedAtBoundary, OperationUnknown},
+		"boundary with everything done":  {[]BlockState{BlockDone}, PausedAtBoundary, OperationDone},
+		"boundary never hides a running": {[]BlockState{BlockRunning, BlockPending}, PausedAtBoundary, OperationRunning},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := NextOperationState(tc.states, tc.boundary)
+			got, err := NextOperationState(tc.states, tc.pause)
 			if err != nil || got != tc.want {
 				t.Fatalf("operation state = %s (%v), want %s", got, err, tc.want)
 			}
 		})
 	}
-	if _, err := NextOperationState([]BlockState{"partial"}, false); err == nil {
+	if _, err := NextOperationState([]BlockState{"partial"}, NotPaused); err == nil {
 		t.Fatal("an unrecognized block state produced an operation state")
 	}
 }
@@ -198,7 +199,7 @@ func TestEvidenceForEveryTerminalState(t *testing.T) {
 		"destroy done":    {Destroy, OperationDone, MutationNone, OwnershipNone},
 	} {
 		t.Run(name, func(t *testing.T) {
-			evidence, err := EvidenceFor(tc.verb, tc.state)
+			evidence, err := EvidenceFor(tc.verb, tc.state, false)
 			if err != nil || evidence.Operation != tc.operation || evidence.Ownership != tc.ownership {
 				t.Fatalf("evidence = %+v (%v), want %s/%s", evidence, err, tc.operation, tc.ownership)
 			}
@@ -207,10 +208,10 @@ func TestEvidenceForEveryTerminalState(t *testing.T) {
 			}
 		})
 	}
-	if _, err := EvidenceFor("reconcile", OperationDone); err == nil {
+	if _, err := EvidenceFor("reconcile", OperationDone, false); err == nil {
 		t.Fatal("an unrecognized verb produced evidence")
 	}
-	if _, err := EvidenceFor(Apply, "partial"); err == nil {
+	if _, err := EvidenceFor(Apply, "partial", false); err == nil {
 		t.Fatal("an unrecognized operation state produced evidence")
 	}
 	if _, err := (Evidence{Operation: "adopted", Ownership: OwnershipNone}).Bytes(); err == nil {

@@ -162,7 +162,7 @@ func TestMutationEvidenceMatchesItsGoldens(t *testing.T) {
 			if verb == Destroy && state == OperationDone {
 				name = "evidence-pristine"
 			}
-			evidence, err := EvidenceFor(verb, state)
+			evidence, err := EvidenceFor(verb, state, false)
 			if err != nil {
 				t.Fatalf("%s %s: %v", verb, state, diagnostics.Of(err))
 			}
@@ -171,6 +171,32 @@ func TestMutationEvidenceMatchesItsGoldens(t *testing.T) {
 				t.Fatalf("%s %s leaves %q, not the %s golden (%v)", verb, state, data, name, err)
 			}
 		}
+	}
+}
+
+// EvidenceFor is total over the operations a context records: a completed
+// staged destroy leaves nothing in flight but keeps what it did not take back,
+// and in any other state it implies what a whole destroy does.
+func TestEvidenceForIsTotalOverStagedDestroys(t *testing.T) {
+	for _, state := range []OperationState{OperationRunning, OperationPaused, OperationFailed, OperationUnknown, OperationDone} {
+		staged, err := EvidenceFor(Destroy, state, true)
+		if err != nil {
+			t.Fatalf("a staged destroy %s: %v", state, diagnostics.Of(err))
+		}
+		whole, err := EvidenceFor(Destroy, state, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := whole
+		if state == OperationDone {
+			want = Evidence{Operation: MutationNone, Ownership: OwnershipRetained}
+		}
+		if staged != want {
+			t.Errorf("a staged destroy %s implies %+v, want %+v", state, staged, want)
+		}
+	}
+	if _, err := EvidenceFor(Apply, OperationDone, true); err == nil {
+		t.Fatal("a staged apply implied evidence")
 	}
 }
 

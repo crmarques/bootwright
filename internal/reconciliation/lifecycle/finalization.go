@@ -76,7 +76,7 @@ func (d decider) afterFinalization(ctx context.Context, view View, verb reconcil
 // finalState is the state a finalization records: the one the operation's
 // block records give.
 func finalState(frozen reconciliation.Plan, states map[string]reconciliation.BlockState) (reconciliation.OperationState, error) {
-	return reconciliation.NextOperationState(orderedStates(frozen, states), false)
+	return reconciliation.NextOperationState(orderedStates(frozen, states), reconciliation.NotPaused)
 }
 
 // finalized reports whether a completed operation's finalization is complete:
@@ -85,7 +85,7 @@ func finalState(frozen reconciliation.Plan, states map[string]reconciliation.Blo
 // bindings are released, so its pristine evidence proves those released too.
 func finalized(ctx context.Context, view View, store recordReader, operation operationstore.Operation) (bool, error) {
 	operation.State = reconciliation.OperationDone
-	implied, err := impliedEvidenceOf(operation)
+	implied, err := impliedEvidence(operation.Verb, operation.State, staged(operation))
 	if err != nil {
 		return false, err
 	}

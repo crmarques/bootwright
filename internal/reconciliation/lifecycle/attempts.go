@@ -274,6 +274,15 @@ func (s Service) ranUnder(block reconciliation.Block) operationstore.Build {
 // request. A fresh destroy can resolve unknown apply through either its original
 // forward proof (D123) or its matching inverse (D119). Both record against the
 // original block. An unresolved block reports the command for another observation.
+func (s Service) rollForward(ctx context.Context, run invocation, block reconciliation.Block, position, total int, retry bool) (reconciliation.BlockState, bool, error) {
+	state, rolled, err := run.store.RollForward(recordingContext(ctx), run.operation.ID, block.ID)
+	if err != nil || !rolled || state == reconciliation.BlockUnknown {
+		return "", false, err
+	}
+	s.report(ctx, resolvedProgress(block, state, retry, position, total))
+	return state, true, nil
+}
+
 func (s Service) resolveUnknown(ctx context.Context, run invocation, block reconciliation.Block, position, total int, reading removalReading, command string, retry bool) (reconciliation.BlockState, error) {
 	tx, store, boundary, operation, plan := run.tx, run.store, run.boundary, run.operation, run.plan
 	removal := reading.plan != nil
@@ -762,7 +771,7 @@ func declaresGroup(block reconciliation.Block, id string) bool {
 // publishImpliedEvidence publishes the context mutation evidence the operation state implies.
 // The operation record is authoritative; the evidence is what it implies.
 func (s Service) publishImpliedEvidence(ctx context.Context, tx Transaction, verb reconciliation.Verb, state reconciliation.OperationState) error {
-	data, err := impliedEvidence(verb, state)
+	data, err := impliedEvidence(verb, state, false)
 	if err != nil {
 		return err
 	}
@@ -778,8 +787,12 @@ func (s Service) publishImpliedEvidence(ctx context.Context, tx Transaction, ver
 // Secret bindings, outside this transaction, so evidence that is not yet
 // pristine marks a removal whose finalization did not complete. An operation
 // that did not complete also names the exact command its records call for.
-func (s Service) finish(ctx context.Context, tx Transaction, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states map[string]reconciliation.BlockState, selection reconciliation.Selection, boundary, faulted bool, result *OperationResult) (*OperationResult, error) {
-	next, err := reconciliation.NextOperationState(orderedStates(plan, states), boundary)
+func (s Service) finish(ctx context.Context, tx Transaction, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, selection reconciliation.Selection, pause reconciliation.Pause, faulted bool, result *OperationResult) (*OperationResult, error) {
+	states, err := store.BlockStates(ctx, operation.ID, plan)
+	if err != nil {
+		return result, err
+	}
+	next, err := reconciliation.NextOperationState(orderedStates(plan, states), pause)
 	if err != nil {
 		return result, err
 	}

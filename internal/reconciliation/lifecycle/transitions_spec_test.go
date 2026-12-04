@@ -169,7 +169,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						failed("alpha", reconciliation.OutcomeFailed)(t, h)
 						leaveExecutorDead(t, h, "alpha")
 					},
-					apply: "continue", staged: refuses(destroyStageKeepsUnfinished), floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply"),
+					apply: "continue", staged: refuses(destroyStageKeepsUnfinished), floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Apply, next: "resolve", reopens: true, shown: continuing("resolve"),
 				},
 			},
 		},
@@ -276,9 +276,9 @@ func stateMachineRows() map[string]stateMachineRow {
 				"a removal whose executor died": {
 					arrange: func(t *testing.T, h *harness) {
 						failedChainedRemoval(t, h)
-						rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationRunning))
+						leaveExecutorDead(t, h, "bravo")
 					},
-					apply: refuses(engineOtherVerbIncomplete), staged: refuses(destroyStageChanged), floor: reconciliation.StageClusters, destroy: "continue", dryRun: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
+					apply: refuses(engineOtherVerbIncomplete), staged: refuses(destroyStageChanged), floor: reconciliation.StageClusters, destroy: "continue", dryRun: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
 				},
 			},
 		},
@@ -360,7 +360,7 @@ func stateMachineRows() map[string]stateMachineRow {
 				},
 				"a restoring apply whose executor died": {
 					arrange: runningRestore, apply: "continue", destroy: "fresh destroy", staged: "fresh destroy", floor: reconciliation.StageClusters,
-					dryRun: reconciliation.Apply, next: "continue-apply", reopens: true, shown: continuing("continue-apply"),
+					dryRun: reconciliation.Apply, next: "resolve", reopens: true, shown: continuing("resolve"),
 				},
 				"a restoring apply paused at a stage boundary": {
 					arrange: pausedRestore, apply: "continue", destroy: "fresh destroy", staged: "fresh destroy", floor: reconciliation.StageClusters,
@@ -384,13 +384,13 @@ func stateMachineRows() map[string]stateMachineRow {
 				"a staged destroy whose executor died": {
 					arrange: func(t *testing.T, h *harness) {
 						failedStagedRemoval(t, h)
-						rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationRunning))
+						leaveExecutorDead(t, h, failedBlockOf(t, h))
 					},
-					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
+					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "resolve", reopens: true, shown: continuing("resolve"),
 				},
 				"a staged destroy paused before its next block": {
 					arrange: func(t *testing.T, h *harness) {
-						failedStagedRemoval(t, h)
+						stagedRemovalStoppedBeforeItsFirstStep(t, h)
 						rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationPaused))
 					},
 					apply: refuses(engineOtherVerbIncomplete), destroy: "fresh destroy", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
@@ -647,6 +647,42 @@ func dryRunDecision(t *testing.T, h *harness, request PlanRequest) string {
 	}
 	decision, _ := decisionAtFloor(t, h, stagedFloor{stage: reconciliation.Stage(request.Floor), clusters: request.FloorClusters})
 	return decision
+}
+
+// stagedRemovalStoppedBeforeItsFirstStep registers a staged destroy from the
+// clusters stage whose first step's start never lands, so every step it froze
+// is still pending.
+func stagedRemovalStoppedBeforeItsFirstStep(t *testing.T, h *harness) {
+	t.Helper()
+	applied := completeApply(t, h)
+	h.workspace.area.landing = func(operation, target string, _ map[string][]byte) error {
+		if operation == "write" && path.Base(target) == "attempt-000001.json" && !strings.HasPrefix(target, applied+"/") {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	defer func() { h.workspace.area.landing = nil }()
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Floor: string(reconciliation.StageClusters), SkipConfirmation: true}); err == nil {
+		t.Fatal("a staged destroy whose first start never landed reported success")
+	}
+}
+
+// failedBlockOf is the first block of the current operation whose record
+// reads failed.
+func failedBlockOf(t *testing.T, h *harness) string {
+	t.Helper()
+	operation, plan := currentRecord(t, h)
+	states, err := h.service.store(h.workspace.view()).BlockStates(context.Background(), operation.ID, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, block := range plan.Blocks {
+		if states[block.ID] == reconciliation.BlockFailed {
+			return block.ID
+		}
+	}
+	t.Fatalf("the operation %s holds no failed block: %v", operation.ID, states)
+	return ""
 }
 
 func decisionAtFloor(t *testing.T, h *harness, floor stagedFloor) (string, operationPlan) {
@@ -998,8 +1034,8 @@ var precedenceConditions = map[string]struct {
 	"done": {"every block is `done`", func(states []reconciliation.BlockState, _ bool) bool {
 		return !slices.ContainsFunc(states, func(state reconciliation.BlockState) bool { return state != reconciliation.BlockDone })
 	}},
-	"paused": {"its execution paused: it stopped uncancelled with work left, no log fault and every start recorded", func(_ []reconciliation.BlockState, boundary bool) bool {
-		return boundary
+	"paused": {"its execution paused: it stopped uncancelled with work left, no block `running`, no log fault and every start recorded", func(states []reconciliation.BlockState, boundary bool) bool {
+		return boundary && !slices.Contains(states, reconciliation.BlockRunning)
 	}},
 	"running": {"otherwise", func([]reconciliation.BlockState, bool) bool { return true }},
 }
@@ -1032,7 +1068,7 @@ func checkOperationPrecedence(t *testing.T, lines []string) {
 						break
 					}
 				}
-				if got, err := reconciliation.NextOperationState(states, boundary); err != nil || string(got) != want {
+				if got, err := reconciliation.NextOperationState(states, reconciliation.Pause(boundary)); err != nil || string(got) != want {
 					t.Fatalf("blocks %v at boundary %t: the code derives %q (%v), the table %q", states, boundary, got, err, want)
 				}
 			}

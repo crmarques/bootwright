@@ -99,10 +99,10 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 			arrange: func(t *testing.T, h *harness) {
 				failedChainedRemoval(t, h)
 				removal := currentOperation(t, h)
-				rewriteState(t, h, path.Join(removal, "operation.json"), string(reconciliation.OperationRunning))
+				leaveExecutorDead(t, h, "bravo")
 				lose(h, path.Join(removal, "blocks", "charlie", "state.json"))
 			},
-			steps: []string{}, next: "continue-destroy",
+			steps: []string{}, next: "resolve",
 		},
 		{
 			name: "a failed destroy",
@@ -129,16 +129,18 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 		},
 		{
 			// bravo reads unknown as a superseding removal killed once its
-			// resolution landed, before it recorded what that left, leaves it.
+			// resolution landed, before it recorded what that left, leaves it;
+			// its block records give the removal unknown, so it is resolved
+			// and continued, which reads every record.
 			name: "a failed destroy holding an unknown block beside a lost block record",
-			left: leftOut{apply: engineOtherVerbIncomplete},
+			left: leftOut{apply: engineOtherVerbIncomplete, destroy: engineRecordsContradict},
 			arrange: func(t *testing.T, h *harness) {
 				failedChainedRemoval(t, h)
 				removal := currentOperation(t, h)
 				rewriteState(t, h, path.Join(removal, "blocks", "bravo", "state.json"), string(reconciliation.BlockUnknown))
 				lose(h, path.Join(removal, "blocks", "charlie", "state.json"))
 			},
-			steps: []string{"bootwright destroy --context lab"}, next: "destroy",
+			steps: []string{}, next: "resolve",
 		},
 	} {
 		t.Run(row.name, func(t *testing.T) {
@@ -637,7 +639,7 @@ func TestStatusAndPlanNameTheSameNextAction(t *testing.T) {
 				h, _ := failedRemovalResolvedAs(t, reconciliation.EffectUnknown, reconciliation.BlockUnknown)
 				return h
 			},
-			next: "destroy",
+			next: "resolve",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

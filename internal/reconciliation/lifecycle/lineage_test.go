@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -524,7 +523,7 @@ func TestSettlingSeesEveryPlanOfTheLineage(t *testing.T) {
 	if unfinished, err := unfinishedOver(ctx, f.store, f.head, f.headPlan, headStates); err != nil || len(unfinished) != 0 {
 		t.Fatalf("unfinished = %v (%v), want none", unfinished, err)
 	}
-	rewriteState(t, h, path.Join(f.root.ID, "blocks", "producer-a", "state.json"), string(reconciliation.BlockRunning))
+	leaveBlockRunning(t, h, f.root.ID, "producer-a")
 	unfinished, err := unfinishedOver(ctx, f.store, f.head, f.headPlan, headStates)
 	if err != nil || !slices.Equal(unfinished, []string{"producer-a (running)"}) {
 		t.Fatalf("a predecessor's unfinished block read as %v (%v)", unfinished, err)

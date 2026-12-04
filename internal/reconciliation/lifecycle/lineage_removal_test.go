@@ -202,7 +202,7 @@ func TestAnInterruptedLineageRemovalIsContinuedAndReleasesEveryBinding(t *testin
 func TestARemovalResolvesAPredecessorsUnprovedBlockIntoThePredecessorsRecords(t *testing.T) {
 	t.Parallel()
 	h, f := completedLineage(t)
-	rewriteState(t, h, path.Join(f.root.ID, "blocks", "producer-a", "state.json"), string(reconciliation.BlockRunning))
+	leaveBlockRunning(t, h, f.root.ID, "producer-a")
 	h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
 	if _, err := destroy(h); err != nil {
 		t.Fatalf("destroy: %v", diagnostics.Of(err))

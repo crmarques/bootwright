@@ -72,11 +72,11 @@ func TestACompletedOperationCallsForNothing(t *testing.T) {
 }
 
 // An incomplete operation still names its own exact continuation, and one
-// holding an unknown block names the resolution, whatever state the operation
-// records, because those are instructions an operator must act on. A failed
-// removal holding a block not done, an unknown one included, names the fresh
-// removal that replaces it, and one whose blocks are all done the
-// finalization that completes it.
+// holding an unknown block, or a running one whose executor died, names the
+// resolution, whatever state the operation records, because those are
+// instructions an operator must act on. A removal whose block records give it
+// failed names the fresh removal that replaces it, and one whose blocks are
+// all done the finalization that completes it.
 func TestAnIncompleteOperationStillNamesItsContinuation(t *testing.T) {
 	t.Parallel()
 	for _, row := range []struct {
@@ -86,15 +86,16 @@ func TestAnIncompleteOperationStillNamesItsContinuation(t *testing.T) {
 		expected string
 	}{
 		{reconciliation.Apply, reconciliation.OperationFailed, reconciliation.BlockFailed, "continue-apply"},
-		{reconciliation.Apply, reconciliation.OperationRunning, reconciliation.BlockRunning, "continue-apply"},
+		{reconciliation.Apply, reconciliation.OperationRunning, reconciliation.BlockRunning, "resolve"},
 		{reconciliation.Apply, reconciliation.OperationUnknown, reconciliation.BlockUnknown, "resolve"},
 		{reconciliation.Apply, reconciliation.OperationRunning, reconciliation.BlockUnknown, "resolve"},
 		{reconciliation.Apply, reconciliation.OperationUnknown, reconciliation.BlockDone, "continue-apply"},
 		{reconciliation.Destroy, reconciliation.OperationUnknown, reconciliation.BlockUnknown, "resolve"},
-		{reconciliation.Destroy, reconciliation.OperationRunning, reconciliation.BlockRunning, "continue-destroy"},
+		{reconciliation.Destroy, reconciliation.OperationRunning, reconciliation.BlockRunning, "resolve"},
 		{reconciliation.Destroy, reconciliation.OperationFailed, reconciliation.BlockFailed, "destroy"},
-		{reconciliation.Destroy, reconciliation.OperationFailed, reconciliation.BlockRunning, "destroy"},
-		{reconciliation.Destroy, reconciliation.OperationFailed, reconciliation.BlockUnknown, "destroy"},
+		{reconciliation.Destroy, reconciliation.OperationRunning, reconciliation.BlockFailed, "destroy"},
+		{reconciliation.Destroy, reconciliation.OperationFailed, reconciliation.BlockRunning, "resolve"},
+		{reconciliation.Destroy, reconciliation.OperationFailed, reconciliation.BlockUnknown, "resolve"},
 		{reconciliation.Destroy, reconciliation.OperationFailed, reconciliation.BlockDone, "continue-destroy"},
 	} {
 		if action := nextActionOver(row.verb, row.state, row.block); action != row.expected {

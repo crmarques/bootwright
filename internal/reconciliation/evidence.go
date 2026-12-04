@@ -111,15 +111,20 @@ func ReadEvidence(data []byte) (Evidence, bool) {
 }
 
 // EvidenceFor maps an operation to the evidence its context must carry before
-// the next effect. A destroy that completed releases ownership; every other
-// terminal state retains it, so nothing disposable is collected while recovery
-// or removal still depends on it.
-func EvidenceFor(verb Verb, state OperationState) (Evidence, error) {
+// the next effect. A whole destroy that completed releases ownership, a staged
+// one keeps what it left, and every other state retains it.
+func EvidenceFor(verb Verb, state OperationState, staged bool) (Evidence, error) {
 	if verb != Apply && verb != Destroy {
 		return Evidence{}, stateError("lifecycle verb is not recognized")
 	}
 	if !ValidOperationState(state) {
 		return Evidence{}, stateError("lifecycle operation state is not recognized")
+	}
+	if staged && verb != Destroy {
+		return Evidence{}, stateError("only a destroy is staged")
+	}
+	if verb == Destroy && state == OperationDone && staged {
+		return Evidence{Operation: MutationNone, Ownership: OwnershipRetained}, nil
 	}
 	if verb == Destroy && state == OperationDone {
 		return PristineEvidence(), nil

@@ -1046,7 +1046,7 @@ member, fails the test.
 | `.restores` | optional: absent means no staged destroy is restored | the staged destroy a [restoring apply](#restoring-apply) restores |
 | `.bindings` | required | the ordered secret bindings it holds |
 | `.rebound` | optional: absent means no rebind | replaced binding to issued binding, see [bindings of a removal](#bindings-of-a-removal) |
-| `.state` | required | the [operation state](#operation-state-precedence) |
+| `.state` | required | the [operation state](#operation-state-precedence) its writer derived; a reader takes from it only that the operation finished (`done`) or paused at a boundary (`paused`) |
 | `.logFault` | required | the latched [required-log fault](#required-log-faults) |
 | `.created` | required | the canonical UTC registration time |
 | `.updated` | required | the canonical UTC time of its last state write |
@@ -1671,7 +1671,15 @@ without a diagnostic, a capability's own errno included
 A block that an invocation finds `running` lost its executor mid-attempt.
 Nothing recorded its outcome, so it is unproved exactly as an `unknown` block
 is: the next continuation or removal observes it under the exclusive context lease, and
-it becomes `unknown` only when that observation proves nothing. A resolution
+it becomes `unknown` only when that observation proves nothing. A completion
+writes its attempt or resolution record before its block record, so one cut
+between the two leaves that record observed beside a block record still
+`running`, or, for a resolution, reading another state than the one it gives.
+That record already proves the outcome, so the next continuation or removal
+rolls the block forward to the state the [attempt](#attempt-outcomes) or
+[resolution](#resolution-outcomes) table gives it, with no live observation,
+and goes on from there; one that proves nothing, `unknown`, is observed as any
+unproved block is. A resolution
 that cannot start observes nothing, so the block stays `running` and its
 operation keeps its state; an execution stopped with a block still `running` is
 never a pause.
@@ -1679,16 +1687,27 @@ never a pause.
 ### Operation state precedence
 
 Every write of an operation's state records the first row its durable block
-records satisfy, and an invocation that holds a block in memory holds what that
-block's record reads: after a start or a resolution whose publication reports a
-failure, it re-reads that record before it writes the operation.
+records satisfy, read back from those records rather than from what the
+invocation holds: after a start, a completion or a resolution whose
+publication reports a failure, the invocation re-reads that block's record. A
+reader derives the state the same way: it keeps a stored `done`, since a
+completed operation stays done whatever a later resolution proves of its
+blocks, and a stored `done` beside a block that is not `done` refuses as
+[continuation and removal](#continuation-and-removal) says; it keeps the stored
+state of one whose blocks are all `done`, whose finalization is due; and it
+reads any other operation by this table over its block records, taking only
+the pause from the stored state. A crash after a step recorded its outcome
+therefore never leaves an operation reading otherwise than its blocks: a
+removal holding only `failed` steps reads `failed`, and is replaced. For the
+decision a `running` block that no live invocation holds is unproved as an
+`unknown` one is, so its operation is resolved first.
 
 | Operation state | Holds when |
 | --- | --- |
 | `unknown` | any block is `unknown` |
 | `failed` | any block is `failed` |
 | `done` | every block is `done` |
-| `paused` | its execution paused: it stopped uncancelled with work left, no log fault and every start recorded |
+| `paused` | its execution paused: it stopped uncancelled with work left, no block `running`, no log fault and every start recorded |
 | `running` | otherwise |
 
 ## Plan and execution

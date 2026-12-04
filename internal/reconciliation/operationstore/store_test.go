@@ -2213,3 +2213,94 @@ func TestAResolutionRecordRemembersARemovalRecordedIt(t *testing.T) {
 		t.Fatal("an attempt record claimed to be a removal's resolution")
 	}
 }
+
+// A completion writes its step's record before its block record. One cut
+// between the two leaves a record that already proves its outcome beside a
+// block record reading what the step started from; the next reader rolls the
+// block forward to the state that record gives, once, with no observation.
+// A step whose record proves nothing, or never completed, is not moved.
+func TestACompletionInterruptedBetweenItsWritesRollsForward(t *testing.T) {
+	for name, tc := range map[string]struct {
+		outcome  reconciliation.Outcome
+		resolve  reconciliation.EffectState
+		complete bool
+		want     reconciliation.BlockState
+		rolled   bool
+	}{
+		"a completed attempt":       {outcome: reconciliation.OutcomeChanged, complete: true, want: reconciliation.BlockDone, rolled: true},
+		"a failed attempt":          {outcome: reconciliation.OutcomeFailed, complete: true, want: reconciliation.BlockFailed, rolled: true},
+		"an unknown attempt":        {outcome: reconciliation.OutcomeUnknown, complete: true, want: reconciliation.BlockUnknown, rolled: true},
+		"a running attempt":         {complete: false, want: reconciliation.BlockRunning},
+		"a completing resolution":   {outcome: reconciliation.OutcomeUnknown, resolve: reconciliation.EffectCompleted, complete: true, want: reconciliation.BlockDone, rolled: true},
+		"a no-effect resolution":    {outcome: reconciliation.OutcomeUnknown, resolve: reconciliation.EffectNoEffect, complete: true, want: reconciliation.BlockFailed, rolled: true},
+		"an unproving resolution":   {outcome: reconciliation.OutcomeUnknown, resolve: reconciliation.EffectUnknown, complete: true, want: reconciliation.BlockUnknown},
+		"a resolution left running": {outcome: reconciliation.OutcomeUnknown, resolve: "running", want: reconciliation.BlockUnknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			store, area := newStore(t)
+			plan := testPlan(t, "alpha")
+			operation := testOperation(t, plan)
+			if _, err := store.Index(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := registerFixture(store, ctx, operation, plan); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
+				t.Fatal(err)
+			}
+			statePath := operation.ID + "/blocks/alpha/state.json"
+			cut := func(complete func() error) {
+				t.Helper()
+				area.fail["replace "+statePath] = errors.New("interrupted")
+				if err := complete(); err == nil {
+					t.Fatal("a completion whose block record was never published succeeded")
+				}
+				delete(area.fail, "replace "+statePath)
+			}
+			attempt := func() error {
+				effect, state, err := reconciliation.AttemptTransition(tc.outcome)
+				if err != nil {
+					return err
+				}
+				return store.CompleteAttempt(ctx, operation.ID, "alpha", 1, tc.outcome, effect, state, nil)
+			}
+			switch {
+			case tc.resolve != "":
+				if err := attempt(); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := store.StartResolution(ctx, operation.ID, "alpha", 1, testBuild, false); err != nil {
+					t.Fatal(err)
+				}
+				if tc.resolve != "running" {
+					effect, state, err := reconciliation.ResolutionTransition(tc.resolve)
+					if err != nil {
+						t.Fatal(err)
+					}
+					cut(func() error {
+						return store.CompleteResolution(ctx, operation.ID, "alpha", 1, 1, reconciliation.ResolutionOutcome(effect, ""), effect, state, nil, nil)
+					})
+				}
+			case tc.complete:
+				cut(attempt)
+			}
+			before := slices.Clone(area.files[statePath])
+			next := New(area, area.logs, fixedClock())
+			state, rolled, err := next.RollForward(ctx, operation.ID, "alpha")
+			if err != nil || state != tc.want || rolled != tc.rolled {
+				t.Fatalf("roll forward = %s, %t (%v), want %s, %t", state, rolled, err, tc.want, tc.rolled)
+			}
+			if record, err := next.Block(ctx, operation.ID, "alpha"); err != nil || record.State != tc.want || record.Attempts != 1 {
+				t.Fatalf("block record after the roll forward = %+v (%v)", record, err)
+			}
+			if !tc.rolled && !bytes.Equal(area.files[statePath], before) {
+				t.Fatal("a block record no completion proves was rewritten")
+			}
+			if again, rolled, err := next.RollForward(ctx, operation.ID, "alpha"); err != nil || again != tc.want || rolled {
+				t.Fatalf("a second roll forward = %s, %t (%v)", again, rolled, err)
+			}
+		})
+	}
+}

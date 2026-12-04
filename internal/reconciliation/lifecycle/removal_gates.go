@@ -232,7 +232,7 @@ func (s Service) recordFromBlocks(ctx context.Context, tx Transaction, store Ope
 		}
 		ordered = append(ordered, state)
 	}
-	next, err := reconciliation.NextOperationState(ordered, false)
+	next, err := reconciliation.NextOperationState(ordered, reconciliation.NotPaused)
 	if err != nil {
 		return err
 	}

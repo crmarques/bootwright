@@ -10,15 +10,8 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
-func impliedEvidenceOf(operation operationstore.Operation) ([]byte, error) {
-	if trimmed(operation) {
-		return reconciliation.Evidence{Operation: reconciliation.MutationNone, Ownership: reconciliation.OwnershipRetained}.Bytes()
-	}
-	return impliedEvidence(operation.Verb, operation.State)
-}
-
 func (s Service) publishRecordedEvidence(ctx context.Context, tx Transaction, operation operationstore.Operation) error {
-	data, err := impliedEvidenceOf(operation)
+	data, err := impliedEvidence(operation.Verb, operation.State, staged(operation))
 	if err != nil {
 		return err
 	}

@@ -31,9 +31,25 @@ type standing struct {
 
 func standingOf(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) standing {
 	return standing{
-		held: true, verb: operation.Verb, state: operation.State, pending: pendingRemains(frozen, states),
-		unknown: slices.ContainsFunc(frozen.Blocks, func(block reconciliation.Block) bool { return states[block.ID] == reconciliation.BlockUnknown }),
+		held: true, verb: operation.Verb, state: observedState(operation, frozen, states), pending: pendingRemains(frozen, states),
+		unknown: slices.ContainsFunc(frozen.Blocks, func(block reconciliation.Block) bool { return unproved(states[block.ID]) }),
 	}
+}
+
+// observedState keeps a stored done or due finalization and the pause; block precedence gives the rest.
+func observedState(operation operationstore.Operation, frozen reconciliation.Plan, states map[string]reconciliation.BlockState) reconciliation.OperationState {
+	if operation.State == reconciliation.OperationDone || !pendingRemains(frozen, states) {
+		return operation.State
+	}
+	pause := reconciliation.NotPaused
+	if operation.State == reconciliation.OperationPaused {
+		pause = reconciliation.PausedAtBoundary
+	}
+	state, err := reconciliation.NextOperationState(orderedStates(frozen, states), pause)
+	if err != nil {
+		return operation.State
+	}
+	return state
 }
 
 // classify is the state machine's one transition rule, over the verb asked for

@@ -69,7 +69,7 @@ func registerUnknownApply(t *testing.T, repository *contextfs.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	evidence, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationUnknown)
+	evidence, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationUnknown, false)
 	if err != nil {
 		t.Fatal(err)
 	}

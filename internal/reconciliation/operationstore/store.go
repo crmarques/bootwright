@@ -1085,6 +1085,44 @@ func (s *Store) StartAttempt(ctx context.Context, id, block string, build Build)
 	return number, nil
 }
 
+// RollForward publishes the block state an observed step record gives when a cut left its block record behind it.
+func (s *Store) RollForward(ctx context.Context, id, block string) (reconciliation.BlockState, bool, error) {
+	record, recorded, err := s.readBlockRecord(ctx, id, block)
+	if err != nil || !recorded || record.Attempts < 1 || record.State != reconciliation.BlockRunning && record.State != reconciliation.BlockUnknown {
+		return record.State, false, err
+	}
+	resolution, resolved, err := s.LastResolution(ctx, id, block, record.Attempts)
+	if err != nil {
+		return record.State, false, err
+	}
+	var state reconciliation.BlockState
+	switch {
+	case resolved && resolution.Phase != "observed":
+		return record.State, false, nil
+	case resolved:
+		_, state, err = reconciliation.ResolutionTransition(resolution.Effect)
+	case record.State != reconciliation.BlockRunning:
+		return record.State, false, nil
+	default:
+		attempt, err := s.Attempt(ctx, id, block, record.Attempts)
+		if err != nil || attempt.Phase != "observed" {
+			return record.State, false, err
+		}
+		_, state, err = reconciliation.AttemptTransition(attempt.Outcome)
+		if err != nil {
+			return record.State, false, err
+		}
+	}
+	if err != nil || state == record.State {
+		return record.State, false, err
+	}
+	record.State = state
+	if err := s.publishBlock(ctx, id, record); err != nil {
+		return "", false, err
+	}
+	return state, true, nil
+}
+
 // adoptable proves that the record already at a block's next attempt number is
 // an interrupted start of that block and nothing else: its block record exists
 // and counts every earlier attempt, and the record is running, published no

@@ -408,9 +408,12 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 			// The observation's durable transition is authoritative even when it
 			// reports a refusal, so the operation state matches the record; one
 			// that never started recorded nothing, and the block keeps its state.
-			state, err = c.service.resolveUnknown(ctx, c.invocation, block, position+1, len(c.plan.Blocks), c.reading(), command, retry)
-			if state == "" {
-				state = c.durable(ctx, block.ID, prior)
+			var rolled bool
+			if state, rolled, err = c.service.rollForward(ctx, c.invocation, block, position+1, len(c.plan.Blocks), retry); err == nil && !rolled {
+				state, err = c.service.resolveUnknown(ctx, c.invocation, block, position+1, len(c.plan.Blocks), c.reading(), command, retry)
+			}
+			if state == "" || err != nil {
+				state = c.reread(ctx, block.ID, prior, state)
 			}
 			announced = retry && state == reconciliation.BlockFailed
 		} else {
@@ -420,6 +423,8 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 				func(reported []operationstore.Warning) { warnings = reported })
 			if state == "" {
 				state, unstarted = c.durable(ctx, block.ID, prior), true
+			} else if err != nil {
+				state = c.reread(ctx, block.ID, prior, state)
 			}
 		}
 		c.results <- step{block: block.ID, state: state, err: err, unstarted: unstarted, announced: announced, position: position + 1, warnings: warnings}
@@ -437,6 +442,17 @@ func (c *scheduler) durable(ctx context.Context, block string, prior reconciliat
 		return prior
 	}
 	return record.State
+}
+
+func (c *scheduler) reread(ctx context.Context, block string, prior, returned reconciliation.BlockState) reconciliation.BlockState {
+	record, err := c.store.Block(recordingContext(ctx), c.operation.ID, block)
+	switch {
+	case err == nil && record.State != "":
+		return record.State
+	case returned != "":
+		return returned
+	}
+	return prior
 }
 
 // observingCommand is the exact command that observes again a block a

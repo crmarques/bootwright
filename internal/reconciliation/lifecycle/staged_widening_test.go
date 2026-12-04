@@ -68,7 +68,7 @@ func TestADestroyWithoutStageWidensAnUnfinishedStagedDestroy(t *testing.T) {
 				!slices.Equal(planIDs(plan), []string{"charlie", "bravo", "alpha"}) {
 				t.Fatalf("the widening destroy recorded %+v over %v", whole, planIDs(plan))
 			}
-			pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone)
+			pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
 			if err != nil || !bytes.Equal(h.workspace.evidence, pristine) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 				t.Fatalf("the widening destroy left the evidence %s and released %v (%v)", h.workspace.evidence, h.binder.released, err)
 			}
@@ -399,7 +399,7 @@ func TestAWideningOverARestoreRemovesEachStepOnce(t *testing.T) {
 				t.Fatalf("the widening destroy returned %+v", diagnostics.Of(err))
 			}
 			whole, _ := currentRecord(t, h)
-			pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone)
+			pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
 			if whole.Replaces != staged.ID || !slices.Equal(h.capability.destroys, removed) || err != nil || !bytes.Equal(h.workspace.evidence, pristine) {
 				t.Fatalf("the widening replaced %q, removed %v and left the evidence %s (%v), want %v", whole.Replaces, h.capability.destroys, h.workspace.evidence, err, removed)
 			}

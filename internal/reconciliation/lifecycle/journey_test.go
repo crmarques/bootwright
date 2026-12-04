@@ -21,6 +21,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/desiredstate"
@@ -2012,7 +2013,7 @@ func TestFreshApplyRegistersExecutesAndPublishesEvidence(t *testing.T) {
 	if !slices.Equal(h.binder.bound, []string{"artifact-server-tls"}) {
 		t.Fatalf("bound secrets = %v", h.binder.bound)
 	}
-	applied, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationDone)
+	applied, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationDone, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2411,7 +2412,7 @@ func TestFailedBlockLeavesTheOperationContinuable(t *testing.T) {
 	if err == nil || result == nil || result.Receipt.State != "failed" || result.Receipt.Next != "continue-apply" {
 		t.Fatalf("failed apply = %+v (%v)", result, err)
 	}
-	applied, _ := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationFailed)
+	applied, _ := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationFailed, false)
 	want, _ := applied.Bytes()
 	if string(h.workspace.evidence) != string(want) {
 		t.Fatalf("evidence = %q", h.workspace.evidence)
@@ -3887,7 +3888,7 @@ func TestAnInterruptedBlockIsRecordedUnknown(t *testing.T) {
 	if len(status.Lifecycle.Blocks) != 1 || status.Lifecycle.Blocks[0].State != "unknown" {
 		t.Fatalf("durable block = %+v", status.Lifecycle.Blocks)
 	}
-	unknown, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationUnknown)
+	unknown, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationUnknown, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4074,7 +4075,7 @@ func TestStagedApplyPausesAtTheStageBoundary(t *testing.T) {
 	if !slices.Equal(h.capability.applies, []string{"artifacts"}) {
 		t.Fatalf("applied blocks = %v", h.capability.applies)
 	}
-	paused, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationPaused)
+	paused, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationPaused, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4672,7 +4673,37 @@ func currentOperation(t *testing.T, h *harness) string {
 // mid-attempt leaves it, which no interrupt this engine survives can produce.
 func leaveRunning(t *testing.T, h *harness, block string) {
 	t.Helper()
-	rewriteState(t, h, path.Join(currentOperation(t, h), "blocks", block, "state.json"), string(reconciliation.BlockRunning))
+	leaveBlockRunning(t, h, currentOperation(t, h), block)
+}
+
+// leaveBlockRunning rewrites one block of operation as an executor that died
+// mid-attempt leaves it: the block record running, and its last attempt
+// record a start that never recorded an outcome.
+func leaveBlockRunning(t *testing.T, h *harness, operation, block string) {
+	t.Helper()
+	target := path.Join(operation, "blocks", block, "state.json")
+	rewriteState(t, h, target, string(reconciliation.BlockRunning))
+	h.workspace.area.mutex.Lock()
+	defer h.workspace.area.mutex.Unlock()
+	var record operationstore.BlockRecord
+	if err := json.Unmarshal(h.workspace.area.files[target], &record); err != nil || record.Attempts < 1 {
+		t.Fatalf("block record %s = %+v (%v)", target, record, err)
+	}
+	number, err := reconciliation.FormatNumber(record.Attempts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attemptPath := path.Join(operation, "blocks", block, "attempt-"+number+".json")
+	var attempt operationstore.Attempt
+	if err := json.Unmarshal(h.workspace.area.files[attemptPath], &attempt); err != nil {
+		t.Fatalf("attempt record %s: %v", attemptPath, err)
+	}
+	attempt.Phase, attempt.Outcome, attempt.Effect, attempt.Evidence, attempt.Failure, attempt.Warnings = "running", "", "", nil, nil, nil
+	data, err := canonicaljson.Encode(attempt, canonicaljson.Line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.workspace.area.files[attemptPath] = data
 }
 
 // leaveExecutorDead rewrites the current operation and one of its blocks as an

@@ -139,13 +139,19 @@ func ResolutionOutcome(resolved EffectState, proved Outcome) Outcome {
 	return OutcomeUnknown
 }
 
+// Pause is whether an execution stopped cleanly at a boundary, the one pause fact no block record holds.
+type Pause bool
+
+const (
+	NotPaused        Pause = false
+	PausedAtBoundary Pause = true
+)
+
 // NextOperationState derives the operation from its blocks. An unknown block
-// dominates, because no retry, dependent block or replacement may start while
-// one effect remains unproved. A boundary means execution stopped because the
-// stage selection or operator-stop gate admitted nothing further, which is a
-// pause rather than an interruption, so it is resumable without recovery.
-func NextOperationState(states []BlockState, boundary bool) (OperationState, error) {
-	done, unknown, failed := 0, false, false
+// dominates, because nothing may start while one effect remains unproved. A
+// pause holds only while no block is running, an effect no record proves.
+func NextOperationState(states []BlockState, pause Pause) (OperationState, error) {
+	done, unknown, failed, running := 0, false, false, false
 	for _, state := range states {
 		if !ValidBlockState(state) {
 			return "", stateError("lifecycle block state is not recognized")
@@ -157,6 +163,8 @@ func NextOperationState(states []BlockState, boundary bool) (OperationState, err
 			unknown = true
 		case BlockFailed:
 			failed = true
+		case BlockRunning:
+			running = true
 		}
 	}
 	switch {
@@ -166,7 +174,7 @@ func NextOperationState(states []BlockState, boundary bool) (OperationState, err
 		return OperationFailed, nil
 	case done == len(states):
 		return OperationDone, nil
-	case boundary:
+	case pause == PausedAtBoundary && !running:
 		return OperationPaused, nil
 	}
 	return OperationRunning, nil

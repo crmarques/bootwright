@@ -175,7 +175,7 @@ func requireRepaired(t *testing.T, run killedRun, host *consumingHost, presented
 
 func evidenceBytes(t *testing.T, verb reconciliation.Verb, state reconciliation.OperationState) []byte {
 	t.Helper()
-	evidence, err := reconciliation.EvidenceFor(verb, state)
+	evidence, err := reconciliation.EvidenceFor(verb, state, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -657,10 +657,10 @@ func unknownApplyWithEveryBlockDone(t *testing.T) *harness {
 }
 
 // unknownDestroyWithEveryBlockDone applies alpha and removes it with a removal
-// whose record of alpha's completion lands and then reports a failure, as a
-// rename whose read-back or sync failed does: the removal keeps alpha unknown
-// and records itself unknown beside alpha's done record, still holding the
-// reservations and the Secret binding it would release.
+// killed once alpha's completion landed and before it recorded its own state,
+// then records that removal unknown, as a record that lags its blocks reads:
+// unknown beside alpha's done record, still holding the reservations and the
+// Secret binding it would release.
 func unknownDestroyWithEveryBlockDone(t *testing.T) *harness {
 	t.Helper()
 	ctx := context.Background()
@@ -673,19 +673,21 @@ func unknownDestroyWithEveryBlockDone(t *testing.T) *harness {
 	applied := currentOperation(t, h)
 	area, completed := h.workspace.area, false
 	area.landing = func(operation, target string, files map[string][]byte) error {
-		if operation != "replace" || path.Base(target) != "state.json" || strings.HasPrefix(target, applied+"/") {
+		if operation != "replace" || path.Base(target) != "operation.json" || strings.HasPrefix(target, applied+"/") {
 			return nil
 		}
-		if strings.Contains(string(files[path.Join(path.Dir(target), "attempt-000001.json")]), `"phase":"observed"`) {
+		if strings.Contains(string(files[path.Join(path.Dir(target), "blocks", "alpha", "state.json")]), `"state":"done"`) {
 			completed = true
-			area.failAfter["replace "+target] = errors.New("the record could not be read back")
+			return errors.New("killed")
 		}
 		return nil
 	}
 	if err := authorized(ctx, h.service, reconciliation.Destroy); err == nil {
-		t.Fatal("a removal whose completion record reported a failure reported success")
+		t.Fatal("a removal killed before it recorded its state reported success")
 	}
 	area.landing = nil
+	rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationUnknown))
+	h.workspace.evidence = evidenceBytes(t, reconciliation.Destroy, reconciliation.OperationUnknown)
 	if !completed || !slices.Equal(h.capability.destroys, []string{"alpha"}) {
 		t.Fatalf("the removal never completed alpha: it took back %v", h.capability.destroys)
 	}
