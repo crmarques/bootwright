@@ -111,6 +111,7 @@
         - '{{ containercluster_media_agent_aids }}'
         - '{{ containercluster_media_agent_lent_trust }}'
         - '{{ containercluster_media_agent_wrapper }}'
+        - '{{ containercluster_media_agent_cache }}'
       changed_when: false
 
     # The same bundles as the install configuration's additionalTrustBundle, in
@@ -215,8 +216,8 @@
         quiet: true
 
     # The build runs under timeout with the budget the request froze, so it
-    # returns within that budget and one kill-after grace. Any other failure
-    # is the installer's own and fails here as before.
+    # returns within that budget and one kill-after grace. Its output stays
+    # hidden, so the refusals after it name how it ended.
     - name: Build the image this cluster's nodes boot
       ansible.builtin.command:
         argv:
@@ -235,7 +236,22 @@
       no_log: true
       register: containercluster_media_agent_built
       changed_when: true
-      failed_when:
+      failed_when: false
+
+    # The installer's own messages are never forwarded, since they can name
+    # hosts and credentials, and the next build discards the work area its log
+    # is in.
+    - name: Refuse a build the installer failed
+      ansible.builtin.fail:
+        msg: >-
+          the installer failed to build the boot image of cluster
+          {{ bootwright_cluster_media_request.identity.cluster }} (exit status
+          {{ containercluster_media_agent_built.rc }}). Nothing was published.
+          The installer's log on the controller,
+          {{ containercluster_media_agent_work }}/.openshift_install.log, names
+          the cause; read it before repeating bootwright apply, which discards
+          the work area and builds the image again.
+      when:
         - containercluster_media_agent_built.rc != 0
         - containercluster_media_agent_built.rc not in containercluster_media_agent_budget_spent_codes
 

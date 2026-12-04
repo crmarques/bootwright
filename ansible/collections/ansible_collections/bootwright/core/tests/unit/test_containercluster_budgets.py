@@ -708,9 +708,10 @@ def test_the_image_is_built_under_timeout_with_the_budget_its_request_froze():
 def test_a_build_the_budget_stopped_fails_as_the_budget_spent_and_any_other_as_the_installers(rc, stopped):
     block = found(MEDIA, "build.yml", lambda task: build() in (task.get("block") or []))
     tasks = block["block"]
-    refusal = tasks[tasks.index(build()) + 1]
+    assert build()["failed_when"] is False
+    failure, refusal = tasks[tasks.index(build()) + 1:tasks.index(build()) + 3]
     rendering = scope(MEDIA, containercluster_media_agent_built={"rc": rc}, **block["vars"])
-    failed = all(rendering.evaluate_conditional(condition) for condition in build()["failed_when"])
+    failed = all(rendering.evaluate_conditional(condition) for condition in failure["when"])
     assert failed is (rc != 0 and not stopped)
     assert rendering.evaluate_conditional(refusal["when"]) is stopped
     assert rendering.template(refusal["ansible.builtin.fail"]["msg"]).startswith(

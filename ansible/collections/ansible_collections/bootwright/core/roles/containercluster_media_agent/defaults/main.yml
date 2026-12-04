@@ -45,10 +45,17 @@ containercluster_media_agent_installer: '{{ bootwright_cluster_media_material.in
 containercluster_media_agent_aids: '{{ containercluster_media_agent_work }}/.bootwright-build'
 containercluster_media_agent_lent_trust: '{{ containercluster_media_agent_aids }}/trust'
 containercluster_media_agent_wrapper: '{{ containercluster_media_agent_aids }}/bin'
+# The installer removes and then extracts the release's base image into
+# $XDG_CACHE_HOME/agent/image_cache (extractFileFromImage in
+# pkg/asset/agent/image/releaseextract.go), so builds of several clusters
+# running at once under one HOME replace each other's file mid-read. Each build
+# keeps that cache in its own work area, which the always section removes.
+containercluster_media_agent_cache: '{{ containercluster_media_agent_aids }}/cache'
 containercluster_media_agent_environment: >-
   {{ bootwright_cluster_media_request.buildEgress | default({})
      | combine({'PATH': containercluster_media_agent_wrapper ~ ':' ~ (bootwright_cluster_media_material.oc | dirname) ~ ':/usr/bin:/usr/sbin',
-                'SSL_CERT_DIR': containercluster_media_agent_lent_trust ~ ':/etc/pki/tls/certs:/etc/ssl/certs'}) }}
+                'SSL_CERT_DIR': containercluster_media_agent_lent_trust ~ ':/etc/pki/tls/certs:/etc/ssl/certs',
+                'XDG_CACHE_HOME': containercluster_media_agent_cache}) }}
 # The unguessable directory this attempt publishes in. The token is minted by
 # the attempt, so it names a path that exists in no request and no log.
 containercluster_media_agent_directory: >-

@@ -115,6 +115,42 @@ def test_every_build_step_names_the_lent_bundle_and_leads_with_the_wrapper(tmp_p
     assert render(task("block", WRAP)["ansible.builtin.copy"]["dest"], variables) == WORK + "/.bootwright-build/bin/oc"
 
 
+def test_concurrent_cluster_builds_never_share_the_installers_cache():
+    """The installer removes and extracts the base image into its user cache.
+
+    Two clusters building under one HOME raced on the same
+    image_cache/coreos-x86_64.iso, and one build failed at random.
+    """
+    first = render(task("block", ROUTED[0])["environment"], scope())
+    second = render(task("block", ROUTED[0])["environment"], scope(work="/var/lib/bootwright-hosted/lab/clusters/other"))
+    assert first["XDG_CACHE_HOME"] == WORK + "/.bootwright-build/cache"
+    assert second["XDG_CACHE_HOME"] == "/var/lib/bootwright-hosted/lab/clusters/other/.bootwright-build/cache"
+    created = [render(entry, scope()) for entry in task("block", CREATE)["loop"]]
+    assert first["XDG_CACHE_HOME"] in created
+    assert render(task("always", REMOVE)["ansible.builtin.file"]["path"], scope()) == WORK + "/.bootwright-build"
+
+
+def test_an_installer_failure_names_its_exit_status_and_native_log():
+    built = task("block", "Build the image this cluster's nodes boot")
+    assert built["failed_when"] is False
+    refusal = task("block", "Refuse a build the installer failed")
+
+    def ended(rc):
+        return scope(bootwright_cluster_media_request={"workRoot": WORK, "identity": {"cluster": "sno"}},
+                     containercluster_media_agent_built={"rc": rc},
+                     containercluster_media_agent_budget_spent_codes=[124, 137, -9])
+
+    def refuses(rc):
+        rendering = Templar(loader=LOADER, variables=ended(rc))
+        return [rendering.evaluate_conditional(condition) for condition in refusal["when"]]
+
+    assert refuses(1) == [True, True]
+    message = render(refusal["ansible.builtin.fail"]["msg"], ended(1))
+    assert "exit status 1" in message and WORK + "/.openshift_install.log" in message
+    for rc in (0, 124, 137, -9):
+        assert False in refuses(rc), rc
+
+
 def test_the_lent_bundle_holds_the_selected_bundles_in_order(tmp_path):
     """Eleven bundles, so ordering them by variable name, which puts
     trustBundle10 before trustBundle2, differs from the order the cluster
