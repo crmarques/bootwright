@@ -1316,8 +1316,10 @@ Satellite <hostname>` (or `on Red Hat Subscription Management`).
 - `probe`, with `waitSeconds` 600: no marker proof, `registration.installSource`
   set and a guest disk Bootwright created (not physical, no cloud-init). The
   automation reads the guest where it runs; one that is off boots its installed
-  disk through the substrate's `boot_disk` path only, never installer media,
-  and is waited for at most the frozen wait. Only this installation's marker
+  disk through the substrate's `boot_disk` path only, never installer media.
+  The frozen wait is a deadline from the probe's start, its boot included: no
+  read starts once the next could not begin before it, and the read in flight
+  ends within its own timeout. Only this installation's marker
   lets the unregistration run; no answer or another marker records an empty
   `registration` and continues as `skip`. The consumer is `retained`
   `unproved-owner` with the exit that the probe removes it. The capability stops

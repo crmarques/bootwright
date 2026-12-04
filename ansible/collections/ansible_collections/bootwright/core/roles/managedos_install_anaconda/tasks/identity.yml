@@ -24,6 +24,7 @@
       work: '{{ managedos_install_anaconda_scratch }}'
       retries: '{{ managedos_install_anaconda_identity_retries | default(0) | int }}'
       delay: '{{ bootwright_os_install_request.budgets.identity.delaySeconds | int }}'
+      deadline: '{{ managedos_install_anaconda_identity_deadline | default(0) | int }}'
 
 # Whichever channel answered, the installation reads one answer under its own
 # names and never learns which mechanism produced it.

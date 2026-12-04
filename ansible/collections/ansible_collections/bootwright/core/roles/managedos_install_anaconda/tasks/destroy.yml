@@ -56,6 +56,14 @@
         status: running
       no_log: true
 
+    # The frozen wait bounds the whole probe, its boot included: it is a
+    # deadline from here, which each read's poll compares, not a count.
+    - name: Fix the deadline the probe's frozen wait sets
+      ansible.builtin.set_fact:
+        managedos_install_anaconda_probe_deadline: >-
+          {{ ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int) + (bootwright_os_install_material.probeSeconds | int) }}
+      changed_when: false
+
     - name: Prepare private connection files for the probe
       bootwright.core.lifecycle_scratch:
         root: '{{ bootwright_run_scratch }}'
@@ -86,6 +94,7 @@
         managedos_install_anaconda_identity_retries: >-
           {{ [1, (bootwright_os_install_material.probeSeconds | int)
                  // (bootwright_os_install_request.budgets.identity.delaySeconds | int)] | max }}
+        managedos_install_anaconda_identity_deadline: '{{ managedos_install_anaconda_probe_deadline }}'
       when: not (managedos_install_anaconda_answered | bool)
 
     - name: Take the probe's answer

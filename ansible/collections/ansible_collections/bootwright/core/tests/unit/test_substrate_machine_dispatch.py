@@ -191,6 +191,34 @@ def test_a_synthetic_arm_reaches_machine_power_through_its_own_entry_points(plug
     assert answer == {"power": "Off"}
 
 
+def epoch():
+    import datetime
+    return int(datetime.datetime.now(datetime.timezone.utc).timestamp())
+
+
+# A caller's deadline (epoch seconds) ends an identity poll once no further
+# read could start before it, whatever its retry count still allows; with no
+# deadline the poll spends its count, as every read but a removal's probe does.
+@pytest.mark.parametrize("path, register, inputs", [
+    ("machine_ssh_identity/tasks/main.yml", "machine_ssh_identity_marker_read",
+     lambda deadline: {"bootwright_machine_identity": {"retries": 20, "delay": 30, "deadline": deadline}}),
+    ("substrate_libvirt_machine/tasks/identity_agent.yml", "substrate_libvirt_machine_marker_read",
+     lambda deadline: {"substrate_libvirt_machine_identity_retries": 20, "substrate_libvirt_machine_identity_delay": 30,
+                       "substrate_libvirt_machine_identity_deadline": deadline}),
+], ids=["pinned-ssh", "libvirt-agent"])
+def test_an_identity_poll_ends_at_its_callers_deadline(plugins, path, register, inputs):
+    del plugins
+    task = next(task for task in loaded(ROLES / path) if task.get("register") == register)
+    unanswered = {register: {"rc": 255, "answered": False, "attempts": 1}}
+
+    def stops(deadline):
+        return Templar(loader=LOADER, variables=dict(inputs(deadline), **unanswered)).evaluate_conditional(task["until"])
+
+    now = epoch()
+    assert stops(now - 1) and stops(now + 20)
+    assert not stops(now + 600) and not stops(0)
+
+
 def test_shared_pinned_ssh_identity_accepts_the_complete_consumer_dictionary():
     from ansible.module_utils.common.arg_spec import ArgumentSpecValidator
 
@@ -199,6 +227,7 @@ def test_shared_pinned_ssh_identity_accepts_the_complete_consumer_dictionary():
                 "key": "ecdsa-sha2-nistp256 synthetic-key", "marker_path": "/private/marker", "host_key_path": "/private/host-key",
                 "work": "/private/scratch", "retries": 0, "delay": 1}
     assert not ArgumentSpecValidator(options).validate({"bootwright_machine_identity": identity}).error_messages
+    assert not ArgumentSpecValidator(options).validate({"bootwright_machine_identity": dict(identity, deadline=1796400000)}).error_messages
     for member in ("key", "file", "address", "work"):
         missing = {name: value for name, value in identity.items() if name != member}
         assert ArgumentSpecValidator(options).validate({"bootwright_machine_identity": missing}).error_messages

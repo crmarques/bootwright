@@ -2457,7 +2457,10 @@ neither is absence.
 The channel a Machine uses is chosen once at target selection from its
 substrate and its authored host key, and frozen with the request, so a consumer asks for the marker and the host key and never learns
 which mechanism answered. A substrate that has neither channel must define its
-own identity proof before its installation path is promoted.
+own identity proof before its installation path is promoted. A consumer bounds
+a read's wait by a retry count and delay and may add a deadline: the poll then
+ends once no further read could start before it, and the read in flight ends
+within its own timeout.
 
 ## Adapter boundary
 

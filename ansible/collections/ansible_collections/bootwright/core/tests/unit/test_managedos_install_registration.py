@@ -599,6 +599,29 @@ def test_destroy_probe_boots_only_the_installed_disk():
                       bootwright_os_install_material={"marker": MARKER, "unregister": "probe", "probeSeconds": "600"})) == 20
 
 
+# The probe's frozen wait bounds the whole probe as a deadline fixed before its
+# first read, boot included, which its wait hands the identity channel's poll;
+# every other identity read of the role passes none.
+def test_destroy_probe_waits_within_the_deadline_its_frozen_wait_fixes():
+    import datetime
+    probe = probe_tasks()
+    fixed = only(probe, lambda task: "managedos_install_anaconda_probe_deadline" in (task.get(FACT) or {}), "fix the probe's deadline")
+    reads = [index for index, task in enumerate(probe) if included("identity.yml")(task)]
+    assert fixed < reads[0]
+    material = {"marker": MARKER, "unregister": "probe", "probeSeconds": "600"}
+    now = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
+    deadline = int(render(probe[fixed][FACT]["managedos_install_anaconda_probe_deadline"], bootwright_os_install_material=material))
+    assert now + 600 <= deadline <= now + 605
+    waits = probe[reads[-1]]["vars"]
+    assert int(render(waits["managedos_install_anaconda_identity_deadline"], managedos_install_anaconda_probe_deadline=deadline)) == deadline
+    identity = LOADER.load_from_file(str(ROLE / "tasks" / "identity.yml"), trusted_as_template=True)[0]["vars"]["bootwright_machine_identity"]
+    assert int(render(identity["deadline"], managedos_install_anaconda_identity_deadline=deadline)) == deadline
+    assert int(render(identity["deadline"])) == 0
+    others = [task for name in task_files() for task in flattened(name)
+              if included("identity.yml")(task) and "managedos_install_anaconda_identity_deadline" in task.get("vars", {})]
+    assert others == [probe[reads[-1]]]
+
+
 # A probe whose guest does not answer, or answers with another marker, runs no
 # unregistration, publishes no registration and completes as a removal that
 # skips the guest; only this installation's marker reads and unregisters it.

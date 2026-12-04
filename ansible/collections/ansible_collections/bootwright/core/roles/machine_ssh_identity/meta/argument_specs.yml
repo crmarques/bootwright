@@ -30,6 +30,8 @@ argument_specs:
           delay:
             type: int
             required: true
+          deadline:
+            type: int
           uri:
             type: str
           domain:

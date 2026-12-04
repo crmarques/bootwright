@@ -6,7 +6,8 @@
 # consuming role and never inherited from a shared fact, and the answers are
 # published under this role's own names.
 # The caller owns the budget: a pre-boot read and an observation take the answer
-# that is already true, while an installation waits for one. The wait lives here
+# that is already true, while an installation waits for one, and a caller's
+# deadline ends the wait once no further read could start before it. The wait lives here
 # rather than in a looped include, because a dynamic include expands its loop up
 # front and a fact set by one iteration cannot gate the next, so such a loop
 # always runs every attempt and never returns early.
@@ -22,6 +23,9 @@
           and ((substrate_libvirt_machine_marker_read.content | default('') | string | trim | length) > 0))
          or ((substrate_libvirt_machine_marker_read.attempts | default(1) | int)
              > (substrate_libvirt_machine_identity_retries | int))
+         or ((substrate_libvirt_machine_identity_deadline | int) > 0
+             and ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int) + (substrate_libvirt_machine_identity_delay | int)
+                 >= (substrate_libvirt_machine_identity_deadline | int))
   failed_when: false
 
 - name: Read the guest's own host key through the same channel

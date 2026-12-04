@@ -19,7 +19,8 @@
 
 # One read of a file is bounded by the 55 seconds ssh itself takes to give up
 # a peer that stopped answering, and a few more, so a machine whose read hangs
-# ends this attempt rather than the identity budget.
+# ends this attempt rather than the identity budget. A caller's deadline ends
+# the wait once no further read could start before it.
 - name: Read the install marker over that pinned connection
   bootwright.core.managedos_guest_command:
     address: '{{ bootwright_machine_identity.address }}'
@@ -40,6 +41,9 @@
           and ((machine_ssh_identity_marker_read.stdout | default('') | string | trim | length) > 0))
          or ((machine_ssh_identity_marker_read.attempts | default(1) | int)
              > (bootwright_machine_identity.retries | int))
+         or ((bootwright_machine_identity.deadline | default(0) | int) > 0
+             and ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int) + (bootwright_machine_identity.delay | int)
+                 >= (bootwright_machine_identity.deadline | int))
   failed_when: false
   changed_when: false
   no_log: true

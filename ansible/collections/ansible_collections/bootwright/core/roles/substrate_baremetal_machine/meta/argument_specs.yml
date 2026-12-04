@@ -303,6 +303,8 @@ argument_specs:
         type: int
       substrate_baremetal_machine_identity_delay:
         type: int
+      substrate_baremetal_machine_identity_deadline:
+        type: int
 
   state_read:
     short_description: Execute the bounded machine state read port.

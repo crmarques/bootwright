@@ -105,7 +105,8 @@ def access(prefix, bundled=False):
 
 def identity(prefix, required):
     found = {prefix + "_" + name: ("str", True, None) for name in required}
-    found.update({prefix + "_retries": ("int", False, None), prefix + "_delay": ("int", False, None)})
+    found.update({prefix + "_retries": ("int", False, None), prefix + "_delay": ("int", False, None),
+                  prefix + "_deadline": ("int", False, None)})
     return found
 
 
