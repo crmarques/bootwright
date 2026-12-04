@@ -283,6 +283,7 @@ func TestKnownDeviationsAreHeldExactly(t *testing.T) {
 		{"a property the suite does not have", map[string][]string{firewall + "/nonsense": {"x"}}, map[string]string{firewall + "/nonsense": "B589"}, "names no binding or property"},
 		{"a reason that is no item", map[string][]string{applicable: {"x"}}, map[string]string{applicable: "later"}, "not a backlog item"},
 		{"a defect whose item integration allocates", map[string][]string{applicable: {"x"}}, map[string]string{applicable: "new:firewall-unknown"}, ""},
+		{"a new defect named by one word", map[string][]string{applicable: {"x"}}, map[string]string{applicable: "new:later"}, "not a backlog item"},
 		{"a stale Ceph entry", map[string][]string{}, map[string]string{ceph.Implementation + "/observe-unknown-explained": "B589"}, ceph.Implementation + "/observe-unknown-explained now holds"},
 	} {
 		t.Run(row.name, func(t *testing.T) {

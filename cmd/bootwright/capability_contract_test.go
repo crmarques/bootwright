@@ -788,7 +788,7 @@ func contractHoldRows(t *testing.T, resolver capabilityResolver, runner *contrac
 // binding or property, one naming a property that does not apply to its
 // binding, and one naming no backlog item are each a complaint. A known
 // deviation names an existing item, B<n>, or new:<slug> for a defect whose
-// item integration allocates.
+// item integration allocates, a slug of at least two hyphenated words.
 func contractComplaints(failures map[string][]string, known map[string]string) []string {
 	var complaints []string
 	implementations := map[string]bool{}
@@ -813,7 +813,7 @@ func contractComplaints(failures map[string][]string, known map[string]string) [
 		case !applies[implementation][property]:
 			complaints = append(complaints, fmt.Sprintf("known deviation %s names a property that does not apply to its binding: remove it", key))
 		}
-		if !regexp.MustCompile(`^(B[0-9]+|new:[a-z0-9]+(-[a-z0-9]+)*)$`).MatchString(reason) {
+		if !regexp.MustCompile(`^(B[0-9]+|new:[a-z0-9]+(-[a-z0-9]+)+)$`).MatchString(reason) {
 			complaints = append(complaints, fmt.Sprintf("known deviation %s names %q, which is not a backlog item", key, reason))
 		}
 		if _, failing := failures[key]; !failing {
