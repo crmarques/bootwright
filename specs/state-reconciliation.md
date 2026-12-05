@@ -3980,6 +3980,16 @@ rules of a provided Machine (its preparation step takes no action and offers
 no part) and the provided tiebreaker of a [stretch Ceph
 cluster](ceph.md#a-provided-tiebreakers-removal); the Machine arms and a
 provider's contained guests wait for a mark no later context can share.
+Each admitted part's next apply under the same context name writes a mark
+derived from its own apply operation (the enrollment's login mark, the
+firewall service mark, the cluster FSID), which its program refuses beside
+what an abandonment left
+(`TestAbandoningOneLostMachinePassesTheReapplyRefusalOfEachAdmittedArm`).
+Every declared part sits on a Machine of its step's frozen
+[power column](#removal-power-column) or influence, or on the Machine the
+step realizes or prepares, and a part guarding others on a step whose
+influence names another Machine
+(`TestEveryLocusIsAMachineOfItsRemovalColumn`).
 Every other step of the Machine, and every step that reaches it, runs as
 usual (`TestAnAbandonedProvidedMachineLetsEveryOtherStepRun`).
 A guarding part may offer only `powered-off`, which leaves nothing in place:
