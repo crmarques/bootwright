@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/machine/inventory"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -38,4 +39,32 @@ func TestPowerReadProgressPastTheHeartbeatGolden(t *testing.T) {
 		t.Fatalf("a reading past the heartbeat rendered\n%s", text)
 	}
 	matchesTextGolden(t, "progress-machine-list-power", out.Bytes())
+}
+
+func TestPowerReadSeparatesChecksFromTheMachineTable(t *testing.T) {
+	ctx := context.Background()
+	var stdout, stderr bytes.Buffer
+	out := WithPresentation(&stdout, PresentationOptions{Color: "never"})
+	progress := NewLifecycleProgressPresenter(out, nil)
+	record := &dispatchRecord{result: commandResult{machines: &inventory.ListResult{
+		Context: "example", PowerRead: true,
+		Machines: []inventory.MachineRow{{Name: "sample", Lifecycle: "provided", Power: "on"}},
+	}}}
+	record.afterCall = func() {
+		progress.ReportProgress(ctx, lifecycle.ProgressEvent{
+			Phase: lifecycle.CheckPhase, Block: "power-read", Status: "ok",
+			Description: "Read the power state", Position: 1, Total: 1,
+		})
+	}
+	runner := New(Config{Out: out, ErrOut: &stderr, FinishProgress: progress.Finish, Services: dispatchSpies(record)})
+	if code := runner.Run(ctx, []string{"machine", "list", "--context", "example", "--power-status"}); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+	text := stdout.String()
+	if !strings.HasPrefix(text, "  Checks\n") ||
+		!strings.Contains(text, "Read the power state\n\n") ||
+		strings.Contains(text, "\n\n\n") ||
+		!strings.Contains(text, "POWER") {
+		t.Fatalf("checks and the machine table are not separate sections: %q", text)
+	}
 }

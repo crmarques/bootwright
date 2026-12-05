@@ -17,7 +17,7 @@ import (
 func TestPowerStopProgressPastTheHeartbeatGolden(t *testing.T) {
 	clock := newManualClock()
 	var out bytes.Buffer
-	presenter := &LifecycleProgressPresenter{progress: progressPresenter{out: &out, clock: clock.clock()}}
+	presenter := &LifecycleProgressPresenter{progress: progressPresenter{out: sectionPresentation(&out), clock: clock.clock()}}
 	ctx := context.Background()
 	event := func(group, detail, status string) lifecycle.ProgressEvent {
 		return lifecycle.ProgressEvent{Block: "power", Description: "Stop Machine/rhel-01", Group: group, Detail: detail,

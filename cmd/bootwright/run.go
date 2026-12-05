@@ -243,9 +243,15 @@ func refusedStatus(classification cli.InvocationClass, code int) int {
 func interactiveProcess(classification cli.InvocationClass, args []string, stdout, stderr io.Writer, route controller.Route) (processDependencies, invocationHooks) {
 	// A terminal gets its running progress row rewritten in place within the
 	// width it can erase; a pipe or file receives every row appended.
-	columns := terminalColumns(stdout)
+	size := terminalSize(stdout)
+	var columns func() int
+	rows := func() int { return 0 }
+	if size != nil {
+		columns = func() int { _, width := size(); return width }
+		rows = func() int { height, _ := size(); return height }
+	}
 	_, noColor := os.LookupEnv("NO_COLOR")
-	options := cli.ResolvePresentation(args, cli.PresentationOptions{Columns: columns, NoColor: noColor, Dumb: os.Getenv("TERM") == "dumb"})
+	options := cli.ResolvePresentation(args, cli.PresentationOptions{Columns: columns, Rows: rows, NoColor: noColor, Dumb: os.Getenv("TERM") == "dumb"})
 	errorOptions := options
 	if !classification.JSON {
 		options.HoldInputEcho = terminalEchoHold(stdout)
@@ -291,7 +297,7 @@ func interactiveProcess(classification cli.InvocationClass, args []string, stdou
 		process.SecretTerminal = enrollmentPromptTerminal{TerminalInput: process.SecretTerminal, withPrompt: lifecycleProgress.WithPrompt,
 			access: cli.NewAccessPrompt(cli.WithPresentation(prompts, promptOptions))}
 	}
-	hooks := invocationHooks{presentation: options, errorColumns: errorOptions.Columns, begin: beginSignalOperation, finish: func() {
+	hooks := invocationHooks{output: output, presentation: options, errorColumns: errorOptions.Columns, begin: beginSignalOperation, finish: func() {
 		controllerPresenter.Finish()
 		lifecycleProgress.Finish()
 	}}
@@ -301,6 +307,7 @@ func interactiveProcess(classification cli.InvocationClass, args []string, stdou
 // invocationHooks carries what only an interactive process supplies to the
 // runner: operation cancellation and the progress finisher.
 type invocationHooks struct {
+	output       io.Writer
 	begin        func(context.Context) (context.Context, func())
 	finish       func()
 	presentation cli.PresentationOptions
@@ -362,6 +369,9 @@ func runServices(ctx context.Context, args []string, stdout, stderr io.Writer, s
 	var hook invocationHooks
 	if len(hooks) > 0 {
 		hook = hooks[0]
+		if hook.output != nil {
+			stdout = hook.output
+		}
 	}
 	return safeInvocation(args, stdout, stderr, func() int {
 		return cli.New(cli.Config{

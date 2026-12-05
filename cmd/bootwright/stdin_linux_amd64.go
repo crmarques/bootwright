@@ -38,28 +38,35 @@ const defaultTerminalColumns = 80
 // first call admits a terminal; subsequent calls measure it again for resizes.
 // A stream that is not a terminal reports zero and receives appended output.
 func terminalColumns(writer io.Writer) func() int {
+	size := terminalSize(writer)
+	if size == nil {
+		return nil
+	}
+	return func() int {
+		_, columns := size()
+		return columns
+	}
+}
+
+func terminalSize(writer io.Writer) func() (rows, columns int) {
 	file, ok := writer.(*os.File)
 	if !ok {
 		return nil
 	}
 	var once sync.Once
 	var terminal bool
-	return func() int {
+	return func() (int, int) {
 		once.Do(func() { terminal, _ = terminalDescriptor(file.Fd()) })
 		if !terminal {
-			return 0
+			return 0, 0
 		}
-		return terminalWidth(file.Fd())
+		var window struct{ Rows, Columns, XPixels, YPixels uint16 }
+		_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, file.Fd(), syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&window)))
+		if errno != 0 || window.Columns == 0 {
+			return 0, defaultTerminalColumns
+		}
+		return int(window.Rows), int(window.Columns)
 	}
-}
-
-func terminalWidth(fd uintptr) int {
-	var window struct{ Rows, Columns, XPixels, YPixels uint16 }
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&window)))
-	if errno != 0 || window.Columns == 0 {
-		return defaultTerminalColumns
-	}
-	return int(window.Columns)
 }
 
 // terminalFile reports a stream an elevated child can inherit as the same

@@ -3,6 +3,23 @@
 Observed on 2026-09-15. Required behavior stays in
 [long-running progress](../../specs/cli/output.md#long-running-progress).
 
+## Bounded live area (2026-12-05)
+
+The observations below describe the earlier renderer. The shared
+[progress renderer](../../internal/cli/progress.go) now holds the transcript cursor
+on the first free line and restores it after each update. Reserve enough
+physical lines before addressing the bottom of the terminal. Without that
+reservation, growing a frame near the bottom overwrites the transcript. An
+ordinary update replaces changed rows and clears only their tails. A change
+of geometry discards the old live area below the transcript cursor and
+reserves it again. A prompt, tool log or result may then write at the
+transcript cursor.
+
+[Terminal playback tests](../../internal/cli/progress_test.go) cover short
+windows, resize, a stable heartbeat frame and prompt handoff.
+[Frozen plan tests](../../internal/cli/lifecycle_presentation_test.go) cover
+a higher-numbered step starting first.
+
 ## Symptom
 
 `apply` printed its plan and then grew one identical `[RUNNING]` line per

@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 
@@ -12,6 +14,7 @@ import (
 
 // NewLifecyclePresenters shares a frozen preview; it never schedules work.
 func NewLifecyclePresenters(out io.Writer, columns func() int, jsonMode bool) (*LifecyclePlanPresenter, InvocationProgress) {
+	out = sectionPresentation(out)
 	plan := NewLifecyclePlanPresenter(out)
 	if jsonMode {
 		return plan, silentProgress{}
@@ -20,6 +23,12 @@ func NewLifecyclePresenters(out io.Writer, columns func() int, jsonMode bool) (*
 	model := &lifecyclePresentation{}
 	plan.model, progress.model = model, model
 	progress.progress.overview = func() []string { return model.rows(presentationFor(out)) }
+	progress.progress.planned = model.visible
+	progress.progress.observe = func(event progressEvent) {
+		if event.Heading == "Progress" && !event.Nested {
+			model.report(lifecycle.ProgressEvent{Phase: lifecycle.EffectPhase, Block: event.Key, Status: event.Status})
+		}
+	}
 	if presentationFor(out).Progress == "never" {
 		return plan, quietInvocationProgress{presenter: progress}
 	}
@@ -63,6 +72,55 @@ func (p *lifecyclePresentation) report(event lifecycle.ProgressEvent) {
 	}
 }
 
+// visible reveals the frozen prefix through the highest position reported.
+// Observed rows supply the current substep and outcome for their plan entry.
+func (p *lifecyclePresentation) visible(observed []*progressStep) []*progressStep {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	matched := make(map[int]*progressStep, len(observed))
+	extra := make([]*progressStep, 0)
+	highest := 0
+	for _, step := range observed {
+		index := step.position - 1
+		if index < 0 || index >= len(p.steps) || step.key != p.steps[index].ID {
+			extra = append(extra, step)
+			continue
+		}
+		matched[index] = step
+		highest = max(highest, step.position)
+	}
+	if highest == 0 {
+		return observed
+	}
+	rows := make([]*progressStep, 0, highest+len(extra))
+	for index, frozen := range p.steps[:highest] {
+		if step := matched[index]; step != nil {
+			rows = append(rows, step)
+			continue
+		}
+		status, detail := frozen.State, ""
+		switch {
+		case frozen.Selection == lifecycle.StepNotSelected && status != "done":
+			status, detail = "pending", "outside invocation selection"
+		case status == "running":
+			detail = "recorded before this run"
+		case status == "deferred":
+			detail = "deferred"
+		case status == "":
+			status = "pending"
+		}
+		label := frozen.Description
+		if label == "" {
+			label = frozen.ID
+		}
+		rows = append(rows, &progressStep{key: frozen.ID, label: label, identity: frozen.Object,
+			position: index + 1, total: len(p.steps), settled: status, detail: detail})
+	}
+	rows = append(rows, extra...)
+	slices.SortStableFunc(rows, func(a, b *progressStep) int { return cmp.Compare(a.position, b.position) })
+	return rows
+}
+
 func (p *lifecyclePresentation) rows(opts PresentationOptions) []string {
 	if opts.Format != "" && opts.Format != "text" {
 		return nil
@@ -78,13 +136,7 @@ func (p *lifecyclePresentation) rows(opts PresentationOptions) []string {
 			done++
 		}
 	}
-	filled := done * 10 / len(p.steps)
-	on, off := "■", "□"
-	if opts.ASCII {
-		on, off = "#", "-"
-	}
-	meter := styleAccent(strings.Repeat(on, filled), opts) + styleMuted(strings.Repeat(off, 10-filled), opts)
-	rows := []string{displayIndent + meter + fmt.Sprintf(" %d%%", done*100/len(p.steps)) + styleMuted(fmt.Sprintf(" · %d/%d blocks done", done, len(p.steps)), opts)}
+	rows := []string{progressMeter(done, len(p.steps), "blocks done", opts)}
 	if opts.Detail != "full" {
 		return rows
 	}
@@ -113,6 +165,17 @@ func (p *lifecyclePresentation) rows(opts PresentationOptions) []string {
 		rows = append(rows, displayIndent+styleMuted(fmt.Sprintf("%d more waiting on dependencies", waiting-visibleWaits), opts))
 	}
 	return rows
+}
+
+func progressMeter(completed, total int, label string, opts PresentationOptions) string {
+	filled := completed * 10 / total
+	on, off, separator := "■", "□", " · "
+	if opts.ASCII {
+		on, off, separator = "#", "-", " / "
+	}
+	meter := styleAccent(strings.Repeat(on, filled), opts) + styleMuted(strings.Repeat(off, 10-filled), opts)
+	return displayIndent + meter + fmt.Sprintf(" %d%%", completed*100/total) +
+		styleMuted(fmt.Sprintf("%s%d/%d %s", separator, completed, total, label), opts)
 }
 
 // lifecycleSteps preserves frozen order and always discloses impacts and authorizations.

@@ -70,8 +70,7 @@ type LifecycleProgressPresenter struct {
 // appended.
 func NewLifecycleProgressPresenter(out io.Writer, columns func() int) *LifecycleProgressPresenter {
 	return &LifecycleProgressPresenter{progress: progressPresenter{
-		out: out, clock: systemProgressClock(), columns: selectedProgressColumns(out, columns),
-		separateResult: specFor(presentationFor(out).Command).separateProgress,
+		out: sectionPresentation(out), clock: systemProgressClock(), columns: selectedProgressColumns(out, columns),
 	}}
 }
 
@@ -100,7 +99,6 @@ func (p *LifecycleProgressPresenter) ReportProgress(ctx context.Context, event l
 	identity := ""
 	label, detail := event.Description, event.Detail
 	if p.model != nil {
-		p.model.report(event)
 		if event.Phase == lifecycle.EffectPhase {
 			if action, object := p.model.action(event.Block); action != "" {
 				label, identity = action, object
@@ -114,7 +112,7 @@ func (p *LifecycleProgressPresenter) ReportProgress(ctx context.Context, event l
 		detail = event.Group
 	}
 	p.progress.report(ctx, progressEvent{
-		Heading: lifecyclePhaseHeading(event.Phase), Label: label, Identity: identity, Detail: detail, Status: event.Status,
+		Key: event.Block, Heading: lifecyclePhaseHeading(event.Phase), Label: label, Identity: identity, Detail: detail, Status: event.Status,
 		Position: event.Position, Total: event.Total, Nested: event.Group != "",
 		Completed: event.Completed, Declared: event.Declared, Measure: p.meters.text(p.progress.clock.now(), event),
 	})

@@ -19,10 +19,6 @@ const (
 	progressRefresh   = time.Second
 )
 
-// eraseLine returns the cursor to column zero and clears the row, so the
-// replacement overwrites the running row completely.
-const eraseLine = "\r\x1b[2K"
-
 // progressWrapGuard keeps the last column empty, because a terminal
 // that wraps as soon as a line is filled would start a second physical line
 // the erase cannot reach.
@@ -58,6 +54,7 @@ func systemProgressClock() progressClock {
 // Detail as a sub-step of the running step, which never settles as a row of its
 // own; Completed of Declared is how much of the step its sub-steps have proved.
 type progressEvent struct {
+	Key       string
 	Heading   string
 	Label     string
 	Identity  string
@@ -71,18 +68,16 @@ type progressEvent struct {
 	Measure   string
 }
 
-// progressPresenter streams progress rows and repeats a silent step's row on
-// the heartbeat. On a terminal it keeps one line per step that is running and
-// rewrites that block in place, so each step occupies exactly one line until
-// it settles and settled steps scroll above the block. Writes are serialized
-// because the heartbeat fires on the clock's goroutine while blocks running at
-// the same time each report on their own.
+// progressPresenter serializes adapter callbacks and heartbeat updates.
+// A terminal retains ordered step rows until their section closes. A pipe
+// receives an append-only transcript.
 type progressPresenter struct {
-	out            io.Writer
-	clock          progressClock
-	columns        progressColumns
-	overview       func() []string
-	separateResult bool
+	out      io.Writer
+	clock    progressClock
+	columns  progressColumns
+	overview func() []string
+	planned  func([]*progressStep) []*progressStep
+	observe  func(progressEvent)
 
 	mu             sync.Mutex
 	heading        string
@@ -90,18 +85,15 @@ type progressPresenter struct {
 	pendingHeading string
 	toolLogs       map[string]bool
 	pendingLogs    []string
-	// steps are the block's steps in position order; a settled step stays
-	// until no earlier step still runs.
-	steps []*progressStep
-	// drawn is how many lines of the terminal the running block occupies, so a
-	// redraw knows how far up its first line is.
-	drawn       int
-	releaseEcho func()
-	generation  int
-	stop        func() bool
+	steps          []*progressStep
+	frame          progressFrame
+	releaseEcho    func()
+	generation     int
+	stop           func() bool
 }
 
 type progressStep struct {
+	key       string
 	label     string
 	identity  string
 	position  int
@@ -143,8 +135,14 @@ func (p *progressPresenter) report(ctx context.Context, event progressEvent) {
 	}
 	step := p.find(event)
 	if step == nil {
-		step = &progressStep{label: event.Label, position: event.Position, total: event.Total, started: now}
+		step = &progressStep{key: event.Key, label: event.Label, position: event.Position, total: event.Total, started: now}
 		p.insert(step)
+	} else if step.settled != "" && event.Status == "running" {
+		step.started = now
+		step.completed, step.declared = 0, 0
+	}
+	if p.observe != nil {
+		p.observe(event)
 	}
 	step.ctx = ctx
 	step.identity = event.Identity
@@ -157,6 +155,7 @@ func (p *progressPresenter) report(ctx context.Context, event progressEvent) {
 		return
 	}
 	if event.Nested || event.Status == "running" {
+		step.settled, step.label = "", event.Label
 		step.nested = event.Nested
 		step.detail, step.note, step.measure = event.Detail, "", event.Measure
 		if !p.prompting {
@@ -177,7 +176,10 @@ func (p *progressPresenter) report(ctx context.Context, event progressEvent) {
 // never share a line.
 func (p *progressPresenter) find(event progressEvent) *progressStep {
 	for _, step := range p.steps {
-		if step.settled == "" && step.label == event.Label && step.position == event.Position && step.total == event.Total {
+		if step.position != event.Position || step.total != event.Total {
+			continue
+		}
+		if event.Key != "" && step.key == event.Key || event.Key == "" && step.label == event.Label {
 			return step
 		}
 	}
@@ -228,11 +230,9 @@ func (p *progressPresenter) finish() {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.stopHeartbeat()
 	p.closeLine()
-	p.steps = nil
-	if p.separateResult && p.heading != "" {
-		io.WriteString(p.out, "\n")
+	if p.heading != "" {
+		separatePresentation(p.out)
 		p.heading = ""
 	}
 }
@@ -244,7 +244,7 @@ func (p *progressPresenter) withPrompt(read func()) {
 	p.stopHeartbeat()
 	p.generation++
 	var out strings.Builder
-	p.erase(&out)
+	p.frame.clear(&out)
 	if out.Len() != 0 {
 		io.WriteString(p.out, out.String())
 	}
@@ -266,9 +266,6 @@ func (p *progressPresenter) resumeAfterPrompt() {
 		p.writeToolLog(location)
 	}
 	p.pendingLogs = nil
-	p.steps = slices.DeleteFunc(p.steps, func(step *progressStep) bool {
-		return step.settled == "" && !step.active()
-	})
 	if len(p.steps) == 0 {
 		return
 	}
@@ -340,7 +337,7 @@ func (p *progressPresenter) beat(generation int) {
 			redrawn = true
 		}
 		if redrawn {
-			p.redraw(now)
+			p.redraw()
 		}
 		p.arm(now)
 		return
@@ -384,13 +381,13 @@ func (p *progressPresenter) toolLog(location string) {
 	}
 	p.writeToolLog(location)
 	if p.terminal() && len(p.steps) != 0 {
-		p.redraw(p.clock.now())
+		p.redraw()
 	}
 }
 
 func (p *progressPresenter) writeToolLog(location string) {
 	var out strings.Builder
-	p.erase(&out)
+	p.frame.clear(&out)
 	out.WriteString(displayIndent + "Tool log" + strings.Repeat(" ", displayGap) + escapeDisplayLine(location) + "\n")
 	io.WriteString(p.out, out.String())
 }
@@ -408,7 +405,8 @@ func (p *progressPresenter) fields(values ...field) {
 	for _, value := range values {
 		width = max(width, displayCellWidth(escapeDisplayLine(value.Label)))
 	}
-	group := "\n"
+	separatePresentation(p.out)
+	group := ""
 	for _, value := range values {
 		label := escapeDisplayLine(value.Label)
 		group += displayIndent + label + strings.Repeat(" ", width-displayCellWidth(label)+displayGap) + escapeDisplayLine(value.Value) + "\n"
@@ -431,59 +429,59 @@ func (p *progressPresenter) openHeading(heading string) {
 
 func (p *progressPresenter) writeHeading(heading string) {
 	p.heading = heading
-	io.WriteString(p.out, "\n"+displayIndent+styleAccent(escapeDisplayLine(heading), presentationFor(p.out))+"\n")
+	separatePresentation(p.out)
+	io.WriteString(p.out, displayIndent+styleAccent(escapeDisplayLine(heading), presentationFor(p.out))+"\n")
 }
 
-// closeLine ends the running block a terminal is still rewriting. Its rows stay
-// on screen as text, whatever follows starts below them, and the steps they
-// named leave the block, because nothing may redraw a line it no longer owns.
+// closeLine commits the terminal rows to the transcript before the next
+// section can write. A pipe only needs the outcomes it has held back.
 func (p *progressPresenter) closeLine() {
-	if !p.terminal() {
-		for _, step := range p.steps {
-			if step.settled != "" {
-				io.WriteString(p.out, p.row(step.settled, step, step.detail, step.note)+"\n")
+	var out strings.Builder
+	p.frame.clear(&out)
+	if len(p.steps) != 0 {
+		if p.terminal() {
+			steps, overview := p.terminalRows()
+			for _, step := range steps {
+				out.WriteString(p.stepRow(step, 0))
+				out.WriteByte('\n')
+			}
+			for _, row := range overview {
+				out.WriteString(row)
+				out.WriteByte('\n')
+			}
+		} else {
+			for _, step := range p.steps {
+				if step.settled != "" {
+					out.WriteString(p.stepRow(step, 0))
+					out.WriteByte('\n')
+				}
 			}
 		}
 	}
-	if p.drawn != 0 {
-		io.WriteString(p.out, "\n")
-		p.drawn = 0
+	if out.Len() != 0 {
+		io.WriteString(p.out, out.String())
 	}
 	p.holdEcho(false)
 	p.stopHeartbeat()
 	p.steps = nil
 }
 
-// running writes the row of a step that is still going. On a terminal the
-// whole block is rewritten, because one step's row may now sit above another's.
 func (p *progressPresenter) running(step *progressStep, now time.Time) {
-	if !p.terminal() {
+	if p.terminal() {
+		p.redraw()
+	} else {
 		p.append(step, "running", step.detail, "", now)
-		return
 	}
-	p.redraw(now)
 }
 
-// flushSettled writes above the block, in position order, every outcome that no
-// earlier running step holds back.
 func (p *progressPresenter) flushSettled(now time.Time) {
-	released := p.release()
-	if !p.terminal() {
-		for _, settled := range released {
-			p.append(settled, settled.settled, settled.detail, settled.note, now)
-		}
+	if p.terminal() {
+		p.redraw()
 		return
 	}
-	var out strings.Builder
-	p.erase(&out)
-	for _, settled := range released {
-		out.WriteString(p.row(settled.settled, settled, settled.detail, settled.note))
-		out.WriteString("\n")
+	for _, settled := range p.release() {
+		p.append(settled, settled.settled, settled.detail, settled.note, now)
 	}
-	if out.Len() != 0 {
-		io.WriteString(p.out, out.String())
-	}
-	p.redraw(now)
 }
 
 // append writes one row into a stream that scrolls, and records that this step
@@ -493,36 +491,118 @@ func (p *progressPresenter) append(step *progressStep, status, detail, suffix st
 	io.WriteString(p.out, p.row(status, step, detail, suffix)+"\n")
 }
 
-// redraw rewrites the whole running block in place. Every step keeps one
-// physical line, so the cursor moves up exactly as many lines as it drew.
-func (p *progressPresenter) redraw(now time.Time) {
-	var out strings.Builder
-	p.erase(&out)
-	rows := []string{}
-	if p.overview != nil && p.heading == "Progress" {
-		rows = append(rows, p.overview()...)
-	}
-	for _, step := range p.steps {
-		status := step.settled
-		if status == "" {
-			status = "running"
-		}
-		rows = append(rows, p.row(status, step, step.detail, step.note))
-		step.reported = now
-	}
-	for index, row := range rows {
-		if index != 0 {
-			out.WriteString("\n")
-		}
-		if room := p.columns() - progressWrapGuard; room > 0 {
-			out.WriteString(fitDisplayRow(row, room))
+// terminalRows uses the frozen plan when one was presented. The lifecycle
+// overview supplies the meter first, followed by any dependency notes.
+func (p *progressPresenter) terminalRows() ([]*progressStep, []string) {
+	steps := p.steps
+	if p.heading == "Progress" && p.overview != nil {
+		if overview := p.overview(); len(overview) != 0 {
+			steps = p.planned(steps)
+			return steps, append(overview[1:], overview[0])
 		}
 	}
-	p.holdEcho(len(rows) != 0)
-	p.drawn = len(rows)
-	if out.Len() != 0 {
-		io.WriteString(p.out, out.String())
+	return steps, p.countedMeter(steps)
+}
+
+// A numbered command can report settled steps when the phase declares one
+// coherent total. Each reported outcome counts, including a failed check.
+func (p *progressPresenter) countedMeter(steps []*progressStep) []string {
+	if len(steps) == 0 || steps[0].total <= 1 {
+		return nil
 	}
+	total, finished, last := steps[0].total, 0, 0
+	for _, step := range steps {
+		if step.total != total || step.position <= last || step.position > total {
+			return nil
+		}
+		last = step.position
+		if step.settled != "" {
+			finished++
+		}
+	}
+	label := "steps finished"
+	if p.heading == "Checks" {
+		label = "checks finished"
+	}
+	return []string{progressMeter(finished, total, label, presentationFor(p.out))}
+}
+
+func (p *progressPresenter) redraw() {
+	columns := p.columns()
+	height, capacity := 0, 0
+	if rows := presentationFor(p.out).Rows; rows != nil {
+		height = rows()
+		capacity = max(1, height)
+	}
+	steps, overview := p.terminalRows()
+	var rows []string
+	fit := func(row string) string { return fitDisplayRow(row, max(1, columns-progressWrapGuard)) }
+	if capacity > 0 && len(overview) != 0 {
+		// Only the meter is required in the footer. Dependency notes use
+		// any space left by the steps.
+		overview = overview[max(0, len(overview)-max(1, capacity-len(steps))):]
+	}
+	room := capacity - len(overview)
+	if capacity > 0 && len(steps) > room {
+		var folded int
+		steps, folded = visibleProgressSteps(steps, room)
+		if room > 1 {
+			rows = append(rows, fit(displayIndent+styleMuted(fmt.Sprintf("%d more steps", folded), presentationFor(p.out))))
+		} else if len(overview) != 0 {
+			overview = []string{overview[len(overview)-1] + fmt.Sprintf(" · %d more steps", folded)}
+		}
+	}
+	for _, step := range steps {
+		rows = append(rows, p.stepRow(step, columns))
+	}
+	for _, row := range overview {
+		rows = append(rows, fit(row))
+	}
+	if update := p.frame.update(rows, columns, height); update != "" {
+		p.holdEcho(len(rows) != 0)
+		io.WriteString(p.out, update)
+	}
+}
+
+// Reserve a row for the folded count when room permits. Choose running and
+// problem rows first, then fill remaining slots in plan order.
+func visibleProgressSteps(steps []*progressStep, room int) ([]*progressStep, int) {
+	limit := max(0, room)
+	if room > 1 {
+		limit--
+	}
+	selected := make(map[*progressStep]bool, limit)
+	for _, accepts := range []func(*progressStep) bool{
+		(*progressStep).active,
+		func(step *progressStep) bool {
+			return step.settled == "failed" || step.settled == "unknown" || step.settled == "canceled"
+		},
+		func(*progressStep) bool { return true },
+	} {
+		for _, step := range steps {
+			if len(selected) == limit {
+				break
+			}
+			if accepts(step) {
+				selected[step] = true
+			}
+		}
+	}
+	visible := make([]*progressStep, 0, len(selected))
+	for _, step := range steps {
+		if selected[step] {
+			visible = append(visible, step)
+		}
+	}
+	return visible, len(steps) - len(visible)
+}
+
+func (p *progressPresenter) stepRow(step *progressStep, columns int) string {
+	status := step.settled
+	if status == "" {
+		status = "running"
+	}
+	return p.rowAt(status, step, step.detail, step.note, columns)
 }
 
 func (p *progressPresenter) holdEcho(live bool) {
@@ -534,31 +614,17 @@ func (p *progressPresenter) holdEcho(live bool) {
 	}
 }
 
-// erase clears the lines the running block occupies and returns the cursor to
-// the first of them, so the replacement overwrites the block completely.
-func (p *progressPresenter) erase(out *strings.Builder) {
-	if p.drawn == 0 {
-		return
-	}
-	out.WriteString("\r")
-	if p.drawn > 1 {
-		fmt.Fprintf(out, "\x1b[%dA", p.drawn-1)
-	}
-	for index := range p.drawn {
-		if index != 0 {
-			out.WriteString("\n")
-		}
-		out.WriteString("\x1b[2K")
-	}
-	if p.drawn > 1 {
-		fmt.Fprintf(out, "\x1b[%dA", p.drawn-1)
-	}
-	p.drawn = 0
-}
-
 // row renders one step's line. On a terminal it is bounded by the width the
 // terminal reports, so the block's height is exactly one line per step.
 func (p *progressPresenter) row(status string, step *progressStep, detail, suffix string) string {
+	columns := 0
+	if p.columns != nil {
+		columns = p.columns()
+	}
+	return p.rowAt(status, step, detail, suffix, columns)
+}
+
+func (p *progressPresenter) rowAt(status string, step *progressStep, detail, suffix string, columns int) string {
 	token := progressStatusToken(status)
 	opts := presentationFor(p.out)
 	lead := displayIndent + styleState(token, opts) + strings.Repeat(" ", max(progressTokenWidth-len(token), 0)+displayGap)
@@ -576,10 +642,10 @@ func (p *progressPresenter) row(status string, step *progressStep, detail, suffi
 	if suffix != "" {
 		tail = styleMuted(strings.Repeat(" ", displayGap)+suffix, opts)
 	}
-	if !p.terminal() {
+	if columns <= 0 {
 		return lead + subject + tail
 	}
-	if status == "running" && step.nested && detail != "" && displayCellWidth(lead+subject+tail) > p.columns()-progressWrapGuard {
+	if status == "running" && step.nested && detail != "" && displayCellWidth(lead+subject+tail) > columns-progressWrapGuard {
 		subject = progressPosition(step.position, step.total)
 		if step.identity != "" {
 			subject += styleIdentity(escapeDisplayLine(step.identity), opts) + ": "
@@ -589,7 +655,7 @@ func (p *progressPresenter) row(status string, step *progressStep, detail, suffi
 			subject += styleMuted(" ("+escapeDisplayLine(step.label)+")", opts)
 		}
 	}
-	return fitTerminalRow(lead, subject, tail, p.columns())
+	return fitTerminalRow(lead, subject, tail, columns)
 }
 
 // progressPosition opens the subject with the step's place in its known total.
@@ -646,7 +712,7 @@ func progressStatusToken(status string) string {
 		return "[DONE]"
 	case "skipped":
 		return "[SKIPPED]"
-	case "pending":
+	case "pending", "deferred":
 		return "[PENDING]"
 	case "failed":
 		return "[FAIL]"

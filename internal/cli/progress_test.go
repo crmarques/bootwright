@@ -65,7 +65,7 @@ func (c *manualClock) advance(duration time.Duration) {
 func newTestProgress() (*progressPresenter, *manualClock, *bytes.Buffer) {
 	clock := newManualClock()
 	var out bytes.Buffer
-	return &progressPresenter{out: &out, clock: clock.clock()}, clock, &out
+	return &progressPresenter{out: sectionPresentation(&out), clock: clock.clock()}, clock, &out
 }
 
 // fixedColumns stands in for a terminal of a known width, so a test asserts
@@ -75,7 +75,7 @@ func fixedColumns(width int) progressColumns { return func() int { return width 
 func newTestTerminalProgress(width int) (*progressPresenter, *manualClock, *bytes.Buffer) {
 	clock := newManualClock()
 	var out bytes.Buffer
-	return &progressPresenter{out: &out, clock: clock.clock(), columns: fixedColumns(width)}, clock, &out
+	return &progressPresenter{out: sectionPresentation(&out), clock: clock.clock(), columns: fixedColumns(width)}, clock, &out
 }
 
 func TestTerminalProgressKeepsDiscoveryPhaseVisibleBesideALongBlockLabel(t *testing.T) {
@@ -86,7 +86,7 @@ func TestTerminalProgressKeepsDiscoveryPhaseVisibleBesideALongBlockLabel(t *test
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: label, Identity: "node-a", Detail: "wait for RAM boot and inventory", Status: "running", Position: 6, Total: 8, Nested: true})
 	clock.advance(5 * time.Minute)
 	screen := terminalScreen(out.String())
-	line := screen[len(screen)-1]
+	line := screen[len(screen)-2]
 	if !strings.Contains(line, "node-a") || !strings.Contains(line, "wait for RAM") || !strings.Contains(line, "still running") || utf8.RuneCountInString(line) >= 80 {
 		t.Fatalf("current phase or machine disappeared from the progress row: %q", line)
 	}
@@ -101,7 +101,7 @@ func TestProgressRowsAlignAndCloseWithElapsedTime(t *testing.T) {
 	clock.advance(3 * time.Second)
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Controller setup", Status: "changed", Position: 1, Total: 2})
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Controller binding", Status: "changed", Position: 2, Total: 2})
-	want := "\n  Progress\n" +
+	want := "  Progress\n" +
 		"  [RUNNING]  [1/2] Controller setup\n" +
 		"  [RUNNING]  [1/2] Controller setup: downloading 3 of 11 wheels\n" +
 		"  [DONE]     [1/2] Controller setup  3s\n" +
@@ -129,7 +129,7 @@ func TestProgressHeartbeatRepeatsASilentStep(t *testing.T) {
 	presenter.report(ctx, progressEvent{Heading: "Resolving", Label: "Native packages", Detail: "14 changes", Status: "ok", Position: 2, Total: 3})
 	afterOutcome := out.Len()
 	clock.advance(3 * progressHeartbeat)
-	want := "\n  Resolving\n" +
+	want := "  Resolving\n" +
 		"  [RUNNING]  [2/3] Native packages\n" +
 		"  [RUNNING]  [2/3] Native packages  still running, 10s\n" +
 		"  [RUNNING]  [2/3] Native packages  still running, 20s\n" +
@@ -155,7 +155,7 @@ func TestProgressSettledSubStepAdvancesCompletionWithoutARow(t *testing.T) {
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Serve artifacts", Detail: "acquire the pinned server image", Status: "ok", Position: 1, Total: 1, Completed: 1, Declared: 2, Nested: true})
 	clock.advance(progressHeartbeat)
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Serve artifacts", Status: "done", Position: 1, Total: 1})
-	want := "\n  Progress\n" +
+	want := "  Progress\n" +
 		"  [RUNNING]  [1/1] Serve artifacts\n" +
 		"  [RUNNING]  [1/1] Serve artifacts: acquire the pinned server image - 0%\n" +
 		"  [RUNNING]  [1/1] Serve artifacts: acquire the pinned server image - 50%  still running, 10s\n" +
@@ -172,7 +172,7 @@ func TestProgressPadsThePositionToItsTotal(t *testing.T) {
 	ctx := context.Background()
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "install the operating system", Status: "done", Position: 9, Total: 12})
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "verify the installation", Status: "done", Position: 10, Total: 12})
-	want := "\n  Progress\n" +
+	want := "  Progress\n" +
 		"  [DONE]     [ 9/12] install the operating system\n" +
 		"  [DONE]     [10/12] verify the installation\n"
 	if out.String() != want {
@@ -188,7 +188,7 @@ func TestProgressOpensEachHeadingOnce(t *testing.T) {
 	presenter.report(ctx, progressEvent{Heading: "Resolving", Label: "Python and Ansible", Detail: "Python 3.14.7, Ansible 2.21.4", Status: "ok", Position: 1, Total: 2})
 	presenter.report(ctx, progressEvent{Heading: "Resolving", Label: "Native packages", Status: "ok", Detail: "no changes", Position: 2, Total: 2})
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Controller setup", Status: "running", Position: 1, Total: 1})
-	want := "\n  Resolving\n" +
+	want := "  Resolving\n" +
 		"  [RUNNING]  [1/2] Python and Ansible\n" +
 		"  [OK]       [1/2] Python and Ansible: Python 3.14.7, Ansible 2.21.4\n" +
 		"  [OK]       [2/2] Native packages: no changes\n" +
@@ -225,16 +225,15 @@ func TestTerminalProgressRewritesTheRunningRowInPlace(t *testing.T) {
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Controller setup", Status: "running", Position: 1, Total: 1})
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Controller setup", Detail: "downloading 3 of 11 wheels", Status: "running", Position: 1, Total: 1, Nested: true})
 	presenter.finish()
-	want := "\n  Resolving\n" +
-		"  [RUNNING]  [2/2] Native packages" +
-		eraseLine + "  [RUNNING]  [2/2] Native packages  still running, 1s" +
-		eraseLine + "  [RUNNING]  [2/2] Native packages  still running, 2s" +
-		eraseLine + "  [OK]       [2/2] Native packages: no changes  2s\n" +
-		"\n  Progress\n" +
-		"  [RUNNING]  [1/1] Controller setup" +
-		eraseLine + "  [RUNNING]  [1/1] Controller setup: downloading 3 of 11 wheels\n"
-	if out.String() != want {
-		t.Fatalf("progress = %q, want %q", out.String(), want)
+	want := []string{"  Resolving",
+		"  [OK]       [2/2] Native packages: no changes  2s",
+		"  ■■■■■□□□□□ 50% · 1/2 steps finished",
+		"", "  Progress",
+		"  [RUNNING]  [1/1] Controller setup: downloading 3 of 11 wheels",
+		"",
+	}
+	if screen := terminalScreen(out.String()); !slices.Equal(screen, want) {
+		t.Fatalf("screen = %q, want %q", screen, want)
 	}
 }
 
@@ -243,7 +242,7 @@ func TestLifecycleProgressYieldsToPasswordPrompt(t *testing.T) {
 	var out bytes.Buffer
 	clock := newManualClock()
 	echoHeld := false
-	options := PresentationOptions{HoldInputEcho: func() func() {
+	options := PresentationOptions{Rows: func() int { return 7 }, HoldInputEcho: func() func() {
 		echoHeld = true
 		return func() { echoHeld = false }
 	}}
@@ -281,7 +280,7 @@ func TestLifecycleProgressYieldsToPasswordPrompt(t *testing.T) {
 		if out.String() != before {
 			t.Error("progress overwrote the prompt while it was waiting for input")
 		}
-		if !strings.HasSuffix(before, eraseLine+prompt) {
+		if !strings.HasSuffix(before, clearProgressArea+prompt) {
 			t.Error("progress did not clear its row before the prompt")
 		}
 		out.WriteByte('\n')
@@ -311,60 +310,36 @@ func TestTerminalProgressGivesEveryRunningStepItsOwnLine(t *testing.T) {
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Serve artifacts", Status: "running", Position: 1, Total: 1})
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Serve artifacts", Detail: "acquire the pinned server image", Status: "ok", Position: 1, Total: 1, Nested: true})
 	clock.advance(time.Second)
-	want := "\n  Checks\n" +
-		"  [RUNNING]  Installed host: verifying local identity" +
-		eraseLine + "  [RUNNING]  Installed host: verifying local identity\n" +
-		"  [RUNNING]  Controller setup: verifying the controller runtime\n" +
-		"\n  Progress\n" +
-		"  [RUNNING]  [1/1] Serve artifacts" +
-		eraseLine + "  [RUNNING]  [1/1] Serve artifacts  still running, 1s"
-	if out.String() != want {
-		t.Fatalf("progress = %q, want %q", out.String(), want)
+	want := []string{"  Checks",
+		"  [RUNNING]  Installed host: verifying local identity",
+		"  [RUNNING]  Controller setup: verifying the controller runtime",
+		"", "  Progress",
+		"  [RUNNING]  [1/1] Serve artifacts  still running, 1s",
+	}
+	if screen := terminalScreen(out.String()); !slices.Equal(screen, want) {
+		t.Fatalf("screen = %q, want %q", screen, want)
 	}
 }
 
-// Blocks running at the same time each keep one line, and the first step that
-// settles writes its outcome above the block and gives its line back, so the
-// block holds the steps that are still running.
-func TestTerminalProgressSettlesOneStepOutOfABlockOfThem(t *testing.T) {
+// Settling a step updates its row and leaves the other rows alone.
+func TestTerminalProgressUpdatesOnlyTheSettledStep(t *testing.T) {
 	presenter, clock, out := newTestTerminalProgress(120)
 	ctx := context.Background()
-	for _, step := range []struct {
-		label    string
-		position int
-	}{{"Serve artifacts", 1}, {"Resolve names", 2}, {"Realize rhel-01", 3}} {
-		presenter.report(ctx, progressEvent{Heading: "Progress", Label: step.label, Status: "running", Position: step.position, Total: 3})
+	for index, label := range []string{"Serve artifacts", "Resolve names", "Realize rhel-01"} {
+		presenter.report(ctx, progressEvent{Heading: "Progress", Label: label, Status: "running", Position: index + 1, Total: 3})
 	}
 	clock.advance(time.Second)
+	before := out.Len()
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Serve artifacts", Status: "done", Position: 1, Total: 3})
-	rendered := out.String()
-	outcome := "[DONE]     [1/3] Serve artifacts  1s\n"
-	if !strings.Contains(rendered, outcome) {
-		t.Fatalf("the settled step wrote no outcome row: %q", rendered)
-	}
-	// Three lines were drawn, so the redraw reaches the first of them.
-	if !strings.Contains(rendered, "\x1b[2A") {
-		t.Fatalf("a block of three lines was never redrawn as one: %q", rendered)
-	}
-	// Everything after the outcome row is the block that remains.
-	tail := rendered[strings.LastIndex(rendered, outcome)+len(outcome):]
-	if strings.Contains(tail, "Serve artifacts") {
-		t.Fatalf("a settled step kept its line in the block: %q", tail)
-	}
-	for _, running := range []string{"[2/3] Resolve names", "[3/3] Realize rhel-01"} {
-		if !strings.Contains(tail, running) {
-			t.Fatalf("the block lost a step that is still running: %q", tail)
-		}
+	update := out.String()[before:]
+	if !strings.Contains(update, "[DONE]     [1/3] Serve artifacts  1s") ||
+		strings.Contains(update, clearProgressArea) || strings.Contains(update, "Resolve names") || strings.Contains(update, "Realize rhel-01") {
+		t.Fatalf("settling one step also rewrote other rows: %q", update)
 	}
 	presenter.finish()
-	if !strings.HasSuffix(out.String(), "\n") {
-		t.Fatal("the block was left open")
-	}
 }
 
-// A step that settles while an earlier one still runs keeps its outcome in the
-// block, so outcomes scroll above it in plan order rather than in the order
-// concurrent steps happened to finish.
+// Concurrent steps keep their ordered rows while running and when they settle.
 func TestTerminalProgressSettlesOutcomesInPositionOrder(t *testing.T) {
 	presenter, clock, out := newTestTerminalProgress(120)
 	ctx := context.Background()
@@ -376,10 +351,11 @@ func TestTerminalProgressSettlesOutcomesInPositionOrder(t *testing.T) {
 	}
 	clock.advance(time.Second)
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Realize rhel-01", Status: "done", Position: 3, Total: 3})
-	want := []string{"", "  Progress",
+	want := []string{"  Progress",
 		"  [RUNNING]  [1/3] Serve artifacts  still running, 1s",
 		"  [RUNNING]  [2/3] Resolve names  still running, 1s",
 		"  [DONE]     [3/3] Realize rhel-01  1s",
+		"  ■■■□□□□□□□ 33% · 1/3 steps finished",
 	}
 	if screen := terminalScreen(out.String()); !slices.Equal(screen, want) {
 		t.Fatalf("screen = %q, want %q", screen, want)
@@ -389,10 +365,11 @@ func TestTerminalProgressSettlesOutcomesInPositionOrder(t *testing.T) {
 	clock.advance(time.Second)
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Serve artifacts", Status: "done", Position: 1, Total: 3})
 	presenter.finish()
-	want = []string{"", "  Progress",
+	want = []string{"  Progress",
 		"  [DONE]     [1/3] Serve artifacts  3s",
 		"  [DONE]     [2/3] Resolve names  2s",
 		"  [DONE]     [3/3] Realize rhel-01  1s",
+		"  ■■■■■■■■■■ 100% · 3/3 steps finished",
 		"",
 	}
 	if screen := terminalScreen(out.String()); !slices.Equal(screen, want) {
@@ -403,29 +380,94 @@ func TestTerminalProgressSettlesOutcomesInPositionOrder(t *testing.T) {
 // terminalScreen replays the cursor controls the presenter may use and answers
 // with the lines left on screen.
 func terminalScreen(stream string) []string {
-	lines, row := []string{""}, 0
+	screen := terminalPlayback{lines: []string{""}}
+	screen.write(stream)
+	return screen.lines
+}
+
+type terminalPlayback struct {
+	lines, history []string
+	row, saved     int
+	column         int
+	height         int
+}
+
+func (screen *terminalPlayback) resize(height int) {
+	if len(screen.lines) > height {
+		first := len(screen.lines) - height
+		screen.history = append(screen.history, screen.lines[:first]...)
+		screen.lines = screen.lines[first:]
+		screen.row = max(0, screen.row-first)
+	}
+	for len(screen.lines) < height {
+		screen.lines = append(screen.lines, "")
+	}
+	screen.height = height
+}
+
+func (screen *terminalPlayback) move(row int) {
+	if screen.height > 0 {
+		row = min(row, screen.height-1)
+	}
+	screen.row = max(0, row)
+	for len(screen.lines) <= screen.row {
+		screen.lines = append(screen.lines, "")
+	}
+}
+
+func (screen *terminalPlayback) write(stream string) {
 	for len(stream) != 0 {
 		switch {
-		case strings.HasPrefix(stream, "\x1b[2K"):
-			lines[row], stream = "", stream[len("\x1b[2K"):]
+		case strings.HasPrefix(stream, saveProgressCursor):
+			screen.saved, stream = screen.row, stream[2:]
+		case strings.HasPrefix(stream, restoreProgressCursor):
+			screen.move(screen.saved)
+			screen.column, stream = 0, stream[2:]
+		case strings.HasPrefix(stream, clearProgressArea):
+			clear(screen.lines[screen.row:])
+			stream = stream[len(clearProgressArea):]
+		case strings.HasPrefix(stream, clearProgressLineTail):
+			line := []rune(screen.lines[screen.row])
+			screen.lines[screen.row] = string(line[:screen.column])
+			stream = stream[len(clearProgressLineTail):]
 		case strings.HasPrefix(stream, "\x1b["):
-			end := strings.IndexByte(stream, 'A')
-			count, _ := strconv.Atoi(stream[2:end])
-			row, stream = row-count, stream[end+1:]
-		case stream[0] == '\r':
-			stream = stream[1:]
-		case stream[0] == '\n':
-			row++
-			if row == len(lines) {
-				lines = append(lines, "")
+			end := strings.IndexAny(stream[2:], "ABHm") + 2
+			arg, _, _ := strings.Cut(stream[2:end], ";")
+			count, _ := strconv.Atoi(arg)
+			switch stream[end] {
+			case 'A':
+				screen.move(screen.row - count)
+			case 'B':
+				screen.move(screen.row + count)
+			case 'H':
+				screen.move(count - 1)
+				screen.column = 0
 			}
-			stream = stream[1:]
+			stream = stream[end+1:]
+		case stream[0] == '\r':
+			screen.column, stream = 0, stream[1:]
+		case stream[0] == '\n':
+			if screen.height > 0 && screen.row == screen.height-1 {
+				screen.history = append(screen.history, screen.lines[0])
+				copy(screen.lines, screen.lines[1:])
+				screen.lines[screen.row] = ""
+			} else {
+				screen.move(screen.row + 1)
+			}
+			screen.column, stream = 0, stream[1:]
 		default:
-			lines[row] += stream[:1]
-			stream = stream[1:]
+			value, size := utf8.DecodeRuneInString(stream)
+			line := []rune(screen.lines[screen.row])
+			if screen.column < len(line) {
+				line[screen.column] = value
+			} else {
+				line = append(line, value)
+			}
+			screen.lines[screen.row] = string(line)
+			screen.column++
+			stream = stream[size:]
 		}
 	}
-	return lines
 }
 
 // A row wider than the terminal wraps, and the erase sequence then clears only
@@ -443,11 +485,9 @@ func TestTerminalProgressFitsEveryRowInTheTerminalWidth(t *testing.T) {
 	clock.advance(time.Second)
 	step.Status = "done"
 	presenter.report(ctx, step)
-	for _, drawn := range strings.Split(out.String(), eraseLine) {
-		for _, line := range strings.Split(drawn, "\n") {
-			if width := utf8.RuneCountInString(line); width >= columns {
-				t.Fatalf("row %q occupies %d of %d columns", line, width, columns)
-			}
+	for _, line := range terminalScreen(out.String()) {
+		if width := displayCellWidth(line); width >= columns {
+			t.Fatalf("row %q occupies %d of %d columns", line, width, columns)
 		}
 	}
 	if !strings.Contains(out.String(), progressElision+"  still running, 1s") {
@@ -490,7 +530,7 @@ func TestAppendedProgressInterleavesConcurrentStepsAndBeatsEachOne(t *testing.T)
 	clock.advance(progressHeartbeat)
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Serve artifacts", Status: "done", Position: 1, Total: 2})
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Resolve names", Status: "done", Position: 2, Total: 2})
-	want := "\n  Progress\n" +
+	want := "  Progress\n" +
 		"  [RUNNING]  [1/2] Serve artifacts\n" +
 		"  [RUNNING]  [2/2] Resolve names\n" +
 		"  [RUNNING]  [1/2] Serve artifacts  still running, 10s\n" +
@@ -521,7 +561,7 @@ func TestAppendedProgressSettlesOutcomesInPositionOrder(t *testing.T) {
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Serve artifacts", Status: "done", Position: 1, Total: 4})
 	clock.advance(time.Second)
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Realize rhel-02", Status: "done", Position: 4, Total: 4})
-	want := "\n  Progress\n" +
+	want := "  Progress\n" +
 		"  [RUNNING]  [1/4] Serve artifacts\n" +
 		"  [RUNNING]  [2/4] Resolve names\n" +
 		"  [RUNNING]  [3/4] Realize rhel-01\n" +
@@ -565,7 +605,7 @@ func TestJSONModeProgressWritesNothing(t *testing.T) {
 	text := NewInvocationProgress(&out, nil, false)
 	text.ReportLogLocation(ctx, lifecycle.LogLocation{Path: location})
 	text.Finish()
-	if want := "\n  Logs  " + location + "\n"; out.String() != want {
+	if want := "  Logs  " + location + "\n"; out.String() != want {
 		t.Fatalf("text-mode progress = %q, want %q", out.String(), want)
 	}
 }
@@ -613,7 +653,7 @@ func TestTerminalProgressHoldsInputEchoWhileRowsAreDrawn(t *testing.T) {
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Resolve names", Status: "done", Position: 2, Total: 2})
 	assertHeld(1, 0)
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Serve artifacts", Status: "done", Position: 1, Total: 2})
-	assertHeld(1, 1)
+	assertHeld(1, 0)
 	presenter.report(ctx, progressEvent{Heading: "Checks", Label: "Read power", Status: "running"})
 	assertHeld(2, 1)
 	presenter.finish()
@@ -658,5 +698,83 @@ func TestToolLogNoticeDoesNotHideTheRunningInstallerPhase(t *testing.T) {
 	if got := out.String(); !strings.Contains(got, "Tool log  /private/.openshift_install.log") ||
 		!strings.Contains(got, "wait for cluster installation") {
 		t.Fatalf("tool log or running phase missing: %q", got)
+	}
+}
+
+func TestTerminalProgressKeepsTheMeterAtTheBottomThroughResize(t *testing.T) {
+	ctx := context.Background()
+	var out bytes.Buffer
+	clock := newManualClock()
+	screen := terminalPlayback{}
+	height := 6
+	screen.resize(height)
+	output := WithPresentation(&out, PresentationOptions{Color: "never", Rows: func() int { return height }})
+	plan, reporter := NewLifecyclePresenters(output, fixedColumns(80), false)
+	presenter := reporter.(*LifecycleProgressPresenter)
+	presenter.progress.clock = clock.clock()
+	if err := plan.PresentLifecyclePlan(ctx, lifecycle.PlanResult{Verb: "destroy", Steps: []lifecycle.PlanStep{
+		{ID: "one", Description: "First", State: "pending"},
+		{ID: "two", Description: "Second", State: "pending"},
+		{ID: "three", Description: "Third", State: "done"},
+		{ID: "four", Description: "Fourth", State: "pending"},
+		{ID: "five", Description: "Fifth", State: "pending"},
+		{ID: "six", Description: "Sixth", State: "pending"},
+		{ID: "seven", Description: "Seventh", State: "pending"},
+		{ID: "eight", Description: "Eighth", State: "pending"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	render := func() string {
+		update := out.String()
+		screen.write(update)
+		out.Reset()
+		return update
+	}
+	report := func(id, status string, position int) {
+		reporter.ReportProgress(ctx, lifecycle.ProgressEvent{Block: id, Status: status, Position: position, Total: 8})
+	}
+	assertFooter := func() {
+		t.Helper()
+		if footer := screen.lines[height-1]; !strings.Contains(footer, "1/8 blocks done") {
+			t.Fatalf("meter is missing from bottom row %d: %q", height, screen.lines)
+		}
+	}
+	report("eight", "running", 8)
+	report("four", "failed", 4)
+	render()
+	assertFooter()
+	visible := strings.Join(screen.lines, "\n")
+	if failed, active := strings.Index(visible, "[4/8] Fourth"), strings.Index(visible, "[8/8] Eighth"); failed < 0 || active <= failed || !strings.Contains(visible, "4 more steps") {
+		t.Fatalf("short terminal hid or reordered relevant steps: %q", screen.lines)
+	}
+	report("eight", "running", 8)
+	if out.Len() != 0 {
+		t.Fatalf("an identical event repainted the frame: %q", out.String())
+	}
+	clock.advance(time.Second)
+	if update := render(); strings.Contains(update, clearProgressArea) || strings.Contains(update, "Fourth") || strings.Contains(update, "blocks done") {
+		t.Fatalf("an elapsed update repainted stable rows: %q", update)
+	}
+	for _, rows := range []int{3, 12} {
+		height = rows
+		screen.resize(height)
+		clock.advance(time.Second)
+		render()
+		assertFooter()
+	}
+	reporter.Finish()
+	if err := (&display{}).writeTo(output); err != nil {
+		t.Fatal(err)
+	}
+	var result display
+	result.headline("", "Destroy result")
+	if err := result.writeTo(output); err != nil {
+		t.Fatal(err)
+	}
+	render()
+	transcript := strings.Join(append(screen.history, screen.lines...), "\n")
+	if !strings.Contains(transcript, "Third") || !strings.Contains(transcript, "Seventh") ||
+		!strings.Contains(transcript, "blocks done\n\n  Destroy result") {
+		t.Fatalf("terminal finish lost the transcript or its separator: %q", transcript)
 	}
 }

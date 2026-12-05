@@ -21778,6 +21778,14 @@ A `destroy` with no floor over an unfinished staged destroy continues it at the 
 
 **Commits:** `fix(lifecycle): continue an unfinished staged destroy without a floor`; `fix(ansible): name the destroy floor flag --from-stage in install waits`; `fix(lifecycle): keep a staged floor through any finalization it is due`; `fix(lifecycle): name the whole destroy after an ended staged destroy`; `docs(state): spell the destroy floor --from-stage in the last four places`; `test(lifecycle): require the carried decider to copy every field`. **Gates:** Planted regressions (the old fall-through to the whole widening, no Kept power field, the old `--authorize` enum) failed their tests; the kill-point goldens, `help-destroy.golden` and `help-apply.golden` change by design; the ansible-check units for the two install waits passed. **Limitations:** [B2195](m1.md#b2195) (X997 renamed the floor flag in every remedy; the whole-destroy remedies' `--dry-run` and recorded reason remain); [B2200](m1.md#b2200) (the machines-floor kill-harness journeys are not added). **Open:** what the limitations name.
 
+## X1003 — Ordered terminal progress
+
+**Carries:** B2329. **Owner:** CLI. **Date:** 2026-12-05. **Authority:** explicit owner request to implement the CLI progress review.
+
+**Outcome:** [Long-running progress](../cli/output.md#long-running-progress).
+**Commit:** `fix(cli): keep terminal progress ordered and visible`.
+**Exit evidence:** The delivering commit records the verification commands and results for out-of-order starts, short windows, resize, prompts, unchanged frames and human output boundaries.
+
 ## X1004 — Local terms in the corpus guard
 
 **Carries:** B2330. **Owner:** CLI. **Date:** 2026-12-05. **Authority:** local integration request and the checkout confidentiality rule.

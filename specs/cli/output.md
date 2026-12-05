@@ -171,12 +171,11 @@ and media listings report no progress. Setup and controller readiness retain
 the headings their results define. `catalog media add` reports acquisition (or the
 re-verification an interrupted add needs) and publication as two steps;
 `catalog media list --checksums` reports one check per image and closes it with a
-verified match, the computed mismatching digest, or the read failure. When
-checks are shown in text output, one blank line separates them from the media
-list. An acquisition names its actual source and reports the bytes written when it
+verified match, the computed mismatching digest, or the read failure. An
+acquisition names its actual source and reports the bytes written when it
 settles. `machine list --power-status` reports one read check per host through
-which its selected management controllers are reached, with that role's groups as its
-sub-steps; it settles with the proved number of machines read or a failure.
+which its selected management controllers are reached, with that role's
+groups as its sub-steps; it settles with the proved number of machines read or a failure.
 
 One row belongs to each running step; sub-steps update that row and never settle
 as independent work. A known sub-step count may show the percentage actually
@@ -197,22 +196,40 @@ silent for ten seconds gets a `still running` heartbeat and its elapsed time.
 Concurrent steps retain separate rows. Checks and work never masquerade as one
 another, and only durable done events advance the lifecycle meter.
 
-`--progress auto` redraws on an injected capable terminal and appends through a
-pipe. `always` explicitly requests redraw; `never` suppresses progress while
-retaining results and log locations. A dumb terminal uses the static form.
-JSON and YAML emit no progress. A redraw refreshes each second, remeasures
-available cells, keeps each active row on one physical line and may elide its
-subject to fit. Cursor movement is limited to carriage return, erase-line and
-moving up across rows the presenter owns. While the block holds rows, keyboard
-echo is off on the redrawn terminal, and it returns when the block empties or
-closes, because an echoed key would move the cursor below the owned rows. A
-process in the terminal's background leaves echo alone, and an elevated
-relaunch restores the echo it found when the child exits. A heading change,
-result or log field closes the owned block before further output. A settled row scrolls above it
-in position order: a step that settles while an earlier-numbered step of the
-same total still runs keeps its outcome in the block, and an appended stream
-withholds it, until every earlier running step settles. Closing the block
-writes any outcome still withheld, in position order.
+`--progress auto` updates in place on a capable terminal and appends through a
+pipe. `always` requests cursor updates explicitly. `never` suppresses progress
+while retaining results and log locations. A dumb terminal uses the static
+form. JSON and YAML emit no progress. In human output a progress section has
+no leading blank line when it is the first output. Exactly one blank line
+separates it from an adjacent section that produces output.
+
+On a terminal, a lifecycle effect reveals the frozen plan rows from the first
+position through the largest position observed. Each row shows its recorded
+state or the latest event for that step. Updates and retries keep the same
+position. Other numbered progress sections keep each observed row at its
+position. An unnumbered row follows event order. When a non-lifecycle section
+has a known total of multiple steps, its meter counts steps or checks that have
+reported an outcome.
+
+The terminal renderer reserves the bottom row for the meter when it has a
+total. It measures both dimensions and leaves the final column unused. When
+steps exceed the available height, it gives active steps and failures priority
+and keeps displayed rows in position order. If space permits it also shows the
+number of folded rows. A terminal that cannot report its height uses a
+single live line. Each refresh updates only changed rows while the geometry
+stays fixed, and a refresh may shorten a label or detail to fit.
+
+The renderer owns only the area below the transcript cursor and releases that
+area for a prompt, log notice, heading change or result. Closing a terminal
+section records its revealed rows in position order before proceeding. An
+appended stream writes starts and heartbeats as they arrive. If a step settles
+while an earlier-numbered step of the same total is still running, it waits to
+write the outcome until the earlier step settles or the section closes.
+
+While a live area is drawn, keyboard echo is off on its terminal. A prompt or
+the end of the section restores echo. A process in the terminal's background
+leaves echo alone, and an elevated relaunch restores the echo it found when
+the child exits.
 
 Apply and destroy read their [enrollment passwords](../api/machines.md#managed-lifecycle-enrollment)
 directly after the plan and its confirmation, before any check. Destroy asks

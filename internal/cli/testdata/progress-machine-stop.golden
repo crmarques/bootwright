@@ -1,4 +1,3 @@
-
   Logs    /var/log/bootwright/contexts/lab-rhel/runs/run-000003.output
   Follow  bootwright logs --context lab-rhel --run run-000003 --follow
 

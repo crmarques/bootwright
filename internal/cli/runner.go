@@ -261,10 +261,21 @@ func (r *Runner) execute(ctx context.Context, command *cobra.Command, path strin
 		}
 		ctx = operationContext
 	}
+	finishProgress := r.config.FinishProgress
+	defer func() {
+		if finishProgress != nil {
+			finishProgress()
+		}
+	}()
 	services := r.config.Services
 	services.logOutput = r.config.Out
 	result, err := services.invoke(ctx, path, command.Flags(), command.Flags().Args())
 	defer result.clearSensitive()
+	if finishProgress != nil {
+		finish := finishProgress
+		finishProgress = nil
+		finish()
+	}
 	spec := specFor(path)
 	if outcome := spec.render.outcome; outcome != nil {
 		if handled, status := outcome(r, renderCall{ctx: ctx, command: command, path: path, result: result}, err); handled {
@@ -272,9 +283,6 @@ func (r *Runner) execute(ctx context.Context, command *cobra.Command, path strin
 		}
 	}
 	logs := result.createdLogs()
-	if r.config.FinishProgress != nil {
-		r.config.FinishProgress()
-	}
 	var controllerOutput *controllerOutputFailure
 	var lifecycleOutput *lifecycleOutputFailure
 	var logsOutput *logsOutputFailure

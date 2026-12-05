@@ -29,7 +29,7 @@ type ControllerPresenter struct {
 // errOut. Given a terminal width reader the running row is rewritten in place
 // within it; anywhere else rows are appended.
 func NewControllerPresenter(out, errOut io.Writer, columns func() int) *ControllerPresenter {
-	return &ControllerPresenter{progress: progressPresenter{out: out, clock: systemProgressClock(), columns: selectedProgressColumns(out, columns)}, errOut: errOut}
+	return &ControllerPresenter{progress: progressPresenter{out: sectionPresentation(out), clock: systemProgressClock(), columns: selectedProgressColumns(out, columns)}, errOut: errOut}
 }
 
 // PresentControllerScope opens the result before inspection starts streaming
@@ -69,16 +69,16 @@ func (p *ControllerPresenter) PresentControllerPlan(ctx context.Context, report 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	p.progress.mu.Lock()
+	p.progress.closeLine()
+	if p.headline {
+		separatePresentation(p.progress.out)
+	}
+	p.progress.mu.Unlock()
 	// What resolution read but did not refuse qualifies the plan, so it is
 	// written just before it and therefore before any prompt (D91).
 	if len(report.Warnings) != 0 {
 		if p.errOut == nil || writeHumanDiagnostics(p.errOut, displayDiagnostics(report.Warnings)) != nil {
-			return &controllerOutputFailure{}
-		}
-	}
-	if p.headline {
-		// The plan follows the streamed rows as its own block.
-		if _, err := io.WriteString(p.progress.out, "\n"); err != nil {
 			return &controllerOutputFailure{}
 		}
 	}

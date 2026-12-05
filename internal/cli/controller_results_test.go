@@ -502,7 +502,9 @@ func TestControllerSetupShowsThePreviewAndNamesItsRunGolden(t *testing.T) {
 	ctx := context.Background()
 	const location = "/var/log/bootwright/controller/install-000003.output"
 	var out, errOut bytes.Buffer
-	presenter := &ControllerPresenter{progress: progressPresenter{out: &out, clock: newManualClock().clock()}}
+	output := WithPresentation(&out, PresentationOptions{})
+	presenter := NewControllerPresenter(output, &errOut, nil)
+	presenter.progress.clock = newManualClock().clock()
 	report := &prerequisites.Report{
 		Platform: prerequisites.Platform{OS: "fedora", Release: "44", Architecture: "amd64"}, Route: "direct", Outcome: "planned",
 		Checks: []prerequisites.Check{
@@ -548,7 +550,7 @@ func TestControllerSetupShowsThePreviewAndNamesItsRunGolden(t *testing.T) {
 		Progress:    []prerequisites.ActionProgress{{ID: "native-packages", Phase: "observed", Outcome: "changed"}, {ID: "receipt", Phase: "observed", Outcome: "changed"}},
 		LogLocation: location, SetupRun: "install-000003",
 	}
-	code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record), FinishProgress: presenter.Finish}).Run(ctx, []string{"install", "--yes"})
+	code := New(Config{Out: output, ErrOut: &errOut, Services: dispatchSpies(record), FinishProgress: presenter.Finish}).Run(ctx, []string{"install", "--yes"})
 	if code != 0 || errOut.Len() != 0 {
 		t.Fatalf("setup exited %d with %q", code, errOut.String())
 	}

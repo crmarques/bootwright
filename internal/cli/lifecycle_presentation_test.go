@@ -195,3 +195,40 @@ func TestLifecycleLiveDependencyOverviewIsBounded(t *testing.T) {
 		t.Fatalf("completed dependencies still waiting: %q", rows)
 	}
 }
+
+func TestLifecycleProgressRevealsLowerPlanPositions(t *testing.T) {
+	ctx := context.Background()
+	var output bytes.Buffer
+	plan, reporter := NewLifecyclePresenters(&output, fixedColumns(90), false)
+	if err := plan.PresentLifecyclePlan(ctx, lifecycle.PlanResult{Verb: "apply", Steps: []lifecycle.PlanStep{
+		{ID: "one", Description: "First", State: "pending"},
+		{ID: "two", Description: "Second", State: "done"},
+		{ID: "three", Description: "Third", State: "pending"},
+		{ID: "four", Description: "Fourth", State: "pending"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	presenter := reporter.(*LifecycleProgressPresenter)
+	clock := newManualClock()
+	presenter.progress.clock = clock.clock()
+	defer reporter.Finish()
+	report := func(id, status string, position int) {
+		reporter.ReportProgress(ctx, lifecycle.ProgressEvent{Block: id, Status: status, Position: position, Total: 4})
+	}
+	report("three", "running", 3)
+	progress := strings.SplitN(output.String(), "  Progress\n", 2)[1]
+	if !strings.Contains(progress, "[PENDING]  [1/4] First") ||
+		!strings.Contains(progress, "[DONE]     [2/4] Second") ||
+		strings.Contains(progress, "[4/4]") ||
+		strings.Index(progress, "[3/4] Third") > strings.Index(progress, "blocks done") {
+		t.Fatalf("initial progress did not reveal the plan prefix above its meter: %q", progress)
+	}
+	report("three", "done", 3)
+	report("one", "running", 1)
+	report("one", "done", 1)
+	reporter.Finish()
+	screen := strings.Join(terminalScreen(output.String()), "\n")
+	if one, three := strings.Index(screen, "[DONE]     [1/4] First"), strings.Index(screen, "[DONE]     [3/4] Third"); one < 0 || three <= one {
+		t.Fatalf("out-of-order events changed the plan order: %q", screen)
+	}
+}

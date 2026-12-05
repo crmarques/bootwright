@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -258,7 +259,7 @@ func TestProgressReportsEachBlockAsOneRowUnbuffered(t *testing.T) {
 	presenter.ReportProgress(context.Background(), group("start-service", "start the managed service", "running", 1))
 	block.Status = "done"
 	presenter.ReportProgress(context.Background(), block)
-	want := "\n  Progress\n" +
+	want := "  Progress\n" +
 		"  [RUNNING]  [1/2] serve artifacts on lab\n" +
 		"  [RUNNING]  [1/2] serve artifacts on lab: acquire the pinned server image - 0%\n" +
 		"  [RUNNING]  [1/2] serve artifacts on lab: start the managed service - 50%\n" +
@@ -707,7 +708,7 @@ func TestProgressNamesTheLogLocationBeforeItsFirstRow(t *testing.T) {
 	presenter.ReportProgress(ctx, lifecycle.ProgressEvent{
 		Block: "artifact-server-lab", Description: "serve artifacts on lab", Status: "running", Position: 1, Total: 1,
 	})
-	want := "\n  Logs  /var/log/bootwright/contexts/lab/operations/op-abc\n" +
+	want := "  Logs  /var/log/bootwright/contexts/lab/operations/op-abc\n" +
 		"\n  Progress\n" +
 		"  [RUNNING]  [1/1] serve artifacts on lab\n"
 	if out.String() != want {
@@ -741,7 +742,7 @@ func TestQuiescenceChecksSettleAsOneRowBeforeTheEffects(t *testing.T) {
 	presenter.ReportProgress(ctx, lifecycle.ProgressEvent{
 		Block: "machine-rhel-01", Description: "remove the virtual machine rhel-01", Status: "done", Position: 1, Total: 2,
 	})
-	want := "\n  Checks\n" +
+	want := "  Checks\n" +
 		"  [RUNNING]  prove nothing this removal takes back is still in use: Machine/rhel-01 - 0%\n" +
 		"  [RUNNING]  prove nothing this removal takes back is still in use: ArtifactServer/lab - 50%\n" +
 		"  [OK]       prove nothing this removal takes back is still in use\n" +
@@ -778,7 +779,7 @@ func TestResolutionChecksSettleAsOneRowBeforeTheGate(t *testing.T) {
 		Phase: lifecycle.CheckPhase, Block: "quiescence",
 		Description: "prove nothing this removal takes back is still in use", Status: "ok",
 	})
-	want := "\n  Checks\n" +
+	want := "  Checks\n" +
 		"  [RUNNING]  prove the outcome of every effect this removal takes back: resolve names for lab-dns - 0%\n" +
 		"  [RUNNING]  prove the outcome of every effect this removal takes back: serve time for lab-ntp - 50%\n" +
 		"  [OK]       prove the outcome of every effect this removal takes back\n" +
@@ -803,7 +804,7 @@ func TestUnresolvedRemovalChecksSettleAsUnknown(t *testing.T) {
 		Phase: lifecycle.CheckPhase, Block: "resolution",
 		Description: "prove the outcome of every effect this removal takes back", Status: "unknown",
 	})
-	want := "\n  Checks\n" +
+	want := "  Checks\n" +
 		"  [RUNNING]  prove the outcome of every effect this removal takes back: resolve names for lab-dns - 0%\n" +
 		"  [UNKNOWN]  prove the outcome of every effect this removal takes back\n"
 	if out.String() != want {
@@ -826,11 +827,7 @@ func TestTerminalQuiescenceChecksOccupyOneLine(t *testing.T) {
 	presenter.ReportProgress(ctx, lifecycle.ProgressEvent{
 		Phase: lifecycle.CheckPhase, Block: "quiescence", Description: "prove nothing is in use", Status: "ok",
 	})
-	rows, _ := strings.CutPrefix(out.String(), "\n  Checks\n")
-	if lines := strings.Count(rows, "\n"); lines != 1 {
-		t.Fatalf("the gate wrote %d lines under its heading, want one: %q", lines, out.String())
-	}
-	if !strings.HasSuffix(out.String(), "  [OK]       prove nothing is in use\n") {
+	if want := []string{"  Checks", "  [OK]       prove nothing is in use"}; !slices.Equal(terminalScreen(out.String()), want) {
 		t.Fatalf("the gate did not settle as its own row: %q", out.String())
 	}
 }

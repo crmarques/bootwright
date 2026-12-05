@@ -44,7 +44,6 @@ type commandSpec struct {
 	operation        bool
 	lifecycleLabel   string
 	controllerReport bool
-	separateProgress bool
 }
 
 type classifyRules struct {

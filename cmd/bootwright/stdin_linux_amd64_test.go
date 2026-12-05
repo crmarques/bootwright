@@ -56,6 +56,17 @@ func TestTerminalColumnsFollowTheWindowSize(t *testing.T) {
 	if columns := width(); columns != int(window.Columns) {
 		t.Fatalf("resized terminal columns = %d, want %d", columns, window.Columns)
 	}
+	size := terminalSize(slave)
+	if rows, cols := size(); rows != 24 || cols != 132 {
+		t.Fatalf("window = %dx%d, want 132x24", cols, rows)
+	}
+	window.Rows = 9
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, slave.Fd(), syscall.TIOCSWINSZ, uintptr(unsafe.Pointer(&window))); errno != 0 {
+		t.Fatalf("set window height: %v", errno)
+	}
+	if rows, cols := size(); rows != 9 || cols != 132 {
+		t.Fatalf("resized window = %dx%d, want 132x9", cols, rows)
+	}
 	read, write, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
