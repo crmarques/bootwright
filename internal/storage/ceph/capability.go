@@ -352,7 +352,7 @@ func coreRetiring(block reconciliation.Block) (cephRetiring, error) {
 	if err != nil {
 		return cephRetiring{}, err
 	}
-	return coreRetiringOf(r, block.Object, nil), nil
+	return coreRetiringOf(r, block.Object, ownRelaxations(block)), nil
 }
 
 func coreRetiringOf(r Request, object string, own map[string][]string) cephRetiring {

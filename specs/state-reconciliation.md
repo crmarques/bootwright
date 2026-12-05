@@ -5545,7 +5545,11 @@ command without it; the capability's own refusal of a method, such as for a
 Machine that already clears only metadata on every target, is reported as it
 refused. A relaxation waives only the erase it names: it never relaxes
 identity, ownership, power, probe or digest checks of any effect it does not
-waive.
+waive. Every step's frozen statement is read under the plan's `retain`
+waivers, as its run is, so it names what that run does even where the step
+relaxes no part: under a waived root a physical Ceph cluster names its manager
+round and the waived host's Ceph host step its kept-root FSID cleanup
+(`TestAPlanWideRootWaiverStatesTheManagerRoundAndTheKeptRootCleanup`).
 
 `erase=<machine>:retain` also waives a physical Ceph host's part of its
 cluster's [physical retirement](ceph.md#devices-and-destructive-ownership)

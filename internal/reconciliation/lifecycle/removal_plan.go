@@ -104,7 +104,7 @@ func (s Service) removalFor(ctx context.Context, block reconciliation.Block, exe
 			"this executable provides no "+block.Implementation+" to remove the block "+block.ID+" with",
 			removeWith(executable))
 	}
-	removal, err := capability.Removal(ctx, block)
+	removal, err := capability.Removal(ctx, withWaivedRoots(block, waivedMachines(inputs.relaxations)))
 	if err == nil {
 		_, err = capability.Facts(block)
 	}
