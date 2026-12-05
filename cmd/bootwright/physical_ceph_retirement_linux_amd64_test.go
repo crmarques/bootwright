@@ -322,3 +322,34 @@ func TestAWaivedCephDiskLetsAPhysicalClusterRetireOnReachableHosts(t *testing.T)
 		t.Fatalf("a host whose disks the erase covers froze %+v", block.Inverse.Relaxed)
 	}
 }
+
+// A waived disk is never an erase: a plan whose every Ceph root is kept and
+// every OSD disk is waived frees its hosts with nothing erased, so the steps
+// that need the hosts released leave and none of them states an erase.
+func TestAFullyWaivedPhysicalClusterReleasesItsHostsWithNothingErased(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	var edits []exampleEdit
+	waived := map[string]string{}
+	for _, machine := range []string{"metal-01", "metal-02", "metal-03"} {
+		edits = append(edits, exampleEdit{"infra/machines/" + machine + ".yaml", "        onRemoval: metadataClear\n", ""}, exampleEdit{"infra/machines/" + machine + ".yaml", "      onRemoval: logicalOverwrite\n", ""})
+		waived[machine] = lifecycle.EraseRetain
+	}
+	applied := physicalCephPlanOf(t, editedExample(t, "physical-3-nodes-ceph", edits...))
+	preview, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, waived)
+	if err != nil {
+		t.Fatalf("the waivers refuse: %v", diagnostics.Of(err))
+	}
+	released := 0
+	for _, block := range preview.Plan.Blocks {
+		if block.Inverse == nil || block.Inverse.Needs != reconciliation.NeedHostReleased {
+			continue
+		}
+		if released++; block.Inverse.OnReleased != reconciliation.OnReleasedLeaves {
+			t.Errorf("the step %s needs its hosts released with every disk waived and states %q, want %q", block.ID, block.Inverse.OnReleased, reconciliation.OnReleasedLeaves)
+		}
+	}
+	if released == 0 {
+		t.Fatal("no step needs its hosts released")
+	}
+}

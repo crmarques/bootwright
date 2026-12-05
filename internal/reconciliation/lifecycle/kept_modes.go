@@ -96,7 +96,9 @@ func (s Service) onReleased(plan reconciliation.Plan, block reconciliation.Block
 
 func (s Service) erases(candidate, block reconciliation.Block, need, machine string) bool {
 	if terminal, retires := s.capabilityOf(candidate).(HostRetirement); retires && need == reconciliation.NeedHostReleased && terminal.RetiresHost(candidate, block, machine) {
-		return true
+		return !slices.ContainsFunc(relaxedLoci(candidate), func(part reconciliation.RelaxedLocus) bool {
+			return part.Machine == machine && part.Method == EraseRetain
+		})
 	}
 	return slices.Contains([]string{reconciliation.CoverageRootErased, reconciliation.CoverageRootCleared, reconciliation.CoverageDataDisks}, s.coverage(candidate))
 }
