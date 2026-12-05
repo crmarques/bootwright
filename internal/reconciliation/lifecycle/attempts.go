@@ -149,17 +149,32 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 	return state, true, runErr
 }
 
-type retryHeld struct{ block string }
+type retryHeld struct {
+	block      string
+	unreadable bool
+}
 
 func (held retryHeld) Error() string {
+	if held.unreadable {
+		return "the retry of the block " + held.block + " waits: the records of its observation cannot be read"
+	}
 	return "the retry of the block " + held.block + " waits for an observation of it that completes"
+}
+
+func (held retryHeld) stop(block, command string) error {
+	reason := "no observation of it completed after a removal recorded its effect unread"
+	if held.unreadable {
+		reason = "the store could not read the records of its observation"
+	}
+	return engineOutcomeUnknown.Fail("the outcome of "+block+" is still unknown: "+reason, "repeat "+command+" to observe it again")
 }
 
 // startAttempt is the one place an attempt starts, and reads first whether
 // its block still waits on an observation, whatever an earlier call returned.
 func (s Service) startAttempt(ctx context.Context, run invocation, block reconciliation.Block) (int, error) {
 	if retryUnobserved(ctx, run.store, run.operation, block.ID) {
-		return 0, retryHeld{block: block.ID}
+		_, unreadable := retryWaiting(ctx, run.store, run.operation, block.ID)
+		return 0, retryHeld{block: block.ID, unreadable: unreadable}
 	}
 	return run.store.StartAttempt(ctx, run.operation.ID, block.ID, s.ranUnder(block))
 }
@@ -170,20 +185,28 @@ func (s Service) startAttempt(ctx context.Context, run invocation, block reconci
 // recorded another state than its block holds, or one that cannot be read.
 // Only a removal's reading of an apply writes that row; a destroy never waits.
 func retryUnobserved(ctx context.Context, store OperationStore, operation operationstore.Operation, block string) bool {
+	held, _ := retryWaiting(ctx, store, operation, block)
+	return held
+}
+
+func retryWaiting(ctx context.Context, store OperationStore, operation operationstore.Operation, block string) (held, unreadable bool) {
 	if operation.Verb != reconciliation.Apply {
-		return false
+		return false, false
 	}
 	record, err := store.Block(recordingContext(ctx), operation.ID, block)
 	if err != nil || record.Attempts < 1 {
-		return err != nil
+		return err != nil, err != nil
 	}
 	last, found, err := store.LastResolution(recordingContext(ctx), operation.ID, block, record.Attempts)
 	if err != nil || !found {
-		return err != nil
+		return err != nil, err != nil
 	}
 	_, state, err := reconciliation.RecordedResolution(last.Effect, last.Outcome)
-	return err != nil || last.Phase != "observed" || state != record.State ||
-		last.Removal && last.Outcome == reconciliation.OutcomeFailed && last.Effect == reconciliation.EffectUnknown
+	if err != nil {
+		return true, false
+	}
+	return last.Phase != "observed" || state != record.State ||
+		last.Removal && last.Outcome == reconciliation.OutcomeFailed && last.Effect == reconciliation.EffectUnknown, false
 }
 
 func joinedOutcome(outcome reconciliation.Outcome, err error) reconciliation.Outcome {

@@ -564,8 +564,8 @@ func (c *scheduler) reported(block string) []diagnostics.Diagnostic {
 	if stop, fault, found := environmentFault(err); found {
 		return c.named(block, diagnostics.Of(stop.Fail("the block "+block+" stopped because "+fault, "")))
 	}
-	if errors.As(err, new(retryHeld)) {
-		return c.named(block, diagnostics.Of(engineOutcomeUnknown.Fail("the outcome of "+block+" is still unknown: no observation of it completed after a removal recorded its effect unread", "repeat "+c.observingCommand()+" to observe it again")))
+	if held := (retryHeld{}); errors.As(err, &held) {
+		return c.named(block, diagnostics.Of(held.stop(block, c.observingCommand())))
 	}
 	if c.unstarted[block] && !c.causedByObservation[block] {
 		return c.named(block, diagnostics.Of(engineStartUnrecorded.Fail("the attempt of the block "+block+" could not record its start, so it performed no effect", "")))

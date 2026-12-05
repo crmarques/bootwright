@@ -332,3 +332,38 @@ func TestAnApplyNamesTheStepThatLeftADeclaredBlockWaitingNotAStartItNeverMade(t 
 		t.Fatalf("the stopped apply left the block %+v, %v", record, err)
 	}
 }
+
+func TestAHeldRetryNamesTheUnreadableObservationRecordsNotARemovalsUnreadEffect(t *testing.T) {
+	t.Parallel()
+	command := "bootwright apply --context " + testContextName
+	waiting := diagnostics.Of(retryHeld{block: "install"}.stop("install", command))
+	unreadable := diagnostics.Of(retryHeld{block: "install", unreadable: true}.stop("install", command))
+	if len(waiting) != 1 || waiting[0].Code != engineOutcomeUnknown.Code || !strings.Contains(waiting[0].Message, "recorded its effect unread") || !strings.HasSuffix(waiting[0].Remediation, "repeat "+command+" to observe it again") {
+		t.Fatalf("the stop of a block waiting on an observation = %+v", waiting)
+	}
+	if len(unreadable) != 1 || unreadable[0].Code != engineOutcomeUnknown.Code || !strings.Contains(unreadable[0].Message, "could not read the records of its observation") || strings.Contains(unreadable[0].Message, "recorded its effect unread") || !strings.HasSuffix(unreadable[0].Remediation, "repeat "+command+" to observe it again") {
+		t.Fatalf("the stop of a block whose observation records cannot be read = %+v", unreadable)
+	}
+}
+
+func TestAnAttemptStartedWhileTheObservationRecordsAreUnreadableIsHeldAsUnreadable(t *testing.T) {
+	t.Parallel()
+	h, interrupted := declaredApply(t)
+	declaredInUse(t, h)
+	store := storeOf(h)
+	operation, err := store.ReadOperation(context.Background(), interrupted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var block reconciliation.Block
+	block.ID = "install"
+	run := invocation{store: store, operation: operation}
+	var held retryHeld
+	if _, err := h.service.startAttempt(context.Background(), run, block); !errors.As(err, &held) || held.unreadable {
+		t.Fatalf("an attempt behind the declared row = %v, unreadable %v", err, held.unreadable)
+	}
+	h.workspace.area.fail["read "+path.Join(interrupted, "blocks", "install", "state.json")] = errors.New("input/output error")
+	if _, err := h.service.startAttempt(context.Background(), run, block); !errors.As(err, &held) || !held.unreadable {
+		t.Fatalf("an attempt whose block record cannot be read = %v, unreadable %v", err, held.unreadable)
+	}
+}
