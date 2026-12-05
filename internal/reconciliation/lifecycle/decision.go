@@ -100,31 +100,37 @@ func (d decider) withPhases(ctx context.Context, store recordReader, decided ope
 	if decided.noop || decided.finalize {
 		return decided, nil
 	}
-	var replay CapabilityResolver
 	if !decided.fresh {
-		replay = d.capabilities
+		phases, err := proveContinued(ctx, d.capabilities, d.planner.proveEffects, d.proofs.proveKeptContracts, store, decided.plan, decided.phases, decided.operation)
+		decided.phases = phases
+		return decided, err
 	}
-	phases, err := proveInverse(ctx, replay, decided.plan, decided.phases, decided.operation)
+	phases, err := proveInverse(ctx, nil, decided.plan, decided.phases, decided.operation)
 	if err != nil {
 		return decided, err
 	}
 	decided.phases = phases
-	if !decided.fresh {
-		err = d.planner.proveEffects(ctx, decided.plan, phases, decided.operation)
+	return decided, proveColumn(decided.plan, phases, decided.operation)
+}
+
+func proveContinued(ctx context.Context, capabilities CapabilityResolver, effects func(context.Context, reconciliation.Plan, removalPhases, operationstore.Operation) error, kept func(context.Context, recordReader, reconciliation.Plan, operationstore.Operation) error, store recordReader, plan reconciliation.Plan, phases removalPhases, operation operationstore.Operation) (removalPhases, error) {
+	phases, err := proveInverse(ctx, capabilities, plan, phases, operation)
+	if err != nil {
+		return phases, err
+	}
+	if err = effects(ctx, plan, phases, operation); err == nil {
+		err = proveColumn(plan, phases, operation)
 	}
 	if err == nil {
-		err = proveColumn(decided.plan, phases, decided.operation)
+		err = proveRecorded(ctx, capabilities, store, plan, operation)
 	}
-	if err == nil && !decided.fresh {
-		err = proveRecorded(ctx, d.capabilities, store, decided.plan, decided.operation)
+	if err == nil {
+		err = kept(ctx, store, plan, operation)
 	}
-	if err == nil && !decided.fresh {
-		err = d.proofs.proveKeptContracts(ctx, store, decided.plan, decided.operation)
+	if err == nil && staged(operation) {
+		err = Service{capabilities: capabilities}.proveKeptProjection(ctx, store, plan, operation)
 	}
-	if err == nil && !decided.fresh && staged(decided.operation) {
-		err = Service{capabilities: d.capabilities}.proveKeptProjection(ctx, store, decided.plan, decided.operation)
-	}
-	return decided, err
+	return phases, err
 }
 
 func (d decider) decideFrom(ctx context.Context, view View, verb reconciliation.Verb, selection reconciliation.Selection) (operationPlan, error) {

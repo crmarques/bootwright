@@ -34,6 +34,9 @@ func (s Service) provedExecution(ctx context.Context, view View, operation opera
 	fresh := frozen
 	var err error
 	if operation.Verb == reconciliation.Destroy {
+		if _, err = proveContinued(ctx, s.capabilities, s.proveEffects, s.proveKeptContracts, s.store(view), frozen, s.computePhases(frozen), operation); err != nil {
+			return executionProof{refusal: err}
+		}
 		fresh, err = s.removalOf(ctx, frozen, operation.Executable, frozenInputs(frozen))
 	} else {
 		for _, block := range frozen.Blocks {

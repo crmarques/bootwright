@@ -108,6 +108,40 @@ func TestAContinuationWithAMovedPhaseRefusesBeforeAnyEffect(t *testing.T) {
 	}
 }
 
+func TestStatusAndApplyNameNoContinuationThatAMovedPhaseRefuses(t *testing.T) {
+	t.Parallel()
+	for name, move := range map[string]func(*onlineTestCapability, *harness){
+		"a step this build no longer removes before the stop": func(c *onlineTestCapability, _ *harness) { c.preStop = map[string]bool{} },
+		"a step whose replay this build calls safe": func(c *onlineTestCapability, h *harness) {
+			h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = testResolver{capability: replaySafePhases{c}} })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, capability := preStopHarness(t, false)
+			completeApply(t, h)
+			h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
+			requireFired(t, func() error { _, err := destroy(h); return err }())
+			registered, _ := durableOperation(t, h)
+			move(capability, h)
+			status, err := h.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
+			if err != nil || status.Lifecycle == nil || status.Lifecycle.Operation != registered.ID {
+				t.Fatalf("status = %+v (%v)", status, err)
+			}
+			if offered := slices.IndexFunc(status.NextSteps, func(step string) bool { return strings.HasPrefix(step, "bootwright destroy") }); offered >= 0 {
+				t.Fatalf("status offers %q for a removal that destroy refuses as moved", status.NextSteps[offered])
+			}
+			_, refused := destroy(h)
+			_, err = apply(h)
+			if firstCode(refused) != "destroy.inverse-moved" || firstCode(err) != "engine.other-verb-incomplete" {
+				t.Fatalf("destroy = %v, apply = %v", diagnostics.Of(refused), diagnostics.Of(err))
+			}
+			if got, want := diagnostics.Of(err)[0].Remediation, diagnostics.Of(refused)[0].Remediation; got != want {
+				t.Fatalf("apply names %q, destroy %q", got, want)
+			}
+		})
+	}
+}
+
 type replaySafePhases struct{ *onlineTestCapability }
 
 func (c replaySafePhases) Removal(ctx context.Context, block reconciliation.Block) (Removal, error) {
