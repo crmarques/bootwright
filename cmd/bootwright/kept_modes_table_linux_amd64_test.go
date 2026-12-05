@@ -51,6 +51,10 @@ func keptModesTable(t *testing.T) []string {
 						t.Errorf("%s: %s has no capability or no frozen modes", input.name, block.ID)
 						continue
 					}
+					if _, removes := capability.(lifecycle.KeptHostRemoval); !removes && slices.Contains([]string{reconciliation.OnKeptRecords, reconciliation.OnKeptBlank, reconciliation.OnKeptOnline}, block.Inverse.OnKept) {
+						t.Errorf("%s: %s freezes onKept %s without lifecycle.KeptHostRemoval, which the engine refuses engine.request-defect", input.name, block.ID, block.Inverse.OnKept)
+						continue
+					}
 					row := keptModesRow(block, capability)
 					mu.Lock()
 					rows[row] = true

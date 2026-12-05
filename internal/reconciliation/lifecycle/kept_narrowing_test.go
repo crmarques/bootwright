@@ -76,33 +76,36 @@ func TestARecordAnswerOnlyNarrowsTheKeptMode(t *testing.T) {
 	})
 }
 
-// keptHosts and its helpers in staged.go decide from the frozen kept modes
+// keptHosts and its helpers in staged.go decide from the derived kept modes
 // alone: no optional kept port is asserted there and no kept fact is read
-// beside the mode; the record answers are asked through kept_modes.go.
-func TestKeptHostsReadsOnlyTheFrozenModes(t *testing.T) {
+// beside the mode; kept_modes.go derives them and reads only what it lists.
+func TestKeptHostsReadsOnlyTheDerivedModes(t *testing.T) {
 	t.Parallel()
-	file, err := parser.ParseFile(token.NewFileSet(), "staged.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ports := []string{"KeptHostRemoval", "KeptHostAnswerer", "DiskRereading"}
-	reads := []string{"KeptOnline", "RetiresOffline", "KeptHostsRefusal", "RereadRefusal"}
-	var found []string
-	ast.Inspect(file, func(node ast.Node) bool {
-		switch typed := node.(type) {
-		case *ast.TypeAssertExpr:
-			if name, named := typed.Type.(*ast.Ident); named && slices.Contains(ports, name.Name) {
-				found = append(found, "assertion to "+name.Name)
-			}
-		case *ast.SelectorExpr:
-			if slices.Contains(reads, typed.Sel.Name) {
-				found = append(found, "read of "+typed.Sel.Name)
-			}
+	derives := []string{"assertion to KeptHostRemoval", "assertion to DiskRereading", "read of KeptOnline", "read of RetiresOffline", "read of KeptHostsRefusal", "read of RereadRefusal"}
+	for file, allowed := range map[string][]string{"staged.go": nil, "kept_modes.go": derives} {
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
 		}
-		return true
-	})
-	if len(found) != 0 {
-		t.Fatalf("staged.go decides kept hosts beside the frozen modes: %v", found)
+		ports := []string{"KeptHostRemoval", "KeptHostAnswerer", "DiskRereading"}
+		reads := []string{"KeptOnline", "RetiresOffline", "KeptHostsRefusal", "RereadRefusal"}
+		var found []string
+		ast.Inspect(parsed, func(node ast.Node) bool {
+			switch typed := node.(type) {
+			case *ast.TypeAssertExpr:
+				if name, named := typed.Type.(*ast.Ident); named && slices.Contains(ports, name.Name) {
+					found = append(found, "assertion to "+name.Name)
+				}
+			case *ast.SelectorExpr:
+				if slices.Contains(reads, typed.Sel.Name) {
+					found = append(found, "read of "+typed.Sel.Name)
+				}
+			}
+			return true
+		})
+		if extra := slices.DeleteFunc(found, func(use string) bool { return slices.Contains(allowed, use) }); len(extra) != 0 {
+			t.Fatalf("%s decides kept hosts beside the derived modes: %v", file, extra)
+		}
 	}
 }
 

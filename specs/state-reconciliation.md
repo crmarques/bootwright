@@ -2321,7 +2321,7 @@ link its role gives, and the guard keeps realizes-machine to the
 | Host relations | `Hosts` (every capability), `RetainedRootRelease`, `SurvivorCleanup`, `HostedConsumer`, `HostRetirement` | Through the port's facts and these, a block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, whether it powers those Machines itself or needs them [running at entry](#power-before-a-new-apply-or-destroy), the power its removal needs on each and its influence (the [removal power column](#removal-power-column)), what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
 | Machine power | `MachineStartPower`, `PowerContainment`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A block that realizes its Machine is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment, whose node Machines its online removal needs `on`; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
 | Removal phase | `RemovalPrerequisites` | Through the port's facts, a removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
-| Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online; its record answer, `admitted` or `refused`, is read only where its frozen kept mode asks and only narrows it. | staged destroy |
+| Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online; its record answer, `admitted` or `refused`, is read only where its kept mode asks and only narrows it. | staged destroy |
 | Removal settlement | `RecordedRemoval`, `RemovalRelaxer`, `RemovalAbandoner`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
 | Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow and the [produced material](#produced-material-custody) it reads. | custody and attempts |
 | Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `ProofLessor`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
@@ -3363,9 +3363,11 @@ probes; it reports them deferred ([previewing a decision](#previewing-a-decision
 ### Kept-host admission
 
 A staged destroy answers for each scoped or never-started step that runs on a
-managed Machine it keeps, by the step's frozen `onKept` mode (derived from its
-kept declaration, [capability contract](#capability-contract)) and the first
-row that matches. Virtual is a Machine its own step deletes
+managed Machine it keeps, by the step's `onKept` mode and the first row that
+matches. The mode is derived from the step's kept declaration and facts
+([capability contract](#capability-contract)) and frozen in the plan; a
+continuation whose executable derives another mode refuses
+`destroy.inverse-moved`. Virtual is a Machine its own step deletes
 (`lifecycle.MachineDeletion`); released is a physical Machine whose own step,
 which only releases its claim (`lifecycle.MachineRelease`), is in the scope;
 physical is any other Machine, physical, provided or bootstrap. A virtual
@@ -3373,7 +3375,7 @@ Machine the scope deletes is no kept Machine. The
 [generated table of kept and released modes](deferred/staged-destroy.md#kept-and-released-modes)
 lists the mode of every binding over the corpus.
 
-| Frozen `onKept` | Machine kind | Other kept steps on it | Result | Stop |
+| `onKept` | Machine kind | Other kept steps on it | Result | Stop |
 | --- | --- | --- | --- | --- |
 | `untouched` | any | any | taken back contacting no host, no power target | none |
 | `records`, `blank` or `online` | released, every one | any | taken back as a whole destroy takes it back; the claim holds `releasing` | `destroy.stage-keeps-host` when its record answer for released hosts refuses |
@@ -3396,10 +3398,12 @@ mode refuses.
 released host, not an admission rule: a staged destroy whose scope releases
 every host of a step admits it from the record answer for released hosts
 (`records`, `blank` and `online`) or the disk reread answer (any other mode),
-whatever `onReleased` says. The one table row frozen `refuses` on release is
-the host firewall (`os-host-firewall-v1`) of the physical hosts of the
-`env-ha-shape` and `physical-tiebreaker-signon` corpus inputs: it has no
-answer, so it settles on released hosts. Reading `refuses` as a refusal
+whatever `onReleased` says. Over the whole removals of the corpus, the one table
+row frozen `refuses` on release is the host firewall (`os-host-firewall-v1`) of
+the physical hosts of the `env-ha-shape` and `physical-tiebreaker-signon`
+inputs: it has no answer, so it settles on released hosts. A staged plan that
+keeps a retiring step's hosts freezes `refuses` on release more widely, since
+its subset holds no Machine block to meet the step's need. Reading `refuses` as a refusal
 would be stricter than the table above, and is not delivered.
 
 Its power is then frozen in `stage.keptPower`: a Machine needed both `off` and
