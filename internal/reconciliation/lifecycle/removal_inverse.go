@@ -296,7 +296,7 @@ func (s Service) refuseUnsafeAbandonment(plan reconciliation.Plan, phases remova
 		}
 		var unsafe []string
 		for _, block := range plan.Blocks {
-			if !abandonedPart(block, machine) && s.reachesAbandoned(block, machine, phases) {
+			if !abandonedPart(block, machine) && s.reachesAbandoned(withWaivedRoots(block, waivedRoots(plan)), machine, phases) {
 				unsafe = append(unsafe, block.ID)
 			}
 		}

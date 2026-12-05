@@ -9,7 +9,7 @@ import (
 type keptMode struct{ onKept, onReleased, reason string }
 
 func (s Service) keptModes(plan reconciliation.Plan, phases removalPhases) (map[string]keptMode, error) {
-	roles := s.survivorRoles(plan)
+	roles, waived := s.survivorRoles(plan), waivedRoots(plan)
 	modes := map[string]keptMode{}
 	for _, block := range plan.Blocks {
 		if reconciliation.IsStopGate(block.BlockDefinition) {
@@ -19,7 +19,8 @@ func (s Service) keptModes(plan reconciliation.Plan, phases removalPhases) (map[
 		if err != nil {
 			return nil, err
 		}
-		modes[block.ID] = keptMode{onKept: onKept, reason: reason, onReleased: s.onReleased(plan, block, phases.needs[block.ID], s.survivingHosts(block, roles))}
+		seen := withWaivedRoots(block, waived)
+		modes[block.ID] = keptMode{onKept: onKept, reason: reason, onReleased: s.onReleased(plan, seen, phases.needs[block.ID], s.survivingHosts(seen, roles))}
 	}
 	return modes, nil
 }

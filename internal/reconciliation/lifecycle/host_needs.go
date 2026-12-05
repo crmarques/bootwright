@@ -46,7 +46,7 @@ func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool
 		if rows = sortedNeeds(rows); len(rows) != 0 {
 			power[block.ID] = rows
 		}
-		if changes := s.influenceOf(block, facts); len(changes) != 0 {
+		if changes := s.influenceOf(withWaivedRoots(block, waived), facts); len(changes) != 0 {
 			influence[block.ID] = changes
 		}
 	}
@@ -54,6 +54,7 @@ func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool
 }
 
 func (s Service) onlineNeed(plan reconciliation.Plan, block reconciliation.Block, retired bool) []string {
+	block = withWaivedRoots(block, waivedRoots(plan))
 	if facts, _ := s.factsOf(block); retired || !facts.OnlineRemoval {
 		return nil
 	}

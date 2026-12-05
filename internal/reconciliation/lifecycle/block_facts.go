@@ -241,3 +241,8 @@ func ContractRetirementStops(capabilities CapabilityResolver, removal reconcilia
 	}
 	return stops, nil
 }
+
+func ContractProvedRemoval(ctx context.Context, capabilities CapabilityResolver, removal reconciliation.Plan) error {
+	_, err := proveInverse(ctx, capabilities, removal, Service{capabilities: capabilities}.computePhases(removal), operationstore.Operation{})
+	return err
+}

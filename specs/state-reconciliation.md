@@ -5546,14 +5546,20 @@ command without it; the capability's own refusal of a method, such as for a
 Machine that already clears only metadata on every target, is reported as it
 refused. A relaxation waives only the erase it names: it never relaxes
 identity, ownership, power, probe or digest checks of any effect it does not
-waive. Every step's frozen statement and the facts its power column, influence
-and retirement stop groups read are read under the plan's `retain` waivers, as
-its run is, so they name what that run does even where the step relaxes no
-part: under a waived root a physical Ceph cluster names its manager round,
-freezes each manager host `on` and stops the data hosts after it, and the
-waived host's Ceph host step names its kept-root FSID cleanup
+waive. Every step's frozen statement and the facts its power column, influence,
+retirement stop steps, [kept and released modes](#capability-contract),
+[retirement need](#retirement-need-and-host-coverage)
+and host retirement read are read under the plan's `retain` waivers, as its
+run is, so they name what that run does even where the step relaxes no part:
+under a waived root a physical Ceph cluster names its manager round, freezes
+each manager host `on` and stops the data hosts after it, and the waived
+host's Ceph host step names its kept-root FSID cleanup and, as for a declared
+kept root, links its cluster's installed hosts `runs-on`, needs
+`host-released` and retires with its hosts, which its quiescence requires;
+the waived erase stays `waived` coverage, never a gone root
 (`TestAPlanWideRootWaiverStatesTheManagerRoundAndTheKeptRootCleanup`,
-`TestAPlanWideRootWaiverFreezesTheManagerRoundPowerAndOrdersTheHostsAfterIt`).
+`TestAPlanWideRootWaiverFreezesTheManagerRoundPowerAndOrdersTheHostsAfterIt`,
+`TestAPlanWideRootWaiverRetiresTheWaivedHostStepAsADeclaredKeptRoot`).
 
 `erase=<machine>:retain` also waives a physical Ceph host's part of its
 cluster's [physical retirement](ceph.md#devices-and-destructive-ownership)

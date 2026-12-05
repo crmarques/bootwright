@@ -861,7 +861,7 @@ func (HostCapability) ReleasesRetainedRoots(block reconciliation.Block) (bool, e
 		return false, err
 	}
 	host, _ := r.target()
-	return !erasedRoot(host), nil
+	return !erasedRoot(host) || waivedRoot(host, ownRelaxations(block)), nil
 }
 
 func (HostCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
@@ -871,7 +871,7 @@ func (HostCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error)
 		return facts, err
 	}
 	host, _ := r.target()
-	if host.RetainRoot {
+	if host.RetainRoot || waivedRoot(host, ownRelaxations(block)) {
 		facts.Hosts = lifecycle.LinkHosts(lifecycle.RunsOn, installedMachines(Request{Hosts: r.Cluster.Hosts}))
 	}
 	facts.OnlineKept = []string{host.Machine}

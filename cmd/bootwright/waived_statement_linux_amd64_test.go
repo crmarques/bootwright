@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
@@ -102,6 +103,55 @@ func TestAPlanWideRootWaiverFreezesTheManagerRoundPowerAndOrdersTheHostsAfterIt(
 		}
 		if !retires && len(stops) != 0 {
 			t.Fatalf("with no waiver the destroy orders Machine steps after a retirement its run never performs: %v", stops)
+		}
+	}
+}
+
+// The waived host's Ceph host step cleans the kept root as a declared retained
+// root's does, and its quiescence admits that cleanup only when the step
+// retires with its hosts, so its frozen needs and leavesWith are those of a
+// declared retained root and its probe at the gate passes; the waived root
+// stays a waived coverage, never an erased one.
+func TestAPlanWideRootWaiverRetiresTheWaivedHostStepAsADeclaredKeptRoot(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	declared := physicalCephPlanOf(t, editedExample(t, "physical-3-nodes-ceph", exampleEdit{"infra/machines/metal-01.yaml", "      onRemoval: logicalOverwrite\n", ""}))
+	waived := physicalCephRetirementPlan(t, false)
+	hostID := ceph.HostBlockID("ceph-lab", "metal-01")
+	kept, err := lifecycle.RemovalPreview(context.Background(), resolver, declared, nil)
+	if err != nil {
+		t.Fatalf("the declared retained root refuses: %v", diagnostics.Of(err))
+	}
+	want, _ := kept.Plan.Block(hostID)
+	for _, relaxations := range []map[string]string{nil, {"metal-01": lifecycle.EraseRetain}} {
+		preview, err := lifecycle.RemovalPreview(context.Background(), resolver, waived, relaxations)
+		if err != nil {
+			t.Fatalf("the removal %v refuses: %v", relaxations, diagnostics.Of(err))
+		}
+		host, _ := preview.Plan.Block(hostID)
+		retired := slices.Contains(preview.Retired, hostID)
+		if relaxations == nil {
+			if retired || host.Inverse == nil || host.Inverse.Needs != "" {
+				t.Fatalf("with no waiver the host step froze %+v, retired %v", host.Inverse, retired)
+			}
+			continue
+		}
+		if !retired || host.Inverse == nil || want.Inverse == nil || host.Inverse.Needs != want.Inverse.Needs ||
+			!slices.Equal(host.Inverse.LeavesWith, want.Inverse.LeavesWith) || !slices.Equal(host.Inverse.Hosts, want.Inverse.Hosts) ||
+			!slices.Equal(host.Inverse.Influence, want.Inverse.Influence) || host.Inverse.Phase != want.Inverse.Phase ||
+			host.Inverse.OnKept != want.Inverse.OnKept || host.Inverse.OnReleased != want.Inverse.OnReleased || host.Inverse.KeptReason != want.Inverse.KeptReason {
+			t.Fatalf("under %v the waived host step froze %+v (retired %v), while a declared retained root froze %+v", relaxations, host.Inverse, retired, want.Inverse)
+		}
+		if err := lifecycle.ContractProvedRemoval(context.Background(), resolver, preview.Plan); err != nil {
+			t.Fatalf("under %v a continuation refuses the frozen plan: %v", relaxations, diagnostics.Of(err))
+		}
+		erase, _ := preview.Plan.Block(physicalerase.EraseBlockID("metal-01"))
+		if erase.Inverse == nil || erase.Inverse.Covers != reconciliation.CoverageWaived {
+			t.Fatalf("the waived erase froze %+v, want covers %s", erase.Inverse, reconciliation.CoverageWaived)
+		}
+		quiet, err := ceph.HostCapability{}.Quiescent(context.Background(), lifecycle.Probe{Block: host, RetiredWithHosts: retired, Relaxations: map[string][]string{"metal-01": {lifecycle.EraseRetain}}})
+		if err != nil || quiet.Refused || quiet.State != lifecycle.Quiescent {
+			t.Fatalf("under %v the waived host step's gate answers %+v (%v), while its run cleans the kept root", relaxations, quiet, err)
 		}
 	}
 }

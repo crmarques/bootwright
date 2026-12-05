@@ -92,6 +92,7 @@ func (s Service) preStopRemoval(plan reconciliation.Plan, boundary *removalPhase
 }
 
 func (s Service) hostsDeferred(block reconciliation.Block, plan reconciliation.Plan, deferred map[string]bool) bool {
+	block = withWaivedRoots(block, waivedRoots(plan))
 	survives := s.survivingHosts(block, s.survivorRoles(plan))
 	hosts := slices.DeleteFunc(s.witnessHosts(block), func(machine string) bool { return survives[machine] })
 	return machinesDeferred(hosts, plan, deferred)
@@ -167,9 +168,9 @@ func (s Service) survivorFacts(plan reconciliation.Plan, leavesWith map[string][
 			cleans[block.ID], _ = cleaner.CleansSurvivors(block)
 		}
 	}
-	survives := map[string][]reconciliation.Survivor{}
+	survives, waived := map[string][]reconciliation.Survivor{}, waivedRoots(plan)
 	for _, block := range plan.Blocks {
-		provided := s.survivingHosts(block, roles)
+		provided := s.survivingHosts(withWaivedRoots(block, waived), roles)
 		for _, machine := range s.hostsOf(block) {
 			if !provided[machine] {
 				continue
@@ -237,12 +238,14 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 	}
 	retired, witnessed := map[string]bool{}, map[string][]string{}
 	roles := s.survivorRoles(plan)
+	waived := waivedRoots(plan)
 	for _, block := range plan.Blocks {
-		need, bound := s.boundNeed(block)
+		seen := withWaivedRoots(block, waived)
+		need, bound := s.boundNeed(seen)
 		if !bound {
 			continue
 		}
-		perHost := hostWitnesses(plan, block, s.witnessHosts(block), s.survivingHosts(block, roles), proofs != nil, func(candidate reconciliation.Block, machine string) bool {
+		perHost := hostWitnesses(plan, block, s.witnessHosts(seen), s.survivingHosts(seen, roles), proofs != nil, func(candidate reconciliation.Block, machine string) bool {
 			return meets(candidate, block, need, machine)
 		})
 		retired[block.ID] = len(perHost) != 0
@@ -312,17 +315,17 @@ func (s Service) coverage(block reconciliation.Block) string {
 }
 
 func (s Service) coverageFacts(plan reconciliation.Plan) (map[string]string, map[string]string) {
-	covers, needs := map[string]string{}, map[string]string{}
+	covers, needs, waived := map[string]string{}, map[string]string{}, waivedRoots(plan)
 	for _, block := range plan.Blocks {
 		if coverage := s.coverage(block); coverage != "" {
 			covers[block.ID] = coverage
 		}
 		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
-		facts, err := s.factsOf(block)
+		facts, err := s.factsOf(withWaivedRoots(block, waived))
 		if !ok || !facts.Bound || s.recordsNothing(block) || len(s.hostsOf(block)) == 0 || err != nil || len(facts.Machines(RunsOn)) == 0 {
 			continue
 		}
-		if need := retirementNeed(capability, block); reconciliation.KnownNeed(need) {
+		if need := retirementNeed(capability, withWaivedRoots(block, waived)); reconciliation.KnownNeed(need) {
 			needs[block.ID] = need
 		}
 	}

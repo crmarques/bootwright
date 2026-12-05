@@ -177,13 +177,14 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 	locations := s.effectLocations(plan, phases)
 	roles := s.survivorRoles(plan)
 	effects, bases, releases := map[string][]reconciliation.LocatedEffect{}, map[string]string{}, mediaReleases(plan, claims)
+	waived := waivedRoots(plan)
 	for _, block := range plan.Blocks {
 		claim := claims[block.ID]
 		facts, _ := s.factsOf(block)
 		nodes := facts.Machines(NodeOf)
 		retires := len(phases.leavesWith[block.ID]) != 0
-		_, bound := s.boundNeed(block)
-		witnesses, waiver := s.retiredHosts(block, phases, roles), locations.waiverOf(phases.leavesWith[block.ID])
+		_, bound := s.boundNeed(withWaivedRoots(block, waived))
+		witnesses, waiver := s.retiredHosts(withWaivedRoots(block, waived), phases, roles), locations.waiverOf(phases.leavesWith[block.ID])
 		removes := false
 		for _, declared := range claim.effects {
 			if !declared.ValidClaim() {
