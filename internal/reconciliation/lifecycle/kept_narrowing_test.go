@@ -112,3 +112,30 @@ func appliedBlock(t *testing.T, h *harness, id string) reconciliation.Block {
 	plan := frozenPlan(t, h, applied.ID)
 	return *blockOf(&plan, id)
 }
+
+func TestAStagedDestroyOverAStepThisBuildLacksRefusesOtherBuild(t *testing.T) {
+	t.Parallel()
+	for _, lost := range []string{"OpenShiftAddon", "ClusterMedia"} {
+		t.Run(lost, func(t *testing.T) {
+			t.Parallel()
+			cluster := keptClusterHarness(t, false, "")
+			completeApply(t, cluster.h)
+			cluster.h.reconfigure(func(c *TestConfig) {
+				next := keptResolver{}
+				for binding, capability := range c.Capabilities.(keptResolver) {
+					if binding.Kind != lost {
+						next[binding] = capability
+					}
+				}
+				c.Capabilities = next
+			})
+			before := untouchedOf(cluster.h)
+			_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true})
+			reported := diagnostics.Of(err)
+			if len(reported) == 0 || !refusedAsStop(reported[0].Code, engineOtherBuild) || !strings.Contains(reported[0].Message, "provides no") {
+				t.Fatalf("a staged destroy over a step without its %s binding returned %v", lost, reported)
+			}
+			before.require(t, cluster.h)
+		})
+	}
+}

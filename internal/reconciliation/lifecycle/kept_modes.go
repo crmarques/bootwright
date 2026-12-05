@@ -25,6 +25,9 @@ func (s Service) keptModes(plan reconciliation.Plan, phases removalPhases) (map[
 }
 
 func (s Service) onKept(block reconciliation.Block) (string, string, error) {
+	if capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation); !ok || capability == nil {
+		return "", "", engineOtherBuild.Fail("this executable provides no "+block.Implementation+" to remove the block "+block.ID+" with", "")
+	}
 	facts, err := s.factsOf(block)
 	if err != nil {
 		return "", "", err
