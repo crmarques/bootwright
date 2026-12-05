@@ -217,6 +217,13 @@ func TestTheFocusSelectionUnitsPass(t *testing.T) {
 	}
 }
 
+func TestTheIntegrationAndReleaseVerificationUnitsPass(t *testing.T) {
+	command := exec.Command("python3", "-I", "-B", filepath.Join("..", "..", "scripts", "tools", "verification_test.py"))
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("verification_test.py failed: %v\n%s", err, output)
+	}
+}
+
 // Real disposable worktrees exercise cross-session exclusion and refusal
 // before expensive checks, including supervisor interruption and fast-forward.
 func TestTheIntegrationGuardUnitsPass(t *testing.T) {
@@ -362,7 +369,7 @@ func ratchetWrite(t *testing.T, root, name, content string, mode os.FileMode) {
 func ratchetEnvironment() []string {
 	var environment []string
 	for _, variable := range os.Environ() {
-		if !strings.HasPrefix(variable, "GIT_") {
+		if !strings.HasPrefix(variable, "GIT_") && !strings.HasPrefix(variable, "BOOTWRIGHT_VERIFY_BASE=") {
 			environment = append(environment, variable)
 		}
 	}

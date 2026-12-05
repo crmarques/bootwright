@@ -174,15 +174,16 @@ func newReleaseCheckout(t *testing.T, build releaseBuild) releaseCheckout {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "scripts"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "scripts", "tools"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for name, content := range map[string]string{
-		"Makefile":            string(makefile),
-		"scripts/cache-dir":   "#!/bin/sh\necho \"$PWD/.cache\"\n",
-		"scripts/go":          strings.Replace(nativeGo, "@RELEASE@", releaseTool(t), 1),
-		"scripts/govulncheck": "#!/bin/sh\nexit 0\n",
-		".gitignore":          "/dist/\n/bin/\n/go.log\n",
+		"Makefile":                         string(makefile),
+		"scripts/tools/qualify_release.py": "pass\n",
+		"scripts/cache-dir":                "#!/bin/sh\necho \"$PWD/.cache\"\n",
+		"scripts/go":                       strings.Replace(nativeGo, "@RELEASE@", releaseTool(t), 1),
+		"scripts/govulncheck":              "#!/bin/sh\nexit 0\n",
+		".gitignore":                       "/dist/\n/bin/\n/go.log\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o755); err != nil {
 			t.Fatal(err)
@@ -450,6 +451,23 @@ func TestReleaseRefusesAMakeThatWouldRunOnlyPartOfIt(t *testing.T) {
 			t.Errorf("make -k did not run the recipe to its refusal (%v):\n%s", err, output)
 		}
 	})
+}
+
+func TestReleaseQualificationFailurePreservesShippedFiles(t *testing.T) {
+	checkout := newReleaseCheckout(t, goodRelease())
+	script := filepath.Join(checkout.dir, "scripts", "tools", "qualify_release.py")
+	if err := os.WriteFile(script, []byte("raise SystemExit(9)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, checkout.dir, "commit", "-qam", "refused qualification")
+	previous := checkout.previousRelease(t)
+	output, err := checkout.release(t, "VERSION=v1.2.3")
+	if err == nil || !strings.Contains(output, "release qualification failed") {
+		t.Fatalf("release returned %v: %s", err, output)
+	}
+	if got := checkout.shipped(t); !equalFiles(got, previous) {
+		t.Errorf("qualification failure changed shipped files: %v", got)
+	}
 }
 
 func TestReleaseRefusesATreeThatChangesDuringTheBuild(t *testing.T) {

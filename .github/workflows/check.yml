@@ -2,7 +2,16 @@ name: check
 
 on:
   push:
+    branches:
+      - main
   pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+      - unlabeled
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,11 +21,33 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
-  check:
+  selection:
+    runs-on: ubuntu-24.04
+    outputs:
+      scope: ${{ steps.select.outputs.scope }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: select
+        env:
+          BOOTWRIGHT_VERIFY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BOOTWRIGHT_SAFETY: ${{ contains(github.event.pull_request.labels.*.name, 'safety') && '1' || '0' }}
+        run: |
+          set -eu
+          scope=$(python3 -I -B scripts/tools/verification.py --classify)
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+          python3 -I -B scripts/tools/verification.py --explain
+
+  selected:
+    needs:
+      - selection
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -27,13 +58,24 @@ jobs:
         with:
           path: .cache
           key: check-${{ runner.os }}-${{ hashFiles('scripts/tools/ansible-requirements.txt', 'scripts/tools/ansible-check-interpreter.json', 'scripts/tools/ansible-check-floor-interpreter.json', 'scripts/tools/ansible-test-artifacts.json', 'scripts/tools/go.sum', 'internal/controller/tooltable/tooltable.json', 'internal/controller/runtimelock/lock.json') }}
-      - run: make check
+      - run: |
+          if [ "$FOCUSED_CODE" = "1" ]; then
+            make verify
+          else
+            python3 -I -B scripts/tools/verification.py --shadow
+          fi
         env:
+          BOOTWRIGHT_VERIFY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BOOTWRIGHT_SAFETY: ${{ contains(github.event.pull_request.labels.*.name, 'safety') && '1' || '0' }}
+          FOCUSED_CODE: ${{ vars.BOOTWRIGHT_FOCUSED_CODE }}
           # CI runs the Ansible check in full and never reads or writes its
           # pass record (D223); ansible_check.py also refuses it under CI.
           BOOTWRIGHT_ANSIBLE_CHECK_FULL: "1"
 
   race:
+    needs:
+      - selection
+    if: needs.selection.outputs.scope == 'full' || (needs.selection.outputs.scope == 'presentation' && vars.BOOTWRIGHT_FOCUSED_CODE != '1')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -46,6 +88,9 @@ jobs:
   # The gate measures no coverage, so the floors are held here, beside it,
   # without running either suite twice in the gate.
   cover:
+    needs:
+      - selection
+    if: needs.selection.outputs.scope == 'full' || (needs.selection.outputs.scope == 'presentation' && vars.BOOTWRIGHT_FOCUSED_CODE != '1')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -93,3 +138,35 @@ jobs:
             base=$(git merge-base "origin/$DEFAULT_BRANCH" "$SHA")
           fi
           ./scripts/check-commits "$base" "$SHA"
+
+  check:
+    needs:
+      - selection
+      - selected
+      - race
+      - cover
+      - commits
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every selected result
+        env:
+          SELECTION: ${{ needs.selection.result }}
+          SELECTED: ${{ needs.selected.result }}
+          COMMITS: ${{ needs.commits.result }}
+          SCOPE: ${{ needs.selection.outputs.scope }}
+          RACE: ${{ needs.race.result }}
+          COVER: ${{ needs.cover.result }}
+          FOCUSED_CODE: ${{ vars.BOOTWRIGHT_FOCUSED_CODE }}
+        run: |
+          set -eu
+          test "$SELECTION/$SELECTED/$COMMITS" = success/success/success
+          case "$SCOPE" in
+            full) expected=success ;;
+            docs) expected=skipped ;;
+            presentation)
+              if [ "$FOCUSED_CODE" = 1 ]; then expected=skipped; else expected=success; fi ;;
+            *) echo "::error::missing or unknown verification route"; exit 1 ;;
+          esac
+          test "$RACE/$COVER" = "$expected/$expected"

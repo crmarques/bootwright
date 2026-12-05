@@ -46,6 +46,16 @@ func (systemCommands) output(name string, arguments ...string) ([]byte, error) {
 
 func (systemCommands) run(ctx context.Context, environment []string, stdout, stderr io.Writer, name string, arguments ...string) error {
 	command := exec.CommandContext(ctx, name, arguments...)
+	if name == "python3" {
+		command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		command.Cancel = func() error {
+			err := syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
+			if errors.Is(err, syscall.ESRCH) {
+				return os.ErrProcessDone
+			}
+			return err
+		}
+	}
 	command.Env = append([]string{}, environment...)
 	command.Stdout, command.Stderr = stdout, stderr
 	return command.Run()
@@ -72,15 +82,22 @@ func release(ctx context.Context, c config, sys commands, environ []string, stdo
 	if err := outputsUsable(c.Dir, append(append([]string{}, files...), sums)); err != nil {
 		return err
 	}
+	environment := passedEnvironment(c, environ)
+	if err := qualifyCandidate(ctx, sys, environment, head, stdout, stderr); err != nil {
+		return err
+	}
+	if _, err := identify(c, sys); err != nil {
+		return err
+	}
 	stage, err := os.MkdirTemp(c.Dir, buildDir)
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(stage)
-	if err := build(ctx, c, sys, passedEnvironment(c, environ), stage, files, stdout, stderr); err != nil {
+	if err := build(ctx, c, sys, environment, stage, files, stdout, stderr); err != nil {
 		return err
 	}
-	if err := cleanTree(sys); err != nil {
+	if _, err := identify(c, sys); err != nil {
 		return err
 	}
 	if err := verify(c, sys, stage, head, files); err != nil {
@@ -91,6 +108,19 @@ func release(ctx context.Context, c config, sys commands, environ []string, stdo
 	}
 	_, err = fmt.Fprintf(stdout, "release: %s holds %s %s of %s, commit %s\n", c.Dir, c.Files, sums, c.Version, head)
 	return err
+}
+
+func qualifyCandidate(ctx context.Context, sys commands, env []string, head string, stdout, stderr io.Writer) error {
+	work, err := os.MkdirTemp("", "bootwright-qualification-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	environment := append(slices.Clone(env), "GOENV=off")
+	if err := sys.run(ctx, environment, stdout, stderr, "python3", "-I", "-B", "scripts/tools/qualify_release.py", work, head); err != nil {
+		return fmt.Errorf("release qualification failed: %w", err)
+	}
+	return nil
 }
 
 func refuseInvocation(c config) error {

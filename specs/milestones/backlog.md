@@ -7052,6 +7052,8 @@ today, chose all four:
 The concurrent forms land only after repeated full gate runs with no new
 failure.
 
+Superseded in part: the integration check is selected by [D305](#d305).
+
 ### D224
 
 **owner** (2026-11-03): "no need to simulate bare metal in tests. when the
@@ -10002,3 +10004,12 @@ bound selection receipt and input revision history. This avoids exhausting
 either history limit while a context stays applied. The owner chose rolling
 retention over waiting for a completed whole destroy and keeping every receipt.
 [D302](#d302) governs entry to Window B.
+
+### D305
+
+**owner** (2026-12-05) approved the automated testing audit plan with
+“proceed with implementation”. Verification for the combined tree follows the
+changed paths and risk. Release qualification carries the widest in-tree
+suite. See the [verification tiers](../../.agents/skills/code-implementation/references/verification.md).
+Delivers X1067 and revises D223's requirement to run the full gate on every
+integration.

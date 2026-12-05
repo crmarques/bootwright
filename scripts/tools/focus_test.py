@@ -163,7 +163,7 @@ class PlanTest(unittest.TestCase):
     def test_guidance_runs_docs_check_without_vet(self):
         self.assertEqual(
             self.names([".agents/knowledge/x.md", "specs/y.md"]),
-            ["text whitespace", "text docs-check", "go test of changed packages"],
+            ["text whitespace", "text docs-check"],
         )
 
     def test_a_module_file_vets_although_no_go_file_changed(self):

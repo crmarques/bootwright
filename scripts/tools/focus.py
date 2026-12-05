@@ -3,7 +3,7 @@
 The change is what quick-test compares: the branch's diff from where it left
 main, with untracked files. Each check is the narrowest one that still
 exercises the change, cheapest first, and the run stops at the first failure.
-It is no gate: make check runs every gate once, before integration.
+The integration policy is owned by verification.py.
 """
 
 from __future__ import annotations
@@ -77,6 +77,7 @@ ANSIBLE_INPUTS = (
     "scripts/tools/ansible-test-artifacts.json",
     "scripts/tools/_acquire.py",
     "scripts/tools/ansible_check_bootstrap.py",
+    "scripts/tools/ansible_check.py",
     "scripts/tools/ansible_test_prepare.py",
 )
 
@@ -175,7 +176,7 @@ def unit_tests(collection: Path, changed: list[str]) -> list[str] | None:
 def changed_files(root: Path) -> tuple[str, list[str]]:
     """Return the base quick-test compares against and the paths changed since.
 
-    With no base to compare against, there is no change to focus on.
+    An empty base tells callers to run the full gate.
     """
     base = subprocess.run(
         [str(root / "scripts/quick-test"), "--base"],
@@ -185,7 +186,7 @@ def changed_files(root: Path) -> tuple[str, list[str]]:
         text=True,
     ).stdout.strip()
     if not base:
-        raise SystemExit("focus: no merge base with main; run make check")
+        return "", []
     paths = set()
     for listing in (
         ["diff", "-z", "--name-only", "--no-renames", base, "--"],
@@ -207,6 +208,28 @@ GOFMT = 'set -e; listed=$("$(./scripts/go env GOROOT)/bin/gofmt" -l "$@"); test 
 VET = "set -e; packages=$(./scripts/quick-test --list); ./scripts/go vet $packages"
 
 
+def documentation_checks(paths: list[str]) -> list[list[str]]:
+    # Specifications and the acceptance ledger have readers in multiple domains.
+    # Run the complete docs inventory whenever an owner is unknown.
+    if any((path.startswith("specs/") and not path.startswith("specs/milestones/")) or
+           path in ("specs/milestones/m2.md", "docs/acceptance.md", ".agents/knowledge/version-specializations.md")
+           for path in paths):
+        return [["make", "docs-check"]]
+    steps = [["./scripts/go", "test", "-count=1", "./test/docs"],
+             ["./scripts/go", "test", "-count=1", "-run", "^TestDocsCommandLinesMatchTheCatalog$", "./internal/cli"],
+             ["./scripts/go", "test", "-count=1", "-run", "^TestYAMLUsesBlockStyle$", "./test/architecture"]]
+    if any(path.startswith("specs/milestones/") for path in paths):
+        steps.append(["./scripts/go", "test", "-count=1", "-run",
+                      "^TestUnrealizedTableMatchesUnsupported$", "./cmd/bootwright"])
+    if "docs/development.md" in paths:
+        steps.append(["./scripts/go", "test", "-count=1", "-run",
+                      "^TestTheDevelopmentGuideStatesTheLockedMinorAndABIs$", "./internal/controller/runtimelock"])
+    if "docs/operator-guide.md" in paths:
+        steps.append(["./scripts/go", "test", "-count=1", "-run",
+                      "^TestDocsProxiedNetworkDestinationsMatchTheCode$", "./internal/controller/bundlelocal"])
+    return steps
+
+
 def plan(root: Path, base: str, changed: list[str]) -> list[tuple[str, str, list[str]]]:
     """Return each check the change needs, as its lane, name and command line.
 
@@ -216,14 +239,31 @@ def plan(root: Path, base: str, changed: list[str]) -> list[tuple[str, str, list
     present = [path for path in changed if (root / path).is_file()]
     steps = [("text", "whitespace", ["git", "diff", "--check", base, "--"])]
     if any(path.endswith(".md") or path.startswith(DOCS) for path in changed):
-        steps.append(("text", "docs-check", ["make", "-s", "docs-check"]))
+        docs = [path for path in changed if path.endswith(".md")]
+        if len(docs) == len(changed) and all(path.startswith(("docs/", "specs/", ".agents/knowledge/")) for path in docs):
+            steps.extend(("text", "docs-check", command) for command in documentation_checks(docs))
+        else:
+            steps.append(("text", "docs-check", ["make", "-s", "docs-check"]))
     go = [path for path in present if path.endswith(".go")]
     if go:
         steps.append(("go", "gofmt", ["sh", "-c", GOFMT, "gofmt"] + go))
     # A deleted Go file vets too: what imported its declarations may break.
     if any(path.endswith(".go") or path in ("go.mod", "go.sum") for path in changed):
         steps.append(("go", "vet of every affected package", ["sh", "-c", VET]))
-    steps.append(("go", "test of changed packages", ["./scripts/quick-test", "--focus"]))
+    if any(not path.endswith(".md") or path.startswith(("ansible/", "internal/", "cmd/")) for path in changed):
+        steps.append(("go", "test of changed packages", ["./scripts/quick-test", "--focus"]))
+    tool_files = [path for path in changed if path.startswith("scripts/tools/")]
+    tool_packages = sorted({str(Path(path).parent.relative_to("scripts/tools")) for path in tool_files
+                            if path.endswith(".go") and (root / path).parent.is_dir()})
+    if any(path in ("scripts/tools/go.mod", "scripts/tools/go.sum") or
+           (path.endswith(".go") and not (root / path).parent.is_dir()) for path in tool_files):
+        tool_packages = ["..."]
+    if tool_packages:
+        for action in ("vet", "test"):
+            steps.append(("go", "tools module " + action,
+                          ["./scripts/go", "-C", "scripts/tools", action] + ["./" + pkg for pkg in tool_packages]))
+    if any(path.startswith(("test/completion/", "internal/cli/completion")) for path in changed):
+        steps.append(("go", "tagged completion", ["make", "completion-test"]))
     steps.extend(ansible_steps(root, changed, present))
     if any(path in HARNESS for path in changed):
         steps.append(("units", "harness tests", ["sh", "-c", HARNESS_TESTS]))
@@ -392,6 +432,8 @@ def main() -> int:
         raise SystemExit("Usage: make focus")
     root = Path(__file__).resolve().parents[2]
     base, changed = changed_files(root)
+    if not base:
+        return subprocess.run(["make", "check"], cwd=root).returncode
     print(f"focus: {len(changed)} changed paths since {base[:12]}", flush=True)
     started = time.monotonic()
     lanes: dict[str, list[tuple[str, str, list[str]]]] = {}
@@ -444,7 +486,7 @@ def main() -> int:
         return FLAKY_STATUS
     print(
         f"focus: passed in {elapsed:.1f}s; a focused run is no gate: "
-        "run make check before integration",
+        "run make verify before integration",
         flush=True,
     )
     return 0

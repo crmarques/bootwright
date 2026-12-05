@@ -179,7 +179,13 @@ make release VERSION=v1.2.3 RELEASE_BUILD=container
 from its history and `git describe` names none. The host build (`native`, the
 default) is `make build` and needs no container engine; `RELEASE_BUILD=container`
 runs `make container-build` in the pinned Go image, with the settings above.
-Either runs the [vulnerability gate](../specs/security.md#the-vulnerability-gate),
+Before the build, the release tool qualifies the exact candidate in a
+temporary Linux amd64 checkout. The runner supplies Bash, Zsh, Fish and
+PowerShell for completion and has the pinned fix-pack baseline commit
+available locally. Follow the [acceptance rules](acceptance.md) for any live
+qualification owed by the release scope.
+
+Either build runs the [vulnerability gate](../specs/security.md#the-vulnerability-gate),
 which needs network for `vuln.go.dev` and `api.osv.dev`.
 
 The recipe refuses, and writes nothing into `dist`, when:
@@ -247,11 +253,19 @@ release probe of the commit that added them did.
 | `make completion-test` | Source and exercise the Bash integration, and the Zsh, Fish and PowerShell integrations with `BOOTWRIGHT_TEST_ALL_SHELLS=1`. |
 | `make walk` | Run the removal walk over every input it walks, with `BOOTWRIGHT_REMOVAL_WALK=all` and a 60-minute timeout. `make check` runs only its fast subset (lab-rhel+firewall and the boundary test); the heavy inputs, physical-tiebreaker-signon and lab-kubevirt-nested, take minutes on a loaded host, and every walk test skips under the race detector. |
 | `make race` | Run the race detector over every production package that starts a goroutine, imports `sync` or takes a file lock (`RACE_PACKAGES` in the Makefile; `test/architecture` refuses one outside it), with a 30-minute test timeout because `cmd/bootwright` alone takes about nine minutes. |
-| `make cover` | Measure statement coverage: each Go package by its own tests, and the collection's plugins, per kind, by the plain unit loop under a standard-library recorder; write the figures under `out/coverage` and fail when one is below its floor in `scripts/tools/coverage-floors.json` or above it by more than the tolerance. `make cover-floors` raises the floors to the last measurement and never lowers one; [architecture verification](../specs/architecture.md#architecture-verification) states the rule. CI runs it beside `make check`. |
+| `make cover` | Measure statement coverage: each Go package by its own tests, and the collection's plugins, per kind, by the plain unit loop under a standard-library recorder; write the figures under `out/coverage` and fail when one is below its floor in `scripts/tools/coverage-floors.json` or above it by more than the tolerance. `make cover-floors` raises the floors to the last measurement and never lowers one; [architecture verification](../specs/architecture.md#architecture-verification) states the rule. CI runs it beside the full integration route. |
 | `make vulncheck` | Scan for known reachable vulnerabilities. |
 | `make ansible-check` | Run pinned Ansible syntax, lint, collection sanity, unit and safe integration checks; `./scripts/ansible-check --suite <name>` runs one suite locally, and `--suite syntax\|lint\|sanity\|units PATH...` narrows one to collection paths; a narrowed units run whose parallel failures pass on the serial rerun exits 75 (FLAKY). |
-| `make check-offline` | Run every gate that needs no network once caches are warm, and name the gates it left unrun. |
-| `make check` | Run all verification gates, including completion. CI runs it, and `make race` beside it as its own job, on every push and pull request. |
+| `make check-offline` | Run the offline formatting, license, Go test, vet and completion checks with warm caches. |
+| `make verify` | Select integration checks for the changed paths using the [verification tiers](../.agents/skills/code-implementation/references/verification.md). |
+| `make check` | Run the full standard gate, including Bash completion by default. |
+
+CI checks pull requests and pushes to main. During rollout it runs the
+focused code route beside the standard gate, race and coverage. Compare
+missed failures, median and 95th-percentile feedback time, and runner minutes
+in the job logs before setting the repository variable
+`BOOTWRIGHT_FOCUSED_CODE` to `1`. A manual run of the check workflow selects
+the full route.
 
 Reusable check caches live in the directory `scripts/cache-dir` prints: the
 primary checkout's `.cache`, shared by every worktree of the clone.

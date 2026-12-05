@@ -86,7 +86,7 @@ the [verification tiers](verification.md): a probe, then `make focus`; run
 `make quick` (formatting, vet, the fitness suites and the changed packages
 with their dependents) when many packages import the change. Run `make race` when
 changed paths may execute concurrently or affect shared state, cancellation, or
-goroutine lifetime; CI runs it on every push and pull request.
+goroutine lifetime. The [verification tiers](verification.md) define CI routing.
 
 For module/import/toolchain changes, run `./scripts/go mod tidy`, then
 `make tidy-check modules-check`, and review the complete `go.mod`/`go.sum` and

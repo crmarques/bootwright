@@ -1,28 +1,38 @@
 # Verification Tiers
 
-This page owns the verification tiers: their names, when each runs, what each
-proves and what it costs, so a change pays for the full gate once, on the
-commit that integrates into main, and not on every edit. Other guidance names
-the commands and links here.
+| Tier | Command | When |
+| --- | --- | --- |
+| Probe | Narrow test of the changed behavior | After an edit |
+| Focus | `make focus` | Before an intermediate commit or handoff |
+| Quick | `make quick` | During a Go change with many importers |
+| Integration | `make verify` | On the final tree under the integration reservation and in CI |
+| Safety | `make verify` with `BOOTWRIGHT_SAFETY=1`, plus `make race` and independent review | When the [safety class](../SKILL.md#safety-class) applies |
+| Release | `make release` | On the clean candidate before shipping artifacts |
 
-| Tier | Command | Run it | Typical cost |
-| --- | --- | --- | --- |
-| Probe | the one check that shows the change, below | after every edit | seconds |
-| Focus | `make focus` | before each intermediate commit or handoff | 3 to 40 s |
-| Quick | `make quick` | while iterating on a Go change many packages import; omit when the gate is next | 40 to 110 s |
-| Gate | `make check`, plus `make race` and a review for a [safety change](../SKILL.md#safety-class) | once, after the [integration reservation](git-integration.md#integration-reservation) confirms the destination is an ancestor; hold it through fast-forward | about 5 min |
+`make verify` prints its route and the commands it runs. CI supplies the
+comparison commit through `BOOTWRIGHT_VERIFY_BASE`. Local integration sets
+the same variable from the reservation. Run
+`python3 -I -B scripts/tools/verification.py --explain` to preview the route.
 
-Costs were measured on a 16-core host with warm caches: focus took 4.8 s for a
-leaf Go package against 40 s for quick, 15 s for `api/v1alpha1` against 110 s,
-4 s for a spec edit against 60 s, 34 s for a Ceph module utility and its test
-against 207 s for the Ansible units and lint suites, and 40 s for a role task
-file. The gate took about 300 s on 2026-11-02, its longest lane the plain
-serial unit loop, and seconds for its Ansible part when that reused a recorded
-pass.
+- Documentation uses the repository guidance tests, Markdown YAML checks and
+  named parity tests for the changed documents. Normative specs and the
+  acceptance ledger use the full documentation inventory. Commit-range
+  checks hold normative specification literals.
+- The reviewed CLI diff presentation paths use formatting, affected vet and
+  the CLI package tests with its coverage floor. Documentation checks join
+  this route when both types change.
+- Other paths, missing comparisons and safety changes use `make check`.
+  CI also runs race and coverage on that route. Use the separate Ansible,
+  example and dependent probes during iteration.
 
-`make cover` is no tier: CI runs it beside the gate, and a change that adds a
-package or tests runs it, then `make cover-floors`, to raise the
-[coverage floors](../../../../specs/architecture.md#architecture-verification).
+Coverage ratchets remain in force. Run `make cover` and then
+`make cover-floors` when a new package or changed tests need a floor update.
+The selected CLI check enforces its floor from a temporary profile.
+
+Release qualification runs the standard gate with full Ansible and all
+completion shells, the race suite, coverage, the full removal walk and
+continuation against the pinned fix-pack baseline. It runs in a temporary
+checkout of the exact candidate and completes before the build ships.
 
 ## Probe
 
@@ -151,17 +161,16 @@ Keep Go's normal test cache and the Ansible input-keyed reuse enabled. Reuse is
 decided by those tools, never by changed-path overlap, an old branch name, a
 commit message or another session's claim. Do not add `-count=1`, clear caches
 or force the Ansible full run simply for a rebase; use them when the check's
-inputs or a reproducibility investigation require them. Focus and quick remain
-inner-loop checks, never substitutes for the gate or safety additions. Freeze
-the checked inputs during the gate-to-fast-forward window; an edit invalidates
+inputs or a reproducibility investigation require them. Freeze the checked
+inputs during the gate-to-fast-forward window. An edit invalidates
 the verdict for those inputs. A commit created after the gate must contain
 exactly the checked tree; recording results in its message needs no second
 gate when that tree and the external inputs are unchanged.
 
 A commit body names the tier commands that ran and their results. An
 intermediate commit on a task branch may rest on `make focus`; the commit that
-integrates into main rests on `make check`, plus the safety class's additions
-when it applies.
+integrates into main records `make verify`, the selected route, and any
+safety additions.
 When `make check` reused a recorded pass of the Ansible check, which it prints
 ([the Ansible check](../../../../scripts/tools/ansible-check.md)), the body says
 the Ansible check was reused for unchanged inputs, not that it ran. A change

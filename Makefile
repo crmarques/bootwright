@@ -1,4 +1,4 @@
-.PHONY: build release wheels vulngate licenses licenses-check tool-table tool-table-outdated tool-records-refresh tool-records-verify container-build test vet fmt-check modules-check tidy-check completion-test vulncheck ansible-check docs-check acceptance-report execution-contracts-check focus quick race walk check-offline check check-go staticcheck cover cover-floors fix-pack
+.PHONY: build release wheels vulngate licenses licenses-check tool-table tool-table-outdated tool-records-refresh tool-records-verify container-build test vet fmt-check modules-check tidy-check completion-test vulncheck ansible-check docs-check acceptance-report execution-contracts-check focus verify quick race walk check-offline check check-go staticcheck cover cover-floors fix-pack
 
 GO := ./scripts/go
 VULNDB ?= https://vuln.go.dev
@@ -258,8 +258,11 @@ acceptance-report:
 
 # The probe tier: the narrowest checks of each file this branch changed, which
 # stop at the first failure. It is no gate; make check is.
-focus:
-	python3 -I scripts/tools/focus.py
+focus: wheels
+	python3 -I -B scripts/tools/focus.py
+
+verify:
+	python3 -I -B scripts/tools/verification.py
 
 # The inner-loop tier: formatting, vet, the fitness suites and the packages
 # this branch changed together with their dependents.
@@ -340,10 +343,9 @@ cover: wheels
 cover-floors:
 	$(COVERAGE_FLOORS) refresh
 
-# Every gate that needs no network once module and wheel caches are warm. Vulnerability
-# data and the Ansible tool bootstrap need network, so they are reported unrun.
+# The standard offline Go checks with warm module and wheel caches.
 check-offline: fmt-check licenses-check test vet completion-test
-	@echo 'check-offline: vulncheck, ansible-check and modules-check were not run; they are unrun, not passed.'
+	@echo 'check-offline: ran formatting, licenses, Go tests, vet and completion. Other standard checks are unrun.'
 
 # The gate. The Ansible check takes most of its time, so it starts first and
 # holds one of two job slots while the Go targets take the other, and the Go

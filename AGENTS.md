@@ -44,4 +44,4 @@ Commands (through the pinned wrappers, never a bare `go`):
 - `make docs-check`: guidance links, cited paths and spec tables.
 - `./scripts/go test ./internal/<package>/...`: one package's tests.
 - `./scripts/ansible-check --suite units [PATH...]`: collection unit tests.
-- `make check`: every gate; CI runs it on each push.
+- `make verify`: integrate. `make check`: full gate.

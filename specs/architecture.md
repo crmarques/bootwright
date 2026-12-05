@@ -1608,7 +1608,7 @@ owning spec, which names the check.
   cyclomatic complexity of 40 unless it is on a tracked list that only shrinks:
   a function on it that no longer reaches 40 fails until it is removed
   (`test/architecture/complexity_budget_test.go`).
-- Statement coverage only rises. `make cover`, which CI runs beside the gate
+- Statement coverage only rises. `make cover`, which CI runs beside the full integration route
   so neither suite runs twice there, measures each Go package by its own tests
   and each kind of collection plugin by the plain unit loop under a recorder
   on the standard library, and `scripts/tools/coverage_floors.py` holds each
@@ -1646,7 +1646,7 @@ owning spec, which names the check.
   destination, so its own commits are no change.
 - `make focus` is the inner loop and no gate. From the same change it runs, in
   concurrent lanes that each stop at their first failure: `git diff --check`;
-  `docs-check` when a Markdown file or a file under `specs/`, `docs/`,
+  documentation checks when a Markdown file or a file under `specs/`, `docs/`,
   `.agents/` or `.claude/` changed; gofmt of the changed Go files and vet of
   every package `make quick` would test whenever a Go file or a module file
   changed, a deleted one included, which type-checks each dependent and its
@@ -1689,4 +1689,4 @@ and fast-forward. The
 [integration procedure](../.agents/skills/code-implementation/references/git-integration.md#integration-reservation)
 owns commands, external-writer checks and limitations; the
 [tiers](../.agents/skills/code-implementation/references/verification.md)
-own required gates and input-aware reuse. CI retains the full gate.
+own required gates and input-aware reuse. CI uses the same changed-path routing.

@@ -46,6 +46,15 @@ base=${remote:-$own}
 if test -n "$remote" && test -n "$own" && git merge-base --is-ancestor "$remote" "$own"; then
     base=$own
 fi
+# CI supplies the previous destination commit. A missing or unrelated base
+# selects the whole suite rather than comparing the checked-out tip to itself.
+if test "${BOOTWRIGHT_VERIFY_BASE+x}" = x; then
+    base=
+    if printf '%s\n' "$BOOTWRIGHT_VERIFY_BASE" | grep -Eq '^[0-9a-f]{40}$' &&
+        git merge-base --is-ancestor "$BOOTWRIGHT_VERIFY_BASE" HEAD 2>/dev/null; then
+        base=$BOOTWRIGHT_VERIFY_BASE
+    fi
+fi
 if $show; then
     if test -n "$base"; then printf '%s\n' "$base"; fi
     exit 0

@@ -21,7 +21,7 @@
     "internal/containercluster/networking": 66.0,
     "internal/containercluster/openshift": 93.0,
     "internal/containercluster/preflight": 85.2,
-    "internal/containercluster/preflightlocal": 0.0,
+    "internal/containercluster/preflightlocal": 19.5,
     "internal/controller": 89.9,
     "internal/controller/ansiblelocal": 87.6,
     "internal/controller/bundlelocal": 74.3,

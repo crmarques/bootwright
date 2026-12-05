@@ -79,7 +79,7 @@ def test_absent_create_uses_frozen_identity_and_manager(tmp_path, object_request
     body = json.loads(calls[1]["stdin"])
     assert body["metadata"]["annotations"][model.OWNER] == live["metadata"]["annotations"][model.OWNER]
     assert "bootwright-" + model.mark("operation", "block")[:32] in calls[1]["argv"]
-    assert all("--request-timeout=30s" in c["argv"] for c in calls)
+    assert all(c["argv"][:3] == ["--kubeconfig", oc.base["kubeconfig"], "--request-timeout=30s"] for c in calls)
     assert [r["basis"] for r in result["state"]["receipts"]] == ["created"]
 
 

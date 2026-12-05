@@ -42,12 +42,12 @@ and forwards the command's exit status. It runs no gate and changes no Git ref
 itself. The script must fail on any failed gate and keep the reservation until
 the fast-forward finishes. It performs, in order:
 
-1. `make check` and the safety additions when applicable, on the final rebased
-   inputs. No worker edits the shared task worktree during this window.
-2. Review the complete prospective diff, tree and message, explicitly stage
-   only the task's files, check the staged diff, then create the coherent
-   commit(s) recording the actual results. The committed tree equals the
-   checked tree; no automatic fix or generated change escapes review.
+1. Review the complete prospective diff, tree and message. Stage only the
+   task's files and check the staged diff. Documentation tests read the paths
+   Git tracks, including staged additions and deletions.
+2. Run `BOOTWRIGHT_VERIFY_BASE="$BOOTWRIGHT_INTEGRATION_BASE" make verify` and
+   the applicable safety checks on the final rebased inputs. Keep the tree
+   frozen through verification and commit. The commit records the results.
 3. Run `scripts/check-commits "$BOOTWRIGHT_INTEGRATION_BASE" HEAD`; confirm
    the destination still names that exact base and its worktree is still clean;
    then fast-forward that checkout to the task's `git rev-parse HEAD`.
@@ -72,7 +72,7 @@ Git does not enforce this advisory lock. A session using older guidance or an
 outside Git writer can still move the destination; the final base and clean-tree
 checks remain mandatory. If it moved, keep the branch, rebase and reserve a new
 gate run; report the discarded run. A blocked destination retains its changes
-and the tested task branch. Pull-request CI keeps its normal full gates.
+and the tested task branch. Pull-request CI uses the same route selection.
 
 ## Contract line
 
@@ -131,10 +131,9 @@ finishing or destroying the operation with the earlier build, or a fresh
   [D168](../../../../specs/milestones/backlog.md#d168) a slice that passed
   its checkpoint and is feature complete integrates into local main as soon as
   it is done, without asking. Follow the [integration reservation](#integration-reservation)
-  from preflight through fast-forward, keeping
-  [D223](../../../../specs/milestones/backlog.md#d223)'s full gate on the
-  combined tree. If the destination has unrelated uncommitted changes or
-  cannot move safely, keep the tested task branch and report the blocker.
+  from preflight through fast-forward, verifying the combined tree. If the
+  destination has unrelated changes, keep the tested task branch and report
+  the blocker.
   This applies
   with or without a remote; pushing still waits for the owner.
 - **Pull request.** When the owner or harness asks for one, push the task

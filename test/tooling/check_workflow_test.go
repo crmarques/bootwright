@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,7 +17,8 @@ type checkWorkflow struct {
 		CancelInProgress string `yaml:"cancel-in-progress"`
 	} `yaml:"concurrency"`
 	Jobs map[string]struct {
-		If    string `yaml:"if"`
+		If    string   `yaml:"if"`
+		Needs []string `yaml:"needs"`
 		Steps []struct {
 			If   string            `yaml:"if"`
 			Uses string            `yaml:"uses"`
@@ -50,7 +52,7 @@ func TestTheCheckWorkflowChecksPushedCommitsKeysItsCacheOnEveryPinnedInputAndCan
 	}
 
 	var key string
-	for _, step := range workflow.Jobs["check"].Steps {
+	for _, step := range workflow.Jobs["selected"].Steps {
 		if strings.HasPrefix(step.Uses, "actions/cache@") {
 			key = step.With["key"]
 		}
@@ -67,6 +69,13 @@ func TestTheCheckWorkflowChecksPushedCommitsKeysItsCacheOnEveryPinnedInputAndCan
 			t.Errorf("the cache key names %s: %v", input, err)
 		}
 	}
+
+	check := workflow.Jobs["check"]
+	want := []string{"selection", "selected", "race", "cover", "commits"}
+	if check.If != "always()" || !slices.Equal(check.Needs, want) || len(check.Steps) != 1 {
+		t.Fatalf("final check does not require all check results: %+v", check)
+	}
+	testCheckVerdicts(t, check.Steps[0].Run)
 
 	commits, found := workflow.Jobs["commits"]
 	if !found || commits.If != "" {
@@ -151,5 +160,30 @@ func checkPushedRange(t *testing.T, script string) {
 		if err == nil || strings.Contains(stdout.String(), "range ") || !strings.Contains(stdout.String()+stderr.String(), step.refusal) {
 			t.Errorf("%s: want a refusal naming %q without a check, got %q, %v\n%s", step.name, step.refusal, stdout.String(), err, stderr.String())
 		}
+	}
+}
+
+func testCheckVerdicts(t *testing.T, script string) {
+	t.Helper()
+	for _, step := range []struct {
+		name, selection, selected, commits, scope, race, cover, enabled string
+		success                                                         bool
+	}{
+		{"docs", "success", "success", "success", "docs", "skipped", "skipped", "", true},
+		{"focused code", "success", "success", "success", "presentation", "skipped", "skipped", "1", true},
+		{"shadow coverage failure", "success", "success", "success", "presentation", "success", "failure", "", false},
+		{"full", "success", "success", "success", "full", "success", "success", "", true},
+		{"skipped race", "success", "success", "success", "full", "skipped", "success", "", false},
+		{"selection failure", "failure", "skipped", "success", "", "skipped", "skipped", "", false},
+		{"commit refusal", "success", "success", "failure", "docs", "skipped", "skipped", "", false},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			command := exec.Command("bash", "-c", script)
+			command.Env = append(ratchetEnvironment(), "SELECTION="+step.selection, "SELECTED="+step.selected,
+				"COMMITS="+step.commits, "SCOPE="+step.scope, "RACE="+step.race, "COVER="+step.cover, "FOCUSED_CODE="+step.enabled)
+			if output, err := command.CombinedOutput(); (err == nil) != step.success {
+				t.Fatalf("check returned %v: %s", err, output)
+			}
+		})
 	}
 }

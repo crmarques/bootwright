@@ -18,6 +18,8 @@ import (
 const head = "0123456789abcdef0123456789abcdef01234567"
 
 type fakeCommands struct {
+	qualification   error
+	qualified       bool
 	status, ignored string
 	version, sbom   string
 	build           func(environment []string, arguments []string) error
@@ -46,7 +48,14 @@ func (f *fakeCommands) output(name string, arguments ...string) ([]byte, error) 
 	return nil, errors.New("unexpected executable call")
 }
 
-func (f *fakeCommands) run(_ context.Context, environment []string, _, _ io.Writer, _ string, arguments ...string) error {
+func (f *fakeCommands) run(_ context.Context, environment []string, _, _ io.Writer, name string, arguments ...string) error {
+	if name == "python3" && len(arguments) == 5 && slices.Equal(arguments[:3], []string{"-I", "-B", "scripts/tools/qualify_release.py"}) && arguments[4] == head {
+		f.qualified = true
+		return f.qualification
+	}
+	if !f.qualified {
+		return errors.New("build before qualification")
+	}
 	f.environments = append(f.environments, environment)
 	f.arguments = append(f.arguments, arguments)
 	if f.build == nil {
@@ -434,5 +443,19 @@ func TestOutputIsSilentUntilTheRelease(t *testing.T) {
 	}
 	if want := "release: dist holds bootwright bootwright.cdx.json bootwright.notices.txt SHA256SUMS of v1.2.3, commit " + head + "\n"; out.String() != want {
 		t.Errorf("output = %q, want %q", out.String(), want)
+	}
+}
+
+func TestQualificationFailureStopsBeforeBuildingOrShipping(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, mode := range []string{"native", "container"} {
+		c := goodConfig()
+		c.Build = mode
+		f := goodCommands()
+		f.qualification = errors.New("coverage failed")
+		err := runRelease(t, c, f)
+		if !errors.Is(err, f.qualification) || len(f.arguments) != 0 || len(listing(t, c.Dir)) != 0 {
+			t.Fatalf("%s qualification: err %v, build calls %v", mode, err, f.arguments)
+		}
 	}
 }

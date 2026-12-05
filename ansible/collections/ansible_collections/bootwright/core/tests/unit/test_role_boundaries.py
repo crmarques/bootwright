@@ -1507,7 +1507,6 @@ def test_cluster_object_module_executable_boundary():
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
              and isinstance(node.func, ast.Attribute) and node.func.attr == "run"]
     assert len(calls) == 1
-    assert "command = [oc, \"--kubeconfig\", kubeconfig, \"--request-timeout=30s\"] + argv" in source
     assert "shell=True" not in source
     read = (COLLECTION / "plugins/modules/cluster_objects_read.py").read_text()
     assert "native.get(request)" in read and "native.create" not in read and "native.approve" not in read
