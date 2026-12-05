@@ -21807,3 +21807,11 @@ A `destroy` with no floor over an unfinished staged destroy continues it at the 
 **Carries:** B2332. **Owner:** Documentation and CLI. **Date:** 2026-12-05. **Authority:** local integration request and the checkout confidentiality rule.
 
 **Outcome:** Historical audit and acceptance references use a generic description of the high-availability input. A follow-up generalized remaining incident references in the knowledge notes, test commentary and delivery records. The delivering commits record verification of the tracked tree.
+
+## X1007 — Hosted KubeVirt stop during destroy
+
+**Carries:** B2333. **Owner:** Substrates and Reconciliation. **Date:** 2026-12-05. **Authority:** explicit owner request to fix destroy after a hosted KubeVirt stop failed.
+
+**Outcome:** [KubeVirt Machine power](../substrates.md#kubevirt-machine-realization) and the [online removal order](../state-reconciliation.md#online-and-pre-stop-removal-order).
+**Commit:** `fix(destroy): retry unavailable KubeVirt stops`.
+**Exit evidence:** The delivering commit records local checks and independent safety review. The live destroy awaits operator acceptance.

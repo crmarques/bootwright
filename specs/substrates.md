@@ -1983,7 +1983,14 @@ on. `power` starts through `start` over an absent or final instance, and once
 more after a `stop` when the start has not replaced a final instance within
 60 seconds, so a start stays inside the power bound; stops a
 running instance through `stop` and polls until it is no longer running; and
-restarts as a stop and a start. A start whose instance does not run within the
+restarts as a stop and a start. After a graceful stop answers HTTP 503, the
+power port polls within the same stop bound. It re-proves the pinned cluster
+and VirtualMachine and retries the stop only while the same owned instance
+still runs and has no deletion timestamp. An accepted stop or an instance
+already stopping is polled for completion. An unanswered write, a forced
+stop, or another HTTP refusal ends the submission without replay
+(`test_a_graceful_stop_only_retries_a_503_for_the_same_running_instance`).
+A start whose instance does not run within the
 start bound is refused naming the instance's scheduling condition
 (`PodScheduled`, or a condition whose reason is `Unschedulable`) when that is
 not `True`, and otherwise the first condition of the instance, or of the
@@ -1994,18 +2001,6 @@ VirtualMachine this context's and off, and, given `require_tpm`, that it
 presents a persistent vTPM; it applies no firmware settings and refuses a
 non-empty firmware declaration. `identity_read` answers that the arm has no
 identity channel.
-
-**Bounds.** The arm publishes, with every request bounded at 30 seconds:
-state read 120 s, power read 60 s,
-pre-boot 120 s, media insert 1800 s (a 1200 s upload and the DataVolume's
-readiness waits), media eject 420 s, power 720 s, media boot and disk boot
-360 s each, a per-node margin of 1020 s (two state reads, an eject and a disk boot), a boot allowance of 2400 s and a
-fan-out of 4 nodes, the uploads the upload proxy serves at once. A read or access review the host answers
-with 429, 502, 503 or 504, or a connection it refuses or resets before answering,
-is retried at most twice, each retry waiting the answer's `Retry-After` up to
-10 s or else 1 s and then 2 s. A poll counts such a reading as not yet done,
-and one whose bound ends on it reports that failure, never an earlier reading.
-A request that timed out is never retried, and nothing that writes is.
 
 **Removal.** It requires the VirtualMachineInstance absent or final, even
 with no VirtualMachine, under the [removal gate](state-reconciliation.md#quiescence-before-removal);
@@ -2024,6 +2019,21 @@ it deletes the disks. The namespace and every network object are the
 operator's, or the host's `kubevirt` instance's and its cluster network
 block's, and the arm never writes them. A host that cannot be read, refuses the
 request or answers what is not the expected object is unknown, never absent.
+
+## KubeVirt machine bounds
+
+The arm publishes, with every request bounded at 30 seconds:
+state read 120 s, power read 60 s,
+pre-boot 120 s, media insert 1800 s (a 1200 s upload and the DataVolume's
+readiness waits), media eject 420 s, power 720 s, media boot and disk boot
+360 s each, a per-node margin of 1020 s (two state reads, an eject and a disk boot), a boot allowance of 2400 s and a
+fan-out of 4 nodes, the uploads the upload proxy serves at once. A read or access review the host answers
+with 429, 502, 503 or 504, or a connection it refuses or resets before answering,
+is retried at most twice, each retry waiting the answer's `Retry-After` up to
+10 s or else 1 s and then 2 s. A poll counts such a reading as not yet done,
+and one whose bound ends on it reports that failure, never an earlier reading.
+A request that timed out is never retried. Only the graceful stop's explicitly
+answered HTTP 503 permits a write to be reissued.
 
 ## Lent KubeVirt access revocation
 

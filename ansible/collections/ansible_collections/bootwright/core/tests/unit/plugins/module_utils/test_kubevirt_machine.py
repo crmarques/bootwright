@@ -483,6 +483,84 @@ def test_the_port_reads_powers_and_ejects_only_a_machine_its_labels_derive():
         arm.state_read(machine, VM)
 
 
+@pytest.mark.parametrize("outcome", [
+    "ready", "already-stopped", "already-stopping", "vm-replaced", "instance-replaced",
+    "unavailable", "connection-reset", "forbidden", "forced",
+])
+def test_a_graceful_stop_only_retries_a_503_for_the_same_running_instance(outcome):
+    api = FakeAPI()
+    arm.apply(host(api), request(), context())
+    machine = pinned(api)
+    arm.change_power(machine, VM, "on")
+    api.requests.clear()
+    transport = machine.client.transport
+    stop_path = machine.subresource(VM, "stop")
+    stops = []
+
+    def answer(method, target, headers, payload):
+        if method != "PUT" or target != stop_path:
+            if target == VMI_PATH and outcome == "already-stopping" and machine.clock() >= 2 * arm.POLL_SECONDS:
+                api.objects.pop(VMI_PATH, None)
+            return transport(method, target, headers, payload)
+        stops.append(len(api.requests))
+        if outcome == "connection-reset":
+            raise kapi.Unanswered(transient=True, reason="the connection was reset")
+        if outcome == "forbidden":
+            return 403, b"{}"
+        if outcome == "ready" and len(stops) == 2:
+            return transport(method, target, headers, payload)
+        if outcome == "already-stopped":
+            del api.objects[VMI_PATH]
+        if outcome == "already-stopping":
+            api.objects[VMI_PATH]["metadata"]["deletionTimestamp"] = LATER
+        if outcome == "vm-replaced":
+            api.objects[VM_PATH]["metadata"]["uid"] = "replacement-vm"
+        if outcome == "instance-replaced":
+            api.objects[VMI_PATH]["metadata"]["uid"] = "replacement-instance"
+        return 503, b"{}"
+
+    machine.client.transport = answer
+    if outcome in ("ready", "already-stopped", "already-stopping"):
+        assert arm.change_power(machine, VM, "off")["power"] == "Off"
+    elif outcome in ("vm-replaced", "instance-replaced"):
+        with pytest.raises(kapi.Refused, match="not the one|instance changed"):
+            arm.change_power(machine, VM, "off")
+    elif outcome == "connection-reset":
+        with pytest.raises(kapi.Unanswered, match="connection was reset"):
+            arm.change_power(machine, VM, "off")
+    else:
+        with pytest.raises(kapi.Answered) as failure:
+            arm.change_power(machine, VM, "off", force=outcome == "forced")
+        assert failure.value.status == (403 if outcome == "forbidden" else 503)
+    if outcome in ("ready", "unavailable"):
+        assert len(stops) >= 2 and machine.clock() <= machine.deadline
+        reproof = api.requests[stops[0]:stops[1]]
+        assert [("GET", path) for path in ("/api/v1/namespaces/kube-system", VM_PATH, VMI_PATH)] == reproof
+        if outcome == "ready":
+            assert api.requests[stops[1]:] == [("PUT", stop_path), ("GET", VMI_PATH)]
+    else:
+        assert len(stops) == 1
+
+
+def test_a_stop_whose_identity_checks_outlast_its_bound_sends_no_write():
+    api = FakeAPI()
+    arm.apply(host(api), request(), context())
+    machine = pinned(api)
+    arm.change_power(machine, VM, "on")
+    api.requests.clear()
+    transport = machine.client.transport
+
+    def slow_answer(method, target, headers, payload):
+        if method == "GET" and target == VMI_PATH:
+            machine.sleep(machine.deadline)
+        return transport(method, target, headers, payload)
+
+    machine.client.transport = slow_answer
+    with pytest.raises(kapi.Refused, match="within the stop bound"):
+        arm.change_power(machine, VM, "off")
+    assert puts(api) == []
+
+
 def test_media_is_uploaded_into_a_stopped_machine_and_ejected_by_uid():
     api = FakeAPI()
     arm.apply(host(api), request(), context())

@@ -4478,18 +4478,17 @@ follows one, the engine starts the host's node Machines once per invocation
 through the registered power path, never the KubeVirt capability
 (`TestTheKubeVirtCapabilityDrivesNoMachinePower`), and only when a hosted
 Machine that inverse acts on or follows remains for this removal to take back.
-Directly before each such inverse, never from an earlier reading, it reads
-every such hosted Machine through access lent to that Machine's own attempt,
-whatever its recorded evidence says, in a fresh destroy and in its
-continuation alike
-(`TestANestedVirtualMachineIsReadAgainBeforeEachInverseThatFollowsIt`). A
-running one whose original apply proved its identity is stopped, once per
-invocation, through the registered power path on access minted the same way,
-which drives a hosted Machine only to stop it
-(`TestARegisteredHostedStopRunsOnlyOnAccessItsAttemptLends`), and read again.
-A host cluster this invocation started answers only once it has booted, so a
-reading its host leaves unanswered, its access not lent or its run not
-completed, is taken again every 30 seconds for at most 45 minutes
+In a fresh or resumed destroy, each inverse begins with a new read of every
+hosted Machine it acts on or follows, on access lent to the Machine's attempt
+(`TestANestedVirtualMachineIsReadAgainBeforeEachInverseThatFollowsIt`).
+A running VM with a proved apply identity is stopped once per invocation
+through registered power, on access lent the same way, and read again
+(`TestARegisteredHostedStopRunsOnlyOnAccessItsAttemptLends`). Registered
+power only stops a hosted Machine. A stop failure names the Machine and
+points to the inverse attempt that recorded the output
+(`TestAFailedHostedStopNamesItsMachineAndTheAttemptThatLoggedIt`).
+For a host this run started, the engine repeats unanswered reads, failed
+lends and incomplete runs every 30 seconds for at most 45 minutes
 (`TestANestedRemovalWaitsForTheHostItStartedToAnswer`).
 One still running or unread, such as one whose apply never proved it, refuses
 `destroy.in-use` before any of those inverses, naming the start of the host

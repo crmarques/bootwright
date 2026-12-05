@@ -994,9 +994,12 @@ def pre_boot(host, vm, require_tpm=False, expected=(), firmware=None):
 
 def change_power(host, vm, verb, force=False):
     """Start or stop through the subresource and poll the instance there; a stop the guest did not finish reports running."""
-    port_vm(host, vm)
-    if verb in ("off", "restart") and running(instance_phase(host, vm)):
+    if verb in ("off", "restart"):
         stop(host, vm, force)
+        if verb == "off":
+            return {"power": "Off", "power_state": "off"}
+    else:
+        port_vm(host, vm)
     if verb in ("on", "restart"):
         phase = instance_phase(host, vm)
         phase = start(host, vm, phase) if not running(phase) else host.wait(
@@ -1008,10 +1011,42 @@ def change_power(host, vm, verb, force=False):
 
 
 def stop(host, vm, force):
-    status, answer = host.client.request("PUT", host.subresource(vm, "stop"), {"gracePeriod": 0} if force else {})
-    if status not in (200, 202, 409):
-        raise Answered(status, answer)
-    if running(host.wait(lambda: instance_phase(host, vm), lambda value: not running(value), POWER_SECONDS)):
+    """Give a recovering stop endpoint and the guest one shared power window."""
+    end = min(host.deadline, host.clock() + POWER_SECONDS)
+    first_uid, unavailable = "", None
+
+    def submit():
+        nonlocal first_uid, unavailable
+        live = port_vm(host, vm)
+        instance = host.client.get(host.vmi(vm))
+        if not running(phase_of(instance)):
+            return None
+        if unavailable is not None:
+            if not first_uid or uid(instance) != first_uid or not controlled_by(instance, uid(live)):
+                raise Refused("VirtualMachine %s/%s's running instance changed before its stop could be retried" % (host.namespace, vm))
+            if (instance.get("metadata") or {}).get("deletionTimestamp"):
+                return None
+        if host.clock() >= end:
+            if unavailable is not None:
+                raise unavailable
+            raise Refused("VirtualMachine %s/%s did not answer its identity and power checks within the stop bound" % (host.namespace, vm))
+        first_uid = uid(instance)
+        try:
+            status, answer = host.client.request("PUT", host.subresource(vm, "stop"), {"gracePeriod": 0} if force else {})
+        except Unanswered as error:
+            return error
+        if status in (200, 202, 409):
+            return None
+        error = Answered(status, answer)
+        if status == 503 and not force:
+            unavailable = error
+            raise error
+        return error
+
+    error = host.wait(submit, lambda value: True, end - host.clock())
+    if error is not None:
+        raise error
+    if running(host.wait(lambda: instance_phase(host, vm), lambda value: not running(value), end - host.clock())):
         raise Refused("VirtualMachine %s/%s is still running %d seconds after it was asked to stop; stop it with --force"
                       % (host.namespace, vm, POWER_SECONDS))
 

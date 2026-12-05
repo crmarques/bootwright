@@ -800,6 +800,36 @@ func TestANestedVirtualMachineIsReadAgainBeforeEachInverseThatFollowsIt(t *testi
 
 var nestedDestroy = lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true}
 
+func TestAFailedHostedStopNamesItsMachineAndTheAttemptThatLoggedIt(t *testing.T) {
+	t.Parallel()
+	addon := reconciliation.BlockDefinition{ID: "addon-child", Description: "install an add-on on the child", Stage: reconciliation.StageAddOns,
+		Kind: "ClusterAddonBinding", Object: childAddon, Requires: []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "kubevirt"}},
+		Implementation: nestedHostAddon, ContentDigest: strings.Repeat("4", 64), Request: json.RawMessage(`{"package":"extra"}`)}
+	journey, host, domains := nestedClusterJourney(t, false, addon)
+	machine := kubevirtNodes[0]
+	appliedNestedWithRunning(t, journey, host, domains, machine)
+	journey.WithMachineDriver(func(_ context.Context, execution lifecycle.Execution, proof lifecycle.BlockEvidence, on bool) error {
+		if proof.Object == machine && !on {
+			request := lifecycle.RunFor(execution, lifecycle.Invocation{})
+			return diagnostics.NewFailureWithRemediation("runner.task-failed", "the stop endpoint answered HTTP 503", "", "restore the host API, then "+request.OutputRemediation)
+		}
+		return domains.power(proof.Object, on)
+	})
+	entry := len(host.calls)
+	holdNestedSecrets(journey)
+	_, err := journey.Service.Destroy(context.Background(), nestedDestroy)
+	reported := diagnostics.Of(err)
+	if len(reported) == 0 || reported[0].Code != "runner.task-failed" || reported[0].Object == nil ||
+		reported[0].Object.Kind != "Machine" || reported[0].Object.Name != machine ||
+		!strings.Contains(reported[0].Remediation, "restore the host API, then run bootwright logs") ||
+		!strings.Contains(reported[0].Remediation, "--block addon-child --raw --attempt 1") {
+		t.Fatalf("the stop failure did not name its Machine and the add-on's attempt: %+v", reported)
+	}
+	if removal := host.calls[entry:]; firstInverse(removal) < len(removal) {
+		t.Fatalf("an inverse ran after the failed stop: %v", removal)
+	}
+}
+
 func appliedNestedWithRunning(t *testing.T, journey *lifecycle.CapabilityJourney, host *kubevirtHost, domains *hostDomains, running string) {
 	t.Helper()
 	holdNestedSecrets(journey)

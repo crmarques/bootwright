@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
@@ -237,7 +238,10 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 		}
 		proof.Block = original
 		if proof.State == reconciliation.BlockDone && len(proof.Evidence) != 0 {
-			drive, _ := run.clusterStarts.LoadOrStore("stop\x00"+id, sync.OnceValue(func() error { return s.options.DriveMachine(ctx, execution, proof, false) }))
+			drive, _ := run.clusterStarts.LoadOrStore("stop\x00"+id, sync.OnceValue(func() error {
+				err := s.options.DriveMachine(ctx, execution, proof, false)
+				return containedStopFailure(err, execution, base)
+			}))
 			if err := drive.(func() error)(); err != nil {
 				return err
 			}
@@ -266,6 +270,21 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 		remedy += "; " + unprovedPowerExit(name)
 	}
 	return destroyInUse.Fail("Machine/"+block.Object+" was not proved stopped on its host cluster before its removal ("+state.Reason+")", remedy)
+}
+
+func containedStopFailure(err error, machine, inverse Execution) error {
+	reported := diagnostics.Of(err)
+	if len(reported) == 0 {
+		return err
+	}
+	machineLog, inverseLog := attemptOutputRemediation(machine), attemptOutputRemediation(inverse)
+	for i := range reported {
+		if reported[i].Object == nil {
+			reported[i].Object = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: machine.Block.Kind, Name: machine.Block.Object}
+		}
+		reported[i].Remediation = strings.ReplaceAll(reported[i].Remediation, machineLog, inverseLog)
+	}
+	return errors.Join(&diagnostics.Failure{Usage: diagnostics.IsUsage(err), Diagnostics: reported}, err)
 }
 
 const (
