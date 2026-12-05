@@ -295,3 +295,40 @@ func TestNoAttemptStartsWhileItsBlockWaitsOnAnObservation(t *testing.T) {
 		t.Fatal("a destroy's own block waits on an observation")
 	}
 }
+
+func TestAnApplyNamesTheStepThatLeftADeclaredBlockWaitingNotAStartItNeverMade(t *testing.T) {
+	t.Parallel()
+	h, interrupted := declaredApply(t)
+	state := path.Join(interrupted, "blocks", "install", "state.json")
+	h.workspace.area.fail["replace "+state] = errors.New("interrupted")
+	if _, err := destroy(h); err == nil {
+		t.Fatal("a destroy whose declared row never moved its block completed")
+	}
+	delete(h.workspace.area.fail, "replace "+state)
+	resetCalls(h, reconciliation.EffectNoEffect)
+	attempt := "read " + path.Join(interrupted, "blocks", "install", "attempt-000001.json")
+	h.workspace.area.mutex.Lock()
+	h.workspace.area.failAfter = map[string]error{"replace " + state: errors.New("input/output error")}
+	h.workspace.area.fail[attempt] = errors.New("input/output error")
+	h.workspace.area.mutex.Unlock()
+	ctx, counter := counted(t, h)
+	stopped, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+	if stopped == nil {
+		t.Fatalf("the stopped apply returned no result: %+v", diagnostics.Of(err))
+	}
+	if firstCode(err) != "engine.escaped" {
+		t.Fatalf("the stop = %+v", diagnostics.Of(err))
+	}
+	for _, reported := range diagnostics.Of(err) {
+		if reported.Code == "engine.start-unrecorded" {
+			t.Fatalf("the stop blames a start that was never made: %+v", reported)
+		}
+	}
+	if starts := counter.count("install"); starts != 0 || ctx.Err() != nil {
+		t.Fatalf("install was started %d times while it waited on an observation (%v)", starts, ctx.Err())
+	}
+	observedFirst(t, h, nil)
+	if record, err := storeOf(h).Block(context.Background(), interrupted, "install"); err != nil || record.State != reconciliation.BlockFailed || record.Attempts != 1 {
+		t.Fatalf("the stopped apply left the block %+v, %v", record, err)
+	}
+}
