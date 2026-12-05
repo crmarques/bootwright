@@ -43,6 +43,11 @@ def token_request(seconds, secret, secret_uid):
         "boundObjectRef": {"apiVersion": "v1", "kind": "Secret", "name": secret, "uid": secret_uid}}}
 
 
+def unanswered(error, subject, request):
+    """error, naming the host cluster, the request it did not answer and how."""
+    return Unanswered(error.transient, "host cluster %s did not answer %s: %s" % (request["cluster"], subject, error.reason))
+
+
 def lend_secret(request, seconds):
     return {"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": {
         "name": request["secret"], "namespace": request["namespace"], "labels": {MARK: str(seconds)}}}
@@ -75,7 +80,10 @@ def mint(client, request):
     """
     seconds, secret = validated(request)
     namespace = request["namespace"]
-    status, body = client.request("POST", path("", "v1", "secrets", namespace), lend_secret(request, seconds))
+    try:
+        status, body = client.request("POST", path("", "v1", "secrets", namespace), lend_secret(request, seconds))
+    except Unanswered as error:
+        raise unanswered(error, "the creation of the per-lend Secret %s/%s" % (namespace, secret), request) from None
     if status == 409:
         raise Refused("Secret %s/%s already exists on host cluster %s, so this lend cannot bind its token to it" % (namespace, secret, request["cluster"]))
     if status == 404:
@@ -97,7 +105,11 @@ def mint(client, request):
 
 def bound(client, request, seconds, secret, secret_uid):
     namespace, account = request["namespace"], request["serviceAccount"]
-    status, body = client.request("POST", path("", "v1", "serviceaccounts", namespace, account, "token"), token_request(seconds, secret, secret_uid))
+    try:
+        token_path = path("", "v1", "serviceaccounts", namespace, account, "token")
+        status, body = client.request("POST", token_path, token_request(seconds, secret, secret_uid), idempotent=True)
+    except Unanswered as error:
+        raise unanswered(error, "the token request of ServiceAccount %s/%s" % (namespace, account), request) from None
     if status == 404:
         raise Refused("ServiceAccount %s/%s is absent on host cluster %s: its kubevirt add-on instance owns it" % (namespace, account, request["cluster"]))
     if status not in (200, 201) or not isinstance(body, dict):
@@ -190,12 +202,21 @@ def revoke(client, request):
     """
     ignored_seconds, secret = validated(request, lend=False)
     namespace = request["namespace"]
-    live = client.get(path("", "v1", "secrets", namespace, secret))
-    if live is not None:
-        metadata = live.get("metadata") or {}
-        if MARK not in (metadata.get("labels") or {}) or not isinstance(metadata.get("uid"), str):
-            raise Refused("Secret %s/%s on host cluster %s carries no lend mark, so this revoke leaves it" % (namespace, secret, request["cluster"]))
-        remove(client, namespace, secret, metadata["uid"])
+    subject = "the revoke of the per-lend Secret %s/%s" % (namespace, secret)
+    try:
+        live = client.get(path("", "v1", "secrets", namespace, secret))
+        if live is not None:
+            metadata = live.get("metadata") or {}
+            if MARK not in (metadata.get("labels") or {}) or not isinstance(metadata.get("uid"), str):
+                raise Refused("Secret %s/%s on host cluster %s carries no lend mark, so this revoke leaves it"
+                              % (namespace, secret, request["cluster"]))
+            remove(client, namespace, secret, metadata["uid"])
+    except Unanswered as error:
+        raise unanswered(error, subject, request) from None
+    except Answered as error:
+        reason = error.reason if isinstance(error.reason, str) and error.reason.isprintable() else ""
+        named = ", " + reason[:64] if reason else ""
+        raise Refused("host cluster %s refused %s (HTTP %d%s)" % (request["cluster"], subject, error.status, named)) from None
     return {"expirationSeconds": 0, "postcondition": True, "secret": secret, "server": client.server}
 
 

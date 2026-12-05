@@ -16,6 +16,7 @@ import http.client
 import json
 import os
 import shutil
+import socket
 import ssl
 import tempfile
 import time
@@ -52,12 +53,32 @@ class Unanswered(Exception):
 
     transient marks a connection the host refused or broke before any answer,
     which a later attempt may find answered; a timeout is not transient, because
-    it already spent the request's bound.
+    it already spent the request's bound. reason names how the host failed to
+    answer, as one printable phrase naming no content.
     """
 
-    def __init__(self, transient=False):
-        super().__init__()
+    def __init__(self, transient=False, reason="no answer was read"):
+        super().__init__(reason)
         self.transient = transient
+        self.reason = reason
+
+
+def _unanswered(error):
+    if isinstance(error, TimeoutError):
+        return Unanswered(reason="the request timed out after %d seconds" % REQUEST_SECONDS)
+    if isinstance(error, ConnectionRefusedError):
+        return Unanswered(transient=True, reason="the connection was refused")
+    if isinstance(error, ConnectionError):
+        return Unanswered(transient=True, reason="the connection was closed before an answer (%s)" % type(error).__name__)
+    if isinstance(error, socket.gaierror):
+        return Unanswered(reason="the server's name did not resolve")
+    if isinstance(error, ssl.SSLError):
+        return Unanswered(reason="the TLS session failed (%s)" % (getattr(error, "reason", None) or type(error).__name__))
+    if isinstance(error, http.client.HTTPException):
+        return Unanswered(reason="the answer was not HTTP (%s)" % type(error).__name__)
+    if isinstance(error, OSError) and error.errno:
+        return Unanswered(reason="the connection failed: %s" % (os.strerror(error.errno) if error.errno > 0 else type(error).__name__))
+    return Unanswered(reason="the connection failed (%s)" % type(error).__name__)
 
 
 def _named(entries, kind):
@@ -201,14 +222,14 @@ class Client:
         answer = self.transport(method, target, headers, payload) if self.transport is not None else self._exchange(method, target, headers, payload)
         status, data, retry_after = (answer + (None,))[:3]
         if len(data) > MAX_RESPONSE:
-            raise Unanswered()
+            raise Unanswered(reason="the answer exceeded %d bytes" % MAX_RESPONSE)
         if not data:
             return status, None, retry_after
         try:
             return status, json.loads(data.decode("utf-8")), retry_after
         except (UnicodeError, ValueError):
             if 200 <= status < 300:
-                raise Unanswered() from None
+                raise Unanswered(reason="HTTP %d answered a body that is not JSON" % status) from None
             return status, None, retry_after
 
     def _context(self, directory):
@@ -238,7 +259,7 @@ class Client:
             except ssl.SSLCertVerificationError:
                 raise Refused("the host's API server certificate is not verified by the kubeconfig's certificate authority") from None
             except (OSError, http.client.HTTPException) as error:
-                raise Unanswered(transient=isinstance(error, ConnectionError)) from None
+                raise _unanswered(error) from None
             finally:
                 connection.close()
         finally:

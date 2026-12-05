@@ -181,6 +181,21 @@ def test_a_timeout_or_other_failure_is_not_transient(monkeypatch, fault):
     assert not error.value.transient
 
 
+@pytest.mark.parametrize("fault, reason", [
+    (TimeoutError(), "the request timed out after 30 seconds"),
+    (ConnectionRefusedError(), "the connection was refused"),
+    (kapi.http.client.RemoteDisconnected("closed"), "the connection was closed before an answer (RemoteDisconnected)"),
+    (kapi.socket.gaierror(-2, "Name or service not known"), "the server's name did not resolve"),
+    (kapi.ssl.SSLError(1, "[SSL: WRONG_VERSION_NUMBER] wrong version number"), "the TLS session failed"),
+    (OSError(113, "No route to host"), "the connection failed: No route to host"),
+    (kapi.http.client.IncompleteRead(b""), "the answer was not HTTP (IncompleteRead)"),
+])
+def test_an_unanswered_request_names_how_the_host_failed_to_answer(monkeypatch, fault, reason):
+    with pytest.raises(kapi.Unanswered) as error:
+        exchange(monkeypatch, fault)._exchange("GET", "/x", {}, None)
+    assert error.value.reason.startswith(reason) and error.value.reason.isprintable()
+
+
 def test_the_exchange_returns_the_retry_after_header(monkeypatch):
     assert exchange(monkeypatch, headers={"Retry-After": "4"})._exchange("GET", "/x", {}, None) == (200, OBJECT, "4")
 

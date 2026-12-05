@@ -45,7 +45,8 @@ def test_a_block_publishes_its_evidence_and_a_refusal_names_no_credential():
     failed = action.failed(kapi.Answered(403, {"reason": "Forbidden"}))
     assert "rebind" in failed["msg"] and "token" not in failed["msg"].replace("rebind", "")
     assert action.failed(arm.PortRefused("machine-running", "running"))["refusal"] == "machine-running"
-    assert action.failed(kapi.Unanswered())["msg"] == "the host cluster did not answer"
+    assert action.failed(kapi.Unanswered())["msg"] == "the host cluster did not answer: no answer was read"
+    assert action.failed(kapi.Unanswered(reason="the connection was refused"))["msg"] == "the host cluster did not answer: the connection was refused"
 
 
 def test_the_protocol_publishes_only_the_fields_go_decodes():

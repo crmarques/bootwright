@@ -2046,6 +2046,14 @@ cancellation. A lend that fails after its run started, or whose runner cannot sa
 job never started, revokes the same way before it answers, and its adapter deletes a Secret it created before it
 refuses.
 
+A lend's `TokenRequest`, which stores nothing and whose every token ends when
+the per-lend Secret is deleted, is retried as a read is ([Bounds](#kubevirt-machine-realization));
+the Secret's creation never is. A lend or revoke the host does not answer
+names the request it sent and how the answer failed: a timeout, a refused,
+closed or failed connection, a name that did not resolve, a failed TLS
+session, or an answer that is not HTTP, exceeds its bound or, when
+successful, is not JSON.
+
 A revoke that fails changes no run's result. A block's attempt reports it as
 the warning `substrate.lend-not-revoked`, naming the Secret and the lifetime
 that still bounds the token, which then expires at that lifetime as an

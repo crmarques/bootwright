@@ -191,6 +191,8 @@ def failed(error):
         return {"failed": True, "msg": str(error)}
     if isinstance(error, Answered):
         return {"failed": True, "msg": arm.answered_reason(error)}
+    if isinstance(error, Unanswered):
+        return {"failed": True, "msg": "the host cluster did not answer: " + error.reason}
     return {"failed": True, "msg": "the host cluster did not answer"}
 
 

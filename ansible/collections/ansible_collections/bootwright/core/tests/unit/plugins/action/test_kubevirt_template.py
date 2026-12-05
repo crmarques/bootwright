@@ -134,7 +134,7 @@ def test_silence_cannot_prove_snapshot_absence(monkeypatch):
     api = published()
     api.unanswered.add(VM_PATH)
     report = read(monkeypatch, api)
-    assert report["failed"] and report["msg"] == "the host cluster did not answer"
+    assert report["failed"] and report["msg"] == "the host cluster did not answer: no answer was read"
 
 
 def test_a_missing_snapshot_is_refused_before_reading_its_backing(monkeypatch):

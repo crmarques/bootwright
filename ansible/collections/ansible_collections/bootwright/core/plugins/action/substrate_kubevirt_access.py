@@ -35,8 +35,10 @@ class ActionModule(ActionBase):
             result = {"changed": False, "observation": lend(dict(self._task.args))}
         except Refused as error:
             result = {"failed": True, "msg": str(error)}
-        except (Answered, Unanswered):
-            result = {"failed": True, "msg": "the host cluster did not answer the token request or its per-lend Secret"}
+        except Unanswered as error:
+            result = {"failed": True, "msg": error.reason}
+        except Answered as error:
+            result = {"failed": True, "msg": "the host cluster answered HTTP %d to the token request or its per-lend Secret" % error.status}
         except (KeyError, TypeError, ValueError, OSError):
             result = {"failed": True, "msg": "the KubeVirt host access request or the host's answer is invalid"}
         result["_ansible_no_log"] = True

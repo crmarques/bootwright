@@ -34,12 +34,14 @@ def marked(name, uid, created, lifetime="1800"):
 class Host:
     """A namespace's Secrets and its ServiceAccount's token endpoint."""
 
-    def __init__(self, status=201, granted=None, token="minted-token", secrets=None, refuse=None, bind=True, once=None, silent=None):
+    def __init__(self, status=201, granted=None, token="minted-token", secrets=None, refuse=None, bind=True, once=None, silent=None, dropped=None):
         self.status, self.granted, self.token, self.bind, self.requests = status, granted, token, bind, []
         self.secrets = dict(secrets or {})
         self.refuse = refuse or {}
         self.once = dict(once or {})
         self.silent = silent or set()
+        self.dropped = dict(dropped or {})
+        self.refuse_body = None
 
     def __call__(self, method, target, headers, payload):
         body = json.loads(payload) if payload else None
@@ -47,10 +49,13 @@ class Host:
         route = target.split("?", 1)[0]
         if (method, route) in self.silent:
             raise kapi.Unanswered()
+        if self.dropped.get((method, route)):
+            self.dropped[(method, route)] -= 1
+            raise kapi.Unanswered(transient=True, reason="the connection was closed before an answer (RemoteDisconnected)")
         if (method, route) in self.once:
             return self.once.pop((method, route)), b"{}"
         if (method, route) in self.refuse:
-            return self.refuse[(method, route)], b"{}"
+            return self.refuse[(method, route)], json.dumps({"reason": self.refuse_body} if self.refuse_body is not None else {}).encode()
         if method == "POST" and route == SECRETS:
             name = body["metadata"]["name"]
             if name in self.secrets:
@@ -142,6 +147,46 @@ def test_a_namespace_that_refuses_the_secret_mints_nothing():
     with pytest.raises(kapi.Refused, match="refused the per-lend Secret"):
         access.mint(admin(api), request())
     assert all(target != TOKEN_PATH for ignored, target, *rest in api.requests)
+
+
+def test_a_token_request_whose_connection_drops_is_sent_again_and_lends():
+    # A TokenRequest stores nothing: a token minted but not read is bound to the same per-lend Secret, so its revoke ends it too.
+    api = Host(dropped={("POST", TOKEN_PATH): 1})
+    ignored_data, evidence = access.mint(admin(api), request(sweep=False))
+    assert evidence["postcondition"]
+    assert [entry[:2] for entry in api.requests] == [("POST", SECRETS), ("POST", TOKEN_PATH), ("POST", TOKEN_PATH)]
+
+
+def test_an_unanswered_token_request_names_it_and_how_and_deletes_the_secret():
+    api = Host(silent={("POST", TOKEN_PATH)})
+    with pytest.raises(kapi.Unanswered) as error:
+        access.mint(admin(api), request(sweep=False))
+    assert error.value.reason == "host cluster host did not answer the token request of ServiceAccount guests/bootwright-kubevirt: no answer was read"
+    assert SECRET not in api.secrets and api.requests[-1][:2] == ("DELETE", SECRETS + "/" + SECRET)
+
+
+def test_an_unanswered_secret_creation_names_it_and_how_and_is_never_sent_again():
+    api = Host(dropped={("POST", SECRETS): 1})
+    with pytest.raises(kapi.Unanswered) as error:
+        access.mint(admin(api), request())
+    assert error.value.reason == ("host cluster host did not answer the creation of the per-lend Secret guests/" + SECRET
+                                  + ": the connection was closed before an answer (RemoteDisconnected)")
+    assert [entry[:2] for entry in api.requests] == [("POST", SECRETS)]
+
+
+def test_an_unanswered_revoke_names_it():
+    api = Host(silent={("GET", SECRETS + "/" + SECRET)})
+    with pytest.raises(kapi.Unanswered, match="did not answer the revoke of the per-lend Secret guests/" + SECRET):
+        access.revoke(admin(api), request())
+
+
+@pytest.mark.parametrize("reason, named", [("Forbidden", "HTTP 403, Forbidden)"), ({"not": "text"}, "HTTP 403)"), (7, "HTTP 403)")])
+def test_a_refused_revoke_names_the_status_and_only_a_printable_reason(reason, named):
+    api = Host(refuse={("GET", SECRETS + "/" + SECRET): 403})
+    api.refuse_body = reason
+    with pytest.raises(kapi.Refused) as error:
+        access.revoke(admin(api), request())
+    assert str(error.value).endswith("refused the revoke of the per-lend Secret guests/" + SECRET + " (" + named)
 
 
 def test_a_lend_sweeps_only_marked_secrets_whose_token_has_expired():
