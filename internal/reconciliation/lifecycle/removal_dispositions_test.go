@@ -231,10 +231,7 @@ func TestARecomputedEffectOrBasisThatDiffersRefusesBeforeAnyEffect(t *testing.T)
 // continuation, on its preview and on a replacing destroy.
 func TestProveInverseRefusesEveryFrozenMemberMoved(t *testing.T) {
 	t.Parallel()
-	unproved := map[string]string{
-		"Hosts":     "the host power column gains its row once the integration rebase proves it",
-		"Influence": "the host power column gains its row once the integration rebase proves it",
-	}
+	unproved := map[string]string{}
 	rows := map[string]func(*reconciliation.Plan){
 		"LeavesWith": func(plan *reconciliation.Plan) { inverseOfBlock(plan, "storage").LeavesWith = nil },
 		"Covers": func(plan *reconciliation.Plan) {
@@ -262,6 +259,10 @@ func TestProveInverseRefusesEveryFrozenMemberMoved(t *testing.T) {
 			inverseOfBlock(plan, "storage").Basis = reconciliation.BasisDeclared
 			blockOf(plan, "storage").Impacts = []string{}
 		},
+		"Hosts": func(plan *reconciliation.Plan) {
+			inverseOfBlock(plan, "storage").Hosts = []reconciliation.HostNeed{{Machine: "rhel-02", Power: reconciliation.PowerOn}}
+		},
+		"Influence": func(plan *reconciliation.Plan) { inverseOfBlock(plan, "storage").Influence = []string{"rhel-02"} },
 	}
 	// A whole destroy never keeps hosts, so the record read refuses these
 	// members there; the staged destroy that freezes them re-proves them in
