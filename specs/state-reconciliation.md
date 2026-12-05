@@ -4845,7 +4845,8 @@ them off before their own inverses, so a whole destroy with the host Machines
 off at entry completes with no manual power step
 (`TestANestedClusterIsAppliedOnAHostThisContextBuildsAndDestroyedFirst`).
 A run that fails or is interrupted names, with their stop commands, the host
-Machines it started and no stop step stopped again, and no Machine whose
+Machines it started and neither a stop step nor the starting step stopped
+again (`TestAKeptRootHostCleanupLeavesNoMachineRunning`), and no Machine whose
 start failed, asking to stop them unless the destroy is repeated
 (`TestAFailedNestedRemovalNamesTheHostMachinesItLeftRunning`,
 `TestANestedHostStartThatFailedIsNotNamedAsLeftRunning`); a run that

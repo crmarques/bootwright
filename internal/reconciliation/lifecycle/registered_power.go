@@ -69,8 +69,12 @@ func (s Service) machinePower(run invocation, execution Execution) func(context.
 				return start.(func() error)()
 			}
 			err := s.driveMachine(ctx, run.material, execution, proof, on)
-			if err == nil && on && run.operation.Verb == reconciliation.Destroy && run.clusterStarts != nil {
+			switch {
+			case err != nil || run.operation.Verb != reconciliation.Destroy || run.clusterStarts == nil:
+			case on:
 				run.clusterStarts.Store(startedHost+name, true)
+			default:
+				run.stoppedAgain(name)
 			}
 			return err
 		}
