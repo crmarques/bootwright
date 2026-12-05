@@ -127,22 +127,22 @@ def _parameters(action_info):
     return found
 
 
-def reset_action(system):
-    """The standard reset action a system advertises, or None."""
-    for descriptor in actions(system, "#ComputerSystem.Reset"):
+def reset_action(system, name="#ComputerSystem.Reset"):
+    """The standard reset action a system or, named, a manager advertises, or None."""
+    for descriptor in actions(system, name):
         if descriptor["source"] == "standard":
             return descriptor
     return None
 
 
-def allowed_reset_types(system, action_info):
+def allowed_reset_types(system, action_info, name="#ComputerSystem.Reset"):
     """The reset types a controller advertises, or None when it names none.
 
     The action's own `ResetType@Redfish.AllowableValues` wins; otherwise the
     `ResetType` parameter of its fetched `@Redfish.ActionInfo` decides. None
     means neither constrains the type, which is not the same as an empty list.
     """
-    descriptor = reset_action(system)
+    descriptor = reset_action(system, name)
     inline = descriptor["action"].get("ResetType@Redfish.AllowableValues") if descriptor else None
     if isinstance(inline, list):
         return [value for value in inline if isinstance(value, str)]

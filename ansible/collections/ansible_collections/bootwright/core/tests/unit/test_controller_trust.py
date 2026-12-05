@@ -44,7 +44,7 @@ ENTRY_FILES = {"target_proof": "pre_boot", "firmware": "pre_boot"}
 # The roles that reach a controller a bundle can anchor, and how many Redfish
 # module tasks each holds. Finding another number means the walk or a role
 # changed, and either must be looked at.
-BUNDLED = {"machine_power_inspection": 1, "substrate_baremetal_machine": 6, "substrate_libvirt_machine": 7, "substrate_machine": 8}
+BUNDLED = {"machine_power_inspection": 1, "substrate_baremetal_machine": 6, "substrate_libvirt_machine": 7, "substrate_machine": 9}
 # The roles that make Redfish calls without a bundle, and why.
 UNBUNDLED = {
     "containercluster_media_agent": "it makes no Redfish call",

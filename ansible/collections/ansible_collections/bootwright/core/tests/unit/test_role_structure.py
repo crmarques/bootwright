@@ -764,7 +764,10 @@ def test_every_fixed_map_is_qualified_and_closed_before_installation_effects():
         entries = yaml.safe_load((ROLES / "substrate_machine/meta/argument_specs.yml").read_text())["argument_specs"]
         seed = {"seed_read", "seed_insert", "seed_eject"}
         assert seed <= set(entries)
-        assert set(entries) - {"admit"} - seed <= set(specs), arm
+        restart = {"controller_restart"}
+        assert restart <= set(entries)
+        assert set(entries) - {"admit"} - seed - restart <= set(specs), arm
+        assert restart & set(specs) == (restart if arm in defaults["substrate_machine_controller_restart_arms"] else set()), arm
         assert seed & set(specs) == (seed if arm in seed_arms else set()), arm
 
 

@@ -176,7 +176,7 @@ func (s Service) confirm(ctx context.Context, contextName string, request PowerR
 	for _, resolved := range targets {
 		names = append(names, resolved.frozen.Identity.Object)
 	}
-	kind := map[Verb]confirm.Kind{Stop: confirm.StopMachine, Restart: confirm.RestartMachine, EjectMedia: confirm.EjectMedia}[request.Verb]
+	kind := map[Verb]confirm.Kind{Stop: confirm.StopMachine, Restart: confirm.RestartMachine, EjectMedia: confirm.EjectMedia, RestartBMC: confirm.RestartBMC}[request.Verb]
 	err := confirm.Required(s.confirmer).Confirm(ctx, confirm.Question{Kind: kind, Context: contextName, Objects: names, Force: request.Force})
 	if err != nil && ctx.Err() != nil {
 		return ctx.Err()

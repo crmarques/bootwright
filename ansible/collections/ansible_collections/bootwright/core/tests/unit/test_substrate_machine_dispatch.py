@@ -100,7 +100,7 @@ def test_the_table_binds_each_arm_to_its_own_machine_role_and_every_port_entry_p
 
 def test_the_dispatchers_argument_specs_carry_no_arm_choices_so_its_named_fail_refuses():
     declared = specs("substrate_machine")
-    assert set(PORT) | {"admit", "seed_read", "seed_insert", "seed_eject"} == set(declared)
+    assert set(PORT) | {"admit", "controller_restart", "seed_read", "seed_insert", "seed_eject"} == set(declared)
     for entry, spec in declared.items():
         arm = spec["options"]["bootwright_machine_arm"]
         assert arm["type"] == "str" and arm["required"] is True, entry

@@ -1665,12 +1665,12 @@ serves Machines that declare a pin.
 ### Machine power operations
 
 `machine start`, `machine stop` and `machine restart` converge one exact
-Machine to a power state, and `machine media eject` converges its virtual-media
-device to presenting nothing. They are bounded operations, not desired state: they
-register no lifecycle operation, freeze no plan and change no ownership,
-continuation or plan, so a machine an operator stopped is still a
-machine this context owns and will reconcile. [An eject](#machine-media-eject)
-otherwise follows a stop.
+Machine to a power state, `machine media eject` converges its virtual-media
+device to presenting nothing, and `machine bmc restart` restarts its BMC. They
+are bounded operations, not desired state: they
+register no lifecycle operation and change no ownership, continuation or
+plan, so a machine an operator stopped is still a machine this context owns
+and will reconcile. [An eject](#machine-media-eject) otherwise follows a stop.
 
 `--name` is a comma-separated list under the
 [list rules](#parsing-and-input-conventions). One member after normalization

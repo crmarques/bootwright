@@ -1,0 +1,15 @@
+---
+# Only the arms listed in the defaults restart its management controller. Go
+# refuses every other Machine before a run, and an arm that reaches here
+# regardless is refused, named, before its entry point is looked up.
+- name: Refuse an arm that has no controller restart
+  ansible.builtin.fail:
+    msg: >-
+      the machine port of arm '{{ bootwright_machine_arm | string | bootwright.core.printable }}'
+      has no controller_restart entry point, so the management controller was not restarted
+  when: bootwright_machine_arm not in substrate_machine_controller_restart_arms
+
+- name: Dispatch controller_restart to the machine's arm
+  ansible.builtin.include_tasks: dispatch.yml
+  vars:
+    substrate_machine_entry: controller_restart

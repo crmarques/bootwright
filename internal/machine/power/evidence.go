@@ -42,6 +42,9 @@ func validate(data []byte, request Request, digest string) (Evidence, error) {
 	if request.Verb == EjectMedia {
 		return ejected(evidence, command)
 	}
+	if request.Verb == RestartBMC {
+		return restarted(evidence, string(request.Identity.Context), command)
+	}
 	reread := "once its BMC answers, read its power state with bootwright machine list --context " + string(request.Identity.Context) +
 		" --power-status, and repeat " + command + " if it is not " + expected(request.Verb)
 	if !evidence.Postcondition {
@@ -66,6 +69,18 @@ func ejected(evidence Evidence, command string) (Evidence, error) {
 	if !evidence.Postcondition || evidence.Media != MediaNone || !slices.Contains([]string{machine.PowerOn, machine.PowerOff}, evidence.Power) {
 		return Evidence{}, powerUnproved.Fail("the management controller did not prove the virtual-media device presents nothing",
 			"repeat "+command+" once the management controller answers")
+	}
+	return evidence, nil
+}
+
+func restarted(evidence Evidence, contextName, command string) (Evidence, error) {
+	if evidence.Media != "" || evidence.PreviousMedia != "" {
+		return Evidence{}, powerEvidenceMismatch.Fail("the restart evidence reports media a controller restart never reads", "")
+	}
+	settled := slices.Contains([]string{machine.PowerOn, machine.PowerOff}, evidence.Power) && evidence.Power == evidence.Previous
+	if !evidence.Postcondition || !evidence.Changed || !settled {
+		return Evidence{}, powerUnproved.Fail("the management controller was not proved restarted with the host's power unchanged",
+			"once the management controller answers, read the machine's power state with bootwright machine list --context "+contextName+" --power-status, then repeat "+command+" only if it did not restart")
 	}
 	return evidence, nil
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/python
-"""Drive one machine's power, boot device and virtual media through its controller.
+"""Drive one machine's power, boot device, virtual media and controller restart through its controller.
 
 Every power operation goes through the management controller, never through the
 hypervisor, so a consumer takes the same path to a virtual and a physical
@@ -39,6 +39,11 @@ Each operation's worst case, from the bounds in redfish_control:
   with timeouts, plus three requests (the system read, an ActionInfo and the
   reset) and the two resets the poll may send again after one that never
   reached the controller.
+- restart-controller: at most RESTART_DOWN_WINDOW 120 + RESTART_UP_WINDOW 600
+  = 720 s of polls, each probe cut to what its window has left, and 930 s
+  with RESTART_REQUESTS 7 requests at REQUEST_TIMEOUT beyond them (the system
+  read, the manager read, the reset's metadata, the reset and three proofs of
+  the machine's identity). The reset is sent once and never again.
 """
 
 from __future__ import annotations
@@ -49,7 +54,8 @@ short_description: Drive one machine through its management controller
 version_added: "0.1.0"
 description:
   - Inserts or ejects virtual media, sets a one-time boot device, asks the
-    operating system to shut down, and powers a machine on or off.
+    operating system to shut down, powers a machine on or off, and restarts the
+    management controller without changing the host's power.
   - Every operation may change the machine. A read goes through
     redfish_system_read, which cannot.
 options:
@@ -76,6 +82,7 @@ options:
       - power-on
       - power-off
       - shutdown
+      - restart-controller
   image:
     description: The media URL to insert.
     type: str
@@ -224,13 +231,14 @@ certificate_slot:
 """
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.bootwright.core.plugins.module_utils import redfish_control
+from ansible_collections.bootwright.core.plugins.module_utils import redfish_control, redfish_manager
 
 MAX_ATTEMPTS = 600
 # Each power operation's reset type and the state it must reach.
 RESETS = {"power-on": ("On", "On"), "power-off": ("ForceOff", "Off"), "shutdown": ("GracefulShutdown", "Off")}
 # Every operation, each of which may change the machine.
-DRIVES = ("insert", "eject", "boot") + tuple(RESETS)
+RESTART_CONTROLLER = "restart-controller"
+DRIVES = ("insert", "eject", "boot", RESTART_CONTROLLER) + tuple(RESETS)
 TRUSTS = (redfish_control.TRUST_ESTABLISHED, redfish_control.TRUST_IMPORT, redfish_control.TRUST_DISABLED)
 
 
@@ -277,7 +285,8 @@ def main():
             client, operation, attempts, params["image"] or "", params["target"], trust=params["trust"],
             certificate=params["certificate"] or "", restore_verification=bool(params["restore_verification"]),
             remove_certificate=bool(params["remove_certificate"]), private_delivery=bool(params["private_delivery"]),
-            enable_verification=bool(params["enable_verification"]), allow_continuous=bool(params.get("allow_continuous")))
+            enable_verification=bool(params["enable_verification"]), allow_continuous=bool(params.get("allow_continuous")),
+            pins=(params.get("pinned_uuid_base64") or "", params.get("pinned_serial_base64") or ""))
     except redfish_control.ControllerError as failure:
         module.fail_json(msg="the management controller did not complete %s: %s" % (operation, failure))
     else:
@@ -288,7 +297,8 @@ def main():
 
 
 def drive(client, operation, attempts, image="", target="Cd", trust=redfish_control.TRUST_ESTABLISHED,
-          certificate="", restore_verification=False, remove_certificate=False, private_delivery=False, enable_verification=False, allow_continuous=False):
+          certificate="", restore_verification=False, remove_certificate=False, private_delivery=False, enable_verification=False,
+          allow_continuous=False, pins=("", "")):
     """Perform exactly the one operation asked for, prove it, and report it.
 
     Returns whether it changed anything, the power state the invocation's last
@@ -313,6 +323,10 @@ def drive(client, operation, attempts, image="", target="Cd", trust=redfish_cont
     if operation == "boot":
         client.boot_once(target, allow_continuous=allow_continuous)
         return True, client.last_power, ""
+    if operation == RESTART_CONTROLLER:
+        # The controller's reset does not touch the host: its power is held and
+        # proved the same afterwards, and the restart is proved by observation.
+        return redfish_manager.restart(client, *pins), client.last_power, ""
     if operation in RESETS:
         # A graceful request asks the operating system to stop; forcing the
         # power off does not. Both are polled to the state they asked for, so

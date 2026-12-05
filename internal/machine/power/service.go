@@ -85,6 +85,12 @@ func (s Service) EjectMedia(ctx context.Context, request PowerRequest) (*Results
 	return s.converge(ctx, request)
 }
 
+func (s Service) RestartBMC(ctx context.Context, request PowerRequest) (*Results, error) {
+	request.Verb = RestartBMC
+	request.Force = false
+	return s.converge(ctx, request)
+}
+
 // Read reports what each named Machine's own management controller answers
 // about its power right now. It registers no operation and changes nothing: a
 // reading is a live observation, so it is never evidence of ownership and
@@ -339,8 +345,11 @@ func powerCommand(contextName string, frozen Request) string {
 // batchCommand is the command that repeats a power request for every Machine.
 func batchCommand(contextName string, verb Verb, names []string, force bool) string {
 	path := string(verb)
-	if verb == EjectMedia {
+	switch verb {
+	case EjectMedia:
 		path = "media eject"
+	case RestartBMC:
+		path = "bmc restart"
 	}
 	command := "bootwright machine " + path + " --context " + contextName + " --name " + strings.Join(names, ",")
 	if force {
@@ -461,7 +470,7 @@ func readStep(survey ReadSurvey, position, total int) lifecycle.ProgressEvent {
 // are its sub-steps; it declares no count of them, because a stop skips the
 // shutdown of a Machine that is already off.
 func powerStep(frozen Request, position, total int) lifecycle.ProgressEvent {
-	action := map[Verb]string{Start: "Start", Stop: "Stop", Restart: "Restart", EjectMedia: "Eject the media of"}[frozen.Verb]
+	action := map[Verb]string{Start: "Start", Stop: "Stop", Restart: "Restart", EjectMedia: "Eject the media of", RestartBMC: "Restart the management controller of"}[frozen.Verb]
 	if frozen.Verb == Stop && frozen.Force {
 		action = "Force off"
 	}
@@ -487,13 +496,18 @@ func groupDetail(group string, force bool) string {
 		return "read the presented media"
 	case "eject-media":
 		return "eject the presented media"
+	case "restart-controller":
+		return "restart the management controller"
 	}
 	return group
 }
 
 func settledDetail(verb Verb, evidence Evidence) string {
-	if verb == EjectMedia {
+	switch verb {
+	case EjectMedia:
 		return "media " + evidence.Media
+	case RestartBMC:
+		return "controller restarted, power " + evidence.Power
 	}
 	return evidence.Power
 }

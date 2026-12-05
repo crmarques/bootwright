@@ -52,6 +52,11 @@ func TestTheControllerBoundsAreTheClientsOwn(t *testing.T) {
 		"FIRMWARE_POLLS": controllerFirmwarePolls, "FIRMWARE_POLL_DELAY": seconds(controllerFirmwarePollDelay),
 		"FIRMWARE_WRITE_REQUESTS": controllerFirmwareWriteRequests,
 		"FIRMWARE_CYCLE_REQUESTS": controllerFirmwareCycleRequests,
+		"RESTART_DOWN_WINDOW":     seconds(controllerRestartDownWindow),
+		"RESTART_UP_WINDOW":       seconds(controllerRestartUpWindow),
+		"RESTART_PROBE_TIMEOUT":   seconds(controllerRestartProbe),
+		"RESTART_PROBE_DELAY":     seconds(controllerRestartDelay),
+		"RESTART_REQUESTS":        controllerRestartRequests,
 		"CERTIFICATE_MEMBERS":     controllerCertificateMembers,
 		"MAX_MEDIA_MANAGERS":      BaremetalMediaManagers,
 		"MAX_MEDIA_CANDIDATES":    BaremetalMediaCandidates,
@@ -85,6 +90,9 @@ func TestTheControllerBoundsAreTheWorstCasesTheClientDocuments(t *testing.T) {
 		"- eject: at most " + secondsText(controllerEjectPauses) + " s of pauses",
 		"CERTIFICATE_MEMBERS 8 + 5 requests, each under REQUEST_TIMEOUT, plus one retry of a PATCH answered 412",
 		"- boot: at most " + secondsText(controllerBootPauses) + " s,",
+		"- restart-controller: at most RESTART_DOWN_WINDOW " + secondsText(controllerRestartDownWindow) + " + RESTART_UP_WINDOW " +
+			secondsText(controllerRestartUpWindow) + " = " + secondsText(controllerRestartDownWindow+controllerRestartUpWindow) + " s of polls",
+		"and " + secondsText(ControllerRestartBound) + " s with RESTART_REQUESTS " + strconv.Itoa(controllerRestartRequests) + " requests at REQUEST_TIMEOUT beyond them",
 		"- power-on, power-off and shutdown: at most attempts x " + secondsText(controllerPowerPollDelay) + " s,",
 	} {
 		if !strings.Contains(boot, stated) {
@@ -135,12 +143,13 @@ func TestTheControllerBoundsAreTheirDerivedFigures(t *testing.T) {
 		bound time.Duration
 		want  string
 	}{
-		"a power read":      {ControllerPowerReadBound, "30s"},
-		"a media read":      {ControllerMediaReadBound, "2m0s"},
-		"an insert":         {ControllerInsertBound, "46m20s"},
-		"an eject":          {ControllerEjectBound, "4m30s"},
-		"a boot selection":  {ControllerBootSelectionBound, "2m30s"},
-		"a power operation": {ControllerPowerBound, "3m30s"},
+		"a power read":         {ControllerPowerReadBound, "30s"},
+		"a media read":         {ControllerMediaReadBound, "2m0s"},
+		"an insert":            {ControllerInsertBound, "46m20s"},
+		"an eject":             {ControllerEjectBound, "4m30s"},
+		"a boot selection":     {ControllerBootSelectionBound, "2m30s"},
+		"a power operation":    {ControllerPowerBound, "3m30s"},
+		"a controller restart": {ControllerRestartBound, "15m30s"},
 	} {
 		if got := fmt.Sprint(test.bound); got != test.want {
 			t.Errorf("%s is bounded by %s, want %s", name, got, test.want)

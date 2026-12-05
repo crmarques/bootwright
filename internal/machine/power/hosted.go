@@ -45,6 +45,9 @@ func powerDeadline(arm substrate.Arm, verb Verb) time.Duration {
 	if verb == EjectMedia {
 		return bounds.MediaEject + 4*bounds.StateRead + runOverhead
 	}
+	if verb == RestartBMC {
+		return bounds.ControllerRestart + 4*bounds.StateRead + runOverhead
+	}
 	return bounds.Power + 2*bounds.StateRead + runOverhead
 }
 

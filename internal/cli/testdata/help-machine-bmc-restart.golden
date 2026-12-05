@@ -1,0 +1,31 @@
+  bootwright / machine bmc restart
+      Restart the management controller (BMC) of each physical machine reached through Redfish,
+      and leave the machine's power as it is. The controller becomes unreachable for minutes:
+      its sessions, consoles and virtual media end, and a Bootwright command that needs it
+      fails until it returns. --name takes a comma-separated list, and the command applies to
+      every listed machine at once. Each machine is first proved to be the one declared, and a
+      powered-on machine whose virtual-media device presents media is refused, so eject it or
+      power it off first. The restart request is sent once; success reports that the controller
+      was observed to stop answering and to return as the same system with the power it had,
+      not that a restart was requested. A controller that was not seen to stop answering has an
+      unknown outcome and is never sent the request again. --yes skips ordinary confirmation.
+
+  Usage
+    bootwright machine bmc restart [flags]
+
+  Command flags
+      --name  Select comma-separated machine names (required)
+      --yes   Confirm the command's ordinary confirmation
+
+  Common flags
+      --ascii       Use ASCII status markers
+      --color       Select terminal colors (values: auto, always, never) · default auto
+      --context     Select a context (default: current context)
+      --detail      Select human detail (values: compact, full) · default compact
+      -h, --help    Show help for this command
+      -o, --output  Select output mode (values: text, json, yaml) · default text
+      --progress    Select progress animation (values: auto, always, never) · default auto
+      --width       Set presentation width (0: automatic) · default 0
+
+  Examples
+    bootwright machine bmc restart --context lab --name node --yes

@@ -377,6 +377,32 @@ and capture their traffic to the HTTPS listener during an insert. Group the
 log by client address to tell a BMC that never arrived from one that refused
 after its `HEAD`.
 
+## A controller that refuses every attach is recovered by restarting it
+
+The three BMCs above that answered every `InsertMedia` with the task exception
+`<registry>.ConnectionFailed` after a clean `HEAD` were recovered by restarting
+the controller itself, which nothing in the insert path can do for them. The
+recovery that worked, by hand over Redfish:
+
+- `POST` `{"ResetType":"ForceRestart"}` to the Manager's `#Manager.Reset`
+  target (`/redfish/v1/Managers/1/Actions/Manager.Reset`) was answered **200
+  with an error-shaped body** whose `@Message.ExtendedInfo` `MessageId` was
+  `Base.1.0.Success`. The status and the `error` envelope both mislead; only
+  the message identifier says the request was accepted, so a client that
+  treats `error` as failure refuses a restart that began.
+- A `VmmControl` `Disconnect` on the virtual-media device answered with a
+  Task rather than the empty answer a standard `EjectMedia` gives, so the
+  detach is proved by reading the device, as for any eject.
+- The restart is proved by observation: the Manager stops answering for
+  minutes, answers again, and the system reports the same UUID and power. The
+  response never says the restart happened, and a reset that may have arrived
+  is never sent a second time.
+
+[`machine bmc restart`](../../specs/cli/machine-bmc-restart.md) implements this
+and nothing broader: it chooses `GracefulRestart` and otherwise `ForceRestart`
+from the Manager's advertised types, and refuses a Manager that manages another
+system.
+
 ## Proxy and TLS
 
 Ansible's `uri` and Python's `urllib` consult the ambient proxy environment by

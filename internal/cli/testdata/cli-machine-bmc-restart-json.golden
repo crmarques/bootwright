@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "machine bmc restart",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "context": "lab",
+    "verb": "restart-bmc",
+    "machines": [
+      {
+        "machine": "rhel-01",
+        "power": "on",
+        "previous": "on",
+        "changed": true,
+        "logs": [
+          "contexts/lab/runs/run-000003.output"
+        ]
+      }
+    ]
+  },
+  "diagnostics": [],
+  "logs": [
+    "contexts/lab/runs/run-000003.output"
+  ]
+}

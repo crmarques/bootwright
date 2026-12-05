@@ -34,6 +34,7 @@ const (
 	StopMachine      Kind = "stop-machine"
 	RestartMachine   Kind = "restart-machine"
 	EjectMedia       Kind = "eject-media"
+	RestartBMC       Kind = "restart-bmc"
 	UpdateContext    Kind = "update-context"
 	DeleteContext    Kind = "delete-context"
 	AdminCredentials Kind = "admin-credentials"

@@ -1,0 +1,7 @@
+  ✓ Management controller restarted
+
+    Machine   rhel-01
+    Power     on
+    Previous  on
+    Logs      /var/log/bootwright/contexts/lab/runs/run-000003.output
+    Follow    bootwright logs --context lab --run run-000003

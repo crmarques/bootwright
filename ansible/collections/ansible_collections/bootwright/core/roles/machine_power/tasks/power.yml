@@ -1,6 +1,7 @@
 ---
 # Power goes through the power and state_read entry points of the substrate
-# machine port, and an eject through its media_eject entry point, dispatched by
+# machine port, an eject through its media_eject entry point and a controller
+# restart through its controller_restart entry point, dispatched by
 # the arm the frozen request carries, so every arm the substrate realizes takes
 # exactly this path. Every step polls the resource to the state it asked for.
 - name: Validate the frozen power request
@@ -8,7 +9,7 @@
     that:
       - bootwright_machine_power_request.version == 'machine-power-v1'
       - bootwright_machine_power_request.arm is string
-      - bootwright_machine_power_request.verb in ['start', 'stop', 'restart', 'eject-media']
+      - bootwright_machine_power_request.verb in ['start', 'stop', 'restart', 'eject-media', 'restart-bmc']
       - bootwright_machine_power_digest is match('^[0-9a-f]{64}$(?!\n)')
     quiet: true
   no_log: true
@@ -234,6 +235,10 @@
   ansible.builtin.include_tasks: eject.yml
   when: bootwright_machine_power_request.verb == 'eject-media'
 
+- name: Restart the management controller and leave the power as it is
+  ansible.builtin.include_tasks: bmc_restart.yml
+  when: bootwright_machine_power_request.verb == 'restart-bmc'
+
 - name: Read the state the operation settled at
   ansible.builtin.include_role:
     name: bootwright.core.substrate_machine
@@ -266,7 +271,9 @@
          or bootwright_machine_power_request.verb == 'restart'
          and machine_power_before.power == 'On'
          or bootwright_machine_power_request.verb == 'eject-media'
-         and machine_power_media_changed | bool else 'unchanged' }}
+         and machine_power_media_changed | bool
+         or bootwright_machine_power_request.verb == 'restart-bmc'
+         and machine_power_controller_restarted.changed | default(false) | bool else 'unchanged' }}
     digest: '{{ bootwright_machine_power_digest }}'
     machine: '{{ bootwright_machine_power_request.identity.object }}'
     verb: '{{ bootwright_machine_power_request.verb }}'
@@ -283,5 +290,7 @@
          or bootwright_machine_power_request.verb == 'restart'
          and machine_power_before.power == 'On'
          or bootwright_machine_power_request.verb == 'eject-media'
-         and machine_power_media_changed | bool }}
+         and machine_power_media_changed | bool
+         or bootwright_machine_power_request.verb == 'restart-bmc'
+         and machine_power_controller_restarted.changed | default(false) | bool }}
   no_log: true

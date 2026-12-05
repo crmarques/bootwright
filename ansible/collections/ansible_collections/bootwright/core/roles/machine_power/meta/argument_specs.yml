@@ -92,6 +92,7 @@ argument_specs:
               - stop
               - restart
               - eject-media
+              - restart-bmc
           version:
             type: str
             required: true

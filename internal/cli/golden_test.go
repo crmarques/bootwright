@@ -1177,6 +1177,13 @@ func cliGoldens() []cliGolden {
 		{golden: "cli-machine-stop-json", args: "machine stop --name rhel-01 --yes --output json", record: func(r *dispatchRecord) { r.result.power = powered("stop", "off", "off", false) }},
 		{golden: "cli-machine-restart", args: "machine restart --name rhel-01 --force --yes", record: func(r *dispatchRecord) { r.result.power = powered("restart", "on", "on", true) }},
 		{golden: "cli-machine-restart-json", args: "machine restart --name rhel-01 --force --yes --output json", record: func(r *dispatchRecord) { r.result.power = powered("restart", "on", "on", true) }},
+		{golden: "cli-machine-bmc-restart", args: "machine bmc restart --name rhel-01 --yes", record: func(r *dispatchRecord) { r.result.power = powered("restart-bmc", "on", "on", true) }},
+		{golden: "cli-machine-bmc-restart-json", args: "machine bmc restart --name rhel-01 --yes --output json", record: func(r *dispatchRecord) { r.result.power = powered("restart-bmc", "on", "on", true) }},
+		{golden: "cli-machine-bmc-restart-several", args: "machine bmc restart --name rhel-02,rhel-01 --yes", record: func(r *dispatchRecord) {
+			r.result.power = &power.Results{Context: "lab", Verb: power.RestartBMC, Machines: []power.Result{
+				powerRow("rhel-01", power.RestartBMC, "on", "on", true), powerRow("rhel-02", power.RestartBMC, "off", "off", true),
+			}}
+		}},
 		{golden: "cli-machine-media-status", args: "machine media status --name rhel-03,rhel-01,rhel-02", record: mediaStatus},
 		{golden: "cli-machine-media-status-json", args: "machine media status --name rhel-03,rhel-01,rhel-02 --output json", record: mediaStatus},
 		{golden: "cli-machine-media-eject", args: "machine media eject --name rhel-01 --yes", record: func(r *dispatchRecord) { r.result.power = ejectedMedia("rhel-01") }},
@@ -1412,7 +1419,7 @@ func TestEveryAvailableCommandHasAGolden(t *testing.T) {
 		"catalog add-ons list", "catalog add-ons info",
 		"validate", "preflight", "render effective", "render acquisitions", "status", "logs", "diff",
 		"secret check", "secret list", "secret info", "secret encryption status", "machine trust", "install",
-		"machine cp", "machine list", "machine info", "machine start", "machine stop", "machine restart", "machine media eject", "machine media status", "catalog media list", "cluster list", "cluster info",
+		"machine cp", "machine list", "machine info", "machine start", "machine stop", "machine restart", "machine media eject", "machine bmc restart", "machine media status", "catalog media list", "cluster list", "cluster info",
 	}
 	implemented := map[string]bool{}
 	for _, spec := range commandCatalog() {

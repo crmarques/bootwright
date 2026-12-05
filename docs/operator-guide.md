@@ -830,6 +830,17 @@ the command that failed to insert media.
 bootwright machine media eject --context lab-rhel --name rhel-01,rhel-02 --yes
 ```
 
+A physical machine's management controller that refuses every virtual-media
+attach until it is restarted is recovered with
+[`machine bmc restart`](../specs/cli/machine-bmc-restart.md). The controller is
+unreachable for minutes, its sessions and virtual media end, and the machine's
+power does not change. Eject media first: a powered-on machine presenting media
+is refused.
+
+```sh
+bootwright machine bmc restart --context lab --name node-01 --yes
+```
+
 A libvirt guest's display has no TCP port. Attach it as root on the provider
 host with `virt-viewer --connect qemu:///system --attach <domain>`, or remotely
 with `--connect qemu+ssh://root@<host>/system`

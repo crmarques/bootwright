@@ -76,6 +76,16 @@ argument_specs:
         type: dict
         required: true
 
+  controller_restart:
+    short_description: Restart the machine's management controller.
+    options:
+      bootwright_machine_arm:
+        type: str
+        required: true
+      bootwright_machine_port:
+        type: dict
+        required: true
+
   power:
     short_description: Bring the machine to a power state.
     options:

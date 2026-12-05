@@ -22,7 +22,7 @@ type realizations func(name string) (machine.OwnershipState, bool, error)
 // beside the request rather than in it: it decides whether the operation holds
 // the Machine to a proved identity first, never what the adapter is asked.
 func requestFor(catalog api.Catalog, contextName, name string, verb Verb, force bool, realized realizations) (Request, bool, bool, error) {
-	if !slices.Contains([]Verb{Start, Stop, Restart, EjectMedia}, verb) {
+	if !slices.Contains([]Verb{Start, Stop, Restart, EjectMedia, RestartBMC}, verb) {
 		return Request{}, false, false, powerRequestInvalid.Fail("unsupported power verb", "")
 	}
 	context, valid := api.ParseContextName(contextName)
@@ -36,6 +36,11 @@ func requestFor(catalog api.Catalog, contextName, name string, verb Verb, force 
 	controllerMachine, err := lifecycle.ControllerMachine(catalog)
 	if err != nil {
 		return Request{}, false, false, err
+	}
+	if verb == RestartBMC {
+		if err := physicalRedfish(catalog, object, contextName, controllerMachine); err != nil {
+			return Request{}, false, false, err
+		}
 	}
 	target, controller, placement, physical, removed, err := controllerFor(catalog, object, contextName, controllerMachine, realized)
 	if err != nil {
@@ -51,6 +56,18 @@ func requestFor(catalog api.Catalog, contextName, name string, verb Verb, force 
 		Identity:  Identity{Context: context, Object: object.Name()},
 		Placement: placement, Verb: verb, Version: RequestVersion,
 	}, physical, removed, nil
+}
+
+func physicalRedfish(catalog api.Catalog, object api.Object, contextName, controllerMachine string) error {
+	target, err := managedTarget(catalog, object, contextName, controllerMachine)
+	if err != nil {
+		return err
+	}
+	if target.Physical && substrate.PhysicalController(target.Port) {
+		return nil
+	}
+	return refusedOn(object.Name(), object.Identity()+" is not a physical machine managed through Redfish, so its management controller is not restarted",
+		"restart a managed Machine's controller through the substrate that realizes it; bootwright machine bmc restart reaches only a physical machine's own BMC")
 }
 
 // undeclared refuses every name the context declares no Machine for at once.

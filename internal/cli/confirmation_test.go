@@ -26,7 +26,7 @@ func assertConfirmationRefusal(t *testing.T, err error) {
 // the action, what it acts on and, for an object of a context, that context.
 func asked(action, object, contextName string) confirm.Question {
 	objects := strings.Split(object, ", ")
-	power := map[string]confirm.Kind{"stop": confirm.StopMachine, "restart": confirm.RestartMachine, "eject-media": confirm.EjectMedia}
+	power := map[string]confirm.Kind{"stop": confirm.StopMachine, "restart": confirm.RestartMachine, "eject-media": confirm.EjectMedia, "restart-bmc": confirm.RestartBMC}
 	if verb, ok := strings.CutSuffix(strings.TrimSuffix(action, "s"), " machine"); ok {
 		force := strings.HasPrefix(verb, "force ")
 		return confirm.Question{Kind: power[strings.TrimPrefix(verb, "force ")], Context: contextName, Objects: objects, Force: force}
@@ -292,6 +292,14 @@ func TestEachConfirmationNamesItsObjectAndContextAndKeepsItsConsumersCode(t *tes
 		{action: "eject-media machines", object: "rhel-01, rhel-02", context: "lab", prompt: "Confirm the media eject of machines rhel-01, rhel-02 in context lab? [y/N] ",
 			args: []string{"machine", "media", "eject", "--name", "rhel-01,rhel-02"},
 			code: "machine.power", label: "media eject", remedy: "review it, then repeat bootwright machine media eject --context lab --name rhel-01,rhel-02 with --yes"},
+		{action: "restart-bmc machine", object: "rhel-01", context: "lab",
+			prompt: "Confirm the restart of the management controller of machine rhel-01 in context lab? It becomes unreachable for minutes, its sessions, consoles and virtual media end, and the machine's power is not changed. [y/N] ",
+			args:   []string{"machine", "bmc", "restart", "--name", "rhel-01"},
+			code:   "machine.power", label: "management controller restart", remedy: "review it, then repeat bootwright machine bmc restart --context lab --name rhel-01 with --yes"},
+		{action: "restart-bmc machines", object: "rhel-01, rhel-02", context: "lab",
+			prompt: "Confirm the restart of the management controllers of machines rhel-01, rhel-02 in context lab? Each becomes unreachable for minutes, its sessions, consoles and virtual media end, and no machine's power is changed. [y/N] ",
+			args:   []string{"machine", "bmc", "restart", "--name", "rhel-01,rhel-02"},
+			code:   "machine.power", label: "management controller restart", remedy: "review it, then repeat bootwright machine bmc restart --context lab --name rhel-01,rhel-02 with --yes"},
 		{action: "force restart machines", object: "rhel-01, rhel-02", context: "lab", prompt: "Confirm force restart of machines rhel-01, rhel-02 in context lab? [y/N] ",
 			args: []string{"machine", "restart", "--name", "rhel-01,rhel-02", "--force"},
 			code: "machine.power", label: "power", remedy: "review it, then repeat bootwright machine restart --context lab --force --name rhel-01,rhel-02 with --yes"},

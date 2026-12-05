@@ -225,6 +225,13 @@ func validateEjectConfirmation(command *cobra.Command) string {
 	return ""
 }
 
+func validateRestartBMCConfirmation(command *cobra.Command) string {
+	if selectedJSON(command) && !boolValue(command.Flags(), "yes") {
+		return structuredLabel(command) + " management controller restarts require --yes"
+	}
+	return ""
+}
+
 func validateMachineTrustCommand(command *cobra.Command) string {
 	return validateMachineTrust(command, command.Flags())
 }

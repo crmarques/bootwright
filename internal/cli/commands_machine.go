@@ -52,6 +52,7 @@ func machineCommands() []commandSpec {
 		available(powerCommand("machine stop", "Shut machines down through their management controllers", true, Services.invokeMachineStop)),
 		available(powerCommand("machine restart", "Restart machines through their management controllers", true, Services.invokeMachineRestart)),
 		available(ejectMediaCommand()),
+		available(restartBMCCommand()),
 		available(commandSpec{
 			path: "machine media status", short: "Read the virtual media status of machines", example: "--context lab --name node",
 			flags: []flagSpec{machineNamesFlag()}, invoke: Services.invokeMachineMediaStatus, validate: validateMachineNames,
@@ -71,6 +72,20 @@ func ejectMediaCommand() commandSpec {
 			"and leave its power as it is. --name takes a comma-separated list, and the command applies to every listed machine at once. " +
 			"Success reports that the controller was read back presenting no media, not that an eject was requested. " +
 			"A machine still running from the ejected image may fail; review the machines before confirming; --yes skips ordinary confirmation.",
+	}
+}
+
+func restartBMCCommand() commandSpec {
+	return commandSpec{
+		path: "machine bmc restart", short: "Restart the management controllers of physical machines", example: "--context lab --name node --yes",
+		flags: []flagSpec{machineNamesFlag(), confirmationFlag()}, invoke: Services.invokeMachineRestartBMC,
+		validate: firstRefusal(validateMachineNames, validateRestartBMCConfirmation), render: renderMachinePower(), results: []jsonResult{machinePowerPresentation{}},
+		long: "Restart the management controller (BMC) of each physical machine reached through Redfish, and leave the machine's power as it is. " +
+			"The controller becomes unreachable for minutes: its sessions, consoles and virtual media end, and a Bootwright command that needs it fails until it returns. " +
+			"--name takes a comma-separated list, and the command applies to every listed machine at once. " +
+			"Each machine is first proved to be the one declared, and a powered-on machine whose virtual-media device presents media is refused, so eject it or power it off first. " +
+			"The restart request is sent once; success reports that the controller was observed to stop answering and to return as the same system with the power it had, not that a restart was requested. " +
+			"A controller that was not seen to stop answering has an unknown outcome and is never sent the request again. --yes skips ordinary confirmation.",
 	}
 }
 
@@ -116,6 +131,7 @@ type MachinePowerService interface {
 	Stop(context.Context, power.PowerRequest) (*power.Results, error)
 	Restart(context.Context, power.PowerRequest) (*power.Results, error)
 	EjectMedia(context.Context, power.PowerRequest) (*power.Results, error)
+	RestartBMC(context.Context, power.PowerRequest) (*power.Results, error)
 	MediaStatus(context.Context, power.MediaStatusRequest) (*power.MediaStatusResult, error)
 }
 
@@ -206,6 +222,14 @@ func (s Services) invokeMachineEjectMedia(ctx context.Context, values *requestVa
 		return commandResult{}, errMissingService
 	}
 	result, err := invokeResult(ctx, values, s.powerRequest(values), s.MachinePower.EjectMedia)
+	return commandResult{power: result}, err
+}
+
+func (s Services) invokeMachineRestartBMC(ctx context.Context, values *requestValues, _ []string) (commandResult, error) {
+	if s.MachinePower == nil {
+		return commandResult{}, errMissingService
+	}
+	result, err := invokeResult(ctx, values, s.powerRequest(values), s.MachinePower.RestartBMC)
 	return commandResult{power: result}, err
 }
 

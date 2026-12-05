@@ -454,6 +454,40 @@ argument_specs:
           certificate:
             type: path
 
+  controller_restart:
+    short_description: Execute the bounded machine controller restart port.
+    options:
+      bootwright_machine_port:
+        type: dict
+        required: true
+        options:
+          pinned_uuid_base64:
+            type: str
+            required: false
+          pinned_serial_base64:
+            type: str
+            required: false
+          endpoint:
+            type: str
+            required: true
+          user:
+            type: path
+            required: true
+          password:
+            type: path
+            required: true
+          ca:
+            type: path
+          verification:
+            type: str
+            required: false
+          prove_macs:
+            type: list
+            elements: str
+          verify:
+            type: bool
+            required: true
+
   power:
     short_description: Execute the bounded machine power port.
     options:

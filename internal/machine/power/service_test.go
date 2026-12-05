@@ -158,7 +158,7 @@ func (*answer) Interactive() bool { return true }
 // Confirm records each question as the action, the Machines and the context
 // it names.
 func (a *answer) Confirm(_ context.Context, asked confirm.Question) error {
-	action := map[confirm.Kind]string{confirm.StopMachine: "stop", confirm.RestartMachine: "restart", confirm.EjectMedia: "eject-media"}[asked.Kind]
+	action := map[confirm.Kind]string{confirm.StopMachine: "stop", confirm.RestartMachine: "restart", confirm.EjectMedia: "eject-media", confirm.RestartBMC: "restart-bmc"}[asked.Kind]
 	if asked.Force {
 		action = "force " + action
 	}

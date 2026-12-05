@@ -144,6 +144,13 @@ func questionOf(asked confirm.Question) (confirmation, error) {
 		return confirmation{code: "secret.store.conflict", label: "secret " + noun, object: identity,
 			review: "it with bootwright secret check --context " + asked.Context, scope: asked.Context,
 			prompt: "Confirm " + noun + " of secret " + in + "? [y/N] "}, nil
+	case confirm.RestartBMC:
+		noun, controllers, effect := "machine", "controller", "It becomes unreachable for minutes, its sessions, consoles and virtual media end, and the machine's power is not changed."
+		if len(asked.Objects) > 1 {
+			noun, controllers, effect = "machines", "controllers", "Each becomes unreachable for minutes, its sessions, consoles and virtual media end, and no machine's power is changed."
+		}
+		return confirmation{code: "machine.power", label: "management controller restart", review: "it", scope: asked.Context,
+			prompt: "Confirm the restart of the management " + controllers + " of " + noun + " " + in + "? " + effect + " [y/N] "}, nil
 	case confirm.StopMachine, confirm.RestartMachine, confirm.EjectMedia:
 		noun := "machine"
 		if len(asked.Objects) > 1 {

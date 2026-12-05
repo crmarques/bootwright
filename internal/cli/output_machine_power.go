@@ -74,6 +74,9 @@ func writeMachinePower(out io.Writer, command string, result *power.Results, jso
 		if result.Verb == power.EjectMedia {
 			return writeSingleMachineEject(out, result.Machines[0])
 		}
+		if result.Verb == power.RestartBMC {
+			return writeSingleControllerRestart(out, result.Machines[0])
+		}
 		return writeSingleMachinePower(out, result.Machines[0])
 	}
 	var text display
@@ -89,8 +92,11 @@ func writeMachinePower(out io.Writer, command string, result *power.Results, jso
 }
 
 func settledWords(result *power.Results) (string, string) {
-	if result.Verb == power.EjectMedia {
+	switch result.Verb {
+	case power.EjectMedia:
 		return "ejected", "eject"
+	case power.RestartBMC:
+		return "had their controller restarted", "have their controller restarted"
 	}
 	return "settled", "settle"
 }
@@ -138,6 +144,24 @@ func writeSingleMachinePower(out io.Writer, result power.Result) error {
 		status = "SKIPPED"
 	}
 	text.headline(status, "Machine is "+result.Power)
+	text.section("")
+	fields := []field{
+		{Label: "Machine", Value: result.Machine},
+		{Label: "Power", Value: result.Power},
+		{Label: "Previous", Value: displayValue(result.Previous)},
+	}
+	fields = append(fields, logFields(result.LogLocation, logsHint{Context: result.Context, Run: result.Run})...)
+	text.fields(fields...)
+	return text.writeTo(out)
+}
+
+func writeSingleControllerRestart(out io.Writer, result power.Result) error {
+	var text display
+	status := "OK"
+	if !result.Changed {
+		status = "SKIPPED"
+	}
+	text.headline(status, "Management controller restarted")
 	text.section("")
 	fields := []field{
 		{Label: "Machine", Value: result.Machine},

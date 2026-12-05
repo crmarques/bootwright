@@ -22,6 +22,7 @@ const (
 	Stop       Verb = "stop"
 	Restart    Verb = "restart"
 	EjectMedia Verb = "eject-media"
+	RestartBMC Verb = "restart-bmc"
 )
 
 const (

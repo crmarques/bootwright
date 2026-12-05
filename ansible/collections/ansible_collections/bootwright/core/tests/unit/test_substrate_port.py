@@ -52,7 +52,7 @@ UNCOMPOSED = {"kubevirt": ("substrate_kubevirt_machine", "test_containercluster_
 PORT = {"pre_boot", "boot_media", "boot_disk", "identity_read", "state_read", "media_insert", "media_eject", "power"}
 LIFECYCLE = {"apply", "observe", "destroy"}
 # The lifecycle entry points an arm adds for a staged destroy that keeps its machine.
-KEPT = {"libvirt": {"root_reset"}}
+KEPT = {"libvirt": {"root_reset"}, "baremetal": {"controller_restart"}}
 INSTALLATIONS = ("containercluster_install_agent", "managedos_install_anaconda")
 MANAGED_OS = "managedos_install_anaconda"
 CLUSTER = "containercluster_install_agent"

@@ -6,6 +6,7 @@ import "time"
 type MachineBounds struct {
 	ControllerKind                                       string
 	StateRead, PowerRead, MediaInsert, MediaEject, Power time.Duration
+	ControllerRestart                                    time.Duration
 	PreBoot, BootMedia, BootDisk, Firmware               time.Duration
 	NodeMargin, BootAllowance                            time.Duration
 	Fanout                                               int
@@ -93,6 +94,7 @@ func MachineBoundsFor(arm Arm) (MachineBounds, bool) {
 		bounds.StateRead = BaremetalStateReadBound
 		bounds.MediaInsert = BaremetalMediaInsertBound
 		bounds.MediaEject = BaremetalMediaEjectBound
+		bounds.ControllerRestart = ControllerRestartBound
 		bounds.NodeMargin = BaremetalNodeMargin
 		bounds.PreBoot = BaremetalPreBootBound
 		bounds.Firmware = BaremetalFirmwareBound

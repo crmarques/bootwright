@@ -1,0 +1,97 @@
+---
+# A controller restart ends the management controller's sessions, consoles and
+# virtual media for minutes and leaves the host's power exactly as it was. The
+# proofs of the target in tasks/power.yml have already run. A host that is
+# powered on while its virtual-media device presents media may be reading it, so
+# the restart is refused then and nothing is sent. The evidence is the read
+# after it, in tasks/power.yml, and the arm's own observation that the
+# controller stopped answering and returned.
+- name: Report the media read
+  bootwright.core.machine_power_protocol:
+    phase: group
+    group: read-media
+    status: running
+  no_log: true
+
+- name: Read the media the management controller presents
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: state_read
+  vars:
+    bootwright_machine_arm: '{{ bootwright_machine_power_request.arm }}'
+    bootwright_machine_port: >-
+      {{ machine_power_access | combine({'media': true}) }}
+
+- name: Retain the machine port answer
+  ansible.builtin.set_fact:
+    machine_power_media_before: "{{ substrate_machine_port_result }}"
+  no_log: true
+
+- name: Stop at a media read the management controller did not answer
+  ansible.builtin.assert:
+    that:
+      - machine_power_media_before.msg is not defined
+    fail_msg: >-
+      reading the media Machine/{{ bootwright_machine_power_request.identity.object }}
+      presents failed, so no restart was sent:
+      {{ (machine_power_media_before.msg | default('') | string | bootwright.core.printable)[:512] }}
+    quiet: true
+
+- name: Publish the media that was read
+  bootwright.core.machine_power_protocol:
+    phase: group
+    group: read-media
+    status: ok
+  no_log: true
+
+- name: Refuse a restart while the powered-on host may be reading virtual media
+  ansible.builtin.assert:
+    that:
+      - machine_power_before.power != 'On' or machine_power_media_before.media_state | default('unknown') == 'none'
+    quiet: true
+    fail_msg: >-
+      Machine/{{ bootwright_machine_power_request.identity.object }} is powered on and its
+      virtual-media device presents media or did not prove it presents none, so no controller
+      restart was sent: the host may be reading it and the restart would cut it. Eject it
+      with bootwright machine media eject, or power the machine off, then repeat the restart.
+
+- name: Report the controller restart
+  bootwright.core.machine_power_protocol:
+    phase: group
+    group: restart-controller
+    status: running
+  no_log: true
+
+- name: Restart the management controller
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: controller_restart
+  vars:
+    bootwright_machine_arm: '{{ bootwright_machine_power_request.arm }}'
+    bootwright_machine_port: '{{ machine_power_access }}'
+
+- name: Retain the machine port answer
+  ansible.builtin.set_fact:
+    machine_power_controller_restarted: "{{ substrate_machine_port_result }}"
+  no_log: true
+
+# ansible-core keeps nothing of a failure under no_log but that it failed, so
+# the controller's own refusal is reported here, where no credential is.
+- name: Stop at a restart the management controller did not complete
+  ansible.builtin.assert:
+    that:
+      - machine_power_controller_restarted.msg is not defined
+      - substrate_machine_refusal | default('') | length == 0
+    fail_msg: >-
+      restarting the management controller of Machine/{{ bootwright_machine_power_request.identity.object }}
+      failed:
+      {{ ((machine_power_controller_restarted.msg | default(substrate_machine_refusal | default(''), true)) | string
+          | bootwright.core.printable)[:512] }}
+    quiet: true
+
+- name: Publish the controller restart
+  bootwright.core.machine_power_protocol:
+    phase: group
+    group: restart-controller
+    status: ok
+  no_log: true

@@ -88,6 +88,9 @@ func groupShort(parent, part string) string {
 	if parent == "machine" && part == "media" {
 		return "Inspect and eject machine virtual media"
 	}
+	if parent == "machine" && part == "bmc" {
+		return "Restart the management controllers of physical machines"
+	}
 	return map[string]string{
 		"add-ons":    "Inspect add-on packages supported by this build",
 		"cluster":    "Inspect and reach a context's clusters",

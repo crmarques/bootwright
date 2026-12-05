@@ -5,6 +5,9 @@
     bootwright machine <command> [flags]
 
   Commands
+  ○ Command | bmc
+      PURPOSE  Restart the management controllers of physical machines
+
   ○ Command | check
       PURPOSE  Check one physical machine through its BMC
 

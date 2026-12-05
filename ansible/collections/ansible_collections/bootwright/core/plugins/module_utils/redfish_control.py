@@ -121,6 +121,20 @@ FIRMWARE_POLL_BUDGET = FIRMWARE_POLLS * FIRMWARE_POLL_DELAY + 2 * REQUEST_TIMEOU
 FIRMWARE_WRITE_REQUESTS = 27
 FIRMWARE_CYCLE_REQUESTS = 6
 FIRMWARE_WRITES_BUDGET = FIRMWARE_WRITE_REQUESTS * REQUEST_TIMEOUT + BOOT_BUDGET + 3 * TASK_BUDGET
+# Restarting the management controller is proved by watching its Manager: it
+# must stop answering within RESTART_DOWN_WINDOW seconds, then answer again, and
+# the system with it, within RESTART_UP_WINDOW. Each probe is given at most
+# RESTART_PROBE_TIMEOUT seconds, cut to what its window has left, and probes are
+# RESTART_PROBE_DELAY apart, so the two windows are the whole of the polls. The
+# requests outside them, each at REQUEST_TIMEOUT, are the system read, the
+# manager read, the reset's metadata, the reset, and the three proofs of the
+# machine's identity the caller may make: before, immediately before the reset,
+# and after the controller returns.
+RESTART_DOWN_WINDOW = 120
+RESTART_UP_WINDOW = 600
+RESTART_PROBE_TIMEOUT = 5
+RESTART_PROBE_DELAY = 2
+RESTART_REQUESTS = 7
 POWER_STATES = ("On", "Off")
 LINE_LIMIT = 200
 PATH_LIMIT = 128

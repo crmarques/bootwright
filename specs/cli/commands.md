@@ -184,8 +184,9 @@ Every other command here is available.
 | `bootwright machine start` | required `--name <list>` | the power state each Machine's management controller proved once the operation settled | bounded power operation through that management controller, one concurrent [batch](../cli.md#machine-power-operations) for several Machines |
 | `bootwright machine stop` | required `--name <list>`; `--force` false; `--yes` false | same, after the operating system is asked to shut down | same |
 | `bootwright machine restart` | required `--name <list>`; `--force` false; `--yes` false | same, after a proved stop and a proved start | same |
-| `bootwright machine media eject` | required `--name <list>`; `--yes` false | the media state each Machine's management controller was read back at once the eject settled, `none`, with what it presented before and its unchanged power | bounded power operation through that management controller that [ejects](../cli.md#machine-media-eject) whatever virtual media it presents, one concurrent [batch](../cli.md#machine-power-operations) for several Machines |
-| `bootwright machine media status` | required `--name <list>` | the [virtual-media state](../cli.md#machine-media-status) for every named Machine, `present`, `none` or `unknown` | bounded read of the virtual-media state through each Machine's management controller |
+| `bootwright machine media eject` | required `--name <list>`; `--yes` false | `none` read back once the eject settled, with what it presented before and the unchanged power | bounded power operation that [ejects](../cli.md#machine-media-eject) whatever media the controller presents |
+| `bootwright machine bmc restart` | required `--name <list>`; `--yes` false | the unchanged power once the controller was seen to restart | bounded power operation that [restarts](machine-bmc-restart.md) it |
+| `bootwright machine media status` | required `--name <list>` | the [virtual-media state](../cli.md#machine-media-status) for every named Machine, `present`, `none` or `unknown` | bounded read of the virtual-media state |
 
 #### Controller and cluster commands
 

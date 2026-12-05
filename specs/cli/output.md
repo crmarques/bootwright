@@ -337,13 +337,13 @@ and their output goldens:
 | `help` | `command`, `usage`, `description`, `commands`, `flags` |
 | `install` | optional `context`, optional `machine`, optional `route`, optional `dryRun`, `outcome`, `platform`, optional `checks`, optional `actions`, optional `requirements`, optional `files`, optional `preview`, optional `progress`, optional `receipt`, optional `next`, optional `tools` |
 | `logs` | optional `context`, optional `operation`, optional `verb`, optional `state`, optional `events`, optional `source`, optional `path`, optional `bytes`, optional `truncated`, optional `output` |
+| `machine bmc restart`, `machine media eject`, `machine restart`, `machine start`, `machine stop` | `context`, `verb`, `machines` |
 | `machine check` | `context`, `machine`, `checks` |
 | `machine cp` | `context`, `source`, `machines` |
 | `machine discover` | optional `keepGoing`, optional `checks`, optional `context`, optional `verb`, optional `steps`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `settled`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `takesBack`, optional `powersOn`, optional `scope`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `plan`, optional `receipt`, optional `operation`, optional `inventories`, optional `next` |
 | `machine disk-check` | `status`, `expectedBytes`, `wwnMatches`, optional `serialMatches`, `exactMatches`, `disks` |
 | `machine info`, `machine list` | `context`, `machines`, `powerRead` |
 | `machine inventory` | `inventories` |
-| `machine media eject`, `machine restart`, `machine start`, `machine stop` | `context`, `verb`, `machines` |
 | `machine media status` | `context`, `machines` |
 | `machine trust` | `context`, `dryRun`, `pending`, `recorded`, `hosts` |
 | `policy delete` | `context`, `deleted` |

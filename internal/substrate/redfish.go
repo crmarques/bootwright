@@ -29,6 +29,14 @@ const (
 	controllerFirmwarePollDelay = 10 * time.Second
 )
 
+const (
+	controllerRestartDownWindow = 120 * time.Second
+	controllerRestartUpWindow   = 600 * time.Second
+	controllerRestartProbe      = 5 * time.Second
+	controllerRestartDelay      = 2 * time.Second
+	controllerRestartRequests   = 7
+)
+
 // controllerMediaReads is what finding the virtual-media device requests: the
 // system and the discovery after it, which the pinned emulator answers in four
 // (plugins/modules/redfish_system_read.py). A controller with more views,
@@ -93,4 +101,5 @@ const (
 	ControllerEjectBound         = controllerEjectPauses + ControllerMediaReadBound + controllerRequestTimeout
 	ControllerBootSelectionBound = controllerBootPauses + 3*controllerRequestTimeout
 	ControllerPowerBound         = controllerPowerPauses + 3*controllerRequestTimeout
+	ControllerRestartBound       = controllerRestartDownWindow + controllerRestartUpWindow + controllerRestartRequests*controllerRequestTimeout
 )

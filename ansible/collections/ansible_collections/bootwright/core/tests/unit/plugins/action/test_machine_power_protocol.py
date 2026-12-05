@@ -230,3 +230,31 @@ def test_a_refusal_the_power_service_does_not_name_is_never_published(reason, mo
     result, published = run(values, monkeypatch)
     assert result == {"failed": True, "msg": "the machine power result could not be published"}
     assert not published
+
+
+def restarting(**overrides):
+    values = arguments(verb="restart-bmc", power="On", previous="On", changed=True)
+    values.update(overrides)
+    return values
+
+
+# A controller restart proves only that the restart was observed with the
+# host's power the same before and after, at either power.
+def test_a_controller_restart_proves_the_restart_with_the_power_held():
+    assert machine_power_protocol.evidence_for(restarting())["postcondition"]
+    assert machine_power_protocol.evidence_for(restarting(power="Off", previous="Off"))["postcondition"]
+    for unproved in ({"power": "Off"}, {"previous": "Off"}, {"power": ""}, {"changed": False}):
+        assert not machine_power_protocol.evidence_for(restarting(**unproved))["postcondition"], unproved
+
+
+def test_an_unproved_controller_restart_names_the_restart_not_the_power_state():
+    evidence, refusal = machine_power_protocol.completion(restarting(power="Off"))
+    assert not evidence["postcondition"]
+    assert refusal == "the management controller was not proved restarted with the host's power unchanged"
+    assert machine_power_protocol.completion(restarting())[1] is None
+
+
+def test_a_controller_restart_publishes_no_media():
+    assert "media" not in machine_power_protocol.evidence_for(restarting())
+    with pytest.raises(ValueError):
+        machine_power_protocol.evidence_for(restarting(media="none"))

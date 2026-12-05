@@ -10,3 +10,8 @@ substrate_machine_arms:
 
 substrate_machine_seed_arms:
   vsphere: bootwright.core.substrate_vsphere_machine
+
+# The arms whose controller is a physical machine's own, which is the only one a
+# restart is proved for. Go refuses every other Machine before a run.
+substrate_machine_controller_restart_arms:
+  - baremetal

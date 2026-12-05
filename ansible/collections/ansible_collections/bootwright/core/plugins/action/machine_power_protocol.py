@@ -19,8 +19,9 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 REFUSALS = ("controller-host", "hardware-mismatch", "identity-unproved", "identity-mismatch")
 REPORTED = {"On": "on", "Off": "off", "": ""}
 READINGS = {"On": "on", "Off": "off"}
-VERBS = {"start": "on", "stop": "off", "restart": "on", "eject-media": None}
+VERBS = {"start": "on", "stop": "off", "restart": "on", "eject-media": None, "restart-bmc": None}
 EJECT = "eject-media"
+RESTART_BMC = "restart-bmc"
 # A machine port reads its device as none, own, foreign or unknown; evidence
 # says only whether it presents anything, never whose image it is.
 MEDIA = {"none": "none", "own": "present", "foreign": "present", "unknown": "unknown"}
@@ -62,6 +63,8 @@ def evidence_for(arguments):
         evidence["postcondition"] = power in ("on", "off") and evidence["media"] == "none"
     elif arguments.get("media") is not None or arguments.get("previous_media") is not None:
         raise ValueError("media state")
+    if verb == RESTART_BMC:
+        evidence["postcondition"] = power in ("on", "off") and power == previous and evidence["changed"]
     return evidence
 
 
@@ -130,6 +133,8 @@ def completion(arguments):
         return evidence, None
     if arguments.get("verb") == EJECT:
         return evidence, "the management controller did not prove the virtual-media device presents nothing"
+    if arguments.get("verb") == RESTART_BMC:
+        return evidence, "the management controller was not proved restarted with the host's power unchanged"
     return evidence, "the machine did not reach the power state this operation asked for"
 
 
