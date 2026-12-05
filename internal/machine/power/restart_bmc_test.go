@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -203,5 +206,75 @@ func TestARestartBMCDeadlineCoversTheRestartAndTheReadsAroundIt(t *testing.T) {
 	}
 	if libvirt, _ := substrate.MachineBoundsFor(substrate.ArmLibvirt); libvirt.ControllerRestart != 0 {
 		t.Fatalf("an emulated controller publishes a restart bound %s", libvirt.ControllerRestart)
+	}
+}
+
+// sharedState renders the golden catalog with physical Machines whose BMC
+// addresses are the ones given, in order, named node-01 onwards.
+type sharedState struct{ addresses []string }
+
+func (s sharedState) RenderEffective(context.Context, compilation.EffectiveRequest) (*compilation.EffectiveResult, error) {
+	objects := goldenCatalog(nil).Objects()
+	for index, address := range s.addresses {
+		name := fmt.Sprintf("node-%02d", index+1)
+		objects = append(objects, object(api.Machine, name, m("os", m("provided", m()), "network", addresses(fmt.Sprintf("192.0.2.%d/24", 100+index)),
+			"hardware", m("bmc", m("address", address, "credentialsRef", name+"-bmc"),
+				"nics", list(m("name", "eno1", "macAddress", fmt.Sprintf("52:54:00:9a:1d:%02d", index)))))))
+	}
+	return &compilation.EffectiveResult{Effective: api.NewCatalog(objects)}, nil
+}
+
+// Two Machines behind one BMC authority would have it restarted twice, and a
+// controller shared by several servers restarts for all of them: a batch that
+// names two refuses before it is confirmed or run, whichever way the authority
+// is spelled, while one Machine per controller runs.
+func TestARestartBMCBatchNamingTwoMachinesBehindOneControllerIsRefusedBeforeAnyRun(t *testing.T) {
+	for name, addresses := range map[string][]string{
+		"the same address": {"https://chassis.example.test/redfish/v1/Systems/1", "https://chassis.example.test/redfish/v1/Systems/2"},
+		"a defaulted port": {"https://chassis.example.test/redfish/v1/Systems/1", "https://chassis.example.test:443/redfish/v1/Systems/2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runner, confirmer := &fleet{}, &answer{}
+			runtime, proved := &lender{}, &pins{}
+			service := New(sharedState{addresses}, evidenceSource{}, proved, runtime, runner, nil, confirmer, nil, nil)
+			_, err := service.RestartBMC(context.Background(), restartRequest("node-02", "node-01"))
+			found := diagnostics.Of(err)
+			if len(found) != 1 || found[0].Code != "machine.power" {
+				t.Fatalf("err = %v, diagnostics %+v", err, found)
+			}
+			for _, want := range []string{"Machine/node-01", "Machine/node-02", "chassis.example.test:443", "restart"} {
+				if !strings.Contains(found[0].Message, want) {
+					t.Fatalf("message %q does not name %q", found[0].Message, want)
+				}
+			}
+			if found[0].Remediation == "" || len(confirmer.asked) != 0 || runtime.entered != 0 {
+				t.Fatalf("remediation %q, asked %v, lent %d", found[0].Remediation, confirmer.asked, runtime.entered)
+			}
+		})
+	}
+}
+
+func TestARestartBMCBatchOfMachinesOnDistinctControllersRuns(t *testing.T) {
+	for name, addresses := range map[string][]string{
+		"another host":   {"https://one.example.test/redfish/v1/Systems/1", "https://two.example.test/redfish/v1/Systems/1"},
+		"another port":   {"https://chassis.example.test/redfish/v1/Systems/1", "https://chassis.example.test:8443/redfish/v1/Systems/1"},
+		"another scheme": {"https://chassis.example.test/redfish/v1/Systems/1", "http://chassis.example.test/redfish/v1/Systems/1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runner, confirmer := &fleet{}, &answer{}
+			service := New(sharedState{addresses}, evidenceSource{}, &pins{}, &lender{}, runner, nil, confirmer, nil, nil)
+			if _, err := service.RestartBMC(context.Background(), restartRequest("node-01", "node-02")); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestTwoMachinesBehindOneControllerMayStillBePowerOperatedTogether(t *testing.T) {
+	runner, confirmer := &fleet{}, &answer{}
+	addresses := []string{"https://chassis.example.test/redfish/v1/Systems/1", "https://chassis.example.test/redfish/v1/Systems/2"}
+	service := New(sharedState{addresses}, evidenceSource{}, &pins{}, &lender{}, runner, nil, confirmer, nil, nil)
+	if _, err := service.Start(context.Background(), restartRequest("node-01", "node-02")); err != nil {
+		t.Fatal(err)
 	}
 }

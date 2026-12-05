@@ -53,6 +53,8 @@ func TestTheControllerBoundsAreTheClientsOwn(t *testing.T) {
 		"FIRMWARE_WRITE_REQUESTS": controllerFirmwareWriteRequests,
 		"FIRMWARE_CYCLE_REQUESTS": controllerFirmwareCycleRequests,
 		"RESTART_DOWN_WINDOW":     seconds(controllerRestartDownWindow),
+		"RESTART_DOWN_PROBES":     controllerRestartDownProbes,
+		"RESTART_DOWN_SPAN":       seconds(controllerRestartDownSpan),
 		"RESTART_UP_WINDOW":       seconds(controllerRestartUpWindow),
 		"RESTART_PROBE_TIMEOUT":   seconds(controllerRestartProbe),
 		"RESTART_PROBE_DELAY":     seconds(controllerRestartDelay),
@@ -90,8 +92,9 @@ func TestTheControllerBoundsAreTheWorstCasesTheClientDocuments(t *testing.T) {
 		"- eject: at most " + secondsText(controllerEjectPauses) + " s of pauses",
 		"CERTIFICATE_MEMBERS 8 + 5 requests, each under REQUEST_TIMEOUT, plus one retry of a PATCH answered 412",
 		"- boot: at most " + secondsText(controllerBootPauses) + " s,",
-		"- restart-controller: at most RESTART_DOWN_WINDOW " + secondsText(controllerRestartDownWindow) + " + RESTART_UP_WINDOW " +
-			secondsText(controllerRestartUpWindow) + " = " + secondsText(controllerRestartDownWindow+controllerRestartUpWindow) + " s of polls",
+		"- restart-controller: at most RESTART_DOWN_WINDOW " + secondsText(controllerRestartDownWindow) + " + RESTART_DOWN_SPAN " +
+			secondsText(controllerRestartDownSpan) + " + RESTART_UP_WINDOW " + secondsText(controllerRestartUpWindow) + " = " +
+			secondsText(controllerRestartDownWindow+controllerRestartDownSpan+controllerRestartUpWindow) + " s of polls",
 		"and " + secondsText(ControllerRestartBound) + " s with RESTART_REQUESTS " + strconv.Itoa(controllerRestartRequests) + " requests at REQUEST_TIMEOUT beyond them",
 		"- power-on, power-off and shutdown: at most attempts x " + secondsText(controllerPowerPollDelay) + " s,",
 	} {
@@ -149,7 +152,7 @@ func TestTheControllerBoundsAreTheirDerivedFigures(t *testing.T) {
 		"an eject":             {ControllerEjectBound, "4m30s"},
 		"a boot selection":     {ControllerBootSelectionBound, "2m30s"},
 		"a power operation":    {ControllerPowerBound, "3m30s"},
-		"a controller restart": {ControllerRestartBound, "15m30s"},
+		"a controller restart": {ControllerRestartBound, "19m40s"},
 	} {
 		if got := fmt.Sprint(test.bound); got != test.want {
 			t.Errorf("%s is bounded by %s, want %s", name, got, test.want)

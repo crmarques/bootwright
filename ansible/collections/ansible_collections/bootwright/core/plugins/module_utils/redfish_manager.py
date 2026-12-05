@@ -2,20 +2,27 @@
 
 The controller is found from the system's own `Links.ManagedBy`, which must
 name exactly one Manager, and that Manager must manage no other system: a
-controller shared by several servers would restart for all of them. The reset
-type is chosen from what the Manager advertises, GracefulRestart and otherwise
-ForceRestart, and nothing else is ever substituted. The request is sent once. A
-reset that may have arrived is never sent twice, and the answer to it is not
-the evidence: a Manager answering 200 with an error-shaped body whose message
-identifiers are all `Base.*.Success` has accepted the request, and any other
-error is a refusal.
+controller shared by several servers would restart for all of them. A Manager
+that lists no system must be one the service's own Systems collection shows is
+alone. The reset type is chosen from what the Manager advertises,
+GracefulRestart and otherwise ForceRestart, and nothing else is ever
+substituted; the reset's target must lie under the Manager. The request is sent
+once, after the recorded identity is held and after a powered-on host is shown
+to be reading no virtual media. A reset that may have arrived is never sent
+twice, and the answer to it is not the evidence: a Manager answering 200 with
+an error-shaped body whose message identifiers are all `Base.*.Success` has
+accepted the request, and any other error is a refusal.
 
-The restart is proved by watching the Manager stop answering within
-RESTART_DOWN_WINDOW seconds, answer again, with the system, within
-RESTART_UP_WINDOW, and report the same system UUID, the recorded identity and
-the power it reported before. A controller never seen to stop answering
-accepted a request whose outcome is unknown. A restart of the controller does
-not change the host's power, so a power that differs afterwards is a failure.
+The restart is proved by watching the Manager stay unreachable for
+RESTART_DOWN_PROBES probes in a row spanning RESTART_DOWN_SPAN seconds, the loss
+beginning within RESTART_DOWN_WINDOW seconds, then answer again, with a system
+that reports its power and UUID, within RESTART_UP_WINDOW, with a new
+`LastResetTime` when it reported one before, and then the system must report
+the same UUID, the recorded identity and the power it reported before. One
+lapse of the Manager is not a restart, and a certificate the declared trust
+refuses is not an answer. A controller never seen to stay unreachable accepted a
+request whose outcome is unknown. A restart of the controller does not change
+the host's power, so a power that differs afterwards is a failure.
 """
 
 from __future__ import annotations
@@ -39,13 +46,24 @@ def restart(client, uuid_pin="", serial_pin=""):
     power = client.power_state()
     if power not in redfish_control.POWER_STATES:
         raise ControllerError("restarting: the system reported no power state, so the host's power cannot be held")
-    uuid = client.identity()["UUID"]
+    identity = client.identity()
+    uuid = identity["UUID"]
+    if (uuid_pin or serial_pin) and not machine_identity.pinned(
+            {"uuid": uuid, "serial": identity["SerialNumber"]}, uuid_pin, serial_pin):
+        raise ControllerError("restarting: the system answers as another identity than the one recorded, so no restart was sent")
     manager, body = _manager(client)
     target, kind = _reset(client, manager, body)
+    _idle(client)
     answered = _send(client, target, kind)
-    _watch(client, manager, answered)
+    _watch(client, manager, answered, _reported(body))
     _prove(client, uuid, power, uuid_pin, serial_pin)
     return True
+
+
+def _reported(body):
+    """The LastResetTime a Manager reports, or the empty string."""
+    stamp = body.get("LastResetTime")
+    return stamp if isinstance(stamp, str) else ""
 
 
 def _manager(client):
@@ -63,7 +81,26 @@ def _manager(client):
                               " their controller too" % (redfish_control._shown(manager), len(served) - 1))
     if served and _path(served[0]) != _path(client.endpoint):
         raise ControllerError("restarting %s: the manager does not list this system as the one it manages" % redfish_control._shown(manager))
+    if not served:
+        _alone(client, manager)
     return manager, body
+
+
+def _alone(client, manager):
+    """Refuse unless the service's own Systems collection shows this system is its only one."""
+    root = client._read(client._own("/redfish/v1/", DOING), DOING)[0]
+    link = root.get("Systems")
+    reference = link.get("@odata.id") if isinstance(link, dict) else None
+    if not isinstance(reference, str) or not reference:
+        raise ControllerError("restarting %s: the manager does not list the systems it manages and the service names no Systems"
+                              " collection, so it is not shown to manage only this one" % redfish_control._shown(manager))
+    collection = client._read(client._own(reference, DOING), DOING)[0]
+    if redfish_discovery.complete_members(collection, 1) is None or len(collection["Members"]) != 1:
+        members = collection.get("Members")
+        counted = ("the service has %d systems" % len(members)) if isinstance(members, list) and "Members@odata.nextLink" not in collection \
+            else "the service's systems are not listed in full"
+        raise ControllerError("restarting %s: the manager does not list the systems it manages and %s, so restarting it may restart"
+                              " another system's controller too" % (redfish_control._shown(manager), counted))
 
 
 def _path(url):
@@ -71,10 +108,14 @@ def _path(url):
 
 
 def _reset(client, manager, body):
-    """Where the restart goes and the one advertised type it asks for."""
+    """Where the restart goes, under the Manager, and the one advertised type it asks for."""
     action = redfish_discovery.reset_action(body, RESET)
     if not action:
         raise ControllerError("restarting %s: the manager advertises no %s action" % (redfish_control._shown(manager), RESET))
+    target = client._own(action["target"], DOING)
+    if _path(target) != _path(manager) and not _path(target).startswith(_path(manager) + "/"):
+        raise ControllerError("restarting %s: the manager's reset names %s, which is not under the manager" % (
+            redfish_control._shown(manager), redfish_control._shown(target)))
     info = None
     if action["actionInfo"] and not isinstance(action["action"].get("ResetType@Redfish.AllowableValues"), list):
         info = client._read(action["actionInfo"], DOING)[0]
@@ -83,7 +124,16 @@ def _reset(client, manager, body):
     if not chosen:
         raise ControllerError("restarting %s: the manager advertises %s, not %s" % (
             redfish_control._shown(manager), ", ".join(allowed) if allowed else "no reset types", " or ".join(PREFERRED)))
-    return action["target"], chosen
+    return target, chosen
+
+
+def _idle(client):
+    """Refuse, before anything is sent, a host that is on while its virtual-media device presents media."""
+    if redfish_control._power(client._read(doing=DOING)[0]) != "On":
+        return
+    if client.media_state()[0]:
+        raise ControllerError("restarting: the host is powered on and its virtual-media device presents media, so no restart was sent:"
+                              " the host may be reading it")
 
 
 def _send(client, target, kind):
@@ -118,31 +168,81 @@ def _error(body):
     return None
 
 
-def _watch(client, manager, answered):
-    """Observe the Manager stop answering, then answer again with the system."""
-    def stopped(deadline):
-        status = client.fetch(manager, timeout=_left(client, deadline), doing=DOING)[0]
-        return status == 0 or status >= 500
-
-    if not _poll(client, redfish_control.RESTART_DOWN_WINDOW, stopped):
-        raise ControllerError("restarting %s: the controller %s but was not seen to stop answering within %d s;"
+def _watch(client, manager, answered, before):
+    """Observe the Manager stay unreachable, then answer again with the system."""
+    if not _down(client, manager):
+        raise ControllerError("restarting %s: the controller %s but was not seen to stop answering for %d s within %d s;"
                               " its outcome is unknown and the request is not sent again" % (
                                   redfish_control._shown(manager), "accepted the request" if answered else "gave no answer to it",
-                                  redfish_control.RESTART_DOWN_WINDOW))
+                                  redfish_control.RESTART_DOWN_SPAN, redfish_control.RESTART_DOWN_WINDOW))
+    state = {"unchanged": False}
 
     def returned(deadline):
-        status, body, _headers = client.fetch(manager, timeout=_left(client, deadline), doing=DOING)
-        if status != 200 or not isinstance(body, dict):
+        body = _probe(client, manager, deadline)
+        if body is None:
             return False
-        status, system, headers = client.fetch(timeout=_left(client, deadline), doing=DOING)
-        if status != 200 or not isinstance(system, dict):
+        stamp = _reported(body)
+        state["unchanged"] = bool(before) and (not stamp or stamp == before)
+        if state["unchanged"]:
             return False
-        client._keep(system, headers)
+        system = _probe(client, "", deadline)
+        if system is None or redfish_control._power(system) == "" or not isinstance(system.get("UUID"), str) or not system["UUID"]:
+            return False
         return True
 
     if not _poll(client, redfish_control.RESTART_UP_WINDOW, returned):
+        if state["unchanged"]:
+            raise ControllerError("restarting %s: the controller answered again but did not report a LastResetTime different from the"
+                                  " one it reported before the restart" % redfish_control._shown(manager))
         raise ControllerError("restarting %s: the controller stopped answering but did not answer again, nor the system, within %d s" % (
             redfish_control._shown(manager), redfish_control.RESTART_UP_WINDOW))
+
+
+def _probe(client, reference, deadline):
+    """The object a resource answers with 200, kept when it is the system, or None."""
+    try:
+        status, body, headers = client.fetch(reference, timeout=_left(client, deadline), doing=DOING)
+    except redfish_control.UnverifiedCertificate:
+        return None
+    if status != 200 or not isinstance(body, dict):
+        return None
+    if not reference:
+        client._keep(body, headers)
+    return body
+
+
+def _down(client, manager):
+    """Whether the Manager stayed unreachable for RESTART_DOWN_PROBES probes in a row over RESTART_DOWN_SPAN seconds.
+
+    The loss must begin within RESTART_DOWN_WINDOW; once begun, it is confirmed
+    for up to the span beyond the window, and any answer begins the count again.
+    """
+    start = client.clock()
+    deadline = start + redfish_control.RESTART_DOWN_WINDOW + redfish_control.RESTART_DOWN_SPAN
+    first, count = None, 0
+    while client.clock() < deadline and (first is not None or client.clock() < start + redfish_control.RESTART_DOWN_WINDOW):
+        if _unreachable(client, manager, deadline):
+            now = client.clock()
+            first = now if first is None else first
+            count += 1
+            if count >= redfish_control.RESTART_DOWN_PROBES and now - first >= redfish_control.RESTART_DOWN_SPAN:
+                return True
+        else:
+            first, count = None, 0
+        pause = min(redfish_control.RESTART_PROBE_DELAY, deadline - client.clock())
+        if pause <= 0:
+            break
+        client.sleep(pause)
+    return False
+
+
+def _unreachable(client, manager, deadline):
+    """Whether one probe of the Manager got no answer: a lost connection, a timeout, a certificate refused or a 5xx."""
+    try:
+        status = client.fetch(manager, timeout=_left(client, deadline), doing=DOING)[0]
+    except redfish_control.UnverifiedCertificate:
+        return True
+    return status == 0 or status >= 500
 
 
 def _left(client, deadline):
@@ -167,6 +267,8 @@ def _prove(client, uuid, power, uuid_pin, serial_pin):
     """The same machine answers, as the same identity, in the same power."""
     if client.write_proof is not None:
         client.prove_write(*client.write_proof)
+    else:
+        client._read(doing=DOING)
     identity = client.identity()
     if identity["UUID"] != uuid:
         raise ControllerError("restarting: the system answers with another UUID once the controller returned, so it is not"

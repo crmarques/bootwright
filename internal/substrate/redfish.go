@@ -31,10 +31,12 @@ const (
 
 const (
 	controllerRestartDownWindow = 120 * time.Second
+	controllerRestartDownProbes = 3
+	controllerRestartDownSpan   = 10 * time.Second
 	controllerRestartUpWindow   = 600 * time.Second
 	controllerRestartProbe      = 5 * time.Second
 	controllerRestartDelay      = 2 * time.Second
-	controllerRestartRequests   = 7
+	controllerRestartRequests   = 15
 )
 
 // controllerMediaReads is what finding the virtual-media device requests: the
@@ -101,5 +103,5 @@ const (
 	ControllerEjectBound         = controllerEjectPauses + ControllerMediaReadBound + controllerRequestTimeout
 	ControllerBootSelectionBound = controllerBootPauses + 3*controllerRequestTimeout
 	ControllerPowerBound         = controllerPowerPauses + 3*controllerRequestTimeout
-	ControllerRestartBound       = controllerRestartDownWindow + controllerRestartUpWindow + controllerRestartRequests*controllerRequestTimeout
+	ControllerRestartBound       = controllerRestartDownWindow + controllerRestartDownSpan + controllerRestartUpWindow + controllerRestartRequests*controllerRequestTimeout
 )

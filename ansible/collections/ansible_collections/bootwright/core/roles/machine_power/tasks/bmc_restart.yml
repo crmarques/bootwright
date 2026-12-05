@@ -3,9 +3,10 @@
 # virtual media for minutes and leaves the host's power exactly as it was. The
 # proofs of the target in tasks/power.yml have already run. A host that is
 # powered on while its virtual-media device presents media may be reading it, so
-# the restart is refused then and nothing is sent. The evidence is the read
-# after it, in tasks/power.yml, and the arm's own observation that the
-# controller stopped answering and returned.
+# the restart is refused then and nothing is sent, on the power the media read
+# itself reported; the controller client checks again just before it sends. The
+# evidence is the read after it, in tasks/power.yml, and the arm's own
+# observation that the controller stopped answering and returned.
 - name: Report the media read
   bootwright.core.machine_power_protocol:
     phase: group
@@ -47,7 +48,7 @@
 - name: Refuse a restart while the powered-on host may be reading virtual media
   ansible.builtin.assert:
     that:
-      - machine_power_before.power != 'On' or machine_power_media_before.media_state | default('unknown') == 'none'
+      - machine_power_media_before.power | default('') == 'Off' or machine_power_media_before.media_state | default('unknown') == 'none'
     quiet: true
     fail_msg: >-
       Machine/{{ bootwright_machine_power_request.identity.object }} is powered on and its

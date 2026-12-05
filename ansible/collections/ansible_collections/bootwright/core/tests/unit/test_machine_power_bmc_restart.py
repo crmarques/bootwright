@@ -54,3 +54,27 @@ def test_the_restart_is_refused_before_any_write_while_a_powered_on_host_may_rea
     refusal = order.index("Refuse a restart while the powered-on host may be reading virtual media")
     assert refusal < order.index("Restart the management controller")
     assert all(task.get("no_log") is True for task in tasks() if "bootwright.core.machine_power_protocol" in task)
+
+
+def refuses(read, before=None):
+    refusal = next(task for task in tasks() if task.get("name") == "Refuse a restart while the powered-on host may be reading virtual media")
+    variables = {"machine_power_media_before": read, "machine_power_before": before or {"power": "Off"},
+                 "bootwright_machine_power_request": {"identity": {"object": "metal"}}}
+    rendering = Templar(loader=LOADER, variables=variables)
+    return not all(rendering.evaluate_conditional(item) for item in refusal["ansible.builtin.assert"]["that"])
+
+
+def test_the_media_refusal_decides_on_the_power_the_same_read_reported():
+    assert refuses({"power": "On", "media_state": "own"})
+    assert refuses({"power": "On", "media_state": "foreign"})
+    assert refuses({"power": "On", "media_state": "unknown"})
+    assert refuses({"power": "On"})
+    assert refuses({"power": "", "media_state": "none"}) is False
+    assert refuses({"power": "On", "media_state": "none"}) is False
+    assert refuses({"power": "Off", "media_state": "own"}) is False
+    assert refuses({"power": "Off", "media_state": "unknown"}) is False
+
+
+def test_an_earlier_power_read_that_said_off_does_not_excuse_a_host_that_is_on_now():
+    assert refuses({"power": "On", "media_state": "own"}, before={"power": "Off"})
+    assert refuses({"power": "Off", "media_state": "own"}, before={"power": "On"}) is False

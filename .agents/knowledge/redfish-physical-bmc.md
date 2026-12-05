@@ -393,15 +393,17 @@ recovery that worked, by hand over Redfish:
 - A `VmmControl` `Disconnect` on the virtual-media device answered with a
   Task rather than the empty answer a standard `EjectMedia` gives, so the
   detach is proved by reading the device, as for any eject.
-- The restart is proved by observation: the Manager stops answering for
-  minutes, answers again, and the system reports the same UUID and power. The
-  response never says the restart happened, and a reset that may have arrived
-  is never sent a second time.
+- The restart is proved by observation: the Manager stays unreachable for
+  several probes in a row, answers again, and the system reports the same UUID
+  and power. One timeout or 5xx is not a restart, since a busy controller
+  produces them too. The response never says the restart happened, and a reset
+  that may have arrived is never sent a second time.
 
 [`machine bmc restart`](../../specs/cli/machine-bmc-restart.md) implements this
 and nothing broader: it chooses `GracefulRestart` and otherwise `ForceRestart`
 from the Manager's advertised types, and refuses a Manager that manages another
-system.
+system, a reset target outside the Manager, and a host that is on while its
+virtual-media device presents media.
 
 ## Proxy and TLS
 

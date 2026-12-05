@@ -3,6 +3,7 @@ package power
 import (
 	"context"
 	"errors"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -64,7 +65,44 @@ func (s Service) resolve(ctx context.Context, catalog api.Catalog, contextName s
 		}
 		targets = append(targets, resolved)
 	}
+	if request.Verb == RestartBMC {
+		if err := sharedControllers(targets); err != nil {
+			return nil, err
+		}
+	}
 	return targets, nil
+}
+
+func sharedControllers(targets []target) error {
+	seen := map[string]string{}
+	for _, resolved := range targets {
+		authority := controllerAuthority(resolved.frozen.Controller.Endpoint)
+		if authority == "" || resolved.removed {
+			continue
+		}
+		if first, shared := seen[authority]; shared {
+			return refusedOn(resolved.frozen.Identity.Object, "Machine/"+first+" and Machine/"+resolved.frozen.Identity.Object+" are reached through one management controller, "+
+				authority+", so restarting it would restart both and its other servers", "name one machine per management controller in each command")
+		}
+		seen[authority] = resolved.frozen.Identity.Object
+	}
+	return nil
+}
+
+func controllerAuthority(endpoint string) string {
+	parsed, err := url.Parse(endpoint)
+	if err != nil || parsed.Hostname() == "" {
+		return ""
+	}
+	port := parsed.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[strings.ToLower(parsed.Scheme)]
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return strings.ToLower(parsed.Scheme) + "://" + host + ":" + port
 }
 
 func (s Service) resolveOne(ctx context.Context, catalog api.Catalog, contextName, name, command string, request PowerRequest) (target, error) {
