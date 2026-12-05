@@ -12,7 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-// Over the frozen environment-ha plan each kept-host refusal names the take-back
+// Over the frozen HA reference plan each kept-host refusal names the take-back
 // the exit search computes, as a dry-run with its step count and impact: the
 // add-ons floor the clusters floor of the clusters its add-ons belong to, and
 // the machines floor, whose Ceph hosts it would partly delete (B1895), both

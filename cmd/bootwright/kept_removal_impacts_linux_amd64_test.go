@@ -12,7 +12,7 @@ import (
 )
 
 // Every kept-host removal a corpus plan can take back, the Ceph cluster on
-// environment-ha's physical hosts and its dependents included, freezes into a
+// HA reference's physical hosts and its dependents included, freezes into a
 // valid removal plan: each impact stays within the plan's description bound.
 func TestEveryKeptHostRemovalFreezesIntoAValidPlan(t *testing.T) {
 	t.Parallel()

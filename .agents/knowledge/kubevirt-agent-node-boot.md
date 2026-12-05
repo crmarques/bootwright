@@ -91,7 +91,7 @@ ids L2-K01 to K15 and L1 KV-1 to KV-7):
   then admits only an Accept header containing `*/*`: `Accept:
   application/json` alone gets `406: Not Acceptable`. client-go sends
   `application/json, */*`, so `virtctl start` works where a bare JSON client
-  fails. Seen on the prd environment-ha run of 2026-12-04 (OpenShift
+  fails. Seen on a deployment (OpenShift
   Virtualization 4.22.18) as `starting kubevirt:<ns>/<vm> failed: the host
   answered HTTP 406` ([B2226](../../specs/milestones/m1.md#b2226)).
 

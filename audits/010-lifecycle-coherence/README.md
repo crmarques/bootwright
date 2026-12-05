@@ -2,7 +2,7 @@
 
 [Audit directory format](../README.md)
 
-- [Claude Fable report: the apply and destroy flows of every component audited against the general rules the specs state, under the environment-ha template, with the dependency graph measured, every related unsolved backlog item evaluated, nine target designs and one plan](report-fable.md)
+- [Claude Fable report: the apply and destroy flows of every component audited against the general rules the specs state, under the ha-reference template, with the dependency graph measured, every related unsolved backlog item evaluated, nine target designs and one plan](report-fable.md)
 - [Audit 009 follow-up 001](../009-lifecycle-soundness/follow-up/001/report-opus.md): the audit 009 findings this plan does not carry, packed to run between its phases and inside its windows.
 
 Claude Fable 5.2 assessed `b98fa0e18` on 2026-12-02, orchestrating Claude
@@ -12,7 +12,7 @@ effort. Scope: everything `bootwright apply` and
 `bootwright destroy` do at that commit, component by component (twenty
 component groups over the 49 capability bindings), each read
 against the 45 general rules the specs state; the same flows under a
-complex input, the owner's environment-ha template, rendered with example
+complex input, the owner's ha-reference template, rendered with example
 values only; the dependency graph the engine plans for every tracked example
 and for the template, and the removal graph a destroy derives from it; and
 every unsolved backlog item that touches these flows, each with its
@@ -36,7 +36,7 @@ is strong, what must change first, the plan in brief and the first
 decisions; section 9 for the plan and section 10 for the owner's decisions
 in plain words; sections
 3 to 7 for one part of the request each (the rules and their coherence;
-every component's apply and destroy; the environment-ha template; the
+every component's apply and destroy; the ha-reference template; the
 dependency graph; the unsolved backlog); section 8 for the nine target
 designs and how they fit together; section 2 for the measured baseline;
 section 11 for the method and its limits; section 12 for the catalog of

@@ -13,7 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-// Over the frozen environment-ha plan a staged destroy from the machines stage
+// Over the frozen HA reference plan a staged destroy from the machines stage
 // narrowed to one OpenShift cluster takes back that cluster's node releases,
 // media, installation and add-on, and keeps every Ceph host and step, the
 // consumer, the arbiter and the other cluster; its scope matches its golden.

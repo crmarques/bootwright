@@ -4078,7 +4078,7 @@ overturns each line's clauses, and a decision reviewed in full leaves the list.
 - [D194](#d194): Do you accept addressed localnet bridges and the uplink rules (clauses (1) to (7))?
 - [D231](#d231): Do you accept pool `serviceAllocation` selectors, the case's own namespaces and the retired node forwarding between two networks?
 - [D240](#d240): Do you accept the networking API program's slices X321 to X324 (clauses (1) to (14))?
-- [D246](#d246): Do you accept the interface pool's forwarding, the one `networkType` and the environment-ha chart's tagged `Network` (clauses (5) to (7) and the session's others)?
+- [D246](#d246): Do you accept the interface pool's forwarding, the one `networkType` and the ha-reference chart's tagged `Network` (clauses (5) to (7) and the session's others)?
 - [D255](#d255): Do you accept managed VLAN networks on a Bootwright-owned NetworkManager trunk with one owned nftables routing table per provider (clauses (1) to (14); (7), turning on `net.ipv4.ip_forward`, is outside the approved boundary)?
 - [D250](#d250): Do you accept the controlled-network design: origin classes, the optional mirror and its placement, the reviewed vulnerability exception, the dependency-release standard and the removal of `latest` (clauses (5) to (17))?
 - [D251](#d251): Do you accept the controlled-network program's slices X342 to X431, among them the minimum client releases, the mirrors, the proxy's allowed destinations, the `installed` placement arm and the release recipe (clauses (1) to (40))?
@@ -7847,7 +7847,7 @@ sequence. Taken by the session, pending the owner's review:
    batching but write no retired-path refusals.
 3. Every internal version, store formats, frozen requests, evidence,
    persisted automation formats, digest pins and implementation identities,
-   restarts at 1, and the `environment-ha` and `ceph-cluster` input charts
+   restarts at 1, and the `ha-reference` and `ceph-cluster` input charts
    restart at 0.1.0.
 4. D142's same-blocks continuation and exact-version readers stay as the
    forward strategy ([pre-1.0 policy](../project.md#design-priorities-and-non-goals)).
@@ -8010,7 +8010,7 @@ that it would provision and configure all basic setup to allow gitops
 configure the rest", and that the control delivered to GitOps "depends on
 [the operator] specifying it in gitops add-on", then asked to "proceed with
 plan implementation". This authorizes, out of sequence, X334 (M4: B1231) and
-X335 (M3: B1232), and the matching change of the environment-ha input chart.
+X335 (M3: B1232), and the matching change of the ha-reference input chart.
 
 1. Bootwright owns a setting when only an installer writes it, when a Machine
    Bootwright provisions needs it, when changing it later is a reinstall or a
@@ -8033,7 +8033,7 @@ Taken by the session, pending the owner's review:
    provide; an IPv6 interface pool still needs `Global`.
 6. B1232: `networkType` admits `OVNKubernetes` alone, the only plugin the
    networking rules read.
-7. The environment-ha chart declares each environment as a provided `Network`
+7. The ha-reference chart declares each environment as a provided `Network`
    tagged on the OpenShift node segment, renders `routingViaHost: true` on
    bare-metal clusters and the `nmstate` and pool-less `metallb` operators, and
    renders no environment interface, bridge, secondary network, pool, hub
@@ -9894,7 +9894,7 @@ numbering local to it) with the report's recommendations:
    at plan by one shared check of the whole network line; the image carries
    the network as keyfiles later ([B1990](delivered.md#x937--the-erase-image-raises-the-install-network-from-keyfiles)).
 3. The repository may keep an anonymized test input with the shape of the
-   environment-ha template, guarded against real values.
+   ha-reference template, guarded against real values.
 4. An attempt whose host link was lost after its remote task started is
    recorded unknown and observed before any retry.
 5. While the dashboard sign-on bypass stands ([B1829](m2.md#b1829)), a plan

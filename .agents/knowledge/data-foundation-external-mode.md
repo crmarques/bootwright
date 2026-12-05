@@ -70,7 +70,7 @@ untracked review notes of that branch.
   only when its name contains that string; any other name leaves the
   VolumeSnapshotClasses and the VolumeGroupSnapshotClass naming a missing
   Secret, so every snapshot fails.
-- Observed on the prd environment-ha run of 2026-12-03 (Fusion Data Foundation
+- Observed on a deployment (Fusion Data Foundation
   4.22.8): ocs-operator gives the `ceph-rbd` class a
   `csi.storage.k8s.io/controller-publish-secret-name` of
   `rook-csi-rbd-provisioner` unless the entry's data names one. With suffixed
@@ -241,7 +241,7 @@ untracked review notes of that branch.
   in the `ocs-operator` pod, not the node host network. The script's own
   checks start on the Ceph host, so the exporter passing there does not prove
   pod reachability (R3:C48, confirmed; O10).
-- Observed on the prd environment-ha run of 2026-12-03 (OpenShift 4.22, Fusion
+- Observed on a deployment (OpenShift 4.22, Fusion
   Data Foundation 4.22.8): the nodes held an address on the Ceph public VLAN,
   but the fabric did not route their machine network to it. Under OVN's
   default gateway mode pod egress leaves through `br-ex` to the machine

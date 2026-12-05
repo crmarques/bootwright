@@ -406,7 +406,7 @@ That bound is the supported cluster size: each managed physical Ceph host
 costs six blocks (its Machine, disk discovery, physical erase, OS
 installation, firewall and Ceph host), a provided host up to nine, the cluster
 seven plus one per pool, filesystem, consumer and sign-on, and each object
-gateway eight. Beside the other objects of the environment-ha template, about
+gateway eight. Beside the other objects of the ha-reference template, about
 34 managed physical hosts fit. A larger plan refuses `records.plan-too-large`
 before registration, naming its block count, the limit and its largest
 families.

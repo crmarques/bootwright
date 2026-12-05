@@ -3715,7 +3715,7 @@ addresses claimed 65 keys. Admission bounds a managed service at 61 endpoint
 addresses and 62 sockets, naming the bound and the field, and selection keeps
 the refusal.
 
-**Outcome, B465:** the sibling repository's `environment-ha` chart emits no
+**Outcome, B465:** the sibling repository's `ha-reference` chart emits no
 removed install-profile field (its commits 3dfba18 and 0e60505 on its local
 `main`). On this branch the `example` and `example-lab` renders reproduce byte
 for byte, and in-process admission reports only the twelve known
@@ -9087,7 +9087,7 @@ strings refuse an operation frozen by an earlier build, so a live operation
 finishes or is destroyed with the build that registered it. The automation
 digest moved: the host needs `make build` and `bootwright setup`. Inputs migrate
 to the new kinds and fields, among them the sibling chart
-`bootwright-template-inputs/environment-ha` and the gitignored wip example
+`bootwright-template-inputs/ha-reference` and the gitignored wip example
 fixtures; each retired path refuses naming its replacement.
 
 **Guard tests:** the retired-table, union, family-kind, Kinds-table, Ref-suffix,
@@ -12477,7 +12477,7 @@ different Networks, pod IPAM over host addresses) and its minor ones fixed in
 55b76c672 and a8e4a04b7, and this record. Every example's requests stay
 byte-identical; the lab-sno-fips-controller e2e case's IPAM now spans its
 Network with exclusions. The input chart follows in the template-input
-repository (1657b2a, environment-ha 0.4.0); the gitignored inputs needed no
+repository (1657b2a, ha-reference 0.4.0); the gitignored inputs needed no
 change. Gates: `make check` and `make race` passed on the integrated branch;
 no live run or push occurred.
 
@@ -12660,7 +12660,7 @@ byte-identical, so no request, evidence, contract version or content digest
 moved. The lab-networks example (4.21) keeps `Global`; the 4.22
 `e2e/lab-sno-fips-controller` case forwards per interface and its runbook
 reads both bridges' forwarding. [Product scope](../project.md#product-scope)
-states D246's boundary, and B1124 is retired. The environment-ha input chart
+states D246's boundary, and B1124 is retired. The ha-reference input chart
 moved to 0.5.0 in its own repository (local commits de2ece1 and 1ececda),
 leaving environment segregation to GitOps.
 
@@ -15235,7 +15235,7 @@ held stays: an installed system admits no SSH password authentication
 ([supported shape](../managed-os.md#supported-shape)), and a
 registration never connects a Machine to Insights
 ([registration](../managed-os.md#registration)). The examples and e2e
-templates no longer author either field, and the `environment-ha` and
+templates no longer author either field, and the `ha-reference` and
 `ceph-cluster` input charts drop them in the template-inputs repository.
 
 | Finding | Change |
@@ -15384,7 +15384,7 @@ with the earlier build or removes the frozen operation under
 before migrating the input for a fresh apply. No tracked example authors
 the removed fields. The operator guide gives the
 input migration and the API page owns the shared URL grammar and layout.
-The downstream `environment-ha` and `ceph-cluster` charts author no
+The downstream `ha-reference` and `ceph-cluster` charts author no
 `downloads` field and need no change for this removal.
 
 **Commits:** this commit. Gates: listed in its message. **Limitations:** the
@@ -17198,7 +17198,7 @@ that a vSphere MAC read as bare metal; each is fixed with a regression test.
 
 ### B1547
 
-The `bootwright-template-inputs` charts `environment-ha` and `ceph-cluster`
+The `bootwright-template-inputs` charts `ha-reference` and `ceph-cluster`
 render the new shape, and their example renderings and the owner's gitignored
 values validate with the X568 build. The gitignored fixtures under
 `examples/wip/` were migrated; thirteen of them already failed validation on
@@ -19919,7 +19919,7 @@ the automation identity (`fix(test): keep the store corpus independent of the au
 files it omits and the refusals it must meet by code and subject, and an unlisted refusal, a listed
 code with another subject and a stale listing each fail. The edge catalog, the reference-field rule,
 the destroy inverse, the restore chain and the contract suite read it. `env-ha-shape`, an anonymized
-reduction of the environment-ha template, plans whole and is guarded against real values
+reduction of the ha-reference template, plans whole and is guarded against real values
 (`TestThePlanningCorpusHoldsNoRealLookingValue`, `TestTheCorpusGuardRefusesPlantedRealValues`,
 `TestEnvHaShapeKeepsEveryClass`). Focused inputs witness every managed service kind on an installed
 Machine, an ArtifactServer pulling through the managed image mirror (B1767), filesystem-backed
@@ -20337,7 +20337,7 @@ bindings golden moved, and no content digest, apply or facts section or contract
 `internal/reconciliation/lifecycle/ceph_tiebreaker_consumer_journey_test.go` and
 `internal/storage/ceph/tiebreaker_removal_test.go`, plus the env-ha-shape plan golden. **Open:** B488's
 emulated rehearsal and the WP3.4 owner run named in [B1640](m2.md#b1640), where the whole destroy of
-an environment-ha context lists the arbiter as surviving with what removes it.
+an ha-reference context lists the arbiter as surviving with what removes it.
 
 ## X922 — Every stop an attempt raised joins into its recorded outcome
 
@@ -20552,7 +20552,7 @@ and the whole-fleet proof-off of an additive apply, which stays (the audit's OD2
 **Exit evidence:** `TestRestoreAndAdditionShareOneReachTable`, `TestEveryCapabilityDeclaresEntryPower`,
 `TestAnAddedStepNeverStartsAProvidedMachine`, `TestARefusedStartIsContinuedByRepeatingTheApply` and
 `TestAStepReachingBeyondItsPlacementRetiresOffline`; contract unchanged. **Open:** [B2191](m1.md#b2191) awaits
-the run in its section; a physical environment-ha run is owed before the bare-metal behaviour counts.
+the run in its section; a physical ha-reference run is owed before the bare-metal behaviour counts.
 
 ## X928 — A refused take-back names the least harmful exit it admits
 
@@ -20626,7 +20626,7 @@ whose exit [B1895](m2.md#b1895) and [B623](m1.md#b623) keep. **Exit evidence:**
 `TestOneClustersTakeBackReachesItsOwnMachines`, `TestOneClustersTakeBackRefusesARunningOrConvergedNode`,
 `TestATakeBackWidensFromOneClustersClustersStageToItsMachines` and
 `TestAKeptPhysicalNodeRefusalNamesTheClustersOwnTakeBack`; contract unchanged. **Open:** [B2197](m1.md#b2197)
-awaits the real bare-metal run of the environment-ha class in its section; it is the phase's main live run.
+awaits the real bare-metal run of the ha-reference class in its section; it is the phase's main live run.
 
 ## X930 — The Ceph fences are declared in one settlement table
 
@@ -21099,7 +21099,7 @@ cluster's pools on its nodes' disks`. **Gates:** each commit passed `make docs-c
 over the lane's final tree and again over the integrated tree, where it failed only on a spec section over its
 byte budget (fixed without raising a budget) and then passed. **Limitations:** [B2148](m4.md#b2148) (the
 add-on removal description string and the nine plan goldens that show it) and [B2174](m3.md#b2174) (the
-environment-ha chart README sentence, in a sibling repository). **Exit evidence:** `make docs-check` over the
+ha-reference chart README sentence, in a sibling repository). **Exit evidence:** `make docs-check` over the
 corrected pages. **Open:** none.
 
 ## X946 — Selector and relaxation sentences name their exceptions
@@ -21337,7 +21337,7 @@ stranded in "Joined" when installations share an uplink
 **Gates:** the new planning test failed on the previous code; `make focus`, `make check` and `make race`
 passed before the fast-forward. **Exit evidence:** `TestInstallationsHoldNoContextKey`,
 `TestTwoClusterPlanHoldsNoInstallationKeyGolden`, `TestInstallationsSharingABMCSerializeWhileMediaBuildsOverlap`
-and the corpus plan goldens; contract unchanged. **Open:** the owner's environment-ha apply on real
+and the corpus plan goldens; contract unchanged. **Open:** the owner's ha-reference apply on real
 bare metal ([B2057](m3.md#b2057)).
 
 ## X957 — The operation-store records have member tables held by a reflection test
@@ -21750,7 +21750,7 @@ One `bindingHealth` reads the keyring listing once for plan, apply, the bind and
 
 **Commits:** `feat(lifecycle): run one admission list on apply and its dry run`; `fix(preflightlocal): prove an absent libvirt root by its parent listing`; `feat(lifecycle): list the dry run's preflight rows as admission entries`; `fix(lifecycle): guard the capacity row on every libvirt machine step`; `fix(lifecycle): defer the dry run's capacity row over any remote guest`; `docs(state): state that a start for reach runs no capacity row`; `docs(state): say which stop a production admission row refuses with`; `docs(substrates): state the per-root and parent listings of a remote host`; `fix(preflightlocal): follow a symlinked ancestor when proving absence`; `refactor(cli): delete the apply dry run's own preflight`; `test(lifecycle): prove a dry run makes no credentialed or remote read`; `fix(lifecycle): defer a dry run's start power read under a credential`; `docs(specs): drop the deleted apply preview's storage preflight text`; `docs(state): name the dry run's admission entries as row families`; `test(lifecycle): pin the dry run's contained deferral and fail on a container error`. **Gates:** Planted regressions in the capacity guard, the deferral, the symlinked parent and the contained deferral failed their tests; `TestADryRunReadsNoCredentialAndNoRemoteHost` holds zero material reads and host observations. The CLI plan goldens and `apply --dry-run` output differ only where the previous build's CLI preflight rows moved: a mirror trust bundle Secret shows one deferred row, a continuation shows one deferred `storage.guests` row, the CLI's capacity rows are gone and SSH override flags reach no check. **Limitations:** [B1568](m1.md#b1568) (status shows the rows: [B2266](m1.md#b2266); entry power, destroy start access and the removal room: [B2288](m1.md#b2288)); [B526](backlog.md#b526) (the dry run's continuation re-proof: [B2286](m1.md#b2286)); [B391](backlog.md#b391) (continuation markers: [B2285](m1.md#b2285)); [B1099](backlog.md#b1099) (the remote reuse credit and the named commands: [B2292](backlog.md#b2292)); [B1176](backlog.md#b1176) (the reach row: [B2291](m1.md#b2291)); [B490](m2.md#b490) (the Ceph guest rows: [B2284](m2.md#b2284)); [B2233](m1.md#b2233) (a start for reach: [B2233](m1.md#b2233)); [B2265](m1.md#b2265) (the preflight stack no command reaches: [B2265](m1.md#b2265)). **Open:** what the limitations name.
 
-**Acceptance:** a fresh SSH libvirt host without libvirt passes the capacity row and the apply is admitted ([B2290](m1.md#b2290)); the environment-ha `apply --dry-run` and `destroy --dry-run` of this build match the previous build's, with `initial-power` deferred on bare metal, or each difference is reviewed ([B2289](m1.md#b2289)).
+**Acceptance:** a fresh SSH libvirt host without libvirt passes the capacity row and the apply is admitted ([B2290](m1.md#b2290)); the ha-reference `apply --dry-run` and `destroy --dry-run` of this build match the previous build's, with `initial-power` deferred on bare metal, or each difference is reviewed ([B2289](m1.md#b2289)).
 
 ## X995 — A block is lent only the material it declares
 
@@ -21793,3 +21793,9 @@ A `destroy` with no floor over an unfinished staged destroy continues it at the 
 **Outcome:** The planning corpus guard checks locally configured private terms in fixtures and goldens. The test keeps its matcher covered with a synthetic term. Milestone records retain their outcomes and acceptance criteria with local test details removed.
 **Commit:** `fix(test): keep corpus guard terms local`.
 **Exit evidence:** The corpus guard checks mixed-case terms in YAML, text and Markdown and reports the finding without its value. The delivering commit records the verification results.
+
+## X1006 — Private labels leave the tracked tree
+
+**Carries:** B2332. **Owner:** Documentation and CLI. **Date:** 2026-12-05. **Authority:** local integration request and the checkout confidentiality rule.
+
+**Outcome:** Historical audit and acceptance references use a generic description of the high-availability input. The delivering commit records verification of the tracked tree.

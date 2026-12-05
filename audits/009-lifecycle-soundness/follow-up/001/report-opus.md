@@ -109,7 +109,7 @@ Every audit 009 finding that audit 010 carries in part, not at all, or leaves wi
 
 ## 3. Quality assessment
 
-Audit 010's plan is wider and in several places better informed than audit 009's: it rests on the environment-ha template, a measured dependency graph and every component, and it overrides audit 009 with evidence where 009 was wrong (009's erase fix for C3-02 would have made the template's Ceph destroy refuse). Its weakness against audit 009 is the merge, not the judgment: it placed 009's packages by package, and checked coverage by package, so findings that sat inside a package it narrowed, absorbed or replaced fell out without anyone deciding to drop them. Its [Appendix G](../../../010-lifecycle-coherence/report-fable.md#appendix-g-audit-009s-program-in-this-plan) records every package's fate, but no finding's.
+Audit 010's plan is wider and in several places better informed than audit 009's: it rests on the ha-reference template, a measured dependency graph and every component, and it overrides audit 009 with evidence where 009 was wrong (009's erase fix for C3-02 would have made the template's Ceph destroy refuse). Its weakness against audit 009 is the merge, not the judgment: it placed 009's packages by package, and checked coverage by package, so findings that sat inside a package it narrowed, absorbed or replaced fell out without anyone deciding to drop them. Its [Appendix G](../../../010-lifecycle-coherence/report-fable.md#appendix-g-audit-009s-program-in-this-plan) records every package's fate, but no finding's.
 
 Audit 010 is also inconsistent with itself in three places that a session implementing it will meet:
 

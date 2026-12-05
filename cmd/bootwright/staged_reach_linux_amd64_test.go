@@ -50,7 +50,7 @@ func reachGolden(rows []lifecycle.BlockReach) string {
 	return out.String()
 }
 
-// Over the frozen environment-ha plan an add-on lands only on its own
+// Over the frozen HA reference plan an add-on lands only on its own
 // cluster's nodes and reaches the Ceph hosts of the consumer it uses; the
 // whole relation per block matches its golden.
 func TestPlacementAndReachMatchTheirGolden(t *testing.T) {
@@ -69,7 +69,7 @@ func TestPlacementAndReachMatchTheirGolden(t *testing.T) {
 		matchesTextGolden(t, filepath.Join("reach", input.name), []byte(reachGolden(rows)))
 		index := slices.IndexFunc(rows, func(row lifecycle.BlockReach) bool { return row.Block == "addon-fdf-ocp-east" })
 		if index < 0 {
-			t.Fatal("the environment-ha plan holds no addon-fdf-ocp-east")
+			t.Fatal("the HA reference plan holds no addon-fdf-ocp-east")
 		}
 		addon := rows[index]
 		if !slices.Equal(addon.Placement, []string{"ocp-east-01", "ocp-east-02", "ocp-east-03"}) {

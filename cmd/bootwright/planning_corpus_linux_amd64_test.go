@@ -300,7 +300,7 @@ func TestEveryPlanningCorpusInputPlansOrIsRefusedAsListed(t *testing.T) {
 	}
 }
 
-// envHaShapeCensus is each class the environment-ha template emits that its
+// envHaShapeCensus is each class the HA reference template emits that its
 // anonymized reduction, env-ha-shape, must keep: a block family and kind it
 // plans at least so many times, on a named object where one is named, or a
 // fact of its effective state.
@@ -376,7 +376,7 @@ func envHaShapeMissing(p plannedExample) []string {
 	return missing
 }
 
-// env-ha-shape plans whole and keeps every class of the environment-ha
+// env-ha-shape plans whole and keeps every class of the HA reference
 // template its census lists; a census class it loses fails.
 func TestEnvHaShapeKeepsEveryClass(t *testing.T) {
 	t.Parallel()
