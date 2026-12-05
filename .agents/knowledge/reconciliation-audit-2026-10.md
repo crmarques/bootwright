@@ -267,7 +267,7 @@ refuses `lifecycle.lease` while an apply holds the root lock
 
 ### Minor
 
-- [B570](../../specs/milestones/backlog.md#b570): a fresh destroy records a
+- B570 ([X1014](../../specs/milestones/delivered.md#x1014--a-removal-declares-whether-its-check-reads-its-target-and-what-takes-it-back)): a fresh destroy records a
   host-free removal answer as no-effect on the apply's block before quiescence
   is proved (D119); leaving it unknown breaks retired-Ceph destroy. With B460.
 - [B571](../../specs/milestones/backlog.md#b571): services, the artifact server

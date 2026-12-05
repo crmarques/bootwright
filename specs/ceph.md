@@ -3403,6 +3403,10 @@ the step retires with its hosts; a kept teardown runs over the tiebreaker too
 and names them removed
 (`TestTheTiebreakersRecordsLeaveWithAKeptTeardownAndStayWithARetirement`).
 
+Not yet met: a destroy that retires the cluster with its hosts leaves
+Bootwright's own records on a provided tiebreaker;
+[B2368](milestones/m2.md#b2368).
+
 A lost tiebreaker exits by [abandonment](state-reconciliation.md#abandoned-removal):
 no call reaches it, and the record has no `tiebreaker` member.
 

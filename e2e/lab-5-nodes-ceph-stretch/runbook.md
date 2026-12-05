@@ -743,7 +743,7 @@ and the pool and stretch readbacks show recovery complete with `min_size 2`:
 Destroy `CTX_CEPH` first. Its cluster block removes the tiebreaker's Ceph
 footprint over the fleet connection, and refuses `tiebreaker-unreachable`
 without `arbiter-01`, while a tiebreaker already reinstalled or deleted has
-no exit ([B938](../../specs/milestones/m2.md#b938)); `CTX_CEPH` also
+no exit but `--authorize abandon=<machine>` ([X1015](../../specs/milestones/delivered.md#x1015--one-machine-locus-relaxation-lets-an-attended-destroy-abandon-one-lost-machine)); `CTX_CEPH` also
 attaches to `CTX_ARB`'s network. Stop the managed data hosts before the
 first destroy and keep the provided tiebreaker reachable. A fresh destroy
 with a running managed host returns `lifecycle.start-power` before registration.

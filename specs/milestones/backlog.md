@@ -70,7 +70,6 @@ Alias cell.
 | [B267](#b267) | new, 2026-10-01 (X34) | enabling | State reconciliation | Exits at the retained-operation bound | Found after the M1 freeze (D48); one part needs an owner confirmation |
 | [B273](#b273) | new, 2026-10-03 (X37) | enabling | Architecture | Build and gate on Go 1.27 | Found after the M1 freeze (D48); needs an owner decision |
 | [B274](#b274) | new, 2026-10-03 (X37) | enabling | Architecture | The Ansible check gate on CPython 3.14 | Found after the M1 freeze (D48); needs an owner decision |
-| [B323](#b323) | new, 2026-10-05 | safety | Infrastructure services | Removals prove a service's sockets free before releasing them | D102: no failure was observed, and the proof belongs in the evidence functions B19 creates |
 | [B324](#b324) | new, 2026-10-05 | enabling | State reconciliation and Workspace | An orphan-acknowledged delete lists the blocks it abandons | D88: M1 names `status --context` as the inventory |
 | [B325](#b325) | new, 2026-10-05 | safety | Workspace | A damaged context is isolated from the rest of the store | D63: M1 keeps store-wide verification and names the damaged entry |
 | [B327](#b327) | new, 2026-10-05 | product | Managed OS | DHCP installation | D80: M1 refuses DHCP-only installations |
@@ -137,7 +136,6 @@ Alias cell.
 | [B563](#b563) | new, 2026-10-14 (D152) | product | Controller setup, with State reconciliation | apply rebuilds the runtime for another Python ABI after an OS upgrade without setup | D152's clause 8: a new ABI may need dnf, which only setup and the controller stage run |
 | [B568](#b568) | new, 2026-10-14 (X91 audit) | safety | Workspace, Reconciliation, Substrate, Infrastructure services and Managed OS | A random ownership id enters every ownership proof, so a same-name context never adopts an abandoned object | X806 proposes the [ownership definition](../deferred/context-ownership.md) for Q130, which [D298](#d298) (9) answers: old stores and marks are refused with a named way out, with no migration. The native ownership implementation remains pending. |
 | [B569](#b569) | new, 2026-10-14 (X91 audit) | safety | State reconciliation | The operation store refuses a transition the block table does not admit | Found by the X91 audit; no path reaches it today: the scheduler is the only caller |
-| [B570](#b570) | new, 2026-10-14 (X91 audit) | defect | State reconciliation | A fresh destroy records a host-free removal answer on the apply's block only after quiescence is proved | Found by the X91 audit; no milestone depends on it: it changes the D119 table and rides with the check-naming item B460 |
 | [B571](#b571) | new, 2026-10-14 (X91 audit) | safety | Infrastructure services and Substrate | A retained, running physical system blocks the removal of the services it uses | Found by the X91 audit; no milestone depends on it: the operator's destroy is explicit and the contract states the quiescence rule (B70) |
 | [B573](#b573) | new, 2026-10-14 (X91 audit) | safety | Storage | A Ceph remote worker ends on cancellation or disconnect, or the engine waits out its budget | Found by the X91 audit; no milestone depends on it: the bootstrap marker fences the one destructive race |
 | [B576](#b576) | new, 2026-10-14 (X91 audit) | defect | Substrate | Libvirt machine evidence proves the frozen definition the spec claims, and a redefine reports changed | D155 accepts the evidence and redefine correction for a future named slice; `diff` does not compare unproved fields meanwhile |
@@ -705,10 +703,6 @@ X37 moved Go only to the newest 1.26 patch, go1.26.8, while go1.27.1 is the newe
 
 The Ansible check gate runs on CPython 3.13, while fresh setups resolve the newest 3.14 patch, the newest minor ansible-core 2.21 supports as a controller. Moving the gate re-platforms it rather than bumping a pin: `scripts/tools/ansible_check.py` runs ansible-test with `--python 3.13` and `origin:python=3.13`, and `scripts/tools/ansible-test-artifacts.json` holds cp313 wheels of MarkupSafe and PyYAML for ansible-test 2.21.4's exact sanity pins (found in X37). **Exit evidence:** the owner's decision; for a move, the gate interpreter and its lock, the artifact lock and those arguments on 3.14, with the full gate passing.
 
-### B323
-
-Managed-service and artifact-server removals release their socket reservations without proving the sockets free (found by the 2026-10-05 audit); [B301](delivered.md#x44--help-completion-contracts-and-ratchets) adds the Not-yet-met line. Each reserved socket would be probed after the stop, and its absence required in both absence checks. **Exit evidence:** absence tests in which a socket still held refuses the release.
-
 ### B324
 
 An orphan-acknowledged context deletion names `bootwright status --context <name>` as its inventory since [B291](delivered.md#x42--media-contexts-setup-service-and-machine-admission). A Reconciliation guard port could list the owned blocks in the refusal, the prompt and the result, which serves real machines better (found by the 2026-10-05 audit). **Exit evidence:** the port, and refusal, prompt and result goldens that list the blocks.
@@ -1104,6 +1098,8 @@ in X46). **Exit evidence:** the record naming the check, `status` reading it, an
 the state-reconciliation spec stating the weaker proofs, with tests; or withdrawn
 by the owner.
 
+[X1014](delivered.md#x1014--a-removal-declares-whether-its-check-reads-its-target-and-what-takes-it-back) derives the proof of a resolution from the attempt's removal flag, its outcome and the frozen basis and names a step a destroy settled without reading it in `status --history`; what remains is the stored attempt-record member ([B2361](m1.md#b2361)), only if the owner wants the proof stored. [D302](backlog.md#d302) (9) authorizes the derived form.
+
 ### B463
 
 X46 proved these only in-tree, each for D59's closing run or the first host that
@@ -1358,31 +1354,6 @@ equals `ResolutionTransition(effect)`; the tests that start after a done block
 rewritten; one spec sentence under Block transitions. **Exit evidence:** a store
 test per refusal, the rewritten tests, and `TestTransitionTablesMatchSpec`
 unchanged. The parsing half is [B582](#b582).
-
-### B570
-
-A fresh destroy over an unproved apply block falls back to the removal check
-after any apply observation that does not prove completion. Four removal checks
-do not observe and synthesize `Completed`: controller clients, Ceph host, Ceph
-image, and Ceph core when `RetiredWithHosts`
-(`internal/controller/clients/capability.go:182-201`,
-`internal/storage/ceph/host.go:437-448`, `internal/storage/ceph/image.go:269-282`,
-`internal/storage/ceph/retirement.go:75-81`). That answer is recorded as
-no-effect or failed on the apply's block
-(`internal/reconciliation/lifecycle/attempts.go:182-201`, `:263-279`) before
-`proveQuiescent` runs (`internal/reconciliation/lifecycle/execution.go:1085-1094`,
-`:1187-1205`); if quiescence then refuses, the record stays. It is the specified
-D119 behavior (`specs/state-reconciliation.md` removal-check rules), but the
-record claims an absence no host observed. **Impact:** `status` and a diff read
-"never performed", and the next apply retries instead of resolving first; no
-damage, because the Apply paths converge under the FSID ownership checks.
-**Smallest fix:** mark the checks that do not observe (`Observing=false`), record
-those blocks failed with the effect unknown, and have a continuation resolve
-them before it retries. Do not leave them unknown, because that breaks destroy of
-retired Ceph. It changes the D119 table, so it rides with B460. **Exit
-evidence:** a lifecycle test that a refused quiescence leaves the apply block
-unrecorded by a removal check that observed nothing, a test that a retired Ceph
-destroy still completes, and the amended table in the state-reconciliation spec.
 
 ### B571
 
@@ -4023,6 +3994,7 @@ overturns each line's clauses, and a decision reviewed in full leaves the list.
 - [D297](#d297): Do you accept audit 009 follow-up G1 as built: the replacement exit of a frozen erase over an unbooted install, the unproved root reset kept out of keep-going, the deletion exit on every unanswered removal gate, one waived-erase text and no store-breaking trailer?
 - [D300](#d300): Do you accept audit 009 follow-up G2 as built: the record member tables kept to their Go types, "Suspension.Version" left a string and the link encodings left to window B, one stop `operations.record-unsupported` for a record this build cannot read with its remedy by writer, "implied evidence" for the lifecycle sense of projection, "incarnation" retired on normative pages, and a test-only seam for the lifecycle Service?
 - [D301](#d301): Do you accept audit 010 phase 5 as built: room for one removal that replaces the whole context's, the plan digest printed as an additive last plan line and `plan` member, and a plain destroy that continues an unfinished staged destroy with no spelling that widens to the whole context (clauses (1) to (3))?
+- [D302](#d302): Do you accept audit 010 phase 6 as built: the guest probe on a Bootwright-created disk only, the kept-mode admission unchanged with the `onReleased` question open, the `powered-off` token and the renamed attended stop, no power impact rendered from the column yet, the sockets refused rather than carried in evidence, the gate steps, the frozen owners of a node Machine, the one moved `# facts` line and the integration clauses (clauses (4), (6), (7) and (9) to (12) and (14) to (17))?
 - [D143](#d143): Do you accept Ceph's realization through the ordinary staged apply (clauses (1) to (11); D157 replaces the release admission of (1) and (2))?
 - [D199](#d199): Do you accept that node placement is applied once the installation completes (clauses (1) to (9))?
 
@@ -6688,7 +6660,7 @@ reply leaves the effect unknown: the next attempt observes first, completes
 without a command when absence is proved, and otherwise repeats each removal
 under its attempt record; an unreachable tiebreaker reads as unknown, never
 absent, refusing `tiebreaker-unreachable` before the retirement record; a
-decommissioned or reinstalled tiebreaker has no exit yet ([B938](m2.md#b938)).
+decommissioned or reinstalled tiebreaker has no exit yet (B938, delivered by [X1015](delivered.md#x1015--one-machine-locus-relaxation-lets-an-attended-destroy-abandon-one-lost-machine)).
 (14) The cluster's retirement evidence gains the cleaned tiebreaker and its
 version moves; older records refuse by name (D142). Exit evidence: destroy
 tests over the fake transport for a lost reply, an unreachable host, a
@@ -10204,3 +10176,34 @@ The session took, pending the owner's review:
 Rejected by the session: zero or unbounded room for a replacing removal; a new plan digest and `--expect-plan`;
 a `--whole` flag in this phase and a refusal that names the lowest floor. No real-host operation, release or push
 is authorized.
+
+### D302
+
+**owner** (2026-12-03 and 2026-12-04; the clauses marked as the session's are pending the owner's review): shown the phase 6 decisions (OD21 and OD33 to OD37) of [audit 010](../../audits/010-lifecycle-coherence/report-fable.md), explained one by one, accepts the report's recommendation for each (the session kept no verbatim quote of the words), and later asks that phases 5, 6 and 7 be built and merged before the live run of WP3.4 is accepted.
+This authorizes, out of sequence, the plan's phase 6 (packages WP6.1 to WP6.10 of the report's section 9.8) as slices X1008 to X1017, one per package in the plan's order: [X1008](delivered.md#x1008--every-removal-step-locates-its-effects-and-the-no-action-steps-are-settled-by-declaration), [X1009](delivered.md#x1009--removal-dispositions-and-impacts-are-rendered-from-effects-and-a-cut-short-installation-freezes-its-registration-shape), [X1010](delivered.md#x1010--the-installer-media-an-interrupted-install-leaves-are-named-on-the-bmc), [X1011](delivered.md#x1011--every-removal-step-freezes-its-host-power-column), [X1012](delivered.md#x1012--a-destroys-stop-steps-are-frozen-gate-blocks-and-the-preview-is-the-run-order), [X1013](delivered.md#x1013--kept-and-released-modes-are-frozen-and-kepthosts-reads-them), [X1014](delivered.md#x1014--a-removal-declares-whether-its-check-reads-its-target-and-what-takes-it-back), [X1015](delivered.md#x1015--one-machine-locus-relaxation-lets-an-attended-destroy-abandon-one-lost-machine), [X1016](delivered.md#x1016--a-powered-off-ceph-host-counts-as-running-no-manager) and [X1017](delivered.md#x1017--a-waived-osd-disk-lets-a-destroy-retire-ceph-and-keep-the-data). WP6.11, the owner's acceptance run, is [B2084](m1.md#b2084).
+Each lands on its focused checks and the phase on one full gate before one fast-forward, so no intermediate state of the format is ever on main; the plan's later phases are not authorized. The decisions are numbered in the report, a numbering local to it; each clause below says whose it is:
+
+1. **owner**, OD34: a whole destroy removes Bootwright's own Ceph records from a provided tiebreaker host. The answer is honoured in two steps: the records (`/var/lib/bootwright/ceph/<fsid>` and `/var/lib/bootwright/ceph-host/<fsid>`) are declared as located effects on the tiebreaker's Machine, the kept teardown removes them, and the removal on the retiring path edits the Python teardown, moves two content digests and needs a recovery design, so it waits for window B ([B2368](m2.md#b2368)).
+2. **owner**, OD21: a physical Ceph host whose operating system does not answer but whose BMC proves it off counts as running no manager, with its erase mandatory, under `--authorize powered-off=<machine>` that the destroy plan freezes; power is read only through the existing stopped proof and never acts on the host, the token is never automatic, and no contract golden, effect pin or evidence member of the Ceph core moves. A retained-root host is not admitted: its exits stay restore or context deletion.
+3. **owner**, OD33: a fresh destroy that settles an interrupted apply step without reading its target records an unknown effect, a failed block and a proof declared, and the row is a retry boundary.
+4. **session**, D-P6-4: a destroy probes the guest of a cut-short installation only on a Bootwright-created guest disk; a physical target skips the probe and names the installer's Satellite consumer retained. Alternative rejected: freeze only guest or skip with no new destructive path (B1724's option 1).
+5. **owner**, OD35 and OD36: an attended destroy abandons one lost Machine's declared, non-guarding parts and removes the rest; a part that guards others (the Ceph data hosts) and a Machine with a declared erase never offer abandonment and refuse `destroy.abandon-unsafe`; `abandon=<m>` with `erase=<m>:retain` stays a usage error, so the "abandon with retain is accepted" of the plan's TC-W7 is not built. Arms keyed on a context mark wait for window B.
+6. **session**: every block freezes `onKept`, `onReleased` and `keptReason`, and `keptHosts` decides from the derived kept mode with the capability's record answer only narrowing it; admission is byte-identical to before. The frozen `onReleased` is the plan's coverage verdict and is not read as a refusal for a staged destroy over all-released hosts (the first open question below).
+7. **session**, D-P6-13: the token is `--authorize powered-off=<machine>`, never combined with `erase=<m>:retain` or `abandon=<m>` for one Machine and refused by a staged destroy; `authorize.abandon-unattended` is renamed `authorize.relaxation-unattended` and serves abandon, powered-off and the OD37 waiver, with no alias.
+8. **owner**, OD37: for a context applied with OSD disks that declare no erase, its destroy retires Ceph on the reachable hosts and leaves the data on the disks, through `erase=<m>:retain` as waived coverage, after a terminal confirmation listing each disk that keeps Ceph data; the data is recorded retained and never erased. **session**, D-P6-18: the same package makes a root-erased Ceph host whose root erase is waived clean the cluster's state off its kept root, reading the waiver from the plan-wide relaxations.
+9. **session**, D-P6-6 and D-P6-16: "proof declared" and "basis declared" are derived from existing record members and the frozen basis and never stored (a stored member moves the attempt record, [B2361](m1.md#b2361)); a failed block whose last resolution is the declared row is observed before an apply retries it, through one start path.
+10. **session**, D-P6-17: an interrupted install's media and, when set, its trust are two effects at the Machine's BMC; the bare-metal arm names them retained `not-read` with the exit that a later apply ejects them (OD41, the eject itself, is window B), vSphere and KubeVirt name the eject they already do, libvirt leaves them with the Machine.
+11. **session**, D-P6-10: the host power column renders no `power-on` or `power-off` impact yet; an `on` need does not mean Bootwright powers the Machine ([B2372](m1.md#b2372), [B2373](m1.md#b2373)).
+12. **session**, D-P6-11: a managed-service or artifact-server removal refuses a held socket (`service.socket-held`, `artifact.socket-held`) instead of adding a `Sockets` evidence member, which would move five contract goldens ([B2367](m1.md#b2367)).
+13. **owner**, outside the report's section 10: phases 6 and 7 are built and merged before WP3.4's live run is accepted. The owner note that goes with it (OD9, before 1.0 a context a new build cannot finish is finished or removed with the old build): before installing the phase 6 build, run `bootwright context list` with the installed build and finish every unfinished destroy with the build that registered it; every destroy a phase 5 build registered refuses `destroy.inverse-moved` or `operations.record-unsupported` under this build, naming the registering build, and no converter or older reader exists. An unfinished apply continues with the new build. WP3.4 and WP6.11 stay owed, and window B does not open until WP6.11 is accepted.
+14. **session**, D-P6-7: OD25 is built as frozen dependency edges (a pre-stop step is a prerequisite of the roots it frees, its inverted edges kept in `Inverse.Inverted`), a frozen phase label for proof and display, and engine-owned gate blocks (`gate-managed`, `gate-pre-stop`, `gate-online`, `gate-retirement-<n>`) that stop and prove their Machines off, so the preview is the run order and the scheduler's phase rules go. Alternatives rejected: a frozen phase label the scheduler reads (OD25 rejected it) and frozen edges alone.
+15. **session**, D-P6-8: every cluster that owns a node Machine is frozen. A context whose Machine sits in two clusters sees that block change on its next apply, a planned change and no refusal; a Machine of three clusters refuses at validation.
+16. **session**, D-P6-1, D-P6-2 and D-P6-14: the destroy plan moves with no version constant and no new digest domain; a member this build deleted refuses at the closed decode (`operations.record-unsupported`) and one it added refuses in `proveInverse` (`destroy.inverse-moved`), each naming the registering build, with no converter; every package step is its own green commit with regenerated goldens and main moves once; and one `# facts` line moves, `abandons-machine`, which becomes the frozen `Inverse.Relaxed` for the host firewall and stretch Ceph cluster blocks.
+17. **session**, from the integration: status and an apply over an unfinished destroy hold a continuation to destroy's own proofs; a stored plan this build cannot rebuild refuses `operations.plan-other-build` naming the registering build, damage and a later build not told apart; a kept-root Ceph host step clears the destroy's start mark when its own stop succeeds and stops again a Machine a failed cleanup started; a mixed-root Ceph cluster refuses `ceph.hosts-survive` naming its kept and erased roots, the earlier remedy of dropping the erase waiver having been shown not to work; the integration order of the lanes is A, B, D, C, E (D-P6-22).
+
+Open owner questions, in plain words (neither blocks anything built; each has a default that is what the code does today):
+
+- [B2357](m1.md#b2357): when a staged destroy takes back every kept host of a step, the plan already knows whether that step can be left alone on a released host (its frozen `onReleased`). Today the destroy still lets the step settle from its record or a reread, as before the plan said so. Should it refuse the step instead? Refusing is stricter and would newly refuse the host firewall step on released Ceph hosts of the environment-ha shape and the tiebreaker sign-on input, and a refusal exit would need naming. Default kept: admission as today.
+- [B2335](m2.md#b2335): when you give `erase=<machine>:retain` for a Ceph host whose disks the plan would erase anyway, the destroy keeps the Ceph data on them but asks nothing and lists no disk, while the uncovered-disk case of clause 8 asks and lists each disk. Should the covered case ask and list too? Offering it moves the `relaxes-machine` facts line of every physical Ceph plan golden. Default kept: no question.
+
+Rejected: a `version` member or a new digest domain for the destroy plan, one squashed landing commit, per-package tests without the reflection guard, moving the Ceph content digests or contract goldens inside this window, a `Sockets` evidence member now, power impacts rendered from the column now, `abandon=` for the powered-off exit, a shim that keeps the old `abandons-machine` line, an abandonment accepted beside `erase=<m>:retain`, and a lane gate that waits for WP3.4. Each package lands on its focused checks with one full gate before the fast-forward. No real-host operation, release or push is authorized.
