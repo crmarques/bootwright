@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -81,5 +82,56 @@ func TestAGateSettledByTheEntryProofReadsNoPower(t *testing.T) {
 	}
 	if read := gateReadings(m); read != 0 {
 		t.Fatalf("the stop step the entry proof settled read power %d times", read)
+	}
+}
+
+// A stop step starts its attempt behind the declared retry boundary, which
+// holds only an apply's block: records that would hold an apply's retry
+// leave a destroy's stop step free to start its next attempt.
+func TestAStopStepOfADestroyStartsPastTheDeclaredRetryBoundary(t *testing.T) {
+	t.Parallel()
+	h, m := managedGateHarness(t)
+	m.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
+	if err := destroyWith(h); err == nil {
+		t.Fatal("destroy should have failed")
+	}
+	m.state = Live
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.DriveMachine = func(context.Context, Execution, BlockEvidence, bool) error {
+			return errors.New("the BMC refused the power request")
+		}
+	})
+	if err := destroyWith(h); err == nil {
+		t.Fatal("destroy should have failed at its stop step")
+	}
+	if state := blockState(t, h, "gate-managed"); state != reconciliation.BlockFailed {
+		t.Fatalf("the failed stop left its step %q", state)
+	}
+	ctx := context.Background()
+	store := storeOf(h)
+	operation, _ := durableOperation(t, h)
+	plan, err := store.ReadPlan(ctx, operation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := plan.Blocks[slices.IndexFunc(plan.Blocks, func(block reconciliation.Block) bool { return block.ID == "gate-managed" })]
+	if !reconciliation.IsStopGate(gate.BlockDefinition) || operation.Verb != reconciliation.Destroy {
+		t.Fatalf("the step %s of a %s operation is not a destroy's stop step", gate.ID, operation.Verb)
+	}
+	resolution, err := store.StartResolution(ctx, operation.ID, gate.ID, 1, h.service.ranUnder(gate), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CompleteResolution(ctx, operation.ID, gate.ID, 1, resolution, reconciliation.OutcomeFailed, reconciliation.EffectUnknown, reconciliation.BlockFailed, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	asApply := operation
+	asApply.Verb = reconciliation.Apply
+	if !retryUnobserved(ctx, store, asApply, gate.ID) {
+		t.Fatal("the planted records would not hold an apply's retry")
+	}
+	number, err := h.service.startAttempt(ctx, invocation{store: store, operation: operation}, gate)
+	if err != nil || number != 2 {
+		t.Fatalf("the stop step's next attempt = %d, %v", number, err)
 	}
 }
