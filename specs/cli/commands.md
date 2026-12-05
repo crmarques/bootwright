@@ -185,7 +185,7 @@ Every other command here is available.
 | `bootwright machine stop` | required `--name <list>`; `--force` false; `--yes` false | same, after the operating system is asked to shut down | same |
 | `bootwright machine restart` | required `--name <list>`; `--force` false; `--yes` false | same, after a proved stop and a proved start | same |
 | `bootwright machine media eject` | required `--name <list>`; `--yes` false | the media state each Machine's management controller was read back at once the eject settled, `none`, with what it presented before and its unchanged power | bounded power operation through that management controller that [ejects](../cli.md#machine-media-eject) whatever virtual media it presents, one concurrent [batch](../cli.md#machine-power-operations) for several Machines |
-| `bootwright machine bmc restart` | required `--name <list>`; `--yes` false | the unchanged power | bounded power operation [restarting](machine-bmc-restart.md) it |
+| `bootwright machine bmc restart` | required `--name <list>`; `--yes` false | unchanged power | bounded power operation: [BMC restart](machine-bmc-restart.md) |
 | `bootwright machine media status` | required `--name <list>` | the [virtual-media state](../cli.md#machine-media-status) for every named Machine, `present`, `none` or `unknown` | bounded read of the virtual-media state through each Machine's management controller |
 
 #### Controller and cluster commands
