@@ -20217,12 +20217,12 @@ only where the proxy and `noProxy` and the authored image sources meet the rule.
 **Items:** B2058 (defect), B2059 (diagnostics). **Owners:** Add-ons, with
 Managed OS. **Date:** 2026-12-03. **Authority:** explicit owner request.
 
-On prd, operation op-835daaf8 failed the NMState add-on of ocp-prd-02 with
+A cluster's NMState add-on failed with
 `ResolutionFailed`: the FDF add-on created its catalog in the same second the
 NMState add-on created its Subscription, the new catalog did not yet answer
 (`dial tcp …:50051: i/o timeout`), and OLM resolves every namespace against
 every catalog. `CatalogSourcesUnhealthy` read `False` meanwhile. Its FDF add-on stopped at the deadline with
-six `unknown` checks, and the Linux preflight of srv4020 stopped while building
+six `unknown` checks, and a Machine's Linux preflight stopped while building
 its discovery media with only "a filesystem or TLS socket operation failed".
 
 - B2058: a `ResolutionFailed` Subscription whose message is OLM's
@@ -20236,7 +20236,7 @@ its discovery media with only "a filesystem or TLS socket operation failed".
   symbol
   ([automatic root-disk discovery](../managed-os.md#automatic-root-disk-discovery)).
 
-The cause of the FDF checks' unanswered reads and of the srv4020 media
+The cause of the FDF checks' unanswered reads and of the Machine's media
 failure is not established by this change. The delivering commit records the gate results.
 No live run was performed.
 
@@ -21806,4 +21806,4 @@ A `destroy` with no floor over an unfinished staged destroy continues it at the 
 
 **Carries:** B2332. **Owner:** Documentation and CLI. **Date:** 2026-12-05. **Authority:** local integration request and the checkout confidentiality rule.
 
-**Outcome:** Historical audit and acceptance references use a generic description of the high-availability input. The delivering commit records verification of the tracked tree.
+**Outcome:** Historical audit and acceptance references use a generic description of the high-availability input. A follow-up generalized remaining incident references in the knowledge notes, test commentary and delivery records. The delivering commits record verification of the tracked tree.

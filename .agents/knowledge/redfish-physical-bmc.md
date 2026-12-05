@@ -143,9 +143,9 @@ after it.
 
 Some controllers reject a PATCH with HTTP 412 unless the request carries the
 resource's current `@odata.etag` as `If-Match`. Fetch the resource immediately
-before the write and send the tag it returned; `*` is a last resort. On
-2026-12-04 a physical BMC answered an installed-disk boot PATCH 412 both to
-the tag of the client's kept read and to `*` (prd op-6e953cfb, srv4204),
+before the write and send the tag it returned. Reserve `*` for the last attempt.
+One physical BMC answered an installed-disk boot PATCH 412 both to
+the tag of the client's kept read and to `*`,
 while its siblings accepted the same PATCH: a system in POST moves its tag
 between a read and the write. So a 412 the wildcard does not lift is sent
 again after the busy pauses with the tag a fresh read gives. The tag

@@ -268,8 +268,8 @@ def test_a_precondition_failure_after_a_busy_answer_still_retries_with_the_wildc
 
 
 # A system whose state moves, as one in POST does, moves its entity tag between
-# the kept read and the PATCH, and some firmware refuses `*` too (prd
-# op-6e953cfb, srv4204: the installed-disk selection answered 412 to both). A
+# the kept read and the PATCH. Some firmware answers 412 to both the kept
+# tag and `*` when selecting the installed disk. A
 # 412 that answers the wildcard is sent again after the busy pauses, each round
 # with the tag a fresh read gives, so the bound of rounds is the busy one.
 def test_a_precondition_failure_the_wildcard_cannot_lift_is_sent_again_with_a_fresh_tag(monkeypatch):

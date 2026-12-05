@@ -90,7 +90,7 @@ that branch.
   resolution of Subscriptions that never use it, naming that catalog
   (`error using catalogsource <ns>/<name>: failed to list bundles … i/o
   timeout`). A newly created catalog does this while it starts: on prd
-  ocp-prd-02 (2026-12-03, X915) one add-on created a CatalogSource in the same
+  an affected cluster (2026-12-03, X915) one add-on created a CatalogSource in the same
   second another created its Subscription; the catalog went `CONNECTING`,
   then `TRANSIENT_FAILURE`, OLM replaced its first Service about two minutes
   later, and the other Subscription resolved five minutes after creation.
