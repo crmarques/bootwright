@@ -42,7 +42,7 @@ func displayPaths(paths []lifecycle.ContextPath) []statusPath {
 	return shown
 }
 
-func writeStatusLive(text *display, summary *lifecycle.LifecycleSummary, contextName string) {
+func writeStatusLive(text *display, summary *lifecycle.LifecycleSummary, contextName string, mutationActive bool) {
 	if len(summary.Live) == 0 {
 		return
 	}
@@ -59,7 +59,11 @@ func writeStatusLive(text *display, summary *lifecycle.LifecycleSummary, context
 		}
 		rows = append(rows, []string{block.Block, attempt, strings.TrimPrefix(block.Output, operation), written})
 	}
-	text.section("Live")
+	title := "Recorded output"
+	if mutationActive {
+		title = "Live"
+	}
+	text.section(title)
 	text.resourceTable([]string{"Block", "Attempt", "Output", "Written"}, rows, tableStyle{Kind: "block", Identity: 0})
 }
 

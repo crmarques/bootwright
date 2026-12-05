@@ -33,6 +33,7 @@ type lifecycleView struct {
 	inputs     desiredstate.Sources
 	controller prerequisites.StorageView
 	evidence   []byte
+	leaseMode  int
 	operations *operationArea
 	logs       operationstore.Area
 	revision   func(context.Context, string) (desiredstate.Sources, error)
@@ -45,6 +46,21 @@ func (v *lifecycleView) Controller() prerequisites.StorageView { return v.contro
 func (v *lifecycleView) Evidence() []byte                      { return slices.Clone(v.evidence) }
 func (v *lifecycleView) Operations() operationstore.Area       { return v.operations }
 func (v *lifecycleView) Logs() operationstore.Area             { return v.logs }
+
+func (v *lifecycleView) MutationActive(ctx context.Context) (bool, error) {
+	if err := v.operations.available(ctx, false); err != nil {
+		return false, err
+	}
+	// Flock on a leased descriptor could downgrade or release it.
+	switch v.leaseMode {
+	case syscall.LOCK_EX:
+		return true, nil
+	case syscall.LOCK_SH:
+		return false, nil
+	}
+	dir := v.operations.context
+	return probeLock(dir.File, syscall.LOCK_SH, dir.Path)
+}
 
 func (v *lifecycleView) InputCapacity(ctx context.Context) (lifecycle.InputCapacity, error) {
 	return v.capacity(ctx)
@@ -297,6 +313,7 @@ func (s *Store) readLifecycleContext(ctx context.Context, root *directory, regis
 	}
 	runs := &operationArea{store: s, subtree: runsSubtree, context: dir, name: record.Name, active: live, readOnly: !bounded, logged: true}
 	if bounded {
+		view.leaseMode = syscall.LOCK_SH
 		if err := syscall.Flock(int(root.File.Fd()), syscall.LOCK_UN); err != nil {
 			return err
 		}
@@ -365,6 +382,10 @@ func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lif
 		}
 		dir, err := t.leaseContext(ctx, record.Name)
 		if err != nil {
+			var busy *kernel.BusyError
+			if errors.As(err, &busy) {
+				return &kernel.BusyError{Failure: contexts.MutationBusy(record.Name)}
+			}
 			return err
 		}
 		inputs, err := readSnapshot(ctx, t.root, record)
@@ -386,6 +407,7 @@ func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lif
 				inputs:     inputs,
 				controller: controllerView,
 				evidence:   evidence,
+				leaseMode:  syscall.LOCK_EX,
 				operations: &operationArea{store: s, subtree: "operations", context: dir, name: record.Name, active: func() bool { return active }, cached: true},
 				logs:       &operationLogArea{&operationArea{store: s, subtree: operationLogs, context: dir, name: record.Name, active: func() bool { return active }, logged: true}},
 				capacity:   inputCapacityReader(dir, record, func() bool { return active }),

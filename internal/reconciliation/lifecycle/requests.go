@@ -463,6 +463,7 @@ type ContextPath struct {
 
 type StatusResult struct {
 	Context         ContextIdentity
+	MutationActive  bool
 	History         *History
 	SetupChecks     []SetupCheck
 	Desired         DesiredSummary

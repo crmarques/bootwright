@@ -8,6 +8,7 @@
       "name": "lab",
       "mode": "ready"
     },
+    "mutationActive": true,
     "setupChecks": [
       {
         "id": "controller-binding",

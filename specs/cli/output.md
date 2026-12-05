@@ -264,7 +264,8 @@ Context identity is presented by the commands that own it. `context init`,
 `context delete` present the selected context's name, and its mode where
 [their results](../contexts.md#command-results-and-confirmation) show one.
 `status` reports on one context, so it opens with that context as its headline,
-`✓ Context <name>`, followed by its `Mode`. Every other human result omits
+`✓ Context <name>`, followed by its `Mode` and `Active mutation`.
+Every other human result omits
 the context block; the selected context is already addressable through
 `context current`. JSON results keep their `context` field.
 
@@ -375,7 +376,7 @@ and their output goldens:
 | `secret delete`, `secret generate`, `secret set` | `context`, optional `name`, `changed`, `unchanged`, `changedNames`, `unchangedNames`, `parts` |
 | `secret encryption init`, `secret encryption rotate` | `context`, `implementation`, `activeKey`, `changed`, `retiredKeys`, `reencryptedVersions`, `reencryptedParts` |
 | `secret encryption status` | `initialized`, `implementation`, `activeKey`, `keys`, `items` |
-| `status` | `context`, optional `setupChecks`, optional `desired`, optional `clusters`, optional `storageClusters`, optional `shared`, optional `secrets`, optional `readiness`, optional `nextSteps`, optional `lifecycle`, optional `handoff`, optional `contradictions`, optional `capacity`, optional `outdatedClients`, optional `paths`, optional `selectedRevision`, optional `currentOperation`, optional `coverage`, optional `operations`, optional `desiredSelections`, optional `applyInvocations`, optional `applyInvocationLimit` |
+| `status` | `context`, optional `mutationActive`, optional `setupChecks`, optional `desired`, optional `clusters`, optional `storageClusters`, optional `shared`, optional `secrets`, optional `readiness`, optional `nextSteps`, optional `lifecycle`, optional `handoff`, optional `contradictions`, optional `capacity`, optional `outdatedClients`, optional `paths`, optional `selectedRevision`, optional `currentOperation`, optional `coverage`, optional `operations`, optional `desiredSelections`, optional `applyInvocations`, optional `applyInvocationLimit` |
 | `uninstall` | `outcome`, `packages`, `paths`, `kept`, optional `actions` |
 | `validate` | `counts`, `excludedContainerClusters`, `excludedStorageClusters`, `advisories` |
 | `version` | `version`, `commit`, `source`, `go`, `target`, `dependencyBundle`, `vulnerabilityCheck` |
@@ -1115,12 +1116,18 @@ registered removal starts for its online cleanup and stops, with a further stop
 proof, before it deletes their disks. The field is absent when no such
 boundary exists.
 
-`status` is the machine-readable view of the same durable state and performs no
-probe. Its result orders these fields:
+## Status results
+
+`status` reports the local durable state and samples the controller's local
+mutation lease. The human result labels the retained output of blocks
+recorded as running `Live` while the lease is held and `Recorded output` after
+its release. It offers to follow the current log while the record reads
+`running` and the lease is held. Its result orders these fields:
 
 | Field | Contract |
 | --- | --- |
 | `context` | `name`, `mode` of the resolved context. `mode` is the context record's mode, which a lifecycle read admits only as `ready`. |
+| `mutationActive` | Boolean. An exclusive context lease was held when sampled, independently of the recorded lifecycle state. A shared lease held by a bounded run does not count. |
 | `setupChecks` | `{id, status}` rows derived from stored controller evidence alone, without host probes: `controller-binding`, the identity [controller readiness](../controller.md#results-and-qualification) gives the same prerequisite, then `execution-bundle` (shown to humans as "Controller setup"), a check only `status` reports. `execution-bundle` is `ready` when the setup subtree holds a receipt and no interrupted setup, which is what an apply needs before it claims the host, and `not-ready` otherwise. `controller-binding` is `ready` when that record binds this context, `pending` when it does not and the context holds no operation, because the first apply publishes it, and `not-ready` when it does not while an operation exists. Readiness itself never reports `pending`. |
 | `desired` | `revision`, `environment` and admission `counts` of the selected immutable input. `counts` holds `filesSeen` and `objectsDecoded`, and an input that does not compile fails `status` with its diagnostics, so `desired` is always an object. |
 | `clusters` | Ordered `{name, kind, status}` rows for selected OpenShiftCluster roots, `status` in the realization vocabulary below. |
@@ -1221,7 +1228,7 @@ attempt of each block recorded the same way, on standard error in text and in
 its envelope's `diagnostics` in JSON. A warning
 never changes a block's state, the result or the exit status.
 
-### Diff results
+## Diff results
 
 `diff` returns the comparison as one object whose fields are in this order,
 its `files` holding the unified `patch` lines the text result prints:
@@ -1247,7 +1254,7 @@ its `files` holding the unified `patch` lines the text result prints:
 | `document` | The effective-state encoder's canonical JSON of the one object as that side states it, set only when `difference` is `changed`, `added`, `removed` or `unmanaged` and that side exists; otherwise `null`. |
 | `files` | Each file the text result lists, in path order: `desired` and `real`, its path on each side or `""` for `/dev/null`, `objects`, the `<Kind>/<name>` of its listed objects, and `patch`, its unified patch lines. |
 | `summary` | The counts `none`, `changed`, `added`, `removed`, `unmanaged` and `unknown` of objects by difference, and `applied`, the objects compared with the applied side because no host read projected them, which is `0` without one. |
-| `outdatedClients` | As in the [`status` result](#lifecycle-and-status-results), when the current operation is an apply. |
+| `outdatedClients` | As in the [`status` result](#status-results), when the current operation is an apply. |
 
 Every string passes through the display escaping above. The command adds
 only the diagnostic code `runtime.tool` and the `controller.outdated-client`

@@ -251,23 +251,63 @@ func TestMutatingSeesAnExclusiveLeaseAndNotASharedOne(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store, _ := lifecycleFixture(t)
+	checkView := func(view lifecycle.View, want bool) error {
+		active, err := view.MutationActive(ctx)
+		if err == nil && active != want {
+			t.Errorf("lifecycle view mutation = %t, want %t", active, want)
+		}
+		return err
+	}
+	checkRead := func(want bool) {
+		t.Helper()
+		if err := store.ReadLifecycle(ctx, "example", func(view lifecycle.View) error { return checkView(view, want) }); err != nil {
+			t.Error(err)
+		}
+		if active := mutating(t, store); active != want {
+			t.Errorf("log view mutation = %t, want %t", active, want)
+		}
+	}
+
 	release := holdWhile(t, func(held func()) error {
-		return store.MutateLifecycle(ctx, "example", func(lifecycle.Transaction) error { held(); return nil })
+		return store.MutateLifecycle(ctx, "example", func(tx lifecycle.Transaction) error {
+			if err := checkView(tx, true); err != nil {
+				return err
+			}
+			held()
+			return nil
+		})
 	})
-	if !mutating(t, store) {
-		t.Error("the probe missed a live lifecycle mutation")
+	checkRead(true)
+	err := store.MutateLifecycle(ctx, "example", func(lifecycle.Transaction) error {
+		t.Error("a second mutation entered while the first lease was held")
+		return nil
+	})
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "context.busy" ||
+		!strings.Contains(reported[0].Remediation, "bootwright status --context example") {
+		t.Errorf("second mutation diagnostics = %#v", reported)
 	}
 	release()
+
 	release = holdWhile(t, func(held func()) error {
-		return store.RunLifecycle(ctx, "example", func(lifecycle.RunView) error { held(); return nil })
+		return store.RunLifecycle(ctx, "example", func(view lifecycle.RunView) error {
+			if err := checkView(view, false); err != nil {
+				return err
+			}
+			held()
+			return nil
+		})
 	})
-	if mutating(t, store) {
-		t.Error("the probe read a bounded run's shared lease as a mutation")
+	checkRead(false)
+	err = store.MutateLifecycle(ctx, "example", func(lifecycle.Transaction) error {
+		t.Error("a mutation entered while a bounded run held a shared lease")
+		return nil
+	})
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "context.busy" ||
+		reported[0].Message != "another command holds a lease on context example" {
+		t.Errorf("bounded run contention diagnostics = %#v", reported)
 	}
 	release()
-	if mutating(t, store) {
-		t.Error("the probe saw a mutation with no holder")
-	}
+	checkRead(false)
 	if err := store.MutateLifecycle(ctx, "example", func(lifecycle.Transaction) error { return nil }); err != nil {
 		t.Fatalf("a lease taken right after the probe = %#v", diagnostics.Of(err))
 	}

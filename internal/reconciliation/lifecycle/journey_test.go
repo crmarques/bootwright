@@ -598,6 +598,10 @@ type testView struct {
 func (v *testView) Identity() ContextIdentity {
 	return ContextIdentity{Name: testContextName, Revision: v.workspace.revision, Mode: "ready"}
 }
+func (v *testView) MutationActive(context.Context) (bool, error) {
+	return v.workspace.transacting, nil
+}
+
 func (v *testView) Inputs() desiredstate.Sources { return v.workspace.inputs }
 
 func (v *testView) InputCapacity(context.Context) (InputCapacity, error) {
@@ -2208,6 +2212,48 @@ func TestAGroupsNoteReplacesItsRowsDescriptionWhileItRuns(t *testing.T) {
 	})
 	if noted < 0 || len(progress.rows) != 4 {
 		t.Fatalf("progress = %q, want the running row worded by its note", progress.rows)
+	}
+}
+
+func TestBusyLifecycleRecoveryDoesNotPromptOrPublish(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newHarness(t, "artifact-server-lab")
+	request := ApplyRequest{ContextName: "lab"}
+	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
+	first, err := h.service.Apply(ctx, request)
+	if err == nil || first == nil || first.Receipt.State != "failed" {
+		t.Fatalf("first apply = %+v, %v", first, err)
+	}
+	records := maps.Clone(h.workspace.area.files)
+	mutations := h.workspace.mutations
+	h.workspace.transacting = true
+	status, err := h.service.Status(ctx, StatusRequest{ContextName: "lab"})
+	if err != nil || !status.MutationActive || status.Lifecycle.Operation != first.Receipt.Operation {
+		t.Fatalf("status during mutation = %+v, %v", status, err)
+	}
+	for _, run := range []func() (*OperationResult, error){
+		func() (*OperationResult, error) { return h.service.Apply(ctx, ApplyRequest{ContextName: "lab"}) },
+		func() (*OperationResult, error) { return h.service.Destroy(ctx, DestroyRequest{ContextName: "lab"}) },
+	} {
+		result, err := run()
+		reported := diagnostics.Of(err)
+		if result != nil || len(reported) != 1 || reported[0].Code != "context.busy" ||
+			!strings.Contains(reported[0].Remediation, "bootwright status --context lab") {
+			t.Fatalf("busy operation = %+v, diagnostics = %#v", result, reported)
+		}
+	}
+	if h.confirmer.asked != 1 || len(h.presenter.presented) != 1 || h.workspace.mutations != mutations ||
+		!maps.EqualFunc(records, h.workspace.area.files, slices.Equal[[]byte]) {
+		t.Fatal("a busy invocation presented a plan, prompted or mutated")
+	}
+	h.workspace.transacting = false
+	status, err = h.service.Status(ctx, StatusRequest{ContextName: "lab"})
+	if err != nil || status.MutationActive {
+		t.Fatalf("status after release = %+v, %v", status, err)
+	}
+	if result, err := h.service.Apply(ctx, request); err != nil || result.Receipt.State != "done" || result.Receipt.Operation != first.Receipt.Operation {
+		t.Fatalf("retry after release = %+v, %v", result, err)
 	}
 }
 
@@ -3921,7 +3967,7 @@ func TestAnInterruptedBlockIsRecordedUnknown(t *testing.T) {
 	h.capability.hold, h.capability.errorFor = nil, nil
 	h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
 	resolved, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
-	if err != nil || resolved.Receipt.State != "done" {
+	if err != nil || resolved.Receipt.State != "done" || resolved.Receipt.Operation != result.Receipt.Operation {
 		t.Fatalf("resolution = %+v (%v)", resolved, err)
 	}
 	if !slices.Equal(h.capability.observes, []string{"artifact-server-lab"}) {

@@ -21794,6 +21794,14 @@ A `destroy` with no floor over an unfinished staged destroy continues it at the 
 **Commit:** `fix(test): keep corpus guard terms local`.
 **Exit evidence:** The corpus guard checks mixed-case terms in YAML, text and Markdown and reports the finding without its value. The delivering commit records the verification results.
 
+## X1005 — Lifecycle recovery after a lost connection
+
+**Carries:** B2331. **Owner:** State reconciliation and CLI. **Date:** 2026-12-05. **Authority:** explicit owner request for interrupted apply recovery.
+
+**Outcome:** [Recovering an interrupted lifecycle operation](../cli.md#recovering-an-interrupted-lifecycle-operation).
+**Commit:** `fix(lifecycle): report active mutations and guide recovery`.
+**Exit evidence:** The delivering commit records verification of exclusive and shared lease contention, early refusal, CLI output and continuation after lease release.
+
 ## X1006 — Private labels leave the tracked tree
 
 **Carries:** B2332. **Owner:** Documentation and CLI. **Date:** 2026-12-05. **Authority:** local integration request and the checkout confidentiality rule.

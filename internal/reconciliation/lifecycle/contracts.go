@@ -42,10 +42,11 @@ type InputCapacity struct {
 	Revisions, RevisionLimit   int
 }
 
-// View is a coherent read of everything an operation reasons about, taken
-// under the store's shared lock.
+// View reads operation facts under the store's shared lock.
 type View interface {
 	Identity() ContextIdentity
+	// MutationActive samples the exclusive lease without waiting.
+	MutationActive(context.Context) (bool, error)
 	Inputs() desiredstate.Sources
 	Revision(context.Context, string) (desiredstate.Sources, error)
 	Controller() prerequisites.StorageView

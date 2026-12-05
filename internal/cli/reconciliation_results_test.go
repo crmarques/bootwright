@@ -292,10 +292,11 @@ func TestLifecycleOutputEscapesUntrustedText(t *testing.T) {
 
 func TestStatusRendersTextAndJSON(t *testing.T) {
 	result := &lifecycle.StatusResult{
-		Context:     lifecycle.ContextIdentity{Name: "lab", Revision: "rev-1", Mode: "ready"},
-		SetupChecks: []lifecycle.SetupCheck{{ID: "controller-binding", Status: "ready"}},
-		Shared:      []lifecycle.ServiceSummary{{Kind: "ArtifactServer", Name: "lab", Machine: "controller", Status: "done"}},
-		NextSteps:   []string{"bootwright apply", "bootwright destroy"},
+		Context:        lifecycle.ContextIdentity{Name: "lab", Revision: "rev-1", Mode: "ready"},
+		MutationActive: true,
+		SetupChecks:    []lifecycle.SetupCheck{{ID: "controller-binding", Status: "ready"}},
+		Shared:         []lifecycle.ServiceSummary{{Kind: "ArtifactServer", Name: "lab", Machine: "controller", Status: "done"}},
+		NextSteps:      []string{"bootwright apply", "bootwright destroy"},
 		Lifecycle: &lifecycle.LifecycleSummary{
 			Operation: "op-abc", Verb: "apply", State: "done", Next: "destroy",
 			Blocks:     []lifecycle.BlockResult{{ID: "artifact-server-lab", Description: "serve artifacts", State: "done"}},
@@ -309,7 +310,7 @@ func TestStatusRendersTextAndJSON(t *testing.T) {
 	}
 	// The build that registered the operation is what a removal is planned
 	// from, so a refusal naming it as the remedy is readable in advance.
-	for _, want := range []string{"  ✓ Context lab\n", "  Mode  ready\n", "Controller binding", "ArtifactServer/lab", "Registered by", "1.4.0 (9f2c1ab)"} {
+	for _, want := range []string{"  ✓ Context lab\n", "  Mode  ready\n", "Active mutation  yes", "Next steps after the mutation ends", "Controller binding", "ArtifactServer/lab", "Registered by", "1.4.0 (9f2c1ab)"} {
 		if !strings.Contains(text.String(), want) {
 			t.Fatalf("status text = %q, missing %q", text.String(), want)
 		}
@@ -331,7 +332,7 @@ func TestStatusRendersTextAndJSON(t *testing.T) {
 	if !strings.HasPrefix(line, `{"schemaVersion":"v1alpha1","command":"status","ok":true,"exitCode":0,"result":{"context":{"name":"lab","mode":"ready"},`) {
 		t.Fatalf("status JSON envelope = %q", line)
 	}
-	for _, want := range []string{`"setupChecks":`, `"desired":`, `"clusters":`, `"storageClusters":`, `"shared":`, `"secrets":`, `"nextSteps":`, `"lifecycle":`} {
+	for _, want := range []string{`"mutationActive":true`, `"setupChecks":`, `"desired":`, `"clusters":`, `"storageClusters":`, `"shared":`, `"secrets":`, `"nextSteps":`, `"lifecycle":`} {
 		if !strings.Contains(line, want) {
 			t.Fatalf("status JSON = %q, missing %q", line, want)
 		}
@@ -562,25 +563,41 @@ func TestRefusedOperationPresentsOnlyItsDiagnostic(t *testing.T) {
 }
 
 func TestStatusNamesTheLogOfAnIncompleteOperation(t *testing.T) {
+	operation := "op-" + strings.Repeat("a", 32)
+	location := "/var/log/bootwright/contexts/lab/operations/" + operation
 	result := &lifecycle.StatusResult{
 		Context:   lifecycle.ContextIdentity{Name: "lab", Revision: "rev-1"},
-		NextSteps: []string{"bootwright apply"},
+		NextSteps: []string{"bootwright apply --context lab"},
 		Lifecycle: &lifecycle.LifecycleSummary{
-			Operation: "op-abc", Verb: "apply", State: "failed", Next: "continue-apply",
-			Blocks: []lifecycle.BlockResult{{ID: "artifact-server-lab", Description: "serve artifacts", State: "failed"}},
-			Logs:   []string{"contexts/lab/operations/op-abc/blocks/artifact-server-lab/attempt-000001.jsonl"},
+			Operation: operation, Verb: "apply", State: "running", Next: "resolve",
+			Blocks: []lifecycle.BlockResult{{ID: "artifact-server-lab", Description: "serve artifacts", State: "running"}},
+			Live:   []lifecycle.LiveBlock{{Block: "artifact-server-lab", Attempt: 1}},
 		},
-		LogLocation: "/var/log/bootwright/contexts/lab/operations/op-abc",
+		LogLocation: location,
 	}
-	var text bytes.Buffer
-	if err := writeLifecycleStatus(&text, result, false); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(text.String(), "Logs  /var/log/bootwright/contexts/lab/operations/op-abc\n") {
-		t.Fatalf("status did not name where the operation logs are: %q", text.String())
-	}
-	if !strings.Contains(text.String(), "bootwright apply") {
-		t.Fatalf("status dropped its next step: %q", text.String())
+	for _, test := range []struct {
+		active bool
+		title  string
+		flags  string
+	}{
+		{true, "Live", " --follow"},
+		{false, "Recorded output", " --operation " + operation},
+	} {
+		result.MutationActive = test.active
+		var text bytes.Buffer
+		if err := writeLifecycleStatus(&text, result, false); err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{
+			location,
+			"bootwright apply --context lab",
+			test.title + "\n",
+			"bootwright logs --context lab" + test.flags + "\n",
+		} {
+			if !strings.Contains(text.String(), want) {
+				t.Errorf("status with mutationActive=%t did not show %q: %s", test.active, want, text.String())
+			}
+		}
 	}
 }
 

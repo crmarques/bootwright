@@ -19,6 +19,11 @@ func (s Service) automaticPreparation(ctx context.Context, name string, selectio
 	var scope *reconciliation.PreparationScope
 	var outside []string
 	err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {
+		if !preview {
+			if err := checkMutationLease(ctx, view); err != nil {
+				return err
+			}
+		}
 		store := s.store(view)
 		index, err := store.Index(ctx)
 		if err != nil {

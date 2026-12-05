@@ -197,9 +197,9 @@ func TestEveryLogsFieldHasItsHint(t *testing.T) {
 		}
 		return out.String()
 	}
-	statusResult := func(state string) string {
+	statusResult := func(state string, active bool) string {
 		return render(func(text *display) {
-			writeStatusLifecycle(text, &lifecycle.StatusResult{Context: lifecycle.ContextIdentity{Name: "lab"}, LogLocation: "/logs",
+			writeStatusLifecycle(text, &lifecycle.StatusResult{Context: lifecycle.ContextIdentity{Name: "lab"}, LogLocation: "/logs", MutationActive: active,
 				Lifecycle: &lifecycle.LifecycleSummary{Operation: operation, Verb: "apply", State: state}})
 		})
 	}
@@ -215,8 +215,8 @@ func TestEveryLogsFieldHasItsHint(t *testing.T) {
 		}), "bootwright logs --install=install-000003 --follow\n"},
 		"running apply":  {operationResult("running"), "bootwright logs --context lab --follow\n"},
 		"settled apply":  {operationResult("failed"), "bootwright logs --context lab --operation " + operation + "\n"},
-		"running status": {statusResult("running"), "bootwright logs --context lab --follow\n"},
-		"settled status": {statusResult("done"), "bootwright logs --context lab --operation " + operation + "\n"},
+		"running status": {statusResult("running", true), "bootwright logs --context lab --follow\n"},
+		"settled status": {statusResult("done", false), "bootwright logs --context lab --operation " + operation + "\n"},
 		"setup result": {render(func(text *display) {
 			text.fields(controllerOutcomeFields("install", &prerequisites.Report{Outcome: "changed", LogLocation: "/logs", SetupRun: "install-000003"})...)
 		}), "bootwright logs --install=install-000003\n"},

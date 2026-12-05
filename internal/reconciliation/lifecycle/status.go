@@ -14,8 +14,8 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
-// Status derives the machine-readable view of durable state. It performs no
-// probe, allocates no identity and writes nothing.
+// Status reads durable state and samples the local mutation lease. It
+// contacts no host, allocates no identity and writes nothing.
 func (s Service) Status(ctx context.Context, request StatusRequest) (*StatusResult, error) {
 	return s.serving(command{}).statusOf(ctx, request)
 }
@@ -43,11 +43,16 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 	var frozen frozenReopen
 	var desired *api.Catalog
 	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
+		active, err := view.MutationActive(ctx)
+		if err != nil {
+			return err
+		}
 		value, selected, err := s.status(ctx, view)
 		result, desired = value, selected
 		if err != nil {
 			return err
 		}
+		result.MutationActive = active
 		if request.Paths {
 			var warnings []diagnostics.Diagnostic
 			if result.Paths, warnings, err = s.contextPaths(ctx, name); err != nil {

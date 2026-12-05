@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 type decider struct {
@@ -48,12 +49,23 @@ func (s engine) decideShared(ctx context.Context, name string, verb reconciliati
 	var decided operationPlan
 	var identity ContextIdentity
 	err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {
+		if err := checkMutationLease(ctx, view); err != nil {
+			return err
+		}
 		var err error
 		identity = view.Identity()
 		decided, err = s.decider(scope).decide(ctx, view, verb, selection)
 		return err
 	})
 	return decided, identity, err
+}
+
+func checkMutationLease(ctx context.Context, view View) error {
+	active, err := view.MutationActive(ctx)
+	if err == nil && active {
+		return contexts.MutationBusy(view.Identity().Name)
+	}
+	return err
 }
 
 // decide reads durable state and returns the one legal transition, planned

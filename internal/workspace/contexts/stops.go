@@ -21,7 +21,16 @@ var (
 		Meaning: "a warning: the context rests trimmed and the restoring apply's comparison of the imported input could not run", Remedy: "review the restore with bootwright apply --dry-run --context <context>, which names the cause"}
 )
 
+var ContextBusy = diagnostics.Stop{Code: "context.busy", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyPossible,
+	Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryWait,
+	Meaning: "another Bootwright command holds the context's root lock or lease, so this command stopped where it needed it", Remedy: "repeat the command once the other command on the context has finished"}
+
 var stops = []diagnostics.Stop{contextInputAdded, contextInputChanged, contextInputChangesKept, contextRestoreUnchecked}
+
+func MutationBusy(name string) error {
+	return ContextBusy.Fail("another command holds a lease on context "+name,
+		"run bootwright status --context "+name+" to check the context, then retry after the running command finishes")
+}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }
 

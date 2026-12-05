@@ -1,6 +1,7 @@
   ✓ Context lab
 
       Mode  ready
+      Active mutation  yes
 
   Setup
   [OK]   Controller binding
@@ -15,7 +16,7 @@
     Declared  1
     Bindings  1
 
-  Next steps
+  Next steps after the mutation ends
     bootwright apply --context lab
 
   Lifecycle

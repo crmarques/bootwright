@@ -10,6 +10,7 @@ import (
 
 type statusResult struct {
 	Context         resultContext          `json:"context"`
+	MutationActive  bool                   `json:"mutationActive"`
 	SetupChecks     []statusCheck          `json:"setupChecks"`
 	Desired         statusDesired          `json:"desired"`
 	Clusters        []statusCluster        `json:"clusters"`
@@ -161,8 +162,9 @@ func displayFailure(failure *lifecycle.BlockFailure) *statusFailure {
 
 func displayStatus(result *lifecycle.StatusResult) statusResult {
 	out := statusResult{
-		Context:     resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)},
-		SetupChecks: make([]statusCheck, 0, len(result.SetupChecks)),
+		Context:        resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)},
+		MutationActive: result.MutationActive,
+		SetupChecks:    make([]statusCheck, 0, len(result.SetupChecks)),
 		Desired: statusDesired{
 			Revision: escapeDisplayLine(result.Desired.Revision), Environment: escapeDisplayLine(result.Desired.Environment),
 			Counts: admissionCounts{FilesSeen: result.Desired.Files, ObjectsDecoded: result.Desired.Objects},
@@ -266,7 +268,12 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 	var text display
 	text.headline("OK", "Context "+result.Context.Name)
 	text.section("")
+	mutation := "no"
+	if result.MutationActive {
+		mutation = "yes"
+	}
 	text.mutedFields(field{Label: "Mode", Value: displayValue(result.Context.Mode), Tone: "state"})
+	text.mutedFields(field{Label: "Active mutation", Value: mutation, Tone: "state"})
 	writeStatusSetup(&text, result.SetupChecks)
 	writeStatusDesired(&text, result.Desired)
 	writeStatusClusters(&text, "Clusters", result.Clusters)
@@ -280,7 +287,11 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 	)
 	writeStatusReadiness(&text, result.Readiness)
 	if len(result.NextSteps) != 0 {
-		text.section("Next steps")
+		title := "Next steps"
+		if result.MutationActive {
+			title = "Next steps after the mutation ends"
+		}
+		text.section(title)
 		text.commands(result.NextSteps)
 	}
 	writeStatusLifecycle(&text, result)
@@ -419,12 +430,12 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 	case summary.AnotherBuild:
 		tail = append(tail, field{Label: "Registered by", Value: "another build than this one"})
 	}
-	tail = append(tail, logFields(result.LogLocation, logsHint{Context: result.Context.Name, Operation: summary.Operation, Running: summary.State == "running"})...)
+	tail = append(tail, logFields(result.LogLocation, logsHint{Context: result.Context.Name, Operation: summary.Operation, Running: result.MutationActive && summary.State == "running"})...)
 	if len(tail) != 0 {
 		text.section("")
 		text.mutedVerbatimFields(tail...)
 	}
-	writeStatusLive(text, summary, result.Context.Name)
+	writeStatusLive(text, summary, result.Context.Name, result.MutationActive)
 	for _, block := range summary.Blocks {
 		if block.Failure != nil && block.Unresolved == nil {
 			failed := []field{{Label: "Code", Value: block.Failure.Code}, {Label: "Reason", Value: block.Failure.Message}}

@@ -818,8 +818,11 @@ exact command, with `--context`, that continues a `paused`, `failed`,
 interrupt after registration writes that result and receipt, then
 `runtime.interrupted` naming the same command, and exits `130`. A refusal
 before registration reports its diagnostics and no receipt. A root lock or
-context lease that cannot be acquired fails `context.busy`, naming the safe
-retry; Bootwright never takes a lease over.
+context lease that cannot be acquired fails `context.busy`. A lifecycle command
+that detects an active mutation at its initial decision refuses before it shows
+a confirmation. If another command acquires the lease afterward, execution
+still requires its own lease. A lease refusal names the context's `status` and
+the retry.
 
 `apply` and `destroy` follow the state owner's
 [transitions](state-reconciliation.md#state-machine),
@@ -842,6 +845,21 @@ admits the binding, `apply --dry-run` previews the `add-ons` stage, `apply` inst
 [instance](state-reconciliation.md#stopping-after-an-add-on-instance)), `status`
 reports its readiness and `destroy` [retires](add-ons.md#retirement) it. The
 [operator guide](../docs/operator-guide.md#add-ons) routes it.
+
+### Recovering an interrupted lifecycle operation
+
+On the controller, `bootwright status --context <name>` reports `Active mutation`
+from the context's exclusive lease. A saved operation can still read `running`
+after its controller process exits. While the lease is held,
+`bootwright logs --context <name> --follow` follows a registered operation.
+If the operator needs to interrupt a still-running invocation, the original
+terminal's interrupt or `SIGTERM` to its verified Bootwright supervisor starts
+[normal cancellation](#sudo-output-and-signals). Wait for lease release, then use
+the continuation `status` names, with any required authorizations. Pass the
+original selectors to keep that invocation's scope. The continuation uses
+the frozen operation and observes uncertain effects before retrying them.
+The kernel releases the lease when its holder exits. Keep the context's state
+intact for continuation.
 
 ### Apply selection
 
@@ -938,6 +956,9 @@ neither does `bootwright destroy --context <name>` offered beside an incomplete
 apply, since its presented plan names them.
 
 ### Status next steps
+
+While a mutation holds the lease, these recorded next steps are for after
+the mutation ends. See [recovery](#recovering-an-interrupted-lifecycle-operation).
 
 `status` considers, in order, the current operation's verb (`apply --dry-run` and
 `apply` when idle), `destroy` over an incomplete apply, `install`,

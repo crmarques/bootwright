@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"syscall"
+
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 // BusyError is a root lock or context lease another Bootwright command holds.
@@ -15,7 +17,7 @@ import (
 type BusyError struct{ Failure error }
 
 func Busy(message string) error {
-	return &BusyError{ContextBusy.Fail(message, "retry after the running Bootwright command finishes")}
+	return &BusyError{contexts.ContextBusy.Fail(message, "retry after the running Bootwright command finishes")}
 }
 
 func (e *BusyError) Error() string { return e.Failure.Error() }

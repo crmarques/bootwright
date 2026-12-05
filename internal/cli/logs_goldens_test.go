@@ -50,12 +50,13 @@ func liveStatus(paths bool) *lifecycle.StatusResult {
 	}
 	operation := "contexts/lab/operations/" + logsOperation + "/blocks/"
 	result := &lifecycle.StatusResult{
-		Context:     lifecycle.ContextIdentity{Name: "lab", Revision: additiveRevision, Mode: "ready"},
-		SetupChecks: []lifecycle.SetupCheck{{ID: "controller-binding", Status: "ready"}},
-		Desired:     lifecycle.DesiredSummary{Revision: additiveRevision, Environment: "lab", Files: 6, Objects: 6},
-		Secrets:     lifecycle.SecretSummary{Declared: 1, Bindings: 1},
-		Handoff:     lifecycle.HandoffSummary{Reasons: []string{"the apply is running, not done"}},
-		NextSteps:   []string{"bootwright apply --context lab"},
+		Context:        lifecycle.ContextIdentity{Name: "lab", Revision: additiveRevision, Mode: "ready"},
+		MutationActive: true,
+		SetupChecks:    []lifecycle.SetupCheck{{ID: "controller-binding", Status: "ready"}},
+		Desired:        lifecycle.DesiredSummary{Revision: additiveRevision, Environment: "lab", Files: 6, Objects: 6},
+		Secrets:        lifecycle.SecretSummary{Declared: 1, Bindings: 1},
+		Handoff:        lifecycle.HandoffSummary{Reasons: []string{"the apply is running, not done"}},
+		NextSteps:      []string{"bootwright apply --context lab"},
 		Lifecycle: &lifecycle.LifecycleSummary{
 			Operation: logsOperation, Verb: "apply", State: "running", Next: "continue-apply", Blocks: blocks,
 			Logs: []string{"contexts/lab/operations/" + logsOperation + "/operation.jsonl"}, Executable: "1.4.0 (9f2c1ab)",

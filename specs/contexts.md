@@ -432,7 +432,9 @@ mutator except `uninstall` waits, unlocked, while anything holds
 the root lock, shared or exclusive, up to the root lock wait or cancellation,
 then refuses `context.busy`; uninstall, a read command taking its shared hold and
 a lease refuse at once with a retry remedy; SSH session admission
-(`HoldSessionAdmission`) takes its shared hold with the mutators' wait; no lock or lease is ever taken over. A `logs --follow` takes no lease,
+(`HoldSessionAdmission`) takes its shared hold with the mutators' wait; no lock or lease is ever taken over.
+Lifecycle admission and `status` use the same lease test as log following.
+A `logs --follow` takes no lease,
 and `logs --install` no root lock, so it lists the log `controller/` unlocked:
 whether a writer still holds the operation, run or setup it follows is a
 non-blocking lock test released at once. That probe of the setup lock is a
@@ -550,7 +552,7 @@ removes a directory only once it is empty, and a record only while it is the
 file that held exactly the bytes its caller expects, and each removal is
 durable when it returns; an entry already absent counts as removed.
 
-### Publication and collection
+## Publication and collection
 
 Registry and controller record writers hold the exclusive root lock during
 publication; context `state/` writers hold the context's exclusive lease.
