@@ -132,6 +132,14 @@ func ContractStagedScope(ctx context.Context, capabilities CapabilityResolver, a
 	return StagedKept{Floor: floor, Scope: scope, Hosts: answer.hosts, Blanks: answer.blanks, Online: answer.online, Power: answer.power, Refusal: err}
 }
 
+func ContractStagedRemoval(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, kept StagedKept) (reconciliation.Plan, error) {
+	owned, err := applied.RetainClosed(kept.Scope)
+	if err != nil {
+		return reconciliation.Plan{}, err
+	}
+	return Service{capabilities: capabilities}.removalOf(ctx, owned, operationstore.Executable{}, removalInputs{keptHosts: kept.Hosts, blanks: kept.Blanks})
+}
+
 func (s Service) removalFacts(block reconciliation.Block, fact *BlockFacts) error {
 	capability := s.capabilityOf(block)
 	fact.PowerTarget = s.realizes(block)

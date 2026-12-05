@@ -1113,6 +1113,9 @@ member, fails the test.
 | `.blocks[].inverse.phase` | optional: absent means an ordinary step | its [removal phase](#online-and-pre-stop-removal-order): `pre-stop`, `online` or `deferred-stop` |
 | `.blocks[].inverse.inverted` | optional: absent means its dependencies are its inverted edges | the inverted edges its frozen order was derived from, `[]` when it had none |
 | `.blocks[].inverse.replaySafe` | optional: absent means not | whether an inconclusive attempt of the step is retried once |
+| `.blocks[].inverse.onKept` | required in a destroy plan this build freezes | what its removal does while its hosts stay: `untouched`, `records`, `blank`, `online`, `with-cluster` or `refuses`, derived from the [kept declaration](#capability-contract) |
+| `.blocks[].inverse.onReleased` | required in a destroy plan this build freezes | what happens to its effect when its hosts are released: `leaves`, `erase` or `refuses` |
+| `.blocks[].inverse.keptReason` | `refuses` kept mode only | the capability's one-line reason it refuses on kept hosts |
 | `.blocks[].kind` | required | the object kind; `StopGate` names a removal's [stop step](#stop-steps), whose request lists its Machine blocks and Machines |
 | `.blocks[].object` | required | the object name |
 | `.blocks[].implementation` | required | the resolved implementation identity |
@@ -2285,12 +2288,22 @@ its host links (each a Machine with a relation: `realizes`, `claims` or
 binding; `runs-on`, a Machine its effect leaves with; or `node-of`, a node of
 the cluster it installs), whether
 it is bound to those hosts, whether its removal runs online or before the stop,
-the Machines its retirement waits for while they run, and whether a staged
-destroy takes it back from its kept hosts while they run. The facts record
+the Machines its retirement waits for while they run, whether a staged
+destroy takes it back from its kept hosts while they run, and its kept
+declaration: what its removal does while its hosts stay, one of `untouched`,
+`records`, `blank` or `refuses` with a one-line reason. A zero declaration, a
+reason beside another mode, or `untouched` or `blank` beside a removal that
+runs while its kept hosts run or retires offline refuses the removal plan with
+`engine.request-defect` before registration. From it the engine derives each
+step's frozen `onKept`: `refuses` as declared; else `online` when its kept
+power need is on; else `with-cluster` when it retires offline; else the
+declared mode. It derives `onReleased` from the step's need: `leaves` with no
+need or when a deletion or waiver meets it, `erase` when only an erase meets
+it, `refuses` when nothing of the plan meets it on one of its hosts. The facts record
 itself is never frozen, but what a destroy derives from it is: the removal
 plan's inverse freezes each step's `leavesWith`, covers, needs, survivors,
 kept hosts, its [removal power need](#power-before-a-new-apply-or-destroy)
-per Machine and its influence, which every later decision proves again
+per Machine, its influence and its kept and released modes, which every later decision proves again
 (`destroy.inverse-moved`), and a staged destroy freezes its kept power, the
 projection of that power column. Each
 step's removal phase (online or pre-stop), the order it implies and its
@@ -3653,11 +3666,11 @@ a host-bound block leaves with the first block whose coverage meets its
 [need](#retirement-need-and-host-coverage) on each of its hosts, ordered and
 unique, unless a surviving consumer or a deferral keeps it online, and it
 freezes each Machine step's `covers` and each host-bound step's `needs` with
-it, with each step's `phase`, its frozen dependencies, its `inverted` edges and
-its `replaySafe` answer. Every later invocation of that removal, its preview
+it, with each step's `phase`, its frozen dependencies, its `inverted` edges,
+its `replaySafe` answer and its `onKept`, `onReleased` and `keptReason`. Every later invocation of that removal, its preview
 included, computes the rule only to prove it equal, the order from the
 inverted graph the frozen plan restores. A different `leavesWith`, `covers`,
-`needs`, phase, order or replay safety refuses
+`needs`, phase, order, replay safety or kept or released mode refuses
 `destroy.inverse-moved` before any effect, naming the block, the frozen and the
 computed answer, with the remedy to continue or replace the removal with the
 build that registered it. Replacing a failed removal also proves the failed

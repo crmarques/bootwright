@@ -209,7 +209,7 @@ func (deletedMachine) Removal(_ context.Context, block reconciliation.Block) (li
 }
 
 func (deletedMachine) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}.Of(lifecycle.Realizes, block.Object), nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}.Of(lifecycle.Realizes, block.Object), nil
 }
 
 func (deletedMachine) Coverage(reconciliation.Block) string { return reconciliation.CoverageDeleted }

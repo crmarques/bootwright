@@ -179,11 +179,11 @@ func testResumedOnlineRetirement(t *testing.T, withPreStop bool, refuse string, 
 
 func (c *liveRetirementCluster) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	hosts, err := c.hostMachines(block)
-	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, hosts), Bound: true, OnlineRetirement: hosts}, err
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval), Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, hosts), Bound: true, OnlineRetirement: hosts}, err
 }
 
 func (*liveRetirementPreStop) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{PreStopRemoval: true}, nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval), PreStopRemoval: true}, nil
 }
 
 type startingRetirementCluster struct{ *liveRetirementCluster }

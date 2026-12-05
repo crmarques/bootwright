@@ -235,7 +235,7 @@ func (s Service[R, E]) Removal(ctx context.Context, block reconciliation.Block) 
 }
 
 func (Service[R, E]) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
 }
 
 func (s Service[R, E]) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {

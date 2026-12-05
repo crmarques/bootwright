@@ -227,7 +227,7 @@ func (PhysicalRetirementCapability) Removal(ctx context.Context, block reconcili
 }
 
 func (PhysicalRetirementCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
 }
 
 func (PhysicalRetirementCapability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Quiescence, error) {

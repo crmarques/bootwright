@@ -428,7 +428,7 @@ func (InstallCapability) Facts(block reconciliation.Block) (lifecycle.Facts, err
 	}
 	machines := request.Machines()
 	slices.Sort(machines)
-	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.NodeOf, slices.Compact(machines))}, nil
+	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), Hosts: lifecycle.LinkHosts(lifecycle.NodeOf, slices.Compact(machines))}, nil
 }
 
 // Unsupported refuses every selected cluster this capability cannot install,

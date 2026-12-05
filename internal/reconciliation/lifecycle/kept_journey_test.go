@@ -427,5 +427,5 @@ func TestARefusedKeepLeavesTheWorkAreaInPlace(t *testing.T) {
 }
 
 func (clusterCapabilities) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
 }

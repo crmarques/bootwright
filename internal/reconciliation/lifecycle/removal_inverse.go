@@ -70,6 +70,9 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 	if err != nil {
 		return reconciliation.Plan{}, err
 	}
+	if phases.modesRefused != nil {
+		return reconciliation.Plan{}, phases.modesRefused
+	}
 	definitions := make([]reconciliation.BlockDefinition, 0, len(plan.Blocks))
 	var contradicted []string
 	for _, block := range plan.Blocks {
@@ -80,7 +83,7 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 			keptHosts, blanks, replaySafe = definition.Inverse.KeptHosts, definition.Inverse.Blanks, definition.Inverse.ReplaySafe
 		}
 		claim := claims[block.ID]
-		definition.Inverse = withColumn(withEffects(withOrder(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), phases.order[block.ID], replaySafe), effects[block.ID], bases[block.ID]), phases.power[block.ID], phases.influence[block.ID])
+		definition.Inverse = withModes(withColumn(withEffects(withOrder(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), phases.order[block.ID], replaySafe), effects[block.ID], bases[block.ID]), phases.power[block.ID], phases.influence[block.ID]), phases.modes[block.ID])
 		definition.Dependencies = phases.order[block.ID].dependencies
 		if unread(claim, bases[block.ID]) {
 			definition.Inverse = withUnread(definition.Inverse)
@@ -173,6 +176,12 @@ func proveInverse(ctx context.Context, replay CapabilityResolver, plan reconcili
 		}
 	}
 	if err := proveGates(plan, phases.gates, remedy); err != nil {
+		return phases, err
+	}
+	if phases.modesRefused != nil {
+		return phases, phases.modesRefused
+	}
+	if err := proveModes(plan, phases.modes, remedy); err != nil {
 		return phases, err
 	}
 	phases.retired = frozenRetired(plan)

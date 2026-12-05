@@ -128,6 +128,9 @@ block os-install-metal-01
   effect data machine/metal-01/root "the installed operating system of metal-01" retained released-machine
   inverted 0
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-install-metal-erase
   Machine/metal-erase os-install-anaconda-v1 stage machines request 6b06b2eba7ce22f6
   exclusive bmc-media:bmc-erase.metal.example.test:443
@@ -142,6 +145,9 @@ block os-install-metal-erase
   effect data machine/metal-erase/root "the installed operating system of metal-erase" leaves-with physical-erase-metal-erase
   inverted 0
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-metal-01
   Machine/metal-01 machine-baremetal-v1 stage machines request 79215ea1f1eeb959
   depends os-install-metal-01
@@ -149,12 +155,18 @@ block machine-metal-01
   effect data machine/metal-01/root "the server and everything installed on it" retained released-machine
   basis declared
   power-off metal-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request e3330d413d856ad6
   exclusive path:/var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends os-install-metal-01 os-install-metal-erase
   impact remove-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   effect regenerable-content controller "the published package tree of rhel-9-8" removed
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-metal-erase
   Machine/metal-erase physical-erase-v1 stage machines request 5a5c0645a9bd18e9
   exclusive bmc-media:bmc-erase.metal.example.test:443
@@ -170,6 +182,9 @@ block physical-erase-metal-erase
   effect host-setting machine/metal-erase/bmc "the artifact server's certificate authority imported into the BMC of metal-erase" retained released-machine
   effect disk-overwrite machine/metal-erase/root "the contents of /dev/disk/by-id/wwn-0x60000000000000e1" removed
   power-off metal-erase
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 797c27b669c8976e
   depends os-install-metal-01 os-install-metal-erase os-package-tree-rhel-9-8 physical-erase-metal-erase
@@ -183,6 +198,9 @@ block artifact-server-lab-artifacts
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 4cb92000c70fac2d
   depends os-install-metal-01 os-install-metal-erase physical-erase-metal-erase
@@ -195,6 +213,9 @@ block dns-lab-dns
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-metal-erase
   Machine/metal-erase machine-baremetal-v1 stage machines request 4b8ebfff32590e4a
   depends os-install-metal-erase physical-erase-metal-erase
@@ -202,6 +223,9 @@ block machine-metal-erase
   effect data machine/metal-erase/root "the server and everything installed on it" leaves-with physical-erase-metal-erase
   basis declared
   power-off metal-erase
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 8f53d8ff75a2d7e8
   depends os-install-metal-01 os-install-metal-erase physical-erase-metal-erase
@@ -214,12 +238,18 @@ block ntp-lab-ntp
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
   Environment/lab-baremetal controller-prerequisites stage controller request a7df891856e60f12
   depends artifact-server-lab-artifacts dns-lab-dns machine-metal-01 machine-metal-erase ntp-lab-ntp os-install-metal-01 os-install-metal-erase os-package-tree-rhel-9-8 physical-erase-metal-erase
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-baremetal" retained shared-host-software
   check reads nothing
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 # removal phases
 pre-stop 0
 pre-stop-machines 0

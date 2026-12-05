@@ -21,9 +21,9 @@ func (m linkedMachine) Contract() capability.Contract { return capability.Contra
 
 func (m linkedMachine) Facts(block reconciliation.Block) (Facts, error) {
 	if m.relation == "" {
-		return Facts{}, nil
+		return Facts{OnKept: RefusedWhileKept(NoKeptRemoval)}, nil
 	}
-	return Facts{}.Of(m.relation, block.Object), nil
+	return Facts{OnKept: RefusedWhileKept(NoKeptRemoval)}.Of(m.relation, block.Object), nil
 }
 
 // A block whose own link disagrees with its binding's role refuses before

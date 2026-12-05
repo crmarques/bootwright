@@ -308,6 +308,8 @@ block cluster-install-anysize
   effect host-setting machine/anysize-10/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-10
   influence anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
   inverted 0
+  on-kept records
+  on-released leaves
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 9e09fae9e47e2bdb
   depends gate-managed
@@ -321,6 +323,9 @@ block proxy-lab-proxy
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
   inverted 0
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block cluster-media-anysize
   OpenShiftCluster/anysize cluster-media-agent-v1 stage clusters request d20834c694cd0031
   depends cluster-install-anysize
@@ -329,6 +334,8 @@ block cluster-media-anysize
   group remove-published machines controller
   group verify-absence machines controller
   effect regenerable-content controller "the agent image and installer work area of anysize" removed
+  on-kept records
+  on-released leaves
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request a4c8fa34fafee4c8
   depends cluster-install-anysize
@@ -341,6 +348,9 @@ block dns-lab-dns
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-01
   Machine/anysize-01 machine-libvirt-v1 stage machines request 444b0950388b8712
   consumes data-loss
@@ -360,6 +370,9 @@ block machine-anysize-01
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-01" retained shared-host-software
   effect data machine/anysize-01/root "the virtual machine anysize-01 and its disks" removed
   power-off anysize-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-02
   Machine/anysize-02 machine-libvirt-v1 stage machines request 21c4ba19fbdd258d
   consumes data-loss
@@ -379,6 +392,9 @@ block machine-anysize-02
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-02" retained shared-host-software
   effect data machine/anysize-02/root "the virtual machine anysize-02 and its disks" removed
   power-off anysize-02
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-03
   Machine/anysize-03 machine-libvirt-v1 stage machines request 215435d4ba98cb57
   consumes data-loss
@@ -398,6 +414,9 @@ block machine-anysize-03
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-03" retained shared-host-software
   effect data machine/anysize-03/root "the virtual machine anysize-03 and its disks" removed
   power-off anysize-03
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-04
   Machine/anysize-04 machine-libvirt-v1 stage machines request eadb4a79c067427c
   consumes data-loss
@@ -417,6 +436,9 @@ block machine-anysize-04
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-04" retained shared-host-software
   effect data machine/anysize-04/root "the virtual machine anysize-04 and its disks" removed
   power-off anysize-04
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-05
   Machine/anysize-05 machine-libvirt-v1 stage machines request 26bc69131a691b2c
   consumes data-loss
@@ -436,6 +458,9 @@ block machine-anysize-05
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-05" retained shared-host-software
   effect data machine/anysize-05/root "the virtual machine anysize-05 and its disks" removed
   power-off anysize-05
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-06
   Machine/anysize-06 machine-libvirt-v1 stage machines request b67ca661ae8c6953
   consumes data-loss
@@ -455,6 +480,9 @@ block machine-anysize-06
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-06" retained shared-host-software
   effect data machine/anysize-06/root "the virtual machine anysize-06 and its disks" removed
   power-off anysize-06
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-07
   Machine/anysize-07 machine-libvirt-v1 stage machines request 2fa3c30fe8125d61
   consumes data-loss
@@ -474,6 +502,9 @@ block machine-anysize-07
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-07" retained shared-host-software
   effect data machine/anysize-07/root "the virtual machine anysize-07 and its disks" removed
   power-off anysize-07
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-08
   Machine/anysize-08 machine-libvirt-v1 stage machines request de17e571a840eab5
   consumes data-loss
@@ -493,6 +524,9 @@ block machine-anysize-08
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-08" retained shared-host-software
   effect data machine/anysize-08/root "the virtual machine anysize-08 and its disks" removed
   power-off anysize-08
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-09
   Machine/anysize-09 machine-libvirt-v1 stage machines request 9b0b175137d168c4
   consumes data-loss
@@ -512,6 +546,9 @@ block machine-anysize-09
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-09" retained shared-host-software
   effect data machine/anysize-09/root "the virtual machine anysize-09 and its disks" removed
   power-off anysize-09
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-10
   Machine/anysize-10 machine-libvirt-v1 stage machines request edc22aba03fba466
   consumes data-loss
@@ -531,6 +568,9 @@ block machine-anysize-10
   effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of anysize-10" retained shared-host-software
   effect data machine/anysize-10/root "the virtual machine anysize-10 and its disks" removed
   power-off anysize-10
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request f7c9820d8f0a2609
   depends cluster-install-anysize
@@ -543,6 +583,9 @@ block ntp-lab-ntp
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 0f9624dfa3c2c077
   depends cluster-media-anysize
@@ -556,6 +599,9 @@ block artifact-server-lab-artifacts
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4f20a9db13e4e90b
   depends machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10
@@ -570,12 +616,18 @@ block substrate-host-lab-libvirt
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
   effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
   Environment/lab-anysize controller-prerequisites stage controller request ed54feda70ad8c0f
   depends artifact-server-lab-artifacts cluster-install-anysize cluster-media-anysize dns-lab-dns machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10 ntp-lab-ntp proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-anysize" retained shared-host-software
   check reads nothing
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 # removal phases
 pre-stop 0
 pre-stop-machines 0

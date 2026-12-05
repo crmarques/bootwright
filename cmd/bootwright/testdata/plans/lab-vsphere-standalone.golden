@@ -84,6 +84,9 @@ block os-install-rhel-clone
   effect data machine/rhel-clone/root "the installed operating system of rhel-clone" leaves-with machine-rhel-clone
   inverted 0
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-iso
   Machine/rhel-iso os-install-anaconda-v1 stage machines request b199139771a6f2ea
   depends gate-managed
@@ -94,6 +97,9 @@ block os-install-rhel-iso
   effect data machine/rhel-iso/root "the installed operating system of rhel-iso" leaves-with machine-rhel-iso
   inverted 0
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-rhel-clone
   Machine/rhel-clone machine-vsphere-v1 stage machines request 1b122408b65d4cc4
   consumes data-loss
@@ -112,6 +118,9 @@ block machine-rhel-clone
   effect data provider/vcenter "the disks attached to bw-rhel-clone-409849e8090dc973 beyond its recorded disks root" retained outlives-context
   effect regenerable-content provider/vcenter "the installer ISO staged for bw-rhel-clone-409849e8090dc973" removed
   power-off rhel-clone
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-rhel-iso
   Machine/rhel-iso machine-vsphere-v1 stage machines request 1cd40c76080044d8
   consumes data-loss
@@ -130,12 +139,18 @@ block machine-rhel-iso
   effect data provider/vcenter "the disks attached to bw-rhel-iso-5a6129310a94e3d4 beyond its recorded disks root, data" retained outlives-context
   effect regenerable-content provider/vcenter "the installer ISO staged for bw-rhel-iso-5a6129310a94e3d4" removed
   power-off rhel-iso
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-package-tree-rhel-iso-profile
   MachineInstallProfile/rhel-iso-profile os-package-tree-v1 stage machines request e80a8a42b2bddd96
   exclusive path:/var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/os/rhel-iso-profile/tree
   depends os-install-rhel-iso
   impact remove-content /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/os/rhel-iso-profile/tree
   effect regenerable-content controller "the published package tree of rhel-iso-profile" removed
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2e323c17f5849d11
   depends os-install-rhel-iso os-package-tree-rhel-iso-profile
@@ -149,12 +164,18 @@ block artifact-server-lab-artifacts
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
   Environment/lab-vsphere-standalone controller-prerequisites stage controller request eccd0252ed234ddd
   depends artifact-server-lab-artifacts machine-rhel-clone machine-rhel-iso os-install-rhel-clone os-install-rhel-iso os-package-tree-rhel-iso-profile
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-vsphere-standalone" retained shared-host-software
   check reads nothing
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 # removal phases
 pre-stop 0
 pre-stop-machines 0

@@ -98,7 +98,7 @@ func (d contractDouble) Plan(_ context.Context, input lifecycle.PlanInput) (life
 }
 
 func (contractDouble) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
 }
 
 func (d contractDouble) Removal(_ context.Context, block reconciliation.Block) (lifecycle.Removal, error) {

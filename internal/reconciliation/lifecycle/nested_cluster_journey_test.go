@@ -916,5 +916,5 @@ func TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval(t *testing.T) {
 
 func (c nestedHostBlocks) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	nodes, err := c.nodeMachines(block)
-	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.NodeOf, nodes)}, err
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval), Hosts: lifecycle.LinkHosts(lifecycle.NodeOf, nodes)}, err
 }

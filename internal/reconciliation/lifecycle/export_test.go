@@ -266,7 +266,7 @@ func (p plannedCapability) Facts(block reconciliation.Block) (Facts, error) {
 		}
 	}
 	if err != nil {
-		facts = Facts{}
+		facts = Facts{OnKept: RefusedWhileKept(NoKeptRemoval)}
 	}
 	facts.Bound, facts.KeptOnline, facts.OnlineKept = true, false, nil
 	hosts = append(hosts, LinkHosts(RunsOn, facts.Machines(RunsOn))...)

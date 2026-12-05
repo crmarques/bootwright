@@ -105,6 +105,9 @@ type Inverse struct {
 	Phase      string          `json:"phase,omitempty"`
 	Inverted   *[]string       `json:"inverted,omitempty"`
 	ReplaySafe bool            `json:"replaySafe,omitempty"`
+	OnKept     string          `json:"onKept,omitempty"`
+	OnReleased string          `json:"onReleased,omitempty"`
+	KeptReason string          `json:"keptReason,omitempty"`
 }
 
 type HostNeed struct {
@@ -153,12 +156,37 @@ func KnownNeed(need string) bool {
 	return need == NeedRootGone || need == NeedHostReleased
 }
 
+const (
+	OnKeptUntouched   = "untouched"
+	OnKeptRecords     = "records"
+	OnKeptBlank       = "blank"
+	OnKeptOnline      = "online"
+	OnKeptWithCluster = "with-cluster"
+	OnKeptRefuses     = "refuses"
+)
+
+const (
+	OnReleasedLeaves  = "leaves"
+	OnReleasedErase   = "erase"
+	OnReleasedRefuses = "refuses"
+)
+
+func KnownOnKept(mode string) bool {
+	return slices.Contains([]string{OnKeptUntouched, OnKeptRecords, OnKeptBlank, OnKeptOnline, OnKeptWithCluster, OnKeptRefuses}, mode)
+}
+
+func KnownOnReleased(mode string) bool {
+	return mode == OnReleasedLeaves || mode == OnReleasedErase || mode == OnReleasedRefuses
+}
+
+func SafeKeptReason(reason string) bool { return safeDescription(reason) }
+
 func RootGone(coverage string) bool {
 	return coverage == CoverageDeleted || coverage == CoverageRootErased || coverage == CoverageRootCleared
 }
 
 func (i *Inverse) Stated() bool {
-	return i != nil && (len(i.LeavesWith) != 0 || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil || len(i.Hosts) != 0 || len(i.Influence) != 0 || i.Unread || i.Phase != "" || i.Inverted != nil || i.ReplaySafe)
+	return i != nil && (len(i.LeavesWith) != 0 || len(i.KeptHosts) != 0 || i.Covers != "" || i.Needs != "" || len(i.Survivors) != 0 || len(i.Effects) != 0 || i.Basis != "" || i.Recorded != nil || len(i.Hosts) != 0 || len(i.Influence) != 0 || i.Unread || i.Phase != "" || i.Inverted != nil || i.ReplaySafe || i.OnKept != "" || i.OnReleased != "" || i.KeptReason != "")
 }
 
 type Block struct {
@@ -779,6 +807,9 @@ func validateInverse(definition BlockDefinition) error {
 	if err := validateOrder(definition.ID, inverse); err != nil {
 		return err
 	}
+	if err := validateKeptModes(inverse); err != nil {
+		return err
+	}
 	if !validSurvivors(inverse.Survivors) {
 		return planError("lifecycle block survivors must be bounded, unique, ordered safe Machine names, each removed by a safe block identity or left")
 	}
@@ -798,6 +829,16 @@ func validateInverse(definition BlockDefinition) error {
 		return planError("lifecycle block settled by declaration states no check of its own that reads nothing")
 	}
 	return validEffects(definition)
+}
+
+func validateKeptModes(inverse *Inverse) error {
+	if inverse.OnKept != "" && !KnownOnKept(inverse.OnKept) || inverse.OnReleased != "" && !KnownOnReleased(inverse.OnReleased) {
+		return planError("lifecycle block states a kept or released mode outside the closed set")
+	}
+	if (inverse.OnKept == OnKeptRefuses) != (inverse.KeptReason != "") || inverse.KeptReason != "" && !safeDescription(inverse.KeptReason) {
+		return planError("lifecycle block states a kept reason that is not one safe line beside a refusing kept mode")
+	}
+	return nil
 }
 
 func validateOrder(id string, inverse *Inverse) error {

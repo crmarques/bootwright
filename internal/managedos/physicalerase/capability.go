@@ -130,7 +130,7 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 }
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}.Of(lifecycle.Prepares, block.Object), nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}.Of(lifecycle.Prepares, block.Object), nil
 }
 
 func eraseGroups(request EraseRequest) []reconciliation.Group {

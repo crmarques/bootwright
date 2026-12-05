@@ -272,6 +272,8 @@ block ceph-client-rbd-canary
   effect data service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
   inverted 0
+  on-kept online
+  on-released erase
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 7af6eb91045cbbbb
   consumes data-loss
@@ -284,6 +286,8 @@ block ceph-policy-ssd-hosts
   effect data service/ceph/ceph-lab "Ceph policy ssd-hosts" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
   inverted 0
+  on-kept online
+  on-released erase
 block ceph-rbd-rbd-disk
   CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request b4a5bf55a8d2bfc4
   consumes data-loss
@@ -296,6 +300,8 @@ block ceph-rbd-rbd-disk
   effect data service/ceph/ceph-lab "Ceph rbd rbd-disk" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
   inverted 0
+  on-kept online
+  on-released erase
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 93486d7d5413b086
   consumes data-loss
@@ -307,6 +313,8 @@ block ceph-service-ceph-lab-crash
   effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
   inverted 0
+  on-kept online
+  on-released erase
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request 4bfbe080cd8a1cf8
   consumes data-loss
@@ -319,6 +327,8 @@ block ceph-subvolume-docs
   effect data service/ceph/ceph-lab "Ceph subvolume docs" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
   inverted 0
+  on-kept online
+  on-released erase
 block ceph-filesystem-files
   CephFilesystem/files storage-ceph-core-v1 stage clusters request a774ec604014c4c3
   consumes data-loss
@@ -330,6 +340,8 @@ block ceph-filesystem-files
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph filesystem files" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
+  on-kept online
+  on-released erase
 block ceph-pool-rbd-data
   CephPool/rbd-data storage-ceph-core-v1 stage clusters request bcd97bdc94552187
   consumes data-loss
@@ -341,6 +353,8 @@ block ceph-pool-rbd-data
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph pool rbd-data" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
+  on-kept online
+  on-released erase
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 6468405ce87a155b
   consumes data-loss
@@ -352,6 +366,8 @@ block ceph-pool-cephfs-data
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph pool cephfs-data" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
+  on-kept online
+  on-released erase
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request e284b49329efeb2f
   consumes data-loss
@@ -363,6 +379,8 @@ block ceph-pool-cephfs-metadata
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph pool cephfs-metadata" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
+  on-kept online
+  on-released erase
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request d7fbbbef630c0926
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
@@ -374,6 +392,8 @@ block ceph-cluster-ceph-lab
   needs root-gone
   effect data service/ceph/ceph-lab "Ceph cluster ceph-lab" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
+  on-kept online
+  on-released erase
 block ceph-host-ceph-lab-metal-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request e0a97350eaa63909
   exclusive ceph-host/metal-01
@@ -383,6 +403,8 @@ block ceph-host-ceph-lab-metal-01
   power-on metal-01
   influence metal-01
   check reads nothing
+  on-kept online
+  on-released leaves
 block ceph-host-ceph-lab-metal-02
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request c8cdec2ba23e23cb
   exclusive ceph-host/metal-02
@@ -392,6 +414,8 @@ block ceph-host-ceph-lab-metal-02
   power-on metal-02
   influence metal-02
   check reads nothing
+  on-kept online
+  on-released leaves
 block ceph-host-ceph-lab-metal-03
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request ce6bcc535a2df00d
   exclusive ceph-host/metal-03
@@ -401,10 +425,15 @@ block ceph-host-ceph-lab-metal-03
   power-on metal-03
   influence metal-03
   check reads nothing
+  on-kept online
+  on-released leaves
 block ceph-image-ceph-lab
   CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request 3784aa3e43515da5
   depends ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-filesystem-files ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs
   basis declared
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-install-metal-01
   Machine/metal-01 os-install-anaconda-v1 stage machines request 6a83ececfd3807b2
   exclusive bmc-media:bmc-01.metal.example.test:443
@@ -419,6 +448,9 @@ block os-install-metal-01
   effect credential machine/metal-01/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" leaves-with physical-erase-metal-01
   effect data machine/metal-01/root "the installed operating system of metal-01" leaves-with physical-erase-metal-01
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-install-metal-02
   Machine/metal-02 os-install-anaconda-v1 stage machines request c4f70c167927dbc7
   exclusive bmc-media:bmc-02.metal.example.test:443
@@ -433,6 +465,9 @@ block os-install-metal-02
   effect credential machine/metal-02/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" leaves-with physical-erase-metal-02
   effect data machine/metal-02/root "the installed operating system of metal-02" leaves-with physical-erase-metal-02
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-install-metal-03
   Machine/metal-03 os-install-anaconda-v1 stage machines request 4fe65a088bd721f6
   exclusive bmc-media:bmc-03.metal.example.test:443
@@ -447,12 +482,18 @@ block os-install-metal-03
   effect credential machine/metal-03/root "the fleet SSH key and the NOPASSWD sudoers entry the installation wrote" leaves-with physical-erase-metal-03
   effect data machine/metal-03/root "the installed operating system of metal-03" leaves-with physical-erase-metal-03
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request c301f170b3536410
   exclusive path:/var/lib/bootwright-hosted/physical-3-nodes-ceph/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   depends ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-01 os-install-metal-02 os-install-metal-03
   impact remove-content /var/lib/bootwright-hosted/physical-3-nodes-ceph/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   effect regenerable-content controller "the published package tree of rhel-9-8" removed
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-metal-01
   Machine/metal-01 physical-erase-v1 stage machines request a993cef0c257dd53
   exclusive bmc-media:bmc-01.metal.example.test:443
@@ -472,6 +513,9 @@ block physical-erase-metal-01
   effect disk-overwrite machine/metal-01/disk/SYNTHETIC-CEPH-01 "the metadata regions of /dev/disk/by-id/wwn-0x5000000000000001" removed
   effect disk-overwrite machine/metal-01/root "the contents of /dev/disk/by-id/wwn-0x6000000000000001" removed
   power-off metal-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-metal-02
   Machine/metal-02 physical-erase-v1 stage machines request c146587ebdf70051
   exclusive bmc-media:bmc-02.metal.example.test:443
@@ -491,6 +535,9 @@ block physical-erase-metal-02
   effect disk-overwrite machine/metal-02/disk/SYNTHETIC-CEPH-02 "the metadata regions of /dev/disk/by-id/wwn-0x5000000000000002" removed
   effect disk-overwrite machine/metal-02/root "the contents of /dev/disk/by-id/wwn-0x6000000000000002" removed
   power-off metal-02
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-metal-03
   Machine/metal-03 physical-erase-v1 stage machines request 76490a7a0c5cd89f
   exclusive bmc-media:bmc-03.metal.example.test:443
@@ -510,6 +557,9 @@ block physical-erase-metal-03
   effect disk-overwrite machine/metal-03/disk/SYNTHETIC-CEPH-03 "the metadata regions of /dev/disk/by-id/wwn-0x5000000000000003" removed
   effect disk-overwrite machine/metal-03/root "the contents of /dev/disk/by-id/wwn-0x6000000000000003" removed
   power-off metal-03
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2ac808b0a4859cb5
   depends os-install-metal-01 os-install-metal-02 os-install-metal-03 os-package-tree-rhel-9-8 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
@@ -523,10 +573,16 @@ block artifact-server-lab-artifacts
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block ceph-erase-ceph-lab
   CephCluster/ceph-lab storage-ceph-physical-retirement-v1 stage machines request 582ff13da213a991
   depends ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-01 os-install-metal-02 os-install-metal-03 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   check reads nothing
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request c914d7bd6d642152
   depends os-install-metal-01 os-install-metal-02 os-install-metal-03 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
@@ -539,6 +595,9 @@ block dns-lab-dns
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 6232ed6ec9a00800
   depends os-install-metal-01 os-install-metal-02 os-install-metal-03 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
@@ -551,6 +610,9 @@ block ntp-lab-ntp
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-metal-01
   Machine/metal-01 machine-baremetal-v1 stage machines request 5fd970d8d2f784ca
   depends ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-01 physical-erase-metal-01
@@ -559,6 +621,9 @@ block machine-metal-01
   effect data machine/metal-01/root "the server and everything installed on it" leaves-with physical-erase-metal-01
   basis declared
   power-off metal-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-metal-02
   Machine/metal-02 machine-baremetal-v1 stage machines request 6bae71921921566f
   depends ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-02 physical-erase-metal-02
@@ -567,6 +632,9 @@ block machine-metal-02
   effect data machine/metal-02/root "the server and everything installed on it" leaves-with physical-erase-metal-02
   basis declared
   power-off metal-02
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-metal-03
   Machine/metal-03 machine-baremetal-v1 stage machines request 7b98a038a907a79d
   depends ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-03 physical-erase-metal-03
@@ -575,12 +643,18 @@ block machine-metal-03
   effect data machine/metal-03/root "the server and everything installed on it" leaves-with physical-erase-metal-03
   basis declared
   power-off metal-03
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
   Environment/physical-3-nodes-ceph controller-prerequisites stage controller request 8c6529a369bc8f8e
   depends artifact-server-lab-artifacts ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-filesystem-files ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs dns-lab-dns machine-metal-01 machine-metal-02 machine-metal-03 ntp-lab-ntp os-install-metal-01 os-install-metal-02 os-install-metal-03 os-package-tree-rhel-9-8 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of physical-3-nodes-ceph" retained shared-host-software
   check reads nothing
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 # removal phases
 pre-stop 0
 pre-stop-machines 0

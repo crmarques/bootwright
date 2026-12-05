@@ -116,7 +116,9 @@ func (c fill[R, E]) Removal(ctx context.Context, block reconciliation.Block) (li
 	return removal, nil
 }
 
-func (fill[R, E]) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
+func (fill[R, E]) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
+}
 
 func (c fill[R, E]) run(ctx context.Context, execution lifecycle.Execution, operation string) (lifecycle.RunResult, R, error) {
 	var none R

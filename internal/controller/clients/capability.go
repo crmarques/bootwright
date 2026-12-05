@@ -215,7 +215,9 @@ func clientsLocation(machine string) string {
 	return reconciliation.RootOf(machine)
 }
 
-func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
+func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
+}
 
 // Destroy removes nothing. Clients are shared host dependencies that outlive
 // the context that selected them, exactly as setup's packages do, so the

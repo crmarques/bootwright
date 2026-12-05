@@ -280,6 +280,9 @@ block os-install-rhel-01
   phase pre-stop
   inverted 2 ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-02
   Machine/rhel-02 os-install-anaconda-v1 stage machines request 0ceb3707d1648073
   impact power-off rhel-02
@@ -300,6 +303,9 @@ block os-install-rhel-02
   phase pre-stop
   inverted 2 ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-02
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-03
   Machine/rhel-03 os-install-anaconda-v1 stage machines request b6dce252b850fd09
   impact power-off rhel-03
@@ -320,6 +326,9 @@ block os-install-rhel-03
   phase pre-stop
   inverted 2 ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-03
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block gate-pre-stop
   StopGate/pre-stop engine-stop-gate stage machines request 3fc91a35e492bd57
   depends os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
@@ -338,6 +347,8 @@ block ceph-client-rbd-canary
   effect data service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
   inverted 0
+  on-kept online
+  on-released leaves
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 6aa42386812169ed
   consumes data-loss
@@ -350,6 +361,8 @@ block ceph-policy-ssd-hosts
   effect data service/ceph/ceph-lab "Ceph policy ssd-hosts" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
   inverted 0
+  on-kept online
+  on-released leaves
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 6e7747d5a67c43bb
   consumes data-loss
@@ -361,6 +374,8 @@ block ceph-service-ceph-lab-crash
   effect data service/ceph/ceph-lab "Ceph service crash of ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
   inverted 0
+  on-kept online
+  on-released leaves
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fbad6590f5c5f370
   depends gate-pre-stop
@@ -374,6 +389,9 @@ block proxy-lab-proxy
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
   inverted 0
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block ceph-pool-rbd-data
   CephPool/rbd-data storage-ceph-core-v1 stage clusters request 3189927cead97f2d
   consumes data-loss
@@ -385,6 +403,8 @@ block ceph-pool-rbd-data
   needs host-released
   effect data service/ceph/ceph-lab "Ceph pool rbd-data" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
+  on-kept online
+  on-released leaves
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 068922c983bc2151
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
@@ -396,6 +416,8 @@ block ceph-cluster-ceph-lab
   needs host-released
   effect data service/ceph/ceph-lab "Ceph cluster ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
+  on-kept online
+  on-released leaves
 block ceph-host-ceph-lab-rhel-01
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request a9ab8d0f35516238
   exclusive ceph-host/rhel-01
@@ -405,6 +427,8 @@ block ceph-host-ceph-lab-rhel-01
   power-on rhel-01
   influence rhel-01
   check reads nothing
+  on-kept online
+  on-released leaves
 block ceph-host-ceph-lab-rhel-02
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 54efc5c9badfbe10
   exclusive ceph-host/rhel-02
@@ -414,6 +438,8 @@ block ceph-host-ceph-lab-rhel-02
   power-on rhel-02
   influence rhel-02
   check reads nothing
+  on-kept online
+  on-released leaves
 block ceph-host-ceph-lab-rhel-03
   CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 780f27e0c5c90513
   exclusive ceph-host/rhel-03
@@ -423,10 +449,15 @@ block ceph-host-ceph-lab-rhel-03
   power-on rhel-03
   influence rhel-03
   check reads nothing
+  on-kept online
+  on-released leaves
 block ceph-image-ceph-lab
   CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request 3784aa3e43515da5
   depends ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-pool-rbd-data ceph-service-ceph-lab-crash
   basis declared
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 4252fffc23cb01f6
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03
@@ -440,6 +471,9 @@ block dns-lab-dns
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
   inverted 3 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-rhel-01
   Machine/rhel-01 machine-libvirt-v1 stage machines request 87f6a3d1145bb9d3
   consumes data-loss
@@ -462,6 +496,9 @@ block machine-rhel-01
   power-off rhel-01
   phase deferred-stop
   inverted 3 ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 os-install-rhel-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-rhel-02
   Machine/rhel-02 machine-libvirt-v1 stage machines request 859530d972950f43
   consumes data-loss
@@ -484,6 +521,9 @@ block machine-rhel-02
   power-off rhel-02
   phase deferred-stop
   inverted 3 ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-02 os-install-rhel-02
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-rhel-03
   Machine/rhel-03 machine-libvirt-v1 stage machines request 4a6ce8c5c758b84c
   consumes data-loss
@@ -506,6 +546,9 @@ block machine-rhel-03
   power-off rhel-03
   phase deferred-stop
   inverted 3 ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-03 os-install-rhel-03
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ea6e63c27e71177c
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03
@@ -519,6 +562,9 @@ block ntp-lab-ntp
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
   inverted 3 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 12a2f5d75b318fc4
   exclusive path:/var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
@@ -526,6 +572,9 @@ block os-package-tree-rhel-9-8
   impact remove-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
   effect regenerable-content controller "the published package tree of rhel-9-8" removed
   inverted 6 ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 3f43636b0c6df83b
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 os-package-tree-rhel-9-8
@@ -540,6 +589,9 @@ block artifact-server-lab-artifacts
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
   inverted 4 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-package-tree-rhel-9-8
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 1d3570d8e38c5208
   depends machine-rhel-01 machine-rhel-02 machine-rhel-03
@@ -552,6 +604,9 @@ block substrate-host-lab-libvirt
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
   effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
   Environment/libvirt-3-nodes-ceph-host-variants controller-prerequisites stage controller request fa78fbaf4e01dbaf
   depends artifact-server-lab-artifacts ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-rbd-data ceph-service-ceph-lab-crash dns-lab-dns machine-rhel-01 machine-rhel-02 machine-rhel-03 ntp-lab-ntp os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
@@ -559,6 +614,9 @@ block controller-prerequisites
   effect configuration controller "the shared host packages and target clients of libvirt-3-nodes-ceph-host-variants" retained shared-host-software
   check reads nothing
   inverted 21 artifact-server-lab-artifacts ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-rbd-data ceph-service-ceph-lab-crash dns-lab-dns machine-rhel-01 machine-rhel-02 machine-rhel-03 ntp-lab-ntp os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 # removal phases
 pre-stop 3 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
 pre-stop-machines 3 machine-rhel-01 machine-rhel-02 machine-rhel-03

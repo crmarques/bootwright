@@ -856,7 +856,7 @@ func (HostCapability) ReleasesRetainedRoots(block reconciliation.Block) (bool, e
 }
 
 func (HostCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
-	facts := lifecycle.Facts{Bound: true, KeptOnline: true}
+	facts := lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), Bound: true, KeptOnline: true}
 	r, err := DecodeHostRequest(block.Request)
 	if err != nil {
 		return facts, err

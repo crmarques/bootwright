@@ -105,7 +105,7 @@ func (c MachineCapability) Removal(ctx context.Context, b reconciliation.Block) 
 }
 
 func (MachineCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}.Of(lifecycle.Realizes, block.Object), nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}.Of(lifecycle.Realizes, block.Object), nil
 }
 
 func (MachineCapability) DeletesMachine(reconciliation.Block) bool { return true }

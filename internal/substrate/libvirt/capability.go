@@ -325,7 +325,7 @@ func hostEffects(request HostRequest) []reconciliation.LocatedEffect {
 }
 
 func (HostCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
 }
 
 func (c HostCapability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
@@ -425,7 +425,7 @@ func (c MachineCapability) Removal(ctx context.Context, block reconciliation.Blo
 }
 
 func (MachineCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}.Of(lifecycle.Realizes, block.Object), nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}.Of(lifecycle.Realizes, block.Object), nil
 }
 
 func (c MachineCapability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {

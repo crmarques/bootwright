@@ -140,6 +140,15 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 			if inverse.ReplaySafe {
 				out.WriteString("  replay-safe\n")
 			}
+			if inverse.OnKept != "" {
+				fmt.Fprintf(&out, "  on-kept %s\n", inverse.OnKept)
+			}
+			if inverse.OnReleased != "" {
+				fmt.Fprintf(&out, "  on-released %s\n", inverse.OnReleased)
+			}
+			if inverse.KeptReason != "" {
+				fmt.Fprintf(&out, "  kept-reason %s\n", inverse.KeptReason)
+			}
 		}
 	}
 	out.WriteString("# removal phases\n")

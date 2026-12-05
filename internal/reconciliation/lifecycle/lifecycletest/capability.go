@@ -69,10 +69,11 @@ func (c *Capability) Removal(_ context.Context, block reconciliation.Block) (lif
 }
 
 func (c *Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	facts := lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}
 	if block.Kind != string(api.Machine) {
-		return lifecycle.Facts{}, nil
+		return facts, nil
 	}
-	return lifecycle.Facts{}.Of(lifecycle.Prepares, block.Object), nil
+	return facts.Of(lifecycle.Prepares, block.Object), nil
 }
 
 func (*Capability) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {

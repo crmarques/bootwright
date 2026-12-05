@@ -167,7 +167,7 @@ func (Capability) Removal(_ context.Context, block reconciliation.Block) (lifecy
 }
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}.Of(lifecycle.Prepares, block.Object), nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}.Of(lifecycle.Prepares, block.Object), nil
 }
 
 func removal(request Request) lifecycle.Removal {

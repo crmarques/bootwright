@@ -15,7 +15,7 @@ import (
 func TestADiscoveryIsRemovedBeforeTheStopOfTheMachineItPrepares(t *testing.T) {
 	t.Parallel()
 	want := lifecycle.Facts{Hosts: []lifecycle.HostLink{{Machine: unresolvedMachine, Relation: lifecycle.Prepares}, {Machine: unresolvedMachine, Relation: lifecycle.RunsOn}},
-		Bound: true, PreStopRemoval: true}
+		Bound: true, PreStopRemoval: true, OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}
 	for _, agent := range []bool{false, true} {
 		facts, err := Capability{}.Facts(unresolvedBlock(t, agent))
 		if err != nil || !reflect.DeepEqual(facts, want) {

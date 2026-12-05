@@ -147,7 +147,9 @@ func addonEffects(request Request) ([]reconciliation.LocatedEffect, error) {
 	return slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 }), nil
 }
 
-func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
+func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords)}, nil
+}
 func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	result, request, err := c.run(ctx, execution, "apply")
 	safe := driver.SafeEvidence(result.Evidence, execution.Block.RequestDigest, EvidenceVersion)

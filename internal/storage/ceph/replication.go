@@ -297,7 +297,7 @@ func (c ReplicationCapability) Observe(ctx context.Context, e lifecycle.Executio
 }
 
 func (ReplicationCapability) Facts(b reconciliation.Block) (lifecycle.Facts, error) {
-	facts := lifecycle.Facts{Bound: true, OnlineRemoval: true, KeptOnline: true}
+	facts := lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), Bound: true, OnlineRemoval: true, KeptOnline: true}
 	r, err := DecodeReplicationRequest(b.Request)
 	facts.OnlineKept = append(append([]string{}, r.Primary.Machines...), r.Secondary.Machines...)
 	if err != nil {

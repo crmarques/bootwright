@@ -632,7 +632,7 @@ func (c SignOnCapability) retirement(ctx context.Context, e lifecycle.Execution)
 
 func (SignOnCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	r, err := DecodeSignOnRequest(block.Request)
-	facts := lifecycle.Facts{Bound: true, OnlineRemoval: true, KeptOnline: true, OnlineKept: r.Machines}
+	facts := lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), Bound: true, OnlineRemoval: true, KeptOnline: true, OnlineKept: r.Machines}
 	if err != nil {
 		return facts, err
 	}

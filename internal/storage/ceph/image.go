@@ -263,7 +263,7 @@ func (ImageCapability) Removal(ctx context.Context, block reconciliation.Block) 
 }
 
 func (ImageCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
 }
 
 func imageRefusals() map[string]error {

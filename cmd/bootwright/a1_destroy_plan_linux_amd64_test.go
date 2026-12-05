@@ -268,9 +268,10 @@ func declaredStepFirst(t *testing.T, engine *walkEngine, plan reconciliation.Pla
 	return moved
 }
 
-// withThisBuildsOrder is the A1 plan with the phase, order, replay safety and
-// stop steps this build freezes for it, which the A1 build did not, so the proof first
-// finds the effects and basis the A1 build lacked.
+// withThisBuildsOrder is the A1 plan with the phase, order, replay safety, kept
+// and released modes and stop steps this build freezes for it, which the A1
+// build did not, so the proof first finds the effects and basis the A1 build
+// lacked.
 func withThisBuildsOrder(t *testing.T, engine *walkEngine, plan reconciliation.Plan) reconciliation.Plan {
 	t.Helper()
 	preview := thisBuildsRemoval(t, engine)
@@ -285,6 +286,7 @@ func withThisBuildsOrder(t *testing.T, engine *walkEngine, plan reconciliation.P
 		}
 		if computed.Inverse != nil {
 			inverse.Phase, inverse.Inverted, inverse.ReplaySafe = computed.Inverse.Phase, computed.Inverse.Inverted, computed.Inverse.ReplaySafe
+			inverse.OnKept, inverse.OnReleased, inverse.KeptReason = computed.Inverse.OnKept, computed.Inverse.OnReleased, computed.Inverse.KeptReason
 		}
 		definition.Inverse = nil
 		if inverse.Stated() {

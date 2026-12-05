@@ -429,6 +429,9 @@ block os-install-ceph-dc1-01
   phase pre-stop
   inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-install-ceph-dc1-02
   Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request 83c8aa8bf1c42e77
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
@@ -452,6 +455,9 @@ block os-install-ceph-dc1-02
   phase pre-stop
   inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-02
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-install-ceph-dc2-01
   Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request cdfb8a2f34a0ec25
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
@@ -475,6 +481,9 @@ block os-install-ceph-dc2-01
   phase pre-stop
   inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-01
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-install-ceph-dc2-02
   Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 3991cc12928e3af5
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
@@ -498,6 +507,9 @@ block os-install-ceph-dc2-02
   phase pre-stop
   inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-02
   replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block ceph-consumer-fdf-ocp-east
   CephConsumer/fdf-ocp-east ceph-export-v1 stage clusters request 47be3d89ecd77419
   exclusive ceph-mgr/ceph-shape ceph/ceph-shape
@@ -513,6 +525,8 @@ block ceph-consumer-fdf-ocp-east
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
   check reads nothing
   inverted 0
+  on-kept online
+  on-released erase
 block ceph-pool-rbd
   CephPool/rbd storage-ceph-core-v1 stage clusters request 5865df63d8d930e8
   consumes data-loss
@@ -526,6 +540,8 @@ block ceph-pool-rbd
   effect data service/ceph/ceph-shape "Ceph pool rbd" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
   inverted 0
+  on-kept online
+  on-released erase
 block ceph-signon-ceph-shape
   CephSignOn/ceph-shape-sso storage-ceph-signon-v1 stage clusters request e50fd4ee4afac8a6
   consumes data-loss
@@ -544,6 +560,8 @@ block ceph-signon-ceph-shape
   effect configuration service/ceph/ceph-shape "the Ceph sign-on ceph-shape-sso of ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
   inverted 0
+  on-kept online
+  on-released erase
 block ceph-filesystem-cephfs
   CephFilesystem/cephfs storage-ceph-core-v1 stage clusters request 0960581a158ca56b
   consumes data-loss
@@ -556,6 +574,8 @@ block ceph-filesystem-cephfs
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
   effect data service/ceph/ceph-shape "Ceph filesystem cephfs" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  on-kept online
+  on-released erase
 block ceph-pool-fdf-ocp-east-rbd
   CephPool/fdf-ocp-east-rbd storage-ceph-core-v1 stage clusters request 7153442a99e7fb70
   consumes data-loss
@@ -568,6 +588,8 @@ block ceph-pool-fdf-ocp-east-rbd
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
   effect data service/ceph/ceph-shape "Ceph pool fdf-ocp-east-rbd" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  on-kept online
+  on-released erase
 block ceph-service-ceph-shape-crash
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 6ae7467b0edd77de
   consumes data-loss
@@ -579,6 +601,8 @@ block ceph-service-ceph-shape-crash
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
   effect data service/ceph/ceph-shape "Ceph service crash of ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  on-kept online
+  on-released erase
 block ceph-service-ceph-shape-mgmt-gateway
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request da8bbf8eef102edb
   consumes data-loss
@@ -590,6 +614,8 @@ block ceph-service-ceph-shape-mgmt-gateway
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
   effect data service/ceph/ceph-shape "Ceph service mgmt-gateway of ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  on-kept online
+  on-released erase
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request a2385895a8f1dabd
   consumes data-loss
@@ -602,6 +628,8 @@ block ceph-pool-cephfs-data
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
   effect data service/ceph/ceph-shape "Ceph pool cephfs-data" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  on-kept online
+  on-released erase
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 85cceb83a321319f
   consumes data-loss
@@ -614,6 +642,8 @@ block ceph-pool-cephfs-metadata
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
   effect data service/ceph/ceph-shape "Ceph pool cephfs-metadata" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  on-kept online
+  on-released erase
 block ceph-service-ceph-shape-monitoring
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request a2908a75db96acf4
   exclusive ceph-mgr/ceph-shape
@@ -626,6 +656,8 @@ block ceph-service-ceph-shape-monitoring
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
   effect data service/ceph/ceph-shape "Ceph service monitoring of ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  on-kept online
+  on-released erase
 block ceph-settings-ceph-shape
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request afd2656e3cc50b4c
   exclusive ceph-mgr/ceph-shape
@@ -638,6 +670,8 @@ block ceph-settings-ceph-shape
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
   effect data service/ceph/ceph-shape "Ceph settings ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  on-kept online
+  on-released erase
 block ceph-cluster-ceph-shape
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request e27e7d1a9ec15b6a
   exclusive ceph-mgr/ceph-shape ceph/ceph-shape
@@ -658,6 +692,8 @@ block ceph-cluster-ceph-shape
   effect data service/ceph/ceph-shape "Ceph cluster ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   power-on ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  on-kept online
+  on-released erase
 block gate-retirement-1
   StopGate/retirement-1 engine-stop-gate stage machines request 530777d4c2096608
   depends ceph-cluster-ceph-shape
@@ -677,6 +713,8 @@ block ceph-host-ceph-shape-ceph-dc1-01
   effect data machine/ceph-dc1-01/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
   inverted 2 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
+  on-kept online
+  on-released erase
 block ceph-host-ceph-shape-ceph-dc1-02
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request e3994ea581f44c2f
   exclusive ceph-host/ceph-dc1-02
@@ -689,6 +727,8 @@ block ceph-host-ceph-shape-ceph-dc1-02
   effect data machine/ceph-dc1-02/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
   inverted 2 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
+  on-kept online
+  on-released erase
 block ceph-host-ceph-shape-ceph-dc2-01
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request b5bb8c9f9152f008
   exclusive ceph-host/ceph-dc2-01
@@ -701,6 +741,8 @@ block ceph-host-ceph-shape-ceph-dc2-01
   effect data machine/ceph-dc2-01/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
   inverted 2 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
+  on-kept online
+  on-released erase
 block ceph-host-ceph-shape-ceph-dc2-02
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request c7f2237e8de0bf20
   exclusive ceph-host/ceph-dc2-02
@@ -713,6 +755,8 @@ block ceph-host-ceph-shape-ceph-dc2-02
   effect data machine/ceph-dc2-02/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
   inverted 2 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
+  on-kept online
+  on-released erase
 block ceph-host-ceph-shape-ceph-dc3-arbiter
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 569cd110f8d7f315
   exclusive ceph-host/ceph-dc3-arbiter
@@ -725,10 +769,15 @@ block ceph-host-ceph-shape-ceph-dc3-arbiter
   influence ceph-dc3-arbiter
   check reads nothing
   inverted 2 ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east
+  on-kept online
+  on-released leaves
 block ceph-image-ceph-shape
   CephCluster/ceph-shape storage-ceph-image-v1 stage clusters request ff512a0b4f7b94bd
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-filesystem-cephfs ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-rbd ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape
   basis declared
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-firewall-ceph-dc1-01
   Machine/ceph-dc1-01 os-host-firewall-v1 stage machines request 79f5938c73702fa5
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter
@@ -739,6 +788,9 @@ block os-firewall-ceph-dc1-01
   power-on ceph-dc1-01
   influence ceph-dc1-01
   phase online
+  on-kept refuses
+  on-released refuses
+  kept-reason it states no removal of its own on a Machine that stays
 block os-firewall-ceph-dc1-02
   Machine/ceph-dc1-02 os-host-firewall-v1 stage machines request f68cb371b9c8691c
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter
@@ -749,6 +801,9 @@ block os-firewall-ceph-dc1-02
   power-on ceph-dc1-02
   influence ceph-dc1-02
   phase online
+  on-kept refuses
+  on-released refuses
+  kept-reason it states no removal of its own on a Machine that stays
 block os-firewall-ceph-dc2-01
   Machine/ceph-dc2-01 os-host-firewall-v1 stage machines request d7fc062fb7b6d26a
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter
@@ -759,6 +814,9 @@ block os-firewall-ceph-dc2-01
   power-on ceph-dc2-01
   influence ceph-dc2-01
   phase online
+  on-kept refuses
+  on-released refuses
+  kept-reason it states no removal of its own on a Machine that stays
 block os-firewall-ceph-dc2-02
   Machine/ceph-dc2-02 os-host-firewall-v1 stage machines request 759aab39b24d05ba
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter
@@ -769,6 +827,9 @@ block os-firewall-ceph-dc2-02
   power-on ceph-dc2-02
   influence ceph-dc2-02
   phase online
+  on-kept refuses
+  on-released refuses
+  kept-reason it states no removal of its own on a Machine that stays
 block os-firewall-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-host-firewall-v1 stage infrastructure-services request a97d8fb5e10312e6
   exclusive provided-os/ceph-dc3-arbiter
@@ -781,6 +842,9 @@ block os-firewall-ceph-dc3-arbiter
   power-on ceph-dc3-arbiter
   influence ceph-dc3-arbiter
   phase online
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-update-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-provided-update-v1 stage machines request 52cd461bd2257359
   exclusive provided-os/ceph-dc3-arbiter
@@ -789,6 +853,8 @@ block os-update-ceph-dc3-arbiter
   survives ceph-dc3-arbiter (removed by os-update-ceph-dc3-arbiter)
   effect data machine/ceph-dc3-arbiter/root "the installed updates, the DNF plugin and its receipts" retained operator-owned-host
   basis declared
+  on-kept untouched
+  on-released leaves
 block os-firewall-prepare-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-host-firewall-v1 stage infrastructure-services request f211475b6152856c
   exclusive provided-os/ceph-dc3-arbiter
@@ -799,6 +865,9 @@ block os-firewall-prepare-ceph-dc3-arbiter
   effect host-setting machine/ceph-dc3-arbiter/root "the firewalld package and its running daemon" retained operator-owned-host
   basis declared
   influence ceph-dc3-arbiter
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-time-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-provided-time-v1 stage machines request f9a11ca5400f94f8
   exclusive provided-os/ceph-dc3-arbiter
@@ -808,6 +877,8 @@ block os-time-ceph-dc3-arbiter
   effect configuration machine/ceph-dc3-arbiter/root "the receipt /etc/bootwright/provided-time.json" retained operator-owned-host
   effect host-setting machine/ceph-dc3-arbiter/root "the chrony package and /etc/chrony.conf" retained operator-owned-host
   basis declared
+  on-kept untouched
+  on-released leaves
 block physical-erase-ceph-dc1-01
   Machine/ceph-dc1-01 physical-erase-v1 stage machines request a6ecb7f9e4ddd760
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
@@ -828,6 +899,9 @@ block physical-erase-ceph-dc1-01
   effect disk-overwrite machine/ceph-dc1-01/disk/EXAMPLE-CEPH-DC1-01-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC1-01-D02" removed
   power-off ceph-dc1-01
   inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-ceph-dc1-02
   Machine/ceph-dc1-02 physical-erase-v1 stage machines request 5e4f96b91063cc43
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
@@ -848,6 +922,9 @@ block physical-erase-ceph-dc1-02
   effect disk-overwrite machine/ceph-dc1-02/disk/EXAMPLE-CEPH-DC1-02-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC1-02-D02" removed
   power-off ceph-dc1-02
   inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-02
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-ceph-dc2-01
   Machine/ceph-dc2-01 physical-erase-v1 stage machines request c1ea3561a89fc0c7
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
@@ -868,6 +945,9 @@ block physical-erase-ceph-dc2-01
   effect disk-overwrite machine/ceph-dc2-01/disk/EXAMPLE-CEPH-DC2-01-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC2-01-D02" removed
   power-off ceph-dc2-01
   inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-ceph-dc2-02
   Machine/ceph-dc2-02 physical-erase-v1 stage machines request 724d076aebcbc5db
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
@@ -888,6 +968,9 @@ block physical-erase-ceph-dc2-02
   effect disk-overwrite machine/ceph-dc2-02/disk/EXAMPLE-CEPH-DC2-02-D02 "the metadata regions of serial:EXAMPLE-CEPH-DC2-02-D02" removed
   power-off ceph-dc2-02
   inverted 7 ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-02
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-artifact-server
   ArtifactServer/artifact-server artifact-server-nginx-v1 stage infrastructure-services request 262483e2d9785e2d
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
@@ -902,11 +985,17 @@ block artifact-server-artifact-server
   effect data controller "the service unit, listeners and content root of artifact-server" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of artifact-server" retained shared-host-software
   inverted 8 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block ceph-erase-ceph-shape
   CephCluster/ceph-shape storage-ceph-physical-retirement-v1 stage machines request ace86db4bf5bc2b8
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   check reads nothing
   inverted 14 ceph-consumer-fdf-ocp-east ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-registration-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-provided-registration-v1 stage machines request 61ea7b09710fc0d7
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter
@@ -915,6 +1004,8 @@ block os-registration-ceph-dc3-arbiter
   effect configuration machine/ceph-dc3-arbiter/root "the receipt /etc/bootwright/provided-registration.json" retained operator-owned-host
   effect credential machine/ceph-dc3-arbiter/root "the Satellite registration, its CA /etc/rhsm/ca/bootwright-satellite.pem and its repository files" retained operator-owned-host
   basis declared
+  on-kept untouched
+  on-released leaves
 block machine-ceph-dc1-01
   Machine/ceph-dc1-01 machine-baremetal-v1 stage machines request a40ac4cbc8d4204c
   depends ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-install-ceph-dc1-01 physical-erase-ceph-dc1-01
@@ -924,6 +1015,9 @@ block machine-ceph-dc1-01
   basis declared
   power-off ceph-dc1-01
   inverted 9 ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-01 physical-erase-ceph-dc1-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-ceph-dc1-02
   Machine/ceph-dc1-02 machine-baremetal-v1 stage machines request e35d308156d392b7
   depends ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-02 os-install-ceph-dc1-02 physical-erase-ceph-dc1-02
@@ -933,6 +1027,9 @@ block machine-ceph-dc1-02
   basis declared
   power-off ceph-dc1-02
   inverted 9 ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc1-02 physical-erase-ceph-dc1-02
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-ceph-dc2-01
   Machine/ceph-dc2-01 machine-baremetal-v1 stage machines request 3df24c6fd6b51c94
   depends ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-01 os-install-ceph-dc2-01 physical-erase-ceph-dc2-01
@@ -942,6 +1039,9 @@ block machine-ceph-dc2-01
   basis declared
   power-off ceph-dc2-01
   inverted 9 ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-01 physical-erase-ceph-dc2-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-ceph-dc2-02
   Machine/ceph-dc2-02 machine-baremetal-v1 stage machines request 4864f22c64615445
   depends ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-02 os-install-ceph-dc2-02 physical-erase-ceph-dc2-02
@@ -951,6 +1051,9 @@ block machine-ceph-dc2-02
   basis declared
   power-off ceph-dc2-02
   inverted 9 ceph-cluster-ceph-shape ceph-erase-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-install-ceph-dc2-02 physical-erase-ceph-dc2-02
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-hostname-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter os-provided-hostname-v1 stage machines request 1f2a475d08b95658
   exclusive provided-os/ceph-dc3-arbiter
@@ -959,6 +1062,8 @@ block os-hostname-ceph-dc3-arbiter
   survives ceph-dc3-arbiter (removed by os-hostname-ceph-dc3-arbiter)
   effect host-setting machine/ceph-dc3-arbiter/root "the static hostname" retained operator-owned-host
   basis declared
+  on-kept untouched
+  on-released leaves
 block machine-hardware-ceph-dc3-arbiter
   Machine/ceph-dc3-arbiter machine-hardware-v1 stage infrastructure-services request 46b19619b89e1b24
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc3-arbiter os-hostname-ceph-dc3-arbiter os-registration-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter
@@ -967,12 +1072,18 @@ block machine-hardware-ceph-dc3-arbiter
   survives ceph-dc3-arbiter (removed by machine-hardware-ceph-dc3-arbiter)
   effect data machine/ceph-dc3-arbiter/root "the server and everything installed on it" retained operator-owned-host
   basis declared
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
   Environment/physical-tiebreaker-signon controller-prerequisites stage controller request f5e867c30eec5f52
   depends artifact-server-artifact-server ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-erase-ceph-shape ceph-filesystem-cephfs ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter ceph-image-ceph-shape ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-rbd ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape machine-ceph-dc1-01 machine-ceph-dc1-02 machine-ceph-dc2-01 machine-ceph-dc2-02 machine-hardware-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-firewall-ceph-dc3-arbiter os-firewall-prepare-ceph-dc3-arbiter os-hostname-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-registration-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of physical-tiebreaker-signon" retained shared-host-software
   check reads nothing
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block os-firewall-controller
   Machine/controller os-host-firewall-v1 stage infrastructure-services request 7ef08c565db3c992
   depends artifact-server-artifact-server controller-prerequisites
@@ -982,6 +1093,9 @@ block os-firewall-controller
   power-on controller
   influence controller
   phase online
+  on-kept refuses
+  on-released refuses
+  kept-reason it states no removal of its own on a Machine that stays
 block os-firewall-prepare-controller
   Machine/controller os-host-firewall-v1 stage infrastructure-services request e8478b8f1a6dd940
   depends artifact-server-artifact-server controller-prerequisites os-firewall-controller
@@ -989,6 +1103,9 @@ block os-firewall-prepare-controller
   effect host-setting machine/controller/root "the firewalld package and its running daemon" retained shared-host-software
   basis declared
   influence controller
+  on-kept refuses
+  on-released refuses
+  kept-reason it states no removal of its own on a Machine that stays
 # removal phases
 pre-stop 4 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02
 pre-stop-machines 0

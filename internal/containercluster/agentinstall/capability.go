@@ -169,7 +169,7 @@ func (c MediaCapability) Removal(ctx context.Context, block reconciliation.Block
 }
 
 func (MediaCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords)}, nil
 }
 
 // KeptHostsRefusal admits the media's removal while its nodes stay, since it

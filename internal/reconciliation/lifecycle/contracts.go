@@ -472,6 +472,20 @@ type Facts struct {
 	OnlineRetirement []string
 	KeptOnline       bool
 	OnlineKept       []string
+	OnKept           KeptDeclaration
+}
+
+type KeptDeclaration struct {
+	Mode   string
+	Reason string
+}
+
+const NoKeptRemoval = "it states no removal of its own on a Machine that stays"
+
+func KeptAs(mode string) KeptDeclaration { return KeptDeclaration{Mode: mode} }
+
+func RefusedWhileKept(reason string) KeptDeclaration {
+	return KeptDeclaration{Mode: reconciliation.OnKeptRefuses, Reason: reason}
 }
 
 func (f Facts) Of(relation HostRelation, machine string) Facts {

@@ -236,7 +236,7 @@ func (c ConsumerCapability) Observe(ctx context.Context, e lifecycle.Execution) 
 }
 func (ConsumerCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	r, err := DecodeConsumerRequest(block.Request)
-	return lifecycle.Facts{Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, boundMachines(r.Machines, r.Provided)), Bound: true, OnlineRemoval: true, KeptOnline: true, OnlineKept: r.Machines}, err
+	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, boundMachines(r.Machines, r.Provided)), Bound: true, OnlineRemoval: true, KeptOnline: true, OnlineKept: r.Machines}, err
 }
 func (c ConsumerCapability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	return c.removal().Removal(ctx, block)

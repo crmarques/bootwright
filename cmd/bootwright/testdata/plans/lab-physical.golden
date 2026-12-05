@@ -163,6 +163,8 @@ block cluster-install-physical
   effect host-setting machine/physical-05/bmc "the artifact server's certificate authority imported into the BMC of physical-05" retained released-machine
   influence physical-01 physical-02 physical-03 physical-04 physical-05
   inverted 0
+  on-kept records
+  on-released leaves
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request f8c9663ef6bbbe52
   depends gate-managed
@@ -176,6 +178,9 @@ block proxy-lab-proxy
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
   inverted 0
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block cluster-media-physical
   OpenShiftCluster/physical cluster-media-agent-v1 stage clusters request c360723e8567897c
   depends cluster-install-physical
@@ -184,6 +189,8 @@ block cluster-media-physical
   group remove-published machines controller
   group verify-absence machines controller
   effect regenerable-content controller "the agent image and installer work area of physical" removed
+  on-kept records
+  on-released leaves
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request c6c55efadb62e452
   depends cluster-install-physical
@@ -196,6 +203,9 @@ block dns-lab-dns
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-physical-01
   Machine/physical-01 machine-baremetal-v1 stage machines request 8e948f8477ba2d87
   depends cluster-install-physical
@@ -204,6 +214,9 @@ block machine-physical-01
   effect data machine/physical-01/root "the server and everything installed on it" retained released-machine
   basis declared
   power-off physical-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-physical-02
   Machine/physical-02 machine-baremetal-v1 stage machines request 2df062da97c6a11e
   depends cluster-install-physical
@@ -212,6 +225,9 @@ block machine-physical-02
   effect data machine/physical-02/root "the server and everything installed on it" retained released-machine
   basis declared
   power-off physical-02
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-physical-03
   Machine/physical-03 machine-baremetal-v1 stage machines request a2b25dd6d5bf9619
   depends cluster-install-physical
@@ -220,6 +236,9 @@ block machine-physical-03
   effect data machine/physical-03/root "the server and everything installed on it" retained released-machine
   basis declared
   power-off physical-03
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-physical-04
   Machine/physical-04 machine-baremetal-v1 stage machines request 2e45847b8247ce4b
   depends cluster-install-physical
@@ -228,6 +247,9 @@ block machine-physical-04
   effect data machine/physical-04/root "the server and everything installed on it" retained released-machine
   basis declared
   power-off physical-04
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-physical-05
   Machine/physical-05 machine-baremetal-v1 stage machines request 6c5b3d4bab2ed615
   depends cluster-install-physical
@@ -236,6 +258,9 @@ block machine-physical-05
   effect data machine/physical-05/root "the server and everything installed on it" retained released-machine
   basis declared
   power-off physical-05
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 53ceb189163b69fb
   depends cluster-install-physical
@@ -248,6 +273,9 @@ block ntp-lab-ntp
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2b443a2f6a9f5ddd
   depends cluster-media-physical
@@ -261,12 +289,18 @@ block artifact-server-lab-artifacts
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
   Environment/lab-physical controller-prerequisites stage controller request 8c855c6781e59090
   depends artifact-server-lab-artifacts cluster-install-physical cluster-media-physical dns-lab-dns machine-physical-01 machine-physical-02 machine-physical-03 machine-physical-04 machine-physical-05 ntp-lab-ntp proxy-lab-proxy
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-physical" retained shared-host-software
   check reads nothing
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 # removal phases
 pre-stop 0
 pre-stop-machines 0

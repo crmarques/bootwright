@@ -993,6 +993,10 @@ func (v *testView) RetainDependencies(_ context.Context, sources []prerequisites
 // engine calls it from each running block's own goroutine, so what it records
 // is guarded.
 type testCapability struct {
+	// declared and keptOnline replace, per block, the kept declaration and
+	// the kept online fact doubleFacts derives.
+	declared   map[string]KeptDeclaration
+	keptOnline map[string]bool
 	// attemptLends counts, per block, each lend of bound material to an
 	// attempt (lendBound under engine.attempt), read from the declaration it
 	// consults.
@@ -5390,6 +5394,11 @@ func TestUnknownApplyResultNamesItsRecovery(t *testing.T) {
 	if block.Attempts != 1 || block.Outcome != "unknown" || block.Unresolved == nil || block.Unresolved.Reason == "" || block.Unresolved.Remedy == "" {
 		t.Fatalf("block = %+v", block)
 	}
+}
+
+func (c *testCapability) keptDeclared(block reconciliation.Block) (KeptDeclaration, bool, bool) {
+	declaration, set := c.declared[block.ID]
+	return declaration, c.keptOnline[block.ID], set
 }
 
 func (c *testCapability) Facts(block reconciliation.Block) (Facts, error) {

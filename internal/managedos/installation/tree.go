@@ -231,7 +231,7 @@ func (TreeCapability) Removal(ctx context.Context, block reconciliation.Block) (
 }
 
 func (TreeCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
 }
 func (c TreeCapability) run(ctx context.Context, execution lifecycle.Execution, operation string) (lifecycle.RunResult, TreeRequest, error) {
 	if err := ctx.Err(); err != nil {

@@ -69,7 +69,9 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 		Effects: []reconciliation.LocatedEffect{reconciliation.RetainedEffect(reconciliation.EffectConfiguration, reconciliation.LocationCluster+"/"+r.Cluster, "the secondary-network objects of "+r.Cluster, reconciliation.RetainedOutlivesContext)}}, nil
 }
 
-func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) { return lifecycle.Facts{}, nil }
+func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords)}, nil
+}
 func (c Capability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
 	if err := ctx.Err(); err != nil {
 		return lifecycle.Result{}, err

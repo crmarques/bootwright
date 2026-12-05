@@ -13,7 +13,7 @@ import (
 // another relation answers it, and every other Machine step prepares it.
 func ownFacts(double any, block reconciliation.Block) Facts {
 	if block.Kind != string(api.Machine) {
-		return Facts{}
+		return Facts{OnKept: keptDeclaration(double)}
 	}
 	relation := Prepares
 	if _, reads := double.(MachineStartPower); reads {
@@ -22,7 +22,16 @@ func ownFacts(double any, block reconciliation.Block) Facts {
 	if declared, declares := double.(interface{ hostRelation() HostRelation }); declares {
 		relation = declared.hostRelation()
 	}
-	return Facts{}.Of(relation, block.Object)
+	return Facts{OnKept: keptDeclaration(double)}.Of(relation, block.Object)
+}
+
+// keptDeclaration declares records for a double that states a removal on kept
+// hosts and refuses for every other double, as the production bindings do.
+func keptDeclaration(double any) KeptDeclaration {
+	if _, removes := double.(KeptHostRemoval); removes {
+		return KeptAs(reconciliation.OnKeptRecords)
+	}
+	return RefusedWhileKept(NoKeptRemoval)
 }
 
 // doubleFacts builds a test double's facts from the per-block answers it
@@ -69,6 +78,15 @@ func doubleFacts(double any, block reconciliation.Block) (Facts, error) {
 	}); keeps {
 		machines, err := kept.onlineKeptHosts(block)
 		facts.KeptOnline, facts.OnlineKept, errs = true, machines, append(errs, err)
+	}
+	if declared, declares := double.(interface {
+		keptDeclared(reconciliation.Block) (KeptDeclaration, bool, bool)
+	}); declares {
+		declaration, online, set := declared.keptDeclared(block)
+		if set {
+			facts.OnKept = declaration
+		}
+		facts.KeptOnline = facts.KeptOnline || online
 	}
 	return facts, errors.Join(errs...)
 }

@@ -185,6 +185,8 @@ block cluster-install-sno
   effect host-setting machine/sno-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-sno-01
   influence sno-01
   inverted 0
+  on-kept records
+  on-released leaves
 block os-hostname-mirror
   Machine/mirror os-provided-hostname-v1 stage machines request 4087282fd0e0ffec
   exclusive provided-os/mirror
@@ -193,6 +195,8 @@ block os-hostname-mirror
   effect host-setting machine/mirror/root "the static hostname" retained operator-owned-host
   basis declared
   inverted 0
+  on-kept untouched
+  on-released leaves
 block cluster-media-sno
   OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request 76c6dc53371894cb
   depends cluster-install-sno
@@ -201,6 +205,8 @@ block cluster-media-sno
   group remove-published machines controller
   group verify-absence machines controller
   effect regenerable-content controller "the agent image and installer work area of sno" removed
+  on-kept records
+  on-released leaves
 block dns-lab-dns
   DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request efa1105db081ab08
   depends cluster-install-sno
@@ -213,6 +219,9 @@ block dns-lab-dns
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-dns" removed
   effect regenerable-content controller "the pulled image 203.0.113.20:5000/docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-sno-01
   Machine/sno-01 machine-libvirt-v1 stage machines request 4987ab5011fc010a
   consumes data-loss
@@ -232,6 +241,9 @@ block machine-sno-01
   effect regenerable-content controller "the pulled image 203.0.113.20:5000/quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of sno-01" retained shared-host-software
   effect data machine/sno-01/root "the virtual machine sno-01 and its disks" removed
   power-off sno-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
   NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request d3bae94624c4dc65
   depends cluster-install-sno
@@ -244,6 +256,9 @@ block ntp-lab-ntp
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-ntp" removed
   effect regenerable-content controller "the pulled image 203.0.113.20:5000/docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
   ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request d3bde6876c60c78f
   depends cluster-media-sno
@@ -257,6 +272,9 @@ block artifact-server-lab-artifacts
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-artifacts" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block mirror-release-sno
   OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request 4cdd0944e40d7a85
   exclusive registry-push:mirror-registry
@@ -265,6 +283,9 @@ block mirror-release-sno
   effect regenerable-content service/Registry/mirror-registry "the release of sno this fill copied into it" taken-back-by registry-mirror-registry
   basis declared
   taken back by registry-mirror-registry
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request c7c262d1785ab975
   depends cluster-install-sno cluster-media-sno
@@ -277,6 +298,9 @@ block proxy-lab-proxy
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
   effect data controller "the service unit, listeners and content root of lab-proxy" removed
   effect regenerable-content controller "the pulled image 203.0.113.20:5000/docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 2b96a32087d55c62
   depends machine-sno-01
@@ -289,6 +313,9 @@ block substrate-host-lab-libvirt
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
   effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block mirror-images-lab-sno-release-mirror
   Registry/mirror-registry mirror-images-v1 stage infrastructure-services request e91876c4bbdab7fc
   depends dns-lab-dns machine-sno-01 ntp-lab-ntp proxy-lab-proxy
@@ -296,6 +323,9 @@ block mirror-images-lab-sno-release-mirror
   effect regenerable-content service/Registry/mirror-registry "the images this fill pushed into it" taken-back-by registry-mirror-registry
   basis declared
   taken back by registry-mirror-registry
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block registry-mirror-registry
   Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request 1f58f8a4fd77a70c
   depends dns-lab-dns machine-sno-01 mirror-images-lab-sno-release-mirror mirror-release-sno ntp-lab-ntp proxy-lab-proxy
@@ -309,18 +339,27 @@ block registry-mirror-registry
   effect configuration machine/mirror/root "the hosted root /var/lib/bootwright-hosted that held the content root of mirror-registry" retained operator-owned-host
   effect data machine/mirror/root "the service unit, listeners and content root of mirror-registry" removed
   effect regenerable-content machine/mirror/root "the pulled image docker.io/library/registry@sha256:38907510915c3f1604c7e83d6ab602ab3020d092f73bdaed8696773693ff768c of mirror-registry" retained operator-owned-host
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block controller-mirrored-clients
   Environment/lab-sno-release-mirror controller-prerequisites stage controller request 27f53295367dd77c
   depends artifact-server-lab-artifacts cluster-install-sno cluster-media-sno dns-lab-dns machine-sno-01 mirror-images-lab-sno-release-mirror mirror-release-sno ntp-lab-ntp os-hostname-mirror proxy-lab-proxy registry-mirror-registry substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-sno-release-mirror" retained shared-host-software
   check reads nothing
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block mirror-files-lab-sno-release-mirror
   ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request f387b30146b1ed1d
   exclusive path:/var/lib/bootwright-hosted/lab-sno-release-mirror/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-release-mirror
   depends controller-mirrored-clients
   impact remove-content /var/lib/bootwright-hosted/lab-sno-release-mirror/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-release-mirror
   survives mirror (removed by mirror-files-lab-sno-release-mirror)
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-mirror-artifacts
   ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request fccce8f6263565b6
   depends controller-mirrored-clients mirror-files-lab-sno-release-mirror
@@ -334,6 +373,9 @@ block artifact-server-mirror-artifacts
   effect configuration machine/mirror/root "the hosted root /var/lib/bootwright-hosted that held the content root of mirror-artifacts" retained operator-owned-host
   effect data machine/mirror/root "the service unit, listeners and content root of mirror-artifacts" removed
   effect regenerable-content machine/mirror/root "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of mirror-artifacts" retained operator-owned-host
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block machine-hardware-mirror
   Machine/mirror machine-hardware-v1 stage infrastructure-services request 502d82821ee7d388
   depends artifact-server-mirror-artifacts os-hostname-mirror registry-mirror-registry
@@ -341,12 +383,18 @@ block machine-hardware-mirror
   survives mirror (removed by machine-hardware-mirror)
   effect data machine/mirror/root "the server and everything installed on it" retained operator-owned-host
   basis declared
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
   Environment/lab-sno-release-mirror controller-prerequisites stage controller request ff0ff956ec383e02
   depends artifact-server-lab-artifacts artifact-server-mirror-artifacts cluster-install-sno cluster-media-sno controller-mirrored-clients dns-lab-dns machine-hardware-mirror machine-sno-01 mirror-files-lab-sno-release-mirror mirror-images-lab-sno-release-mirror mirror-release-sno ntp-lab-ntp os-hostname-mirror proxy-lab-proxy registry-mirror-registry substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-sno-release-mirror" retained shared-host-software
   check reads nothing
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
 # removal phases
 pre-stop 0
 pre-stop-machines 0

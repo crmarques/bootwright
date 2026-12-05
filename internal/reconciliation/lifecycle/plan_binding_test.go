@@ -16,7 +16,7 @@ type preparingCapability struct {
 }
 
 func (c preparingCapability) Facts(reconciliation.Block) (Facts, error) {
-	return Facts{}.Of(Prepares, c.machine), nil
+	return Facts{OnKept: RefusedWhileKept(NoKeptRemoval)}.Of(Prepares, c.machine), nil
 }
 
 func TestTheDestroyQuestionNamesTheMachineAConsumingPreparationAffects(t *testing.T) {

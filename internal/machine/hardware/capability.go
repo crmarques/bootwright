@@ -106,7 +106,7 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 }
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}.Of(lifecycle.Claims, block.Object), nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}.Of(lifecycle.Claims, block.Object), nil
 }
 
 func (c Capability) PromptApplyStart(ctx context.Context, p lifecycle.Probe) error {

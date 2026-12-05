@@ -398,7 +398,7 @@ func (c SMBCapability) Removal(ctx context.Context, block reconciliation.Block) 
 
 func (SMBCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	r, err := DecodeSMBRequest(block.Request)
-	facts := lifecycle.Facts{Bound: true, OnlineRemoval: true, KeptOnline: true, OnlineKept: r.Machines}
+	facts := lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), Bound: true, OnlineRemoval: true, KeptOnline: true, OnlineKept: r.Machines}
 	if err != nil {
 		return facts, err
 	}

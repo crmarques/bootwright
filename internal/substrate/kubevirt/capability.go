@@ -157,7 +157,7 @@ func (c HostCapability) Removal(_ context.Context, block reconciliation.Block) (
 }
 
 func (HostCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
 }
 
 // Apply runs the proof. It changes nothing on the host, so a proof that holds
@@ -684,7 +684,7 @@ func instanceRunning(phase string) bool {
 
 func (MachineCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	request, err := DecodeMachineRequest(block.Request)
-	return lifecycle.Facts{OnlineRemoval: err == nil && request.HostCluster != ""}.Of(lifecycle.Realizes, block.Object), err
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval), OnlineRemoval: err == nil && request.HostCluster != ""}.Of(lifecycle.Realizes, block.Object), err
 }
 
 func (MachineCapability) PowerContainer(block reconciliation.Block) (reconciliation.ObjectRef, error) {

@@ -452,7 +452,7 @@ func subjectOf(r Request, object string) string {
 	return r.Action + " " + object
 }
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
-	facts := lifecycle.Facts{Bound: true, OnlineRemoval: true, KeptOnline: true}
+	facts := lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), Bound: true, OnlineRemoval: true, KeptOnline: true}
 	r, err := DecodeRequest(block.Request)
 	if err != nil {
 		return facts, err

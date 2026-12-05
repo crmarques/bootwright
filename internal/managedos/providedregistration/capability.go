@@ -211,7 +211,7 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 }
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}.Of(lifecycle.Prepares, block.Object), nil
+	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptUntouched)}.Of(lifecycle.Prepares, block.Object), nil
 }
 
 func retentionDescription(machine string) string {

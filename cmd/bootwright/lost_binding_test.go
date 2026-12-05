@@ -48,7 +48,7 @@ func (removableCapability) Plan(context.Context, lifecycle.PlanInput) (lifecycle
 }
 
 func (removableCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{}, nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
 }
 
 func (removableCapability) Removal(_ context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
