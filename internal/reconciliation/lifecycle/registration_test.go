@@ -2036,16 +2036,26 @@ func TestTheRemovalOfTheLargestApplyFreezesItsGatesWithinItsRoom(t *testing.T) {
 	if gates := stopGates(frozen); len(frozen.Blocks) != reconciliation.MaxBlocks+1 || len(gates) != 1 || gates[0].ID != "gate-managed" {
 		t.Fatalf("the removal froze %d blocks and the stop gates %v", len(frozen.Blocks), planIDs(reconciliation.Plan{Blocks: gates}))
 	}
-	encoded, err := json.Marshal(frozen)
+	encoded, err := canonicaljson.Encode(frozen, canonicaljson.Line)
 	if err != nil || len(encoded) > operationstore.MaxPlanBytes {
 		t.Fatalf("the frozen removal encodes in %d bytes (%v), over %d", len(encoded), err, operationstore.MaxPlanBytes)
 	}
-	room := operationstore.AdmissionEntries(applied) - operationstore.FirstPassEntries(applied) - operationstore.ReservedEntries
-	if want := 2 * operationstore.FirstPassEntries(frozen); room < want {
-		t.Fatalf("the apply keeps %d entries for its removals, and the frozen removal and its replacement take %d", room, want)
+	gateless, err := applied.Inverse()
+	if err != nil {
+		t.Fatal(err)
 	}
-	kept := operationstore.AdmissionBytes(applied, len(encoded)) - operationstore.ReservedBytes
-	if want := 2 * (int64(len(encoded)) + int64(len(frozen.Blocks))*operationstore.FirstPassBlockBytes); kept < want {
+	sized, err := canonicaljson.Encode(gateless, canonicaljson.Line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := operationstore.RoomOf(operationstore.RemovalBlocks(gateless), len(sized))
+	if room.Entries != operationstore.AdmissionEntries(applied)-operationstore.FirstPassEntries(applied) || room.Bytes != operationstore.AdmissionBytes(applied, len(sized)) {
+		t.Fatalf("the room sized from the gateless removal is %+v, not the room the apply is admitted with", room)
+	}
+	if kept, want := room.Entries-operationstore.ReservedEntries, 2*operationstore.FirstPassEntries(frozen); kept < want {
+		t.Fatalf("the apply keeps %d entries for its removals, and the frozen removal and its replacement take %d", kept, want)
+	}
+	if kept, want := room.Bytes-operationstore.ReservedBytes, 2*(int64(len(encoded))+int64(len(frozen.Blocks))*operationstore.FirstPassBlockBytes); kept < want {
 		t.Fatalf("the apply keeps %d bytes for its removals, and the frozen removal and its replacement take %d", kept, want)
 	}
 }
