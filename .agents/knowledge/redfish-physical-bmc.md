@@ -143,7 +143,12 @@ after it.
 
 Some controllers reject a PATCH with HTTP 412 unless the request carries the
 resource's current `@odata.etag` as `If-Match`. Fetch the resource immediately
-before the write and send the tag it returned; `*` is a last resort. The tag
+before the write and send the tag it returned; `*` is a last resort. On
+2026-12-04 a physical BMC answered an installed-disk boot PATCH 412 both to
+the tag of the client's kept read and to `*` (prd op-6e953cfb, srv4204),
+while its siblings accepted the same PATCH: a system in POST moves its tag
+between a read and the write. So a 412 the wildcard does not lift is sent
+again after the busy pauses with the tag a fresh read gives. The tag
 may arrive only as an `ETag` response header, whose name a server spells as it
 likes (openstack/sushy at ecddf50 reads it without regard to case, in
 sushy/resources/base.py lines 643-648; not re-checked here), so the client
@@ -359,10 +364,18 @@ power-on is normal. On 2026-12-04 six physical disk discoveries ran at once
 in prd: three BMCs streamed normally, and the other three answered each of
 their three attempts with a `HEAD` that got `200` over TLS 1.3, about 20 s
 apart, and then failed the insert task within seconds with no `GET`. Route,
-DNS, TLS and the server were therefore fine; the refusal was the BMC's own,
-and before B2304 its message ID was not shown. Group the log by client
-address to tell a BMC that never arrived from one that refused after its
-`HEAD`.
+DNS and the server were therefore fine, and so was the TLS of the `HEAD`; the
+TLS of the connection that would read the image is not proved by it, because
+a handshake the server refuses is logged below `warn` and the `HEAD` may come
+from another client stack on the BMC
+(its serving-certificate premise is [above](#the-physical-bmc-as-captured)). The next apply, with B2301's five
+spaced attempts and B2304's reason, failed the same three BMCs with the task
+message `<registry>.ConnectionFailed` while the other BMCs mounted the same
+server's images, so the refusal is deterministic for
+those BMCs and no retry lifts it: compare their firmware with a passing one's
+and capture their traffic to the HTTPS listener during an insert. Group the
+log by client address to tell a BMC that never arrived from one that refused
+after its `HEAD`.
 
 ## Proxy and TLS
 

@@ -267,6 +267,30 @@ def test_a_precondition_failure_after_a_busy_answer_still_retries_with_the_wildc
     assert [row[2] for row in controller.writes()] == ['W/"1"', 'W/"2"', "*"] and driven.pauses == [5]
 
 
+# A system whose state moves, as one in POST does, moves its entity tag between
+# the kept read and the PATCH, and some firmware refuses `*` too (prd
+# op-6e953cfb, srv4204: the installed-disk selection answered 412 to both). A
+# 412 that answers the wildcard is sent again after the busy pauses, each round
+# with the tag a fresh read gives, so the bound of rounds is the busy one.
+def test_a_precondition_failure_the_wildcard_cannot_lift_is_sent_again_with_a_fresh_tag(monkeypatch):
+    controller = Controller(system(), refused(412), refused(412), system(tag='W/"2"'), Reply(),
+                            system(target="Hdd", tag='W/"3"'))
+    driven = client(monkeypatch, controller)
+    driven.boot_once("Hdd")
+    assert [row[2] for row in controller.writes()] == ['W/"1"', "*", 'W/"2"'] and driven.pauses == [5]
+    assert controller.answers == []
+
+
+def test_a_precondition_failure_at_every_send_fails_within_the_busy_rounds(monkeypatch):
+    controller = Controller(system(), refused(412), refused(412), system(tag='W/"2"'), refused(412), refused(412),
+                            system(tag='W/"3"'), refused(412), refused(412))
+    driven = client(monkeypatch, controller)
+    with pytest.raises(redfish_control.ControllerError, match="HTTP 412"):
+        driven.boot_once("Hdd")
+    assert [row[2] for row in controller.writes()] == ['W/"1"', "*", 'W/"2"', "*", 'W/"3"', "*"]
+    assert driven.pauses == list(redfish_control.BOOT_BUSY_DELAYS) and controller.answers == []
+
+
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 500, 501, 502])
 def test_a_boot_selection_the_controller_refused_otherwise_is_never_sent_again(monkeypatch, status):
     controller = Controller(system(), refused(status))

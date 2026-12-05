@@ -65,9 +65,10 @@ INSERT_FETCH_DELAYS = (15, 30, 60, 120)
 # sent twice; its poll decides.
 WRITE_ATTEMPTS = 3
 # A boot selection answered 409, 429 or 503, which a controller busy right after
-# a media attach does, is sent again after each of these pauses, so at most
-# WRITE_ATTEMPTS sends in all; the reset and power requests are never sent again
-# on such an answer, since sending them twice is not the same as sending them once.
+# a media attach does, or 412 again after its retry with `*`, is sent again
+# after each of these pauses, so at most WRITE_ATTEMPTS rounds in all; the
+# reset and power requests are never sent again on such an answer, since
+# sending them twice is not the same as sending them once.
 BOOT_BUSY_DELAYS = (5, 10)
 BOOT_BUSY_STATUSES = (409, 429, 503)
 # A read nothing answered because the connection was lost, or that the controller
@@ -1123,9 +1124,12 @@ class Client:
         """The boot selection's PATCH and its answer, sent again while the controller is busy.
 
         A 409, 429 or 503 is sent again after each of BOOT_BUSY_DELAYS with the tag
-        a fresh read gives, since the PATCH sets the same values again; a 412 is
-        retried once with `*`. The target proof before each write is repeated by
-        `fetch`, as for every write.
+        a fresh read gives, since the PATCH sets the same values again. A 412 is
+        retried once with `*`, and a 412 that answers the wildcard too is sent
+        again after the next pause with a fresh tag, as a busy answer is: a
+        system whose state moves during POST moves its tag between the kept
+        read and the write, and some firmware refuses `*`. The target proof
+        before each write is repeated by `fetch`, as for every write.
         """
         for delay in (*BOOT_BUSY_DELAYS, None):
             tag = self._tag()
@@ -1133,7 +1137,7 @@ class Client:
                 method="PATCH", payload=payload, headers={"If-Match": tag} if tag else {}, doing=doing)
             if status == 412:
                 status, body, _headers = self.fetch(method="PATCH", payload=payload, headers={"If-Match": "*"}, doing=doing)
-            if delay is None or status not in BOOT_BUSY_STATUSES:
+            if delay is None or status not in BOOT_BUSY_STATUSES + (412,):
                 return status, body
             self.sleep(delay)
 
