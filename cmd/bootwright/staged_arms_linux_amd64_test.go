@@ -42,7 +42,7 @@ func TestEveryKeptHostAnswerIsClosed(t *testing.T) {
 				for _, state := range []reconciliation.BlockState{reconciliation.BlockDone, reconciliation.BlockFailed, reconciliation.BlockUnknown, reconciliation.BlockPending} {
 					answer := answerer.KeptHostsRefusal(block, lifecycle.RemovalRecords{State: state}, fate)
 					closed := answer.Verdict == lifecycle.KeptRefused && answer.Reason != "" ||
-						(answer.Verdict == lifecycle.KeptUntouched || answer.Verdict == lifecycle.KeptAdmitted) && answer.Reason == ""
+						answer.Verdict == lifecycle.KeptAdmitted && answer.Reason == ""
 					if !closed {
 						t.Errorf("%s/%s answers %+v for %s, %s, %s", binding.Kind, binding.Implementation, answer, block.ID, fate, state)
 					}

@@ -114,13 +114,26 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 }
 
 func ContractStagedScope(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, floor reconciliation.Stage, clusters []string, exits bool) StagedKept {
+	return contractStagedScope(ctx, capabilities, applied, floor, clusters, exits, nil)
+}
+
+func ContractStagedScopeOver(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, floor reconciliation.Stage, clusters []string, records map[string]RemovalRecords) StagedKept {
+	return contractStagedScope(ctx, capabilities, applied, floor, clusters, false, func(_ context.Context, id string) (RemovalRecords, error) {
+		if read, found := records[id]; found {
+			return read, nil
+		}
+		return RemovalRecords{State: reconciliation.BlockPending}, nil
+	})
+}
+
+func contractStagedScope(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, floor reconciliation.Stage, clusters []string, exits bool, records func(context.Context, string) (RemovalRecords, error)) StagedKept {
 	s := Service{capabilities: capabilities}.serving(command{})
 	states := reconciliation.BlockStates{}
 	for _, block := range applied.Blocks {
 		states[block.ID] = reconciliation.BlockDone
 	}
 	member := lineageMember{operation: operationstore.Operation{ID: "corpus", Verb: reconciliation.Apply, State: reconciliation.OperationDone}, plan: applied, states: states}
-	held := liveState{chain: lineage{member}, scope: removalScope{owned: applied}, states: states, whole: applied}
+	held := liveState{chain: lineage{member}, scope: removalScope{owned: applied, records: records}, states: states, whole: applied}
 	seed := stagedFloor{stage: floor, clusters: clusters}
 	if len(clusters) != 0 && !reconciliation.NarrowsToClusters(floor) {
 		return StagedKept{Floor: floor, Refusal: engineInputInvalid.Fail("--clusters narrows no "+string(floor)+" stage", "name clusters only with the machines, clusters or add-ons stage")}

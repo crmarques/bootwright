@@ -230,6 +230,10 @@ func (c *releasedNodeInstall) KeptHostsRefusal(_ reconciliation.Block, _ Removal
 	return AdmittedOnKeptHosts()
 }
 
+func (c *releasedNodeInstall) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
+}
+
 func (c *releasedNodeInstall) KeptHostsRemoval(context.Context, reconciliation.Block) (Removal, error) {
 	c.kept++
 	return Removal{Description: "take back the installation on kept nodes", Effects: keptEffects("the kept nodes")}, nil

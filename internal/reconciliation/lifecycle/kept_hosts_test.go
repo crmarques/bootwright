@@ -78,6 +78,7 @@ type keptNodeInstall struct {
 	nodesErr error
 	boots    bool
 	refuse   string
+	asked    int
 }
 
 func (c *keptNodeInstall) nodeMachines(reconciliation.Block) ([]string, error) {
@@ -85,6 +86,9 @@ func (c *keptNodeInstall) nodeMachines(reconciliation.Block) ([]string, error) {
 }
 
 func (c *keptNodeInstall) KeptHostsRefusal(_ reconciliation.Block, records RemovalRecords, fate HostFate) KeptHostAnswer {
+	c.mutex.Lock()
+	c.asked++
+	c.mutex.Unlock()
 	switch {
 	case c.refuse != "":
 		return RefusedOnKeptHosts(c.refuse)
@@ -114,6 +118,8 @@ type keptNodeMedia struct{ *testCapability }
 func (keptNodeMedia) KeptHostsRefusal(reconciliation.Block, RemovalRecords, HostFate) KeptHostAnswer {
 	return AdmittedOnKeptHosts()
 }
+func (c keptNodeMedia) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }
+
 func (c keptNodeMedia) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (Removal, error) {
 	return c.Removal(ctx, block)
 }
@@ -170,7 +176,7 @@ func keptClusterHarness(t *testing.T, physical bool, addonOn string) keptCluster
 		machine: &keptNodeMachine{testCapability: &testCapability{definitions: nodes}, physical: physical, on: map[string]bool{}},
 		install: &keptNodeInstall{testCapability: &testCapability{definitions: []reconciliation.BlockDefinition{install}}, nodes: []string{"node-1", "node-2"}},
 		media:   &testCapability{definitions: []reconciliation.BlockDefinition{media}},
-		addon:   &testCapability{definitions: []reconciliation.BlockDefinition{addon}},
+		addon:   &testCapability{definitions: []reconciliation.BlockDefinition{addon}, declared: map[string]KeptDeclaration{"addon": KeptAs(reconciliation.OnKeptRecords)}},
 	}
 	h.reconfigure(func(c *TestConfig) {
 		c.Capabilities = keptResolver{

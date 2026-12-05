@@ -10,24 +10,10 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-// providedStepCapability answers untouched for the retain-only steps it names,
-// as a provided Machine's hostname and time steps do, and refuses for every
-// other step it is asked about; a step it binds to hosts reaches them.
-type providedStepCapability struct {
-	boundTestCapability
-	untouched map[string]bool
-}
-
-func (c providedStepCapability) KeptHostsRefusal(block reconciliation.Block, _ RemovalRecords, _ HostFate) KeptHostAnswer {
-	if c.untouched[block.ID] {
-		return UntouchedOnKeptHosts()
-	}
-	return RefusedOnKeptHosts("it reaches its host")
-}
-
 // providedSteps is a provided Machine enrolled by an infrastructure-services
 // step, with its hostname and time steps in the machines stage, as the
-// planner places them for a provided Machine.
+// planner places them for a provided Machine; those two declare untouched and
+// every other step refuses, and a step it binds to hosts reaches them.
 func providedSteps(t *testing.T, hosts map[string][]string, extra ...reconciliation.BlockDefinition) *harness {
 	t.Helper()
 	enrollment := stagedDefinition("enrollment", reconciliation.StageInfrastructureServices)
@@ -38,11 +24,9 @@ func providedSteps(t *testing.T, hosts map[string][]string, extra ...reconciliat
 	}
 	h := newPlannedHarness(t, append([]reconciliation.BlockDefinition{enrollment, hostname, clock}, extra...))
 	h.reconfigure(func(c *TestConfig) {
-		c.Capabilities = anyKindResolver{testResolver{capability: providedStepCapability{
-			boundTestCapability: boundTestCapability{testCapability: h.capability, hosts: hosts},
-			untouched:           map[string]bool{"hostname": true, "time": true},
-		}}}
+		c.Capabilities = anyKindResolver{testResolver{capability: boundTestCapability{testCapability: h.capability, hosts: hosts}}}
 	})
+	h.capability.declared = map[string]KeptDeclaration{"hostname": KeptAs(reconciliation.OnKeptUntouched), "time": KeptAs(reconciliation.OnKeptUntouched)}
 	return h
 }
 

@@ -321,17 +321,14 @@ const (
 type KeptVerdict string
 
 const (
-	KeptUntouched KeptVerdict = "untouched"
-	KeptAdmitted  KeptVerdict = "admitted"
-	KeptRefused   KeptVerdict = "refused"
+	KeptAdmitted KeptVerdict = "admitted"
+	KeptRefused  KeptVerdict = "refused"
 )
 
 type KeptHostAnswer struct {
 	Verdict KeptVerdict
 	Reason  string
 }
-
-func UntouchedOnKeptHosts() KeptHostAnswer { return KeptHostAnswer{Verdict: KeptUntouched} }
 
 func AdmittedOnKeptHosts() KeptHostAnswer { return KeptHostAnswer{Verdict: KeptAdmitted} }
 
@@ -344,15 +341,13 @@ func RefusedOnKeptHosts(reason string) KeptHostAnswer {
 
 func (a KeptHostAnswer) Refusal() string {
 	switch {
-	case a.Verdict == KeptUntouched && a.Reason == "", a.Verdict == KeptAdmitted && a.Reason == "":
+	case a.Verdict == KeptAdmitted && a.Reason == "":
 		return ""
 	case a.Verdict == KeptRefused && a.Reason != "":
 		return a.Reason
 	}
 	return "its capability gave no closed answer for its kept hosts"
 }
-
-func (a KeptHostAnswer) Untouched() bool { return a.Refusal() == "" && a.Verdict == KeptUntouched }
 
 type KeptHostAnswerer interface {
 	KeptHostsRefusal(block reconciliation.Block, records RemovalRecords, fate HostFate) KeptHostAnswer

@@ -105,25 +105,21 @@ binding Machine os-install-anaconda-v1 os-install
   carries-removal-preparation=true
 binding Machine os-provided-update-v1 os-provided-update
   Hosts
-  KeptHostAnswerer
   SecretClassifier
   SecretReferencer
   bindingProver
 binding Machine os-provided-hostname-v1 os-provided-hostname
   Hosts
-  KeptHostAnswerer
   SecretClassifier
   SecretReferencer
   bindingProver
 binding Machine os-provided-registration-v1 os-provided-registration
   Hosts
-  KeptHostAnswerer
   SecretClassifier
   SecretReferencer
   bindingProver
 binding Machine os-provided-time-v1 os-provided-time
   Hosts
-  KeptHostAnswerer
   SecretClassifier
   SecretReferencer
   bindingProver

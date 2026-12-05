@@ -136,3 +136,35 @@ func modeLine(mode keptMode) string {
 	}
 	return line
 }
+
+func (m keptMode) removesOnKept() bool {
+	return slices.Contains([]string{reconciliation.OnKeptRecords, reconciliation.OnKeptBlank, reconciliation.OnKeptOnline}, m.onKept)
+}
+
+func (s Service) liveKept(block reconciliation.Block) (keptMode, error) {
+	onKept, reason, err := s.onKept(block)
+	return keptMode{onKept: onKept, reason: reason}, err
+}
+
+func (s Service) recordAnswer(block reconciliation.Block, mode keptMode, read RemovalRecords, fate HostFate) (string, error) {
+	if !mode.removesOnKept() {
+		return "", nil
+	}
+	kept, removes := s.capabilityOf(block).(KeptHostRemoval)
+	if !removes {
+		return "", engineRequestDefect.Fail("the "+block.Implementation+" capability of the step "+block.ID+" takes its removal back "+mode.onKept+" on kept hosts, and states no removal while they stay", "")
+	}
+	return kept.KeptHostsRefusal(block, read, fate).Refusal(), nil
+}
+
+func (s Service) rereadRefusal(block reconciliation.Block, read func() (RemovalRecords, error)) (string, error) {
+	reader, reads := s.capabilityOf(block).(DiskRereading)
+	if !reads {
+		return "", nil
+	}
+	records, err := read()
+	if err != nil {
+		return "", err
+	}
+	return reader.RereadRefusal(block, records), nil
+}

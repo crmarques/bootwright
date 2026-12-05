@@ -373,7 +373,7 @@ func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, 
 	if err != nil {
 		return keptAnswer{}, err
 	}
-	answer, settled := keptAnswer{hosts: map[string][]string{}, blanks: map[string][]string{}, online: map[string]bool{}}, map[string]bool{}
+	answer, settled, modes := keptAnswer{hosts: map[string][]string{}, blanks: map[string][]string{}, online: map[string]bool{}}, map[string]bool{}, map[string]keptMode{}
 	readOf := func(id string) (RemovalRecords, error) {
 		if !slices.Contains(scope, id) || records == nil {
 			return RemovalRecords{State: reconciliation.BlockPending}, nil
@@ -382,50 +382,44 @@ func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, 
 	}
 	for _, id := range steps {
 		block, _ := whole.Block(id)
-		hosts := slices.DeleteFunc(slices.Clone(bound[id]), func(machine string) bool { return released[machine] })
-		if untouched, err := s.keptUntouched(block, bound[id], hosts, readOf); err != nil {
+		mode, err := s.liveKept(block)
+		if err != nil {
 			return keptAnswer{}, err
-		} else if untouched {
-			settled[id] = true
+		}
+		modes[id] = mode
+		hosts := slices.DeleteFunc(slices.Clone(bound[id]), func(machine string) bool { return released[machine] })
+		if len(bound[id]) == 0 || mode.onKept == reconciliation.OnKeptUntouched {
+			settled[id] = len(bound[id]) != 0
 			continue
 		}
-		kept, keeps := s.capabilityOf(block).(KeptHostRemoval)
-		named, online, err := s.keptNamed(whole, block, keeps)
+		if !mode.removesOnKept() {
+			continue
+		}
+		online := mode.onKept == reconciliation.OnKeptOnline
+		named, err := s.keptNamed(whole, block, online)
 		if err != nil {
 			return keptAnswer{}, err
 		}
 		answer.online[id] = online
-		if keeps && len(bound[id]) != 0 && len(hosts) == 0 {
-			if err := releasedKept(name, floor, block, kept, bound[id], online, virtual, readOf); err != nil {
+		if len(hosts) == 0 {
+			if err := s.releasedKept(name, floor, block, mode, bound[id], virtual, readOf); err != nil {
 				return keptAnswer{}, err
 			}
 			settled[id] = true
 			continue
 		}
-		if len(hosts) == 0 || !keeps || slices.ContainsFunc(hosts, func(machine string) bool { return !slices.Contains(named, machine) }) {
+		if slices.ContainsFunc(hosts, func(machine string) bool { return !slices.Contains(named, machine) }) {
 			continue
 		}
 		if err := s.keptOnline(name, floor, whole, block, steps, hosts, online, parted[id] || len(hosts) != len(bound[id])); err != nil {
 			return keptAnswer{}, err
 		}
-		read, err := readOf(id)
+		blanks, err := s.keptRecords(name, floor, whole, block, mode, steps, hosts, virtual, readOf)
 		if err != nil {
 			return keptAnswer{}, err
 		}
-		if refusal := kept.KeptHostsRefusal(block, read, HostsKept).Refusal(); refusal != "" && answer.online[id] {
-			return keptAnswer{}, onlineRefusal(name, floor, id, hosts, refusal, read, virtual)
-		} else if refusal != "" {
-			physical := slices.ContainsFunc(hosts, func(machine string) bool { return !virtual[machine] })
-			blank := ""
-			if !physical {
-				if blank, err = s.unblankable(whole, steps, hosts); err != nil {
-					return keptAnswer{}, err
-				}
-			}
-			if physical || blank != "" || kept.KeptHostsRefusal(block, read, HostsBlanked).Refusal() != "" {
-				return keptAnswer{}, keptHostRefusal(name, floor.stage, id, hosts, refusal, blank, physical)
-			}
-			answer.blanks[id] = hosts
+		if blanks != nil {
+			answer.blanks[id] = blanks
 		}
 		answer.hosts[id] = hosts
 	}
@@ -444,7 +438,7 @@ func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, 
 			}
 			continue
 		}
-		if s.retiresWith(whole, block, answer.hosts, machines) {
+		if modes[id].onKept == reconciliation.OnKeptWithCluster && s.retiresWith(whole, block, answer.hosts, machines) {
 			continue
 		}
 		return keptAnswer{}, fleet.unkept(name, floor, live, scope, id, machines, onlineHolder(answer, machines))
@@ -452,42 +446,59 @@ func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, 
 	return answer, s.keptPower(name, whole, &answer)
 }
 
-func (s Service) keptUntouched(block reconciliation.Block, bound, hosts []string, readOf func(string) (RemovalRecords, error)) (bool, error) {
-	answerer, answers := s.capabilityOf(block).(KeptHostAnswerer)
-	if !answers || len(bound) == 0 {
-		return false, nil
-	}
+func (s Service) keptRecords(name string, floor stagedFloor, whole reconciliation.Plan, block reconciliation.Block, mode keptMode, steps, hosts []string, virtual map[string]bool, readOf func(string) (RemovalRecords, error)) ([]string, error) {
 	read, err := readOf(block.ID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	fate := HostsKept
-	if len(hosts) == 0 {
-		fate = HostsReleased
+	refusal, err := s.recordAnswer(block, mode, read, HostsKept)
+	switch {
+	case err != nil:
+		return nil, err
+	case refusal != "" && mode.onKept == reconciliation.OnKeptOnline:
+		return nil, onlineRefusal(name, floor, block.ID, hosts, refusal, read, virtual)
+	case refusal == "" && mode.onKept != reconciliation.OnKeptBlank:
+		return nil, nil
+	case refusal == "":
+		refusal = "its removal blanks their root disks"
 	}
-	return answerer.KeptHostsRefusal(block, read, fate).Untouched(), nil
+	physical := slices.ContainsFunc(hosts, func(machine string) bool { return !virtual[machine] })
+	blank, blanked := "", ""
+	if !physical {
+		if blank, err = s.unblankable(whole, steps, hosts); err != nil {
+			return nil, err
+		}
+	}
+	if !physical && blank == "" {
+		if blanked, err = s.recordAnswer(block, mode, read, HostsBlanked); err != nil {
+			return nil, err
+		}
+	}
+	if physical || blank != "" || blanked != "" {
+		return nil, keptHostRefusal(name, floor.stage, block.ID, hosts, refusal, blank, physical)
+	}
+	return hosts, nil
 }
 
-func (s Service) keptNamed(whole reconciliation.Plan, block reconciliation.Block, keeps bool) ([]string, bool, error) {
+func (s Service) keptNamed(whole reconciliation.Plan, block reconciliation.Block, online bool) ([]string, error) {
 	named, err := s.namedMachines(whole, block)
-	if err != nil || !keeps {
-		return named, false, err
+	if err != nil || !online {
+		return named, err
 	}
 	facts, err := s.factsOf(block)
-	if !facts.KeptOnline {
-		return named, false, nil
-	}
-	return append(named, facts.OnlineKept...), true, err
+	return append(named, facts.OnlineKept...), err
 }
 
-func releasedKept(name string, floor stagedFloor, block reconciliation.Block, kept KeptHostRemoval, machines []string, online bool, virtual map[string]bool, readOf func(string) (RemovalRecords, error)) error {
+func (s Service) releasedKept(name string, floor stagedFloor, block reconciliation.Block, mode keptMode, machines []string, virtual map[string]bool, readOf func(string) (RemovalRecords, error)) error {
 	read, err := readOf(block.ID)
 	if err != nil {
 		return err
 	}
-	refusal := kept.KeptHostsRefusal(block, read, HostsReleased).Refusal()
+	refusal, err := s.recordAnswer(block, mode, read, HostsReleased)
 	switch {
-	case refusal != "" && online:
+	case err != nil:
+		return err
+	case refusal != "" && mode.onKept == reconciliation.OnKeptOnline:
 		return onlineRefusal(name, floor, block.ID, machines, refusal, read, virtual)
 	case refusal != "":
 		return keptHostRefusal(name, floor.stage, block.ID, machines, refusal, "", true)
@@ -533,8 +544,7 @@ func (s Service) keptOnline(name string, floor stagedFloor, whole reconciliation
 		if !found || slices.Contains(steps, id) {
 			continue
 		}
-		_, keeps := s.capabilityOf(dependency).(KeptHostRemoval)
-		if facts, _ := s.factsOf(dependency); keeps && facts.KeptOnline {
+		if mode, err := s.liveKept(dependency); err == nil && mode.onKept == reconciliation.OnKeptOnline {
 			return destroyStageKeepsHost.Fail("the step "+block.ID+" is taken back from its kept hosts with the teardown of the step "+id+" it depends on, which this staged destroy keeps",
 				"take back both with "+contextCommand(name, "destroy --dry-run", "--from-stage", string(floor.stage))+", which names no cluster, or take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
 		}
@@ -601,18 +611,16 @@ func (f keptFleet) unkept(name string, floor stagedFloor, live reconciliation.Pl
 }
 
 func (s Service) rereadable(ctx context.Context, name string, block reconciliation.Block, scoped bool, records func(context.Context, string) (RemovalRecords, error)) error {
-	reader, reads := s.capabilityOf(block).(DiskRereading)
-	if !reads {
-		return nil
-	}
-	read := RemovalRecords{State: reconciliation.BlockPending}
-	if scoped && records != nil {
-		var err error
-		if read, err = records(ctx, block.ID); err != nil {
-			return err
+	refusal, err := s.rereadRefusal(block, func() (RemovalRecords, error) {
+		if !scoped || records == nil {
+			return RemovalRecords{State: reconciliation.BlockPending}, nil
 		}
+		return records(ctx, block.ID)
+	})
+	if err != nil {
+		return err
 	}
-	if refusal := reader.RereadRefusal(block, read); refusal != "" {
+	if refusal != "" {
 		return destroyStageKeepsHost.Fail("the step "+block.ID+" read the disks of Machine/"+block.Object+", which this staged destroy releases, and "+refusal+", so nothing proves the restore can read them again",
 			"take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
 	}
@@ -678,9 +686,6 @@ func (s Service) namedMachines(whole reconciliation.Plan, block reconciliation.B
 }
 
 func (s Service) retiresWith(whole reconciliation.Plan, block reconciliation.Block, answered map[string][]string, machines []string) bool {
-	if !contractOf(s.capabilityOf(block)).RetiresOffline {
-		return false
-	}
 	var covered []string
 	seen, pending := map[string]bool{}, slices.Clone(block.Dependencies)
 	for len(pending) != 0 {
