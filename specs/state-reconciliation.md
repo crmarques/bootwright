@@ -1096,8 +1096,8 @@ member, fails the test.
 | `.blocks[].inverse.effects[].location` | required | where the effect lives |
 | `.blocks[].inverse.effects[].object` | required | the object phrase |
 | `.blocks[].inverse.effects[].disposition` | required | what the removal does about it |
-| `.blocks[].inverse.effects[].disposition.kind` | required | `removed`, `leaves-with`, `retained` or `absent` |
-| `.blocks[].inverse.effects[].disposition.blocks` | `leaves-with` only | the covering steps it leaves with, sorted: one for a Machine's location, each node's for a cluster |
+| `.blocks[].inverse.effects[].disposition.kind` | required | `removed`, `leaves-with`, `retained`, `absent` or `taken-back-by` |
+| `.blocks[].inverse.effects[].disposition.blocks` | `leaves-with` and `taken-back-by` only | the covering steps it leaves with, sorted: one for a Machine's location, each node's for a cluster; the one step that takes it back |
 | `.blocks[].inverse.effects[].disposition.reason` | `retained` only | the reason code it is kept |
 | `.blocks[].inverse.effects[].disposition.exit` | optional, `retained` only | what the operator does about a kept effect the capability names |
 | `.blocks[].inverse.basis` | optional: absent means its removal runs | `declared`: the engine settles the step by declaration |
@@ -1118,7 +1118,7 @@ member, fails the test.
 | `.blocks[].inverse.keptReason` | `refuses` kept mode only | the capability's one-line reason it refuses on kept hosts |
 | `.blocks[].inverse.relaxed` | optional: absent means no part of the step is relaxed | ordered Machine parts relaxed on a step that still runs ([abandoned removal](#abandoned-removal)) |
 | `.blocks[].inverse.relaxed[].machine` | required | the Machine of the relaxed part |
-| `.blocks[].inverse.relaxed[].method` | required | `abandon`, `metadataClear` or `retain` |
+| `.blocks[].inverse.relaxed[].method` | required | `abandon`, `metadataClear`, `retain` or `powered-off` |
 | `.blocks[].kind` | required | the object kind; `StopGate` names a removal's [stop step](#stop-steps), whose request lists its Machine blocks and Machines |
 | `.blocks[].object` | required | the object name |
 | `.blocks[].implementation` | required | the resolved implementation identity |
@@ -4935,7 +4935,8 @@ Machine that does not follow the retirement naming it refuses the plan
 (`engine.records-damaged`), and a stop step states nothing its Machines do
 not derive. No block is in two stop steps, so a plan holds at most one per
 Machine block, and neither they nor their requests count against the plan's
-block and request bounds. A continuation proves a done stop step again before its
+block and request bounds. A stop step's content digest is a fixed version label, not a hash of its
+run code, so a change to the stop step's run code moves no contract fingerprint. A continuation proves a done stop step again before its
 next dependent
 (`TestADestroyOverADestroyStopsEveryManagedTargetAtItsGate`), and resolves an
 unknown one by reading its Machines' power, retrying it while one runs
