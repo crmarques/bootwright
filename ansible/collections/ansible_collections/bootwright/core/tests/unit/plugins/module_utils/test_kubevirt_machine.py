@@ -255,6 +255,27 @@ def test_apply_creates_the_frozen_virtual_machine_once_and_records_its_uid():
     assert not again and replay["owned"] and [m for m, p in api.requests if m == "POST" and "virtualmachines" in p] == ["POST"]
 
 
+def test_an_apply_whose_root_disk_never_succeeds_names_its_phase_and_failing_conditions():
+    api = FakeAPI()
+    original = api.create
+
+    def pending(path, body):
+        answer = original(path, body)
+        if body["kind"] == "VirtualMachine":
+            root = api.objects["/apis/cdi.kubevirt.io/v1beta1/namespaces/guests/datavolumes/" + body["spec"]["dataVolumeTemplates"][0]["metadata"]["name"]]
+            root["status"] = {"phase": "Pending", "conditions": [
+                {"type": "Bound", "status": "False", "reason": "Pending", "message": "PVC root Pending\n"},
+                {"type": "Ready", "status": "True", "reason": "", "message": ""}]}
+        return answer
+
+    api.create = pending
+    with pytest.raises(kapi.Refused) as error:
+        arm.apply(host(api), request(), context())
+    said = str(error.value)
+    assert "was created but not proved: root DataVolume" in said and "did not succeed within 300 seconds" in said
+    assert said.endswith("(phase Pending; Bound: Pending PVC root Pending)") and "Ready" not in said
+
+
 def test_a_persistent_vtpm_is_rendered_only_when_the_profile_declares_one():
     api = FakeAPI()
     arm.apply(host(api), request(tpm={"persistent": True}), context())
@@ -727,9 +748,11 @@ def test_completion_requires_root_ready_and_frozen_shape(entry):
     root["status"]["phase"] = "Pending"
     subject = host(api)
     subject.wait = lambda read, predicate, seconds: read()
-    result = getattr(arm, entry)(subject, request(), pinned_context)
-    observed = result[1] if entry == "apply" else result
-    assert not observed["postcondition"]
+    if entry == "apply":
+        with pytest.raises(arm.Refused, match="did not succeed within 300 seconds \\(phase Pending\\)"):
+            arm.apply(subject, request(), pinned_context)
+    else:
+        assert not arm.observe(subject, request(), pinned_context)["postcondition"]
     root["status"]["phase"] = "Succeeded"
     api.objects[VM_PATH]["spec"]["template"]["spec"]["domain"]["cpu"]["cores"] = 99
     with pytest.raises(arm.Refused, match="frozen request"):

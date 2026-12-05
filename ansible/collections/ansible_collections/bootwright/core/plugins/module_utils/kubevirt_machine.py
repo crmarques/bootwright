@@ -783,9 +783,11 @@ def apply(host, request, context):
             receipts.append({"basis": "mark-recovered", "kind": "VirtualMachine", "name": vm, "uid": uid(live)})
             changed = True
     prove_frozen(request, context, live)
-    host.wait(lambda: host.client.get(host.dv(request["rootVolume"])),
-              lambda held: held is not None and ((held.get("status") or {}).get("phase") == "Succeeded"), VOLUME_SECONDS)
+    root = host.wait(lambda: host.client.get(host.dv(request["rootVolume"])),
+                     lambda held: held is not None and ((held.get("status") or {}).get("phase") == "Succeeded"), VOLUME_SECONDS)
     evidence = settled(read_machine(host, request, dict(context, pinned=dict(context["pinned"], receipts=receipts)), receipts, prove_shape=True), request)
+    if not evidence["postcondition"]:
+        raise Refused("VirtualMachine %s/%s was created but not proved: %s" % (request["namespace"], vm, unproved(evidence, request, root)))
     if request.get("templateSnapshot") and evidence["postcondition"]:
         if running(evidence["instance"]):
             raise Refused("the template clone did not remain stopped during creation")
@@ -793,6 +795,31 @@ def apply(host, request, context):
         prove_clone_source(host, request, context)
         evidence["templateSnapshot"] = context["pinned"]["templateSnapshot"]
     return changed, evidence
+
+
+def volume_state(held):
+    """A DataVolume's phase and its conditions that do not hold, as one bounded printable line."""
+    if held is None:
+        return "absent"
+    status = held.get("status") or {}
+    said = "phase " + (printable(status.get("phase")) or "unset")
+    for condition in status.get("conditions") or []:
+        if isinstance(condition, dict) and condition.get("status") != "True" and (condition.get("reason") or condition.get("message")):
+            said += "; %s: %s %s" % (printable(condition.get("type")), printable(condition.get("reason")), printable(condition.get("message"), 160))
+    return said[:400]
+
+
+def unproved(evidence, request, root):
+    """Why an apply's evidence holds no postcondition."""
+    if not evidence["answered"]:
+        return "the host did not answer its reading"
+    if evidence["foreign"]:
+        return "an object of its name the context does not own is present"
+    if not evidence["owned"]:
+        return "the VirtualMachine read back is not this context's"
+    if root is not None and (root.get("status") or {}).get("phase") == "Succeeded":
+        return "root DataVolume %s is not owned by it" % request["rootVolume"]
+    return "root DataVolume %s did not succeed within %d seconds (%s)" % (request["rootVolume"], VOLUME_SECONDS, volume_state(root))
 
 
 def destroy(host, request, context):
