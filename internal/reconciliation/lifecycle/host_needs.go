@@ -41,6 +41,7 @@ func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool
 			need(reconciliation.PowerOff, consumerHosts[block.ID]...)
 		}
 		rows = append(rows, s.keptNeeds(block, frozenKeptHosts(block))...)
+		rows = slices.DeleteFunc(rows, func(row reconciliation.HostNeed) bool { return leavesPower(block, row.Machine) })
 		if rows = sortedNeeds(rows); len(rows) != 0 {
 			power[block.ID] = rows
 		}
@@ -56,6 +57,15 @@ func (s Service) onlineNeed(plan reconciliation.Plan, block reconciliation.Block
 		return nil
 	}
 	return s.onlineHosts(plan, block)
+}
+
+func leavesPower(block reconciliation.Block, machine string) bool {
+	if block.Relaxation == Abandon {
+		return true
+	}
+	return slices.ContainsFunc(relaxedLoci(block), func(part reconciliation.RelaxedLocus) bool {
+		return part.Machine == machine && (part.Method == Abandon || part.Method == PoweredOff)
+	})
 }
 
 func (s Service) onlineHosts(plan reconciliation.Plan, block reconciliation.Block) []string {

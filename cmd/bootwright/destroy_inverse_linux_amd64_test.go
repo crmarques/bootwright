@@ -498,8 +498,41 @@ func TestAPoweredOffDataHostFreezesInItsClusterStepAndKeepsItsEraseStep(t *testi
 	if !found || len(erase.Impacts) == 0 {
 		t.Fatalf("the erase step of %s left the plan: %+v", off, erase)
 	}
+	if erase.Inverse == nil || !slices.Contains(erase.Inverse.Hosts, reconciliation.HostNeed{Machine: off, Power: reconciliation.PowerOff}) {
+		t.Fatalf("the erase step of %s needs no power-off, so the entry would not read it: %+v", off, erase.Inverse)
+	}
+	retiring, _ := preview.Plan.Block(cluster)
+	if slices.ContainsFunc(retiring.Inverse.Hosts, func(row reconciliation.HostNeed) bool { return row.Machine == off }) ||
+		!slices.ContainsFunc(retiring.Inverse.Hosts, func(row reconciliation.HostNeed) bool { return row.Power == reconciliation.PowerOn }) {
+		t.Fatalf("the cluster step's power rows %+v name the powered-off %s or no host the round powers on", retiring.Inverse.Hosts, off)
+	}
+	plain, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, nil)
+	if err != nil {
+		t.Fatalf("the plain destroy refuses: %v", diagnostics.Of(err))
+	}
+	if relaxed, whole := stopGatesOf(t, preview.Plan, "machine-"+off), stopGatesOf(t, plain.Plan, "machine-"+off); !slices.Equal(relaxed, whole) || len(whole) == 0 || !slices.Contains(erase.Dependencies, cluster) {
+		t.Fatalf("the powered-off %s is stopped by %v (by %v without the relaxation) and its erase follows %v, not the cluster step", off, relaxed, whole, erase.Dependencies)
+	}
 	provided, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, nil, "ceph-dc3-arbiter")
 	if err != nil || slices.ContainsFunc(provided.Plan.Blocks, func(block reconciliation.Block) bool { return block.Inverse != nil && len(block.Inverse.Relaxed) != 0 }) {
 		t.Fatalf("powered-off froze on the provided tiebreaker, which offers it not: %v", diagnostics.Of(err))
 	}
+}
+
+func stopGatesOf(t *testing.T, plan reconciliation.Plan, member string) []string {
+	t.Helper()
+	var gates []string
+	for _, block := range plan.Blocks {
+		if !reconciliation.IsStopGate(block.BlockDefinition) {
+			continue
+		}
+		members, err := reconciliation.StopGateMembers(block.BlockDefinition)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(members.Blocks, member) {
+			gates = append(gates, block.ID+" after "+strings.Join(block.Dependencies, ","))
+		}
+	}
+	return gates
 }

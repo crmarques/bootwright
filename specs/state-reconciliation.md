@@ -4560,7 +4560,9 @@ requires, names the stop command of a target read running, and never asks to
 stop a target that could not be read; for that one it names the
 orphan-acknowledged context deletion as the exit left if it never answers,
 and what that deletion abandons
-(`TestTheStartPowerRemedyRepeatsTheRefusedCommandAndNamesTheDeletionExit`). Authorization and `--unregistered` leave this condition in force. It covers
+(`TestTheStartPowerRemedyRepeatsTheRefusedCommandAndNamesTheDeletionExit`). Authorization and `--unregistered` leave this condition in force; a destroy
+leaves out only a Machine that no step it does not
+[abandon](#abandoned-removal) needs off ([power column](#removal-power-column)). It covers
 every managed target Machine, those a destroy lists under `Bootwright starts
 and stops again` included: they too must read off at entry, and only the
 removal's own later stop proof of them, which [quiescence before
@@ -4681,6 +4683,14 @@ derivation reads only the step's [facts](#capability-contract):
 | g | a staged destroy's step with kept hosts | `on` on each when taken back online, else `off` |
 | h | bound, or a node of a cluster (influence) | the union of the Machines it runs on, is a node of, retires online and keeps online |
 
+A wholly [abandoned](#abandoned-removal) step keeps no row, and a step keeps
+none on a Machine whose part on it is frozen `abandon` or `powered-off`, as
+neither is ever powered for that step; influence is unchanged. The order its
+facts set stays, so a powered-off host's erase still follows its online
+retirement
+(`TestStartPowerAndQuiescenceSkipOnlyTheAbandonedMachine`,
+`TestAPoweredOffDataHostFreezesInItsClusterStepAndKeepsItsEraseStep`).
+
 A step may hold an `off` and an `on` row on one Machine; across steps, an
 `on` and an `off` need on one Machine that the frozen graph orders neither way
 refuses the destroy before registration with `plan.power-conflict`, naming
@@ -4688,7 +4698,9 @@ both steps and the Machine, as does an `on` need ordered after a rule a or b
 step; two `on` needs never conflict. Every later
 decision recomputes the column and refuses `destroy.inverse-moved` when it
 differs. A fresh destroy's entry set is the realizing steps of the Machines
-its frozen column needs `off`; an apply keeps its entry set.
+its frozen column needs `off`, so it leaves out a Machine only abandoned
+steps need off and still reads a powered-off one off; an apply keeps its
+entry set.
 
 ## Removal quiescence and order
 
