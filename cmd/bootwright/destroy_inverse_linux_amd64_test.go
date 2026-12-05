@@ -82,6 +82,9 @@ func TestEveryExampleRemovalStepStatesItsInverse(t *testing.T) {
 			}
 			removal, computed := preview.Plan, preview.LeavesWith
 			exercised[arm] = true
+			if err := lifecycle.ContractProvedRemoval(context.Background(), resolver, removal); err != nil {
+				t.Errorf("%s: a continuation of the %s removal refuses its frozen plan: %v", planned.name, arm, diagnostics.Of(err))
+			}
 			frozen := map[string][]string{}
 			for _, block := range removal.Blocks {
 				if len(block.Impacts) == 0 && !block.Inverse.Stated() && !slices.Contains(locatesNothing, block.Implementation) && !slices.Contains(effectsUnlocated, block.Implementation) {
@@ -509,6 +512,9 @@ func TestAPoweredOffDataHostFreezesInItsClusterStepAndKeepsItsEraseStep(t *testi
 	plain, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, nil)
 	if err != nil {
 		t.Fatalf("the plain destroy refuses: %v", diagnostics.Of(err))
+	}
+	if err := lifecycle.ContractProvedRemoval(context.Background(), resolver, preview.Plan); err != nil {
+		t.Fatalf("a continuation refuses the powered-off plan: %v", diagnostics.Of(err))
 	}
 	if relaxed, whole := stopGatesOf(t, preview.Plan, "machine-"+off), stopGatesOf(t, plain.Plan, "machine-"+off); !slices.Equal(relaxed, whole) || len(whole) == 0 || !slices.Contains(erase.Dependencies, cluster) {
 		t.Fatalf("the powered-off %s is stopped by %v (by %v without the relaxation) and its erase follows %v, not the cluster step", off, relaxed, whole, erase.Dependencies)
