@@ -2285,7 +2285,8 @@ reads an existing hosting cluster; input-carrier realizes nothing and carries
 the kinds that bear no effect of their own (the libvirt provider host carries
 Network, which the KubeVirt host has none of).
 
-Each binding also answers `Facts(block)`, a pure reading of one frozen block:
+Each binding also answers `Facts(block)`, a pure reading of one frozen block
+(in a destroy, read under the plan's frozen [`retain` waivers](#erase-relaxation)):
 its host links (each a Machine with a relation: `realizes`, `claims` or
 `prepares` for the one Machine a Machine step belongs to, by the role of its
 binding; `runs-on`, a Machine its effect leaves with; or `node-of`, a node of
@@ -5545,11 +5546,14 @@ command without it; the capability's own refusal of a method, such as for a
 Machine that already clears only metadata on every target, is reported as it
 refused. A relaxation waives only the erase it names: it never relaxes
 identity, ownership, power, probe or digest checks of any effect it does not
-waive. Every step's frozen statement is read under the plan's `retain`
-waivers, as its run is, so it names what that run does even where the step
-relaxes no part: under a waived root a physical Ceph cluster names its manager
-round and the waived host's Ceph host step its kept-root FSID cleanup
-(`TestAPlanWideRootWaiverStatesTheManagerRoundAndTheKeptRootCleanup`).
+waive. Every step's frozen statement and the facts its power column, influence
+and retirement stop groups read are read under the plan's `retain` waivers, as
+its run is, so they name what that run does even where the step relaxes no
+part: under a waived root a physical Ceph cluster names its manager round,
+freezes each manager host `on` and stops the data hosts after it, and the
+waived host's Ceph host step names its kept-root FSID cleanup
+(`TestAPlanWideRootWaiverStatesTheManagerRoundAndTheKeptRootCleanup`,
+`TestAPlanWideRootWaiverFreezesTheManagerRoundPowerAndOrdersTheHostsAfterIt`).
 
 `erase=<machine>:retain` also waives a physical Ceph host's part of its
 cluster's [physical retirement](ceph.md#devices-and-destructive-ownership)

@@ -55,3 +55,53 @@ func TestAPlanWideRootWaiverStatesTheManagerRoundAndTheKeptRootCleanup(t *testin
 		}
 	}
 }
+
+// The same waiver makes the run power every physical host on for the manager
+// round and stop the data hosts only after it, so the cluster step's facts,
+// its frozen power column, proved again from the frozen plan, and the
+// retirement stop groups name that round exactly when the run performs it.
+func TestAPlanWideRootWaiverFreezesTheManagerRoundPowerAndOrdersTheHostsAfterIt(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	applied := physicalCephRetirementPlan(t, false)
+	clusterID := ceph.ClusterBlockID("ceph-lab")
+	for _, relaxations := range []map[string]string{nil, {"metal-01": lifecycle.EraseRetain}} {
+		retires := relaxations != nil
+		preview, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, relaxations)
+		if err != nil {
+			t.Fatalf("the removal %v refuses: %v", relaxations, diagnostics.Of(err))
+		}
+		cluster, _ := preview.Plan.Block(clusterID)
+		stops, err := lifecycle.ContractRetirementStops(resolver, preview.Plan)
+		if err != nil {
+			t.Fatalf("the stop groups under %v refuse: %v", relaxations, diagnostics.Of(err))
+		}
+		facts, _, err := lifecycle.ContractFacts(context.Background(), resolver, applied, preview.Plan)
+		if err != nil {
+			t.Fatalf("the facts under %v refuse: %v", relaxations, diagnostics.Of(err))
+		}
+		for _, fact := range facts {
+			if fact.Block == clusterID && (len(fact.OnlineRetirement) != 0) != retires {
+				t.Fatalf("under %v the cluster step's facts wait for %v while its run retires the managers: %v", relaxations, fact.OnlineRetirement, retires)
+			}
+		}
+		for _, machine := range []string{"metal-01", "metal-02", "metal-03"} {
+			on := cluster.Inverse != nil && slices.Contains(cluster.Inverse.Hosts, reconciliation.HostNeed{Machine: machine, Power: reconciliation.PowerOn})
+			if on != retires {
+				t.Fatalf("under %v the cluster step froze the column %+v, powering %s on: %v, while its run retires the managers: %v", relaxations, cluster.Inverse, machine, on, retires)
+			}
+			ordered := false
+			for _, block := range preview.Plan.Blocks {
+				if block.Object == machine && slices.Equal(stops[block.ID], []string{clusterID}) {
+					ordered = true
+				}
+			}
+			if ordered != retires {
+				t.Fatalf("under %v the Machine steps of %s follow the cluster retirement: %v, while its run retires the managers: %v (stops %v)", relaxations, machine, ordered, retires, stops)
+			}
+		}
+		if !retires && len(stops) != 0 {
+			t.Fatalf("with no waiver the destroy orders Machine steps after a retirement its run never performs: %v", stops)
+		}
+	}
+}

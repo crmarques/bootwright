@@ -500,7 +500,7 @@ func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 		return facts, err
 	}
 	facts.Hosts = lifecycle.LinkHosts(lifecycle.RunsOn, installedMachines(r))
-	if retiresManagers(r) {
+	if retiresManagersOf(r, false, ownRelaxations(block)) {
 		facts.OnlineRetirement = managerRetirementMachines(r)
 	}
 	facts.OnlineKept = requestMachines(r)

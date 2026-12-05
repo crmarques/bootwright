@@ -213,12 +213,12 @@ type retirementGroup struct {
 }
 
 func (s Service) retirementGroups(graph reconciliation.Plan, phases removalPhases, order map[string][]string, gated map[string]bool) ([]retirementGroup, error) {
-	waitFor := map[string][]string{}
+	waitFor, waived := map[string][]string{}, waivedRoots(graph)
 	for _, block := range graph.Blocks {
 		if !phases.retired[block.ID] {
 			continue
 		}
-		facts, err := s.factsOf(block)
+		facts, err := s.factsOf(withWaivedRoots(block, waived))
 		if err != nil {
 			return nil, err
 		}

@@ -252,12 +252,8 @@ func withParts(block reconciliation.Block, parts []reconciliation.RelaxedLocus) 
 }
 
 func (s Service) proveRelaxed(plan reconciliation.Plan, remedy string) error {
-	held := frozenLoci(plan)
-	var waived []string
+	held, waived := frozenLoci(plan), waivedRoots(plan)
 	for _, machine := range slices.Sorted(maps.Keys(held)) {
-		if slices.Contains(held[machine], EraseRetain) {
-			waived = append(waived, machine)
-		}
 		if slices.Contains(held[machine], PoweredOff) && (slices.Contains(held[machine], EraseRetain) || slices.Contains(held[machine], Abandon)) {
 			return destroyInverseMoved.Fail("the removal plan froze "+relaxationToken(machine, PoweredOff)+" beside another relaxation of Machine/"+machine+", which this executable never counts stopped", remedy)
 		}
@@ -301,6 +297,17 @@ func waivedMachines(methods map[string]string) []string {
 	}
 	slices.Sort(machines)
 	return machines
+}
+
+func waivedRoots(plan reconciliation.Plan) []string {
+	held := frozenLoci(plan)
+	var waived []string
+	for _, machine := range slices.Sorted(maps.Keys(held)) {
+		if slices.Contains(held[machine], EraseRetain) {
+			waived = append(waived, machine)
+		}
+	}
+	return waived
 }
 
 func withWaivedRoots(block reconciliation.Block, waived []string) reconciliation.Block {

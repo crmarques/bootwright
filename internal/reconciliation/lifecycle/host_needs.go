@@ -11,8 +11,9 @@ import (
 
 func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool, consumerHosts map[string][]string) (map[string][]reconciliation.HostNeed, map[string][]string, map[string]string) {
 	power, influence, gone := map[string][]reconciliation.HostNeed{}, map[string][]string{}, map[string]string{}
+	waived := waivedRoots(plan)
 	for _, block := range plan.Blocks {
-		facts, _ := s.factsOf(block)
+		facts, _ := s.factsOf(withWaivedRoots(block, waived))
 		var rows []reconciliation.HostNeed
 		need := func(state string, machines ...string) {
 			for _, machine := range machines {

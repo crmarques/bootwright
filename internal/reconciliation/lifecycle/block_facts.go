@@ -2,6 +2,8 @@ package lifecycle
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
@@ -69,6 +71,7 @@ func ContractReach(capabilities CapabilityResolver, applied reconciliation.Plan)
 func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied, removal reconciliation.Plan) ([]BlockFacts, []StagedKept, error) {
 	s := Service{capabilities: capabilities}
 	var facts []BlockFacts
+	waived := waivedRoots(removal)
 	for _, block := range applied.Blocks {
 		fact := BlockFacts{Block: block.ID}
 		var err error
@@ -94,7 +97,7 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 		precursor, precedes := capability.(ControllerPrecursor)
 		fact.ControllerPrecursor = precedes && precursor.PrecedesController(block.BlockDefinition)
 		if removed, found := removal.Block(block.ID); found {
-			if err := s.removalFacts(removed, &fact); err != nil {
+			if err := s.removalFacts(removed, waived, &fact); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -153,7 +156,7 @@ func ContractStagedRemoval(ctx context.Context, capabilities CapabilityResolver,
 	return Service{capabilities: capabilities}.removalOf(ctx, owned, operationstore.Executable{}, removalInputs{keptHosts: kept.Hosts, blanks: kept.Blanks})
 }
 
-func (s Service) removalFacts(block reconciliation.Block, fact *BlockFacts) error {
+func (s Service) removalFacts(block reconciliation.Block, waived []string, fact *BlockFacts) error {
 	capability := s.capabilityOf(block)
 	fact.PowerTarget = s.realizes(block)
 	deletion, deletes := capability.(MachineDeletion)
@@ -163,7 +166,7 @@ func (s Service) removalFacts(block reconciliation.Block, fact *BlockFacts) erro
 	coverage := s.coverage(block)
 	fact.RemovesHost = coverage != ""
 	fact.RetainsRoot = coverage == reconciliation.CoverageDataDisks || coverage == reconciliation.CoverageWaived
-	facts, err := s.factsOf(block)
+	facts, err := s.factsOf(withWaivedRoots(block, waived))
 	if err != nil {
 		return err
 	}
@@ -212,4 +215,29 @@ func ContractEntry(ctx context.Context, capabilities CapabilityResolver, applied
 		*side.previews = s.stopsBeforeRunning(side.decided)
 	}
 	return entry, nil
+}
+
+func ContractRetirementStops(capabilities CapabilityResolver, removal reconciliation.Plan) (map[string][]string, error) {
+	s := Service{capabilities: capabilities}
+	phases := s.computePhases(removal)
+	if err := proveColumn(removal, phases, operationstore.Operation{}); err != nil {
+		return nil, err
+	}
+	if phases.refused != nil {
+		return nil, phases.refused
+	}
+	stops := map[string][]string{}
+	for _, gate := range phases.gates {
+		if !strings.HasPrefix(gate.ID, reconciliation.StopGatePrefix+"retirement-") {
+			continue
+		}
+		members, err := reconciliation.StopGateMembers(gate)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range members.Blocks {
+			stops[id] = slices.Clone(gate.Dependencies)
+		}
+	}
+	return stops, nil
 }
