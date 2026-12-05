@@ -1208,8 +1208,9 @@ attempt becomes unknown and is resolved by observing the cluster.
 
 A [staged destroy](state-reconciliation.md#staged-destroy) that keeps the node
 Machines takes the installation and media blocks back
-(`lifecycle.KeptHostRemoval`) only while the apply holding the installation
-block recorded no boot, which the installation records before it hands any
+(`lifecycle.KeptHostRemoval`, frozen `onKept` `records`, see the
+[kept and released modes](deferred/staged-destroy.md#kept-and-released-modes))
+only while the apply holding the installation block recorded no boot, which the installation records before it hands any
 node the image. No node then holds the cluster, so the removal retains none:
 it ejects only this cluster's own image from each node, restoring no BMC-wide
 verification or certificate, since a kept controller's other media and

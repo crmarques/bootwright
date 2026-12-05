@@ -3363,32 +3363,52 @@ probes; it reports them deferred ([previewing a decision](#previewing-a-decision
 ### Kept-host admission
 
 A staged destroy answers for each scoped or never-started step that runs on a
-managed Machine it keeps, by the first row that matches. Virtual is a Machine
-its own step deletes (`lifecycle.MachineDeletion`); released is a physical
-Machine whose own step, which only releases its claim
-(`lifecycle.MachineRelease`), is in the scope; physical is any other
-Machine, physical, provided or bootstrap. A virtual Machine the scope deletes
-is no kept Machine.
+managed Machine it keeps, by the step's frozen `onKept` mode (derived from its
+kept declaration, [capability contract](#capability-contract)) and the first
+row that matches. Virtual is a Machine its own step deletes
+(`lifecycle.MachineDeletion`); released is a physical Machine whose own step,
+which only releases its claim (`lifecycle.MachineRelease`), is in the scope;
+physical is any other Machine, physical, provided or bootstrap. A virtual
+Machine the scope deletes is no kept Machine. The
+[generated table of kept and released modes](deferred/staged-destroy.md#kept-and-released-modes)
+lists the mode of every binding over the corpus.
 
-| Capability answer | Machine kind | Other kept steps on it | Result | Stop |
+| Frozen `onKept` | Machine kind | Other kept steps on it | Result | Stop |
 | --- | --- | --- | --- | --- |
-| frozen `onKept` `untouched` | any | any | taken back contacting no host, no power target | none |
-| `lifecycle.KeptHostRemoval` | released, every one | any | taken back as a whole destroy takes it back; the claim holds `releasing` | `destroy.stage-keeps-host` when the capability states a refusal |
-| `lifecycle.KeptHostRemoval`, kept online in its `lifecycle.Facts` | virtual or physical | the scope deletes or releases another of its hosts, or keeps a step it depends on that also runs so | refused | `destroy.stage-keeps-host` ([B1895](milestones/m2.md#b1895)) |
-| `lifecycle.KeptHostRemoval`, complete from its records | virtual or physical | any | admitted, frozen as `keptHosts`, power `off`, or `on` while online | none |
-| `lifecycle.KeptHostRemoval` refusing kept hosts, online | virtual or physical | any | refused | `destroy.stage-keeps-host` |
-| `lifecycle.KeptHostRemoval`, complete only once their root disks are blanked | virtual, each offering `lifecycle.RootDiskReset` | none but its own Machine step | admitted, frozen as `blanks`, an impact each and `data-loss` | none |
-| `lifecycle.KeptHostRemoval`, complete only once their root disks are blanked | virtual | one, no reset, or the capability refuses them blanked too | refused | `destroy.stage-keeps-host` |
-| `lifecycle.KeptHostRemoval` refusing kept hosts | physical | any | refused | `destroy.stage-keeps-host` |
-| none | released, every one | any | taken back as a whole destroy takes it back, a `lifecycle.DiskRereading` step only when its records prove it read their disks | `destroy.stage-keeps-host` for a rereading step without that proof |
-| none, retiring offline | each frozen in the `keptHosts` of a step it depends on | any | taken back with that step | none |
-| none, or not naming each such Machine | virtual or physical | any | refused | `destroy.stage-keeps-host` |
+| `untouched` | any | any | taken back contacting no host, no power target | none |
+| `records`, `blank` or `online` | released, every one | any | taken back as a whole destroy takes it back; the claim holds `releasing` | `destroy.stage-keeps-host` when its record answer for released hosts refuses |
+| `online` | virtual or physical | the scope deletes or releases another of its hosts, or keeps a step it depends on whose mode is also `online` | refused | `destroy.stage-keeps-host` ([B1895](milestones/m2.md#b1895)) |
+| `online` | virtual or physical | any | admitted when its records are complete, frozen as `keptHosts`, power `on`; refused when its record answer refuses | `destroy.stage-keeps-host` when refused |
+| `records` | virtual or physical | any | admitted when its records are complete, frozen as `keptHosts`, power `off` | none |
+| `blank`, or `records` whose record answer refuses kept hosts | virtual, each offering `lifecycle.RootDiskReset` | none but its own Machine step | admitted when its record answer admits them blanked, frozen as `blanks`, an impact each and `data-loss` | none |
+| `blank`, or `records` whose record answer refuses kept hosts | virtual | one, no reset, or its record answer refuses them blanked too | refused | `destroy.stage-keeps-host` |
+| `blank`, or `records` whose record answer refuses kept hosts | physical | any | refused | `destroy.stage-keeps-host` |
+| `with-cluster` | each frozen in the `keptHosts` of a step it depends on | any | taken back with that step | none |
+| `refuses`, a `with-cluster` step not frozen in a kept step it depends on, or a `records`, `blank` or `online` step that names not each such Machine | virtual or physical | any | refused, naming the holder or physical claim that keeps the Machine | `destroy.stage-keeps-host` |
+| any other than `untouched`, `records`, `blank` or `online` | released, every one | any | taken back as a whole destroy takes it back, a `lifecycle.DiskRereading` step only when its records prove it read their disks | `destroy.stage-keeps-host` for a rereading step without that proof |
+
+A record answer (`lifecycle.KeptHostAnswerer`, `admitted` or `refused`) is
+asked only where the mode asks for it (`records`, `blank` and `online`, for
+kept, blanked and released hosts) and only narrows: it never admits a step the
+mode refuses.
+
+`onReleased` is the plan's static coverage verdict for the step's effect on a
+released host, not an admission rule: a staged destroy whose scope releases
+every host of a step admits it from the record answer for released hosts
+(`records`, `blank` and `online`) or the disk reread answer (any other mode),
+whatever `onReleased` says. The one table row frozen `refuses` on release is
+the host firewall (`os-host-firewall-v1`) of the physical hosts of the
+`env-ha-shape` and `physical-tiebreaker-signon` corpus inputs: it has no
+answer, so it settles on released hosts. Reading `refuses` as a refusal
+would be stricter than the table above, and is not delivered.
 
 Its power is then frozen in `stage.keptPower`: a Machine needed both `off` and
 `on` refuses `destroy.stage-keeps-host`, one needed `on` with no managed power
 step is frozen `reachable`, and one needed `off` with none refuses
 ([Kept power targets](#staged-destroy)). Held by:
-`TestAProvidedMachinesRetainOnlyStepsAreTakenBackUntouched`.
+`TestAProvidedMachinesRetainOnlyStepsAreTakenBackUntouched`,
+`TestARecordAnswerOnlyNarrowsTheKeptMode`,
+`TestEachKeptModeConformsOnTheEmulatedArms`.
 
 ### Exits
 
@@ -3517,7 +3537,7 @@ set, its own scope with what every staged destroy it `replaces` took back.
 - **Kept power targets.** The record freezes in `stage.keptPower` each Machine
   a `keptHosts` names, by its managed Machine step, with the state its steps
   need: `off`, or `on` when a step's removal runs there while it runs
-  (kept online in its `lifecycle.Facts`), the projection of the rule g rows of
+  (its frozen `onKept` is `online`, [kept-host admission](#kept-host-admission)), the projection of the rule g rows of
   its [removal power column](#removal-power-column), which every continuation
   proves again (`destroy.inverse-moved`); a Machine needed both ways refuses
   `destroy.stage-keeps-host`, and one needed on with no managed power step, a
