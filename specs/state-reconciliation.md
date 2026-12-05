@@ -939,7 +939,7 @@ that holds its version: 1, or the sign-on suspension's string. A registration wr
 operation version; a record that decodes closed and canonical but carries any
 other version refuses `operations.record-unsupported`. `plan.json`
 has no version member: a read rebuilds it through `NewPlan` and refuses
-`operations.plan-other-build` unless the rebuilt digest equals the stored one.
+`operations.plan-other-build` naming the registering build unless the rebuild succeeds and its digest equals the stored one.
 Every read of a frozen plan holds it to its
 operation's record, as the registration did: a
 `plan.json` whose digest or verb is not the one that record carries refuses

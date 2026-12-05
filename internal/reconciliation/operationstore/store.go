@@ -822,7 +822,7 @@ func (s *Store) ReadPlan(ctx context.Context, id string) (reconciliation.Plan, e
 		rebuilt, err = rebuilt.WithPreparation(plan.Preparation)
 	}
 	if err != nil {
-		return reconciliation.Plan{}, err
+		return reconciliation.Plan{}, s.planOtherBuild(ctx, id)
 	}
 	stored, err := plan.Digest()
 	if err != nil {
@@ -830,9 +830,7 @@ func (s *Store) ReadPlan(ctx context.Context, id string) (reconciliation.Plan, e
 	}
 	rebuiltDigest, err := rebuilt.Digest()
 	if err != nil || stored != rebuiltDigest {
-		return reconciliation.Plan{}, operationsPlanOtherBuild.Fail(
-			"the frozen plan is not a plan this executable could have produced",
-			"destroy this context with the build that registered the operation, which its operation.json records")
+		return reconciliation.Plan{}, s.planOtherBuild(ctx, id)
 	}
 	operation, _, err := s.readOperation(ctx, id)
 	if err != nil {
@@ -851,6 +849,14 @@ func (s *Store) ReadPlan(ctx context.Context, id string) (reconciliation.Plan, e
 		return reconciliation.Plan{}, err
 	}
 	return plan, nil
+}
+
+func (s *Store) planOtherBuild(ctx context.Context, id string) error {
+	remedy := "destroy this context with the build that registered the operation, which its operation.json records"
+	if operation, _, err := s.readOperation(ctx, id); err == nil {
+		remedy = "destroy this context with " + buildName(Build{Executable: operation.Executable, AutomationDigest: operation.AutomationDigest}) + ", which registered the operation"
+	}
+	return operationsPlanOtherBuild.Fail("the frozen plan is not a plan this executable could have produced", remedy)
 }
 
 func checkPredecessor(operation Operation, plan reconciliation.Plan) error {

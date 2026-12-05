@@ -469,6 +469,26 @@ func TestStoredPlanMustBeReproducible(t *testing.T) {
 	}
 }
 
+func TestAPlanCarryingAValueThisBuildLacksNamesTheBuildThatWroteIt(t *testing.T) {
+	ctx := context.Background()
+	store, area := newStore(t)
+	plan := testPlan(t, "alpha", "bravo")
+	operation := testOperation(t, plan)
+	if _, err := store.Index(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
+		t.Fatal(err)
+	}
+	stored := area.files[operation.ID+"/plan.json"]
+	area.files[operation.ID+"/plan.json"] = []byte(strings.Replace(string(stored), `"stage":"infrastructure-services"`, `"stage":"later-stage"`, 1))
+	_, err := New(area, area.logs, fixedClock()).ReadPlan(ctx, operation.ID)
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != "operations.plan-other-build" || !strings.Contains(reported[0].Remediation, buildName(Build{Executable: operation.Executable})) {
+		t.Fatalf("the read = %+v (%v)", reported, err)
+	}
+}
+
 // Every read of a frozen plan holds it to the record of its operation, as its
 // registration did, so a plan.json replaced by another valid plan is never
 // continued, removed or reported. The record is read without being remembered,
