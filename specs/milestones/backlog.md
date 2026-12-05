@@ -10066,12 +10066,12 @@ Revised by [D300](#d300): slices X800 to X806 are ratified as authorized first s
 
 ### D299
 
-**owner** (2026-12-03): shown that on prd ocp-prd-02's discovery and installation wait for
-ocp-prd-01's, because every installation not on the managed image mirror holds the context's
-one-install key and the Linux preflight leases it (audit 010 finding S2-F03, decision OD65), says
-"there must be no lock at all. the only thing DAG engine must check are the dependencies. for
-instance, hub-prd-01 will run over ocp-prd-01. so this must be ready before provisioning the virtual
-cluster", and asks to implement it now, ahead of phase 5. No Agent installation holds a context-wide
+**owner** (2026-12-03): shown that the discovery and installation of otherwise
+independent clusters are serialized because every installation outside the managed image mirror
+holds a context-wide lease (audit 010 finding S2-F03, decision OD65), says
+"there must be no lock at all. the only thing DAG engine must check are the dependencies."
+The owner cites the dependency between a virtual cluster and its host cluster and asks to implement
+it now, ahead of phase 5. No Agent installation holds a context-wide
 key: its graph edges alone order it, so a cluster whose nodes run on another cluster waits for that
 cluster, and clusters with no edge between them install together whatever their release source; a
 physical node's BMC media key stays. This answers OD65 of

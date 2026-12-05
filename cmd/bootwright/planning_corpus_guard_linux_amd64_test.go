@@ -125,9 +125,6 @@ func corpusMACAllowed(mac string) bool {
 // document, that may be real.
 func corpusLeaks(data []byte) []string {
 	var leaks []string
-	if bytes.Contains(bytes.ToLower(data), []byte("bndes")) {
-		leaks = append(leaks, "the organization name bndes")
-	}
 	var walk func(node *yaml.Node, key string)
 	walk = func(node *yaml.Node, key string) {
 		for _, comment := range []string{node.HeadComment, node.LineComment, node.FootComment} {
@@ -223,21 +220,37 @@ func corpusPrefix(text string) (netip.Prefix, bool) {
 // by line as values with no key.
 func corpusTextLeaks(data []byte) []string {
 	var leaks []string
-	if bytes.Contains(bytes.ToLower(data), []byte("bndes")) {
-		leaks = append(leaks, "the organization name bndes")
-	}
 	for _, line := range strings.Split(string(data), "\n") {
 		leaks = append(leaks, corpusValueLeaks("", line)...)
 	}
 	return leaks
 }
 
-// No planning corpus file and no plan golden names the owner's organization,
-// a public or unreviewed private address, a public domain off the reviewed
-// list, a vendor MAC, a serial number or a WWN that is not synthetic (OD3: the
-// inputs are invented).
+// corpusFileLeaks checks private terms first because a structural diagnostic
+// can include an address or identifier from the file verbatim.
+func corpusFileLeaks(path string, data []byte, privateTerms []string) []string {
+	lower := bytes.ToLower(data)
+	for _, term := range privateTerms {
+		term = strings.ToLower(strings.TrimSpace(term))
+		if term != "" && bytes.Contains(lower, []byte(term)) {
+			return []string{"a locally configured private term"}
+		}
+	}
+	switch filepath.Ext(path) {
+	case ".md":
+		return nil
+	case ".yaml":
+		return corpusLeaks(data)
+	default:
+		return corpusTextLeaks(data)
+	}
+}
+
+// The planning corpus uses invented inputs. Local sessions can also protect
+// newline-delimited terms without recording them in the repository.
 func TestThePlanningCorpusHoldsNoRealLookingValue(t *testing.T) {
 	t.Parallel()
+	privateTerms := strings.Split(os.Getenv("BOOTWRIGHT_CORPUS_PRIVATE_TERMS"), "\n")
 	files := 0
 	for _, root := range []string{planningCorpus, filepath.Join("testdata", "plans")} {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
@@ -249,14 +262,7 @@ func TestThePlanningCorpusHoldsNoRealLookingValue(t *testing.T) {
 				return err
 			}
 			files++
-			leaks := corpusTextLeaks(data)
-			switch {
-			case strings.HasSuffix(path, ".md"):
-				leaks = slices.DeleteFunc(leaks, func(leak string) bool { return leak != "the organization name bndes" })
-			case strings.HasSuffix(path, ".yaml"):
-				leaks = corpusLeaks(data)
-			}
-			for _, leak := range leaks {
+			for _, leak := range corpusFileLeaks(path, data, privateTerms) {
 				t.Errorf("%s holds %s", path, leak)
 			}
 			return nil
@@ -294,7 +300,6 @@ func TestTheCorpusGuardRefusesPlantedRealValues(t *testing.T) {
 		"serialNumber: S3Z9NX0M123456\n":                          "the serial number S3Z9NX0M123456",
 		"wwn: \"0x5000c500a1b2c3d4\"\n":                           "the WWN 0x5000c500a1b2c3d4",
 		"release: 4.18 at 8.8.8.8\n":                              "the address 8.8.8.8",
-		"name: BNDES-mirror\n":                                    "the organization name bndes",
 		"bmc: https://10.129.30.40/redfish/v1\n":                  "the address 10.129.30.40",
 		"bmc: https://172.30.4.5/redfish/v1\n":                    "the address 172.30.4.5",
 		"cidr: 10.129.30.40/32\n":                                 "the address 10.129.30.40/32",
@@ -318,5 +323,19 @@ func TestTheCorpusGuardRefusesPlantedRealValues(t *testing.T) {
 	}
 	if leaks := corpusTextLeaks([]byte("block mirror\n  names mirror.corp.com\n")); !slices.Contains(leaks, "the domain mirror.corp.com") {
 		t.Errorf("a golden line leaks %v", leaks)
+	}
+}
+
+func TestTheCorpusGuardProtectsLocallyConfiguredTerms(t *testing.T) {
+	terms := []string{" ", " Example Protected Label ", "mirror.corp.com"}
+	for _, path := range []string{"sample.md", "sample.yaml", "sample.golden"} {
+		for _, content := range []string{"# eXaMpLe PrOtEcTeD LaBeL\n", "host: mirror.corp.com\n"} {
+			if leaks := corpusFileLeaks(path, []byte(content), terms); !slices.Equal(leaks, []string{"a locally configured private term"}) {
+				t.Errorf("%s reported %q for a protected term", path, leaks)
+			}
+		}
+		if leaks := corpusFileLeaks(path, []byte("# synthetic fixture\n"), terms); len(leaks) != 0 {
+			t.Errorf("%s reported %q for a clean fixture", path, leaks)
+		}
 	}
 }
