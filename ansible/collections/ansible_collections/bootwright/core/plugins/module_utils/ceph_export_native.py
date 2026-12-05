@@ -36,6 +36,10 @@ PRINCIPAL_CAPS = {"health": {"mds", "mgr", "mon", "osd"}, "rbd-node": {"mon", "o
                   "fs-node": {"mds", "mgr", "mon", "osd"}, "fs-prov": {"mds", "mgr", "mon", "osd"}}
 
 
+# The namespace the Data Foundation add-on places the details Secret in, where ocs-operator creates the CSI Secrets.
+DETAILS_NAMESPACE = "openshift-storage"
+
+
 def validate(request):
     required = {"cluster", "controller", "defaultDataPool", "filesystem", "hostSecretRefs", "keyType", "machines", "monitors",
                 "monitoringHosts", "monitoringPort", "name", "physicalHosts", "pool", "principals", "providedMachines", "scope", "version"}
@@ -292,7 +296,9 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
         # ocs-operator's snapshot class lookup (controllers/storagecluster/volumesnapshotterclasses.go getClusterIDAndSecretName) matches
         # a details Secret by containing rook-csi-<type>-provisioner, so the names follow Rook's restricted-auth form. Every secret
         # parameter a class carries names one of them: ocs-operator otherwise fills controller-publish with the unsuffixed
-        # rook-csi-<type>-provisioner, which does not exist, and every attach fails.
+        # rook-csi-<type>-provisioner, which does not exist, and every attach fails. ocs-operator sets the namespace of every other
+        # secret parameter but never controller-publish's, and the external provisioner refuses a name without its namespace, so the
+        # entry names it too: the Data Foundation namespace the details Secret is placed in.
         names = {}
         for suffix, kind, role in (("rbd-node", "rbd", "node"), ("rbd-prov", "rbd", "provisioner"),
                                    ("fs-node", "cephfs", "node"), ("fs-prov", "cephfs", "provisioner")):
@@ -304,6 +310,7 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
             for field, role in (("provisioner", "provisioner"), ("controller-expand", "provisioner"), ("controller-publish", "provisioner"),
                                 ("node-stage", "node")):
                 data["csi.storage.k8s.io/" + field + "-secret-name"] = names[kind, role]
+            data["csi.storage.k8s.io/controller-publish-secret-namespace"] = DETAILS_NAMESPACE
             entries.append(entry("StorageClass", name, data))
         gateway = self.export.get("gateway")
         if gateway:

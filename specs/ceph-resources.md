@@ -1670,7 +1670,7 @@ completion:
 | `rook-ceph-operator-creds` | Secret | the health principal |
 | `monitoring-endpoint` | CephCluster | `MonitoringEndpoint`: the public addresses of the MGR hosts; `MonitoringPort`: the `prometheus` port |
 | `rook-csi-{rbd,cephfs}-{node,provisioner}-<id>` for the four CSI principals | Secret | `userID`, `userKey` |
-| `ceph-rbd` | StorageClass | `pool`, and the RBD provisioner Secret as the `provisioner`, `controller-expand` and `controller-publish` secret names and the node Secret as the `node-stage` one |
+| `ceph-rbd` | StorageClass | `pool`, and the RBD provisioner Secret as the `provisioner`, `controller-expand` and `controller-publish` secret names and the node Secret as the `node-stage` one; `openshift-storage` as the `controller-publish` secret namespace |
 | `cephfs` | StorageClass | `fsName`, the default data pool as `pool`, and the CephFS Secrets named the same way |
 | `ceph-rgw`, with a gateway | StorageClass | `endpoint`: `<fqdn>:<port>`; `poolPrefix`: the zone |
 | `rgw-admin-ops-user`, with a gateway | Secret | `accessKey`, `secretKey` |

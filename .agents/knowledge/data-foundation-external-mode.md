@@ -79,6 +79,16 @@ untracked review notes of that branch.
   KubeVirt DataVolumes then sit in `ImportScheduled` while their `prime-*`
   claims are Bound. The entry now names all four secret parameters
   ([B2225](../../specs/milestones/m1.md#b2225)).
+- Observed on the same environment on 2026-12-05: ocs-operator sets the
+  `-secret-namespace` of the provisioner, controller-expand and node-stage
+  parameters to the StorageCluster's namespace, never controller-publish's,
+  and copies an entry's data over its defaults verbatim. A class whose entry
+  names only `controller-publish-secret-name` provisions nothing: every claim
+  stays Pending with `failed to get name and namespace template from params:
+  either name and namespace for ControllerPublish secrets specified, Both must
+  be specified`, and the DataVolumes show `Bound` False. The entry now names
+  `controller-publish-secret-namespace` too
+  ([B2328](../../specs/milestones/m1.md#b2328)).
 - The mon entry is the quorum leader's address, on the msgr2 port by default
   (`--v2-port-enable` defaults to true downstream); `maxMonId` is `"0"` and
   `mapping` is `"{}"` (R3:C31, confirmed).
