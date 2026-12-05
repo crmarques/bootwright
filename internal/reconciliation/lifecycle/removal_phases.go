@@ -89,8 +89,7 @@ func (s Service) preStopRemoval(plan reconciliation.Plan, boundary *removalPhase
 }
 
 func (s Service) hostsDeferred(block reconciliation.Block, plan reconciliation.Plan, deferred map[string]bool) bool {
-	installed, claimed := s.hostRoles(plan)
-	survives := s.survivingHosts(block, installed, claimed)
+	survives := s.survivingHosts(block, s.survivorRoles(plan))
 	hosts := slices.DeleteFunc(s.witnessHosts(block), func(machine string) bool { return survives[machine] })
 	return machinesDeferred(hosts, plan, deferred)
 }
@@ -123,18 +122,42 @@ func (s Service) hostRoles(plan reconciliation.Plan) (map[string]bool, map[strin
 	return installed, provided
 }
 
-func (s Service) survivingHosts(block reconciliation.Block, installed, claimed map[string]bool) map[string]bool {
+func (s Service) survivingHosts(block reconciliation.Block, roles hostFates) map[string]bool {
 	facts, _ := s.factsOf(block)
 	leaving, binds := facts.Machines(RunsOn), facts.Bound
 	survives := map[string]bool{}
 	for _, machine := range s.hostsOf(block) {
-		survives[machine] = !installed[machine] && (claimed[machine] || binds && !slices.Contains(leaving, machine))
+		survives[machine] = !roles.leaves[machine] && !roles.installed[machine] && (roles.claimed[machine] || binds && !slices.Contains(leaving, machine))
 	}
 	return survives
 }
 
-func (s Service) survivorFacts(plan reconciliation.Plan, leavesWith map[string][]string) map[string][]reconciliation.Survivor {
+type hostFates struct{ installed, claimed, leaves map[string]bool }
+
+func (s Service) survivorRoles(plan reconciliation.Plan) hostFates {
 	installed, claimed := s.hostRoles(plan)
+	return hostFates{installed: installed, claimed: claimed, leaves: s.leavingHosts(plan)}
+}
+
+func (s Service) leavingHosts(plan reconciliation.Plan) map[string]bool {
+	leaves := map[string]bool{}
+	for _, block := range plan.Blocks {
+		link, own := s.ownHost(block)
+		if !own {
+			continue
+		}
+		capability := s.capabilityOf(block)
+		deletion, deletes := capability.(MachineDeletion)
+		release, releases := capability.(MachineRelease)
+		if deletes && deletion.DeletesMachine(block) || releases && release.ReleasesMachine(block) && link.Relation == Realizes {
+			leaves[link.Machine] = true
+		}
+	}
+	return leaves
+}
+
+func (s Service) survivorFacts(plan reconciliation.Plan, leavesWith map[string][]string) map[string][]reconciliation.Survivor {
+	roles := s.survivorRoles(plan)
 	before, cleans := reachBefore(plan), map[string][]string{}
 	for _, block := range plan.Blocks {
 		if cleaner, declares := s.capabilityOf(block).(SurvivorCleanup); declares {
@@ -143,7 +166,7 @@ func (s Service) survivorFacts(plan reconciliation.Plan, leavesWith map[string][
 	}
 	survives := map[string][]reconciliation.Survivor{}
 	for _, block := range plan.Blocks {
-		provided := s.survivingHosts(block, installed, claimed)
+		provided := s.survivingHosts(block, roles)
 		for _, machine := range s.hostsOf(block) {
 			if !provided[machine] {
 				continue
@@ -168,10 +191,7 @@ func machinesDeferred(hosts []string, plan reconciliation.Plan, deferred map[str
 func (s Service) deferral(plan reconciliation.Plan, retired map[string]bool) removalPhases {
 	boundary := removalPhases{effects: map[string]bool{}, machines: map[string]bool{}}
 	for _, block := range plan.Blocks {
-		if retired[block.ID] {
-			continue
-		}
-		if facts, _ := s.factsOf(block); facts.OnlineRemoval {
+		if len(s.onlineNeed(plan, block, retired[block.ID])) != 0 {
 			boundary.effects[block.ID] = true
 		}
 	}
@@ -227,13 +247,13 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 		return need == reconciliation.NeedHostReleased || need == reconciliation.NeedRootGone && reconciliation.RootGone(coverage)
 	}
 	retired, witnessed := map[string]bool{}, map[string][]string{}
-	installed, claimed := s.hostRoles(plan)
+	roles := s.survivorRoles(plan)
 	for _, block := range plan.Blocks {
 		need, bound := s.boundNeed(block)
 		if !bound {
 			continue
 		}
-		perHost := hostWitnesses(plan, block, s.witnessHosts(block), s.survivingHosts(block, installed, claimed), proofs != nil, func(candidate reconciliation.Block, machine string) bool {
+		perHost := hostWitnesses(plan, block, s.witnessHosts(block), s.survivingHosts(block, roles), proofs != nil, func(candidate reconciliation.Block, machine string) bool {
 			return meets(candidate, block, need, machine)
 		})
 		retired[block.ID] = len(perHost) != 0
@@ -250,7 +270,7 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 			proofs[block.ID] = perHost
 		}
 	}
-	consumerHosts, direct := s.consumers(plan, retired, before)
+	consumerHosts, direct := s.consumers(plan, retired, before, roles.leaves)
 	survivors := map[string][]SurvivingConsumer{}
 	for _, block := range plan.Blocks {
 		if _, bound := retired[block.ID]; !bound {
@@ -315,23 +335,8 @@ func retirementNeed(capability Capability, block reconciliation.Block) string {
 	return need
 }
 
-func (s Service) consumers(plan reconciliation.Plan, bound map[string]bool, before map[string]map[string]bool) (map[string][]string, map[string][]SurvivingConsumer) {
-	removed := func(machine string) bool {
-		return slices.ContainsFunc(plan.Blocks, func(candidate reconciliation.Block) bool {
-			if !s.stepOf(candidate, machine) {
-				return false
-			}
-			capability, ok := s.capabilities.Resolve(candidate.Kind, candidate.Implementation)
-			if !ok {
-				return false
-			}
-			if deletion, deletes := capability.(MachineDeletion); deletes && deletion.DeletesMachine(candidate) {
-				return true
-			}
-			release, releases := capability.(MachineRelease)
-			return releases && release.ReleasesMachine(candidate) && s.realizes(candidate)
-		})
-	}
+func (s Service) consumers(plan reconciliation.Plan, bound map[string]bool, before map[string]map[string]bool, leaves map[string]bool) (map[string][]string, map[string][]SurvivingConsumer) {
+	removed := func(machine string) bool { return leaves[machine] }
 	hosts, survivors := map[string][]string{}, map[string][]SurvivingConsumer{}
 	for _, consumer := range plan.Blocks {
 		capability, ok := s.capabilities.Resolve(consumer.Kind, consumer.Implementation)

@@ -4707,8 +4707,9 @@ uses; tracked as [B571](milestones/backlog.md#b571).
 
 #### Online and pre-stop removal order
 
-A block whose facts state an online removal requires its effects removed while their Machines
-remain reachable. Only Machine blocks whose inverse dependency closure contains
+A block is online when it does not retire and row d of its
+[power column](#removal-power-column) states `on` for a Machine: its effects
+are removed while those Machines remain reachable. Only Machine blocks whose inverse dependency closure contains
 such an effect defer the initial stop proof. The plan lists them under
 `Bootwright starts and stops again`; like every managed Machine, they are also
 `Stop before running`, because entry proves them off first. The
@@ -4831,8 +4832,11 @@ The [storage contract](ceph.md) owns those additional proofs.
 #### Stop steps
 
 A removal plan freezes each group of Machines it stops as a stop step, an
-engine block of kind `StopGate`: `gate-managed` holds every managed Machine no
-other step stops (D293) and every first step waits on it; `gate-pre-stop`
+engine block of kind `StopGate`, whose members are the Machine blocks whose
+[power column](#removal-power-column) states `off` for the Machine they
+realize: `gate-managed` holds every managed one no other step stops (D293,
+`TestTheTemplateDestroyFreezesTheConsumerStopGroup`) and every first step
+waits on it; `gate-pre-stop`
 waits on every pre-stop block and every later step waits on it; `gate-online`
 waits on every online effect and on what its Machines wait on; and
 `gate-retirement-<n>` waits on the online retirements of its hosts, the first
@@ -4921,8 +4925,11 @@ otherwise its role is unknown. A host its `runs-on` facts name that its
 `Hosts` answer omits is unknown too. A host-bound step retires with its hosts
 only when some host is not provided and every such host, installed or
 unknown, has a witness as below, so an installed host a narrowed destroy
-keeps holds the step to its own removal and is never a survivor. A provided
-host survives the destroy and needs no witness
+keeps holds the step to its own removal and is never a survivor
+(`TestAHostTheLineageRealizesNeverSurvives`). A host the plan deletes, or
+whose Machine it releases, leaves with it, by the rule a consumer's nodes
+follow below, and is never a survivor either. A provided host survives the
+destroy and needs no witness
 (`TestAnInstalledOrUnreportedHostNeedsAWitness`).
 
 Each step's provided hosts, and only those, are frozen as the step's

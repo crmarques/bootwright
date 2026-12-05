@@ -176,7 +176,7 @@ func (l effectLocations) waiverOf(steps []string) string {
 
 func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, claims map[string]removalClaim) (map[string][]reconciliation.LocatedEffect, map[string]string, error) {
 	locations := s.effectLocations(plan, phases)
-	installed, claimed := s.hostRoles(plan)
+	roles := s.survivorRoles(plan)
 	effects, bases, releases := map[string][]reconciliation.LocatedEffect{}, map[string]string{}, mediaReleases(plan, claims)
 	for _, block := range plan.Blocks {
 		claim := claims[block.ID]
@@ -184,7 +184,7 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 		nodes := facts.Machines(NodeOf)
 		retires := len(phases.leavesWith[block.ID]) != 0
 		_, bound := s.boundNeed(block)
-		witnesses, waiver := s.retiredHosts(block, phases, installed, claimed), locations.waiverOf(phases.leavesWith[block.ID])
+		witnesses, waiver := s.retiredHosts(block, phases, roles), locations.waiverOf(phases.leavesWith[block.ID])
 		removes := false
 		for _, declared := range claim.effects {
 			if !declared.ValidClaim() {
@@ -297,12 +297,12 @@ func releasing(steps []string, block string) []string {
 	return slices.DeleteFunc(slices.Clone(steps), func(step string) bool { return step == block })
 }
 
-func (s Service) retiredHosts(block reconciliation.Block, phases removalPhases, installed, claimed map[string]bool) map[string]string {
+func (s Service) retiredHosts(block reconciliation.Block, phases removalPhases, roles hostFates) map[string]string {
 	witnesses := map[string]string{}
 	if len(phases.leavesWith[block.ID]) == 0 {
 		return witnesses
 	}
-	survives, proofs := s.survivingHosts(block, installed, claimed), phases.retirementProofs[block.ID]
+	survives, proofs := s.survivingHosts(block, roles), phases.retirementProofs[block.ID]
 	for _, machine := range s.witnessHosts(block) {
 		if survives[machine] {
 			continue

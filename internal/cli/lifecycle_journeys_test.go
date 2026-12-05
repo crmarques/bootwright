@@ -149,7 +149,7 @@ func journeyInterrupted() *lifecycle.OperationResult {
 }
 
 func journeyKeptRunning() *lifecycletest.Fixture {
-	f := journeyFixture(lifecycletest.Online(journeyGitops))
+	f := journeyFixture(lifecycletest.Online("rhel-01", journeyGitops))
 	journeyApply(f, journeyContext())
 	f.Quiesce(journeyMachine, lifecycle.Quiescence{State: lifecycle.Live, Reason: "its domain is running", Stop: "bootwright machine stop --context lab --name machine-rhel-01"})
 	return f

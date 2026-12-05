@@ -15,6 +15,7 @@ type onlineTestCapability struct {
 	*testCapability
 	online  map[string]bool
 	preStop map[string]bool
+	runsOn  map[string][]string
 	probed  []Probe
 	onProbe func(Probe)
 }
@@ -51,7 +52,7 @@ func onlineHarness(t *testing.T, unrelated bool) (*harness, *onlineTestCapabilit
 		definitions = append(definitions, stagedDefinition("unrelated", reconciliation.StageMachines, "host"))
 	}
 	h := newPlannedHarness(t, definitions)
-	c := &onlineTestCapability{testCapability: h.capability, online: map[string]bool{"storage": true}}
+	c := &onlineTestCapability{testCapability: h.capability, online: map[string]bool{"storage": true}, runsOn: map[string][]string{"storage": {"machine"}}}
 	h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = testResolver{capability: c} })
 	return h, c
 }
@@ -138,7 +139,7 @@ func TestOnlineRemovalWaitsForEveryOnlineBranchBeforeMachineProof(t *testing.T) 
 	h.capability.definitions = append(h.capability.definitions,
 		stagedDefinition("machine-z", reconciliation.StageMachines, "host"),
 		stagedDefinition("storage-z", reconciliation.StageClusters, "machine-z"))
-	capability.online["storage-z"] = true
+	capability.online["storage-z"], capability.runsOn["storage-z"] = true, []string{"machine-z"}
 	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 1 })
 	completeApply(t, h)
 	capability.onProbe = func(probe Probe) {
@@ -356,7 +357,9 @@ func TestHostBoundEffectStaysOnlineWhileAnyHostSurvives(t *testing.T) {
 		}, []string{"rhel-01"}, nil},
 		"a host deferred behind another online effect": {
 			hostedDefinitions(stagedDefinition("other", reconciliation.StageClusters, "installation")),
-			[]string{"rhel-01"}, func(c *retiringTestCapability) { c.online["other"] = true },
+			[]string{"rhel-01"}, func(c *retiringTestCapability) {
+				c.online["other"], c.runsOn = true, map[string][]string{"other": {"rhel-01"}}
+			},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -456,6 +459,10 @@ func placedOn(machines []string, err error) ([]hostuse.HostUse, error) {
 
 func (c *onlineTestCapability) Facts(block reconciliation.Block) (Facts, error) {
 	return doubleFacts(c, block)
+}
+
+func (c *onlineTestCapability) runsOnMachines(block reconciliation.Block) []string {
+	return c.runsOn[block.ID]
 }
 
 func (c *retiringTestCapability) Facts(block reconciliation.Block) (Facts, error) {

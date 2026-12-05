@@ -32,9 +32,7 @@ func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool
 				need(reconciliation.PowerOn, link.Machine)
 			}
 		}
-		if !retired[block.ID] && facts.OnlineRemoval {
-			need(reconciliation.PowerOn, s.onlineHosts(plan, block)...)
-		}
+		need(reconciliation.PowerOn, s.onlineNeed(plan, block, retired[block.ID])...)
 		if !retired[block.ID] && facts.KeptOnline {
 			need(reconciliation.PowerOn, facts.OnlineKept...)
 		}
@@ -51,6 +49,13 @@ func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool
 		}
 	}
 	return power, influence, gone
+}
+
+func (s Service) onlineNeed(plan reconciliation.Plan, block reconciliation.Block, retired bool) []string {
+	if facts, _ := s.factsOf(block); retired || !facts.OnlineRemoval {
+		return nil
+	}
+	return s.onlineHosts(plan, block)
 }
 
 func (s Service) onlineHosts(plan reconciliation.Plan, block reconciliation.Block) []string {

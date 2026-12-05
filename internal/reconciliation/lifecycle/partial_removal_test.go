@@ -26,7 +26,7 @@ func TestADestroyPausedAtTheOnlineBoundaryReadsAPartlyRemovedObjectUnknown(t *te
 	definitions[0].Object = "installation"
 	h := newPlannedHarness(t, definitions)
 	h.reconfigure(func(c *TestConfig) {
-		c.Capabilities = testResolver{capability: &onlineTestCapability{testCapability: h.capability, online: map[string]bool{"storage": true}}}
+		c.Capabilities = testResolver{capability: &onlineTestCapability{testCapability: h.capability, online: map[string]bool{"storage": true}, runsOn: map[string][]string{"storage": {"machine"}}}}
 	})
 	compiler := sourcesCompiler{states: map[string]*compilation.State{}, errs: map[string]error{}}
 	compiler.states[digestOf(h.workspace.inputs)] = diffState(servers("v1", "machine", "installation", "storage")...)

@@ -15,7 +15,9 @@ import (
 
 // The template's destroy freezes D293's group as the gate-managed step: every
 // OpenShift node of both clusters, which every first removal step waits on,
-// and each Ceph data host stops at its retirement gate instead.
+// and each Ceph data host stops at its retirement gate instead. Every stopped
+// Machine's step states off for it in its frozen power column, and every
+// online step states on for a Machine.
 func TestTheTemplateDestroyFreezesTheConsumerStopGroup(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
@@ -30,8 +32,23 @@ func TestTheTemplateDestroyFreezesTheConsumerStopGroup(t *testing.T) {
 	}
 	members := map[string][]string{}
 	for _, block := range removal.Plan.Blocks {
-		if request, err := reconciliation.StopGateMembers(block.BlockDefinition); err == nil {
-			members[block.ID] = request.Machines
+		request, err := reconciliation.StopGateMembers(block.BlockDefinition)
+		if err != nil {
+			continue
+		}
+		members[block.ID] = request.Machines
+		for _, id := range request.Blocks {
+			member, _ := removal.Plan.Block(id)
+			if member.Inverse == nil || !slices.Contains(member.Inverse.Hosts, reconciliation.HostNeed{Machine: member.Object, Power: reconciliation.PowerOff}) {
+				t.Errorf("the stop step %s stops %s, whose frozen power column states no off for Machine/%s", block.ID, id, member.Object)
+			}
+		}
+	}
+	for _, block := range removal.Plan.Blocks {
+		if block.Inverse != nil && block.Inverse.Phase == reconciliation.PhaseOnline && !slices.ContainsFunc(block.Inverse.Hosts, func(need reconciliation.HostNeed) bool {
+			return need.Power == reconciliation.PowerOn
+		}) {
+			t.Errorf("the online step %s states no Machine on in its frozen power column %v", block.ID, block.Inverse.Hosts)
 		}
 	}
 	var nodes []string

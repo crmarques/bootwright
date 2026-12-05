@@ -197,7 +197,7 @@ func TestALeavingConsumerWhoseNodesWaitUnretiresItsProvider(t *testing.T) {
 	h, capability, _ := consumerHarness(t)
 	completeApply(t, h)
 	consumed(capability)
-	capability.online["cluster"] = true
+	capability.online["cluster"], capability.runsOn = true, map[string][]string{"cluster": {"ocp-01"}}
 	_, err := destroy(h)
 	if firstCode(err) != "destroy.in-use" || len(h.capability.destroys) != 0 {
 		t.Fatalf("deferred consumer nodes admitted retirement: %v (%v)", h.capability.destroys, err)

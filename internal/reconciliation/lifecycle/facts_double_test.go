@@ -48,6 +48,11 @@ func doubleFacts(double any, block reconciliation.Block) (Facts, error) {
 	}); runs {
 		facts.OnlineRemoval = online.requiresOnlineRemoval(block)
 	}
+	if placed, runs := double.(interface {
+		runsOnMachines(reconciliation.Block) []string
+	}); runs {
+		facts.Hosts = append(facts.Hosts, LinkHosts(RunsOn, placed.runsOnMachines(block))...)
+	}
 	if preStop, runs := double.(interface {
 		requiresPreStopRemoval(reconciliation.Block) bool
 	}); runs {

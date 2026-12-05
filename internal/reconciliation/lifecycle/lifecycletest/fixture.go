@@ -36,6 +36,7 @@ type Fixture struct {
 type config struct {
 	deletes  map[string]bool
 	online   map[string]bool
+	onlineOn string
 	leaves   map[string]bool
 	retains  map[string][]string
 	consumes map[string][]string
@@ -52,9 +53,9 @@ func Deleting(blocks ...string) Option {
 	}
 }
 
-func Online(blocks ...string) Option {
+func Online(machine string, blocks ...string) Option {
 	return func(c *config) {
-		c.online = map[string]bool{}
+		c.online, c.onlineOn = map[string]bool{}, machine
 		for _, block := range blocks {
 			c.online[block] = true
 		}
@@ -143,7 +144,7 @@ func New(definitions []reconciliation.BlockDefinition, options ...Option) *Fixtu
 	case chosen.deletes != nil:
 		served = deleting{Capability: capability, deletes: chosen.deletes}
 	case chosen.online != nil:
-		served = online{Capability: capability, blocks: chosen.online}
+		served = online{Capability: capability, blocks: chosen.online, machine: chosen.onlineOn}
 	case chosen.leaves != nil:
 		served = abandoning{Capability: capability, blocks: chosen.leaves}
 	}

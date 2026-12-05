@@ -183,7 +183,7 @@ func (s Service) gateOrder(graph reconciliation.Plan, phases removalPhases, orde
 	}
 	var managed []reconciliation.Block
 	for _, block := range graph.Blocks {
-		if s.realizes(block) && eligible(block) && !gated[block.ID] {
+		if s.stopsOff(block, phases) && eligible(block) && !gated[block.ID] {
 			managed = append(managed, block)
 		}
 	}
@@ -200,6 +200,11 @@ func (s Service) gateOrder(graph reconciliation.Plan, phases removalPhases, orde
 		}
 	}
 	return gates, nil
+}
+
+func (s Service) stopsOff(block reconciliation.Block, phases removalPhases) bool {
+	link, own := s.ownHost(block)
+	return own && link.Relation == Realizes && slices.Contains(phases.power[block.ID], reconciliation.HostNeed{Machine: link.Machine, Power: reconciliation.PowerOff})
 }
 
 type retirementGroup struct {
@@ -226,7 +231,7 @@ func (s Service) retirementGroups(graph reconciliation.Plan, phases removalPhase
 	for _, block := range graph.Blocks {
 		after := waitFor[block.Object]
 		_, contained, _ := s.containers(nil, block)
-		if len(after) == 0 || gated[block.ID] || !s.realizes(block) || block.Relaxation == Abandon || contained {
+		if len(after) == 0 || gated[block.ID] || !s.stopsOff(block, phases) || block.Relaxation == Abandon || contained {
 			continue
 		}
 		if !dependentsOfAll(order, after)[block.ID] {

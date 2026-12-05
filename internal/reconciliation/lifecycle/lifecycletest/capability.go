@@ -157,12 +157,16 @@ func (c deleting) Coverage(block reconciliation.Block) string {
 
 type online struct {
 	*Capability
-	blocks map[string]bool
+	blocks  map[string]bool
+	machine string
 }
 
 func (c online) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	facts, err := c.Capability.Facts(block)
 	facts.OnlineRemoval = c.blocks[block.ID]
+	if facts.OnlineRemoval {
+		facts.Hosts = append(facts.Hosts, lifecycle.LinkHosts(lifecycle.RunsOn, []string{c.machine})...)
+	}
 	return facts, err
 }
 
