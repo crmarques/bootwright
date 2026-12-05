@@ -3221,6 +3221,9 @@ the FSID's layout back onto one just cleaned
   `managers-running`, naming its Machine and each unit or container left, by
   name and Podman state only. A disabled manager stays
   stopped when a retained-root host's cleanup powers that host on. Nothing else of the FSID changes.
+  That cleanup, failing or unsettled after starting a host it proved off
+  first, stops it again under a bounded context the first interrupt does not
+  cancel; a host found running or unread stays as it was.
 - **Absence.** A second round, after every host's stop, reads on each
   physical host that no such unit runs or is enabled and that Podman runs no
   `ceph-<fsid>-mgr-` container. A manager still running on a host whose stop

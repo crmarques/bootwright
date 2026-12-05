@@ -19,11 +19,15 @@ type recordingRunner struct {
 	calls   int
 	request lifecycle.RunRequest
 	result  lifecycle.RunResult
+	fail    func(context.Context) error
 }
 
-func (r *recordingRunner) Run(_ context.Context, request lifecycle.RunRequest) (lifecycle.RunResult, error) {
+func (r *recordingRunner) Run(ctx context.Context, request lifecycle.RunRequest) (lifecycle.RunResult, error) {
 	r.calls++
 	r.request = request
+	if r.fail != nil {
+		return lifecycle.RunResult{}, r.fail(ctx)
+	}
 	return r.result, nil
 }
 
