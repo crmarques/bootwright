@@ -266,6 +266,8 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 		"declared beside removal":  located([]LocatedEffect{removed}, BasisDeclared),
 		"taken back outside":       located([]LocatedEffect{taken("charlie", "")}, ""),
 		"taken back by itself":     located([]LocatedEffect{taken("alpha", "")}, ""),
+		"taken back on a machine":  located([]LocatedEffect{{Class: EffectData, Location: "machine/node-1/root", Object: "x", Disposition: Disposition{Kind: DispositionTakenBackBy, Blocks: []string{"bravo"}}}}, ""),
+		"taken back on controller": located([]LocatedEffect{{Class: EffectData, Location: "controller", Object: "x", Disposition: Disposition{Kind: DispositionTakenBackBy, Blocks: []string{"bravo"}}}}, ""),
 		"taken back with reason":   located([]LocatedEffect{taken("bravo", RetainedOperatorHost)}, ""),
 		"taken back by two steps":  located([]LocatedEffect{{Class: EffectRegenerable, Location: "service/ArtifactServer/registry", Object: "the images", Disposition: Disposition{Kind: DispositionTakenBackBy, Blocks: []string{"bravo", "alpha"}}}}, ""),
 		"taken back with an exit":  located([]LocatedEffect{{Class: EffectRegenerable, Location: "service/ArtifactServer/registry", Object: "the images", Disposition: Disposition{Kind: DispositionTakenBackBy, Blocks: []string{"bravo"}, Exit: "x"}}}, ""),

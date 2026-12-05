@@ -198,7 +198,7 @@ func validEffects(definition BlockDefinition) error {
 		if disposition.Kind == DispositionRemoved {
 			removes = true
 		}
-		if err := validDisposition(definition, disposition); err != nil {
+		if err := validDisposition(definition, effect.Location, disposition); err != nil {
 			return err
 		}
 	}
@@ -217,7 +217,7 @@ func validEffects(definition BlockDefinition) error {
 	return planError("lifecycle block removal basis is outside the closed set")
 }
 
-func validDisposition(definition BlockDefinition, disposition Disposition) error {
+func validDisposition(definition BlockDefinition, place string, disposition Disposition) error {
 	inverse := definition.Inverse
 	switch disposition.Kind {
 	case DispositionRemoved:
@@ -239,6 +239,9 @@ func validDisposition(definition BlockDefinition, disposition Disposition) error
 			return planError("lifecycle block effect its records prove absent names no block and no reason")
 		}
 	case DispositionTakenBackBy:
+		if location, err := ParseLocation(place); err != nil || location.Scope != LocationService {
+			return planError("lifecycle block effect another step takes back sits in a service location")
+		}
 		if disposition.Reason != "" || disposition.Exit != "" || len(disposition.Blocks) != 1 || !ValidSegment(disposition.Blocks[0]) || disposition.Blocks[0] == definition.ID {
 			return planError("lifecycle block effect another step takes back names that step and no reason")
 		}
