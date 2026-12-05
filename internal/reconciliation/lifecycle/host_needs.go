@@ -29,7 +29,7 @@ func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool
 				need(reconciliation.PowerOff, link.Machine)
 				gone[block.ID] = link.Machine
 			}
-			if facts.PreStopRemoval {
+			if facts.PreStopRemoval && block.Relaxation != Unregistered {
 				need(reconciliation.PowerOn, link.Machine)
 			}
 		}

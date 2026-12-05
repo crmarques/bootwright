@@ -188,6 +188,52 @@ func TestAnUnregisteredRemovalStillNamesTheMediaItsRecordsLeave(t *testing.T) {
 	}
 }
 
+// --unregistered runs no removal of the installed guest, so the installation
+// step of an unregistered Machine states no power-on need for it, while the
+// same registering installation without it does.
+func TestAnUnregisteredInstallationNeedsNoPowerOnItsMachine(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	powered, silent := 0, 0
+	for _, planned := range plannedCorpus(t) {
+		unregistered := map[string]bool{}
+		for _, block := range planned.plan.Plan.Blocks {
+			if request, err := installation.DecodeRequest(block.Request); block.Implementation == installation.Implementation && err == nil && request.Registration != nil {
+				unregistered[block.Object] = true
+			}
+		}
+		if len(unregistered) == 0 {
+			continue
+		}
+		for arm, asked := range map[string]map[string]bool{"registered": nil, "unregistered": unregistered} {
+			removal, err := lifecycle.RecordedRemovalPreview(context.Background(), resolver, planned.plan.Plan, nil, asked, appliedAs(reconciliation.BlockDone))
+			if err != nil {
+				t.Errorf("%s: the %s removal refuses: %v", planned.name, arm, diagnostics.Of(err))
+				continue
+			}
+			for _, block := range removal.Plan.Blocks {
+				if !unregistered[block.Object] || block.Implementation != installation.Implementation {
+					continue
+				}
+				on := slices.Contains(needsOf(block, reconciliation.PowerOn), block.Object)
+				switch {
+				case asked == nil && on:
+					powered++
+				case asked == nil:
+					t.Errorf("%s: the registering %s of a %s arm states no power-on need", planned.name, block.ID, arm)
+				case on:
+					t.Errorf("%s: the unregistered %s still needs %s on: %+v", planned.name, block.ID, block.Object, block.Inverse.Hosts)
+				default:
+					silent++
+				}
+			}
+		}
+	}
+	if powered == 0 || silent == 0 {
+		t.Fatalf("the corpus holds %d registering and %d unregistered installations with the compared needs", powered, silent)
+	}
+}
+
 // The erase boots its own image through the Machine's virtual media: it
 // releases any other media first and ejects with the trust it set after, so
 // an interrupted bare-metal install's media and trust leave with an erase the
