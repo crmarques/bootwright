@@ -132,7 +132,7 @@ func TestEveryPoweringRemovalDeclaresItsOnNeed(t *testing.T) {
 			if facts.OnlineRemoval && !retires(block) {
 				require(input.name, block, "online", facts.Machines(lifecycle.RunsOn))
 			}
-			if facts.KeptOnline && !retires(block) {
+			if facts.KeptOnline && !retires(block) && len(block.Inverse.KeptHosts) != 0 {
 				require(input.name, block, "kept-online", facts.OnlineKept)
 			}
 			require(input.name, block, "online-retirement", facts.OnlineRetirement)
@@ -143,10 +143,54 @@ func TestEveryPoweringRemovalDeclaresItsOnNeed(t *testing.T) {
 			}
 		}
 	}
-	for _, rule := range []string{"pre-stop", "online", "kept-online", "online-retirement", "power-on impact"} {
+	for _, rule := range []string{"pre-stop", "online", "online-retirement", "power-on impact"} {
 		if counted[rule] == 0 {
 			t.Errorf("no corpus removal holds an on need by the %s rule", rule)
 		}
+	}
+}
+
+// TestAWholeDestroyStepKeepsNoHostOnline holds a corpus removal step that
+// keeps no host, which a whole destroy never does, to an on need only on
+// Machines another rule of the column states: a Ceph host step whose root is
+// erased never touches its host, so it needs it on for nothing.
+func TestAWholeDestroyStepKeepsNoHostOnline(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	checked := 0
+	for _, input := range corpusRemovals(t, resolver) {
+		for _, block := range input.removal.Plan.Blocks {
+			if reconciliation.IsStopGate(block.BlockDefinition) || block.Inverse == nil || len(block.Inverse.KeptHosts) != 0 {
+				continue
+			}
+			bound, _ := resolver.Resolve(block.Kind, block.Implementation)
+			facts, _ := bound.Facts(block)
+			if !facts.KeptOnline || retires(block) {
+				continue
+			}
+			stated := slices.Concat(facts.Machines(lifecycle.RunsOn), facts.OnlineRetirement)
+			if retained, scoped := bound.(lifecycle.RetainedRootRelease); scoped {
+				if releases, err := retained.ReleasesRetainedRoots(block); err == nil && releases {
+					stated = append(stated, facts.OnlineKept...)
+				}
+			}
+			if own, owns := ownLink(facts); owns && facts.PreStopRemoval {
+				stated = append(stated, own.Machine)
+			}
+			for _, impact := range block.Impacts {
+				if machine, found := strings.CutPrefix(impact, "power-on "); found {
+					stated = append(stated, machine)
+				}
+			}
+			for _, machine := range facts.OnlineKept {
+				if checked++; slices.Contains(needsOf(block, reconciliation.PowerOn), machine) && !slices.Contains(stated, machine) {
+					t.Errorf("%s: the step %s keeps no host and needs %s on for nothing its run does", input.name, block.ID, machine)
+				}
+			}
+		}
+	}
+	if checked == 0 {
+		t.Error("no corpus removal holds a kept-online step that keeps no host")
 	}
 }
 

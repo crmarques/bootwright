@@ -34,7 +34,7 @@ func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool
 			}
 		}
 		need(reconciliation.PowerOn, s.onlineNeed(plan, block, retired[block.ID])...)
-		if !retired[block.ID] && facts.KeptOnline {
+		if !retired[block.ID] && facts.KeptOnline && (facts.OnlineRemoval || s.touchesKeptHost(block)) {
 			need(reconciliation.PowerOn, facts.OnlineKept...)
 		}
 		need(reconciliation.PowerOn, facts.OnlineRetirement...)
@@ -59,6 +59,18 @@ func (s Service) onlineNeed(plan reconciliation.Plan, block reconciliation.Block
 		return nil
 	}
 	return s.onlineHosts(plan, block)
+}
+
+func (s Service) touchesKeptHost(block reconciliation.Block) bool {
+	if len(frozenKeptHosts(block)) != 0 {
+		return true
+	}
+	retained, scoped := s.capabilityOf(block).(RetainedRootRelease)
+	if !scoped {
+		return false
+	}
+	releases, err := retained.ReleasesRetainedRoots(block)
+	return err == nil && releases
 }
 
 func leavesPower(block reconciliation.Block, machine string) bool {
