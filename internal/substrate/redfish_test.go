@@ -152,7 +152,7 @@ func TestTheControllerBoundsAreTheirDerivedFigures(t *testing.T) {
 		"an eject":             {ControllerEjectBound, "4m30s"},
 		"a boot selection":     {ControllerBootSelectionBound, "2m30s"},
 		"a power operation":    {ControllerPowerBound, "3m30s"},
-		"a controller restart": {ControllerRestartBound, "19m40s"},
+		"a controller restart": {ControllerRestartBound, "23m10s"},
 	} {
 		if got := fmt.Sprint(test.bound); got != test.want {
 			t.Errorf("%s is bounded by %s, want %s", name, got, test.want)

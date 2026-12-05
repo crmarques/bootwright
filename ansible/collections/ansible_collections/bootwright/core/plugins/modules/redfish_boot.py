@@ -41,7 +41,7 @@ Each operation's worst case, from the bounds in redfish_control:
   reached the controller.
 - restart-controller: at most RESTART_DOWN_WINDOW 120 + RESTART_DOWN_SPAN 10 +
   RESTART_UP_WINDOW 600 = 730 s of polls, each probe cut to what its window has
-  left, and 1,180 s with RESTART_REQUESTS 15 requests at REQUEST_TIMEOUT beyond
+  left, and 1,390 s with RESTART_REQUESTS 22 requests at REQUEST_TIMEOUT beyond
   them (the system read twice, the media discovery, the service's systems, the
   manager read, the reset's metadata, the reset, the system read after the
   return and three proofs of the machine's identity). The reset is sent once

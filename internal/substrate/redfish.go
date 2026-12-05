@@ -36,7 +36,7 @@ const (
 	controllerRestartUpWindow   = 600 * time.Second
 	controllerRestartProbe      = 5 * time.Second
 	controllerRestartDelay      = 2 * time.Second
-	controllerRestartRequests   = 15
+	controllerRestartRequests   = 22
 )
 
 // controllerMediaReads is what finding the virtual-media device requests: the

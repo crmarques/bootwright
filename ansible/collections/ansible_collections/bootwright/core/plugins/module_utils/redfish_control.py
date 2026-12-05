@@ -129,7 +129,8 @@ FIRMWARE_WRITES_BUDGET = FIRMWARE_WRITE_REQUESTS * REQUEST_TIMEOUT + BOOT_BUDGET
 # seconds, cut to what its window has left, and probes are RESTART_PROBE_DELAY
 # apart, so the windows are the whole of the polls. The requests outside them,
 # each at REQUEST_TIMEOUT, are the system read and its read again before the
-# reset, the media discovery that read may need (four), the service's systems
+# reset, the media discovery that read may need (MAX_MEDIA_CANDIDATES and three
+# reads of the views and managers that lead to them), the service's systems
 # when the Manager does not list its own (two), the manager read, the reset's
 # metadata, the reset, the system read after the return and the three proofs of
 # the machine's identity the caller may make: before, immediately before the
@@ -140,7 +141,7 @@ RESTART_DOWN_SPAN = 10
 RESTART_UP_WINDOW = 600
 RESTART_PROBE_TIMEOUT = 5
 RESTART_PROBE_DELAY = 2
-RESTART_REQUESTS = 15
+RESTART_REQUESTS = 22
 POWER_STATES = ("On", "Off")
 LINE_LIMIT = 200
 PATH_LIMIT = 128

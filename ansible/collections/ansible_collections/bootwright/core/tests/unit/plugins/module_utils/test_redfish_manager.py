@@ -494,6 +494,28 @@ def test_a_host_that_was_powered_on_while_the_restart_was_prepared_is_checked_fo
     assert bmc.posts() == []
 
 
+def test_a_host_whose_power_reads_unknown_just_before_the_send_is_checked_for_media(monkeypatch):
+    options = with_media()
+    bmc = Bmc(before={SYSTEM: [answer(200, system("Off", media=True)), answer(200, system(None, media=True))]}, **options)
+    with pytest.raises(redfish_control.ControllerError, match="presents media, so no restart was sent"):
+        restart(monkeypatch, bmc)
+    assert bmc.posts() == []
+
+
+def test_a_system_that_answers_as_another_uuid_just_before_the_send_gets_no_restart(monkeypatch):
+    bmc = Bmc(before={SYSTEM: [answer(200, system()), answer(200, system(uuid="99999999-2222-3333-4444-555555555555"))]})
+    with pytest.raises(redfish_control.ControllerError, match="another UUID just before the restart, so no restart was sent"):
+        restart(monkeypatch, bmc)
+    assert bmc.posts() == []
+
+
+def test_a_manager_that_lists_no_servers_is_refused_when_the_services_one_system_is_another(monkeypatch):
+    bmc = Bmc(servers=None, extra={SYSTEMS: [answer(200, {"Members": [{"@odata.id": "/redfish/v1/Systems/2"}]})]})
+    with pytest.raises(redfish_control.ControllerError, match="one system is not this one"):
+        restart(monkeypatch, bmc)
+    assert bmc.posts() == []
+
+
 def test_a_manager_that_lists_no_servers_is_refused_when_the_service_has_several_systems(monkeypatch):
     bmc = Bmc(servers=None, systems=2)
     with pytest.raises(redfish_control.ControllerError, match="does not list the systems it manages and the service has 2 systems"):

@@ -53,7 +53,7 @@ def restart(client, uuid_pin="", serial_pin=""):
         raise ControllerError("restarting: the system answers as another identity than the one recorded, so no restart was sent")
     manager, body = _manager(client)
     target, kind = _reset(client, manager, body)
-    _idle(client)
+    _idle(client, uuid)
     answered = _send(client, target, kind)
     _watch(client, manager, answered, _reported(body))
     _prove(client, uuid, power, uuid_pin, serial_pin)
@@ -95,7 +95,12 @@ def _alone(client, manager):
         raise ControllerError("restarting %s: the manager does not list the systems it manages and the service names no Systems"
                               " collection, so it is not shown to manage only this one" % redfish_control._shown(manager))
     collection = client._read(client._own(reference, DOING), DOING)[0]
-    if redfish_discovery.complete_members(collection, 1) is None or len(collection["Members"]) != 1:
+    listed = redfish_discovery.complete_members(collection, 1)
+    if listed is not None and len(collection["Members"]) == 1 and not any(
+            _path(member) == _path(client.endpoint) for member in client._references(collection["Members"], reference)):
+        raise ControllerError("restarting %s: the service's one system is not this one, so the manager is not shown to manage it" % (
+            redfish_control._shown(manager)))
+    if listed is None or len(collection["Members"]) != 1:
         members = collection.get("Members")
         counted = ("the service has %d systems" % len(members)) if isinstance(members, list) and "Members@odata.nextLink" not in collection \
             else "the service's systems are not listed in full"
@@ -127,9 +132,13 @@ def _reset(client, manager, body):
     return target, chosen
 
 
-def _idle(client):
-    """Refuse, before anything is sent, a host that is on while its virtual-media device presents media."""
-    if redfish_control._power(client._read(doing=DOING)[0]) != "On":
+def _idle(client, uuid):
+    """Refuse, before anything is sent, a system that now answers as another, or a host
+    not proved off while its virtual-media device presents media."""
+    system = client._read(doing=DOING)[0]
+    if system.get("UUID") != uuid:
+        raise ControllerError("restarting: the system answered as another UUID just before the restart, so no restart was sent")
+    if redfish_control._power(system) == "Off":
         return
     if client.media_state()[0]:
         raise ControllerError("restarting: the host is powered on and its virtual-media device presents media, so no restart was sent:"
