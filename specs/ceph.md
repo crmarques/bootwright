@@ -3172,7 +3172,10 @@ cleanup then takes back what Ceph placed on that root; where the API selects
 a physical host's root for erase, the core and host steps need `root-gone`
 instead, which a waived erase of that root also meets, because the host
 step's cleanup then takes the cluster's state off the kept root
-(`TestAWaivedRootEraseRetiresAPhysicalCephClusterWithItsHosts`). Retirement is
+(`TestAWaivedRootEraseRetiresAPhysicalCephClusterWithItsHosts`). A cluster
+whose request erases some roots and keeps others therefore never retires:
+its refusal names both sets and asks for one disposition of every root
+(`TestAMixedRootCephClusterNamesItsRootsWhenItCannotRetire`). Retirement is
 recorded as durable evidence, so continuation never contacts the stopped hosts.
 
 A cluster no data client was handed access to is

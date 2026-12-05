@@ -344,7 +344,31 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 }
 
 func (c Capability) removal() cephRemoval {
-	return cephRemoval{retiring: coreRetiring, identity: identityOf(c.identity), retire: c.retire, observe: c.observeRetirement, keptDestroy: c.destroyKept, keptObserve: c.observeKept}
+	return cephRemoval{retiring: coreRetiring, identity: identityOf(c.identity), retire: c.retire, observe: c.observeRetirement, keptDestroy: c.destroyKept, keptObserve: c.observeKept, surviving: mixedRootSurvivors}
+}
+
+func mixedRootSurvivors(block reconciliation.Block) (lifecycle.Quiescence, bool) {
+	r, err := DecodeRequest(block.Request)
+	if err != nil {
+		return lifecycle.Quiescence{}, false
+	}
+	var erased, kept []string
+	for _, host := range r.Hosts {
+		switch {
+		case erasedRoot(host):
+			erased = append(erased, host.Machine)
+		case host.Physical && !host.Provided && host.RetainRoot:
+			kept = append(kept, host.Machine)
+		}
+	}
+	if len(erased) == 0 || len(kept) == 0 {
+		return lifecycle.Quiescence{}, false
+	}
+	slices.Sort(erased)
+	slices.Sort(kept)
+	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "this cluster's state stays on the roots of " + strings.Join(kept, ", ") + ", which the API keeps, while it selects the roots of " + strings.Join(erased, ", ") + " for erase, so the cluster cannot retire with its hosts",
+		Remedy:  "declare spec.hardware.rootDisk.onRemoval on Machine/" + strings.Join(kept, ", Machine/") + " so every root is erased, or remove it from Machine/" + strings.Join(erased, ", Machine/") + " so every root is kept and each host step cleans the cluster's state off it, then apply again and repeat the destroy",
+		Refused: true, Refusal: cephHostsSurvive}, true
 }
 
 func coreRetiring(block reconciliation.Block) (cephRetiring, error) {

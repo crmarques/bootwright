@@ -19,6 +19,7 @@ type cephRemoval struct {
 	observe     func(context.Context, lifecycle.Execution) (lifecycle.Observation, error)
 	keptDestroy func(context.Context, lifecycle.Execution) (lifecycle.Result, error)
 	keptObserve func(context.Context, lifecycle.Execution) (lifecycle.Observation, error)
+	surviving   func(reconciliation.Block) (lifecycle.Quiescence, bool)
 }
 
 type cephRetiring struct {
@@ -175,6 +176,11 @@ func (c cephRemoval) Quiescent(ctx context.Context, probe lifecycle.Probe) (life
 				return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: pendingPhysicalReason}, nil
 			}
 			return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: retiredReason}, nil
+		}
+	}
+	if c.surviving != nil {
+		if q, named := c.surviving(probe.Block); named {
+			return q, nil
 		}
 	}
 	return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: survivingReason, Remedy: survivingRemedy, Refused: true, Refusal: cephHostsSurvive}, nil

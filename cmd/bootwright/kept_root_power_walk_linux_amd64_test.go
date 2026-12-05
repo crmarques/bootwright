@@ -120,3 +120,32 @@ func TestAKeptRootHostCleanupLeavesNoMachineRunning(t *testing.T) {
 		})
 	}
 }
+
+// A physical Ceph cluster that erases metal-01's root beside the roots metal-02 and metal-03 keep does not retire with its hosts,
+// waiver or not: its destroy refuses ceph.hosts-survive before any removal, naming the kept and the erased roots and the
+// declarations that would let it retire.
+func TestAMixedRootCephDestroyRefusesNamingItsRoots(t *testing.T) {
+	t.Parallel()
+	walkSkip(t, "physical-3-nodes-ceph")
+	edits := []exampleEdit{{"infra/machines/metal-02.yaml", "      onRemoval: logicalOverwrite\n", ""}, {"infra/machines/metal-03.yaml", "      onRemoval: logicalOverwrite\n", ""}}
+	const reason = "this cluster's state stays on the roots of metal-02, metal-03, which the API keeps, while it selects the roots of metal-01 for erase, so the cluster cannot retire with its hosts"
+	const remedy = "declare spec.hardware.rootDisk.onRemoval on Machine/metal-02, Machine/metal-03 so every root is erased, or remove it from Machine/metal-01 so every root is kept and each host step cleans the cluster's state off it, then apply again and repeat the destroy"
+	for _, relaxations := range []map[string]string{nil, {"metal-01": lifecycle.EraseRetain}} {
+		engine := keptRootWalk(t, "mixed-root", edits)
+		ctx := context.Background()
+		command := lifecycle.Command{Relaxations: relaxations}
+		planned, err := engine.service.Plan(ctx, lifecycle.PlanRequest{ContextName: engine.name, Verb: reconciliation.Destroy, Command: command})
+		if err != nil {
+			t.Fatalf("under %v the destroy preview refuses: %+v", relaxations, diagnostics.Of(err))
+		}
+		engine.stopMachines(planned.Stops)
+		_, err = engine.service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: engine.name, SkipConfirmation: true, Unattended: true, Authorizations: planned.Authorizations, Command: command})
+		reported := diagnostics.Of(err)
+		if len(reported) == 0 || reported[0].Code != "ceph.hosts-survive" || !strings.Contains(reported[0].Message, "CephCluster/ceph-lab ("+reason+")") || !strings.Contains(reported[0].Remediation, remedy) {
+			t.Fatalf("under %v the mixed-root destroy = %+v", relaxations, reported)
+		}
+		if slices.ContainsFunc(engine.runner.drained(), func(entry walkEntry) bool { return walkRan(entry, "destroy") }) {
+			t.Fatalf("under %v the refused mixed-root destroy ran a removal", relaxations)
+		}
+	}
+}
