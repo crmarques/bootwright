@@ -516,6 +516,9 @@ func TestAPoweredOffDataHostFreezesInItsClusterStepAndKeepsItsEraseStep(t *testi
 	if err := lifecycle.ContractProvedRemoval(context.Background(), resolver, preview.Plan); err != nil {
 		t.Fatalf("a continuation refuses the powered-off plan: %v", diagnostics.Of(err))
 	}
+	if conflicts := append(stopStepNeedConflicts(t, resolver, applied, preview.Plan), stopStepNeedConflicts(t, resolver, applied, plain.Plan)...); len(conflicts) != 0 {
+		t.Fatalf("a stop step stops a Machine a running step still needs: %v", conflicts)
+	}
 	if relaxed, whole := stopGatesOf(t, preview.Plan, "machine-"+off), stopGatesOf(t, plain.Plan, "machine-"+off); !slices.Equal(relaxed, whole) || len(whole) == 0 || !slices.Contains(erase.Dependencies, cluster) {
 		t.Fatalf("the powered-off %s is stopped by %v (by %v without the relaxation) and its erase follows %v, not the cluster step", off, relaxed, whole, erase.Dependencies)
 	}
