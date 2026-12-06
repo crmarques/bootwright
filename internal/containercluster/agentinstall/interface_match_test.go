@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -79,4 +80,47 @@ func TestNetworkConfigCarriesTheRealizedMACOverAnAuthoredOne(t *testing.T) {
 	if got := network["interfaces"].([]any)[0].(map[string]any)["mac-address"]; got != "02:00:00:00:00:01" {
 		t.Fatalf("networkConfig enp1s0 mac-address = %v, want the realized 02:00:00:00:00:01", got)
 	}
+}
+
+func TestAnOverrideAddedInterfaceReachesTheAgentConfig(t *testing.T) {
+	catalog := singleNodeCatalog()
+	objects := catalog.Objects()
+	var bound api.Object
+	for index, object := range objects {
+		if object.Kind() == api.Machine && object.Name() == "sno-01" {
+			added := api.MapValue(text("name", "enp2s0"), text("type", "ethernet"), text("state", "up"),
+				field("ipv4", api.MapValue(field("enabled", api.BoolValue(true)))), field("ipv6", api.MapValue(field("enabled", api.BoolValue(false)))))
+			spec := object.Spec().WithPath(api.MapValue(field("interfaces", api.ListValue(added))), "network", "overrides")
+			addresses := append(spec.Get("network", "addresses").Items(), api.MapValue(text("name", "storage"), text("interface", "enp2s0"), text("address", "198.51.100.22")))
+			spec = spec.WithPath(api.ListValue(addresses...), "network", "addresses")
+			bound = object.WithSpec(spec.WithPath(api.ListValue(api.MapValue(text("name", "enp1s0")), api.MapValue(text("name", "enp2s0"))), "hardware", "nics"))
+			objects[index] = bound
+		}
+	}
+	catalog = api.NewCatalog(objects)
+	interfaces := []substrate.Interface{{Name: "enp1s0", MACAddress: "02:00:00:00:00:01"}, {Name: "enp2s0", MACAddress: "02:00:00:00:00:02"}}
+	network, err := networkConfig(catalog, bound, interfaces, nil)
+	if err != nil {
+		t.Fatalf("%v", diagnostics.Of(err))
+	}
+	declared := catalog.OfKind(api.OpenShiftCluster)[0]
+	config, err := agentConfig(declared, []nodeProjection{{address: "198.51.100.21", interfaces: interfaces, machine: bound, name: "master-0", role: "controlPlane", network: network}}, nil)
+	if err != nil {
+		t.Fatalf("%v", diagnostics.Of(err))
+	}
+	host := config["hosts"].([]any)[0].(map[string]any)
+	want := []any{map[string]any{"name": "enp1s0", "macAddress": "02:00:00:00:00:01"}, map[string]any{"name": "enp2s0", "macAddress": "02:00:00:00:00:02"}}
+	if !reflect.DeepEqual(host["interfaces"], want) {
+		t.Fatalf("hosts[0].interfaces = %#v, want %#v", host["interfaces"], want)
+	}
+	found := false
+	for _, raw := range host["networkConfig"].(map[string]any)["interfaces"].([]any) {
+		if entry := raw.(map[string]any); entry["name"] == "enp2s0" {
+			found = entry["mac-address"] == "02:00:00:00:00:02"
+		}
+	}
+	if !found {
+		t.Fatalf("networkConfig does not carry the override-added enp2s0 with its address: %#v", host["networkConfig"])
+	}
+	matchesGolden(t, "install-agentconfig-override-interface", []byte(encoded(t, config)), false)
 }

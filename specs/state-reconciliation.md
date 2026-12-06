@@ -3703,6 +3703,11 @@ unit must be what its identity and kind derive, and its identity must name the
 block read and, where one runs it, the executing context, or the decode refuses
 `service.request-invalid`.
 
+A step's identity is its content digest; the request version selects only the
+decoder, so content derived differently under a fixed version is a changed step
+for every comparison
+(`TestAnOverrideAddedInterfaceReachesTheAgentConfig` pins one such derivation).
+
 A step whose removal runs an effect on kept Machines that its block contract
 does not cover names that effect's contract: a teardown on hosts that stay
 running (the `Contract()` kept-hosts contract), or the root disk reset of each Machine
