@@ -4,7 +4,10 @@
   "ok": true,
   "exitCode": 0,
   "result": {
-    "context": "lab",
+    "context": {
+      "name": "lab",
+      "mode": ""
+    },
     "selectedRevision": "rev-8c41d07e",
     "currentOperation": "op-3f9a0c12",
     "coverage": "linked-records-only",

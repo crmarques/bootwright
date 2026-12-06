@@ -24,25 +24,21 @@ const (
 )
 
 type diffResult struct {
-	Context   diffContext      `json:"context"`
-	Operation diffOperation    `json:"operation"`
-	Input     string           `json:"input"`
-	Adds      bool             `json:"adds,omitempty"`
-	Plan      diffPlan         `json:"plan"`
-	Observed  bool             `json:"observed"`
-	Blocks    diffBlocks       `json:"blocks"`
-	Objects   []diffObject     `json:"objects"`
-	Files     []diffFileOut    `json:"files"`
-	Summary   diffSummary      `json:"summary"`
-	Outdated  []outdatedClient `json:"outdatedClients,omitempty"`
+	Context          resultContext    `json:"context"`
+	SelectedRevision string           `json:"selectedRevision"`
+	Operation        diffOperation    `json:"operation"`
+	Input            string           `json:"input"`
+	Adds             bool             `json:"adds,omitempty"`
+	Plan             diffPlan         `json:"plan"`
+	Observed         bool             `json:"observed"`
+	Blocks           diffBlocks       `json:"blocks"`
+	Objects          []diffObject     `json:"objects"`
+	Files            []diffFileOut    `json:"files"`
+	Summary          diffSummary      `json:"summary"`
+	Outdated         []outdatedClient `json:"outdatedClients,omitempty"`
 }
 
 func (diffResult) documentedResult() {}
-
-type diffContext struct {
-	Name     string `json:"name"`
-	Revision string `json:"revision"`
-}
 
 type diffOperation struct {
 	ID         string `json:"id"`
@@ -269,7 +265,8 @@ func displayDiff(result *lifecycle.DiffResult, rows []diffRow, files []diffFile)
 	}
 	operation, plan := result.Operation, result.Plan
 	return diffResult{
-		Context: diffContext{Name: escapeDisplayLine(result.Context.Name), Revision: escapeDisplayLine(result.Context.Revision)},
+		Context:          resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)},
+		SelectedRevision: escapeDisplayLine(result.Context.Revision),
 		Operation: diffOperation{
 			ID: escapeDisplayLine(operation.ID), Verb: escapeDisplayLine(operation.Verb), State: escapeDisplayLine(operation.State),
 			Apply: escapeDisplayLine(operation.Apply), ApplyState: escapeDisplayLine(operation.ApplyState),

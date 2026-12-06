@@ -6,8 +6,9 @@
   "result": {
     "context": {
       "name": "lab",
-      "revision": "rev-1b7e55a0"
+      "mode": "ready"
     },
+    "selectedRevision": "rev-1b7e55a0",
     "operation": {
       "id": "op-3f9a0c12",
       "verb": "apply",

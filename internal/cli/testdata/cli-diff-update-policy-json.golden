@@ -4,7 +4,10 @@
   "ok": true,
   "exitCode": 0,
   "result": {
-    "context": "lab",
+    "context": {
+      "name": "lab",
+      "mode": ""
+    },
     "selectedRevision": "rev-8c41d07e",
     "baselineRevision": "rev-1b7e55a0",
     "verdict": "inert",

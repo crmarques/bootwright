@@ -94,7 +94,7 @@ func renderStatus() commandRenderer {
 			return false, nil
 		}
 		if status.History != nil {
-			return true, writeHistory(r.config.Out, c.path, status.Context.Name, status.History, selectedJSON(c.command))
+			return true, writeHistory(r.config.Out, c.path, status.Context, status.History, selectedJSON(c.command))
 		}
 		if !selectedJSON(c.command) {
 			if err := writeHumanDiagnostics(r.config.ErrOut, displayDiagnostics(status.Warnings)); err != nil {
@@ -112,7 +112,7 @@ func renderDiff() commandRenderer {
 			return false, nil
 		}
 		if diff.UpdatePolicy != nil {
-			return true, writeUpdatePolicy(r.config.Out, c.path, diff.Context.Name, diff.UpdatePolicy, selectedJSON(c.command))
+			return true, writeUpdatePolicy(r.config.Out, c.path, diff.Context, diff.UpdatePolicy, selectedJSON(c.command))
 		}
 		if !selectedJSON(c.command) {
 			if err := writeHumanDiagnostics(r.config.ErrOut, displayDiagnostics(diff.Warnings)); err != nil {

@@ -363,7 +363,7 @@ and their output goldens:
 | `context delete` | `name`, `outcome`, `currentCleared`, `orphansAbandoned`, `releasedReservations` |
 | `context init`, `context update` | `context`, `counts`, `filesCopied`, `inputChanged`, optional `checked` |
 | `context list` | `contexts` |
-| `diff` | `context`, optional `operation`, optional `input`, optional `adds`, optional `plan`, optional `observed`, optional `blocks`, optional `objects`, optional `files`, optional `summary`, optional `outdatedClients`, optional `selectedRevision`, optional `baselineRevision`, optional `verdict`, optional `rules`, optional `changes`, optional `reasons` |
+| `diff` | `context`, `selectedRevision`, optional `operation`, optional `input`, optional `adds`, optional `plan`, optional `observed`, optional `blocks`, optional `objects`, optional `files`, optional `summary`, optional `outdatedClients`, optional `baselineRevision`, optional `verdict`, optional `rules`, optional `changes`, optional `reasons` |
 | `explain` | `stops` |
 | `help` | `command`, `usage`, `description`, `commands`, `flags` |
 | `install` | optional `context`, optional `machine`, optional `route`, optional `dryRun`, `outcome`, `platform`, optional `checks`, optional `actions`, optional `requirements`, optional `files`, optional `preview`, optional `progress`, optional `receipt`, optional `next`, optional `tools` |
@@ -1331,11 +1331,14 @@ this section owns the shape of each row. A member a table calls optional is
 omitted when it has no value; every other member is always written, an empty
 array or string when there is nothing to say.
 
+Diff and update-policy output share the context's `{name, mode}` object.
+They name the selected input separately as `selectedRevision`.
+
 ### History object
 
 | Member | Shape | Present |
 | --- | --- | --- |
-| `context` | string | always |
+| `context` | object with the resolved context `name` and `mode` | always |
 | `selectedRevision` | string | always; empty when the context has no input |
 | `currentOperation` | string | when the index names a current operation |
 | `coverage` | string | always; `linked-records-only` or `linked-records-filtered` |

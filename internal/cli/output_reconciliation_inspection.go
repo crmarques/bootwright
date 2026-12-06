@@ -11,7 +11,7 @@ import (
 )
 
 type updatePolicyResult struct {
-	Context  string               `json:"context"`
+	Context  resultContext        `json:"context"`
 	Selected string               `json:"selectedRevision"`
 	Baseline string               `json:"baselineRevision"`
 	Verdict  string               `json:"verdict"`
@@ -57,9 +57,9 @@ func (structured inspectionStrings) lines(values []string) []string {
 	return values
 }
 
-func displayUpdatePolicy(name string, policy *lifecycle.UpdatePolicy, text inspectionStrings) updatePolicyResult {
+func displayUpdatePolicy(identity lifecycle.ContextIdentity, policy *lifecycle.UpdatePolicy, text inspectionStrings) updatePolicyResult {
 	result := updatePolicyResult{
-		Context: text.line(name), Selected: text.line(policy.Selected), Baseline: text.line(policy.Baseline), Verdict: text.line(policy.Verdict),
+		Context: resultContext{Name: text.line(identity.Name), Mode: text.line(identity.Mode)}, Selected: text.line(policy.Selected), Baseline: text.line(policy.Baseline), Verdict: text.line(policy.Verdict),
 		Reasons: text.lines(policy.Reasons), Rules: []updatePolicyRule{}, Changes: []updatePolicyChange{},
 	}
 	for _, rule := range policy.Rules {
@@ -75,14 +75,14 @@ func displayUpdatePolicy(name string, policy *lifecycle.UpdatePolicy, text inspe
 	return result
 }
 
-func writeUpdatePolicy(out io.Writer, command, name string, policy *lifecycle.UpdatePolicy, structured bool) error {
-	result := displayUpdatePolicy(name, policy, inspectionStrings(structured))
+func writeUpdatePolicy(out io.Writer, command string, identity lifecycle.ContextIdentity, policy *lifecycle.UpdatePolicy, structured bool) error {
+	result := displayUpdatePolicy(identity, policy, inspectionStrings(structured))
 	if structured {
 		return writeEnvelope(out, newEnvelope(command, 0, result, []diagnostic{}, []string{}))
 	}
 
 	var text display
-	text.headline("OK", "Update policy for "+name)
+	text.headline("OK", "Update policy for "+result.Context.Name)
 	text.fields(field{Label: "Selected revision", Value: displayValue(result.Selected)},
 		field{Label: "Baseline revision", Value: displayValue(result.Baseline)}, field{Label: "Verdict", Value: result.Verdict})
 	for _, reason := range result.Reasons {
@@ -127,7 +127,7 @@ func updatePolicyReason(reason string) string {
 }
 
 type historyResult struct {
-	Context              string                  `json:"context"`
+	Context              resultContext           `json:"context"`
 	Selected             string                  `json:"selectedRevision"`
 	Current              string                  `json:"currentOperation,omitempty"`
 	Coverage             string                  `json:"coverage"`
@@ -308,8 +308,8 @@ type historyAttempt struct {
 	Updated         string `json:"updated"`
 }
 
-func displayHistory(name string, history *lifecycle.History, text inspectionStrings) historyResult {
-	result := historyResult{Context: text.line(name), Selected: text.line(history.Selected), Current: text.line(history.Current),
+func displayHistory(identity lifecycle.ContextIdentity, history *lifecycle.History, text inspectionStrings) historyResult {
+	result := historyResult{Context: resultContext{Name: text.line(identity.Name), Mode: text.line(identity.Mode)}, Selected: text.line(history.Selected), Current: text.line(history.Current),
 		Coverage: "linked-records-only", Operations: []historyOperation{}, DesiredSelections: presentSelections(history, text),
 		ApplyInvocations: []historyInvocation{}, ApplyInvocationLimit: operationstore.MaxApplyInvocations}
 	if history.Filtered {
@@ -345,13 +345,13 @@ func displayHistory(name string, history *lifecycle.History, text inspectionStri
 	return result
 }
 
-func writeHistory(out io.Writer, command, name string, history *lifecycle.History, structured bool) error {
-	result := displayHistory(name, history, inspectionStrings(structured))
+func writeHistory(out io.Writer, command string, identity lifecycle.ContextIdentity, history *lifecycle.History, structured bool) error {
+	result := displayHistory(identity, history, inspectionStrings(structured))
 	if structured {
 		return writeEnvelope(out, newEnvelope(command, 0, result, []diagnostic{}, []string{}))
 	}
 	var text display
-	text.headline("OK", "Lifecycle history for "+name)
+	text.headline("OK", "Lifecycle history for "+result.Context.Name)
 	text.fields(field{Label: "Selected revision", Value: displayValue(result.Selected)},
 		field{Label: "Current operation", Value: displayValue(result.Current)})
 	displaySelections(&text, result.DesiredSelections)

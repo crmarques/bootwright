@@ -426,7 +426,7 @@ func TestHistoryPagesProjectReceiptCoverage(t *testing.T) {
 		}
 	}
 	out.Reset()
-	if err := writeHistory(&out, "status", "example", &lifecycle.History{}, false); err != nil ||
+	if err := writeHistory(&out, "status", lifecycle.ContextIdentity{Name: "example"}, &lifecycle.History{}, false); err != nil ||
 		!strings.Contains(out.String(), "No desired input is selected.") {
 		t.Fatalf("empty history: %q, %v", out.String(), err)
 	}
@@ -485,13 +485,17 @@ func TestHistoryAndUpdatePolicyEscapeEveryString(t *testing.T) {
 		write func(bool) error
 		check func(json.RawMessage) bool
 	}{
-		{"history", func(structured bool) error { return writeHistory(&out, "status", "example", history, structured) },
+		{"history", func(structured bool) error {
+			return writeHistory(&out, "status", lifecycle.ContextIdentity{Name: "example"}, history, structured)
+		},
 			func(raw json.RawMessage) bool {
 				var value historyResult
 				return json.Unmarshal(raw, &value) == nil && value.Selected == escaped &&
 					value.Operations[0].Revision == escaped && value.Operations[0].Blocks[0].ID == escaped
 			}},
-		{"policy", func(structured bool) error { return writeUpdatePolicy(&out, "diff", "example", policy, structured) },
+		{"policy", func(structured bool) error {
+			return writeUpdatePolicy(&out, "diff", lifecycle.ContextIdentity{Name: "example"}, policy, structured)
+		},
 			func(raw json.RawMessage) bool {
 				var value updatePolicyResult
 				return json.Unmarshal(raw, &value) == nil && value.Selected == escaped &&

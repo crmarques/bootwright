@@ -226,3 +226,59 @@ func TestEveryEnvelopeIsBuiltByTheConstructor(t *testing.T) {
 		})
 	}
 }
+
+func TestEachResultMemberKeepsOneTypePerCommand(t *testing.T) {
+	for _, spec := range commandCatalog() {
+		types := map[string]string{}
+		for _, result := range spec.results {
+			walkResultMemberTypes(reflect.TypeOf(result), "", func(path, kind string) {
+				if prior, exists := types[path]; exists && prior != kind {
+					t.Errorf("bootwright %s can encode %s as %s or %s", spec.path, path, prior, kind)
+				}
+				types[path] = kind
+			})
+		}
+	}
+}
+
+func walkResultMemberTypes(typ reflect.Type, path string, visit func(string, string)) {
+	if typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	}
+	if typ == reflect.TypeFor[json.RawMessage]() {
+		return
+	}
+	switch typ.Kind() {
+	case reflect.Struct:
+		if path != "" {
+			visit(path, "object")
+		}
+		for index := range typ.NumField() {
+			field := typ.Field(index)
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if field.IsExported() && name != "" && name != "-" {
+				prefix := path
+				if prefix != "" {
+					prefix += "."
+				}
+				walkResultMemberTypes(field.Type, prefix+name, visit)
+			}
+		}
+	case reflect.Map:
+		visit(path, "object")
+		walkResultMemberTypes(typ.Elem(), path+".*", visit)
+	case reflect.Slice, reflect.Array:
+		if typ.Kind() == reflect.Slice && typ.Elem().Kind() == reflect.Uint8 {
+			visit(path, "string")
+		} else {
+			visit(path, "array")
+			walkResultMemberTypes(typ.Elem(), path+"[]", visit)
+		}
+	case reflect.Bool:
+		visit(path, "boolean")
+	case reflect.String:
+		visit(path, "string")
+	default:
+		visit(path, "number")
+	}
+}
