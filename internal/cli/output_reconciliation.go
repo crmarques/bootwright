@@ -490,7 +490,7 @@ func stoppedStepTitle(title string, blocks []lifecycle.BlockResult) (string, str
 			tally = append(tally, fmt.Sprintf("%d %s", count, label))
 		}
 	}
-	return fmt.Sprintf("%s at step %d of %d: %s", title, first+1, len(blocks), blocks[first].Description),
+	return fmt.Sprintf("%s at step %d of %d: %s", title, stepPosition(blocks[first].Position, first), len(blocks), blocks[first].Description),
 		strings.Join(tally, " · ")
 }
 

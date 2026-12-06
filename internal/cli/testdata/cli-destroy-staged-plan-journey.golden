@@ -2,17 +2,17 @@
     Preview only; no changes have been made.
 
   Plan
-  Add-ons · 2 blocks
+  Add-ons · 2 steps
     ○ 1. remove ClusterAddonBinding lab.logging · pending
       remove-lab.logging
     ○ 2. remove ClusterAddonBinding lab.gitops · pending
       remove-lab.gitops
 
-  Clusters · 1 block
+  Clusters · 1 step
     ○ 3. remove OpenShiftCluster ocp-01 · pending
       remove-ocp-01
 
-  Machines · 1 block
+  Machines · 1 step
     ○ 4. remove Machine rhel-01 · pending · data-loss
       remove-rhel-01
       keeps the installed system of rhel-01

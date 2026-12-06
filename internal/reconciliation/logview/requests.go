@@ -66,7 +66,7 @@ func Command(ref operationstore.OutputRef, contextName string) string {
 	if selection.Run != "" {
 		return strings.Join(append(args, "--run", selection.Run), " ")
 	}
-	args = append(args, "--operation", selection.Operation, "--block", selection.Block, "--raw", "--attempt", strconv.Itoa(selection.Attempt))
+	args = append(args, "--operation", selection.Operation, "--step", selection.Block, "--raw", "--attempt", strconv.Itoa(selection.Attempt))
 	if selection.Resolution != 0 {
 		args = append(args, "--resolution", strconv.Itoa(selection.Resolution))
 	}

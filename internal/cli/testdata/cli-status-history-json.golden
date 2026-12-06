@@ -24,6 +24,8 @@
         "blocks": [
           {
             "id": "example",
+            "position": 1,
+            "description": "realize the example fixture",
             "state": "done",
             "attempts": [
               {

@@ -64,10 +64,7 @@ func writeCleanupPreview(text *display, plan lifecycle.PlanResult) {
 }
 
 func writeRemainingCleanup(text *display, result *lifecycle.OperationResult) {
-	steps := make(map[string]lifecycle.PlanStep, len(result.Steps))
-	for _, step := range result.Steps {
-		steps[step.ID] = step
-	}
+	positions := stepPositions(result.Blocks)
 	text.section("Remaining cleanup")
 	completed := 0
 	for _, block := range result.Blocks {
@@ -75,8 +72,7 @@ func writeRemainingCleanup(text *display, result *lifecycle.OperationResult) {
 			completed++
 			continue
 		}
-		step := steps[block.ID]
-		label := step.Kind + "/" + step.Object + " (" + block.ID + ")"
+		label := fmt.Sprintf("%d. %s", positions[block.ID], block.Description)
 		detail := "Pending"
 		switch {
 		case block.Unresolved != nil:
@@ -84,7 +80,7 @@ func writeRemainingCleanup(text *display, result *lifecycle.OperationResult) {
 		case block.Failure != nil:
 			detail = "Cleanup failed. " + block.Failure.Message
 		case len(block.WaitsFor) != 0:
-			detail = "Waiting for " + strings.Join(block.WaitsFor, ", ")
+			detail = "Waiting for " + stepReferences(positions, block.WaitsFor)
 		case block.State == "unknown" || block.State == "running":
 			detail = "Outcome unverified"
 		case block.State == "failed":
@@ -93,7 +89,7 @@ func writeRemainingCleanup(text *display, result *lifecycle.OperationResult) {
 		text.fields(field{Label: label, Value: detail})
 	}
 	if len(result.RetiringWithHosts) != 0 {
-		text.fields(field{Label: "Retirement awaiting host cleanup", Value: strings.Join(result.RetiringWithHosts, ", ")})
+		text.fields(field{Label: "Retirement awaiting host cleanup", Value: stepReferences(positions, result.RetiringWithHosts)})
 	}
 	text.lines([]string{fmt.Sprintf("%d of %d cleanup steps recorded as complete.", completed, len(result.Blocks))})
 }

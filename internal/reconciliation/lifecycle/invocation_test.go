@@ -36,9 +36,9 @@ func TestAFailedAttemptNamesItsBlockAndOutputFile(t *testing.T) {
 		want      string
 	}{
 		{Execution{Context: "lab", Operation: "op-0123456789abcdef0123456789abcdef", Attempt: 2, Block: block},
-			"run bootwright logs --context lab --operation op-0123456789abcdef0123456789abcdef --block os-install-rhel-01 --raw --attempt 2 for why block os-install-rhel-01 failed"},
+			"run bootwright logs --context lab --operation op-0123456789abcdef0123456789abcdef --step os-install-rhel-01 --raw --attempt 2 for why block os-install-rhel-01 failed"},
 		{Execution{Context: "lab", Operation: "op-0123456789abcdef0123456789abcdef", Attempt: 2, Resolution: 1, Block: block},
-			"run bootwright logs --context lab --operation op-0123456789abcdef0123456789abcdef --block os-install-rhel-01 --raw --attempt 2 --resolution 1 for why block os-install-rhel-01 failed"},
+			"run bootwright logs --context lab --operation op-0123456789abcdef0123456789abcdef --step os-install-rhel-01 --raw --attempt 2 --resolution 1 for why block os-install-rhel-01 failed"},
 		{Execution{Operation: "op-0123456789abcdef0123456789abcdef", Attempt: 2, Block: block}, retained},
 		{Execution{Context: "lab", Operation: "op-x", Attempt: 2, Block: block}, retained},
 		{Execution{Operation: "op-0123456789abcdef0123456789abcdef", Block: block}, retained},

@@ -13,15 +13,15 @@
     Verb       destroy
     State      done
     Restore    admitted
-    Stage  machines and every stage built on it, taking back addon-gitops-ocp-01, addon-logging-ocp-01, cluster-install-ocp-01, machine-rhel-01
+    Stage  machines and every stage built on it, taking back steps 2, 1, 3, 4
 
   Add-ons
-    [DONE] remove ClusterAddonBinding lab.logging (changed)
-    [DONE] remove ClusterAddonBinding lab.gitops (changed)
+    [DONE] 1. remove ClusterAddonBinding lab.logging (changed)
+    [DONE] 2. remove ClusterAddonBinding lab.gitops (changed)
   Clusters
-    [DONE] remove OpenShiftCluster ocp-01 (changed)
+    [DONE] 3. remove OpenShiftCluster ocp-01 (changed)
   Machines
-    [DONE] remove Machine rhel-01 (changed)
+    [DONE] 4. remove Machine rhel-01 (changed)
 
       Registered by  devel (abcdef1)
       Logs           /var/log/bootwright/contexts/lab/operations/op-02020202020202020202020202020202

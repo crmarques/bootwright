@@ -2,10 +2,10 @@
 
   Result
   Infrastructure
-    [DONE] serve artifacts for lab-artifacts on controller
+    [DONE] 1. serve artifacts for lab-artifacts on controller
   Machines
-    [DONE] claim the physical machine rhel-01 and prove its identity
-    [DONE] inventory Linux-visible disks of rhel-01 in RAM, then power off
+    [DONE] 2. claim the physical machine rhel-01 and prove its identity
+    [DONE] 3. inventory Linux-visible disks of rhel-01 in RAM, then power off
 
     Logs    /var/log/bootwright/contexts/lab/operations/op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
     Follow  bootwright logs --context lab --operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a

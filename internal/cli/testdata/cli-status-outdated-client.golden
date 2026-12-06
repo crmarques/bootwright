@@ -12,7 +12,7 @@
     State      done
 
   Add-ons
-    [DONE] install the add-on metallb on ocp-01
+    [DONE] 1. install the add-on metallb on ocp-01
 
       Registered by  1.4.0 (9f2c1ab)
       Logs           /var/log/bootwright/contexts/lab/operations/op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a

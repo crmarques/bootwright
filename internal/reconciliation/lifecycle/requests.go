@@ -266,6 +266,7 @@ type GroupCounts struct {
 }
 
 type BlockResult struct {
+	Position    int
 	ID          string
 	Description string
 	Stage       string

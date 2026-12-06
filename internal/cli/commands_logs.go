@@ -16,8 +16,8 @@ func logsCommandSpec() commandSpec {
 	return available(commandSpec{path: "logs", results: []jsonResult{logsResult{}, logsOutputResult{}}, render: renderLogs(), validate: validateLogsFlags, operandRemedy: logsOperandRemedy, example: "--context lab --follow", invoke: Services.invokeLogs, short: "Show a context's operation events and retained adapter output",
 		flags: []flagSpec{
 			stringFlag("operation", "Select an operation by its op- ID (default: the current operation)"),
-			stringFlag("block", "Keep one block's events, or name the block whose output --raw prints"),
-			boolFlag("raw", "Print the block's newest retained adapter output instead of events"),
+			stringFlag("step", "Keep one step by plan number or ID, or select its output with --raw"),
+			boolFlag("raw", "Print the step's newest retained adapter output instead of events"),
 			stringFlag("attempt", "Print attempt N's output with --raw (default: the newest)"),
 			stringFlag("resolution", "Print resolution M of --attempt N's output with --raw"),
 			boolFlag("tools", "Follow operation logs, including supported installer progress"),
@@ -26,7 +26,7 @@ func logsCommandSpec() commandSpec {
 			optionalValueFlag("install", logview.NewestInstall, "Print the newest install's output, or one named as --install=install-NNNNNN"),
 		},
 		long: "Render the events of a context's current operation, or of --operation, as lines oldest first: the operation log merged with every attempt log." +
-			" --block keeps one block's events; --raw prints that block's newest retained adapter output instead, or attempt N's with --attempt. --resolution M selects that attempt's resolution output." +
+			" --step selects a step by plan number or ID; --raw prints that step's newest retained adapter output instead, or attempt N's with --attempt. --resolution M selects that attempt's resolution output." +
 			" --follow streams operation events, running blocks' output and safe OpenShift installer and cephadm bootstrap progress until the operation ends." +
 			" --tools is another way to follow an operation." +
 			" --run prints a bounded run's output and --install the host's newest install output, or one named as --install=install-NNNNNN; either follows with --follow." +
@@ -43,7 +43,7 @@ func (s Services) invokeLogs(ctx context.Context, values *requestValues, _ []str
 		return commandResult{}, errMissingService
 	}
 	selection := logview.Selection{
-		Context: values.text("context"), Operation: values.text("operation"), Block: values.text("block"),
+		Context: values.text("context"), Operation: values.text("operation"), Block: values.text("step"),
 		Raw: values.boolean("raw"), Tools: values.boolean("tools"), Run: values.text("run"), Install: values.text("install"),
 		FullTimes: stringValue(values.flags, "detail") == "full",
 	}
@@ -61,7 +61,7 @@ func (s Services) invokeLogs(ctx context.Context, values *requestValues, _ []str
 
 func validateLogsFlags(command *cobra.Command) string {
 	flags := command.Flags()
-	selection := logview.Selection{Context: stringValue(flags, "context"), Operation: stringValue(flags, "operation"), Block: stringValue(flags, "block"),
+	selection := logview.Selection{Context: stringValue(flags, "context"), Operation: stringValue(flags, "operation"), Block: stringValue(flags, "step"),
 		Raw: boolValue(flags, "raw"), Tools: boolValue(flags, "tools"), Run: stringValue(flags, "run"), Install: stringValue(flags, "install")}
 	selection.Attempt = logNumber(flags, "attempt")
 	selection.Resolution = logNumber(flags, "resolution")

@@ -5,13 +5,13 @@
     steps the context keeps
 
   Plan
-  Machines · 1 block
+  Machines · 1 step
     ○ 1. realize the virtual machine rhel-01 and its emulated BMC · pending
 
-  Clusters · 1 block
+  Clusters · 1 step
     ○ 2. install the cluster ocp-01 · pending
 
-  Add-ons · 2 blocks
+  Add-ons · 2 steps
     ○ 3. install the add-on gitops on ocp-01 · pending
     ○ 4. install the add-on logging on ocp-01 · pending
 

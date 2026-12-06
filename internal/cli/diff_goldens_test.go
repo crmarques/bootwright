@@ -261,7 +261,7 @@ func inspectionHistory() *lifecycle.StatusResult {
 			{Sequence: 1, Revision: diffSelectedRevision, Recorded: stamp},
 		}}, Operations: []lifecycle.HistoryOperation{{
 			ID: diffApplyID, Verb: "apply", State: "done", Revision: diffAppliedRevision, Created: stamp, Updated: stamp,
-			Blocks: []lifecycle.HistoryBlock{{ID: "example", State: "done", Attempts: []operationstore.HistoryAttempt{
+			Blocks: []lifecycle.HistoryBlock{{ID: "example", Position: 1, Description: "realize the example fixture", State: "done", Attempts: []operationstore.HistoryAttempt{
 				{Number: 1, ApplyInvocation: 1, Phase: "observed", Outcome: "failed", Effect: "unknown", Started: stamp, Updated: stamp},
 				{Number: 1, Resolution: 1, DuringRemoval: true, Phase: "observed", Outcome: "unchanged", Effect: "completed", Started: stamp, Updated: stamp},
 			}}},

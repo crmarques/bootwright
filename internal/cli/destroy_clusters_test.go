@@ -61,7 +61,7 @@ func TestADestroyPlanNamesTheClustersItNarrowsTo(t *testing.T) {
 
 func TestStatusNamesTheClustersAStagedDestroyNarrowedTo(t *testing.T) {
 	for clusters, want := range map[string]string{"a,b": "Clusters a, b", "": ""} {
-		summary := &lifecycle.LifecycleSummary{Operation: "op-1", Floor: "clusters", TakenBack: []string{"cluster-a"}}
+		summary := &lifecycle.LifecycleSummary{Operation: "op-1", Floor: "clusters", TakenBack: []string{"cluster-a"}, Blocks: []lifecycle.BlockResult{{ID: "cluster-a", Position: 1, Description: "remove cluster a"}}}
 		if clusters != "" {
 			summary.Clusters = strings.Split(clusters, ",")
 		}
@@ -70,7 +70,7 @@ func TestStatusNamesTheClustersAStagedDestroyNarrowedTo(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := strings.Join(strings.Fields(out.String()), " ")
-		if !strings.Contains(text, "Stage clusters and every stage built on it, taking back cluster-a") || (want == "") == strings.Contains(text, "Clusters") || !strings.Contains(text, want) {
+		if !strings.Contains(text, "Stage clusters and every stage built on it, taking back step 1") || (want == "") == strings.Contains(text, "Clusters") || !strings.Contains(text, want) {
 			t.Fatalf("status over clusters %q = %q, want %q", clusters, out.String(), want)
 		}
 	}

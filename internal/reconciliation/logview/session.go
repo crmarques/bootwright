@@ -7,6 +7,7 @@ import (
 	"path"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -280,6 +281,14 @@ func (s *session) readOperation(ctx context.Context, view View, store OperationS
 }
 
 func (s *session) readPlan(plan reconciliation.Plan, follow bool) {
+	// Treat a frozen ID as exact, including an ID consisting only of
+	// digits. Otherwise a number selects a place in the verified plan.
+	if _, found := plan.Block(s.selection.Block); !found {
+		if position, err := strconv.Atoi(s.selection.Block); err == nil &&
+			position > 0 && position <= len(plan.Blocks) && strconv.Itoa(position) == s.selection.Block {
+			s.selection.Block = plan.Blocks[position-1].ID
+		}
+	}
 	for _, block := range plan.Blocks {
 		s.blocks = append(s.blocks, block.ID)
 		if follow && s.verb == string(reconciliation.Apply) && s.service.options.ToolLog != nil &&
@@ -318,12 +327,14 @@ func (s *session) requireBlock() error {
 	if block == "" || slices.Contains(s.blocks, block) {
 		return nil
 	}
-	description := " froze no block "
-	if len(s.warnings) != 0 {
-		description = " has no retained log for block "
+	description := " froze no step "
+	if !s.planned && strings.Trim(block, "0123456789") == "" {
+		description = " has no readable frozen plan to resolve step number "
+	} else if len(s.warnings) != 0 {
+		description = " has no retained log for step "
 	}
 	return notFound("operation "+s.operation+" of context "+s.name+description+block,
-		"run bootwright status --context "+s.name+" to see the operation's blocks")
+		"run bootwright status --context "+s.name+" to see the operation's steps")
 }
 
 func (s *session) openWithoutRecords(ctx context.Context, view View, first bool) error {

@@ -13,10 +13,10 @@
     Finalization  owed at read time: the apply completed and its finalization did not, or a later apply had not registered; the next step finishes it without effects, and over a changed input then also plans the change
 
   Infrastructure
-    [DONE] serve artifacts for lab-artifacts on controller
+    [DONE] 1. serve artifacts for lab-artifacts on controller
   Machines
-    [DONE] realize the virtual machine rhel-01 and its emulated BMC
-    [DONE] realize the virtual machine rhel-02 and its emulated BMC
+    [DONE] 2. realize the virtual machine rhel-01 and its emulated BMC
+    [DONE] 3. realize the virtual machine rhel-02 and its emulated BMC
 
       Registered by  1.4.0 (9f2c1ab)
       Logs           /var/log/bootwright/contexts/lab/operations/op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a

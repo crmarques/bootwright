@@ -136,7 +136,7 @@ func (p *lifecyclePresentation) rows(opts PresentationOptions) []string {
 			done++
 		}
 	}
-	rows := []string{progressMeter(done, len(p.steps), "blocks done", opts)}
+	rows := []string{progressMeter(done, len(p.steps), "steps done", opts)}
 	if opts.Detail != "full" {
 		return rows
 	}
@@ -193,7 +193,7 @@ func (d *display) lifecycleSteps(result lifecycle.PlanResult) {
 				for next := index + 1; next < len(result.Steps) && result.Steps[next].Stage == planned.Stage; next++ {
 					count++
 				}
-				r.line(displayIndent + styleAccent(escapeDisplayLine(lifecycleStageTitle(planned.Stage)), r.options) + styleMuted(fmt.Sprintf(" · %d %s", count, plural(count, "block", "blocks")), r.options))
+				r.line(displayIndent + styleAccent(escapeDisplayLine(lifecycleStageTitle(planned.Stage)), r.options) + styleMuted(fmt.Sprintf(" · %d %s", count, plural(count, "step", "steps")), r.options))
 				previousStage = planned.Stage
 			}
 			state := planned.State
@@ -322,6 +322,7 @@ func planStateMarker(state string, ascii bool) string {
 
 // lifecycleOutcomes retains durable order regardless of callback order.
 func (d *display) lifecycleOutcomes(blocks []lifecycle.BlockResult) {
+	positions := stepPositions(blocks)
 	d.custom(func(r *displayRenderer) {
 		previousStage := ""
 		for _, block := range blocks {
@@ -329,12 +330,12 @@ func (d *display) lifecycleOutcomes(blocks []lifecycle.BlockResult) {
 				r.line(displayIndent + styleAccent(escapeDisplayLine(lifecycleStageTitle(block.Stage)), r.options))
 				previousStage = block.Stage
 			}
-			description := block.Description
+			description := fmt.Sprintf("%d. %s", positions[block.ID], block.Description)
 			if block.Outcome != "" && block.Outcome != block.State {
 				description += " (" + block.Outcome + ")"
 			}
 			if len(block.WaitsFor) != 0 {
-				description += ", waiting for " + strings.Join(block.WaitsFor, ", ")
+				description += ", waiting for " + stepReferences(positions, block.WaitsFor)
 			}
 			r.styledParagraph(escapeDisplayLine(description), "    "+styleState(blockStatusToken(block.State), r.options)+" ", "plain")
 			switch {
@@ -345,6 +346,38 @@ func (d *display) lifecycleOutcomes(blocks []lifecycle.BlockResult) {
 			}
 		}
 	})
+}
+
+func stepPositions(blocks []lifecycle.BlockResult) map[string]int {
+	positions := make(map[string]int, len(blocks))
+	for index, block := range blocks {
+		positions[block.ID] = stepPosition(block.Position, index)
+	}
+	return positions
+}
+
+func stepPosition(position, index int) int {
+	if position > 0 {
+		return position
+	}
+	return index + 1
+}
+
+func stepReferences(positions map[string]int, ids []string) string {
+	numbers := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if number := positions[id]; number > 0 {
+			numbers = append(numbers, fmt.Sprint(number))
+		}
+	}
+	var groups []string
+	if len(numbers) != 0 {
+		groups = append(groups, plural(len(numbers), "step", "steps")+" "+strings.Join(numbers, ", "))
+	}
+	if unlisted := len(ids) - len(numbers); unlisted > 0 {
+		groups = append(groups, fmt.Sprintf("%d unlisted %s", unlisted, plural(unlisted, "step", "steps")))
+	}
+	return strings.Join(groups, " and ")
 }
 
 func lifecycleStageTitle(stage string) string {

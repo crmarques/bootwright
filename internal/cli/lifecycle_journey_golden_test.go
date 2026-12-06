@@ -146,3 +146,43 @@ func TestStatusBlocksCarryTheirOutcome(t *testing.T) {
 		}
 	}
 }
+
+func TestHumanLifecycleTextNamesStepsNotBlockIDs(t *testing.T) {
+	for name, run := range lifecycleJourneys() {
+		t.Run(name, func(t *testing.T) {
+			result := run()
+			ids := map[string]bool{}
+			switch value := result.(type) {
+			case *lifecycle.PlanResult:
+				for _, step := range value.Steps {
+					ids[step.ID] = true
+				}
+			case *lifecycle.OperationResult:
+				for _, step := range value.Blocks {
+					ids[step.ID] = true
+				}
+			case *lifecycle.StatusResult:
+				if value.Lifecycle != nil {
+					for _, step := range value.Lifecycle.Blocks {
+						ids[step.ID] = true
+					}
+				}
+			}
+			handoff := false
+			for _, line := range strings.Split(string(renderJourney(t, name, result)), "\n") {
+				if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "    ") {
+					handoff = strings.HasPrefix(strings.TrimSpace(line), "Handoff")
+				}
+				first, _, _ := strings.Cut(strings.TrimSpace(line), " ")
+				if handoff || first == "Logs" || first == "Follow" || first == "Next" || strings.Contains(line, "--step") {
+					continue
+				}
+				for _, word := range strings.Fields(line) {
+					if ids[strings.Trim(word, ".,:;()[]")] {
+						t.Errorf("the step's frozen ID is visible in %q", line)
+					}
+				}
+			}
+		})
+	}
+}

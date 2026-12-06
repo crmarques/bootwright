@@ -2,16 +2,16 @@
 
   Result
   Add-ons
-    [DONE] remove ClusterAddonBinding lab.logging (changed)
-    [DONE] remove ClusterAddonBinding lab.gitops (changed)
+    [DONE] 1. remove ClusterAddonBinding lab.logging (changed)
+    [DONE] 2. remove ClusterAddonBinding lab.gitops (changed)
   Clusters
-    [DONE] remove OpenShiftCluster ocp-01 (changed)
+    [DONE] 3. remove OpenShiftCluster ocp-01 (changed)
   Machines
-    [DONE] remove Machine rhel-01 (changed)
+    [DONE] 4. remove Machine rhel-01 (changed)
   Substrates
-    [DONE] remove InfraProvider lab-libvirt (changed)
+    [DONE] 5. remove InfraProvider lab-libvirt (changed)
   Infrastructure
-    [DONE] remove ArtifactServer lab-artifacts (changed)
+    [DONE] 6. remove ArtifactServer lab-artifacts (changed)
 
   Remains after this destroy
     controller  the installed system of rhel-01 (outlives this context)

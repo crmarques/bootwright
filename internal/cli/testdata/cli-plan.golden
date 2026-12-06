@@ -2,18 +2,18 @@
     Preview only; no changes have been made.
 
   Plan
-  Infrastructure · 1 block
+  Infrastructure · 1 step
     ○ 1. serve artifacts for lab-artifacts on controller · pending · start
       create-container-unit
       open-listener 192.0.2.1:8443
 
-  Substrates · 1 block
+  Substrates · 1 step
     ○ 2. realize the libvirt host of lab-libvirt on controller · pending · deferred: waits on
          artifact-server-lab-artifacts
       create-libvirt-pool lab-libvirt
       create-libvirt-network lab
 
-  Machines · 3 blocks
+  Machines · 3 steps
     ○ 3. install the operating system of metal-01 · pending · not selected · data-loss
       install-operating-system metal-01
       power-on metal-01

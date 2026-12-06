@@ -32,7 +32,7 @@
     Registered       2026-11-29T12:00:00Z
     Updated          2026-11-29T12:00:00Z
     Registered by  v1.2.3 (0123456)
-    example done
+    1. realize the example fixture (example) done
       attempt 1 (apply #1) observed failed unknown 2026-11-29T12:00:00Z failure engine.example
     by v1.2.4 (2345678) (modified)
       attempt 1 resolution 1 (during destroy) observed unchanged completed 2026-11-29T12:00:00Z

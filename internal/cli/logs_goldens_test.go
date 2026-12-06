@@ -85,10 +85,10 @@ func logsGoldens() []cliGolden {
 		{golden: "cli-logs", args: "logs --context lab", record: func(r *dispatchRecord) { r.result.logs = logsEvents() }},
 		{golden: "cli-logs-full", args: "logs --context lab --detail full", record: func(r *dispatchRecord) { r.result.logs = logsEvents() }},
 		{golden: "cli-logs-json", args: "logs --context lab --output json", record: func(r *dispatchRecord) { r.result.logs = logsEvents() }},
-		{golden: "cli-logs-raw", args: "logs --context lab --block machine-rhel-01 --raw",
+		{golden: "cli-logs-raw", args: "logs --context lab --step machine-rhel-01 --raw",
 			stderr: "  warning  logs.truncated\n    the retained output\n    contexts/lab/operations/" + logsOperation + "/blocks/machine-rhel-01/attempt-000002.output\n    was cut short at its bound; what the adapter printed after it is not retained\n",
 			record: func(r *dispatchRecord) { r.result.logs = logsRaw() }},
-		{golden: "cli-logs-raw-json", args: "logs --context lab --block machine-rhel-01 --raw --output json", record: func(r *dispatchRecord) { r.result.logs = logsRaw() }},
+		{golden: "cli-logs-raw-json", args: "logs --context lab --step machine-rhel-01 --raw --output json", record: func(r *dispatchRecord) { r.result.logs = logsRaw() }},
 		{golden: "cli-logs-run", args: "logs --context lab --run run-000003", record: func(r *dispatchRecord) {
 			r.result.logs = logsStream(operationstore.OutputRun, "run-000003", "contexts/lab/runs/run-000003.output")
 		}},

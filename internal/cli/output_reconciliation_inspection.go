@@ -287,10 +287,12 @@ type historyStage struct {
 }
 
 type historyBlock struct {
-	ID       string           `json:"id"`
-	State    string           `json:"state"`
-	Attempts []historyAttempt `json:"attempts"`
-	declared bool
+	ID          string           `json:"id"`
+	Position    int              `json:"position"`
+	Description string           `json:"description"`
+	State       string           `json:"state"`
+	Attempts    []historyAttempt `json:"attempts"`
+	declared    bool
 }
 
 type historyAttempt struct {
@@ -327,8 +329,8 @@ func displayHistory(identity lifecycle.ContextIdentity, history *lifecycle.Histo
 		if stage := operation.Stage; stage != nil {
 			row.Stage = &historyStage{Floor: text.line(string(stage.Floor)), Clusters: text.lines(stage.Clusters)}
 		}
-		for _, block := range operation.Blocks {
-			b := historyBlock{ID: text.line(block.ID), State: text.line(string(block.State)), Attempts: []historyAttempt{}, declared: block.Basis != ""}
+		for index, block := range operation.Blocks {
+			b := historyBlock{ID: text.line(block.ID), Position: stepPosition(block.Position, index), Description: text.line(block.Description), State: text.line(string(block.State)), Attempts: []historyAttempt{}, declared: block.Basis != ""}
 			for _, attempt := range block.Attempts {
 				row := historyAttempt{Number: attempt.Number, Resolution: attempt.Resolution, ApplyInvocation: attempt.ApplyInvocation, DuringRemoval: attempt.DuringRemoval,
 					Phase: text.line(attempt.Phase), Outcome: text.line(string(attempt.Outcome)), Effect: text.line(string(attempt.Effect)),
@@ -367,7 +369,11 @@ func writeHistory(out io.Writer, command string, identity lifecycle.ContextIdent
 			field{Label: "Registered", Value: operation.Created}, field{Label: "Updated", Value: operation.Updated})
 		displayOperationLinks(&text, operation)
 		for _, block := range operation.Blocks {
-			text.lines([]string{block.ID + " " + block.State})
+			label := block.ID
+			if block.Description != "" {
+				label = block.Description + " (" + block.ID + ")"
+			}
+			text.lines([]string{fmt.Sprintf("%d. %s %s", block.Position, label, block.State)})
 			if block.declared {
 				text.lines([]string{"  " + lifecycle.DeclaredSettlement})
 			}

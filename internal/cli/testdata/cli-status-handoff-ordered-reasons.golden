@@ -9,8 +9,8 @@
     State      unknown
 
   Clusters
-    [UNKNOWN] install alpha
-    [PENDING] install bravo
+    [UNKNOWN] 1. install alpha
+    [PENDING] 2. install bravo
 
   Handoff
     not ready

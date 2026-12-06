@@ -5,12 +5,12 @@
     the machines stage to the substrates stage
 
   Plan
-  Machines · 1 block
+  Machines · 1 step
     ○ 1. remove Machine rhel-01 · pending · data-loss
       remove-rhel-01
       keeps the installed system of rhel-01
 
-  Substrates · 1 block
+  Substrates · 1 step
     ○ 2. remove InfraProvider lab-libvirt · pending
       remove-lab-libvirt
 

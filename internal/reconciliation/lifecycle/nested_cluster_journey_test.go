@@ -822,7 +822,7 @@ func TestAFailedHostedStopNamesItsMachineAndTheAttemptThatLoggedIt(t *testing.T)
 	if len(reported) == 0 || reported[0].Code != "runner.task-failed" || reported[0].Object == nil ||
 		reported[0].Object.Kind != "Machine" || reported[0].Object.Name != machine ||
 		!strings.Contains(reported[0].Remediation, "restore the host API, then run bootwright logs") ||
-		!strings.Contains(reported[0].Remediation, "--block addon-child --raw --attempt 1") {
+		!strings.Contains(reported[0].Remediation, "--step addon-child --raw --attempt 1") {
 		t.Fatalf("the stop failure did not name its Machine and the add-on's attempt: %+v", reported)
 	}
 	if removal := host.calls[entry:]; firstInverse(removal) < len(removal) {

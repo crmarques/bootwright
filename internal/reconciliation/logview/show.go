@@ -55,6 +55,7 @@ func (s Service) showRaw(ctx context.Context, name string, selection Selection) 
 		if err := session.requireBlock(); err != nil {
 			return err
 		}
+		selection.Block = session.selection.Block
 		if len(session.warnings) == 0 {
 			if _, err := store.Block(ctx, session.operation, selection.Block); err != nil {
 				if err := session.recordsUnavailable(ctx, view, false, err); err != nil {
@@ -86,7 +87,7 @@ func (s Service) showRaw(ctx context.Context, name string, selection Selection) 
 			}
 		}
 		if !found {
-			return notFound(retainedNothing(session.operation, selection), "an attempt retains output only once its adapter printed; run bootwright logs --context "+name+" --operation "+session.operation+" --block "+selection.Block+" for its events")
+			return notFound(retainedNothing(session.operation, selection), "an attempt retains output only once its adapter printed; run bootwright logs --context "+name+" --operation "+session.operation+" --step "+selection.Block+" for its events")
 		}
 		log, _, err = view.Open(ctx, strings.TrimSuffix(chosen.Path, ".output")+".jsonl")
 		return err
@@ -127,9 +128,9 @@ func retainedNothing(operation string, selection Selection) string {
 		if selection.Resolution != 0 {
 			attempt += " resolution " + strconv.Itoa(selection.Resolution)
 		}
-		return attempt + " of block " + selection.Block + " of operation " + operation + " retained no output"
+		return attempt + " of step " + selection.Block + " of operation " + operation + " retained no output"
 	}
-	return "block " + selection.Block + " of operation " + operation + " retained no output"
+	return "step " + selection.Block + " of operation " + operation + " retained no output"
 }
 
 func cutShort(log LogFile, output string) (bool, error) {

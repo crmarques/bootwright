@@ -31,7 +31,7 @@
     Recorded state   failed
     Registered       2026-11-29T12:00:00Z
     Updated          2026-11-29T12:00:00Z
-    example failed
+    1. realize the example fixture (example) failed
       attempt 1 (apply #1) observed failed unknown 2026-11-29T12:00:00Z
       attempt 1 resolution 1 (during destroy, not read) observed failed unknown
     2026-11-29T12:00:00Z

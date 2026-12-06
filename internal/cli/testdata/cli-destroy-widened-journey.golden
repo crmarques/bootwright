@@ -2,9 +2,9 @@
 
   Result
   Machines
-    [DONE] remove Machine rhel-01 (changed)
+    [DONE] 1. remove Machine rhel-01 (changed)
   Substrates
-    [DONE] remove InfraProvider lab-libvirt (changed)
+    [DONE] 2. remove InfraProvider lab-libvirt (changed)
 
   Remains after this destroy
     controller  the installed system of rhel-01 (outlives this context)

@@ -50,8 +50,8 @@ func TestDestroyKeepGoingShowsRemainingInTextAndStructuredFailure(t *testing.T) 
 						{ID: "provider", Kind: "Substrate", Object: "provider"},
 					},
 					Blocks: []lifecycle.BlockResult{
-						{ID: "guest", State: "failed", Failure: failure}, {ID: "other", State: "done"},
-						{ID: "provider", State: "pending", WaitsFor: []string{"guest"}},
+						{ID: "guest", Description: "remove Machine worker-a", State: "failed", Failure: failure}, {ID: "other", State: "done"},
+						{ID: "provider", Description: "remove the substrate", State: "pending", WaitsFor: []string{"guest"}},
 					},
 					RetiringWithHosts: []string{"other"},
 					NextCommand:       "bootwright destroy --context lab --keep-going",
@@ -66,7 +66,7 @@ func TestDestroyKeepGoingShowsRemainingInTextAndStructuredFailure(t *testing.T) 
 				t.Fatalf("exit = %d, stdout = %s, stderr = %s", code, &out, &stderr)
 			}
 			if format == "text" {
-				for _, want := range []string{"Remaining cleanup", "Machine/worker-a", "The Machine is running", "Waiting for guest", "1 of 3 cleanup steps", "Retirement awaiting host cleanup", "--keep-going"} {
+				for _, want := range []string{"Remaining cleanup", "1. remove Machine worker-a", "The Machine is running", "Waiting for step 1", "1 of 3 cleanup steps", "Retirement awaiting host cleanup", "--keep-going"} {
 					if !strings.Contains(out.String(), want) {
 						t.Fatalf("stdout lacks %q: %s", want, &out)
 					}

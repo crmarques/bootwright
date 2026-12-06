@@ -509,7 +509,7 @@ wait "$DROP_WATCH"; cat "$RUN_DIR/drop-fired-1.txt" "$RUN_DIR/drop-fired-2.txt";
 ./bin/bootwright status --context "$CONTEXT"
 ./bin/bootwright machine list --context "$CONTEXT" --power-status
 for b in os-package-tree-rhel os-install-ceph-01 os-install-ceph-02 os-install-ceph-03 os-install-ceph-04 os-install-app-01 os-install-client-01; do
-    ./bin/bootwright logs --context "$CONTEXT" --block "$b" --raw > "$RUN_DIR/$b.output"
+    ./bin/bootwright logs --context "$CONTEXT" --step "$b" --raw > "$RUN_DIR/$b.output"
     printf '== %s\n' "$b"; grep -n -B2 -A2 'RETRYING' "$RUN_DIR/$b.output"
 done
 ```

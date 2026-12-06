@@ -28,6 +28,14 @@ func runLogs(t *testing.T, record *dispatchRecord, args ...string) (int, string,
 // Every selection logview would refuse, and the two only the CLI can, are
 // usage errors before privilege: the invocation is classified as needing no
 // root and no service is called.
+func TestLogsRejectsTheFormerBlockFlag(t *testing.T) {
+	record := &dispatchRecord{}
+	code, stdout, stderr := runLogs(t, record, "logs", "--block", "machine-rhel-01")
+	if code != 2 || stdout != "" || record.calls != 0 || !strings.Contains(stderr, "cli.usage") {
+		t.Fatalf("obsolete flag: exit %d, dispatches %d, stdout %q, stderr %q", code, record.calls, stdout, stderr)
+	}
+}
+
 func TestLogsRefusesConflictingSelections(t *testing.T) {
 	for _, test := range []struct {
 		args []string
@@ -35,23 +43,23 @@ func TestLogsRefusesConflictingSelections(t *testing.T) {
 	}{
 		{[]string{"--tools", "--run", "run-000001"}, "--tools follows an operation"},
 		{[]string{"--tools", "--install"}, "--tools follows an operation"},
-		{[]string{"--tools", "--raw", "--block", "b"}, "--tools follows an operation"},
-		{[]string{"--block", "b", "--run", "run-000001"}, "--run and --install select one whole output"},
-		{[]string{"--raw", "--block", "b", "--install"}, "--run and --install select one whole output"},
-		{[]string{"--attempt", "1", "--raw", "--block", "b", "--run", "run-000001"}, "--run and --install select one whole output"},
+		{[]string{"--tools", "--raw", "--step", "b"}, "--tools follows an operation"},
+		{[]string{"--step", "b", "--run", "run-000001"}, "--run and --install select one whole output"},
+		{[]string{"--raw", "--step", "b", "--install"}, "--run and --install select one whole output"},
+		{[]string{"--attempt", "1", "--raw", "--step", "b", "--run", "run-000001"}, "--run and --install select one whole output"},
 		{[]string{"--run", "run-000001", "--install"}, "--run and --install select different outputs"},
 		{[]string{"--operation", "op-0123456789abcdef0123456789abcdef", "--run", "run-000001"}, "--run and --install select one whole output"},
 		{[]string{"--install", "--context", "lab"}, "--install reads the host's install output and takes no --context"},
-		{[]string{"--raw"}, "--raw needs the --block"},
-		{[]string{"--resolution", "1", "--raw", "--block", "b"}, "--resolution selects a resolution"},
-		{[]string{"--resolution", "01", "--attempt", "1", "--raw", "--block", "b"}, "--resolution is a number from 1 to 999999"},
+		{[]string{"--raw"}, "--raw needs the --step"},
+		{[]string{"--resolution", "1", "--raw", "--step", "b"}, "--resolution selects a resolution"},
+		{[]string{"--resolution", "01", "--attempt", "1", "--raw", "--step", "b"}, "--resolution is a number from 1 to 999999"},
 		{[]string{"--attempt", "2"}, "--attempt selects the output --raw reads"},
-		{[]string{"--attempt", "0", "--raw", "--block", "b"}, "--attempt is a number from 1 to 999999"},
-		{[]string{"--attempt", "two", "--raw", "--block", "b"}, "--attempt is a number from 1 to 999999"},
-		{[]string{"--attempt", "1000000", "--raw", "--block", "b"}, "--attempt is a number from 1 to 999999"},
-		{[]string{"--follow", "--raw", "--block", "b"}, "--follow streams events and output as they are written; --raw reads one whole output"},
+		{[]string{"--attempt", "0", "--raw", "--step", "b"}, "--attempt is a number from 1 to 999999"},
+		{[]string{"--attempt", "two", "--raw", "--step", "b"}, "--attempt is a number from 1 to 999999"},
+		{[]string{"--attempt", "1000000", "--raw", "--step", "b"}, "--attempt is a number from 1 to 999999"},
+		{[]string{"--follow", "--raw", "--step", "b"}, "--follow streams events and output as they are written; --raw reads one whole output"},
 		{[]string{"--operation", "op-1"}, "--operation names an operation as op- and 32 lowercase hexadecimal digits"},
-		{[]string{"--block", "Bad/Block"}, "--block names a block of the operation's plan"},
+		{[]string{"--step", "Bad/Block"}, "--step names a step by plan number or ID"},
 		{[]string{"--run", "run-1"}, "--run names a bounded run as run-NNNNNN"},
 		{[]string{"--install=latest"}, "--install names a install as newest or install-NNNNNN"},
 	} {
@@ -65,8 +73,8 @@ func TestLogsRefusesConflictingSelections(t *testing.T) {
 			t.Errorf("%v: exit %d after %d calls, stdout %q, stderr %q; want usage %q", args, code, record.calls, out, errOut, test.want)
 		}
 	}
-	for _, valid := range [][]string{{"logs"}, {"logs", "--follow"}, {"logs", "--tools"}, {"logs", "--tools", "--follow", "--block", "b"}, {"logs", "--install", "--follow"}, {"logs", "--install=install-000003"}, {"logs", "--run", "run-000003", "--follow"},
-		{"logs", "--operation", "op-0123456789abcdef0123456789abcdef", "--block", "b", "--raw", "--attempt", "2"}} {
+	for _, valid := range [][]string{{"logs"}, {"logs", "--follow"}, {"logs", "--tools"}, {"logs", "--tools", "--follow", "--step", "b"}, {"logs", "--install", "--follow"}, {"logs", "--install=install-000003"}, {"logs", "--run", "run-000003", "--follow"},
+		{"logs", "--operation", "op-0123456789abcdef0123456789abcdef", "--step", "b", "--raw", "--attempt", "2"}} {
 		if !ClassifyInvocation(valid).RequiresRoot {
 			t.Errorf("%v was refused or needs no root, want it admitted as privileged as status is", valid)
 		}
@@ -91,7 +99,7 @@ func TestFollowRefusesStructuredOutputBeforePrivilege(t *testing.T) {
 
 func TestToolsImpliesFollowingTheSelectedBlock(t *testing.T) {
 	record := &dispatchRecord{result: commandResult{logsFollow: &logview.Summary{}}}
-	code, _, errOut := runLogs(t, record, "logs", "--context", "lab", "--tools", "--block", "b")
+	code, _, errOut := runLogs(t, record, "logs", "--context", "lab", "--tools", "--step", "b")
 	if selection, ok := record.request.(logview.Selection); code != 0 || !ok || selection.Block != "b" || !selection.Tools {
 		t.Fatalf("exit %d (%q), selection %+v", code, errOut, record.request)
 	}

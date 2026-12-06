@@ -567,3 +567,27 @@ func TestLogsReadsAnOperationWhoseRecordsDoNotDecode(t *testing.T) {
 		})
 	}
 }
+
+func TestLogsSelectsAStepByNumberOrID(t *testing.T) {
+	f := newFixture(t, "machine-rhel-01", "artifact", "bootstrap")
+	f.log("operation.jsonl", record("09:00:00", "opened", "", ""))
+	f.write("blocks/machine-rhel-01/attempt-000001.output", "machine output\n")
+	service := f.service(nil)
+	for _, selected := range []string{"3", "machine-rhel-01"} {
+		output, err := service.Show(f.ctx, Selection{Context: "lab", Block: selected, Raw: true, Attempt: 1})
+		if err != nil {
+			t.Fatalf("step %s: %v", selected, diagnostics.Of(err))
+		}
+		if output.Raw.Source.Block != "machine-rhel-01" || string(output.Raw.Content) != "machine output\n" {
+			t.Fatalf("step %s selected %+v", selected, output.Raw)
+		}
+	}
+	if _, err := service.Show(f.ctx, Selection{Context: "lab", Block: "4", Raw: true, Attempt: 1}); !slices.Equal(codes(err), []string{"logs.not-found"}) {
+		t.Fatalf("step beyond the frozen plan = %v", diagnostics.Of(err))
+	}
+	f.ws.records.files[operationID+"/plan.json"] = []byte(`{"broken":`)
+	if _, err := service.Show(f.ctx, Selection{Context: "lab", Block: "3", Raw: true, Attempt: 1}); !slices.Equal(codes(err), []string{"logs.not-found"}) ||
+		!strings.Contains(diagnostics.Of(err)[0].Message, "no readable frozen plan") {
+		t.Fatalf("ordinal without a verified plan = %v", diagnostics.Of(err))
+	}
+}

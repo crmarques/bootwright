@@ -527,7 +527,11 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 	rows = append(rows, restoreRows(summary.Restore)...)
 	text.verbatimFields(rows...)
 	if summary.Floor != "" {
-		text.verbatimFields(field{Label: "Stage", Value: displayValue(summary.Floor) + " and every stage built on it, taking back " + displayValue(strings.Join(summary.TakenBack, ", "))})
+		stage := displayValue(summary.Floor) + " and every stage built on it"
+		if len(summary.TakenBack) != 0 {
+			stage += ", taking back " + stepReferences(stepPositions(summary.Blocks), summary.TakenBack)
+		}
+		text.verbatimFields(field{Label: "Stage", Value: stage})
 		if len(summary.Clusters) != 0 {
 			text.verbatimFields(field{Label: "Clusters", Value: displayValue(strings.Join(summary.Clusters, ", "))})
 		}

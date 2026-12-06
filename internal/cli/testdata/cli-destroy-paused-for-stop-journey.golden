@@ -2,17 +2,17 @@
 
   Result
   Add-ons
-    [DONE] remove ClusterAddonBinding lab.logging (changed)
-    [DONE] remove ClusterAddonBinding lab.gitops (changed)
+    [DONE] 1. remove ClusterAddonBinding lab.logging (changed)
+    [DONE] 2. remove ClusterAddonBinding lab.gitops (changed)
   Clusters
-    [DONE] remove OpenShiftCluster ocp-01 (changed)
+    [DONE] 3. remove OpenShiftCluster ocp-01 (changed)
   Machines
-    [PENDING] stop the Machines of the online group and prove them powered off
-    [PENDING] remove Machine rhel-01, waiting for gate-online
+    [PENDING] 4. stop the Machines of the online group and prove them powered off
+    [PENDING] 5. remove Machine rhel-01, waiting for step 4
   Substrates
-    [PENDING] remove InfraProvider lab-libvirt, waiting for machine-rhel-01
+    [PENDING] 6. remove InfraProvider lab-libvirt, waiting for step 5
   Infrastructure
-    [PENDING] remove ArtifactServer lab-artifacts, waiting for substrate-host-lab-libvirt
+    [PENDING] 7. remove ArtifactServer lab-artifacts, waiting for step 6
 
     Logs    /var/log/bootwright/contexts/lab/operations/op-02020202020202020202020202020202
     Follow  bootwright logs --context lab --operation op-02020202020202020202020202020202

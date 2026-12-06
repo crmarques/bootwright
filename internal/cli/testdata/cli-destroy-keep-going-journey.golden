@@ -2,11 +2,10 @@
     2 done · 1 failed · 3 not started
 
   Remaining cleanup
-    OpenShiftCluster/ocp-01 (cluster-install-ocp-01)  Cleanup failed
-    Machine/rhel-01 (machine-rhel-01)  Waiting for cluster-install-ocp-01
-    InfraProvider/lab-libvirt (substrate-host-lab-libvirt)  Waiting for machine-rhel-01
-    ArtifactServer/lab-artifacts (artifact-server-lab-artifacts)  Waiting for
-                                                                  substrate-host-lab-libvirt
+    3. remove OpenShiftCluster ocp-01  Cleanup failed
+    4. remove Machine rhel-01  Waiting for step 3
+    5. remove InfraProvider lab-libvirt  Waiting for step 4
+    6. remove ArtifactServer lab-artifacts  Waiting for step 5
     2 of 6 cleanup steps recorded as complete.
 
     Logs    /var/log/bootwright/contexts/lab/operations/op-02020202020202020202020202020202

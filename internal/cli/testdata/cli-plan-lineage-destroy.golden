@@ -2,10 +2,10 @@
     Preview only; no changes have been made.
 
   Plan
-  Add-ons · 1 block
+  Add-ons · 1 step
     ○ 1. retire the add-on metallb on ocp-01 · pending · start
 
-  Clusters · 1 block
+  Clusters · 1 step
     ○ 2. remove the cluster ocp-01 · pending · start
 
     Concurrency  2 waves, widest 1 step

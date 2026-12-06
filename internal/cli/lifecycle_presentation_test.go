@@ -220,7 +220,7 @@ func TestLifecycleProgressRevealsLowerPlanPositions(t *testing.T) {
 	if !strings.Contains(progress, "[PENDING]  [1/4] First") ||
 		!strings.Contains(progress, "[DONE]     [2/4] Second") ||
 		strings.Contains(progress, "[4/4]") ||
-		strings.Index(progress, "[3/4] Third") > strings.Index(progress, "blocks done") {
+		strings.Index(progress, "[3/4] Third") > strings.Index(progress, "steps done") {
 		t.Fatalf("initial progress did not reveal the plan prefix above its meter: %q", progress)
 	}
 	report("three", "done", 3)

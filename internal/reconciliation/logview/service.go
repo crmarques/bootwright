@@ -97,11 +97,11 @@ func validate(selection Selection) error {
 	case selection.Run != "" && selection.Install != "":
 		return usage("--run and --install select different outputs; name one")
 	case stream && (selection.Operation != "" || selection.Block != "" || selection.Raw || selection.Attempt != 0 || selection.Resolution != 0):
-		return usage("--run and --install select one whole output and take no --operation, --block, --raw, --attempt or --resolution")
+		return usage("--run and --install select one whole output and take no --operation, --step, --raw, --attempt or --resolution")
 	case selection.Install != "" && selection.Context != "":
 		return usage("--install reads the host's install output and takes no --context")
 	case selection.Raw && selection.Block == "":
-		return usage("--raw needs the --block whose output it reads")
+		return usage("--raw needs the --step whose output it reads")
 	case selection.Attempt != 0 && !selection.Raw:
 		return usage("--attempt selects the output --raw reads")
 	case selection.Resolution != 0 && selection.Attempt == 0:
@@ -113,7 +113,7 @@ func validate(selection Selection) error {
 	case selection.Operation != "" && !reconciliation.ValidOperationID(selection.Operation):
 		return usage("--operation names an operation as op- and 32 lowercase hexadecimal digits")
 	case selection.Block != "" && !reconciliation.ValidSegment(selection.Block):
-		return usage("--block names a block of the operation's plan")
+		return usage("--step names a step by plan number or ID")
 	case selection.Run != "" && !validNumbered(selection.Run, "run-"):
 		return usage("--run names a bounded run as run-NNNNNN")
 	case selection.Install != "" && selection.Install != NewestInstall && !operationstore.ValidInstallOutput(selection.Install):

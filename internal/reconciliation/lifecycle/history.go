@@ -82,10 +82,12 @@ type HistoryStage struct {
 }
 
 type HistoryBlock struct {
-	ID       string
-	State    reconciliation.BlockState
-	Basis    string
-	Attempts []operationstore.HistoryAttempt
+	Position    int
+	Description string
+	ID          string
+	State       reconciliation.BlockState
+	Basis       string
+	Attempts    []operationstore.HistoryAttempt
 }
 
 type historyReader struct {
@@ -225,7 +227,7 @@ func (r *historyReader) appendOperation(ctx context.Context, operation operation
 			invocation.Operations = append(invocation.Operations, operation.ID)
 		}
 	}
-	for _, block := range plan.Blocks {
+	for index, block := range plan.Blocks {
 		history, err := r.store.AttemptHistory(ctx, operation.ID, block.ID)
 		if err != nil {
 			return err
@@ -250,7 +252,7 @@ func (r *historyReader) appendOperation(ctx context.Context, operation operation
 		if block.Inverse != nil {
 			basis = block.Inverse.Basis
 		}
-		entry.Blocks = append(entry.Blocks, HistoryBlock{ID: block.ID, State: history.State, Basis: basis, Attempts: history.Attempts})
+		entry.Blocks = append(entry.Blocks, HistoryBlock{ID: block.ID, Position: index + 1, Description: block.Description, State: history.State, Basis: basis, Attempts: history.Attempts})
 	}
 	r.result.Operations = append(r.result.Operations, entry)
 	return nil

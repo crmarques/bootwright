@@ -35,7 +35,7 @@ The template, placement, datastore and network are operator-owned.
 After stopping a Machine, removal unregisters it and removes the owned disks
 and staged media. The VM home can still hold configuration, EFI NVRAM, vTPM
 state and logs. Retrieve the configuration path from the `retained-vm-home`
-event with `bootwright logs --context <context> --operation <destroy-operation-id> --block machine-<machine>`.
+event with `bootwright logs --context <context> --operation <destroy-operation-id> --step machine-<machine>`.
 Use that location to apply your retention and disposal policy. Empty staging directories
 can remain. If an upload or move loses its ownership proof, Bootwright stops.
 Compare the vCenter task history, VM staging receipt and datastore contents

@@ -7,7 +7,7 @@
     Code     lifecycle.state
     Reason   the adapter operation did not complete
     Remedy   run bootwright logs --context lab --operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
-             --block proxy-lab-proxy --raw --attempt 1 for why block proxy-lab-proxy failed
+             --step proxy-lab-proxy --raw --attempt 1 for why block proxy-lab-proxy failed
     Explain  bootwright explain --code lifecycle.state
 
   Unresolved machine-rhel-01
@@ -26,16 +26,16 @@
     State      unknown
 
   Infrastructure
-    [DONE] serve artifacts for lab-artifacts on controller
-    [FAIL] proxy egress for lab-proxy on controller
+    [DONE] 1. serve artifacts for lab-artifacts on controller
+    [FAIL] 2. proxy egress for lab-proxy on controller
       the adapter operation did not complete
   Substrates
-    [DONE] realize the libvirt host of lab-libvirt on controller
+    [DONE] 3. realize the libvirt host of lab-libvirt on controller
   Machines
-    [UNKNOWN] realize the virtual machine rhel-01 and its emulated BMC
+    [UNKNOWN] 4. realize the virtual machine rhel-01 and its emulated BMC
       domain bootwright-lab-rhel-01 on Machine hypervisor at 192.0.2.5 does not carry this
       context's ownership
-    [PENDING] install the operating system of rhel-01
+    [PENDING] 5. install the operating system of rhel-01
 
       Registered by  1.4.0 (9f2c1ab)
       Logs           /var/log/bootwright/contexts/lab/operations/op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a

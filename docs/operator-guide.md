@@ -600,13 +600,13 @@ pinned to that operation, run or setup:
   installer and cephadm bootstrap. Both installers' native log locations are
   shown when announced. Ceph's full log stays on the bootstrap Machine.
   The follow ends when the operation does. `--tools` also follows the
-  operation, and `--block <block>` narrows either form to one block.
+  operation, and `--step <block>` narrows either form to one block.
 - `bootwright status --context <name>` shows, in its Live section, each running
   block's newest output file and the bytes written so far; `--paths` lists the
   roots that hold the context's data on this host.
-- `bootwright logs --context <name> --block <block> --raw` prints one block's
+- `bootwright logs --context <name> --step <block> --raw` prints one block's
   whole newest adapter output; `--attempt <n>` picks an earlier attempt.
-  `--raw` cannot be followed: use `--block <block> --follow`.
+  `--raw` cannot be followed: use `--step <block> --follow`.
 - `bootwright logs --context <name> --run run-NNNNNN` shows a bounded
   run, such as a machine power command, and `--follow` follows one still
   running.

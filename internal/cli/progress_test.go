@@ -735,7 +735,7 @@ func TestTerminalProgressKeepsTheMeterAtTheBottomThroughResize(t *testing.T) {
 	}
 	assertFooter := func() {
 		t.Helper()
-		if footer := screen.lines[height-1]; !strings.Contains(footer, "1/8 blocks done") {
+		if footer := screen.lines[height-1]; !strings.Contains(footer, "1/8 steps done") {
 			t.Fatalf("meter is missing from bottom row %d: %q", height, screen.lines)
 		}
 	}
@@ -752,7 +752,7 @@ func TestTerminalProgressKeepsTheMeterAtTheBottomThroughResize(t *testing.T) {
 		t.Fatalf("an identical event repainted the frame: %q", out.String())
 	}
 	clock.advance(time.Second)
-	if update := render(); strings.Contains(update, clearProgressArea) || strings.Contains(update, "Fourth") || strings.Contains(update, "blocks done") {
+	if update := render(); strings.Contains(update, clearProgressArea) || strings.Contains(update, "Fourth") || strings.Contains(update, "steps done") {
 		t.Fatalf("an elapsed update repainted stable rows: %q", update)
 	}
 	for _, rows := range []int{3, 12} {
@@ -774,7 +774,7 @@ func TestTerminalProgressKeepsTheMeterAtTheBottomThroughResize(t *testing.T) {
 	render()
 	transcript := strings.Join(append(screen.history, screen.lines...), "\n")
 	if !strings.Contains(transcript, "Third") || !strings.Contains(transcript, "Seventh") ||
-		!strings.Contains(transcript, "blocks done\n\n  Destroy result") {
+		!strings.Contains(transcript, "steps done\n\n  Destroy result") {
 		t.Fatalf("terminal finish lost the transcript or its separator: %q", transcript)
 	}
 }

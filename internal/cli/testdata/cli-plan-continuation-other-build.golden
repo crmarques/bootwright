@@ -2,15 +2,15 @@
     Preview only; no changes have been made.
 
   Plan
-  Infrastructure · 1 block
+  Infrastructure · 1 step
     ✓ 1. serve artifacts for lab-artifacts on controller · done
       create-container-unit
 
-  Substrates · 1 block
+  Substrates · 1 step
     ! 2. realize the libvirt host of lab-libvirt on controller · failed
       create-libvirt-pool lab-libvirt
 
-  Machines · 1 block
+  Machines · 1 step
     ○ 3. install the operating system of rhel-01 · pending
       install-operating-system rhel-01
 

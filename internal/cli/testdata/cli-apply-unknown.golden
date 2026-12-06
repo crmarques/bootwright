@@ -3,17 +3,17 @@
 
   Result
   Infrastructure
-    [DONE] serve artifacts for lab-artifacts on controller (changed)
+    [DONE] 1. serve artifacts for lab-artifacts on controller (changed)
   Substrates
-    [DONE] realize the libvirt host of lab-libvirt on controller (changed)
+    [DONE] 2. realize the libvirt host of lab-libvirt on controller (changed)
   Machines
-    [UNKNOWN] realize the virtual machine rhel-01 and its emulated BMC
+    [UNKNOWN] 3. realize the virtual machine rhel-01 and its emulated BMC
       its observation proved neither the effect nor its absence
   Clusters
-    [PENDING] install the cluster ocp-01, waiting for machine-rhel-01
+    [PENDING] 4. install the cluster ocp-01, waiting for step 3
   Add-ons
-    [PENDING] install the add-on gitops on ocp-01, waiting for cluster-install-ocp-01
-    [PENDING] install the add-on logging on ocp-01, waiting for addon-gitops-ocp-01
+    [PENDING] 5. install the add-on gitops on ocp-01, waiting for step 4
+    [PENDING] 6. install the add-on logging on ocp-01, waiting for step 5
 
     Logs    /var/log/bootwright/contexts/lab/operations/op-01010101010101010101010101010101
     Follow  bootwright logs --context lab --operation op-01010101010101010101010101010101

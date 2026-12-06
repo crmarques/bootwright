@@ -1,9 +1,9 @@
   bootwright / logs
       Render the events of a context's current operation, or of --operation, as lines oldest
-      first: the operation log merged with every attempt log. --block keeps one block's events;
-      --raw prints that block's newest retained adapter output instead, or attempt N's with
-      --attempt. --resolution M selects that attempt's resolution output. --follow streams
-      operation events, running blocks' output and safe OpenShift installer and cephadm
+      first: the operation log merged with every attempt log. --step selects a step by plan
+      number or ID; --raw prints that step's newest retained adapter output instead, or attempt
+      N's with --attempt. --resolution M selects that attempt's resolution output. --follow
+      streams operation events, running blocks' output and safe OpenShift installer and cephadm
       bootstrap progress until the operation ends. --tools is another way to follow an
       operation. --run prints a bounded run's output and --install the host's newest install
       output, or one named as --install=install-NNNNNN; either follows with --follow. Text
@@ -16,14 +16,14 @@
 
   Command flags
       --attempt     Print attempt N's output with --raw (default: the newest)
-      --block       Keep one block's events, or name the block whose output --raw prints
       --follow      Stream new events and running blocks' output until the operation, run or
                     install ends
       --install     Print the newest install's output, or one named as --install=install-NNNNNN
       --operation   Select an operation by its op- ID (default: the current operation)
-      --raw         Print the block's newest retained adapter output instead of events
+      --raw         Print the step's newest retained adapter output instead of events
       --resolution  Print resolution M of --attempt N's output with --raw
       --run         Print a bounded run's output, named run-NNNNNN
+      --step        Keep one step by plan number or ID, or select its output with --raw
       --tools       Follow operation logs, including supported installer progress
 
   Common flags

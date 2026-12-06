@@ -9,8 +9,8 @@
     State      done
 
   Clusters
-    [FAIL] install alpha
-    [DONE] install bravo
+    [FAIL] 1. install alpha
+    [DONE] 2. install bravo
 
   Handoff
     not ready

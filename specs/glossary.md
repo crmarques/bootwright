@@ -32,7 +32,7 @@ its modifier wherever two of its senses can meet; elsewhere context decides. A n
 - **Block** and **step**: a block is the plan node, one frozen unit of the
   plan ([state reconciliation](state-reconciliation.md#plan-and-execution)); a
   step is a block as a preview or result presents it, numbered by its place in
-  plan order, and `steps` is the public JSON name of that list
+  plan order. Operator text calls the units steps. `steps` is the public JSON name of that list
   ([output](cli/output.md#lifecycle-and-status-results)). An add-on
   `spec.steps` entry is an add-on step ([add-ons](api/addons.md#steps)), never a
   block.

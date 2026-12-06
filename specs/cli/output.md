@@ -1181,7 +1181,8 @@ a block is failed, every failed block the next `apply` retries is marked
 `retry` and every ready step that starts beside them `start`, all counted as
 started, and a step that depends on a failed block reads deferred, waiting on
 it. Plan markers distinguish done, failed or unknown, pending, and running
-steps. A result row leads with its state token and description. It adds an
+steps. Result rows show the state token, step number and description. Waits
+refer to prerequisites by step number. It adds an
 outcome when it differs from the state. Failed and unproved rows show their
 recorded reason beneath the row when present. The
 [presentation groups](#multi-machine-presentation) are never result rows. A
@@ -1455,6 +1456,8 @@ The text result prints the cursor as the command to repeat.
 | Member | Shape | Present |
 | --- | --- | --- |
 | `id` | string, the block id | always |
+| `position` | integer, its one-based place in the frozen plan | always |
+| `description` | string, the frozen step description | always |
 | `state` | string: `pending`, `running`, `failed`, `unknown` or `done` | always |
 | `attempts` | array of [attempt](#attempt) rows, attempts and resolutions as numbered | always |
 
@@ -1807,10 +1810,11 @@ no `logs` member names it.
 `status` is, reads what the [log root](../contexts/log-root.md) holds and
 never writes. Its [flags and refusals](commands.md) select one of three things:
 a context's operation, the current one unless `--operation` names another, as
-events, or with `--raw --block` one block's newest retained output, `--attempt`
+events, or with `--raw --step` one step's newest retained output, `--attempt`
 naming one attempt and `--resolution` selecting its resolution output; a context's bounded run, `--run`; or the host's
-setup, `--install` for the newest or `--install=install-NNNNNN`. `--block` keeps one
-block's events. The default text output writes a UTC date line before the
+setup, `--install` for the newest or `--install=install-NNNNNN`. `--step <number|id>` keeps one step's
+events. A number selects a one-based position in the frozen plan unless
+it exactly names a frozen ID. Position selection requires a readable plan. The default text output writes a UTC date line before the
 first timed event and whenever the date changes. Events with no usable stamp
 print no date. `--detail full` prints each time as UTC RFC 3339 with fixed
 millisecond precision. Structured output retains the stored stamp.
@@ -1870,7 +1874,7 @@ records them as `tool-log` events.
 
 Operation `--follow` includes both installers' supported live progress with
 Bootwright events and adapter output. `--tools` is another spelling of
-operation follow. Both respect `--operation` and `--block`. A run or install
+operation follow. Both respect `--operation` and `--step`. A run or install
 follow still reads only its own stream.
 
 When the current attempt reports the OpenShift log, the reader opens the

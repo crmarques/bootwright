@@ -1055,8 +1055,8 @@ func nextAction(operation operationstore.Operation, frozen reconciliation.Plan, 
 
 func blockResults(plan reconciliation.Plan, states reconciliation.BlockStates) []BlockResult {
 	out := make([]BlockResult, 0, len(plan.Blocks))
-	for _, block := range plan.Blocks {
-		out = append(out, BlockResult{ID: block.ID, Description: block.Description, Stage: string(block.Stage), State: string(states.Of(block.ID))})
+	for index, block := range plan.Blocks {
+		out = append(out, BlockResult{Position: index + 1, ID: block.ID, Description: block.Description, Stage: string(block.Stage), State: string(states.Of(block.ID))})
 	}
 	return out
 }
