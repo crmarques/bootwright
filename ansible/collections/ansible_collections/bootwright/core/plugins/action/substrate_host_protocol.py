@@ -415,6 +415,43 @@ def absence(observation, request_digest):
     return evidence
 
 
+FOREIGN = "domain "
+
+
+def foreign_guests(entry):
+    """One owned network or trunk as a quiescence probe reads it: its name,
+    whether the hypervisor answered for its guests, and only the domains this
+    context does not own, since each of its own Machines is probed itself."""
+    guests = entry.get("guests") or []
+    if not isinstance(guests, list) or len(guests) > MAX_CONNECTIONS or not all(isinstance(guest, str) for guest in guests):
+        raise ValueError("guest listing")
+    return {
+        "foreign": sorted(guest[len(FOREIGN):] for guest in guests if guest.startswith(FOREIGN)),
+        "guestsAnswered": bool(entry.get("guestsAnswered")),
+        "name": str(entry.get("name", "")),
+    }
+
+
+def quiescence(observation, request_digest):
+    """The probe form a quiescence read publishes instead of the evidence.
+
+    It is never recorded: the engine decodes it only to decide whether a
+    domain outside this context is plugged into a network or trunk the host
+    owns, before a removal registers. The evidence form keeps the guest
+    listings out (B1291).
+    """
+    networks = observation.get("networkGuests") or []
+    trunks = [entry for entry in observation.get("trunks") or [] if entry.get("present")]
+    if len(networks) > MAX_NETWORKS or len(trunks) > MAX_CONNECTIONS:
+        raise ValueError("guest listing")
+    return {
+        "networkGuests": [foreign_guests(entry) for entry in networks],
+        "postcondition": False,
+        "request": adapter_protocol.request_digest(request_digest),
+        "trunks": [foreign_guests(entry) for entry in trunks],
+    }
+
+
 def completion(arguments):
     """The evidence one completion publishes, and what it names when unmet.
 
@@ -434,6 +471,10 @@ def completion(arguments):
         if unanswered(evidence):
             return evidence, unanswered(evidence), "the libvirt driver that owns it did not answer for"
         return evidence, remaining(observation), "still present"
+    if arguments.get("quiescence"):
+        if not arguments.get("observed"):
+            raise ValueError("only an observation probes quiescence")
+        return quiescence(observation, request_digest), [], "not proved"
     if arguments.get("observed"):
         evidence = absence(observation, request_digest)
         if evidence["postcondition"]:

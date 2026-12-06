@@ -903,3 +903,30 @@ def test_a_power_reading_publishes_only_the_domain_and_whether_the_host_is_idle(
     assert substrate_libvirt_machine_protocol.concluded({"power_only": True, "observed": True, "observation": busy, "digest": DIGEST})[0]["hostIdle"] is False
     with pytest.raises(ValueError):
         substrate_libvirt_machine_protocol.concluded({"power_only": True, "observed": True, "removed": True, "observation": idle, "digest": DIGEST})
+
+
+# A removal probes the provider host before it registers: the probe form names,
+# for each owned active network and each present trunk, whether the hypervisor
+# answered for its guests and only the domains this context does not own, and
+# it is the only form that carries them (B1291).
+def test_the_quiescence_form_carries_only_foreign_guests_and_answers():
+    observation = host_observation(
+        networkGuests=[{"name": "lab", "guests": ["Machine node-1", "domain other-vm"], "guestsAnswered": True},
+                       {"name": "storage", "guests": [], "guestsAnswered": False}],
+        trunks=[{"name": "trunk", "bridge": "br-trunk", "present": True, "drifted": False, "guests": ["domain lab-vm"],
+                 "guestsAnswered": True},
+                {"name": "gone", "bridge": "br-gone", "present": False, "drifted": False, "guests": [], "guestsAnswered": True}])
+    arguments = {"observed": True, "quiescence": True, "digest": DIGEST, "observation": observation}
+    form, unmet, _ = substrate_host_protocol.completion(arguments)
+    assert unmet == []
+    assert form == {
+        "networkGuests": [{"foreign": ["other-vm"], "guestsAnswered": True, "name": "lab"},
+                          {"foreign": [], "guestsAnswered": False, "name": "storage"}],
+        "postcondition": False,
+        "request": DIGEST,
+        "trunks": [{"foreign": ["lab-vm"], "guestsAnswered": True, "name": "trunk"}],
+    }
+    evidence, _, _ = substrate_host_protocol.completion(dict(arguments, quiescence=False))
+    assert "networkGuests" not in evidence and "trunks" not in evidence
+    with pytest.raises(ValueError):
+        substrate_host_protocol.completion(dict(arguments, observed=False))

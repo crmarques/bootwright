@@ -372,7 +372,7 @@ func contractRows() []contractRow {
 			reads: map[string]reconciliation.EffectState{"observe-removal-reads-presence": reconciliation.EffectPartial}, readsWhy: "specs/state-reconciliation.md, Opt-in physical logical overwrite: a removal that recorded its policy and no complete receipt has begun an erase, whose observation is partial",
 			absence: map[string]any{"absent": nil, "postcondition": nil, "version": physicalerase.EraseImplementation, "prepared": true, "removed": true}, absenceOf: contractEraseAbsence,
 			partial: map[string]any{"postcondition": nil}, drift: map[string]any{"prepared": false}, setup: contractEraseSetup},
-		{kind: libvirt.HostKind, implementation: libvirt.HostImplementation, example: "lab-rhel", presence: contractHostPresence,
+		{kind: libvirt.HostKind, implementation: libvirt.HostImplementation, example: "lab-rhel", probes: true, presence: contractHostPresence,
 			absence:   map[string]any{"uri": true, "poolAnswered": true, "directory": false, "carrierPolicy": map[string]any{"answered": true}, "firewallReady": map[string]any{"answered": true}, "connectionsAnswered": true},
 			readiness: "services", removalPartial: contractStoppedPool, drift: map[string]any{"poolAutostart": false}},
 		{kind: agentinstall.Kind, implementation: agentinstall.MediaImplementation, example: "lab-sno", presence: contractMediaPresence,

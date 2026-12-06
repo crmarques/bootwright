@@ -840,17 +840,71 @@ func TestMachineQuiescenceAdmitsOnlyAShutOffDomain(t *testing.T) {
 	}
 }
 
-// A provider host is quiescent whichever way its networks are being used: what
-// a removal has to prove idle is the Machines, and the same removal probes
-// every one of them.
-func TestHostQuiescenceIsDerivedFromItsMachines(t *testing.T) {
-	runner := &fakeRunner{err: errors.New("the host must not be reached")}
-	state, err := NewHost(runner).Quiescent(context.Background(), lifecycle.Probe{})
-	if err != nil || state.State != lifecycle.Quiescent {
-		t.Fatalf("provider host quiescence = %+v (%v)", state, err)
+func hostProbe(t *testing.T) lifecycle.Probe {
+	t.Helper()
+	requests, err := HostRequests(labCatalog(), "controller", testContext)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(runner.requests) != 0 {
-		t.Fatalf("a derived quiescence ran %d adapter invocations", len(runner.requests))
+	canonical, err := requests[0].Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lifecycle.Probe{Context: "lab-b", Block: reconciliation.Block{
+		BlockDefinition: reconciliation.BlockDefinition{ID: "provider-host", Request: canonical},
+		RequestDigest:   "digest",
+	}}
+}
+
+func hostQuiescence(t *testing.T, guests HostGuests) (lifecycle.Quiescence, *fakeRunner) {
+	t.Helper()
+	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(t, guests)}}
+	state, err := NewHost(runner).Quiescent(context.Background(), hostProbe(t))
+	if err != nil {
+		t.Fatalf("provider host quiescence failed: %v", err)
+	}
+	return state, runner
+}
+
+// The provider host probes its networks and trunks once, read-only and
+// unrecorded, for a domain this context does not own; its own Machines are
+// left out of the probe form, since each is probed itself.
+func TestTheProviderHostProbeExcludesThisContextsMachines(t *testing.T) {
+	state, runner := hostQuiescence(t, HostGuests{Request: "digest",
+		NetworkGuests: []GuestListing{{Name: "lab", GuestsAnswered: true}}, Trunks: []GuestListing{{Name: "trunk", GuestsAnswered: true}}})
+	if state.State != lifecycle.Quiescent || state.Reason != "no other domain is plugged into its networks or trunks" {
+		t.Fatalf("a host carrying only its own Machines = %+v", state)
+	}
+	if len(runner.requests) != 1 || runner.requests[0].Operation != "observe" || !runner.requests[0].ReadOnly || !runner.requests[0].Unrecorded ||
+		runner.requests[0].MaterialValues["quiescence"] != "true" {
+		t.Fatalf("the probe ran %+v", runner.requests)
+	}
+	for kind, guests := range map[string]HostGuests{
+		"network": {Request: "digest", NetworkGuests: []GuestListing{{Name: "lab", GuestsAnswered: true, Foreign: []string{"other-vm"}}}},
+		"trunk":   {Request: "digest", Trunks: []GuestListing{{Name: "trunk", GuestsAnswered: true, Foreign: []string{"other-vm"}}}},
+	} {
+		state, _ := hostQuiescence(t, guests)
+		if state.State != lifecycle.Live || state.Stop != "" || !strings.Contains(state.Reason, kind+" ") || !strings.Contains(state.Reason, "carries domain other-vm") ||
+			!strings.Contains(state.Remedy, "stop domain other-vm or detach it from "+kind) {
+			t.Fatalf("a foreign domain on a %s = %+v", kind, state)
+		}
+	}
+}
+
+func TestTheProviderHostProbeNamesAnUnansweredListingUnproved(t *testing.T) {
+	state, _ := hostQuiescence(t, HostGuests{Request: "digest", NetworkGuests: []GuestListing{{Name: "lab", GuestsAnswered: false}}})
+	if state.State != lifecycle.Unproved || !state.Unanswered {
+		t.Fatalf("an unanswered listing = %+v", state)
+	}
+	for name, runner := range map[string]*fakeRunner{
+		"runner failure":    {err: errors.New("unreachable")},
+		"another request":   {result: lifecycle.RunResult{Evidence: encode(t, HostGuests{Request: "other"})}},
+		"the evidence form": {result: lifecycle.RunResult{Evidence: json.RawMessage(`{"request":"digest","postcondition":false,"uri":true}`)}},
+	} {
+		state, err := NewHost(runner).Quiescent(context.Background(), hostProbe(t))
+		if err != nil || state.State != lifecycle.Unproved || state.Unanswered {
+			t.Fatalf("%s = %+v (%v), want unproved", name, state, err)
+		}
 	}
 }
 

@@ -420,12 +420,18 @@ same-named pool targeting another directory is foreign and refuses, naming it,
 on apply and on destroy before any effect.
 
 The networks and pool this block owns are out of use only when the host shows
-it, under the
-[removal gate](state-reconciliation.md#quiescence-before-removal): before it
-stops anything, the removal refuses while the hypervisor does not answer which
-domains are plugged into a managed network or its bridge, or answers one that
-is not shut off, naming the network and each such domain as the apply's restart
-refusal does.
+it. A fresh destroy probes the host under the
+[removal gate](state-reconciliation.md#quiescence-before-removal) before it
+registers: an unrecorded observation publishes, instead of the evidence, each
+owned active network and present trunk with whether the hypervisor answered
+for its guests and only the domains this context does not own (its Machines
+probe themselves). Such a domain refuses `destroy.in-use`, naming it and the
+network or trunk, with stopping or detaching it as the remedy; an unanswered
+listing reads unproved. The removal still refuses, before it stops anything,
+while the hypervisor does not answer which domains are plugged into a managed
+network or its bridge, or answers one that is not shut off, naming the
+network and each such domain as the apply's restart refusal does: that guards
+a domain started after the probe.
 
 **Reservations.** `bridge:<name>` for every managed Network, because a
 bridge name is host-global; `prefix:<masked prefix>` for every managed

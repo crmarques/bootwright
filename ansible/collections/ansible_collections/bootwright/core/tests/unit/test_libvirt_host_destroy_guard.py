@@ -27,3 +27,15 @@ def test_every_network_is_proved_idle_before_the_first_effect():
     check = listed[guard]["ansible.builtin.assert"]
     assert check["that"] == ["item.guestsAnswered", "item.guests | length == 0"]
     assert listed[guard]["loop"] == "{{ substrate_libvirt_host_before.observation.networkGuests }}"
+
+
+OBSERVE = DESTROY.with_name("observe.yml")
+
+
+def test_observe_publishes_the_quiescence_form_only_when_asked():
+    listed = [task for task in yaml.safe_load(OBSERVE.read_text()) if isinstance(task, dict)]
+    published = [task["bootwright.core.substrate_host_protocol"] for task in listed
+                 if (task.get("bootwright.core.substrate_host_protocol") or {}).get("phase") == "completed"]
+    assert len(published) == 1
+    assert published[0]["quiescence"] == "{{ bootwright_substrate_host_material.quiescence | default(false) | bool }}"
+    assert published[0]["observed"] is True
