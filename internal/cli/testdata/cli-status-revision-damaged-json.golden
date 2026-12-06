@@ -32,7 +32,6 @@
     },
     "readiness": [],
     "nextSteps": [
-      "bootwright apply --context lab",
       "bootwright destroy --context lab"
     ],
     "lifecycle": {

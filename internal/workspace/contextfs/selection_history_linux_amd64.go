@@ -57,6 +57,9 @@ func (t *transaction) SelectedInputs(ctx context.Context, name string) (desireds
 	if err := t.available(ctx); err != nil {
 		return desiredstate.Sources{}, err
 	}
+	if err := t.undamaged(name); err != nil {
+		return desiredstate.Sources{}, err
+	}
 	record, err := t.record(name)
 	if err != nil {
 		return desiredstate.Sources{}, err

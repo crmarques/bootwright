@@ -68,7 +68,7 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 		if result.Lifecycle == nil {
 			return err
 		}
-		return s.tolerated(view, operationstore.Operation{ID: result.Lifecycle.Operation}, result, err)
+		return s.tolerated(ctx, view, operationstore.Operation{ID: result.Lifecycle.Operation}, result, err)
 	})
 	if err != nil {
 		return nil, err
@@ -224,8 +224,8 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 		if err := s.idleStatus(ctx, view, store, result); err != nil || !damaged {
 			return result, selected, err
 		}
-		uncompiled.Exit = "replace its input with " + updateCommand(view.Identity().Name)
-		result.Damaged, result.NextSteps = append(result.Damaged, uncompiled), []string{updateCommand(view.Identity().Name)}
+		uncompiled.Exit, result.NextSteps = idleDamageExit(view.Identity().Name, result.NextSteps, result.Registration == nil)
+		result.Damaged = append(result.Damaged, uncompiled)
 		return result, selected, nil
 	}
 	operation, err := store.ReadOperation(ctx, index.Current)
@@ -279,7 +279,7 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 		return nil, nil, err
 	}
 	realized, err := realizations(ctx, store, operation, plan, states)
-	if err = s.tolerated(view, operation, result, err); err != nil {
+	if err = s.tolerated(ctx, view, operation, result, err); err != nil {
 		return nil, nil, err
 	} else if realized == nil {
 		realized = unknownRealizations(plan)
@@ -293,7 +293,29 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if result.NextSteps, err = s.offered(ctx, view, store, operation, plan, states, summary.Next, result.Contradictions); err != nil {
 		return nil, nil, err
 	}
+	if damaged {
+		result.NextSteps = slices.DeleteFunc(result.NextSteps, compilesInput)
+	}
 	return result, selected, nil
+}
+
+func compilesInput(step string) bool {
+	return !strings.HasPrefix(step, "bootwright destroy ") && !strings.HasPrefix(step, "bootwright context delete ") && step != setupStep
+}
+
+func idleDamageExit(name string, steps []string, updatable bool) (string, []string) {
+	update := updateCommand(name)
+	offersApply := slices.Contains(steps, contextCommand(name, string(reconciliation.Apply)))
+	steps = slices.DeleteFunc(slices.Clone(steps), compilesInput)
+	switch {
+	case offersApply && updatable:
+		return "replace its input with " + update, []string{update}
+	case len(steps) != 0 && strings.HasPrefix(steps[0], "bootwright context delete "):
+		return "delete it with " + steps[0], steps
+	case len(steps) != 0:
+		return "run " + steps[0] + ", then replace its input with " + update, steps
+	}
+	return "replace its input with " + update, []string{update}
 }
 
 func (s engine) desiredStatus(ctx context.Context, view View, result *StatusResult) (*api.Catalog, contexts.Damage, bool, error) {
@@ -1019,20 +1041,45 @@ func recordsDamage(operation string, err error) (contexts.Damage, bool) {
 	return contexts.Damage{}, false
 }
 
-func (s engine) tolerated(view View, operation operationstore.Operation, result *StatusResult, err error) error {
+func (s engine) tolerated(ctx context.Context, view View, operation operationstore.Operation, result *StatusResult, err error) error {
 	damage, damaged := recordsDamage(operation.ID, err)
 	if !damaged {
 		return err
 	}
+	if source := damagedSource(ctx, s.store(view), operation.ID); source != "" {
+		damage.Subject, damage.Message = source, strings.Replace(damage.Message, "the records of operation "+operation.ID, "the records of operation "+source+", the source of operation "+operation.ID+",", 1)
+	}
 	damage.Exit = strings.ReplaceAll(damage.Exit, "<context>", view.Identity().Name)
 	if !slices.Contains(result.Damaged, damage) {
 		result.Damaged = append(result.Damaged, damage)
+	}
+	for i := range result.Damaged {
+		if result.Damaged[i].Scope == contexts.RevisionDamage {
+			result.Damaged[i].Exit = damage.Exit
+		}
 	}
 	result.NextSteps = []string{}
 	if command, readable := deletionCommand(view); readable {
 		result.NextSteps = []string{command}
 	}
 	return nil
+}
+
+func damagedSource(ctx context.Context, store OperationStore, id string) string {
+	operation, err := store.ReadOperation(ctx, id)
+	if err != nil || operation.Source == "" {
+		return ""
+	}
+	if _, err := store.ReadPlan(ctx, id); err != nil {
+		return ""
+	}
+	if _, err := store.ReadOperation(ctx, operation.Source); err != nil {
+		return operation.Source
+	}
+	if _, err := store.ReadPlan(ctx, operation.Source); err != nil {
+		return operation.Source
+	}
+	return ""
 }
 
 func unknownRealizations(plan reconciliation.Plan) map[string]RealizationStatus {

@@ -6,7 +6,7 @@ import (
 )
 
 // revisionDamagedStatus is the status of an interrupted apply whose revision this
-// build no longer compiles: the operation and its next steps read as before,
+// build no longer compiles: the operation reads as before, its steps without the apply that compiles the input,
 // the desired summaries hold only the revision, and the revision's damage
 // names the removal and the build that registered the apply.
 func revisionDamagedStatus() *lifecycle.StatusResult {
@@ -16,7 +16,7 @@ func revisionDamagedStatus() *lifecycle.StatusResult {
 	result.Clusters, result.StorageClusters, result.Shared = []lifecycle.ClusterSummary{}, []lifecycle.ClusterSummary{}, []lifecycle.ServiceSummary{}
 	result.Secrets = lifecycle.SecretSummary{}
 	result.Lifecycle.Live = []lifecycle.LiveBlock{}
-	result.NextSteps = []string{"bootwright apply --context lab", "bootwright destroy --context lab"}
+	result.NextSteps = []string{"bootwright destroy --context lab"}
 	result.Damaged = []contexts.Damage{{
 		Scope: contexts.RevisionDamage, Subject: additiveRevision, Code: "input.unknown-field",
 		Message: "revision " + additiveRevision + " of context lab no longer compiles: field spec.retired is not part of this build's API",

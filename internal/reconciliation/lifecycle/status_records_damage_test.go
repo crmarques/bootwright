@@ -37,7 +37,7 @@ func TestStatusReadsARemovalWhoseSourcePlanIsLost(t *testing.T) {
 		t.Fatalf("status read %+v with damage %+v", status.Lifecycle, status.Damaged)
 	}
 	damage := status.Damaged[0]
-	if damage.Scope != contexts.OperationRecordDamage || damage.Subject != removal || damage.Code != "operations.record-invalid" || damage.Message != "the records of operation "+removal+" cannot be read: the named lifecycle operation has no frozen plan" || !strings.Contains(damage.Exit, "bootwright context delete --name lab --purge") {
+	if damage.Scope != contexts.OperationRecordDamage || damage.Subject != source || damage.Code != "operations.record-invalid" || damage.Message != "the records of operation "+source+", the source of operation "+removal+", cannot be read: the named lifecycle operation has no frozen plan" || !strings.Contains(damage.Exit, "bootwright context delete --name lab --purge") {
 		t.Fatalf("the records damage = %+v", damage)
 	}
 	if !slices.Equal(status.NextSteps, []string{abandonContext}) {
@@ -46,6 +46,11 @@ func TestStatusReadsARemovalWhoseSourcePlanIsLost(t *testing.T) {
 	_, err = h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "operations.record-invalid" {
 		t.Fatalf("the destroy over the lost source plan = %v %#v", err, reported)
+	}
+	uncompiled(h)
+	both, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+	if err != nil || len(both.Damaged) != 2 || both.Damaged[0].Scope != contexts.RevisionDamage || both.Damaged[0].Exit != damage.Exit {
+		t.Fatalf("revision and records damage = %+v (%v), want the revision's exit to defer to %q", both.Damaged, err, damage.Exit)
 	}
 }
 

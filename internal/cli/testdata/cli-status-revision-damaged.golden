@@ -17,7 +17,6 @@
     Bindings  0
 
   Next steps
-    bootwright apply --context lab
     bootwright destroy --context lab
 
   Lifecycle

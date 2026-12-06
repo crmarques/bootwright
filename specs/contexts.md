@@ -485,7 +485,9 @@ so it refuses beside any damaged context, naming each. `context list` and
 admits exactly that one: its transaction serves only the registry, that
 context's mutation state and host reservations, and the deletion of its
 record, so it runs beside another damaged context, which stays listed as
-damaged.
+damaged. A damaged context's manifest counts at the 4 MiB manifest bound toward
+the total that every read verifies, so near that total one damaged context
+can make every context read refuse, `context list` included.
 
 ### Snapshots and init
 

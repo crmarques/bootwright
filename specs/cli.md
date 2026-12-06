@@ -961,11 +961,16 @@ While a mutation holds the lease, these recorded next steps are for after
 the mutation ends. See [recovery](#recovering-an-interrupted-lifecycle-operation).
 
 Over a selected revision this build no longer compiles, `status` still reads
-the operation and derives its steps by the same rule; idle, where the apply
-would refuse with the compiler's diagnostics, it offers the input update
-`context update --name <name> --input-dir <dir>` instead. Over operation
+the operation and derives its steps by the same rule, leaving out every step
+that compiles the input (an `apply` and a preparation), which would refuse with
+the compiler's diagnostics; idle, it offers the input update
+`context update --name <name> --input-dir <dir>` in place of `apply --dry-run`
+and `apply`, and otherwise keeps the idle steps (the `destroy` that releases an
+unregistered apply's reservations, which the update would refuse, or the
+deletion), and the damage's exit names the first of them. Over operation
 records status reads past as damaged, every verb refuses as those records do,
-so the one step is the deletion the damage names.
+so the one step is the deletion the damage names, and a revision's damage
+names that deletion as its exit too.
 
 `status` considers, in order, the current operation's verb (`apply --dry-run` and
 `apply` when idle), `destroy` over an incomplete apply, `install`,

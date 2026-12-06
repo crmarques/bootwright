@@ -36,8 +36,8 @@ func TestStatusReadsARevisionThatNoLongerCompiles(t *testing.T) {
 		if err != nil {
 			t.Fatalf("status over a revision that no longer compiles failed: %#v", diagnostics.Of(err))
 		}
-		if status.Lifecycle == nil || status.Lifecycle.Verb != string(reconciliation.Apply) || len(status.Lifecycle.Blocks) == 0 || len(status.NextSteps) == 0 {
-			t.Fatalf("status lost the operation: %+v next %q", status.Lifecycle, status.NextSteps)
+		if status.Lifecycle == nil || status.Lifecycle.Verb != string(reconciliation.Apply) || len(status.Lifecycle.Blocks) == 0 || !slices.Equal(status.NextSteps, []string{"bootwright destroy --context lab"}) {
+			t.Fatalf("status lost the operation or offers a step that compiles the input: %+v next %q", status.Lifecycle, status.NextSteps)
 		}
 		if status.Desired.Revision == "" || status.Desired.Environment != "" || len(status.Clusters) != 0 {
 			t.Fatalf("status kept the desired summaries of a revision it cannot compile: %+v", status.Desired)
@@ -66,6 +66,26 @@ func TestStatusReadsARevisionThatNoLongerCompiles(t *testing.T) {
 		_, err = h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 		if reported := diagnostics.Of(err); len(reported) == 0 || !slices.ContainsFunc(reported, func(d diagnostics.Diagnostic) bool { return d.Code == "input.unknown-field" }) {
 			t.Fatalf("the apply over the revision = %v %#v, want the compiler's refusal", err, reported)
+		}
+	})
+	t.Run("idle beside an interrupted registration", func(t *testing.T) {
+		h := interruptedRegistration(t)
+		uncompiled(h)
+		status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+		destroy := "bootwright destroy --context lab"
+		if err != nil || len(status.Damaged) != 1 || status.Damaged[0].Exit != "run "+destroy+", then replace its input with bootwright context update --name lab --input-dir <dir>" || !slices.Equal(status.NextSteps, []string{destroy}) {
+			t.Fatalf("status names damage %+v and steps %q (%v)", status.Damaged, status.NextSteps, err)
+		}
+	})
+	t.Run("idle beside unindexed records", func(t *testing.T) {
+		h := newHarness(t, "alpha")
+		completeApply(t, h)
+		lose(h, "index.json")
+		uncompiled(h)
+		deletion := "bootwright context delete --name lab --purge --allow-orphans"
+		status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+		if err != nil || len(status.Damaged) != 1 || !slices.Equal(status.NextSteps, []string{deletion}) || status.Damaged[0].Exit != "delete it with "+deletion {
+			t.Fatalf("status names damage %+v and steps %q (%v)", status.Damaged, status.NextSteps, err)
 		}
 	})
 	t.Run("a cancelled compile still fails", func(t *testing.T) {
