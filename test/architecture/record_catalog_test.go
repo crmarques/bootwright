@@ -64,6 +64,7 @@ var hostRecords = []string{
 	"`/etc/bootwright/registration.json`",
 	"`/etc/bootwright/root-wwn`",
 	"The install marker, `/etc/bootwright/install-marker.json`",
+	"Locks under `/run/bootwright`",
 }
 
 // catalogRows returns the first cell of each row of the table that follows a

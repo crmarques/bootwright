@@ -449,7 +449,7 @@ func automationIdentities() map[string]automationFormat {
 		"/etc/rhsm/ca/bootwright-satellite.pem":      fixedBy(kindPlace, "the Satellite CA bundle the registration worker writes and rhsm.conf names", anaconda, providedregistration.Implementation),
 		".bootwright-satellite.pem.tmp":              fixedBy(kindPlace, "the stage the registration worker renames onto the Satellite CA bundle", anaconda, providedregistration.Implementation),
 		"/var/lib/bootwright-hosted":                 fixedBy(kindPlace, "the hosted root the Machine's controller state, the installation's work area and the erase's per-operation area lie beneath", libvirt.MachineImplementation, anaconda, erase),
-		"/run/bootwright":                            fixedBy(kindPlace, "the installed machine's network convergence runtime directory", anaconda),
+		"/run/bootwright":                            fixedBy(kindPlace, "the root-only runtime directory of the installed machine's network convergence and of host locks", anaconda),
 		"bootwright-network-apply.service":           fixedBy(kindPlace, "the installed machine's network convergence unit", anaconda),
 		"bootwright.erase=1":                         fixedBy(kindProof, "the kernel argument that proves the booted environment is the erase environment", erase),
 

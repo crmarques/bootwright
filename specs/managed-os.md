@@ -3559,6 +3559,7 @@ lists the controller-side records.
 | `/etc/bootwright/registration.json` | the installation's [registration](#registration) | one request digest | it names the consumer this installation registered, so the certificate's CN proves the registration its own | a record of another digest proves no ownership of the registration |
 | `/etc/bootwright/root-wwn` | the installation's `%post` for a serial-declared root | one installation | it holds the WWN the proved root reported, which the completion and each observation read | an unread or malformed record leaves `rootWWN` unproved |
 | The install marker, `/etc/bootwright/install-marker.json` | the installation's `%post` | one frozen request | it proves the installed system is this request's, byte for byte | a different marker is foreign and refuses |
+| Locks under `/run/bootwright` | the step that takes one, through `module_utils/host_lock.py` | one host, until reboot (`/run` is tmpfs) | it excludes one host-global transaction, or proves that a run still lives | a free lock is taken; a held one refuses busy naming its holder (exclusion) or reads as a live run (liveness); a lock is never removed by age, and each lock a step takes is a row added with that step |
 
 ## Refusal table
 
