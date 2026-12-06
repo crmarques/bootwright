@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"cmp"
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -28,6 +29,8 @@ const (
 	sideAbsent    = "absent"
 	sideUnknown   = "unknown"
 )
+
+var errDiffBasisMoved = errors.New("the context's records moved while diff read them")
 
 type diffRead struct {
 	context       ContextIdentity
@@ -115,6 +118,10 @@ func (s engine) diff(ctx context.Context, request DiffRequest) (*DiffResult, err
 	observe := request.Observe && !request.UpdatePolicy
 	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
 		value, err := s.readDiff(ctx, view, observe, request.UpdatePolicy)
+		if err == nil && !observe && !request.UpdatePolicy {
+			value, err = settledDiff(value, func() (diffRead, error) { return s.readDiff(ctx, view, false, false) },
+				func(planned basis) (bool, error) { return s.basisMoved(ctx, s.store(view), planned) })
+		}
 		read = value
 		if err == nil && observe && read.owning.ID != "" {
 			chain, why := appliedLineage(ctx, s.store(view), read.owning)
@@ -358,7 +365,10 @@ func (r diffRead) result() *DiffResult {
 	}
 	operation := DiffOperation{ID: r.operation.ID, Verb: string(r.operation.Verb), State: string(observedState(r.operation, r.plan, r.states)), Apply: r.owning.ID, Revision: r.owning.Revision}
 	if r.owning.ID != "" {
-		operation.Applied = cmp.Or(r.appliedReason, diffReadable)
+		operation.Applied, operation.ApplyState = cmp.Or(r.appliedReason, diffReadable), string(r.owning.State)
+	}
+	if r.owning.ID == r.operation.ID {
+		operation.ApplyState = operation.State
 	}
 	result := &DiffResult{Context: r.context, Operation: operation, Input: r.input, Adds: r.adds, Plan: plan, Observed: r.observed, Blocks: r.blocks, Objects: joinObjects(r), Markers: r.markers,
 		OutdatedClients: r.outdated, Warnings: r.warnings}
@@ -501,11 +511,56 @@ func joinObjects(read diffRead) []ObjectDiff {
 		}
 		object.Real.Path = cmp.Or(object.Real.Path, read.applied.paths[key])
 		object.Real.Object = patchHolder(object.Real.Object, read.patches[key])
-		_, declared := read.applied.authored.Find(identity.kind, identity.name)
+		applied, declared := read.applied.authored.Find(identity.kind, identity.name)
+		if declared && object.Real.Source == sideObserved && object.Real.Object != nil {
+			object.Real.Drift = drift(*canonicalObject(applied), *object.Real.Object)
+		}
 		object.Real.Discovered = !declared && (object.Real.State == sidePresent || object.Real.State == sidePartial)
 		objects = append(objects, object)
 	}
 	return objects
+}
+
+func drift(applied, real api.Object) []string {
+	delta := desiredstate.Delta(api.NewCatalog([]api.Object{applied}), api.NewCatalog([]api.Object{real}))
+	var paths []string
+	for _, object := range delta.Objects {
+		for _, field := range object.Fields {
+			paths = append(paths, field.String())
+		}
+	}
+	if delta.Overflow {
+		paths = append(paths, "and more than the comparison names")
+	}
+	return paths
+}
+
+func settledDiff(read diffRead, reread func() (diffRead, error), moved func(basis) (bool, error)) (diffRead, error) {
+	for attempt := 0; ; attempt++ {
+		changed, err := moved(read.basis)
+		switch {
+		case err != nil:
+			return diffRead{}, err
+		case !changed:
+			return read, nil
+		case attempt == 1:
+			read.warnings = append(read.warnings, warned(diffBasisMoving,
+				"the context's records moved twice while diff read them, so this comparison may join two of their states",
+				"repeat "+contextCommand(read.context.Name, "diff")+" once the running operation settles"))
+			return read, nil
+		}
+		if read, err = reread(); err != nil {
+			return diffRead{}, err
+		}
+	}
+}
+
+func (s Service) basisMoved(ctx context.Context, store recordReader, planned basis) (bool, error) {
+	_, _, _, err := s.verifyBasis(ctx, store, planned, func(basis) error { return errDiffBasisMoved })
+	if errors.Is(err, errDiffBasisMoved) {
+		return true, nil
+	}
+	return false, err
 }
 
 func mapKeys[V any](values map[string]V) []string {

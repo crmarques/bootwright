@@ -11,17 +11,17 @@ import (
 )
 
 type diffFile struct {
-	path           string
-	desired, other []byte
-	rows           []int
-	patch          []string
+	path                     string
+	desired, other, compared []byte
+	rows                     []int
+	patch                    []string
 }
 
 func (f diffFile) listed() bool { return len(f.rows) != 0 }
 
 type diffSides struct {
-	desired, other []api.Object
-	rows           []int
+	desired, other, compared []api.Object
+	rows                     []int
 }
 
 func diffListed(row diffRow) bool {
@@ -45,13 +45,24 @@ func diffPlacement(object lifecycle.ObjectDiff) (desired, other string, shown *a
 	switch object.Real.State {
 	case sidePresent, sidePartial:
 		shown, other = object.Real.Object, cmp.Or(object.Real.Path, object.Path, fallback)
-	case sideUnknown:
-		shown, other = object.Desired, desired
 	}
 	if shown == nil {
 		other = ""
 	}
 	return desired, other, shown
+}
+
+func diffUnread(rows []diffRow) []byte {
+	var unread strings.Builder
+	for _, row := range rows {
+		if object := row.object; object.Real.State == sideUnknown {
+			unread.WriteString(escapeDisplayLine(string(object.Kind)+"/"+object.Name+": "+cmp.Or(object.Real.Reason, "its real side was not read")) + "\n")
+		}
+	}
+	if unread.Len() == 0 {
+		return nil
+	}
+	return []byte(unread.String())
 }
 
 func diffDesiredPath(object lifecycle.ObjectDiff) string {
@@ -87,6 +98,10 @@ func diffFiles(ctx context.Context, rows []diffRow, source string, encode catalo
 		}
 		if otherPath != "" {
 			side(otherPath).other = append(side(otherPath).other, *shown)
+			side(otherPath).compared = append(side(otherPath).compared, *shown)
+		}
+		if row.object.Real.State == sideUnknown && desiredPath != "" {
+			side(desiredPath).compared = append(side(desiredPath).compared, *row.object.Desired)
 		}
 		if !diffListed(row) {
 			continue
@@ -115,6 +130,9 @@ func diffFiles(ctx context.Context, rows []diffRow, source string, encode catalo
 		if file.other, err = encodeFile(ctx, sides[path].other, encode); err != nil {
 			return nil, encodingFailure(ctx, err)
 		}
+		if file.compared, err = encodeFile(ctx, sides[path].compared, encode); err != nil {
+			return nil, encodingFailure(ctx, err)
+		}
 		if file.listed() {
 			file.patch = diffFilePatch(file, source)
 		}
@@ -138,7 +156,7 @@ func encodeFile(ctx context.Context, objects []api.Object, encode catalogEncoder
 }
 
 func diffFilePatch(file diffFile, source string) []string {
-	hunks := unifiedHunks(splitLines(file.desired), splitLines(file.other), diffContextLines)
+	hunks := unifiedHunks(splitLines(file.desired), splitLines(file.compared), diffContextLines)
 	if len(hunks) == 0 {
 		return nil
 	}
@@ -146,7 +164,7 @@ func diffFilePatch(file diffFile, source string) []string {
 	if file.desired == nil {
 		oldLabel = devNull
 	}
-	if file.other == nil {
+	if file.compared == nil {
 		newLabel = devNull
 	}
 	return formatUnified(oldLabel, newLabel, hunks)
@@ -162,7 +180,7 @@ func diffFileResults(files []diffFile, rows []diffRow) []diffFileOut {
 		if file.desired != nil {
 			result.Desired = escapeDisplayLine(file.path)
 		}
-		if file.other != nil {
+		if file.compared != nil {
 			result.Real = escapeDisplayLine(file.path)
 		}
 		for _, index := range file.rows {

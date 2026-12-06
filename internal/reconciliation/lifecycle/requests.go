@@ -54,7 +54,7 @@ type DiffMarkers struct {
 	Applied []desiredstate.SourceFile
 }
 
-type DiffOperation struct{ ID, Verb, State, Apply, Revision, Applied string }
+type DiffOperation struct{ ID, Verb, State, Apply, ApplyState, Revision, Applied string }
 
 type DiffPlan struct {
 	State                   string
@@ -84,6 +84,7 @@ type RealSide struct {
 	Discovered  bool
 	Object      *api.Object
 	NotCompared []string
+	Drift       []string
 	Notes       []string
 	Reason      string
 	Remedy      string

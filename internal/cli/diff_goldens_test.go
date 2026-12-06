@@ -72,7 +72,7 @@ func diffRecorded() *lifecycle.DiffResult {
 	unchanged.Desired = diffClient("rbd-reader")
 	return placeDiff(&lifecycle.DiffResult{
 		Context:   lifecycle.ContextIdentity{Name: "lab", Revision: diffSelectedRevision, Mode: "ready"},
-		Operation: lifecycle.DiffOperation{ID: diffApplyID, Verb: "apply", State: "done", Apply: diffApplyID, Revision: diffAppliedRevision, Applied: "readable"},
+		Operation: lifecycle.DiffOperation{ID: diffApplyID, Verb: "apply", State: "done", Apply: diffApplyID, ApplyState: "done", Revision: diffAppliedRevision, Applied: "readable"},
 		Input:     "changed",
 		Plan:      lifecycle.DiffPlan{State: "differs", Changed: 1, Added: 1, Removed: 1, Rebuilt: []string{}},
 		Objects:   []lifecycle.ObjectDiff{added, changed, removed, unchanged},
@@ -137,7 +137,7 @@ func diffObserved() *lifecycle.DiffResult {
 		Real: lifecycle.RealSide{Source: "observed", State: "present", Object: diffProvider("100"), NotCompared: []string{
 			"spec.libvirt.uri", "spec.libvirt.machineRef", "spec.libvirt.bmcEmulation", "spec.libvirt.segments",
 			"spec.libvirt.machineProfiles[rhel].cpu", "spec.libvirt.machineProfiles[rhel].memoryMiB",
-		}},
+		}, Drift: []string{"spec.libvirt.machineProfiles[rhel].diskGiB"}},
 	}
 	partial := lifecycle.ObjectDiff{
 		Kind: api.Machine, Name: "rhel-01", Plan: "same", Blocks: []string{"machine-rhel-01"}, Realization: lifecycle.RealizationDone,
@@ -165,7 +165,7 @@ func diffObserved() *lifecycle.DiffResult {
 	applied.Real.Notes = []string{"observed present; client-ceph-v1 renders no field, so the fields shown are what apply " + diffApplyID + " applied"}
 	return placeDiff(&lifecycle.DiffResult{
 		Context:   lifecycle.ContextIdentity{Name: "lab", Revision: diffAppliedRevision, Mode: "ready"},
-		Operation: lifecycle.DiffOperation{ID: diffApplyID, Verb: "apply", State: "done", Apply: diffApplyID, Revision: diffAppliedRevision, Applied: "readable"},
+		Operation: lifecycle.DiffOperation{ID: diffApplyID, Verb: "apply", State: "done", Apply: diffApplyID, ApplyState: "done", Revision: diffAppliedRevision, Applied: "readable"},
 		Input:     "unchanged",
 		Plan:      lifecycle.DiffPlan{State: "same", Rebuilt: []string{}},
 		Observed:  true,

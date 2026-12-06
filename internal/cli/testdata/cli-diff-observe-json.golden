@@ -13,6 +13,7 @@
       "verb": "apply",
       "state": "done",
       "apply": "op-3f9a0c12",
+      "applyState": "done",
       "revision": "rev-1b7e55a0",
       "applied": "readable"
     },
@@ -54,6 +55,7 @@
             "spec.network",
             "spec.access"
           ],
+          "drift": [],
           "notes": [
             "machine-rhel-01: part of this effect is realized as its frozen request states",
             "machine-rhel-01: domain running; its BMC reports power On"
@@ -81,6 +83,7 @@
           "path": "",
           "document": null,
           "notCompared": [],
+          "drift": [],
           "notes": [],
           "reason": "machine-rhel-02: the hypervisor did not answer for the domain",
           "remedy": "restore what the reason names, then repeat bootwright diff --context lab --observe"
@@ -129,6 +132,9 @@
             "spec.libvirt.machineProfiles[rhel].cpu",
             "spec.libvirt.machineProfiles[rhel].memoryMiB"
           ],
+          "drift": [
+            "spec.libvirt.machineProfiles[rhel].diskGiB"
+          ],
           "notes": [],
           "reason": "",
           "remedy": ""
@@ -170,6 +176,7 @@
           "path": "storage/clients.yaml",
           "document": null,
           "notCompared": [],
+          "drift": [],
           "notes": [
             "observed present; client-ceph-v1 renders no field, so the fields shown are what apply op-3f9a0c12 applied"
           ],

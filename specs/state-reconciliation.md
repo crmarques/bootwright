@@ -4131,11 +4131,13 @@ side is its [lineage](#additive-apply): the plans and block records of every
 apply of it, each block read from the apply that holds it. The comparison
 reads, in order: the operation
 index, the current operation, its frozen plan and block records, what those
-records prove about each object (the realization `status` reports), the owning
+records prove about each object, the owning
 apply's records, the revision it froze, both compilations, a fresh plan of the
 desired side with `reconciliation.Compare` against the owning apply's plan,
 and, when another build registered the owning apply, the blocks this build
-plans differently from that frozen revision.
+plans differently from that frozen revision. Without a live read it re-checks
+its records once, rereads if they moved, and warns `diff.basis-moving` if they
+moved again.
 
 Each object reads present, absent or unknown from records alone, contacting no
 host. A block's state, not the absence of a record, decides absence:
@@ -4190,9 +4192,9 @@ each followed by `-<n>` from 2 before `.yaml` while that path belongs to
 another object of either revision.
 
 *Drift* is an owned object whose observed real side differs from the applied
-side its records state. A comparison reports it and nothing repairs it; inside
-an attempt, each capability's own refusal or readiness rule decides what a
-drifted target means for its block.
+side its records state. A live comparison names its paths apart from the
+edit, and nothing repairs it; in an attempt, each capability's own rule
+decides what a drifted target means for its block.
 
 ### Inspecting the field update policy
 
@@ -4218,15 +4220,13 @@ single changed file differs only in the bytes of one existing nonempty
 inline plain YAML string. An extra edit, a site reorder, unsupported syntax
 or missing provenance reports `source-change-unproved`.
 
-The command renders a blocked verdict for changed input and exits
-successfully. It reads only. `TestDescriptionSourceProofThroughCLI`
-checks proof, refusal and stored state.
+It renders a blocked verdict for changed input and exits successfully
+(`TestDescriptionSourceProofThroughCLI`).
 
 ### Reading the real side live
 
 A comparison asked to observe (`bootwright diff --observe`) first reads
-everything above, then reads the real side live. Nothing else about it
-changes: it registers no operation, writes no record, binds, reserves or
+everything above, then the real side live. It still registers no operation, writes no record, binds, reserves or
 releases nothing and runs no lifecycle effect; the one store-internal effect
 it may make is the [cache-only rebuild](controller.md#the-controller-runtime)
 of this build's runtime.

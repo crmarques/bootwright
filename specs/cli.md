@@ -1093,8 +1093,12 @@ It accepts no positional operand, input path or mode, and it reads the
 selected context's immutable input revision, which is exactly what `apply`
 reads. It reads durable records under the shared lock, so it contacts no host,
 registers no operation, allocates no identity, writes no record, binds no
-Secret and creates no log; only `--output-dir` and `--tool` write files,
-outside the store. Without `--observe` it is a read of the
+Secret and creates no log. `--output-dir` and `--tool` write files outside the
+store, and `--observe` may also make the
+[cache-only rebuild](controller.md#the-controller-runtime) of this build's
+runtime. Without `--observe` it re-checks the records it read once and reads
+again if they moved; if they moved again it renders that reading with a
+`diff.basis-moving` warning, never a refusal. Without `--observe` it is a read of the
 [lock table](contexts.md#storage-locking-and-publication), holding the shared
 root lock and no lease, so it runs beside an apply or destroy and refuses
 `context.busy` only while another command holds the root lock exclusively;
@@ -1132,8 +1136,8 @@ The text result opens with these header lines, each value starting at column 11:
 | Line | Value |
 | --- | --- |
 | `Context` | `<name> at input revision <selected revision>` |
-| `Against` | `nothing; this context holds no operation, so nothing is realized`, or `apply <id> (<state>) of input revision <revision>, as its records prove; no host was contacted`, or `destroy <id> (<state>) of apply <id>, as its records prove; no host was contacted`, or, with `--observe`, `what apply <id> (<state>) realized, read live: <n> blocks observed, <u> unknown, <p> not projected`, or, when it has no block to observe, `what apply <id> (<state>) realized: nothing to observe, so no host was contacted` |
-| `Input` | `not applied yet`; `unchanged since <apply>`, or `unchanged since <apply>, which the removal in progress takes back`; each ends with `; bootwright status --context <name> names the next step`. Or `changed since <apply>; bootwright apply refuses it until bootwright destroy --context <name> takes back what that apply owns`, or, when an [additive apply](state-reconciliation.md#additive-apply) admits it, `changed since <apply>; bootwright apply adds it to that apply without running any of its blocks`; `diff` without `--observe` predicts that admission without proving the custody of the material the added instances borrow, which `--observe` and the apply prove |
+| `Against` | `nothing; this context holds no operation, so nothing is realized`, or `apply <id> (<state>) of input revision <revision>, as its records prove; no host was contacted`, or `destroy <id> (<state>) of apply <id>, as its records prove; no host was contacted`, or, with `--observe`, `what apply <id> (<apply state>) realized, read live: <n> blocks observed, <u> unknown, <p> not projected`, or, when it has no block to observe, `what apply <id> (<apply state>) realized: nothing to observe, so no host was contacted`, where `<apply state>` is that apply's own state, not a removal's |
+| `Input` | `not applied yet`; `unchanged since <apply>`, `unchanged since <apply>, which the removal in progress takes back`, or, after a finished staged destroy, `unchanged since <apply>, trimmed by staged destroy <id>`; each ends with `; bootwright status --context <name> names the next step`. Or `changed since <apply>; bootwright apply refuses it until bootwright destroy --context <name> takes back what that apply owns`, or, when an [additive apply](state-reconciliation.md#additive-apply) admits it, `changed since <apply>; bootwright apply adds it to that apply without running any of its blocks`; `diff` without `--observe` predicts that admission without proving the custody of the material the added instances borrow, which `--observe` and the apply prove |
 | `Plan` | `this executable plans the same blocks`; `this executable plans <c> blocks differently, <a> more and <r> fewer`; `this executable no longer plans the input: <message>`; or `no apply froze a plan to compare with` |
 | `Build` | Only when another build than the one that registered the apply plans some of its blocks differently: `this executable plans <k> blocks of <apply> differently from the build that froze them`, followed with `--observe` by `; --observe does not read them` |
 
@@ -1151,8 +1155,8 @@ it. A file's YAML is its objects in API kind order and then name, each as its
 side states it by the
 [comparison rules](state-reconciliation.md#comparing-desired-and-real-state),
 with no comment, separated by `---` lines. A real side that is absent leaves
-the object out of its file, and an unknown real side shows the desired object,
-so it adds no difference line.
+the object out of its file, and the patch compares an unknown real side as
+the desired object, so it adds no difference line.
 
 Each file holding an object whose difference is not `none`, or whose real side
 is `partial` or `unknown`, follows after a blank line, in path order:
@@ -1161,6 +1165,7 @@ is `partial` or `unknown`, follows after a blank line, in path order:
 diff desired/<path> <source>/<path>
 # <Kind>/<name>: plan: <same|changed|added|removed> (<block ids>); realized: <realization>
 # <Kind>/<name>: not compared: <path>, <path>, ...
+# <Kind>/<name>: drift, real against what was applied, not this edit: <path>, ...
 # <Kind>/<name>: <note>
 # <Kind>/<name>: <reason>
 # <Kind>/<name>: remedy: <remedy>
@@ -1172,7 +1177,9 @@ diff desired/<path> <source>/<path>
 The `#` lines appear for each such object of the file, in the file's object
 order. A `# not compared:` line names, for a `real` side only, the authored
 paths no projection observed, at most 12 and then `and <n> more`; they read
-as applied and are never a difference. The plan line reads
+as applied and are never a difference. A `# drift` line names, for a `real`
+side only, the paths the live read moved away from the applied object, apart
+from the edit the patch shows, at most 12 and then `and <n> more`. The plan line reads
 `# plan: added` for an added instance that additive apply admits, `# plan: none` for an object no block realizes, and `realized` reads `none`
 for an object the operation does not name. A `#` line carries a note, then the reason and remedy of an absent or
 unknown real side. The `---` side is `/dev/null` when the selected revision
@@ -1229,7 +1236,10 @@ line red, an added line green and a `#` line dim.
 comparison tool can show them side by side: `<dir>/desired/<path>` and
 `<dir>/<source>/<path>` for every file of either side, differing or not, and
 `<dir>/notes.txt` holding the header lines and every `#` line of the text
-result in its order. Each tree is then a complete input directory of that
+result in its order. The `<source>` tree leaves out each object whose real
+side is unknown, and `<dir>/<source>/UNREAD` names each, one
+`<Kind>/<name>: <reason>` line in result order, so the trees differ; `--tool`
+also opens it beside an empty `desired/UNREAD`. Each tree is then a complete input directory of that
 side's objects, beside a copy of that revision's other input files byte for
 byte. The directory must not exist or be an empty directory the invoking account
 owns, opened without following a link and left with its mode; what it creates

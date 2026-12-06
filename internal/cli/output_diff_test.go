@@ -307,7 +307,8 @@ func TestDiffInputNeverNamesAnApplyAsTheNextStep(t *testing.T) {
 		{"not applied", func(r *lifecycle.DiffResult) { r.Input, r.Operation = "none", lifecycle.DiffOperation{} }, "Input:    not applied yet; bootwright status --context lab names the next step\n"},
 		{"unchanged done", func(r *lifecycle.DiffResult) {}, "Input:    unchanged since op-3f9a0c12; bootwright status --context lab names the next step\n"},
 		{"unchanged running", func(r *lifecycle.DiffResult) { r.Operation.State = "running" }, "Input:    unchanged since op-3f9a0c12; bootwright status --context lab names the next step\n"},
-		{"destroy in progress", func(r *lifecycle.DiffResult) { r.Operation.Verb = "destroy" }, "Input:    unchanged since op-3f9a0c12, which the removal in progress takes back; bootwright status --context lab names the next step\n"},
+		{"destroy in progress", func(r *lifecycle.DiffResult) { r.Operation.Verb, r.Operation.State = "destroy", "running" }, "Input:    unchanged since op-3f9a0c12, which the removal in progress takes back; bootwright status --context lab names the next step\n"},
+		{"staged destroy done", func(r *lifecycle.DiffResult) { r.Operation.Verb, r.Operation.ID = "destroy", "op-5d2e9b71" }, "Input:    unchanged since op-3f9a0c12, trimmed by staged destroy op-5d2e9b71; bootwright status --context lab names the next step\n"},
 		{"changed", func(r *lifecycle.DiffResult) { r.Input = "changed" }, "Input:    changed since op-3f9a0c12; bootwright apply refuses it until bootwright destroy --context lab takes back what that apply owns\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -374,5 +375,20 @@ func TestDiffExitCodeLeavesTheComparisonUnchanged(t *testing.T) {
 	}
 	if with, without := run("diff", "--exit-code"), run("diff"); with != without {
 		t.Fatalf("--exit-code changed the text comparison:\n%s\nversus\n%s", with, without)
+	}
+}
+
+// E12-06: an observed diff over a removal names the apply's own state, not
+// the removal's.
+func TestTheDiffHeaderNamesTheApplysOwnState(t *testing.T) {
+	result := diffObserved()
+	result.Operation.ID, result.Operation.Verb, result.Operation.State = "op-5d2e9b71", "destroy", "failed"
+	text := writeDiffText(t, result)
+	if !strings.Contains(text, "Against:  what apply op-3f9a0c12 (done) realized, read live: ") {
+		t.Fatalf("the header names another state:\n%s", text)
+	}
+	result.Blocks = lifecycle.DiffBlocks{}
+	if text := writeDiffText(t, result); !strings.Contains(text, "Against:  what apply op-3f9a0c12 (done) realized: nothing to observe") {
+		t.Fatalf("the header names another state:\n%s", text)
 	}
 }

@@ -162,7 +162,7 @@ func TestDiffOfACompletedApplyOverUnchangedInputShowsNoDifference(t *testing.T) 
 	if result.Input != "unchanged" || result.Plan.State != "same" || result.Plan.Changed+result.Plan.Added+result.Plan.Removed != 0 {
 		t.Fatalf("input %s, plan %+v", result.Input, result.Plan)
 	}
-	if result.Operation != (DiffOperation{ID: operation, Verb: "apply", State: "done", Apply: operation, Revision: testRevision, Applied: "readable"}) {
+	if result.Operation != (DiffOperation{ID: operation, Verb: "apply", State: "done", Apply: operation, ApplyState: "done", Revision: testRevision, Applied: "readable"}) {
 		t.Fatalf("operation = %+v", result.Operation)
 	}
 	for _, object := range result.Objects {

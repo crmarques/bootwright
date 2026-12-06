@@ -13,6 +13,7 @@
       "verb": "apply",
       "state": "done",
       "apply": "op-3f9a0c12",
+      "applyState": "done",
       "revision": "rev-1b7e55a0",
       "applied": "readable"
     },
@@ -48,6 +49,7 @@
           "path": "",
           "document": null,
           "notCompared": [],
+          "drift": [],
           "notes": [],
           "reason": "no operation of this context realized it",
           "remedy": ""
@@ -106,6 +108,7 @@
             }
           },
           "notCompared": [],
+          "drift": [],
           "notes": [],
           "reason": "",
           "remedy": ""
@@ -158,6 +161,7 @@
             }
           },
           "notCompared": [],
+          "drift": [],
           "notes": [],
           "reason": "",
           "remedy": ""
@@ -182,6 +186,7 @@
           "path": "",
           "document": null,
           "notCompared": [],
+          "drift": [],
           "notes": [],
           "reason": "its blocks read failed: ceph-client-rbd-fenced",
           "remedy": "review its durable state with bootwright status --context lab"
@@ -206,6 +211,7 @@
           "path": "storage/clients.yaml",
           "document": null,
           "notCompared": [],
+          "drift": [],
           "notes": [],
           "reason": "",
           "remedy": ""

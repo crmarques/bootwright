@@ -13,6 +13,7 @@
       "verb": "apply",
       "state": "done",
       "apply": "op-3f9a0c12",
+      "applyState": "done",
       "revision": "rev-1b7e55a0",
       "applied": "readable"
     },
@@ -48,6 +49,7 @@
           "path": "storage/clients.yaml",
           "document": null,
           "notCompared": [],
+          "drift": [],
           "notes": [],
           "reason": "",
           "remedy": ""

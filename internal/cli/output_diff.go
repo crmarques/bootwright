@@ -46,12 +46,13 @@ type diffContext struct {
 }
 
 type diffOperation struct {
-	ID       string `json:"id"`
-	Verb     string `json:"verb"`
-	State    string `json:"state"`
-	Apply    string `json:"apply"`
-	Revision string `json:"revision"`
-	Applied  string `json:"applied"`
+	ID         string `json:"id"`
+	Verb       string `json:"verb"`
+	State      string `json:"state"`
+	Apply      string `json:"apply"`
+	ApplyState string `json:"applyState"`
+	Revision   string `json:"revision"`
+	Applied    string `json:"applied"`
 }
 
 type diffPlan struct {
@@ -87,6 +88,7 @@ type diffReal struct {
 	Path        string          `json:"path"`
 	Document    json.RawMessage `json:"document"`
 	NotCompared []string        `json:"notCompared"`
+	Drift       []string        `json:"drift"`
 	Notes       []string        `json:"notes"`
 	Reason      string          `json:"reason"`
 	Remedy      string          `json:"remedy"`
@@ -172,7 +174,7 @@ func writeDiffStatus(ctx context.Context, out io.Writer, result *lifecycle.DiffR
 		return status, err
 	}
 	if options.tool != "" {
-		err = runDiffTool(ctx, options, diffTree(result, rows, files, source), files, source)
+		err = runDiffTool(ctx, options, diffTree(result, rows, files, source), rows, files, source)
 	}
 	return status, err
 }
@@ -263,7 +265,7 @@ func displayDiff(result *lifecycle.DiffResult, rows []diffRow, files []diffFile)
 			Realization: escapeDisplayLine(string(object.Realization)),
 			Real: diffReal{
 				Source: escapeDisplayLine(side.Source), State: escapeDisplayLine(side.State), Path: escapeDisplayLine(diffRealPath(object)), Document: row.real,
-				NotCompared: displayLines(side.NotCompared), Notes: displayLines(side.Notes),
+				NotCompared: displayLines(side.NotCompared), Drift: displayLines(side.Drift), Notes: displayLines(side.Notes),
 				Reason: escapeDisplayLine(side.Reason), Remedy: escapeDisplayLine(side.Remedy),
 			},
 			Desired: diffDesired{Document: row.desired},
@@ -274,7 +276,8 @@ func displayDiff(result *lifecycle.DiffResult, rows []diffRow, files []diffFile)
 		Context: diffContext{Name: escapeDisplayLine(result.Context.Name), Revision: escapeDisplayLine(result.Context.Revision)},
 		Operation: diffOperation{
 			ID: escapeDisplayLine(operation.ID), Verb: escapeDisplayLine(operation.Verb), State: escapeDisplayLine(operation.State),
-			Apply: escapeDisplayLine(operation.Apply), Revision: escapeDisplayLine(operation.Revision), Applied: escapeDisplayLine(operation.Applied),
+			Apply: escapeDisplayLine(operation.Apply), ApplyState: escapeDisplayLine(operation.ApplyState),
+			Revision: escapeDisplayLine(operation.Revision), Applied: escapeDisplayLine(operation.Applied),
 		},
 		Input: escapeDisplayLine(result.Input), Adds: result.Adds,
 		Plan: diffPlan{

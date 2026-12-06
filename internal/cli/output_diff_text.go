@@ -102,9 +102,9 @@ func diffAgainst(result *lifecycle.DiffResult) string {
 	case operation.ID == "":
 		return "nothing; this context holds no operation, so nothing is realized"
 	case result.Observed && result.Blocks == (lifecycle.DiffBlocks{}):
-		return "what apply " + operation.Apply + " (" + operation.State + ") realized: nothing to observe, so no host was contacted"
+		return "what apply " + operation.Apply + " (" + operation.ApplyState + ") realized: nothing to observe, so no host was contacted"
 	case result.Observed:
-		return "what apply " + operation.Apply + " (" + operation.State + ") realized, read live: " + strconv.Itoa(result.Blocks.Observed) +
+		return "what apply " + operation.Apply + " (" + operation.ApplyState + ") realized, read live: " + strconv.Itoa(result.Blocks.Observed) +
 			" blocks observed, " + strconv.Itoa(result.Blocks.Unknown) + " unknown, " + strconv.Itoa(result.Blocks.Unprojected) + " not projected"
 	case operation.Verb == destroyVerb:
 		return "destroy " + operation.ID + " (" + operation.State + ") of apply " + operation.Apply + ", as its records prove; no host was contacted"
@@ -122,6 +122,8 @@ func diffInput(result *lifecycle.DiffResult) string {
 		return contexts.AddedInput(operation.Apply)
 	case result.Input == "changed":
 		return "changed since " + operation.Apply + "; bootwright apply refuses it until bootwright destroy --context " + name + " takes back what that apply owns"
+	case operation.Verb == destroyVerb && operation.State == "done":
+		return "unchanged since " + operation.Apply + ", trimmed by staged destroy " + operation.ID + next
 	case operation.Verb == destroyVerb:
 		return "unchanged since " + operation.Apply + ", which the removal in progress takes back" + next
 	}
@@ -151,6 +153,9 @@ func diffObjectLines(row diffRow) []string {
 	lines := []string{prefix + "plan: " + plan}
 	if len(side.NotCompared) != 0 {
 		lines = append(lines, prefix+"not compared: "+diffNotCompared(side.NotCompared))
+	}
+	if len(side.Drift) != 0 {
+		lines = append(lines, prefix+"drift, real against what was applied, not this edit: "+diffNotCompared(side.Drift))
 	}
 	for _, note := range side.Notes {
 		lines = append(lines, prefix+note)

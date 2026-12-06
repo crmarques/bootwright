@@ -325,8 +325,8 @@ func TestDiffToolSkipsFilesThatAreNotListed(t *testing.T) {
 			t.Fatalf("an unlisted file was compared: %v", spy.pairs)
 		}
 	}
-	if len(spy.pairs) != 2 {
-		t.Fatalf("pairs %v, want the two listed files", spy.pairs)
+	if len(spy.pairs) != 3 || spy.pairs[2] != (artifactrendering.ComparisonPair{Desired: "desired/UNREAD", Other: "real/UNREAD"}) {
+		t.Fatalf("pairs %v, want the two listed files and the unread list", spy.pairs)
 	}
 }
 
@@ -429,5 +429,37 @@ func TestHistoryPagesProjectReceiptCoverage(t *testing.T) {
 	if err := writeHistory(&out, "example", &lifecycle.History{}, false); err != nil ||
 		!strings.Contains(out.String(), "No desired input is selected.") {
 		t.Fatalf("empty history: %q, %v", out.String(), err)
+	}
+}
+
+// E12-03: an object diff could not read leaves the real tree, and real/UNREAD
+// names it, so the trees and the tool show a difference.
+func TestAnUnreadObjectMakesTheTreesDiffer(t *testing.T) {
+	spy := &comparisonSpy{}
+	runDiff(diffUnknown(), PresentationOptions{}, spy, "--output-dir", "cmp")
+	if real, found := spy.file("applied/storage/clients.yaml"); found && strings.Contains(real, "rbd-fenced") {
+		t.Fatalf("the unread object is written as its real side:\n%s", real)
+	}
+	if desired, _ := spy.file("desired/storage/clients.yaml"); !strings.Contains(desired, "rbd-fenced") {
+		t.Fatalf("the desired side lost the unread object:\n%s", desired)
+	}
+	unread, found := spy.file("applied/UNREAD")
+	if !found || unread != "CephClient/rbd-fenced: its blocks read failed: ceph-client-rbd-fenced\n" {
+		t.Fatalf("applied/UNREAD is %q (found %t)", unread, found)
+	}
+	tool := &comparisonSpy{}
+	runDiff(diffUnknown(), terminal(), tool, "--tool", "meld")
+	if !slices.Contains(tool.pairs, artifactrendering.ComparisonPair{Desired: "desired/UNREAD", Other: "applied/UNREAD"}) {
+		t.Fatalf("the tool does not open the unread list: %v", tool.pairs)
+	}
+	if empty, found := tool.file("desired/UNREAD"); !found || empty != "" {
+		t.Fatalf("desired/UNREAD is %q (found %t)", empty, found)
+	}
+	settled := &comparisonSpy{}
+	runDiff(diffRecorded(), PresentationOptions{}, settled, "--output-dir", "cmp")
+	for _, file := range settled.tree {
+		if strings.HasSuffix(file.Path, "/UNREAD") && !strings.Contains(string(file.Data), "rbd-fenced") {
+			t.Fatalf("UNREAD names an object it did not fail to read: %q", file.Data)
+		}
 	}
 }
