@@ -104,7 +104,9 @@ transaction is `AwaitLifecycle` on the lifecycle workspace port.
 
 A lease refused at once before the transaction's callback ran is the only
 refusal it tries again. It then returns, releasing the root lock, sleeps with
-the root lock wait's backoff and runs the whole transaction again, so each try
+the root lock wait's backoff while a [holder record](#holder-records) still
+names a live holder of that lease, reading only that record and taking no store
+lock, and then runs the whole transaction again, so each try
 re-proves the root, the registry, the context's identity and the basis it
 publishes against; no root holder ever waits for a lease. A callback that ran
 is never repeated, whatever it returned. The bound is hard: a try's own root

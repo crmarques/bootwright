@@ -358,7 +358,7 @@ func (s *Store) MutateLifecycle(ctx context.Context, name string, callback func(
 }
 
 func (s *Store) AwaitLifecycle(ctx context.Context, name string, callback func(lifecycle.Transaction) error) error {
-	return awaitLease(ctx, s, func(attempt context.Context, held *bool) error {
+	return awaitLease(ctx, s, name, func(attempt context.Context, held *leaseHeld) error {
 		return s.mutateLifecycle(attempt, name, nil, callback, held)
 	})
 }
@@ -371,7 +371,7 @@ func (s *Store) AdmitLifecycle(ctx context.Context, name string, admit func(life
 	return s.mutateLifecycle(ctx, name, admit, callback, nil)
 }
 
-func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lifecycle.View) error, callback func(lifecycle.Transaction) error, held *bool) error {
+func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lifecycle.View) error, callback func(lifecycle.Transaction) error, held *leaseHeld) error {
 	if callback == nil {
 		return state("lifecycle mutation callback is missing")
 	}
@@ -396,7 +396,7 @@ func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lif
 			var busy *kernel.BusyError
 			if errors.As(err, &busy) {
 				if held != nil {
-					*held = true
+					*held = leaseHeld{held: true, inode: record.DirectoryInode}
 				}
 				return &kernel.BusyError{Failure: contexts.MutationBusyHeld(record.Name, s.contextHolder(record))}
 			}

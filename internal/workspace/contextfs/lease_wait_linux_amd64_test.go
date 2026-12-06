@@ -178,3 +178,24 @@ func TestTheLeaseWaitBoundsTheRootWaitOfATry(t *testing.T) {
 		t.Fatalf("the try refused after %v, past its %v bound", waited, store.leaseWait)
 	}
 }
+
+// While the lease's holder record names a live holder, the wait polls that
+// record and takes no exclusive root transaction, so it neither costs a whole
+// transaction per poll nor makes a logs poll meet a held root; it tries again
+// once the record is gone.
+func TestALeaseWaitTriesAgainOnlyOnceItsHolderIsGone(t *testing.T) {
+	t.Parallel()
+	store := rootWaitFixture(t)
+	var tries atomic.Int32
+	store.leasePoll = func() { tries.Add(1) }
+	done := holdBoundedRun(t, as(store, "diff"), "example", 3*leaseHold)
+	if err := store.AwaitLifecycle(context.Background(), "example", func(lifecycle.Transaction) error { return nil }); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if count := tries.Load(); count > 3 {
+		t.Fatalf("the wait took the root %d times while the holder's record named it", count)
+	}
+}
