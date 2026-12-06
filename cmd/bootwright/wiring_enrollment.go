@@ -41,12 +41,7 @@ func enrollmentPreparations(resolver lifecycle.CapabilityResolver) []lifecycle.P
 		Kind: machine.EnrollmentFamily, Command: "machine enroll",
 		Bearing:  func(api.Object) (lifecycle.Bearing, bool) { return lifecycle.Bearing{}, false },
 		Validate: validateEnrollment,
-		Advance: func(_ context.Context, input lifecycle.PreparationAdvance) error {
-			if input.Before != nil {
-				return enrollmentDefinitionError("the selected desired state changed after machine enrollment")
-			}
-			return nil
-		},
+		Advance:  func(context.Context, lifecycle.PreparationAdvance) error { return nil },
 	}
 	for _, binding := range resolver.Bindings() {
 		switch binding.Implementation {

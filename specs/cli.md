@@ -1871,7 +1871,10 @@ next stops, while `none` is already reported.
 It registers the same hardware claim and enrollment blocks as apply and
 keeps their receipts in the current apply lineage. Repeat an interrupted
 explicit enrollment with the same target. A later apply starts dependent
-work under the verified account. `--dry-run` previews without obtaining
+work under the verified account; under an edited input it is judged by the
+[change admission](state-reconciliation.md#change-after-apply), which refuses
+`prepare.refused` only when an enrolled block would change, and plans the
+rest as a first apply. `--dry-run` previews without obtaining
 bootstrap credentials or connecting to the Machine. `--ssh-id-file` supplies
 one key for this Machine's operator-identity bootstrap. Password prompts
 name the Machine, remote account and purpose. They require an interactive

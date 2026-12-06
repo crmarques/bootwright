@@ -35,9 +35,6 @@ func TestEnrollmentPreparationAdmitsOneDeclaredMachine(t *testing.T) {
 	if err := definition.Advance(ctx, lifecycle.PreparationAdvance{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := definition.Advance(ctx, lifecycle.PreparationAdvance{Before: plan.State}); err == nil {
-		t.Fatal("allowed desired state to change after enrollment")
-	}
 	if definitions := enrollmentPreparations(capabilityResolver(nil)); len(definitions) != 0 {
 		t.Fatalf("advertised enrollment without its capabilities: %+v", definitions)
 	}
@@ -114,5 +111,23 @@ func TestEnrollmentPreparationKeepsItsFrozenBlocksInFullApply(t *testing.T) {
 		if !found || !slices.Equal(before.Dependencies, after.Dependencies) || before.RequestDigest != after.RequestDigest {
 			t.Fatalf("prepared %s changed in full apply", before.ID)
 		}
+	}
+}
+
+// WP7.3 step 4: after machine enroll, the apply under an edited input is
+// judged by the engine's change admission alone (an owned enrolled block that
+// would change refuses prepare.refused there); the enrollment's Advance no
+// longer refuses every changed input with an access stop.
+func TestAPostPreparationChangeIsJudgedByAdmitChangeNotTheEnrollmentAdvance(t *testing.T) {
+	ctx := context.Background()
+	runner := &contractRunner{}
+	resolver := buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), runner, exampleMediaRecords{})
+	plan := contractExampleOf(t, resolver, runner, "lab-rhel+enrollment").apply
+	definitions := enrollmentPreparations(resolver)
+	if len(definitions) != 1 {
+		t.Fatalf("unexpected enrollment preparations: %+v", definitions)
+	}
+	if err := definitions[0].Advance(ctx, lifecycle.PreparationAdvance{Before: plan.State, State: plan.State}); err != nil {
+		t.Fatalf("the enrollment refused an edited input itself: %v", err)
 	}
 }
