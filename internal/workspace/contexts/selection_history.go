@@ -48,7 +48,10 @@ func (s Service) summarizeSelection(ctx context.Context, tx Transaction, prior R
 
 func summarizeNetworkDescriptions(before, after api.Catalog) SelectionSummary {
 	delta := desiredstate.Delta(before, after)
-	summary := SelectionSummary{Compared: !delta.Overflow}
+	if delta.Overflow {
+		return SelectionSummary{}
+	}
+	summary := SelectionSummary{Compared: true}
 	for _, object := range delta.Objects {
 		if object.Kind != api.Network {
 			continue

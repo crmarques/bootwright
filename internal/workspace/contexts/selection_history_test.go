@@ -87,7 +87,8 @@ func TestTheSelectionSummaryUsesTheFieldDelta(t *testing.T) {
 		name := "n" + strconv.Itoa(index)
 		many, changed = append(many, network(name, "old", "1500")), append(changed, network(name, "new", "1500"))
 	}
-	if got := summarizeNetworkDescriptions(api.NewCatalog(many), api.NewCatalog(changed)); got.Compared {
-		t.Fatalf("an overflowing comparison reports %+v", got)
+	got := summarizeNetworkDescriptions(api.NewCatalog(many), api.NewCatalog(changed))
+	if got.Compared || !got.Compared && got.NetworkDescriptionsReplaced != 0 {
+		t.Fatalf("an overflowing comparison reports %+v, which a selection receipt refuses as unverifiable", got)
 	}
 }
