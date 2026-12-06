@@ -43,7 +43,7 @@ func TestLifecycleAdapterChild(t *testing.T) {
 	result, authorization := os.NewFile(3, "result"), os.NewFile(4, "authorization")
 	switch mode {
 	case "privilege-ok":
-		_, _ = result.Write([]byte("{\"phase\":\"loaded\"}\n"))
+		_, _ = result.Write([]byte("{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}\n"))
 		_, _ = bufio.NewReader(authorization).ReadString('\n')
 		_, _ = result.Write([]byte("{\"evidence\":{\"uid\":0},\"outcome\":\"unchanged\",\"phase\":\"completed\"}\n"))
 		os.Exit(0)
@@ -353,7 +353,7 @@ func TestAHostLostAfterTheLoadLeavesTheEffectUnproved(t *testing.T) {
 		name, script, code string
 		certainty          diagnostics.Certainty
 	}{
-		{"after the load", `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; ` + stop, "runner.host-lost", diagnostics.CertaintyUnproved},
+		{"after the load", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; ` + stop, "runner.host-lost", diagnostics.CertaintyUnproved},
 		{"before the load", stop, "runner.host-unreachable", diagnostics.CertaintyPossible},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -384,7 +384,7 @@ func TestAHostLostAfterTheLoadLeavesTheEffectUnproved(t *testing.T) {
 func TestANamedRefusalFailsTheRunWithItsCallersDiagnostic(t *testing.T) {
 	t.Parallel()
 	named := diagnostics.NewFailureWithRemediation("lifecycle.state", "the machine answers as another system", "", "correct its address")
-	const handoff = `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `
+	const handoff = `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `
 	// readFirst holds the adapter past its record so the runner reads the
 	// record first; readAfter leaves the record to a descendant that writes it
 	// once the adapter has exited, so the failed exit is read first.
@@ -472,7 +472,7 @@ func TestARecordWaitingAtTheDrainIsJudgedAsIfReadFirst(t *testing.T) {
 			t.Parallel()
 			for round := range 6 {
 				gate := filepath.Join(t.TempDir(), "progress-entered")
-				script := `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; printf '` + group + `' >&3; ` +
+				script := `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; printf '` + group + `' >&3; ` +
 					`while ! test -f "$1"; do sleep 0.01; done; printf '` + strings.Repeat(group, 8) + test.record + terminator(test.unterminated) +
 					`' >&3; (exec >/dev/null 2>&1 4<&-; sleep 5) & exit 2`
 				var adapter *exec.Cmd
@@ -720,7 +720,7 @@ func TestThreadChurnNeverSignalsARunningAdapter(t *testing.T) {
 		// A shell speaks the protocol and completes: one record, one
 		// acknowledgement, one result.
 		command: func(string, ...string) *exec.Cmd {
-			return exec.Command("/bin/sh", "-c", `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `+
+			return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 				`printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3`)
 		},
 	}
@@ -772,7 +772,7 @@ func lifecycleRunOf(t *testing.T, script string) (lifecycle.RunResult, error) {
 
 // A failed run names the step it was in: the last group still running.
 func TestAFailedRunNamesTheStepThatWasRunning(t *testing.T) {
-	_, err := lifecycleRunOf(t, `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `+
+	_, err := lifecycleRunOf(t, `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 		`printf '{"group":"pull-image","phase":"group","status":"running"}\n{"group":"pull-image","phase":"group","status":"ok"}\n{"group":"install-os","phase":"group","status":"running"}\n' >&3; sleep 0.1; exit 2`)
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Message != "the adapter operation did not complete (exit status 2), during step install-os" {
@@ -796,7 +796,7 @@ func TestALifecycleRunEndsUnknownOnANonCanonicalRecord(t *testing.T) {
 // A completion proves its postcondition through evidence, so one whose
 // evidence is null is no result, even when the adapter exits cleanly.
 func TestALifecycleCompletionWithNullEvidenceEndsUnknown(t *testing.T) {
-	result, err := lifecycleRunOf(t, `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `+
+	result, err := lifecycleRunOf(t, `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 		`printf '{"evidence":null,"outcome":"changed","phase":"completed"}\n' >&3; exit 0`)
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != "runner.result-incomplete" || reported[0].Message != "the adapter structured result was incomplete: a record does not carry exactly its phase's members and values" {
@@ -813,7 +813,7 @@ func TestALifecycleCompletionWithNullEvidenceEndsUnknown(t *testing.T) {
 func TestANamedRefusalClosesTheAcknowledgementChannel(t *testing.T) {
 	named := diagnostics.NewFailureWithRemediation("lifecycle.state", "the machine answers as another system", "", "correct its address")
 	runner := sweepingRunner(t, func() *exec.Cmd {
-		return exec.Command("/bin/sh", "-c", `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `+
+		return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 			`printf '{"phase":"refused","reason":"identity-mismatch"}\n' >&3; read -r reply <&4; echo released; exit 2`)
 	})
 	var output bytes.Buffer
@@ -874,7 +874,7 @@ func TestARunOnAnSSHPlacementHandsItsAdapterTheGeneratedConfiguration(t *testing
 			job = filepath.Dir(arguments[at+1])
 		}
 		return exec.Command("/bin/sh", "-c", `cp -p "$1/ssh_config" "$1/inventory.json" "$1/known_hosts" "$2/" || exit 9; `+
-			`printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `+
+			`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 			`printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3`, "sh", job, capture)
 	}
 	var output bytes.Buffer
@@ -924,8 +924,8 @@ func TestARunOnAnSSHPlacementHandsItsAdapterTheGeneratedConfiguration(t *testing
 // a descendant in a session of its own holding the adapter's own output, then
 // exits zero. It records the descendant's process ID for the test to end.
 func retainTheOutput(result, authorization *os.File) {
-	_, _ = result.Write([]byte(`{"phase":"loaded"}` + "\n"))
-	if line, _ := bufio.NewReader(authorization).ReadString('\n'); line != "proceed\n" {
+	_, _ = result.Write([]byte(`{"ack":"0123456789abcdef","phase":"loaded"}` + "\n"))
+	if line, _ := bufio.NewReader(authorization).ReadString('\n'); line != "proceed 0123456789abcdef\n" {
 		os.Exit(19)
 	}
 	_, _ = result.Write([]byte(`{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}` + "\n"))
@@ -961,7 +961,7 @@ func lingerAfterClosingTheAcknowledgement(result, authorization *os.File) {
 		_ = member.Wait()
 		close(exited)
 	}()
-	_, _ = result.Write([]byte(`{"phase":"loaded"}` + "\n"))
+	_, _ = result.Write([]byte(`{"ack":"0123456789abcdef","phase":"loaded"}` + "\n"))
 	_ = result.Close()
 	select {
 	case <-terminated:
@@ -1001,8 +1001,8 @@ func TestAnAcknowledgementAfterAFailedExitKeepsThatExit(t *testing.T) {
 		name    string
 		adapter func() *exec.Cmd
 	}{
-		{"record first", shell(`exec 4<&-; printf '{"phase":"loaded"}\n' >&3; sleep 0.3; exit 3`)},
-		{"exit first", shell(`exec 4<&-; /bin/sh -c 'sleep 0.3; printf "%s\n" "$0" >&3' '{"phase":"loaded"}' </dev/null >/dev/null 2>&1 & exit 3`)},
+		{"record first", shell(`exec 4<&-; printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; sleep 0.3; exit 3`)},
+		{"exit first", shell(`exec 4<&-; /bin/sh -c 'sleep 0.3; printf "%s\n" "$0" >&3' '{"ack":"0123456789abcdef","phase":"loaded"}' </dev/null >/dev/null 2>&1 & exit 3`)},
 		{"record first, adapter lingers", func() *exec.Cmd {
 			return exec.Command(os.Args[0], "-test.run=^TestLifecycleAdapterChild$", "--", "lifecycle-child-lingering")
 		}},
@@ -1180,7 +1180,7 @@ func TestACompletedRunHandsItsWarningsOnce(t *testing.T) {
 		result, err := runner.Run(ctx, request)
 		return handed, result, err
 	}
-	handed, result, err := run(`printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + completion + `' >&3; exit 0`)
+	handed, result, err := run(`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + completion + `' >&3; exit 0`)
 	want := []operationstore.Warning{
 		{Code: "substrate.shadowed-route", Message: "route 10.0.0.0/8 via 192.0.2.1 covers 10.20.0.0/24"},
 		{Code: "substrate.shadowed-route", Message: "m", Object: &operationstore.WarningObject{Kind: "InfraProvider", Name: "lab"}},
@@ -1189,12 +1189,12 @@ func TestACompletedRunHandsItsWarningsOnce(t *testing.T) {
 		handed[0][1].Message != "m" || *handed[0][1].Object != *want[1].Object {
 		t.Fatalf("handed %+v, result %+v (%v)", handed, result, err)
 	}
-	handed, _, err = run(`printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + completion + `' >&3; exit 2`)
+	handed, _, err = run(`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + completion + `' >&3; exit 2`)
 	if err == nil || len(handed) != 0 {
 		t.Fatalf("a failed exit handed %+v (%v)", handed, err)
 	}
 	unregistered := strings.Replace(completion, `"substrate.shadowed-route"`, `"substrate.unregistered"`, 1)
-	handed, _, err = run(`printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + unregistered + `' >&3; exit 0`)
+	handed, _, err = run(`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + unregistered + `' >&3; exit 0`)
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "runner.result-incomplete" || len(handed) != 0 {
 		t.Fatalf("an unregistered warning code reported %+v and handed %+v", reported, handed)
 	}

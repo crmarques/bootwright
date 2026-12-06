@@ -28,7 +28,7 @@ import (
 // blocking speaks the protocol, reports one group running and then waits on
 // its authorization channel, so it runs until its invocation is cancelled.
 func blocking() *exec.Cmd {
-	return exec.Command("/bin/sh", "-c", `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `+
+	return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 		`printf '{"group":"wait","phase":"group","status":"running"}\n' >&3; read -r reply <&4`)
 }
 

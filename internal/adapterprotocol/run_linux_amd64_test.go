@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	loadedLine    = `{"phase":"loaded"}`
+	loadedLine    = `{"ack":"0123456789abcdef","phase":"loaded"}`
 	completedLine = `{"evidence":{"unit":"active"},"outcome":"changed","phase":"completed"}`
 )
 
@@ -145,7 +145,7 @@ func TestAMalformedRecordEndsTheRunIncompleteWithItsFault(t *testing.T) {
 	for _, check := range []struct{ name, script, reason string }{
 		{"spacing", `printf '%s\n' '{"phase": "loaded"}' >&3`, "a record is not canonical JSON"},
 		{"phase", `printf '%s\n' '{"phase":"group"}' >&3`, "a record names a phase this run does not admit"},
-		{"members", `printf '%s\n' '{"phase":"loaded","x":1}' >&3`, "a record does not carry exactly its phase's members and values"},
+		{"members", `printf '%s\n' '{"ack":"0123456789abcdef","phase":"loaded","x":1}' >&3`, "a record does not carry exactly its phase's members and values"},
 		{"count", many, "the adapter wrote more records than a run admits"},
 		{"length", long, "a record is longer than its line bound"},
 	} {
@@ -290,5 +290,25 @@ func TestTheRemoteTempIsTheControllersRunBaseForRootAndTheAccountsOwnForAnyOther
 		if strings.HasPrefix(RemoteTempFor("deploy"), shared) {
 			t.Fatalf("the remote temp of an account sits in the shared %s", shared)
 		}
+	}
+}
+
+func TestAnAcknowledgementEchoesItsRecordsAck(t *testing.T) {
+	const script = `printf '%s\n' '{"ack":"0123456789abcdef","phase":"loaded"}' >&3
+read -r first <&4 || exit 2
+printf '%s\n' '{"ack":"fedcba9876543210","phase":"prepared","preparation":{"owner":"synthetic"}}' >&3
+read -r second <&4 || exit 3
+printf '%s\n' "$first" "$second"
+printf '%s\n' '{"evidence":{"postcondition":true},"outcome":"unchanged","phase":"completed"}' >&3`
+	invocation := shellAdapter(t, script)
+	var output bytes.Buffer
+	invocation.Output = &output
+	judge := &ruleJudge{verdict: func(record Record) Verdict {
+		return Verdict{Valid: true, Acknowledge: record.Phase == "loaded" || record.Phase == "prepared"}
+	}}
+	ending := runAdapter(t, invocation, judge)
+	want := "proceed 0123456789abcdef\nproceed fedcba9876543210\n"
+	if ending.Kind != Completed || output.String() != want {
+		t.Fatalf("the adapter read %q and ended %+v, want %q and completion", output.String(), ending, want)
 	}
 }

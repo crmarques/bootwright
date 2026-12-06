@@ -51,7 +51,7 @@ type ledgerMark struct {
 }
 
 const ledgeredScript = `ledger=$1 block=$2 operation=$3 mode=$4 result=$5 linger=$6; shift 6
-printf '{"phase":"loaded"}\n' >&3; read -r reply <&4
+printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4
 if [ "$mode" = proof ]; then printf '%s\n' "$result" >&3; exit 0; fi
 printf 'start %s %s\n' "$block" "$operation" >> "$ledger"
 witness="$TMPDIR/ledgered-witness"; : > "$witness"

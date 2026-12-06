@@ -38,7 +38,7 @@ func outputRunner(t *testing.T, script string, requested *map[string]any) Runner
 				t.Errorf("the adapter's request.json does not read: %v", err)
 			}
 		}
-		return exec.Command("/bin/sh", "-c", `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `+script+`
+		return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+script+`
 printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3`, "adapter", job)
 	}
 	return runner
@@ -177,7 +177,8 @@ func TestNoOutputsLeaveTheVariablesUnchanged(t *testing.T) {
 			t.Fatalf("a request without outputs carries %s", key)
 		}
 	}
-	if len(requested) != 4 || requested["bootwright_run_scratch"] == nil {
+	publicValues, ok := requested["bootwright_artifact_server_values"].(map[string]any)
+	if len(requested) != 5 || !ok || len(publicValues) != 0 || requested["bootwright_run_scratch"] == nil {
 		t.Fatalf("the request carries %v", requested)
 	}
 }

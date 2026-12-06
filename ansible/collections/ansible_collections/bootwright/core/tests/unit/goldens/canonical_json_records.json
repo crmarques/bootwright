@@ -1,7 +1,7 @@
 [
  {
   "admission": "lifecycle",
-  "line": "{\"phase\":\"loaded\"}"
+  "line": "{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}"
  },
  {
   "admission": "lifecycle",
@@ -21,7 +21,7 @@
  },
  {
   "admission": "controller",
-  "line": "{\"phase\":\"prepared\",\"preparation\":{\"addedSources\":[\"native-one\"],\"afterInventorySHA256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"inventorySHA256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"planDigest\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"transitionsSHA256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}}"
+  "line": "{\"ack\":\"fedcba9876543210\",\"phase\":\"prepared\",\"preparation\":{\"addedSources\":[\"native-one\"],\"afterInventorySHA256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"inventorySHA256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"planDigest\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"transitionsSHA256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}}"
  },
  {
   "admission": "controller",

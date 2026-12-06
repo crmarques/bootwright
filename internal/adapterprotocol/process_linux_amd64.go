@@ -17,9 +17,6 @@ import (
 	"time"
 )
 
-// proceed is the one acknowledgement line.
-const proceed = "proceed\n"
-
 // parentDeath is the signal the kernel sends a lifecycle adapter when the
 // thread that started it dies, and the one that stops an adapter's tree. The
 // supervisor arms the same signal for itself and ends its whole tree on it.
@@ -379,13 +376,13 @@ func (s *session) receive(ctx context.Context, record Record) {
 	}
 }
 
-// acknowledge writes proceed for a record and tells the judge once it is
+// acknowledge answers a record's token and tells the judge once it is
 // delivered. EPIPE proves no process holds the channel's read end, so nothing
 // was delivered and nothing ever can be: the protocol ends with no failure of
 // its own, and the adapter's exit decides the outcome as if it had been read
 // first. Any other failed write may have reached the adapter.
 func (s *session) acknowledge(record Record) {
-	_, err := s.input.Write([]byte(proceed))
+	_, err := s.input.Write([]byte("proceed " + record.Ack + "\n"))
 	switch {
 	case err == nil:
 		s.judge.Acknowledged(record)

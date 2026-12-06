@@ -37,15 +37,15 @@ func accepts(t *testing.T, admission Admission, lines ...string) []Record {
 func TestDecodeRefusesCaseVariantDuplicateMembers(t *testing.T) {
 	for _, admission := range []Admission{Lifecycle, Controller} {
 		refuses(t, admission,
-			`{"phase":"loaded","Phase":"loaded"}`,
+			`{"ack":"0123456789abcdef","phase":"loaded","Phase":"loaded"}`,
 			`{"Phase":"loaded","phase":"loaded"}`,
-			`{"phase":"loaded","phase":"loaded"}`,
-			`{"phase":"loaded","phase":"continue"}`,
+			`{"ack":"0123456789abcdef","phase":"loaded","phase":"loaded"}`,
+			`{"ack":"0123456789abcdef","phase":"loaded","phase":"continue"}`,
 			`{"evidence":{"A":1,"a":2},"outcome":"changed","phase":"completed"}`,
 			`{"evidence":{"x":{"Key":1,"kEY":2}},"outcome":"changed","phase":"completed"}`,
 		)
 	}
-	refuses(t, Controller, `{"phase":"prepared","preparation":{"addedSources":[],"inventorySHA256":"x","inventorySHA256":"y"}}`)
+	refuses(t, Controller, `{"ack":"fedcba9876543210","phase":"prepared","preparation":{"addedSources":[],"inventorySHA256":"x","inventorySHA256":"y"}}`)
 }
 
 func TestDecodeRefusesNullOrNonObjectEvidence(t *testing.T) {
@@ -64,7 +64,7 @@ func TestAProjectionReadingBelongsOnlyToALifecycleCompletion(t *testing.T) {
 		t.Fatalf("the projection was not separate from evidence: %+v", got)
 	}
 	refuses(t, Controller, line)
-	refuses(t, Lifecycle, `{"phase":"loaded","projection":{"version":"1"}}`,
+	refuses(t, Lifecycle, `{"ack":"0123456789abcdef","phase":"loaded","projection":{"version":"1"}}`,
 		`{"evidence":{"proof":true},"outcome":"unchanged","phase":"completed","projection":[]}`)
 }
 
@@ -81,14 +81,14 @@ func TestDecodeRefusesNonCanonicalSpacing(t *testing.T) {
 		`{"phase": "loaded"}`,
 		`{"phase" :"loaded"}`,
 		`{"group":"boot", "phase":"group","status":"running"}`,
-		` {"phase":"loaded"}`,
-		`{"phase":"loaded"} `,
+		` {"ack":"0123456789abcdef","phase":"loaded"}`,
+		`{"ack":"0123456789abcdef","phase":"loaded"} `,
 		"{\"phase\":\t\"loaded\"}",
-		"{\"phase\":\"loaded\"}\r",
-		"{\"phase\":\"loaded\"}\n",
+		"{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}\r",
+		"{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}\n",
 		`{"evidence":{"a": 1},"outcome":"changed","phase":"completed"}`,
 		`{"evidence":{"a":[1, 2]},"outcome":"changed","phase":"completed"}`,
-		`{"phase":"loaded"} {"phase":"loaded"}`,
+		`{"ack":"0123456789abcdef","phase":"loaded"} {"ack":"0123456789abcdef","phase":"loaded"}`,
 	} {
 		refuses(t, Lifecycle, line)
 	}
@@ -122,7 +122,7 @@ func TestDecodeRefusesUnsortedMembersAndNonASCII(t *testing.T) {
 func TestDecodeAdmitsEachRunnersPhasesOnly(t *testing.T) {
 	refuses(t, Lifecycle,
 		`{"phase":"native"}`,
-		`{"phase":"continue"}`,
+		`{"ack":"13579bdf2468ace0","phase":"continue"}`,
 		`{"phase":"refused","reason":"timeout","source":"tool-helm"}`,
 		`{"phase":"unknown"}`,
 		`{"phase":1}`,
@@ -134,16 +134,16 @@ func TestDecodeAdmitsEachRunnersPhasesOnly(t *testing.T) {
 		`{"phase":"unknown"}`,
 	)
 	lifecycle := accepts(t, Lifecycle,
-		`{"phase":"loaded"}`,
+		`{"ack":"0123456789abcdef","phase":"loaded"}`,
 		`{"group":"pull-image","phase":"group","status":"running"}`,
 		`{"phase":"refused","reason":"identity-mismatch"}`,
 		`{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}`,
 	)
 	controller := accepts(t, Controller,
-		`{"phase":"loaded"}`,
-		`{"phase":"prepared","preparation":{"addedSources":[],"inventorySHA256":"`+sha+`"}}`,
+		`{"ack":"0123456789abcdef","phase":"loaded"}`,
+		`{"ack":"fedcba9876543210","phase":"prepared","preparation":{"addedSources":[],"inventorySHA256":"`+sha+`"}}`,
 		`{"phase":"native"}`,
-		`{"phase":"continue"}`,
+		`{"ack":"13579bdf2468ace0","phase":"continue"}`,
 		`{"phase":"refused","reason":"release-stamp"}`,
 		`{"phase":"refused","reason":"timeout","source":"tool-helm"}`,
 		`{"evidence":{"absent":false},"outcome":"unchanged","phase":"completed"}`,
@@ -188,16 +188,16 @@ func TestAStoppedRecordNamesOnlyATaskARoleAHostAndAKind(t *testing.T) {
 
 func TestPreparedIsAdmittedForLifecycleRuns(t *testing.T) {
 	records := accepts(t, Lifecycle,
-		`{"phase":"loaded"}`,
-		`{"phase":"prepared","preparation":{"marker":"aaaaaaaa"}}`,
+		`{"ack":"0123456789abcdef","phase":"loaded"}`,
+		`{"ack":"fedcba9876543210","phase":"prepared","preparation":{"marker":"aaaaaaaa"}}`,
 	)
 	if len(records) != 2 || records[1].Phase != "prepared" || string(records[1].Preparation) != `{"marker":"aaaaaaaa"}` {
 		t.Fatalf("records = %+v, want the preparation as written", records)
 	}
 	refuses(t, Lifecycle,
-		`{"phase":"prepared","preparation":"marker"}`,
-		`{"phase":"prepared","preparation":{"marker":"a"},"reason":"x"}`,
-		`{"phase":"prepared"}`,
+		`{"ack":"fedcba9876543210","phase":"prepared","preparation":"marker"}`,
+		`{"ack":"fedcba9876543210","phase":"prepared","preparation":{"marker":"a"},"reason":"x"}`,
+		`{"ack":"fedcba9876543210","phase":"prepared"}`,
 	)
 }
 
@@ -211,7 +211,7 @@ func TestDecodeHoldsEachPhaseToItsExactFields(t *testing.T) {
 		`{"phase":"refused","reason":""}`,
 		`{"extra":1,"phase":"loaded"}`,
 		`{"evidence":{"a":1},"phase":"loaded"}`,
-		`{"phase":"loaded","reason":"identity-mismatch"}`,
+		`{"ack":"0123456789abcdef","phase":"loaded","reason":"identity-mismatch"}`,
 		`{"group":"pull-image","phase":"group"}`,
 		`{"group":"pull-image","phase":"group","reason":"identity-mismatch","status":"running"}`,
 		`{"evidence":{"a":1},"outcome":"done","phase":"completed"}`,
@@ -221,9 +221,9 @@ func TestDecodeHoldsEachPhaseToItsExactFields(t *testing.T) {
 		`{"outcome":"changed","phase":"refused","reason":"identity-mismatch"}`,
 		`{"group":"read-state","phase":"refused","reason":"identity-mismatch"}`,
 		`not json`,
-		`{"phase":"loaded"}}`,
-		`{"phase":"loaded"}]`,
-		`{"phase":"loaded"}{"phase":"loaded"}`,
+		`{"ack":"0123456789abcdef","phase":"loaded"}}`,
+		`{"ack":"0123456789abcdef","phase":"loaded"}]`,
+		`{"ack":"0123456789abcdef","phase":"loaded"}{"ack":"0123456789abcdef","phase":"loaded"}`,
 		`["phase","loaded"]`,
 		`"loaded"`,
 		`{}`,
@@ -232,9 +232,9 @@ func TestDecodeHoldsEachPhaseToItsExactFields(t *testing.T) {
 	refuses(t, Controller,
 		`{"evidence":{},"phase":"continue"}`,
 		`{"outcome":"changed","phase":"prepared","preparation":{"addedSources":null,"inventorySHA256":"x"}}`,
-		`{"phase":"prepared","preparation":null}`,
-		`{"phase":"prepared","preparation":[]}`,
-		`{"phase":"prepared"}`,
+		`{"ack":"fedcba9876543210","phase":"prepared","preparation":null}`,
+		`{"ack":"fedcba9876543210","phase":"prepared","preparation":[]}`,
+		`{"ack":"fedcba9876543210","phase":"prepared"}`,
 		`{"phase":"refused","reason":"timeout","source":""}`,
 		`{"phase":"refused","reason":"release-stamp","outcome":"changed"}`,
 	)
@@ -259,15 +259,15 @@ func TestReadIsBoundedInRecordsAndLength(t *testing.T) {
 		admission Admission
 		records   int
 	}{{Lifecycle, 64}, {Controller, 132}} {
-		if records, err := read(strings.Repeat("{\"phase\":\"loaded\"}\n", bound.records), bound.admission); err != nil || len(records) != bound.records {
+		if records, err := read(strings.Repeat("{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}\n", bound.records), bound.admission); err != nil || len(records) != bound.records {
 			t.Fatalf("%d records read %d (%v)", bound.records, len(records), err)
 		}
-		if _, err := read(strings.Repeat("{\"phase\":\"loaded\"}\n", bound.records+1), bound.admission); err == nil {
+		if _, err := read(strings.Repeat("{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}\n", bound.records+1), bound.admission); err == nil {
 			t.Fatalf("record %d was read", bound.records+1)
 		}
 	}
 	running := strings.Repeat(`{"group":"erase-1","phase":"group","progress":{"completed":1,"total":2},"status":"running"}`+"\n", 4096)
-	if records, err := read(strings.Repeat("{\"phase\":\"loaded\"}\n", 64)+running, Lifecycle); err != nil || len(records) != 64+4096 {
+	if records, err := read(strings.Repeat("{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}\n", 64)+running, Lifecycle); err != nil || len(records) != 64+4096 {
 		t.Fatalf("64 records and 4096 running groups read %d (%v)", len(records), err)
 	}
 	if records, err := read(running+`{"group":"erase-1","phase":"group","status":"running"}`+"\n", Lifecycle); err != nil || len(records) != 4096 {
@@ -302,14 +302,14 @@ func TestReadIsBoundedInRecordsAndLength(t *testing.T) {
 	if _, err := read(strings.Repeat("x", MaxLine), Controller); err == nil {
 		t.Fatal("an unterminated line of 64 KiB was read")
 	}
-	if _, err := read("{\"phase\":\"loaded\"}\r\n", Lifecycle); err == nil {
+	if _, err := read("{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}\r\n", Lifecycle); err == nil {
 		t.Fatal("a record ending in a carriage return was read")
 	}
 }
 
 func TestReadEndsOnTheConsumersShapeRefusal(t *testing.T) {
 	out := make(chan Record, 4)
-	refused := Read(strings.NewReader("{\"phase\":\"loaded\"}\n{\"phase\":\"native\"}\n{\"phase\":\"continue\"}\n"), Controller, func(record Record) error {
+	refused := Read(strings.NewReader("{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}\n{\"phase\":\"native\"}\n{\"ack\":\"13579bdf2468ace0\",\"phase\":\"continue\"}\n"), Controller, func(record Record) error {
 		if record.Phase == "native" {
 			return errRecord
 		}
@@ -325,16 +325,16 @@ func TestReadEndsOnTheConsumersShapeRefusal(t *testing.T) {
 // json.dumps with sort_keys, compact separators and ensure_ascii.
 func TestDecodeAcceptsWhatThePluginsEmit(t *testing.T) {
 	accepts(t, Lifecycle,
-		`{"phase":"loaded"}`,
+		`{"ack":"0123456789abcdef","phase":"loaded"}`,
 		`{"group":"pull-image","phase":"group","status":"running"}`,
 		`{"evidence":{"absent":false,"answers":[{"address":"192.0.2.10","answer":"artifacts.example.test","port":53}],"container":"bootwright-dns","contentRoot":true,"postcondition":true,"request":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","startedAfterFiles":true,"unit":"active"},"outcome":"changed","phase":"completed"}`,
 		`{"phase":"refused","reason":"identity-mismatch"}`,
 	)
 	records := accepts(t, Controller,
-		`{"phase":"loaded"}`,
-		`{"phase":"prepared","preparation":{"addedSources":["native-one"],"afterInventorySHA256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","inventorySHA256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","planDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","transitionsSHA256":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}`,
+		`{"ack":"0123456789abcdef","phase":"loaded"}`,
+		`{"ack":"fedcba9876543210","phase":"prepared","preparation":{"addedSources":["native-one"],"afterInventorySHA256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","inventorySHA256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","planDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","transitionsSHA256":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}`,
 		`{"phase":"native"}`,
-		`{"phase":"continue"}`,
+		`{"ack":"13579bdf2468ace0","phase":"continue"}`,
 		`{"phase":"refused","reason":"timeout","source":"tool-helm"}`,
 		`{"evidence":{"added":[],"after":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","before":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","note":"caf\u00e9 <b>","planDigest":"","postcondition":true,"request":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","tools":[]},"outcome":"unchanged","phase":"completed"}`,
 	)
@@ -496,7 +496,7 @@ func TestWarningsAreBoundedRegisteredLifecycleCompletionData(t *testing.T) {
 	}
 	refuses(t, Controller, completion(`[`+shadow+`]`))
 	refuses(t, Lifecycle,
-		`{"phase":"loaded","warnings":[`+shadow+`]}`,
+		`{"ack":"0123456789abcdef","phase":"loaded","warnings":[`+shadow+`]}`,
 		`{"phase":"refused","reason":"remote-refusal","warnings":[`+shadow+`]}`,
 		completion(`[]`),
 		completion(`null`),
@@ -564,4 +564,29 @@ func TestThePythonDispatchBoundsWarningsAsTheDecoderDoes(t *testing.T) {
 	if got := constant("NAME"); got != `frozenset("abcdefghijklmnopqrstuvwxyz0123456789-.")` {
 		t.Errorf("the dispatch's object name alphabet is %s", got)
 	}
+}
+
+func TestAnAcknowledgedPhaseWithoutAnAckIsRefused(t *testing.T) {
+	for _, phase := range []string{"loaded", "prepared", "continue"} {
+		t.Run(phase, func(t *testing.T) {
+			body := `"phase":"` + phase + `"`
+			if phase == "prepared" {
+				body += `,"preparation":{"owner":"synthetic"}`
+			}
+			refuses(t, Controller, "{"+body+"}")
+			for _, bad := range []string{`null`, `12`, `""`, `"0123456789ABCDEf"`, `"0123456789abcdeg"`,
+				`"0123456789abcde"`, `"0123456789abcdef0"`, `"0123456789abcde\u0066"`} {
+				refuses(t, Controller, `{"ack":`+bad+","+body+"}")
+			}
+			result := accepts(t, Controller, `{"ack":"0123456789abcdef",`+body+"}")[0]
+			if result.Ack != "0123456789abcdef" {
+				t.Fatalf("the decoded %s token is %q", phase, result.Ack)
+			}
+		})
+	}
+	refuses(t, Lifecycle,
+		`{"ack":"0123456789abcdef","group":"boot","phase":"group","status":"running"}`,
+		`{"ack":"0123456789abcdef","evidence":{"postcondition":true},"outcome":"unchanged","phase":"completed"}`,
+	)
+	refuses(t, Controller, `{"ack":"0123456789abcdef","phase":"native"}`)
 }

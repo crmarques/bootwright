@@ -4,7 +4,7 @@ The shared harness of the role-family integration targets. It writes an
 isolated inventory of one local host, hands the frozen request as extra
 variables, puts a directory of stub executables first on PATH, and drives the
 playbook over the real runner protocol: the result channel on descriptor 3
-and the authorization channel on descriptor 4, acknowledging every record. It
+and the authorization channel on descriptor 4, acknowledging records that require it. It
 returns the records and the run's recap, so a target asserts the published
 `completed` record and that a replay changes nothing. Every path a run writes
 sits under the target's temporary root; the run needs no privilege and no
@@ -17,6 +17,9 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+
+ACKNOWLEDGED_PHASES = frozenset({"loaded", "prepared", "continue"})
+ACK_TOKEN = re.compile(r"[0-9a-f]{16}")
 
 INTERPRETER = os.environ.get("ANSIBLE_TEST_PYTHON_INTERPRETER", sys.executable)
 RECAP = re.compile(
@@ -137,17 +140,24 @@ class EntryPoint:
         os.close(result_write)
         os.close(authorization_read)
         messages = []
-        with os.fdopen(result_read, "rb") as stream:
-            for line in stream:
-                messages.append(json.loads(line))
-                # A record that waits reads one acknowledgement; one that does not
-                # leaves it queued for the next, which proceeds as the runner would.
-                try:
-                    os.write(authorization_write, b"proceed\n")
-                except BrokenPipeError:
-                    pass
-        os.close(authorization_write)
-        child.wait()
+        try:
+            with os.fdopen(result_read, "rb") as stream:
+                for line in stream:
+                    record = json.loads(line)
+                    messages.append(record)
+                    if record.get("phase") in ACKNOWLEDGED_PHASES:
+                        token = record.get("ack")
+                        if not isinstance(token, str) or ACK_TOKEN.fullmatch(token) is None:
+                            raise Failure("invalid acknowledgement token for " + record["phase"])
+                        try:
+                            os.write(authorization_write, b"proceed " + token.encode("ascii") + b"\n")
+                        except BrokenPipeError:
+                            pass
+                    elif "ack" in record:
+                        raise Failure("unexpected acknowledgement token for " + str(record.get("phase")))
+        finally:
+            os.close(authorization_write)
+            child.wait()
         return messages
 
 

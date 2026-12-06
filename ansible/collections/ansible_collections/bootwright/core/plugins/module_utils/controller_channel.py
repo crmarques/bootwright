@@ -9,6 +9,10 @@ from ansible_collections.bootwright.core.plugins.module_utils.canonical_json imp
 
 
 def emit(value, acknowledge=False):
+    if acknowledge:
+        token = os.urandom(8).hex()
+        value = dict(value, ack=token)
+        expected = b"proceed " + token.encode("ascii") + b"\n"
     data = canonical(value) + b"\n"
     if len(data) > 65536:
         raise ValueError("protocol")
@@ -21,12 +25,12 @@ def emit(value, acknowledge=False):
             raise ValueError("authorization") from None
     if acknowledge:
         response = bytearray()
-        while len(response) < 9 and not response.endswith(b"\n"):
+        while len(response) <= len(expected) and not response.endswith(b"\n"):
             part = os.read(4, 1)
             if not part:
                 break
             response.extend(part)
-        if response != b"proceed\n":
+        if response != expected:
             raise ValueError("authorization")
 
 

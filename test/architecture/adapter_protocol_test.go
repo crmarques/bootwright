@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -25,7 +26,7 @@ func supervisionViolations(sources []sourceFile) []string {
 		ast.Inspect(source.syntax, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.BasicLit:
-				if value, err := strconv.Unquote(node.Value); node.Kind == token.STRING && err == nil && value == "proceed\n" {
+				if value, err := strconv.Unquote(node.Value); node.Kind == token.STRING && err == nil && (value == "proceed\n" || strings.HasPrefix(value, "proceed ")) {
 					violations = append(violations, fmt.Sprintf("%s writes the acknowledgement line itself", source.path))
 				}
 			case *ast.Ident:
@@ -57,10 +58,11 @@ func TestSupervisionViolationsFindEveryCopy(t *testing.T) {
 		}
 		return sourceFile{path: owner + "/fixture.go", owner: owner, syntax: syntax}
 	}
-	const copied = "package fixture\nfunc readProtocol() {}\nvar _ = []string{\"proceed\\n\", `proceed\n`, \"proceed\"}\n"
+	const copied = "package fixture\nfunc readProtocol() {}\nconst token = \"0123456789abcdef\"\nvar _ = []string{\"proceed\\n\", `proceed\n`, \"proceed\", \"proceed \" + token + \"\\n\"}\n"
 	got := supervisionViolations([]sourceFile{parse("internal/fixture", copied), parse(adapterProtocol, copied)})
 	want := []string{
 		"internal/fixture/fixture.go names a protocol reader of its own",
+		"internal/fixture/fixture.go writes the acknowledgement line itself",
 		"internal/fixture/fixture.go writes the acknowledgement line itself",
 		"internal/fixture/fixture.go writes the acknowledgement line itself",
 	}

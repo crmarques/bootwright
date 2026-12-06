@@ -27,6 +27,8 @@ import (
 // canonicalRecord encodes a record as the collection's canonical writer does:
 // a struct's members in declaration order are re-encoded as a map's, sorted.
 // No fixture holds a character Go escapes and Python does not.
+const fixtureAck = "0123456789abcdef"
+
 func canonicalRecord(value any) ([]byte, error) {
 	data, err := json.Marshal(value)
 	if err != nil {
@@ -37,6 +39,12 @@ func canonicalRecord(value any) ([]byte, error) {
 	var generic any
 	if err := decoder.Decode(&generic); err != nil {
 		return nil, err
+	}
+	if record, ok := generic.(map[string]any); ok {
+		switch record["phase"] {
+		case "loaded", "prepared", "continue":
+			record["ack"] = fixtureAck
+		}
 	}
 	return json.Marshal(generic)
 }
@@ -52,7 +60,7 @@ func TestRunnerProtocolChild(t *testing.T) {
 		_, _ = output.Write(append(data, '\n'))
 		if acknowledge {
 			line, _ := input.ReadString('\n')
-			if line != "proceed\n" {
+			if line != "proceed "+fixtureAck+"\n" {
 				os.Exit(19)
 			}
 		}
@@ -326,7 +334,7 @@ func TestAnUnstampedClientRefusalNamesTheReleaseStampCheck(t *testing.T) {
 // The drain's close of a channel a descendant holds is the runner's own read
 // and no record, so it leaves the failed exit too.
 func TestARecordReadAfterTheFailedExitIsJudgedAsIfReadFirst(t *testing.T) {
-	const handoff = `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `
+	const handoff = `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `
 	acknowledged := func(record string) string {
 		return `printf '` + record + `' >&3; read -r reply <&4; `
 	}
@@ -364,9 +372,9 @@ func TestARecordReadAfterTheFailedExitIsJudgedAsIfReadFirst(t *testing.T) {
 		{"a malformed record read after the exit", readAfter(malformed), "controller.unknown", incomplete, 5 * time.Second, nil, true, false},
 		{"a record out of its place read first", readFirst(misplaced), "controller.unknown", invalid, 5 * time.Second, nil, true, false},
 		{"a record out of its place read after the exit", readAfter(misplaced), "controller.unknown", invalid, 5 * time.Second, nil, true, false},
-		{"valid records read after the exit", readAfter(prepared + `{"phase":"continue"}\n` + completed), "controller.install", failedExit, 5 * time.Second, nil, true, false},
-		{"a loaded record read after the exit", afterTheExit(`{"phase":"loaded"}\n` + prepared + `{"phase":"continue"}\n` + completed), "controller.install", failedExit, 5 * time.Second, nil, false, false},
-		{"a continue record read after the exit", handoff + acknowledged(prepared) + afterTheExit(`{"phase":"continue"}\n`+completed), "controller.install", failedExit, 5 * time.Second, nil, true, true},
+		{"valid records read after the exit", readAfter(prepared + `{"ack":"13579bdf2468ace0","phase":"continue"}\n` + completed), "controller.install", failedExit, 5 * time.Second, nil, true, false},
+		{"a loaded record read after the exit", afterTheExit(`{"ack":"0123456789abcdef","phase":"loaded"}\n` + prepared + `{"ack":"13579bdf2468ace0","phase":"continue"}\n` + completed), "controller.install", failedExit, 5 * time.Second, nil, false, false},
+		{"a continue record read after the exit", handoff + acknowledged(prepared) + afterTheExit(`{"ack":"13579bdf2468ace0","phase":"continue"}\n`+completed), "controller.install", failedExit, 5 * time.Second, nil, true, true},
 		{"a channel the drain closes after the exit", handoff + `(exec >/dev/null 2>&1 4<&-; sleep 5) & exit 2`, "controller.install", failedExit, 200 * time.Millisecond, nil, true, false},
 	} {
 		t.Run(check.name, func(t *testing.T) {
@@ -430,7 +438,7 @@ func TestACanceledControllerRunNeverAcknowledges(t *testing.T) {
 	directory := t.TempDir()
 	reply, descendant := filepath.Join(directory, "reply"), filepath.Join(directory, "descendant")
 	script := `sleep 30 </dev/null >/dev/null 2>&1 3>&- 4<&- & cat "/proc/$!/stat" > '` + descendant + `'; ` +
-		`setsid sh -c 'printf "{\"phase\":\"loaded\"}\n" >&3; exec 3>&-; ` +
+		`setsid sh -c 'printf "{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}\n" >&3; exec 3>&-; ` +
 		`if read -r line <&4; then printf "%s" "$line"; else printf EOF; fi > "$0.partial"; mv "$0.partial" "$0"' '` + reply + `' </dev/null >/dev/null 2>&1 & ` +
 		`exec 3>&- 4<&-; wait`
 	launch, request, boundary := runnerFixture(t, "unused")
@@ -736,8 +744,8 @@ func recordedProcess(path string) int {
 // adapter has exited.
 func TestAnAcknowledgementAfterAFailedExitKeepsThatExit(t *testing.T) {
 	for _, check := range []struct{ name, script string }{
-		{"record first", `exec 4<&-; printf '{"phase":"loaded"}\n' >&3; sleep 0.3; exit 3`},
-		{"exit first", `exec 4<&-; /bin/sh -c 'sleep 0.3; printf "%s\n" "$0" >&3' '{"phase":"loaded"}' </dev/null >/dev/null 2>&1 & exit 3`},
+		{"record first", `exec 4<&-; printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; sleep 0.3; exit 3`},
+		{"exit first", `exec 4<&-; /bin/sh -c 'sleep 0.3; printf "%s\n" "$0" >&3' '{"ack":"0123456789abcdef","phase":"loaded"}' </dev/null >/dev/null 2>&1 & exit 3`},
 	} {
 		t.Run(check.name, func(t *testing.T) {
 			result, found := scriptedRun(t, check.script, nil)
@@ -760,10 +768,10 @@ func TestAnUndeliveredContinueAcknowledgementAuthorizesNoInstallation(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	handoff := `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + string(prepared) + `' >&3; read -r reply <&4; exec 4<&-; `
+	handoff := `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + string(prepared) + `' >&3; read -r reply <&4; exec 4<&-; `
 	for _, check := range []struct{ name, script string }{
-		{"record first", handoff + `printf '{"phase":"continue"}\n' >&3; sleep 0.3; exit 3`},
-		{"exit first", handoff + `/bin/sh -c 'sleep 0.3; printf "%s\n" "$0" >&3' '{"phase":"continue"}' </dev/null >/dev/null 2>&1 & exit 3`},
+		{"record first", handoff + `printf '{"ack":"13579bdf2468ace0","phase":"continue"}\n' >&3; sleep 0.3; exit 3`},
+		{"exit first", handoff + `/bin/sh -c 'sleep 0.3; printf "%s\n" "$0" >&3' '{"ack":"13579bdf2468ace0","phase":"continue"}' </dev/null >/dev/null 2>&1 & exit 3`},
 	} {
 		t.Run(check.name, func(t *testing.T) {
 			result, found := scriptedRun(t, check.script, nil)

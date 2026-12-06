@@ -438,6 +438,60 @@ def test_every_entry_point_hands_the_runner_loaded_before_anything_else():
     assert not problems, "\n".join(problems)
 
 
+def acknowledgement_imports(path, task, name, entry):
+    raw = task[action(task)]
+    args = {"file": raw} if isinstance(raw, str) else arguments(task)
+    imported = imported_tasks(path, name, args)
+    if imported is not None:
+        return [imported]
+    if args.get("tasks_from") == "{{ containercluster_install_agent_port_operation }}":
+        operations = task["vars"]["containercluster_install_agent_port_arguments"]
+        return [imported_tasks(path, name, {**args, "tasks_from": item}) for item in operations]
+    if args.get("tasks_from") == "{{ substrate_machine_entry }}":
+        defaults = ROLES / "substrate_machine" / "defaults/main.yml"
+        table = next(key for key in ("substrate_machine_arms", "substrate_machine_seed_arms")
+                     if args["name"] == "{{ " + key + "[bootwright_machine_arm] }}")
+        assert entry, (path, task)
+        return [candidate for role in role_tasks.load_mapping(defaults)[table].values()
+                if (candidate := imported_tasks(path, name, {"name": role, "tasks_from": entry})) is not None]
+    raise AssertionError((path, "resolve this import to check its acknowledgement phases", args))
+
+
+def acknowledged_phases(path, tasks, visited, entry=None):
+    phases = set()
+    for task in role_tasks.flatten(tasks):
+        reported = phase(task)
+        if reported in ("loaded", "prepared", "continue"):
+            phases.add(reported)
+        name = (action(task) or "").rsplit(".", 1)[-1].replace("include_", "import_", 1)
+        if name in ("import_tasks", "import_role"):
+            child_entry = task.get("vars", {}).get("substrate_machine_entry", entry)
+            for child in acknowledgement_imports(path, task, name, child_entry):
+                assert child is not None, (path, task)
+                key = (child, child_entry)
+                if key not in visited:
+                    visited.add(key)
+                    phases.update(acknowledged_phases(child, load(child), visited, child_entry))
+    return phases
+
+
+def test_acknowledged_phases_run_only_in_serial_one_target_plays():
+    problems, handed = [], set()
+    for playbook in sorted(PLAYBOOKS.rglob("*.yml")):
+        relative = playbook.relative_to(PLAYBOOKS).as_posix()
+        for play in load(playbook):
+            sections = ("pre_tasks", "tasks", "post_tasks", "handlers")
+            tasks = [task for section in sections for task in play.get(section) or []]
+            phases = acknowledged_phases(playbook, tasks, set())
+            if phases:
+                handed.update(phases)
+                target = "bootwright_controller" if relative == "controller/setup.yml" else "bootwright_target"
+                if play.get("hosts") != target or play.get("serial") != 1:
+                    problems.append((relative, play.get("hosts"), play.get("serial"), sorted(phases)))
+    assert handed == {"loaded", "prepared", "continue"}
+    assert not problems, problems
+
+
 def derived_variables():
     """The role variables whose defaults read a material file's bytes."""
     found = set()

@@ -75,7 +75,7 @@ func TestNoAcknowledgementIsWrittenOnceTheRunIsCanceled(t *testing.T) {
 	} {
 		t.Run(check.name, func(t *testing.T) {
 			reply := filepath.Join(t.TempDir(), "reply")
-			script := `setsid sh -c 'printf "{\"phase\":\"loaded\"}\n" >&3; exec 3>&-; ` +
+			script := `setsid sh -c 'printf "{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}\n" >&3; exec 3>&-; ` +
 				`if read -r line <&4; then printf "%s" "$line"; else printf EOF; fi > "$0.partial"; mv "$0.partial" "$0"' '` + reply + `' </dev/null >/dev/null 2>&1 & ` +
 				`exec 3>&- 4<&-; wait`
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

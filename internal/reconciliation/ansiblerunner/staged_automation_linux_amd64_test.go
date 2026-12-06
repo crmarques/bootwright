@@ -95,7 +95,7 @@ type completingAdapter struct {
 }
 
 func (a *completingAdapter) command(string, ...string) *exec.Cmd {
-	command := exec.Command("/bin/sh", "-c", `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `+
+	command := exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 		`printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3`)
 	a.mutex.Lock()
 	a.commands = append(a.commands, command)

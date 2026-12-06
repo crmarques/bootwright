@@ -49,7 +49,7 @@ func newRefusalFixture(t *testing.T) refusalFixture {
 	}
 	return refusalFixture{
 		tool:        prerequisites.ToolDefinition{Kind: "helm", Version: "3.17.3", Source: prerequisites.DependencySource{ID: "tool-helm", URL: "https://get.example.test/helm.tar.gz", SHA256: strings.Repeat("d", 64), Bytes: 1}},
-		handoff:     `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `,
+		handoff:     `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `,
 		toolPrepare: string(data) + `\n`,
 	}
 }
@@ -81,7 +81,7 @@ func TestARefusedRecordNamesItsClassifiedCause(t *testing.T) {
 		}
 		return `{"phase":"refused","reason":"` + reason + `","source":"` + source + `"}\n`
 	}
-	installing := f.handoff + acknowledged(f.toolPrepare) + acknowledged(`{"phase":"continue"}\n`)
+	installing := f.handoff + acknowledged(f.toolPrepare) + acknowledged(`{"ack":"13579bdf2468ace0","phase":"continue"}\n`)
 	for _, check := range []struct {
 		name, script, code, message, outcome string
 		routable                             bool
@@ -116,7 +116,7 @@ func TestARefusedRecordNamesItsClassifiedCause(t *testing.T) {
 func TestAStorageRefusalNamesTheFilesystemItsSourceFills(t *testing.T) {
 	f := newRefusalFixture(t)
 	bundle := t.TempDir()
-	script := f.handoff + acknowledged(f.toolPrepare) + acknowledged(`{"phase":"continue"}\n`) + `printf '{"phase":"refused","reason":"storage","source":"tool-helm"}\n' >&3; exit 2`
+	script := f.handoff + acknowledged(f.toolPrepare) + acknowledged(`{"ack":"13579bdf2468ace0","phase":"continue"}\n`) + `printf '{"phase":"refused","reason":"storage","source":"tool-helm"}\n' >&3; exit 2`
 	_, found := scriptedRun(t, script, func(request *capabilityRequest) {
 		f.request(request)
 		request.PublicationBundle = bundleLocation{Path: bundle, Writable: true}
@@ -142,7 +142,7 @@ func TestAClientInstallationThatFailsBeforeAnyAcknowledgementIsFailed(t *testing
 
 func TestAClientInstallationAfterAnAcknowledgedToolStaysUnknown(t *testing.T) {
 	f := newRefusalFixture(t)
-	result, found := scriptedRun(t, f.handoff+acknowledged(f.toolPrepare)+acknowledged(`{"phase":"continue"}\n`)+`exit 2`, f.request)
+	result, found := scriptedRun(t, f.handoff+acknowledged(f.toolPrepare)+acknowledged(`{"ack":"13579bdf2468ace0","phase":"continue"}\n`)+`exit 2`, f.request)
 	if len(found) != 1 || result.Outcome != "unknown" {
 		t.Fatalf("the client installation left %s with %+v, want unknown", result.Outcome, found)
 	}
@@ -187,7 +187,7 @@ func TestACanceledInstallationBeforeItsContinueIsFailed(t *testing.T) {
 
 func TestACanceledInstallationAfterItsContinueStaysUnknown(t *testing.T) {
 	f := newRefusalFixture(t)
-	result, err := canceledRun(t, f.handoff+acknowledged(f.toolPrepare)+acknowledged(`{"phase":"continue"}\n`)+`sleep 0.2; exit 2`, "installing helm", f.request)
+	result, err := canceledRun(t, f.handoff+acknowledged(f.toolPrepare)+acknowledged(`{"ack":"13579bdf2468ace0","phase":"continue"}\n`)+`sleep 0.2; exit 2`, "installing helm", f.request)
 	if !errors.Is(err, context.Canceled) || result.Outcome != "unknown" {
 		t.Fatalf("the canceled run left %s with %v, want unknown", result.Outcome, err)
 	}
@@ -215,8 +215,8 @@ func TestOneContinueAuthorizesEveryToolOfTheRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handoff := `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `
-	authorized := handoff + acknowledged(prepared("tool-helm", "tool-kubectl")) + acknowledged(`{"phase":"continue"}\n`)
+	handoff := `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `
+	authorized := handoff + acknowledged(prepared("tool-helm", "tool-kubectl")) + acknowledged(`{"ack":"13579bdf2468ace0","phase":"continue"}\n`)
 	both := []prerequisites.ToolDefinition{helm, kubectl}
 	for _, check := range []struct {
 		name, script     string
@@ -225,8 +225,8 @@ func TestOneContinueAuthorizesEveryToolOfTheRequest(t *testing.T) {
 	}{
 		{"the later tool's refusal", authorized + `printf '{"phase":"refused","reason":"timeout","source":"tool-kubectl"}\n' >&3; exit 2`, both, "unknown", "dl.example.test did not answer within its bounded acquisition deadline"},
 		{"the earlier tool's refusal", authorized + `printf '{"phase":"refused","reason":"dns","source":"tool-helm"}\n' >&3; exit 2`, both, "unknown", "get.example.test could not be resolved by this host's configured resolver"},
-		{"a second continue", authorized + acknowledged(`{"phase":"continue"}\n`) + `exit 2`, both, "unknown", "the Ansible capability protocol was invalid"},
-		{"a release-stamp refusal after another tool", handoff + acknowledged(prepared("tool-helm", "tool-oc")) + acknowledged(`{"phase":"continue"}\n`) + `printf '{"phase":"refused","reason":"release-stamp"}\n' >&3; exit 2`, []prerequisites.ToolDefinition{helm, oc}, "unknown", "the oc of OpenShift client release 4.21.15 does not name its frozen release"},
+		{"a second continue", authorized + acknowledged(`{"ack":"13579bdf2468ace0","phase":"continue"}\n`) + `exit 2`, both, "unknown", "the Ansible capability protocol was invalid"},
+		{"a release-stamp refusal after another tool", handoff + acknowledged(prepared("tool-helm", "tool-oc")) + acknowledged(`{"ack":"13579bdf2468ace0","phase":"continue"}\n`) + `printf '{"phase":"refused","reason":"release-stamp"}\n' >&3; exit 2`, []prerequisites.ToolDefinition{helm, oc}, "unknown", "the oc of OpenShift client release 4.21.15 does not name its frozen release"},
 		{"every tool's evidence after one continue", authorized + `printf '` + string(completed) + `\n' >&3; exit 0`, both, "changed", ""},
 	} {
 		t.Run(check.name, func(t *testing.T) {
@@ -250,7 +250,7 @@ func TestOneContinueAuthorizesEveryToolOfTheRequest(t *testing.T) {
 func TestAToolOutsideTheVocabularyNamesItsReasonAndSource(t *testing.T) {
 	sha := strings.Repeat("d", 64)
 	helm := prerequisites.ToolDefinition{Kind: "helm", Version: "3.17.3", Source: prerequisites.DependencySource{ID: "tool-helm", URL: "https://get.example.test/helm.tar.gz", SHA256: sha, Bytes: 1}}
-	script := `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; printf '{"phase":"refused","reason":"tool-projection","source":"tool-helm"}\n' >&3; exit 2`
+	script := `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; printf '{"phase":"refused","reason":"tool-projection","source":"tool-helm"}\n' >&3; exit 2`
 	_, found := scriptedRun(t, script, func(request *capabilityRequest) { request.Tools = []prerequisites.ToolDefinition{helm} })
 	if len(found) != 1 || found[0].Code != "controller.unsupported" || found[0].Remediation != "use one Bootwright build; report this as a defect" ||
 		found[0].Message != "the collection refused the helm 3.17.3 client this build froze: its definition names another archive or members than its kind publishes" {

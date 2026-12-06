@@ -18,6 +18,7 @@ import (
 
 // Record is one decoded record, carrying exactly its phase's members.
 type Record struct {
+	Ack         string
 	Phase       string
 	Group       string
 	Status      string
@@ -120,11 +121,11 @@ type phase struct {
 
 // phases is the one table of which runner admits which phase.
 var phases = map[string]phase{
-	"loaded":    {members: []string{"phase"}, admitted: Lifecycle | Controller},
+	"loaded":    {members: []string{"ack", "phase"}, admitted: Lifecycle | Controller},
 	"group":     {members: []string{"group", "phase", "status"}, admitted: Lifecycle, detail: Lifecycle, progress: Lifecycle},
-	"prepared":  {members: []string{"phase", "preparation"}, admitted: Lifecycle | Controller},
+	"prepared":  {members: []string{"ack", "phase", "preparation"}, admitted: Lifecycle | Controller},
 	"native":    {members: []string{"phase"}, admitted: Controller},
-	"continue":  {members: []string{"phase"}, admitted: Controller},
+	"continue":  {members: []string{"ack", "phase"}, admitted: Controller},
 	"completed": {members: []string{"evidence", "outcome", "phase"}, admitted: Lifecycle | Controller, warnings: Lifecycle, projection: Lifecycle},
 	"refused":   {members: []string{"phase", "reason"}, admitted: Lifecycle | Controller, source: Controller, detail: Lifecycle, nativeError: Lifecycle},
 	"stopped":   {members: []string{"host", "kind", "phase", "task"}, admitted: Lifecycle, role: Lifecycle},
@@ -325,6 +326,9 @@ func shape(members map[string]json.RawMessage, admission Admission) (Record, err
 			return Record{}, errRecord
 		}
 	}
+	if raw, acknowledged := members["ack"]; acknowledged && !ackToken(raw, &record.Ack) {
+		return Record{}, errRecord
+	}
 	valid := true
 	switch record.Phase {
 	case "group":
@@ -366,6 +370,21 @@ func shape(members map[string]json.RawMessage, admission Admission) (Record, err
 		return Record{}, errRecord
 	}
 	return record, nil
+}
+
+// ackToken admits exactly the ASCII string that the adapter can compare with
+// the authorization line. It belongs only to the live protocol record.
+func ackToken(raw json.RawMessage, token *string) bool {
+	const size = 16
+	if len(raw) != size+2 || !text(raw, token) || len(*token) != size {
+		return false
+	}
+	for _, ch := range *token {
+		if !(ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func progress(raw json.RawMessage) (*Progress, bool) {

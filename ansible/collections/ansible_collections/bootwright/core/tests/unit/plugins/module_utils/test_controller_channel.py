@@ -3,6 +3,7 @@
 import json
 import os
 import unittest
+from unittest.mock import patch
 
 from ansible_collections.bootwright.core.plugins.module_utils import controller_channel
 
@@ -73,18 +74,28 @@ class ControllerChannel(unittest.TestCase):
                 controller_channel.emit({"phase": "loaded", "pad": "x" * 65536})
             self.assertEqual(channel.written(), b"")
 
-    def test_acknowledgement_accepts_only_the_exact_authorization(self):
-        # Framing stops at the first newline, so anything the runner sends after
-        # one authorization stays unread rather than corrupting this exchange.
-        for accepted in (b"proceed\n", b"proceed\nproceed\n"):
+    def test_acknowledgement_accepts_the_nonce_written_in_the_record(self):
+        ack = b"proceed 0123456789abcdef\n"
+        # Each exchange reads one line. Another line is left for its own
+        # exchange and will have to identify that exchange's record.
+        for accepted in (ack, ack + b"proceed fedcba9876543210\n"):
             with self.subTest(response=accepted):
-                with Channel(response=accepted):
-                    controller_channel.emit({"phase": "loaded"}, acknowledge=True)
-        for refused in (b"proceed", b"stop\n", b"", b"proceedX\n", b"PROCEED\n", b" proceed\n"):
+                record = {"phase": "loaded"}
+                with patch.object(controller_channel.os, "urandom", return_value=bytes.fromhex("0123456789abcdef")):
+                    with Channel(response=accepted) as channel:
+                        controller_channel.emit(record, acknowledge=True)
+                        written = channel.written()
+                self.assertEqual(json.loads(written), {"ack": "0123456789abcdef", "phase": "loaded"})
+                self.assertEqual(record, {"phase": "loaded"})
+
+    def test_emit_refuses_an_acknowledgement_for_another_record(self):
+        for refused in (b"proceed fedcba9876543210\n", b"proceed\n", b"",
+                        b"proceed 0123456789abcdefxx\n", b"proceed 0123456789abcdef"):
             with self.subTest(response=refused):
-                with Channel(response=refused):
-                    with self.assertRaises(ValueError):
-                        controller_channel.emit({"phase": "loaded"}, acknowledge=True)
+                with patch.object(controller_channel.os, "urandom", return_value=bytes.fromhex("0123456789abcdef")):
+                    with Channel(response=refused):
+                        with self.assertRaisesRegex(ValueError, "^authorization$"):
+                            controller_channel.emit({"phase": "loaded"}, acknowledge=True)
 
     def test_unacknowledged_message_never_reads_authorization(self):
         with Channel(response=b"stop\n") as channel:

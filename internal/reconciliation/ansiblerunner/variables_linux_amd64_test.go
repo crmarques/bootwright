@@ -82,7 +82,7 @@ func requestReader(t *testing.T, job *string, written *[]byte) Runner {
 				*written = data
 			}
 		}
-		return exec.Command("/bin/sh", "-c", `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4
+		return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4
 printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3`)
 	}
 	return runner
