@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 type statusResult struct {
@@ -23,9 +24,32 @@ type statusResult struct {
 	Registration    *statusRegistration    `json:"registration,omitempty"`
 	Handoff         statusHandoff          `json:"handoff"`
 	Contradictions  []string               `json:"contradictions"`
+	Damaged         []statusDamage         `json:"damaged,omitempty"`
 	Capacity        *statusCapacity        `json:"capacity,omitempty"`
 	OutdatedClients []outdatedClient       `json:"outdatedClients,omitempty"`
 	Paths           []statusPath           `json:"paths,omitempty"`
+}
+
+type statusDamage struct {
+	Scope   string `json:"scope"`
+	Subject string `json:"subject"`
+	Refusal string `json:"code"`
+	Message string `json:"message"`
+	Exit    string `json:"exit"`
+}
+
+func displayStatusDamage(damaged []contexts.Damage) []statusDamage {
+	if len(damaged) == 0 {
+		return nil
+	}
+	out := make([]statusDamage, 0, len(damaged))
+	for _, damage := range damaged {
+		out = append(out, statusDamage{
+			Scope: escapeDisplayLine(string(damage.Scope)), Subject: escapeDisplayLine(damage.Subject), Refusal: escapeDisplayLine(damage.Code),
+			Message: escapeDisplayLine(damage.Message), Exit: escapeDisplayLine(damage.Exit),
+		})
+	}
+	return out
 }
 
 type outdatedClient struct {
@@ -184,6 +208,7 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 		NextSteps:       displayLines(result.NextSteps),
 		Handoff:         statusHandoff{Ready: result.Handoff.Ready, Reasons: displayLines(result.Handoff.Reasons)},
 		Contradictions:  displayLines(result.Contradictions),
+		Damaged:         displayStatusDamage(result.Damaged),
 		Capacity:        displayStatusCapacity(result.Capacity),
 		OutdatedClients: displayOutdatedClients(result.OutdatedClients),
 		Paths:           displayPaths(result.Paths),
@@ -317,6 +342,12 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 	if len(result.Contradictions) != 0 {
 		text.section("Contradictions")
 		text.lines(result.Contradictions)
+	}
+	if len(result.Damaged) != 0 {
+		text.section("Damaged")
+		for _, damage := range result.Damaged {
+			text.lines([]string{damage.Message, "Next: " + damage.Exit})
+		}
 	}
 	writeStatusCapacity(&text, result.Capacity)
 	writeStatusPaths(&text, result.Paths)

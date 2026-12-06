@@ -6,6 +6,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 type PlanRequest struct {
@@ -493,6 +494,7 @@ type StatusResult struct {
 	// Contradictions names what the context's records contradict, in the
 	// words a refusal that points at status names each of them.
 	Contradictions  []string
+	Damaged         []contexts.Damage
 	OutdatedClients []OutdatedClient
 	Capacity        *Capacity
 	// Paths is set only when asked: store, logs, hosted, libvirt-images.

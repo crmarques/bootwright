@@ -960,6 +960,11 @@ apply, since its presented plan names them.
 While a mutation holds the lease, these recorded next steps are for after
 the mutation ends. See [recovery](#recovering-an-interrupted-lifecycle-operation).
 
+Over a selected revision this build no longer compiles, `status` still reads
+the operation and derives its steps by the same rule; idle, where the apply
+would refuse with the compiler's diagnostics, it offers the input update
+`context update --name <name> --input-dir <dir>` instead.
+
 `status` considers, in order, the current operation's verb (`apply --dry-run` and
 `apply` when idle), `destroy` over an incomplete apply, `install`,
 and `context delete --name <name> --purge`. A candidate verb is

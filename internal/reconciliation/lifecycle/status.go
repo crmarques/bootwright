@@ -206,27 +206,9 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 		Readiness:       []ReadinessGap{},
 		Contradictions:  []string{},
 	}
-	state, report, err := s.compiler.Compile(ctx, view.Inputs())
+	selected, uncompiled, damaged, err := s.desiredStatus(ctx, view, result)
 	if err != nil {
 		return nil, nil, err
-	}
-	var selected *api.Catalog
-	if state != nil && report != nil {
-		catalog := state.Effective()
-		selected = &catalog
-		environment := ""
-		if environments := catalog.OfKind(api.Environment); len(environments) == 1 {
-			environment = environments[0].Name()
-		}
-		result.Desired = DesiredSummary{
-			Revision: view.Identity().Revision, Environment: environment,
-			Files: report.Counts.FilesSeen, Objects: report.Counts.ObjectsDecoded,
-		}
-		claimed, refused := s.capabilityKinds(), Identities(s.unsupportedRefusals(state, nil))
-		result.Clusters = clusterSummaries(catalog, api.ContainerClusterCategory, claimed, refused)
-		result.StorageClusters = storageSummaries(catalog, claimed, refused)
-		result.Shared = refusedServices(serviceSummaries(catalog, claimed, s.options.EffectBearing), refused)
-		result.Secrets = SecretSummary{Declared: len(catalog.OfKind(api.Secret))}
 	}
 	store := s.store(view)
 	result.Capacity = capacity(ctx, view, store)
@@ -236,11 +218,21 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	}
 	result.SetupChecks = setupChecks(view, index.Current != "")
 	if index.Current == "" {
-		return result, selected, s.idleStatus(ctx, view, store, result)
+		if err := s.idleStatus(ctx, view, store, result); err != nil || !damaged {
+			return result, selected, err
+		}
+		uncompiled.Exit = "replace its input with " + updateCommand(view.Identity().Name)
+		result.Damaged, result.NextSteps = append(result.Damaged, uncompiled), []string{updateCommand(view.Identity().Name)}
+		return result, selected, nil
 	}
 	operation, err := store.ReadOperation(ctx, index.Current)
 	if err != nil {
 		return nil, nil, err
+	}
+	if damaged {
+		uncompiled.Exit = "take back what operation " + operation.ID + " owns with " + contextCommand(view.Identity().Name, string(reconciliation.Destroy)) +
+			", which plans from its frozen plan, or continue it with the build that registered it, " + buildIdentity(operation.Executable)
+		result.Damaged = append(result.Damaged, uncompiled)
 	}
 	plan, err := store.ReadPlan(ctx, operation.ID)
 	if err != nil {
@@ -294,6 +286,36 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 		return nil, nil, err
 	}
 	return result, selected, nil
+}
+
+func (s engine) desiredStatus(ctx context.Context, view View, result *StatusResult) (*api.Catalog, contexts.Damage, bool, error) {
+	state, report, err := s.compiler.Compile(ctx, view.Inputs())
+	uncompiled, damaged := revisionDamage(ctx, view, err)
+	if err != nil && !damaged {
+		return nil, contexts.Damage{}, false, err
+	}
+	if damaged {
+		result.Desired.Revision = view.Identity().Revision
+	}
+	var selected *api.Catalog
+	if state != nil && report != nil {
+		catalog := state.Effective()
+		selected = &catalog
+		environment := ""
+		if environments := catalog.OfKind(api.Environment); len(environments) == 1 {
+			environment = environments[0].Name()
+		}
+		result.Desired = DesiredSummary{
+			Revision: view.Identity().Revision, Environment: environment,
+			Files: report.Counts.FilesSeen, Objects: report.Counts.ObjectsDecoded,
+		}
+		claimed, refused := s.capabilityKinds(), Identities(s.unsupportedRefusals(state, nil))
+		result.Clusters = clusterSummaries(catalog, api.ContainerClusterCategory, claimed, refused)
+		result.StorageClusters = storageSummaries(catalog, claimed, refused)
+		result.Shared = refusedServices(serviceSummaries(catalog, claimed, s.options.EffectBearing), refused)
+		result.Secrets = SecretSummary{Declared: len(catalog.OfKind(api.Secret))}
+	}
+	return selected, uncompiled, damaged, nil
 }
 
 func (s engine) lifecycleSummary(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates, blocks []BlockResult, logs []string) (*LifecycleSummary, error) {
@@ -959,4 +981,19 @@ func ReadUnfinished(ctx context.Context, workspace Workspace, operations Operati
 		return nil
 	})
 	return found, unfinished, err
+}
+
+func revisionDamage(ctx context.Context, view View, err error) (contexts.Damage, bool) {
+	reported := diagnostics.Of(err)
+	if err == nil || ctx.Err() != nil || len(reported) == 0 {
+		return contexts.Damage{}, false
+	}
+	return contexts.Damage{
+		Scope: contexts.RevisionDamage, Subject: view.Identity().Revision, Code: reported[0].Code,
+		Message: "revision " + view.Identity().Revision + " of context " + view.Identity().Name + " no longer compiles: " + reported[0].Message,
+	}, true
+}
+
+func updateCommand(name string) string {
+	return "bootwright context update --name " + name + " --input-dir <dir>"
 }

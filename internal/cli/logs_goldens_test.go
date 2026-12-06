@@ -116,5 +116,7 @@ func logsGoldens() []cliGolden {
 		{golden: "cli-status-registration-interrupted", args: "status --context lab", record: func(r *dispatchRecord) { r.result.lifecycleStatus = registrationStatus(false) }},
 		{golden: "cli-status-registration-interrupted-json", args: "status --context lab --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = registrationStatus(false) }},
 		{golden: "cli-status-registration-registering", args: "status --context lab", record: func(r *dispatchRecord) { r.result.lifecycleStatus = registrationStatus(true) }},
+		{golden: "cli-status-revision-damaged", args: "status --context lab", record: func(r *dispatchRecord) { r.result.lifecycleStatus = revisionDamagedStatus() }},
+		{golden: "cli-status-revision-damaged-json", args: "status --context lab --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = revisionDamagedStatus() }},
 	}
 }

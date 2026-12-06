@@ -46,12 +46,12 @@ func AlreadyExists(record Record) error {
 		"replace its input with bootwright context update --name "+record.Name+" --input-dir <dir>, or delete it with bootwright context delete --name "+record.Name+" --purge")
 }
 
-// IncompleteOperation refuses an update while an operation is incomplete. Its
-// destroy is named outright, because it plans from the frozen plan and so
-// still runs when status cannot compile the stored input.
+// IncompleteOperation refuses an update while an operation is incomplete: it
+// names the destroy, which plans from the frozen plan, and where the build
+// that registered the operation is listed.
 func IncompleteOperation(name string) error {
 	return diagnostics.NewFailureWithRemediation("context.state", "context "+name+" has an incomplete operation, which continues from the input it froze", "",
-		"continue it with the command bootwright status --context "+name+" names, or take back what it owns with bootwright destroy --context "+name+", then repeat the update")
+		"take back what it owns with bootwright destroy --context "+name+", which plans from the frozen plan, or continue it with the build that registered it, which bootwright context list names, then repeat the update")
 }
 
 func heldCause(name string, held Disposition) (string, string, bool) {

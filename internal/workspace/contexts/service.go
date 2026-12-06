@@ -552,7 +552,6 @@ func (s Service) Current(ctx context.Context, _ CurrentRequest) (*CurrentResult,
 	return &CurrentResult{Context: current}, ctx.Err()
 }
 
-// damageOf is the damage a store view lists for one context, nil when none.
 func damageOf(damage []Damage, name string) *Damage {
 	for _, found := range damage {
 		if found.Scope == ContextDamage && found.Subject == name {

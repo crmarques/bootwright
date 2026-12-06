@@ -127,9 +127,6 @@ var errAbsentRoot = errors.New("state root is absent")
 
 // readScope is how one entry point's read prologue refuses an absent root or,
 // when registered, an absent registry, and a root lock another command holds.
-// A verified read refuses only the damage of the context it names, or of
-// every context when it serves them all; one naming none hands the damage to
-// damaged.
 type readScope struct {
 	absent     error
 	registered bool
@@ -556,10 +553,8 @@ func (s *Store) recoverInitialRegistry(ctx context.Context, root *directory) (bo
 
 type provenMappings map[contexts.Record]int64
 
-// proveMappings proves every ready context's mapping except skip's. Store
-// damage refuses; a context's own damage is returned under its name, and that
-// context counts at the per-manifest bound toward the total, so nothing read
-// from it can carry the store past its limit.
+// proveMappings proves every ready context's mapping except skip's; store
+// damage refuses, and a context's own damage is returned under its name.
 func proveMappings(ctx context.Context, root *directory, registry contexts.Registry, skip string, proven provenMappings, leased map[string]*directory) (provenMappings, map[string]contexts.Damage, error) {
 	if _, err := readControllerStored(ctx, root, registry); err != nil {
 		return nil, nil, err
@@ -615,9 +610,7 @@ func proveMappings(ctx context.Context, root *directory, registry contexts.Regis
 	return sizes, damaged, root.Verify()
 }
 
-// manifestBound refuses a total of referenced manifest bytes beyond its
-// limit, counting each damaged context at the per-manifest bound and naming
-// each so counted, in name order, with its own exit.
+// manifestBound counts each damaged context at the per-manifest bound.
 func manifestBound(sizes provenMappings, damaged map[string]contexts.Damage) error {
 	total := int64(0)
 	for _, size := range sizes {
@@ -647,8 +640,6 @@ func manifestBound(sizes provenMappings, damaged map[string]contexts.Damage) err
 	}.Refusal()
 }
 
-// damagedContext is a ready context's damage: it refuses the commands naming
-// that context and is listed by those naming none.
 type damagedContext struct {
 	damage  contexts.Damage
 	failure error
@@ -666,7 +657,6 @@ func damageOf(err error) (contexts.Damage, bool) {
 	return damaged.damage, true
 }
 
-// refuseDamage refuses with the damage of the context name, if it has one.
 func refuseDamage(damaged map[string]contexts.Damage, name string) error {
 	if damage, found := damaged[name]; found && name != "" {
 		return damage.Refusal()
@@ -674,8 +664,6 @@ func refuseDamage(damaged map[string]contexts.Damage, name string) error {
 	return nil
 }
 
-// refuseEveryDamage refuses with every damaged context, in name order, one
-// diagnostic each.
 func refuseEveryDamage(damaged map[string]contexts.Damage) error {
 	if len(damaged) == 0 {
 		return nil
@@ -687,7 +675,6 @@ func refuseEveryDamage(damaged map[string]contexts.Damage) error {
 	return failure
 }
 
-// damageList is the damage of a store's contexts in name order.
 func damageList(damaged map[string]contexts.Damage) []contexts.Damage {
 	list := []contexts.Damage{}
 	for _, name := range slices.Sorted(maps.Keys(damaged)) {
@@ -1152,8 +1139,6 @@ func (t *transaction) record(name string) (contexts.Record, error) {
 	return contexts.Record{}, state("context name has no registry reservation")
 }
 
-// undamaged refuses a named context whose mapping failed the transaction's
-// proof, with that context's damage.
 func (t *transaction) undamaged(name string) error {
 	return refuseDamage(t.damaged, name)
 }
@@ -1542,6 +1527,9 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 	if registry.Version != t.registry.Version || registry.Controller != t.registry.Controller || len(registry.Contexts) != len(t.registry.Contexts) {
 		return state("context commit cannot change reserved identities")
 	}
+	if err := t.refuseRewritten(registry, t.damaged); err != nil {
+		return err
+	}
 	for _, prior := range t.registry.Contexts {
 		index := slices.IndexFunc(registry.Contexts, func(next contexts.Record) bool { return next.Name == prior.Name })
 		if index < 0 {
@@ -1550,9 +1538,6 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 		next := registry.Contexts[index]
 		if next == prior {
 			continue
-		}
-		if err := t.undamaged(prior.Name); err != nil {
-			return err
 		}
 		if next.SelectionSequence != prior.SelectionSequence || next.SelectionDigest != prior.SelectionDigest {
 			return state("registry selection history is owned by the selection publication")
@@ -1613,16 +1598,9 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 	if err := t.verifyLeasedMappings(ctx); err != nil {
 		return err
 	}
-	mappings, damaged, err := proveMappings(ctx, t.root, registry, "", t.mappings, t.leases)
+	mappings, err := t.proveRewritten(ctx, registry)
 	if err != nil {
 		return err
-	}
-	for _, next := range registry.Contexts {
-		if prior, err := t.record(next.Name); err == nil && prior != next {
-			if err := refuseDamage(damaged, next.Name); err != nil {
-				return err
-			}
-		}
 	}
 	if err := t.recordSelections(ctx, &registry); err != nil {
 		return err
@@ -1631,11 +1609,33 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 		return err
 	}
 	t.mappings = mappings
-	t.damaged = damaged
 	t.committed = true
 	for _, record := range registry.Contexts {
 		if err := t.collectRevisions(ctx, record.Name); err != nil {
 			return state("context was published, but input revision cleanup is incomplete; inspect the context before retrying")
+		}
+	}
+	return nil
+}
+
+func (t *transaction) proveRewritten(ctx context.Context, registry contexts.Registry) (provenMappings, error) {
+	mappings, damaged, err := proveMappings(ctx, t.root, registry, "", t.mappings, t.leases)
+	if err != nil {
+		return nil, err
+	}
+	if err := t.refuseRewritten(registry, damaged); err != nil {
+		return nil, err
+	}
+	t.damaged = damaged
+	return mappings, nil
+}
+
+func (t *transaction) refuseRewritten(registry contexts.Registry, damaged map[string]contexts.Damage) error {
+	for _, next := range registry.Contexts {
+		if prior, err := t.record(next.Name); err == nil && prior != next {
+			if err := refuseDamage(damaged, next.Name); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
