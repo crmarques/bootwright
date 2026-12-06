@@ -12,11 +12,13 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 const (
-	templateCephHosts = 6
-	grownClusterHosts = 11
+	templateCephHosts    = 6
+	grownClusterHosts    = 11
+	removalThawsPerBlock = 80
 )
 
 func grownMachine(cluster, host, index, address int, mgrs []string) string {
@@ -278,5 +280,26 @@ func TestTheTemplateGrownToSixtyFourCephHostsPlans(t *testing.T) {
 	if blocks != 402 || marginBlocks != 462 || hostsOf(clusters) != 111 {
 		t.Fatalf("64 managed physical Ceph hosts plan %d blocks and %d hosts %d, and %d hosts refuse first, which ceph.md states as 402, 462 and 111: %s",
 			blocks, hostsOf(margin), marginBlocks, hostsOf(clusters), reported[0].Message)
+	}
+}
+
+func TestTheTemplateGrownToSixtyFourCephHostsPlansItsRemovalInLinearReads(t *testing.T) {
+	state, _, err := compiledAcceptance(grownTemplate(t, clustersFor(64-templateCephHosts)))
+	if err != nil {
+		t.Fatalf("the grown template does not compile: %+v", diagnostics.Of(err))
+	}
+	frozen, err := planOffline(t, state, "env-ha-grown")
+	if err != nil {
+		t.Fatalf("the template grown to 64 managed physical Ceph hosts refuses: %+v", diagnostics.Of(err))
+	}
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	before := reconciliation.Thaws()
+	removal, err := lifecycle.RemovalPreview(t.Context(), resolver, frozen.Plan, nil)
+	thaws := reconciliation.Thaws() - before
+	if err != nil {
+		t.Fatalf("the removal of 64 managed physical Ceph hosts refuses: %+v", diagnostics.Of(err))
+	}
+	if blocks := len(frozen.Plan.Blocks); blocks != 402 || len(removal.Plan.Blocks) != 410 || thaws > removalThawsPerBlock*uint64(blocks) {
+		t.Fatalf("the removal of %d applied blocks plans %d blocks and reads frozen requests %d times, over %d per applied block", blocks, len(removal.Plan.Blocks), thaws, removalThawsPerBlock)
 	}
 }

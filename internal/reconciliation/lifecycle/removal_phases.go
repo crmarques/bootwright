@@ -40,13 +40,14 @@ func (s Service) computePhases(plan reconciliation.Plan) removalPhases {
 	plan = removalGraph(plan)
 	proofs := map[string][][]string{}
 	retired, consumerHosts, survivors, witnesses := s.retiredWithHosts(plan, proofs)
+	roles, waived := s.survivorRoles(plan), waivedRoots(plan)
 	for {
 		boundary := s.deferral(plan, retired)
 		boundary.retired, boundary.survivors, boundary.retirementProofs = retired, survivors, proofs
 		boundary.leavesWith = map[string][]string{}
 		unretired := false
 		for _, block := range plan.Blocks {
-			if retired[block.ID] && (s.hostsDeferred(block, plan, boundary.machines) || machinesDeferred(consumerHosts[block.ID], plan, boundary.machines)) {
+			if retired[block.ID] && (s.hostsDeferred(withWaivedRoots(block, waived), roles, plan, boundary.machines) || machinesDeferred(consumerHosts[block.ID], plan, boundary.machines)) {
 				delete(retired, block.ID)
 				unretired = true
 			}
@@ -91,9 +92,8 @@ func (s Service) preStopRemoval(plan reconciliation.Plan, boundary *removalPhase
 	}
 }
 
-func (s Service) hostsDeferred(block reconciliation.Block, plan reconciliation.Plan, deferred map[string]bool) bool {
-	block = withWaivedRoots(block, waivedRoots(plan))
-	survives := s.survivingHosts(block, s.survivorRoles(plan))
+func (s Service) hostsDeferred(block reconciliation.Block, roles hostFates, plan reconciliation.Plan, deferred map[string]bool) bool {
+	survives := s.survivingHosts(block, roles)
 	hosts := slices.DeleteFunc(s.witnessHosts(block), func(machine string) bool { return survives[machine] })
 	return machinesDeferred(hosts, plan, deferred)
 }
@@ -232,9 +232,9 @@ func reachBefore(plan reconciliation.Plan) map[string]map[string]bool {
 }
 
 func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][][]string) (map[string]bool, map[string][]string, map[string][]SurvivingConsumer, map[string][]string) {
-	before := reachBefore(plan)
+	before, steps := reachBefore(plan), s.candidateSteps(plan)
 	meets := func(block, after reconciliation.Block, need, machine string) bool {
-		return before[block.ID][after.ID] && s.meetsNeed(block, after, need, machine)
+		return before[block.ID][after.ID] && s.meetsNeed(steps[block.ID], block, after, need, machine)
 	}
 	retired, witnessed := map[string]bool{}, map[string][]string{}
 	roles := s.survivorRoles(plan)
@@ -284,22 +284,41 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 	return retired, consumerHosts, survivors, witnessed
 }
 
-func (s Service) meetsNeed(block, after reconciliation.Block, need, machine string) bool {
-	if s.recordsNothing(block) {
+type candidateStep struct {
+	resolved, nothing bool
+	link              HostLink
+	own               bool
+	coverage          string
+	terminal          HostRetirement
+}
+
+func (s Service) candidateSteps(plan reconciliation.Plan) map[string]candidateStep {
+	steps := make(map[string]candidateStep, len(plan.Blocks))
+	for _, block := range plan.Blocks {
+		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
+		terminal, _ := capability.(HostRetirement)
+		link, own := s.ownHost(block)
+		steps[block.ID] = candidateStep{resolved: ok, nothing: s.recordsNothing(block), link: link, own: own, coverage: s.coverage(block), terminal: terminal}
+	}
+	return steps
+}
+
+func (s Service) meetsNeed(step candidateStep, block, after reconciliation.Block, need, machine string) bool {
+	if step.nothing || !step.resolved {
 		return false
 	}
-	capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
-	if !ok {
-		return false
-	}
-	if terminal, retires := capability.(HostRetirement); retires && need == reconciliation.NeedHostReleased && terminal.RetiresHost(block, after, machine) {
+	if step.retiresHost(block, after, need, machine) {
 		return true
 	}
-	coverage := s.coverage(block)
-	if !s.stepOf(block, machine) || coverage == "" {
+	coverage := step.coverage
+	if !step.own || step.link.Machine != machine || coverage == "" {
 		return false
 	}
 	return need == reconciliation.NeedHostReleased || need == reconciliation.NeedRootGone && (reconciliation.RootGone(coverage) || coverage == reconciliation.CoverageWaived && s.cleansKeptRoot(after))
+}
+
+func (step candidateStep) retiresHost(block, after reconciliation.Block, need, machine string) bool {
+	return step.terminal != nil && need == reconciliation.NeedHostReleased && step.terminal.RetiresHost(block, after, machine)
 }
 
 func (s Service) coverage(block reconciliation.Block) string {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 
 	"github.com/crmarques/bootwright/internal/canonicaljson"
 )
@@ -53,10 +54,15 @@ func ThawVersion[T any](data []byte, subject, want string) (T, error) {
 	return request, nil
 }
 
+var thaws atomic.Uint64
+
+func Thaws() uint64 { return thaws.Load() }
+
 // Thaw reads one exact frozen shape, refusing a body this shape does not
 // declare. A decoder reads the version through ThawVersion instead, so an
 // unsupported version is named rather than reported as unreadable bytes.
 func Thaw[T any](data []byte, subject string) (T, error) {
+	thaws.Add(1)
 	var request, empty T
 	switch err := canonicaljson.DecodeClosed(data, &request); {
 	case err == nil:
