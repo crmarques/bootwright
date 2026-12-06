@@ -430,7 +430,14 @@ func writeLifecycleOperationAs(out io.Writer, result *lifecycle.OperationResult,
 	if stopped && result.Receipt.State == "paused" {
 		status, title = "PAUSED", title+" until the operator acts on the error below"
 	}
+	var tally string
+	if result.Receipt.State == "failed" || result.Receipt.State == "unknown" {
+		title, tally = stoppedStepTitle(title, result.Blocks)
+	}
 	text.headline(status, title)
+	if tally != "" {
+		text.lines([]string{tally})
+	}
 	if result.Settled {
 		text.section("")
 		text.lines([]string{settledNote(result)})
@@ -459,6 +466,32 @@ func writeLifecycleOperationAs(out io.Writer, result *lifecycle.OperationResult,
 		return err
 	}
 	return writeReceipt(out, result.Receipt)
+}
+
+func stoppedStepTitle(title string, blocks []lifecycle.BlockResult) (string, string) {
+	counts := map[string]int{}
+	first := -1
+	for index, block := range blocks {
+		counts[block.State]++
+		if first < 0 && block.State != "done" {
+			first = index
+		}
+	}
+	if first < 0 {
+		return title, ""
+	}
+	var tally []string
+	for _, state := range []string{"done", "failed", "unknown", "running", "pending"} {
+		if count := counts[state]; count != 0 {
+			label := state
+			if state == "pending" {
+				label = "not started"
+			}
+			tally = append(tally, fmt.Sprintf("%d %s", count, label))
+		}
+	}
+	return fmt.Sprintf("%s at step %d of %d: %s", title, first+1, len(blocks), blocks[first].Description),
+		strings.Join(tally, " · ")
 }
 
 // settledNote says why an operation performed nothing, and names what it

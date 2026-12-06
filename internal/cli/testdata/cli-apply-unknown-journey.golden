@@ -1,4 +1,5 @@
-  ! Apply unknown
+  ! Apply unknown at step 3 of 6: realize the virtual machine rhel-01 and its emulated BMC
+    2 done · 1 unknown · 3 not started
 
   Result
   Infrastructure
@@ -6,12 +7,13 @@
   Substrates
     [DONE] realize the libvirt host of lab-libvirt on controller (changed)
   Machines
-    [UNKNOWN] realize the virtual machine rhel-01 and its emulated BMC (unknown)
+    [UNKNOWN] realize the virtual machine rhel-01 and its emulated BMC
+      its observation proved neither the effect nor its absence
   Clusters
-    [PENDING] install the cluster ocp-01 (pending), waiting for machine-rhel-01
+    [PENDING] install the cluster ocp-01, waiting for machine-rhel-01
   Add-ons
-    [PENDING] install the add-on gitops on ocp-01 (pending), waiting for cluster-install-ocp-01
-    [PENDING] install the add-on logging on ocp-01 (pending), waiting for addon-gitops-ocp-01
+    [PENDING] install the add-on gitops on ocp-01, waiting for cluster-install-ocp-01
+    [PENDING] install the add-on logging on ocp-01, waiting for addon-gitops-ocp-01
 
     Logs    /var/log/bootwright/contexts/lab/operations/op-01010101010101010101010101010101
     Follow  bootwright logs --context lab --operation op-01010101010101010101010101010101

@@ -28,10 +28,13 @@
   Infrastructure
     [DONE] serve artifacts for lab-artifacts on controller
     [FAIL] proxy egress for lab-proxy on controller
+      the adapter operation did not complete
   Substrates
     [DONE] realize the libvirt host of lab-libvirt on controller
   Machines
     [UNKNOWN] realize the virtual machine rhel-01 and its emulated BMC
+      domain bootwright-lab-rhel-01 on Machine hypervisor at 192.0.2.5 does not carry this
+      context's ownership
     [PENDING] install the operating system of rhel-01
 
       Registered by  1.4.0 (9f2c1ab)

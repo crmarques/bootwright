@@ -221,6 +221,7 @@ type statusBlock struct {
 	Description string            `json:"description"`
 	Stage       string            `json:"stage"`
 	State       string            `json:"state"`
+	Outcome     string            `json:"outcome"`
 	Attempts    int               `json:"attempts"`
 	Unresolved  *statusUnresolved `json:"unresolved,omitempty"`
 	Failure     *statusFailure    `json:"failure,omitempty"`
@@ -297,9 +298,13 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 	if summary := result.Lifecycle; summary != nil {
 		blocks := make([]statusBlock, 0, len(summary.Blocks))
 		for _, block := range summary.Blocks {
+			outcome := block.Outcome
+			if outcome == "" {
+				outcome = block.State
+			}
 			row := statusBlock{
 				ID: escapeDisplayLine(block.ID), Description: escapeDisplayLine(block.Description),
-				Stage: escapeDisplayLine(block.Stage), State: escapeDisplayLine(block.State), Attempts: block.Attempts,
+				Stage: escapeDisplayLine(block.Stage), State: escapeDisplayLine(block.State), Outcome: escapeDisplayLine(outcome), Attempts: block.Attempts,
 			}
 			if block.Unresolved != nil {
 				row.Unresolved = &statusUnresolved{Reason: escapeDisplayLine(block.Unresolved.Reason), Remedy: escapeDisplayLine(block.Unresolved.Remedy)}

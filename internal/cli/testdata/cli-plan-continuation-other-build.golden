@@ -3,11 +3,11 @@
 
   Plan
   Infrastructure · 1 block
-    ○ 1. serve artifacts for lab-artifacts on controller · done
+    ✓ 1. serve artifacts for lab-artifacts on controller · done
       create-container-unit
 
   Substrates · 1 block
-    ○ 2. realize the libvirt host of lab-libvirt on controller · failed
+    ! 2. realize the libvirt host of lab-libvirt on controller · failed
       create-libvirt-pool lab-libvirt
 
   Machines · 1 block

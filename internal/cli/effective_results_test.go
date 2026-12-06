@@ -46,7 +46,7 @@ func TestEffectiveSuccessPreservesCanonicalBytesAndNativeValues(t *testing.T) {
 			}
 			continue
 		}
-		want := `{"schemaVersion":"v1alpha1","command":"render effective","ok":true,"exitCode":0,"result":{"counts":{"filesSeen":3,"objectsDecoded":4},"effectiveState":` + strings.TrimSuffix(string(canonicalJSON), "\n") + `},"diagnostics":[],"logs":[]}` + "\n"
+		want := `{"schemaVersion":"v1alpha1","command":"render effective","ok":true,"exitCode":0,"result":{"kind":"EffectiveState","counts":{"filesSeen":3,"objectsDecoded":4},"effectiveState":` + strings.TrimSuffix(string(canonicalJSON), "\n") + `},"diagnostics":[],"logs":[]}` + "\n"
 		if out.String() != want {
 			t.Fatalf("effective envelope changed:\n%s", out.String())
 		}

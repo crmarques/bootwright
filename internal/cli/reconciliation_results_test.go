@@ -331,7 +331,7 @@ func TestStatusRendersTextAndJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	line := encoded.String()
-	if !strings.HasPrefix(line, `{"schemaVersion":"v1alpha1","command":"status","ok":true,"exitCode":0,"result":{"context":{"name":"lab","mode":"ready"},`) {
+	if !strings.HasPrefix(line, `{"schemaVersion":"v1alpha1","command":"status","ok":true,"exitCode":0,"result":{"kind":"ContextStatus","context":{"name":"lab","mode":"ready"},`) {
 		t.Fatalf("status JSON envelope = %q", line)
 	}
 	for _, want := range []string{`"mutationActive":true`, `"setupChecks":`, `"desired":`, `"clusters":`, `"storageClusters":`, `"shared":`, `"secrets":`, `"nextSteps":`, `"lifecycle":`} {
@@ -716,12 +716,14 @@ func TestStatusTextEscapesOnce(t *testing.T) {
 		"lifecycle.operation": "operation", "lifecycle.verb": "verb", "lifecycle.state": "opstate", "lifecycle.next": "next",
 		"lifecycle.blocks[0].id": "block", "lifecycle.blocks[0].description": "description",
 		"lifecycle.blocks[0].stage": "stage", "lifecycle.blocks[0].state": "bstate",
+		"lifecycle.blocks[0].outcome":           "bstate",
 		"lifecycle.blocks[0].unresolved.reason": "reason", "lifecycle.blocks[0].unresolved.remedy": "remedy",
 		"lifecycle.logs[0]": "log",
 		"contradictions[0]": "contradiction",
 	} {
 		want[path] = shown(label)
 	}
+	want["kind"] = "ContextStatus"
 	want["verdict"] = lifecycle.VerdictFail
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("status JSON strings = %q, want %q", got, want)

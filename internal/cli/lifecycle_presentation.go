@@ -196,14 +196,11 @@ func (d *display) lifecycleSteps(result lifecycle.PlanResult) {
 				r.line(displayIndent + styleAccent(escapeDisplayLine(lifecycleStageTitle(planned.Stage)), r.options) + styleMuted(fmt.Sprintf(" · %d %s", count, plural(count, "block", "blocks")), r.options))
 				previousStage = planned.Stage
 			}
-			marker := "○"
-			if r.options.ASCII {
-				marker = "o"
-			}
 			state := planned.State
 			if state == "" {
 				state = "pending"
 			}
+			marker := planStateMarker(state, r.options.ASCII)
 			detail := styleMuted(" · "+escapeDisplayLine(state), r.options)
 			if keepGoing && state != "done" {
 				detail += styleMuted(" · "+cleanupPreviewAction(planned), r.options)
@@ -301,6 +298,28 @@ func (p *lifecyclePresentation) action(id string) (string, string) {
 	return "", ""
 }
 
+func planStateMarker(state string, ascii bool) string {
+	switch state {
+	case "failed", "unknown":
+		return "!"
+	case "done":
+		if ascii {
+			return "+"
+		}
+		return "✓"
+	case "running":
+		if ascii {
+			return "..."
+		}
+		return "…"
+	default:
+		if ascii {
+			return "o"
+		}
+		return "○"
+	}
+}
+
 // lifecycleOutcomes retains durable order regardless of callback order.
 func (d *display) lifecycleOutcomes(blocks []lifecycle.BlockResult) {
 	d.custom(func(r *displayRenderer) {
@@ -311,13 +330,19 @@ func (d *display) lifecycleOutcomes(blocks []lifecycle.BlockResult) {
 				previousStage = block.Stage
 			}
 			description := block.Description
-			if block.Outcome != "" {
+			if block.Outcome != "" && block.Outcome != block.State {
 				description += " (" + block.Outcome + ")"
 			}
 			if len(block.WaitsFor) != 0 {
 				description += ", waiting for " + strings.Join(block.WaitsFor, ", ")
 			}
 			r.styledParagraph(escapeDisplayLine(description), "    "+styleState(blockStatusToken(block.State), r.options)+" ", "plain")
+			switch {
+			case block.State == "failed" && block.Failure != nil:
+				r.paragraph(block.Failure.Message, "      ", "muted")
+			case (block.State == "unknown" || block.State == "running") && block.Unresolved != nil:
+				r.paragraph(block.Unresolved.Reason, "      ", "muted")
+			}
 		}
 	})
 }

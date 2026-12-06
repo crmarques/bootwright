@@ -39,7 +39,7 @@ func TestSecretCheckAndListResultsAreCanonical(t *testing.T) {
 	}}
 	record := &dispatchRecord{result: commandResult{secretCheck: check}}
 	code, out, errOut := runSecretResult([]string{"secret", "check", "--output", "json"}, record)
-	want := "{\"schemaVersion\":\"v1alpha1\",\"command\":\"secret check\",\"ok\":true,\"exitCode\":0,\"result\":{\"context\":{\"name\":\"example\",\"mode\":\"ready\"},\"secrets\":[{\"name\":\"alpha\",\"type\":\"token\",\"source\":\"contextStore\",\"parts\":[\"value\"],\"status\":\"available\",\"version\":\"ver-2\",\"sequence\":2},{\"name\":\"zeta\",\"type\":\"sshKeyPair\",\"source\":\"generated\",\"parts\":[\"private-key\",\"public-key\"],\"status\":\"available\",\"version\":\"ver-3\",\"sequence\":1}]},\"diagnostics\":[],\"logs\":[]}\n"
+	want := "{\"schemaVersion\":\"v1alpha1\",\"command\":\"secret check\",\"ok\":true,\"exitCode\":0,\"result\":{\"kind\":\"SecretCheck\",\"context\":{\"name\":\"example\",\"mode\":\"ready\"},\"secrets\":[{\"name\":\"alpha\",\"type\":\"token\",\"source\":\"contextStore\",\"parts\":[\"value\"],\"status\":\"available\",\"version\":\"ver-2\",\"sequence\":2},{\"name\":\"zeta\",\"type\":\"sshKeyPair\",\"source\":\"generated\",\"parts\":[\"private-key\",\"public-key\"],\"status\":\"available\",\"version\":\"ver-3\",\"sequence\":1}]},\"diagnostics\":[],\"logs\":[]}\n"
 	if code != 0 || out != want || errOut != "" || record.calls != 1 {
 		t.Fatalf("check code=%d stdout=%q stderr=%q calls=%d", code, out, errOut, record.calls)
 	}
@@ -51,7 +51,7 @@ func TestSecretCheckAndListResultsAreCanonical(t *testing.T) {
 	}}
 	record = &dispatchRecord{result: commandResult{secretList: list}}
 	code, out, errOut = runSecretResult([]string{"secret", "list", "--output", "json"}, record)
-	want = "{\"schemaVersion\":\"v1alpha1\",\"command\":\"secret list\",\"ok\":true,\"exitCode\":0,\"result\":{\"context\":{\"name\":\"example\",\"mode\":\"ready\"},\"secrets\":[{\"name\":\"alpha\",\"type\":\"opaque\",\"source\":\"contextStore\",\"parts\":[\"value\"],\"state\":\"orphaned\",\"currentVersion\":null,\"currentSequence\":0,\"boundVersions\":1},{\"name\":\"zeta\",\"type\":\"caBundle\",\"source\":\"generated\",\"parts\":[\"certificate\",\"private-key\"],\"state\":\"stale\",\"currentVersion\":\"ver-1\",\"currentSequence\":1,\"boundVersions\":2}]},\"diagnostics\":[],\"logs\":[]}\n"
+	want = "{\"schemaVersion\":\"v1alpha1\",\"command\":\"secret list\",\"ok\":true,\"exitCode\":0,\"result\":{\"kind\":\"SecretList\",\"context\":{\"name\":\"example\",\"mode\":\"ready\"},\"secrets\":[{\"name\":\"alpha\",\"type\":\"opaque\",\"source\":\"contextStore\",\"parts\":[\"value\"],\"state\":\"orphaned\",\"currentVersion\":null,\"currentSequence\":0,\"boundVersions\":1},{\"name\":\"zeta\",\"type\":\"caBundle\",\"source\":\"generated\",\"parts\":[\"certificate\",\"private-key\"],\"state\":\"stale\",\"currentVersion\":\"ver-1\",\"currentSequence\":1,\"boundVersions\":2}]},\"diagnostics\":[],\"logs\":[]}\n"
 	if code != 0 || out != want || errOut != "" || record.calls != 1 {
 		t.Fatalf("list code=%d stdout=%q stderr=%q calls=%d", code, out, errOut, record.calls)
 	}
@@ -340,7 +340,7 @@ func TestSecretTextEscapesOnce(t *testing.T) {
 func TestUninitializedEncryptionStatusHasStableEmptyShape(t *testing.T) {
 	record := &dispatchRecord{result: commandResult{encryptionStatus: &encryption.StatusResult{Keys: []secretstore.Key{}}}}
 	code, out, errOut := runSecretResult([]string{"secret", "encryption", "status", "--output", "json"}, record)
-	wantResult := "\"result\":{\"initialized\":false,\"implementation\":null,\"activeKey\":null,\"keys\":[],\"items\":{\"currentVersions\":0,\"boundVersions\":0,\"materialParts\":0,\"retainedArtifacts\":0,\"cleanupRequired\":false}}"
+	wantResult := "\"result\":{\"kind\":\"EncryptionStatus\",\"initialized\":false,\"implementation\":null,\"activeKey\":null,\"keys\":[],\"items\":{\"currentVersions\":0,\"boundVersions\":0,\"materialParts\":0,\"retainedArtifacts\":0,\"cleanupRequired\":false}}"
 	if code != 0 || errOut != "" || !strings.Contains(out, wantResult) {
 		t.Fatalf("uninitialized code=%d stdout=%q stderr=%q", code, out, errOut)
 	}

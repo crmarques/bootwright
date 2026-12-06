@@ -129,7 +129,12 @@
         "stage": "machines",
         "state": "failed",
         "outcome": "failed",
-        "attempts": 2
+        "attempts": 2,
+        "failure": {
+          "code": "libvirt.request-invalid",
+          "reason": "the libvirt domain could not be defined",
+          "remedy": "review the Machine declaration"
+        }
       },
       {
         "id": "cluster-install-ocp-01",

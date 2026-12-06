@@ -28,7 +28,7 @@ func TestValidationSuccessHasExactStableRepresentations(t *testing.T) {
 		}
 		want := "  ✓ Desired state is valid (files seen: 2, objects decoded: 4)\n"
 		if jsonMode {
-			want = "{\"schemaVersion\":\"v1alpha1\",\"command\":\"validate\",\"ok\":true,\"exitCode\":0,\"result\":{\"counts\":{\"filesSeen\":2,\"objectsDecoded\":4},\"excludedContainerClusters\":[],\"excludedStorageClusters\":[],\"advisories\":[]},\"diagnostics\":[],\"logs\":[]}\n"
+			want = "{\"schemaVersion\":\"v1alpha1\",\"command\":\"validate\",\"ok\":true,\"exitCode\":0,\"result\":{\"kind\":\"Validation\",\"counts\":{\"filesSeen\":2,\"objectsDecoded\":4},\"excludedContainerClusters\":[],\"excludedStorageClusters\":[],\"advisories\":[]},\"diagnostics\":[],\"logs\":[]}\n"
 		}
 		if out.String() != want {
 			t.Fatalf("got %q, want %q", out.String(), want)

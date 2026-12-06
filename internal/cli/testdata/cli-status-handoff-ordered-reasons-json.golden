@@ -41,6 +41,7 @@
           "description": "install alpha",
           "stage": "clusters",
           "state": "unknown",
+          "outcome": "unknown",
           "attempts": 1
         },
         {
@@ -48,6 +49,7 @@
           "description": "install bravo",
           "stage": "clusters",
           "state": "pending",
+          "outcome": "pending",
           "attempts": 1
         }
       ],

@@ -143,7 +143,10 @@ func journeyUnfinishedStaged() *lifecycletest.Fixture {
 
 func journeyFailed() *lifecycletest.Fixture {
 	f := journeyFixture()
-	f.Fail(journeyMachine, errors.New("the libvirt domain could not be defined"))
+	f.Fail(journeyMachine, &diagnostics.Failure{Diagnostics: []diagnostics.Diagnostic{{
+		Severity: "error", Code: "libvirt.request-invalid",
+		Message: "the libvirt domain could not be defined", Remediation: "review the Machine declaration",
+	}}})
 	journeyApply(f, journeyContext())
 	return f
 }

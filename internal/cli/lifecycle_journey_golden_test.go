@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -98,5 +99,50 @@ func TestExecutedStepStatesMatchTheirBlockStates(t *testing.T) {
 			}
 			matchesGolden(t, name+"-json", out.Bytes(), true)
 		})
+	}
+}
+
+func TestAFailedResultNamesTheStepAndWhy(t *testing.T) {
+	for _, state := range []string{"failed", "unknown"} {
+		t.Run(state, func(t *testing.T) {
+			name := "cli-apply-" + state + "-journey"
+			result := journeyOperation(name)
+			text := string(renderJourney(t, name, result))
+			for index, block := range result.Blocks {
+				if block.State != state {
+					continue
+				}
+				headline := fmt.Sprintf("Apply %s at step %d of %d:", state, index+1, len(result.Blocks))
+				if !strings.Contains(text, headline) || !strings.Contains(text, "done ·") || strings.Contains(text, "(pending)") {
+					t.Errorf("missing the failure location or tally in %q", text)
+				}
+				var reason string
+				if block.Failure != nil {
+					reason = block.Failure.Message
+				}
+				if block.Unresolved != nil {
+					reason = block.Unresolved.Reason
+				}
+				reflowed := strings.Join(strings.Fields(text), " ")
+				if reason == "" || !strings.Contains(reflowed, reason) {
+					t.Errorf("missing reason %q in %q", reason, text)
+				}
+				return
+			}
+			t.Fatalf("fixture has no step in state %s", state)
+		})
+	}
+}
+
+func TestStatusBlocksCarryTheirOutcome(t *testing.T) {
+	result := journeyStatus(journeyApplied())
+	shown := displayStatus(result)
+	if shown.Lifecycle == nil || len(shown.Lifecycle.Blocks) == 0 {
+		t.Fatal("status is missing the applied steps")
+	}
+	for index, block := range result.Lifecycle.Blocks {
+		if got := shown.Lifecycle.Blocks[index].Outcome; got == "" || got != block.Outcome {
+			t.Errorf("status step %s reports %q, want %q", block.ID, got, block.Outcome)
+		}
 	}
 }

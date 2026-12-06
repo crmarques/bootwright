@@ -11,7 +11,7 @@
     [DONE] install the cluster ocp-01 (changed)
   Add-ons
     [DONE] install the add-on gitops on ocp-01 (changed)
-    [PENDING] install the add-on logging on ocp-01 (pending)
+    [PENDING] install the add-on logging on ocp-01
 
     Logs       /var/log/bootwright/contexts/lab/operations/op-01010101010101010101010101010101
     Follow     bootwright logs --context lab --operation op-01010101010101010101010101010101

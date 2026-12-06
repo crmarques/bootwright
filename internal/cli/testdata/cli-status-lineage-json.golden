@@ -66,6 +66,7 @@
           "description": "install the add-on metallb on ocp-01",
           "stage": "add-ons",
           "state": "done",
+          "outcome": "done",
           "attempts": 1
         }
       ],

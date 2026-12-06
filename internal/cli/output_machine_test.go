@@ -106,7 +106,7 @@ func TestMachineListJSONCarriesItsContextAndRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"schemaVersion":"v1alpha1","command":"machine list","ok":true,"exitCode":0,` +
-		`"result":{"context":"lab","machines":[` +
+		`"result":{"kind":"MachineList","context":"lab","machines":[` +
 		`{"name":"guest","contact":"guest.lab.example.test","addresses":["198.51.100.20","192.0.2.20"],` +
 		`"os":"installed","provider":"lab","clusters":[],"lifecycle":"applied"},` +
 		`{"name":"node","addresses":[],"os":"provided","clusters":["ocp"],"lifecycle":"not-applied"}` +
@@ -210,7 +210,7 @@ func TestPowerResultReportsTheProvedStateAndWhetherItChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"schemaVersion":"v1alpha1","command":"machine stop","ok":true,"exitCode":0,` +
-		`"result":{"context":"lab","verb":"stop","machines":[{"machine":"guest","power":"off","previous":"on","changed":true,"logs":[]}]},` +
+		`"result":{"kind":"MachinePower","context":"lab","verb":"stop","machines":[{"machine":"guest","power":"off","previous":"on","changed":true,"logs":[]}]},` +
 		`"diagnostics":[],"logs":[]}` + "\n"
 	if encoded.String() != want {
 		t.Fatalf("JSON = %q, want %q", encoded.String(), want)

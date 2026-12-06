@@ -6,15 +6,15 @@
 
   Plan
   Infrastructure · 1 block
-    ○ 1. serve artifacts for lab-artifacts on controller · done
+    ✓ 1. serve artifacts for lab-artifacts on controller · done
       create-container-unit
 
   Substrates · 1 block
-    ○ 2. realize the libvirt host of lab-libvirt on controller · done
+    ✓ 2. realize the libvirt host of lab-libvirt on controller · done
       create-libvirt-pool lab-libvirt
 
   Machines · 1 block
-    ○ 3. install the operating system of rhel-01 · done · data-loss
+    ✓ 3. install the operating system of rhel-01 · done · data-loss
       install-operating-system rhel-01
 
     Concurrency  3 waves, widest 1 step

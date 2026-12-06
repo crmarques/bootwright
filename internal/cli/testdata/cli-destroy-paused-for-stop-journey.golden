@@ -7,13 +7,12 @@
   Clusters
     [DONE] remove OpenShiftCluster ocp-01 (changed)
   Machines
-    [PENDING] stop the Machines of the online group and prove them powered off (pending)
-    [PENDING] remove Machine rhel-01 (pending), waiting for gate-online
+    [PENDING] stop the Machines of the online group and prove them powered off
+    [PENDING] remove Machine rhel-01, waiting for gate-online
   Substrates
-    [PENDING] remove InfraProvider lab-libvirt (pending), waiting for machine-rhel-01
+    [PENDING] remove InfraProvider lab-libvirt, waiting for machine-rhel-01
   Infrastructure
-    [PENDING] remove ArtifactServer lab-artifacts (pending), waiting for
-              substrate-host-lab-libvirt
+    [PENDING] remove ArtifactServer lab-artifacts, waiting for substrate-host-lab-libvirt
 
     Logs    /var/log/bootwright/contexts/lab/operations/op-02020202020202020202020202020202
     Follow  bootwright logs --context lab --operation op-02020202020202020202020202020202

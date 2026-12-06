@@ -79,6 +79,9 @@ headlines use `○`, and failed or unknown headlines use `!`; `--ascii` selects
 ASCII equivalents. An operation that paused and also failed, as a destroy that
 pauses for its Machines to stop does, reads `○ <Verb> paused until the operator
 acts on the error below`; only a pause the operator selected reads as success.
+A failed or unknown result with unfinished steps names the first unfinished
+step in plan order, its position and the total. A line below the headline
+counts the recorded states.
 Each lifecycle ending's exit status is in
 [one table](../cli.md#lifecycle-exit-status). Diagnostics use explicit `error` or `warning` severity with the safe subject
 and its detail group. Progress retains explicit state words such as `[RUNNING]`, `[DONE]`,
@@ -1177,8 +1180,10 @@ one leaves failed. While
 a block is failed, every failed block the next `apply` retries is marked
 `retry` and every ready step that starts beside them `start`, all counted as
 started, and a step that depends on a failed block reads deferred, waiting on
-it. A block row leads with its status
-token and names the block description and its outcome; its
+it. Plan markers distinguish done, failed or unknown, pending, and running
+steps. A result row leads with its state token and description. It adds an
+outcome when it differs from the state. Failed and unproved rows show their
+recorded reason beneath the row when present. The
 [presentation groups](#multi-machine-presentation) are never result rows. A
 preview and a refusal have no progress, result rows or log reference.
 
