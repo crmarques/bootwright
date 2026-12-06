@@ -62,7 +62,7 @@ func (d decider) afterFinalization(ctx context.Context, view View, verb reconcil
 
 func (d decider) carrying(marked operationPlan) decider {
 	return decider{preparation: d.preparation, sources: d.sources, operations: d.operations, capabilities: d.capabilities, preparations: d.preparations,
-		planner: d.planner, proofs: d.proofs, changeRemedy: d.changeRemedy, command: d.command.carrying(marked)}
+		planner: d.planner, proofs: d.proofs, changeRemedy: d.changeRemedy, command: d.command.carrying(marked), selection: d.selection}
 }
 
 func (c command) carrying(marked operationPlan) command {
