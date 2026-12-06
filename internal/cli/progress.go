@@ -89,6 +89,7 @@ type progressPresenter struct {
 	frame          progressFrame
 	releaseEcho    func()
 	generation     int
+	interrupted    bool
 	stop           func() bool
 }
 
@@ -123,7 +124,7 @@ func (p *progressPresenter) report(ctx context.Context, event progressEvent) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || p.interrupted {
 		return
 	}
 	now := p.clock.now()
@@ -238,6 +239,35 @@ func (p *progressPresenter) finish() {
 	}
 }
 
+func (p *progressPresenter) interrupting(out io.Writer, escalates, relays bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.interrupted {
+		return
+	}
+	p.interrupted = true
+	p.pendingHeading, p.pendingLogs = "", nil
+	running := 0
+	for _, step := range p.steps {
+		if step.settled == "" {
+			running++
+		}
+	}
+	p.closeLine()
+	next := "Cancellation continues until the running work settles."
+	switch {
+	case escalates:
+		next = "Press Ctrl-C again to exit now. The next apply or destroy checks what the steps did."
+	case relays:
+		next = "A second Ctrl-C is passed to sudo."
+	}
+	action := "Stopping active work and recording its outcome."
+	if running != 0 {
+		action = fmt.Sprintf("Stopping %d running %s and recording their outcome.", running, plural(running, "step", "steps"))
+	}
+	fmt.Fprintf(out, "  ! Interrupt received. %s %s\n", action, next)
+}
+
 // withPrompt suspends terminal writes while progress events continue.
 func (p *progressPresenter) withPrompt(read func()) {
 	p.mu.Lock()
@@ -259,6 +289,9 @@ func (p *progressPresenter) resumeAfterPrompt() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.prompting = false
+	if p.interrupted {
+		return
+	}
 	if p.pendingHeading != "" && p.pendingHeading != p.heading {
 		p.writeHeading(p.pendingHeading)
 	}
@@ -396,7 +429,7 @@ func (p *progressPresenter) toolLog(location string) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.toolLogs[location] {
+	if p.interrupted || p.toolLogs[location] {
 		return
 	}
 	if p.toolLogs == nil {
@@ -428,6 +461,9 @@ func (p *progressPresenter) fields(values ...field) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.interrupted {
+		return
+	}
 	p.closeLine()
 	width := 0
 	for _, value := range values {

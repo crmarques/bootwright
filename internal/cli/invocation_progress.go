@@ -14,6 +14,7 @@ import (
 type InvocationProgress interface {
 	lifecycle.ProgressReporter
 	Finish()
+	Interrupting(io.Writer, bool, bool)
 	WithPrompt(func())
 }
 
@@ -61,3 +62,5 @@ func (p mediaProgress) ReportProgress(ctx context.Context, event media.ProgressE
 		Status: event.Status, Position: event.Position, Total: event.Total,
 	})
 }
+
+func (silentProgress) Interrupting(io.Writer, bool, bool) {}

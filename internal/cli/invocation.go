@@ -12,6 +12,7 @@ import (
 // account, filesystem, stdin, signal or process capabilities.
 type InvocationClass struct {
 	EnrollmentInput bool
+	Preview         bool
 	RequiresRoot    bool
 	// JSON marks either structured format for the privilege supervisor.
 	JSON         bool
@@ -49,7 +50,7 @@ func ClassifyInvocation(args []string) InvocationClass {
 	if command.ParseFlags(resolved.arguments) != nil {
 		return InvocationClass{}
 	}
-	classification := InvocationClass{Command: path, JSON: selectedStructured(command), Format: stringValue(command.Flags(), "output"), Presentation: normalizePresentation(commandPresentation(command, PresentationOptions{}))}
+	classification := InvocationClass{Command: path, Preview: dryRunSelected(command.Flags()), JSON: selectedStructured(command), Format: stringValue(command.Flags(), "output"), Presentation: normalizePresentation(commandPresentation(command, PresentationOptions{}))}
 	if resolved.helpTarget != nil || boolValue(command.Flags(), "help") || !privilegedOperation(path) {
 		return classification
 	}
@@ -72,7 +73,7 @@ func ClassifyInvocation(args []string) InvocationClass {
 	classification.URLStdin = rules.urlStdin != nil && rules.urlStdin(flags)
 	classification.SecretOutput = rules.secretOutput != nil && rules.secretOutput(flags)
 	classification.SSHPassword = boolValue(flags, "ssh-ask-password")
-	classification.EnrollmentInput = rules.enrollmentInput && !classification.JSON && !dryRunSelected(flags)
+	classification.EnrollmentInput = rules.enrollmentInput && !classification.JSON && !classification.Preview
 	return classification
 }
 

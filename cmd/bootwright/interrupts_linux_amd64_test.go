@@ -450,3 +450,27 @@ func TestTheCompositionRootSubscribesToNoSignalOfItsOwn(t *testing.T) {
 		}
 	}
 }
+
+func TestFinishingProgressClosesTheInterruptNoticeWindow(t *testing.T) {
+	notice := &signalNotice{done: make(chan struct{})}
+	notice.finish()
+	if notice.begin() {
+		t.Fatal("a late signal began a notice during result rendering")
+	}
+	pending := &signalNotice{done: make(chan struct{})}
+	if !pending.begin() {
+		t.Fatal("the first signal could not begin the notice")
+	}
+	finished := make(chan struct{})
+	go func() {
+		pending.finish()
+		close(finished)
+	}()
+	select {
+	case <-finished:
+		t.Fatal("rendering did not wait for the notice")
+	default:
+	}
+	close(pending.done)
+	<-finished
+}

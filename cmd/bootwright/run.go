@@ -300,7 +300,18 @@ func interactiveProcess(classification cli.InvocationClass, args []string, stdou
 		process.SecretTerminal = enrollmentPromptTerminal{TerminalInput: process.SecretTerminal, withPrompt: lifecycleProgress.WithPrompt,
 			access: cli.NewAccessPrompt(cli.WithPresentation(prompts, promptOptions))}
 	}
-	hooks := invocationHooks{output: output, presentation: options, errorColumns: errorOptions.Columns, begin: beginSignalOperation, finish: func() {
+	begin := beginSignalOperation
+	var notice *signalNotice
+	if !classification.JSON && !classification.Preview && (classification.Command == "apply" || classification.Command == "destroy") {
+		notice = &signalNotice{done: make(chan struct{}), show: func(escalates bool) {
+			lifecycleProgress.Interrupting(progressErrors, escalates, !escalates && privilege.SupervisedChild())
+		}}
+		begin = func(parent context.Context) (context.Context, func()) {
+			return beginSignalOperation(context.WithValue(parent, signalNoticeKey{}, notice))
+		}
+	}
+	hooks := invocationHooks{output: output, presentation: options, errorColumns: errorOptions.Columns, begin: begin, finish: func() {
+		notice.finish()
 		controllerPresenter.Finish()
 		lifecycleProgress.Finish()
 	}}

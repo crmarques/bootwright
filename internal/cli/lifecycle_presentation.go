@@ -283,7 +283,11 @@ func (quietInvocationProgress) ReportProgress(context.Context, lifecycle.Progres
 func (p quietInvocationProgress) ReportLogLocation(ctx context.Context, location lifecycle.LogLocation) {
 	p.presenter.ReportLogLocation(ctx, location)
 }
-func (p quietInvocationProgress) Finish()              { p.presenter.Finish() }
+func (p quietInvocationProgress) Finish() { p.presenter.Finish() }
+func (p quietInvocationProgress) Interrupting(out io.Writer, escalates, relays bool) {
+	p.presenter.Interrupting(out, escalates, relays)
+}
+
 func (quietInvocationProgress) WithPrompt(read func()) { read() }
 
 func (p *lifecyclePresentation) action(id string) (string, string) {

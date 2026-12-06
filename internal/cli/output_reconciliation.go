@@ -82,6 +82,12 @@ func (p *LifecycleProgressPresenter) Finish() {
 	}
 }
 
+func (p *LifecycleProgressPresenter) Interrupting(out io.Writer, escalates, relays bool) {
+	if p != nil {
+		p.progress.interrupting(out, escalates, relays)
+	}
+}
+
 func (p *LifecycleProgressPresenter) WithPrompt(read func()) {
 	p.progress.withPrompt(read)
 }

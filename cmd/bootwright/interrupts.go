@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"sync/atomic"
 
 	"github.com/crmarques/bootwright/internal/cli"
 	"github.com/crmarques/bootwright/internal/controller/privilege"
@@ -24,7 +25,32 @@ var (
 	exitProcess       = os.Exit
 )
 
+type signalNoticeKey struct{}
+
+const (
+	noticeReady uint32 = iota
+	noticeWriting
+	noticeClosed
+)
+
+type signalNotice struct {
+	show  func(escalates bool)
+	done  chan struct{}
+	state atomic.Uint32
+}
+
+func (n *signalNotice) begin() bool {
+	return n != nil && n.state.CompareAndSwap(noticeReady, noticeWriting)
+}
+
+func (n *signalNotice) finish() {
+	if n != nil && !n.state.CompareAndSwap(noticeReady, noticeClosed) && n.state.Load() == noticeWriting {
+		<-n.done
+	}
+}
+
 func beginSignalOperation(parent context.Context) (context.Context, func()) {
+	notice, _ := parent.Value(signalNoticeKey{}).(*signalNotice)
 	signaled, finish := privilege.Begin(parent)
 	ctx, cancel := context.WithCancelCause(parent)
 	done, escalationDone, stop := make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -32,7 +58,12 @@ func beginSignalOperation(parent context.Context) (context.Context, func()) {
 		defer close(done)
 		<-signaled.Done()
 		if privilege.ExitCode(signaled, 0) != 0 {
+			show := notice.begin()
 			cancel(cli.ErrInterrupted)
+			if show {
+				notice.show(escalatesOnItsOwn())
+				close(notice.done)
+			}
 		}
 	}()
 	go func() {

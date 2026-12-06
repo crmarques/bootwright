@@ -806,3 +806,53 @@ func TestARunningStepShowsTimeSinceItsLastUpdate(t *testing.T) {
 		})
 	}
 }
+
+func TestTheFirstInterruptWritesOneNotice(t *testing.T) {
+	for _, ownTerminal := range []bool{true, false} {
+		var out, notices bytes.Buffer
+		reporter := NewInvocationProgress(&out, fixedColumns(100), false)
+		ctx, cancel := context.WithCancel(t.Context())
+		reporter.ReportProgress(ctx, lifecycle.ProgressEvent{Block: "one", Description: "First", Status: "running", Position: 1, Total: 2})
+		reporter.ReportProgress(ctx, lifecycle.ProgressEvent{Block: "two", Description: "Second", Status: "running", Position: 2, Total: 2})
+		cancel()
+		reporter.Interrupting(&notices, ownTerminal, !ownTerminal)
+		reporter.Interrupting(&notices, ownTerminal, !ownTerminal)
+		reporter.Finish()
+		want := "A second Ctrl-C is passed to sudo."
+		if ownTerminal {
+			want = "Press Ctrl-C again to exit now."
+		}
+		if strings.Count(notices.String(), "\n") != 1 || !strings.Contains(notices.String(), "Stopping 2 running steps") ||
+			!strings.Contains(notices.String(), want) {
+			t.Fatalf("interrupt notice = %q", notices.String())
+		}
+	}
+	var quiet, quietNotice bytes.Buffer
+	quietProgress := NewInvocationProgress(WithPresentation(&quiet, PresentationOptions{Progress: "never"}), nil, false)
+	quietProgress.ReportProgress(t.Context(), lifecycle.ProgressEvent{Block: "one", Description: "First", Status: "running"})
+	quietProgress.Interrupting(&quietNotice, false, false)
+	if quiet.Len() != 0 || !strings.Contains(quietNotice.String(), "Stopping active work") || strings.Contains(quietNotice.String(), "0 running steps") {
+		t.Fatalf("quiet interrupt printed progress %q or a misleading notice %q", quiet.String(), quietNotice.String())
+	}
+	var notices bytes.Buffer
+	NewInvocationProgress(&notices, nil, true).Interrupting(&notices, true, false)
+	if notices.Len() != 0 {
+		t.Fatalf("structured output had a notice: %q", notices.String())
+	}
+}
+
+func TestInterruptedProgressDiscardsQueuedAndLateOutput(t *testing.T) {
+	presenter, _, out := newTestProgress()
+	presenter.prompting = true
+	presenter.report(t.Context(), progressEvent{Heading: "Delayed checks", Label: "Delayed row", Status: "running"})
+	presenter.toolLog("pending-tool-output")
+	var notice bytes.Buffer
+	presenter.interrupting(&notice, false, false)
+	before := out.String()
+	presenter.resumeAfterPrompt()
+	presenter.toolLog("late-tool-output")
+	presenter.fields(field{Label: "Logs", Value: "late-log-output"})
+	if out.String() != before || !strings.Contains(notice.String(), "Cancellation continues") {
+		t.Fatalf("notice %q was followed by progress %q", notice.String(), strings.TrimPrefix(out.String(), before))
+	}
+}

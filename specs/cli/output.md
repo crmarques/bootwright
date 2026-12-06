@@ -256,7 +256,10 @@ terminal and releases its echo hold. Other work can still report progress, and
 the presenter draws the updated rows after the prompt ends.
 
 Progress failures never change an effect, outcome or receipt. Cancellation
-stops reporting rather than claiming an unobserved outcome. Timers and terminal
+stops reporting. On the first interrupt of a text apply or destroy, a notice
+counts the observed running steps when available and explains what a second
+interrupt does.
+Timers and terminal
 capabilities are injected, so tests exercise heartbeats, resize and cancellation
 without ambient terminal or clock dependencies.
 
