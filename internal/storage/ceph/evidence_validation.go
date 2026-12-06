@@ -44,7 +44,10 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 		}
 		return nil
 	case reconciliation.Destroy:
-		if retiresWithHosts(evidence) {
+		if !keptBlock(block) {
+			if !retiresWithHosts(evidence) {
+				return evidenceFailure()
+			}
 			return validRetirement(evidence, clusterRetirementOf(r, tiebreakerAbandoned(r, ownRelaxations(block))), true)
 		}
 		got, err := reconciliation.DecodeEvidence[KeptTeardown](evidence, 16*1024, "Ceph kept-host teardown")
@@ -78,10 +81,11 @@ func (ConsumerCapability) ValidateEvidence(block reconciliation.Block, verb reco
 		}
 		return nil
 	case reconciliation.Destroy:
-		if retiresWithHosts(evidence) {
-			return validRetirement(evidence, Retirement{Action: "export", Cluster: r.Cluster, RetiredWith: r.Machines}, false)
-		}
-		if validKeptWith(evidence, block.RequestDigest) {
+		if !keptBlock(block) {
+			if retiresWithHosts(evidence) {
+				return validRetirement(evidence, Retirement{Action: "export", Cluster: r.Cluster, RetiredWith: r.Machines}, false)
+			}
+		} else if validKeptWith(evidence, block.RequestDigest) {
 			return nil
 		}
 	}
@@ -172,10 +176,13 @@ func (ReplicationCapability) ValidateEvidence(block reconciliation.Block, verb r
 		}
 		return nil
 	case reconciliation.Destroy:
-		if !retiresWithHosts(evidence) {
+		if keptBlock(block) {
 			if validKeptWith(evidence, block.RequestDigest) {
 				return nil
 			}
+			return mismatch
+		}
+		if !retiresWithHosts(evidence) {
 			return mismatch
 		}
 		e, err := reconciliation.DecodeEvidence[replicationRetirement](evidence, 16384, "Ceph replication retirement")
@@ -204,10 +211,11 @@ func (SignOnCapability) ValidateEvidence(block reconciliation.Block, verb reconc
 		}
 		return nil
 	case reconciliation.Destroy:
-		if retiresWithHosts(evidence) {
-			return validRetirement(evidence, Retirement{Action: "signon", Cluster: r.Cluster, RetiredWith: r.Machines}, false)
-		}
-		if validKeptWith(evidence, block.RequestDigest) {
+		if !keptBlock(block) {
+			if retiresWithHosts(evidence) {
+				return validRetirement(evidence, Retirement{Action: "signon", Cluster: r.Cluster, RetiredWith: r.Machines}, false)
+			}
+		} else if validKeptWith(evidence, block.RequestDigest) {
 			return nil
 		}
 	}
@@ -227,10 +235,11 @@ func (SMBCapability) ValidateEvidence(block reconciliation.Block, verb reconcili
 		}
 		return nil
 	case reconciliation.Destroy:
-		if retiresWithHosts(evidence) {
-			return validRetirement(evidence, Retirement{Action: "smb", Cluster: r.Cluster, RetiredWith: r.Machines}, false)
-		}
-		if validKeptWith(evidence, block.RequestDigest) {
+		if !keptBlock(block) {
+			if retiresWithHosts(evidence) {
+				return validRetirement(evidence, Retirement{Action: "smb", Cluster: r.Cluster, RetiredWith: r.Machines}, false)
+			}
+		} else if validKeptWith(evidence, block.RequestDigest) {
 			return nil
 		}
 	}

@@ -302,3 +302,28 @@ func TestEveryCephCapabilityRefusesEvidenceItNeverWrites(t *testing.T) {
 		t.Error("the image's declared removal accepted evidence it never writes")
 	}
 }
+
+func TestTheCephDestroyValidatorsChooseTheirFormFromTheBlockNotTheEvidence(t *testing.T) {
+	written := writtenEvidences(t)
+	for _, name := range []string{"core", "consumer", "sign-on", "smb", "replication"} {
+		for _, situation := range []string{"kept", "retired", "physical"} {
+			key := name + " " + situation + " destroy"
+			w, ok := written[key]
+			if !ok {
+				t.Fatalf("no written evidence %q", key)
+			}
+			if err := w.validator.ValidateEvidence(w.block, reconciliation.Destroy, w.evidence); err != nil {
+				t.Fatalf("%s: its own evidence was refused: %+v", key, diagnostics.Of(err))
+			}
+			other := w.block
+			if keptBlock(w.block) {
+				other.Inverse = &reconciliation.Inverse{}
+			} else {
+				other.Inverse = &reconciliation.Inverse{KeptHosts: []string{"node-1"}}
+			}
+			if err := w.validator.ValidateEvidence(other, reconciliation.Destroy, w.evidence); err == nil {
+				t.Errorf("%s: its evidence validated for a block the other removal form owns (kept=%v)", key, keptBlock(other))
+			}
+		}
+	}
+}
