@@ -89,3 +89,14 @@ func TestARaisedStopCarriesItsExitsOnTheDiagnostic(t *testing.T) {
 		t.Fatalf("the exits serialize as %s (%v)", data, err)
 	}
 }
+
+// A raised stop's exits, and each read of them, own their Args: a caller
+// that edits one changes neither the stop nor a later read.
+func TestARaisedStopsExitArgsAreItsOwn(t *testing.T) {
+	stop := Stop{Code: "engine.example", Cause: CauseInput, Recovery: RecoveryChangeInput, Exits: []Exit{{Kind: ExitRun, Verb: "apply", Args: []string{"--context", "lab"}}}}
+	err := stop.Fail("message", "")
+	Of(err)[0].Exits[0].Args[0] = "edited"
+	if again := Of(err)[0].Exits[0].Args[0]; again != "--context" || stop.Exits[0].Args[0] != "--context" {
+		t.Fatalf("an edit of a read exit reached the failure (%q) or the stop (%q)", again, stop.Exits[0].Args[0])
+	}
+}

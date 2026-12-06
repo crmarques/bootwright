@@ -77,7 +77,7 @@ func Of(err error) []Diagnostic {
 				object := *out[i].Object
 				out[i].Object = &object
 			}
-			out[i].Exits = slices.Clone(out[i].Exits)
+			out[i].Exits = cloneExits(out[i].Exits)
 		}
 		return out
 	}

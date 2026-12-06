@@ -99,7 +99,7 @@ func (s Stop) FailWith(message, remediation string, exits []Exit) error {
 	if remediation == "" {
 		remediation = s.Remedy
 	}
-	return &Failure{Confinement: s.Confinement, RetryBoundary: s.RetryBoundary != "", Diagnostics: []Diagnostic{{Severity: "error", Code: s.Code, Message: message, Remediation: remediation, Cause: s.Cause, Recovery: s.Recovery, Certainty: s.Certainty, Exits: slices.Clone(exits)}}}
+	return &Failure{Confinement: s.Confinement, RetryBoundary: s.RetryBoundary != "", Diagnostics: []Diagnostic{{Severity: "error", Code: s.Code, Message: message, Remediation: remediation, Cause: s.Cause, Recovery: s.Recovery, Certainty: s.Certainty, Exits: cloneExits(exits)}}}
 }
 
 func Unproved(err error) bool {

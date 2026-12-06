@@ -60,3 +60,11 @@ func (s Stop) Terminal() bool {
 	}
 	return !slices.ContainsFunc(s.Exits, func(exit Exit) bool { return exit.Kind != ExitDeleteContext })
 }
+
+func cloneExits(exits []Exit) []Exit {
+	cloned := slices.Clone(exits)
+	for index := range cloned {
+		cloned[index].Args = slices.Clone(cloned[index].Args)
+	}
+	return cloned
+}
