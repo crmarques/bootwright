@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import os
 import sys
 
 import pytest
@@ -1244,10 +1245,18 @@ def tagged_answers(**replaced):
 
 
 @pytest.fixture
-def installed(monkeypatch):
-    from ansible_collections.bootwright.core.plugins.module_utils import libvirt_nm_connections
+def installed(monkeypatch, tmp_path):
+    from ansible_collections.bootwright.core.plugins.module_utils import libvirt_nm_connections, substrate_libvirt
 
+    carrier = tmp_path / "carrier"
+    connections = tmp_path / "connections"
+    carrier.mkdir()
+    connections.mkdir()
     monkeypatch.setattr(libvirt_nm_connections, "executable", lambda path: True)
+    monkeypatch.setattr(libvirt_nm_connections, "CARRIER_CONFIG", str(carrier))
+    monkeypatch.setattr(substrate_libvirt, "observe_connections", lambda runner, request: libvirt_nm_connections.observe(
+        runner, request, root=str(connections), owner=os.getuid(),
+    ))
 
 
 def test_the_host_observation_carries_the_trunks_and_legs(tmp_path, installed):
@@ -1279,10 +1288,17 @@ def test_networkmanager_that_is_not_ready_refuses_before_any_effect(tmp_path, in
 
 
 @pytest.fixture
-def nft_installed(monkeypatch, installed):
-    from ansible_collections.bootwright.core.plugins.module_utils import libvirt_routing
+def nft_installed(monkeypatch, installed, tmp_path):
+    from ansible_collections.bootwright.core.plugins.module_utils import libvirt_routing, substrate_libvirt
 
+    units = tmp_path / "units"
+    rules = tmp_path / "rules"
+    units.mkdir()
+    rules.mkdir()
     monkeypatch.setattr(libvirt_routing, "executable", lambda path: True)
+    monkeypatch.setattr(substrate_libvirt, "observe_routing", lambda runner, request: libvirt_routing.observe(
+        runner, request, root=str(units), owner=os.getuid(), rules=str(rules),
+    ))
 
 
 def test_the_host_observation_carries_the_routing_table(tmp_path, nft_installed):
