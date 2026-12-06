@@ -17,23 +17,14 @@
     managedos_install_anaconda_proved_power: "{{ substrate_machine_port_result }}"
   no_log: true
 
-# ansible-core keeps nothing of a failure under no_log but that it failed, so
-# the controller's own answer is reported here, where no credential is.
 - name: Refuse to boot a proved machine that is not powered off
-  ansible.builtin.assert:
-    that:
-      - (managedos_install_anaconda_proved_power.power | default('')) == 'Off'
-    fail_msg: >-
-      Machine {{ bootwright_os_install_request.identity.object }}, which an earlier
-      attempt of this apply installed and proved, does not answer and is not
-      reported powered off, so it was neither booted from its disk nor installed
-      again; its management controller answered
-      {{ ('power ' ~ (managedos_install_anaconda_proved_power.power | string | bootwright.core.printable)[:32])
-      if managedos_install_anaconda_proved_power.power is defined
-      else (managedos_install_anaconda_proved_power.msg | default('') | string | bootwright.core.printable)[:512] }};
-      its state is unknown: power it off from its management controller, then
-      repeat bootwright apply
-    quiet: true
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: restart-unproved
+    managedos_install_anaconda_refusal_detail: proved-power
+  when: >-
+    managedos_install_anaconda_proved_power.msg is defined
+    or managedos_install_anaconda_proved_power.power | default('') != 'Off'
 
 - name: Boot the installed disk of the proved machine
   ansible.builtin.include_role:

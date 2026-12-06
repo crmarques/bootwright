@@ -21,6 +21,7 @@ from types import SimpleNamespace
 
 import pytest
 from ansible.plugins.action import ActionBase
+from ansible_collections.bootwright.core.plugins.action.managedos_install_protocol import CONVERGENCE_REFUSALS
 
 GOLDENS = pathlib.Path(__file__).resolve().parents[2] / "goldens" / "protocol_records"
 PACKAGE = "ansible_collections.bootwright.core.plugins.action."
@@ -202,7 +203,7 @@ CASES = {
     "managedos_install_protocol": common([
         {"reason": "hardware-mismatch"}, {"reason": "identity-mismatch"}, {"reason": "machine-running"},
         {"reason": "media-changed-boot"}, {"reason": "media-changed-tree"},
-    ]) + completions(
+    ] + [{"reason": reason} for reason in CONVERGENCE_REFUSALS]) + completions(
         INSTALL,
         dict(INSTALL, marker="", power="Off", media="http://s/install.iso"),
         {"observation": {}, "requires": INSTALL["requires"]},

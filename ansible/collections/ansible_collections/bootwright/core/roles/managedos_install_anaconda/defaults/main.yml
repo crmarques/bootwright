@@ -279,22 +279,11 @@ managedos_install_anaconda_network_show:
   - /usr/bin/nmstatectl
   - show
   - --json
-# Recovery follows the frozen removal policy. Retaining physical Machines
-# also need power-off so their existing install marker cannot answer.
-managedos_install_anaconda_network_recovery: >-
-  {{ ('run bootwright destroy --authorize data-loss=<digest apply|destroy --dry-run prints>, which overwrites the declared disks of Machine '
-  ~ bootwright_os_install_request.identity.object ~ ' and removes its installed system before releasing it'
-  if bootwright_os_install_request.eraseOnRemoval | default(false)
-  else 'run bootwright destroy, which releases Machine ' ~ bootwright_os_install_request.identity.object
-  ~ ' but keeps the system installed on it, then power ' ~ bootwright_os_install_request.identity.object
-  ~ ' off from its management controller so the next apply installs it again')
-  if bootwright_os_install_request.target.physical
-  else 'run bootwright destroy, which erases the Machines this context installed' }}
-
 managedos_install_anaconda_port_access: >-
   {{ bootwright_os_install_request.target.machinePort | bootwright.core.machine_port_access(bootwright_os_install_material,
      bootwright_os_install_request.target.hardware | default(none))
      | combine({'media_identity': bootwright_os_install_digest} if bootwright_os_install_request.target.machinePort.mediaVolume is defined else {}) }}
+managedos_install_anaconda_reboot_refusal_reason: restart-unanswered
 managedos_install_anaconda_reboot_poweroff_attempts: '{{ bootwright_os_install_request.budgets.reboot.attempts }}'
 managedos_install_anaconda_reboot_return_attempts: '{{ bootwright_os_install_request.budgets.reboot.attempts }}'
 managedos_install_anaconda_instance_id: >-

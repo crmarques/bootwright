@@ -41,6 +41,12 @@ UPDATE_REFUSALS = (
     "update-release-unavailable", "update-release-mismatch", "update-release-drift", "update-release-unoffered",
     "update-no-repository", "update-foreign", "update-unavailable", "update-failed",
 )
+CONVERGENCE_REFUSALS = (
+    "network-unreadable", "network-not-applicable", "network-still-running", "network-rollback-refused",
+    "network-refused", "network-uncommitted", "network-cut-off", "network-no-checkpoint", "network-unanswered",
+    "network-commit-refused", "network-marker-refused", "network-differs", "network-drifted", "restart-unanswered",
+    "restart-unproved", "update-boot-unread", "update-restart-unanswered", "tooling-not-installed",
+)
 # The update states: a record's, a none request's and an unread or foreign
 # one's; only a record's names a release, a transaction and a kernel.
 UPDATE_STATES = ("", "none", "absent", "pending", "upgraded", "complete", "foreign")
@@ -374,7 +380,8 @@ CAPABILITY = adapter_protocol.Capability(
     "the installation capability result could not be published",
     completion,
     phases=adapter_protocol.PREPARING_PHASES,
-    refusals=REFUSALS + MEDIA_REFUSALS + POLICY_REFUSALS + FIPS_REFUSALS + ENCRYPTION_REFUSALS + REGISTRATION_REFUSALS + UPDATE_REFUSALS,
+    refusals=(REFUSALS + MEDIA_REFUSALS + POLICY_REFUSALS + FIPS_REFUSALS + ENCRYPTION_REFUSALS
+              + REGISTRATION_REFUSALS + UPDATE_REFUSALS + CONVERGENCE_REFUSALS),
     detail=True,
     preparation=preparation,
 )

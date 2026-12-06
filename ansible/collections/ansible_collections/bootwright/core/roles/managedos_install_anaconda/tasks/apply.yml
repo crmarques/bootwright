@@ -113,10 +113,10 @@
           register: managedos_install_anaconda_tooling_present
 
         - name: Refuse an installation whose image-building tooling was never installed
-          ansible.builtin.fail:
-            msg: >-
-              {{ item.item }} is not installed on the Machine this installation
-              publishes through; run bootwright apply --stage controller before it
+          ansible.builtin.include_tasks: refuse.yml
+          vars:
+            managedos_install_anaconda_refusal_reason: tooling-not-installed
+            managedos_install_anaconda_refusal_detail: '{{ item.item | basename }}'
           loop: '{{ managedos_install_anaconda_tooling_present.results }}'
           loop_control:
             label: '{{ item.item }}'

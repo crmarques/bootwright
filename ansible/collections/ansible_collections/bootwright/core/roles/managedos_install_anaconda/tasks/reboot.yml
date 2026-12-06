@@ -14,13 +14,10 @@
     managedos_install_anaconda_guest_command: '{{ managedos_install_anaconda_network_poweroff }}'
 
 - name: Stop at a machine that refused to power off
-  ansible.builtin.fail:
-    msg: >-
-      Machine {{ bootwright_os_install_request.identity.object }} did not accept the
-      request to power off
-      (ssh exit status {{ managedos_install_anaconda_guest.rc | default('none') }}:
-      {{ (managedos_install_anaconda_guest.stderr | default('') | string | bootwright.core.printable)[-512:] }});
-      repeat bootwright apply
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: restart-unanswered
+    managedos_install_anaconda_refusal_detail: request-off
   when: managedos_install_anaconda_guest.rc | default(1) | int not in [0, 255]
 
 - name: Wait for the machine to power off
@@ -40,22 +37,14 @@
     managedos_install_anaconda_powered_off: "{{ substrate_machine_port_result }}"
   no_log: true
 
-# ansible-core keeps nothing of a failure under no_log but that it failed,
-# so what ended the wait is reported here, where no credential is.
 - name: Stop at a machine that did not power off within its budget
-  ansible.builtin.assert:
-    that:
-      - (managedos_install_anaconda_powered_off.power | default('')) == 'Off'
-    fail_msg: >-
-      Machine {{ bootwright_os_install_request.identity.object }} did not power off when
-      asked within its budget of {{ managedos_install_anaconda_reboot_poweroff_attempts | int }}
-      attempts {{ bootwright_os_install_request.budgets.reboot.delaySeconds | int }} seconds apart;
-      its management controller last answered
-      {{ ('power ' ~ (managedos_install_anaconda_powered_off.power | string | bootwright.core.printable)[:32])
-      if managedos_install_anaconda_powered_off.power is defined
-      else (managedos_install_anaconda_powered_off.msg | default('') | string | bootwright.core.printable)[:512] }};
-      repeat bootwright apply
-    quiet: true
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: restart-unanswered
+    managedos_install_anaconda_refusal_detail: wait-off
+  when: >-
+    managedos_install_anaconda_powered_off.msg is defined
+    or managedos_install_anaconda_powered_off.power | default('') != 'Off'
 
 - name: Boot the installed disk of a machine this substrate created
   ansible.builtin.include_role:
@@ -72,20 +61,15 @@
     managedos_install_anaconda_guest_pause: '{{ bootwright_os_install_request.budgets.reboot.delaySeconds | int }}'
 
 - name: Stop at a restarted machine that did not answer
-  ansible.builtin.fail:
-    msg: >-
-      Machine {{ bootwright_os_install_request.identity.object }} did not answer at
-      {{ bootwright_os_install_request.address }} on the key it reported within
-      {{ (managedos_install_anaconda_reboot_return_attempts | int)
-      * (bootwright_os_install_request.budgets.reboot.delaySeconds | int) }}
-      seconds of its restart; its state is unknown: repeat bootwright apply, and if
-      {{ bootwright_os_install_request.identity.object }} stays unreachable, restore its
-      network from its console
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: '{{ managedos_install_anaconda_reboot_refusal_reason }}'
+    managedos_install_anaconda_refusal_detail: wait-ssh
   when: managedos_install_anaconda_guest.rc | default(1) != 0
 
 - name: Stop at a machine that did not restart
-  ansible.builtin.fail:
-    msg: >-
-      Machine {{ bootwright_os_install_request.identity.object }} did not restart: it
-      reports the boot it had before it was powered off; repeat bootwright apply
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: restart-unproved
+    managedos_install_anaconda_refusal_detail: same-boot
   when: (managedos_install_anaconda_guest.stdout | default('') | trim) == managedos_install_anaconda_reboot_before

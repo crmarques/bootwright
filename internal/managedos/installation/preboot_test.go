@@ -51,6 +51,9 @@ func TestAnApplyRemediesItsTargetsPreBootRefusalsByName(t *testing.T) {
 					for reason, err := range mediaRefusals("lab-b", request) {
 						want[reason] = diagnostics.Of(err)
 					}
+					for reason, err := range convergenceRefusals(call, request) {
+						want[reason] = diagnostics.Of(err)
+					}
 					for reason, err := range keyPolicyRefusals(request, runner.requests[0].MaterialValues) {
 						want[reason] = diagnostics.Of(err)
 					}

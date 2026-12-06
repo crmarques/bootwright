@@ -23,13 +23,10 @@
     managedos_install_anaconda_guest_command: '{{ managedos_install_anaconda_network_read }}'
 
 - name: Stop at a network state read the connection did not complete
-  ansible.builtin.fail:
-    msg: >-
-      the connection to Machine {{ bootwright_os_install_request.identity.object }}
-      at {{ bootwright_os_install_request.address }} failed while its network was read
-      (ssh exit status {{ managedos_install_anaconda_guest.rc | default('none') }}:
-      {{ (managedos_install_anaconda_guest.stderr | default('') | string | bootwright.core.printable)[-512:] }});
-      its state is unknown: repeat bootwright apply
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: network-unreadable
+    managedos_install_anaconda_refusal_detail: before-change
   when: managedos_install_anaconda_guest.rc | default(1) != 0
 
 # ansible-core templates a set_fact eagerly, so the step is named from the
@@ -46,32 +43,23 @@
   changed_when: false
 
 - name: Stop at a network state Bootwright cannot read
-  ansible.builtin.fail:
-    msg: >-
-      Machine {{ bootwright_os_install_request.identity.object }} reported a network state
-      Bootwright cannot read:
-      {{ managedos_install_anaconda_network_state.reason | default('', true)
-      or 'its NetworkManager checkpoints could not be read' }};
-      repeat bootwright apply
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: network-unreadable
+    managedos_install_anaconda_refusal_detail: state
   when: managedos_install_anaconda_network_step == 'unreadable'
 
 - name: Stop at a machine that cannot apply a declared network
-  ansible.builtin.fail:
-    msg: >-
-      Machine {{ bootwright_os_install_request.identity.object }} has no nmstatectl,
-      so its declared network cannot be applied;
-      {{ managedos_install_anaconda_network_recovery }},
-      then apply with an install source that carries the nmstate package
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: network-not-applicable
   when: not (managedos_install_anaconda_network_state.nmstatectl | bool)
 
 - name: Stop at a network change that is still running
-  ansible.builtin.fail:
-    msg: >-
-      a network change on Machine {{ bootwright_os_install_request.identity.object }}
-      was still running after
-      {{ (bootwright_os_install_request.budgets.networkApply.attempts | int)
-      * (bootwright_os_install_request.budgets.networkApply.delaySeconds | int) }}
-      seconds; repeat bootwright apply
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: network-still-running
+    managedos_install_anaconda_refusal_detail: before-change
   when: managedos_install_anaconda_network_step == 'wait'
 
 - name: Roll back the uncommitted network change an earlier attempt left
@@ -84,16 +72,9 @@
         managedos_install_anaconda_guest_timeout: '{{ bootwright_os_install_request.network.checkpointSeconds | int }}'
 
     - name: Stop at a rollback NetworkManager refused
-      ansible.builtin.fail:
-        msg: >-
-          NetworkManager on Machine {{ bootwright_os_install_request.identity.object }}
-          refused to roll back the uncommitted network change
-          {{ managedos_install_anaconda_network_state.checkpoint }}:
-          {{ (managedos_install_anaconda_guest.stderr | default('') | string | bootwright.core.printable)[-512:] }};
-          repeat bootwright apply; if it fails the same way, the declared network cannot be
-          applied: {{ managedos_install_anaconda_network_recovery }},
-          correct the network of {{ bootwright_os_install_request.identity.object }},
-          then run bootwright apply
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: network-rollback-refused
       when: managedos_install_anaconda_guest.rc | default(1) != 0
 
 - name: Apply the declared network under a checkpoint that rolls itself back
@@ -106,13 +87,10 @@
         managedos_install_anaconda_guest_stdin: '{{ bootwright_os_install_request.network.document | to_json(sort_keys=true) }}'
 
     - name: Stop at a declared network the machine did not take
-      ansible.builtin.fail:
-        msg: >-
-          the declared network could not be written to Machine
-          {{ bootwright_os_install_request.identity.object }}
-          (ssh exit status {{ managedos_install_anaconda_guest.rc | default('none') }}:
-          {{ (managedos_install_anaconda_guest.stderr | default('') | string | bootwright.core.printable)[-512:] }});
-          repeat bootwright apply
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: network-refused
+        managedos_install_anaconda_refusal_detail: write
       when: managedos_install_anaconda_guest.rc | default(1) != 0
 
     - name: Start applying the declared network
@@ -121,13 +99,10 @@
         managedos_install_anaconda_guest_command: '{{ managedos_install_anaconda_network_start }}'
 
     - name: Stop at a network apply that did not start
-      ansible.builtin.fail:
-        msg: >-
-          Machine {{ bootwright_os_install_request.identity.object }} did not start applying
-          its declared network
-          (ssh exit status {{ managedos_install_anaconda_guest.rc | default('none') }}:
-          {{ (managedos_install_anaconda_guest.stderr | default('') | string | bootwright.core.printable)[-512:] }});
-          repeat bootwright apply
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: network-refused
+        managedos_install_anaconda_refusal_detail: start
       when: managedos_install_anaconda_guest.rc | default(1) != 0
 
     - name: Wait for the network apply to finish
@@ -161,18 +136,10 @@
           changed_when: false
 
     - name: Stop at a network apply that is still running
-      ansible.builtin.fail:
-        msg: >-
-          the network change on Machine {{ bootwright_os_install_request.identity.object }}
-          was still running after
-          {{ ((bootwright_os_install_request.budgets.networkApply.attempts | int)
-          * (bootwright_os_install_request.budgets.networkApply.delaySeconds | int))
-          + ((bootwright_os_install_request.budgets.networkReconnect.attempts | int)
-          * (bootwright_os_install_request.budgets.networkReconnect.delaySeconds | int)) }}
-          seconds; repeat bootwright apply; if it fails the same way, the declared network
-          cannot be applied: {{ managedos_install_anaconda_network_recovery }},
-          correct the network of {{ bootwright_os_install_request.identity.object }},
-          then run bootwright apply
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: network-still-running
+        managedos_install_anaconda_refusal_detail: after-reconnect
       when: managedos_install_anaconda_network_waited | int == 3
 
     - name: Name whether the connection was lost while the network changed
@@ -194,17 +161,10 @@
         managedos_install_anaconda_guest_command: '{{ managedos_install_anaconda_network_read }}'
 
     - name: Stop at a machine that did not answer after its network changed
-      ansible.builtin.fail:
-        msg: >-
-          the connection to Machine {{ bootwright_os_install_request.identity.object }}
-          at {{ bootwright_os_install_request.address }} was lost while its network changed,
-          and it did not answer again within
-          {{ ((bootwright_os_install_request.budgets.networkReconnect.attempts | int)
-          * (bootwright_os_install_request.budgets.networkReconnect.delaySeconds | int))
-          + (bootwright_os_install_request.network.checkpointSeconds | int) + 30 }}
-          seconds; its state is unknown: repeat bootwright apply, and if
-          {{ bootwright_os_install_request.identity.object }} stays unreachable, restore its
-          network from its console
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: network-unanswered
+        managedos_install_anaconda_refusal_detail: after-change
       when: managedos_install_anaconda_guest.rc | default(1) != 0
 
     - name: Name the network state the apply left
@@ -213,53 +173,33 @@
       changed_when: false
 
     - name: Stop at an applied network state Bootwright cannot read
-      ansible.builtin.fail:
-        msg: >-
-          Machine {{ bootwright_os_install_request.identity.object }} reported a network state
-          Bootwright cannot read:
-          {{ managedos_install_anaconda_network_applied.reason | default('', true)
-          or 'its NetworkManager checkpoints could not be read' }};
-          repeat bootwright apply
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: network-unreadable
+        managedos_install_anaconda_refusal_detail: after-change
       when: not (managedos_install_anaconda_network_applied.valid | bool)
 
     - name: Stop at a declared network NetworkManager refused
-      ansible.builtin.fail:
-        msg: >-
-          NetworkManager refused the declared network of Machine
-          {{ bootwright_os_install_request.identity.object }}:
-          {{ managedos_install_anaconda_network_applied.error }};
-          repeat bootwright apply; if it fails the same way, the declared network cannot be
-          applied: {{ managedos_install_anaconda_network_recovery }},
-          correct the network of {{ bootwright_os_install_request.identity.object }},
-          then run bootwright apply
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: network-refused
+        managedos_install_anaconda_refusal_detail: apply
       when:
         - managedos_install_anaconda_network_applied.rc is not none
         - managedos_install_anaconda_network_applied.rc | int != 0
 
     - name: Stop at a network change still uncommitted after the connection returned
-      ansible.builtin.fail:
-        msg: >-
-          the network change on Machine {{ bootwright_os_install_request.identity.object }}
-          was still uncommitted after its connection returned;
-          repeat bootwright apply; if it fails the same way, the declared network cannot be
-          applied: {{ managedos_install_anaconda_network_recovery }},
-          correct the network of {{ bootwright_os_install_request.identity.object }},
-          then run bootwright apply
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: network-uncommitted
       when:
         - managedos_install_anaconda_network_lost | bool
         - managedos_install_anaconda_network_applied.checkpoint in (managedos_install_anaconda_network_applied.listed or [])
 
     - name: Stop at a declared network that cut the controller off
-      ansible.builtin.fail:
-        msg: >-
-          the declared network made {{ bootwright_os_install_request.address }} unreachable
-          from Machine {{ bootwright_os_install_request.placement.machine }}, and
-          NetworkManager rolled it back on Machine {{ bootwright_os_install_request.identity.object }};
-          the declared network of {{ bootwright_os_install_request.identity.object }} cannot
-          change under this apply: {{ managedos_install_anaconda_network_recovery }},
-          correct the network of {{ bootwright_os_install_request.identity.object }}
-          so {{ bootwright_os_install_request.address }} stays reachable from the controller,
-          then run bootwright apply
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: network-cut-off
       # A checkpoint NetworkManager no longer lists was rolled back by its own
       # timeout, which a controller cut off for longer than the timeout never
       # observes as a lost connection; the commit is never tried on it.
@@ -270,14 +210,9 @@
                 not in (managedos_install_anaconda_network_applied.listed or []))
 
     - name: Stop at an apply that reported no checkpoint
-      ansible.builtin.fail:
-        msg: >-
-          nmstatectl on Machine {{ bootwright_os_install_request.identity.object }} reported
-          no checkpoint for the declared network;
-          repeat bootwright apply; if it fails the same way, the declared network cannot be
-          applied: {{ managedos_install_anaconda_network_recovery }},
-          correct the network of {{ bootwright_os_install_request.identity.object }},
-          then run bootwright apply
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: network-no-checkpoint
       when: >-
         managedos_install_anaconda_network_applied.rc is none
         or managedos_install_anaconda_network_applied.checkpoint == ''
@@ -289,13 +224,9 @@
         managedos_install_anaconda_guest_timeout: '{{ bootwright_os_install_request.network.checkpointSeconds | int }}'
 
     - name: Stop at a commit NetworkManager did not take
-      ansible.builtin.fail:
-        msg: >-
-          NetworkManager on Machine {{ bootwright_os_install_request.identity.object }} did not
-          commit the declared network (checkpoint
-          {{ managedos_install_anaconda_network_applied.checkpoint }}):
-          {{ (managedos_install_anaconda_guest.stderr | default('') | string | bootwright.core.printable)[-512:] }};
-          repeat bootwright apply
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: network-commit-refused
       when: managedos_install_anaconda_guest.rc | default(1) != 0
 
     # The exact bytes: the boot id the state read proved and the digest the
@@ -308,13 +239,9 @@
           {"bootId":"{{ managedos_install_anaconda_network_applied.bootId }}","request":"{{ bootwright_os_install_digest }}"}
 
     - name: Stop at a network marker the machine did not take
-      ansible.builtin.fail:
-        msg: >-
-          the network marker could not be written on Machine
-          {{ bootwright_os_install_request.identity.object }}
-          (ssh exit status {{ managedos_install_anaconda_guest.rc | default('none') }}:
-          {{ (managedos_install_anaconda_guest.stderr | default('') | string | bootwright.core.printable)[-512:] }});
-          repeat bootwright apply
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: network-marker-refused
       when: managedos_install_anaconda_guest.rc | default(1) != 0
 
 - name: Name the boot the restart must leave behind
@@ -341,15 +268,10 @@
     managedos_install_anaconda_guest_command: '{{ managedos_install_anaconda_network_show }}'
 
 - name: Stop at a running network the machine did not report
-  ansible.builtin.fail:
-    msg: >-
-      Machine {{ bootwright_os_install_request.identity.object }} did not answer at
-      {{ bootwright_os_install_request.address }} on the key it reported within
-      {{ (bootwright_os_install_request.budgets.reboot.attempts | int)
-      * (bootwright_os_install_request.budgets.reboot.delaySeconds | int) }}
-      seconds of its restart; its state is unknown: repeat bootwright apply, and if
-      {{ bootwright_os_install_request.identity.object }} stays unreachable, restore its
-      network from its console
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: network-unanswered
+    managedos_install_anaconda_refusal_detail: after-restart
   when: managedos_install_anaconda_guest.rc | default(1) != 0
 
 - name: Compare the running network with its declaration
@@ -358,16 +280,18 @@
     running: '{{ managedos_install_anaconda_guest.stdout }}'
   register: managedos_install_anaconda_network_compared
 
+- name: Stop at an unreadable running network
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: network-unreadable
+    managedos_install_anaconda_refusal_detail: running-read
+  when: not (managedos_install_anaconda_network_compared.comparable | default(false) | bool)
+
 - name: Stop at a running network that differs from its declaration
-  ansible.builtin.fail:
-    msg: >-
-      after a restart the network of Machine {{ bootwright_os_install_request.identity.object }}
-      differs from its declaration:
-      {{ managedos_install_anaconda_network_compared.differences | default([]) | join('; ') }};
-      the declared network of {{ bootwright_os_install_request.identity.object }} cannot
-      change under this apply: {{ managedos_install_anaconda_network_recovery }},
-      correct the network of {{ bootwright_os_install_request.identity.object }},
-      then run bootwright apply
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: network-differs
+    managedos_install_anaconda_refusal_detail: '{{ managedos_install_anaconda_network_compared.count | default(0) | string }}'
   when:
     - managedos_install_anaconda_network_step != 'inspect'
     - not (managedos_install_anaconda_network_compared.matched | default(false) | bool)
@@ -378,19 +302,10 @@
 # hold across a restart. Only the second is a declaration to correct; a reboot
 # undoes only a runtime change, and the stored declaration undoes a saved one.
 - name: Stop at a running network that drifted from its declaration
-  ansible.builtin.fail:
-    msg: >-
-      the network of Machine {{ bootwright_os_install_request.identity.object }} differs from
-      its declaration, though an earlier attempt of this apply committed it and restarted the machine:
-      {{ managedos_install_anaconda_network_compared.differences | default([]) | join('; ') }};
-      if it was changed on {{ bootwright_os_install_request.identity.object }} since, restore its
-      committed network on {{ bootwright_os_install_request.identity.object }}: reboot it to undo a
-      change made at runtime, or run nmstatectl apply {{ bootwright_os_install_request.network.documentPath }}
-      as root to reapply its stored declaration over a change saved in NetworkManager,
-      then run bootwright apply; if the declared network does not hold across a restart,
-      {{ managedos_install_anaconda_network_recovery }},
-      correct the network of {{ bootwright_os_install_request.identity.object }},
-      then run bootwright apply
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: network-drifted
+    managedos_install_anaconda_refusal_detail: '{{ managedos_install_anaconda_network_compared.count | default(0) | string }}'
   when:
     - managedos_install_anaconda_network_step == 'inspect'
     - not (managedos_install_anaconda_network_compared.matched | default(false) | bool)

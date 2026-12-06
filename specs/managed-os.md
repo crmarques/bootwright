@@ -979,58 +979,34 @@ once the attempt recorded its disk-boot intent. The
 document is frozen with the installation and the install marker names the
 request's digest, so neither a continuation nor a new plan can change the
 declared network of an installed Machine: a network declaration error is
-recovered only by `bootwright destroy`, which is context-wide, and a fresh
-apply. A `libvirt`, vSphere or KubeVirt Machine's destroy deletes its disks. A
-`baremetal` Machine's destroy retains the system unless its frozen erase policy selects
-[verified physical erase](state-reconciliation.md#opt-in-physical-logical-overwrite).
-A powered-on guest that answers with another
-marker refuses, so its recovery also powers it off from its management
-controller: only a powered-off Machine with no readable marker installs. In
-the texts below, `<recovery>` is `run bootwright destroy, which erases the
-Machines this context installed` on a `libvirt`, vSphere or KubeVirt Machine,
-and `run bootwright destroy, which releases Machine <m> but keeps the system installed on it, then power <m>
-off from its management controller so the next apply installs it again` on
-`baremetal` with retaining removal. With opt-in erase, `<recovery>` instead names
-`run bootwright destroy --authorize data-loss=<digest apply|destroy --dry-run prints>, which overwrites the declared
-disks of Machine <m> and removes its installed system before releasing it`.
-Every `bootwright destroy` and `bootwright apply` these texts name carries
-`--context <context>`, and on `baremetal` the closing apply also carries
-`--authorize data-loss=<digest apply|destroy --dry-run prints>`, because a
-[physical installation consumes `data-loss` on apply](#physical-installation),
-as the [remedy rule](cli.md#ordinary-confirmation) requires.
+recovered by taking back the Machines stage and applying corrected input.
+Taking back that stage takes back every Machine in the context and everything
+built on them. A libvirt, vSphere or KubeVirt Machine's removal deletes its
+disks. A bare-metal Machine's removal retains the system unless its frozen
+policy selects [verified physical erase](state-reconciliation.md#opt-in-physical-logical-overwrite).
+A powered-on guest with a readable marker for another installation refuses
+reinstallation. After a retaining removal, power the Machine off using its
+management controller before reinstalling it.
 
-A Machine without nmstatectl ends with `<recovery>, then apply
-with an install source that carries the nmstate package`. A refusal that may
-be transient (NetworkManager refused the document or
-the rollback, the change stayed uncommitted after the connection returned,
-nmstatectl reported no checkpoint, or the unit was still running after both
-budgets) ends with: `repeat bootwright apply; if it fails the same way, the
-declared network cannot be applied: <recovery>, correct the network of <m>,
-then run bootwright apply`. A declared network that cut the controller off, which
-NetworkManager rolled back (the connection dropped while the change ran, or the
-checkpoint was no longer listed when the connection returned, as when the
-controller's packets were dropped for longer than `checkpointSeconds`), ends
-with: `the declared network of <m> cannot
-change under this apply: <recovery>, correct the network of <m> so <address>
-stays reachable from the controller, then run bootwright apply`; a running network that differs from
-its declaration after the restart ends with the same text without the
-reachability clause. A difference the inspect step finds, which restarted
-nothing because an earlier attempt of this apply committed and restarted the
-machine, names the differences and both ways back: `restore its committed
-network on <m>: reboot it to undo a change made at runtime, or run nmstatectl
-apply <documentPath> as root to reapply its stored declaration over a change
-saved in NetworkManager, then run bootwright apply`, when the network changed on
-<m> since, and `<recovery>, correct the network of <m>, then run bootwright
-apply`, when the declared network does not hold across a restart. A connection that does not come back says `its state is
-unknown: repeat bootwright apply, and if <m> stays unreachable, restore its
-network from its console`. A failed connection, commit, marker write or
-power-off request, a power-off the BMC never reports and a guest that
-did not restart end with `repeat bootwright apply`.
+The role publishes the named cause and bounded detail through the installation
+protocol. Go renders the remedy with the context and the exact continuation
+when it is available. The [installation stop catalog](cli/stops.md#managed-os-installation-stops)
+lists each reason. A refused read, rollback, commit or marker write identifies
+the failed step. An unanswered connection asks the operator to restore the
+pinned route from the publishing host before repeating the apply. An unreadable
+network is unproved. If a comparable network differs after an earlier attempt
+proved it, reboot to undo a runtime change or reapply its
+stored network document as root to undo a change saved in NetworkManager.
 
-Not yet met: the remedy texts of the network convergence role name
-`bootwright destroy` and `bootwright apply` with no `--context` and, on
-`baremetal`, an apply with no `data-loss` authorization; tracked as
-[B1784](milestones/m1.md#b1784).
+A declaration that does not hold across a restart, or cuts the publishing host off,
+requires a new installation with corrected input. The remedy starts with
+`bootwright destroy --context <context> --from-stage machines --dry-run` and
+names the full scope and its power prerequisites for review. The removal uses
+the authorization its preview prints for the entire scope, including disk
+deletion on virtual Machines and verified erase on bare metal when selected.
+The fresh apply uses the
+requirements from its own preview, including a data-loss token for
+[physical installation](#physical-installation).
 
 **Interruption.** The guest's state decides the next attempt's step:
 

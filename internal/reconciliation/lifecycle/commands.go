@@ -15,6 +15,11 @@ func contextCommand(contextName, verb string, flags ...string) string {
 	return strings.Join(append([]string{"bootwright", verb, "--context", contextName}, flags...), " ")
 }
 
+// ContextCommand binds a capability's recovery command to its execution context.
+func (e Execution) ContextCommand(verb string, flags ...string) string {
+	return contextCommand(e.Context, verb, flags...)
+}
+
 func planCommand(contextName string, plan reconciliation.Plan, flags ...string) string {
 	if plan.Preparation == nil || plan.Preparation.Command == string(reconciliation.Apply) {
 		return contextCommand(contextName, string(plan.Verb), flags...)

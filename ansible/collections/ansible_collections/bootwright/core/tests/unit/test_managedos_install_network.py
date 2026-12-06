@@ -26,6 +26,7 @@ from ansible.template import Templar, trust_as_template
 
 from ansible_collections.bootwright.core.plugins.action import managedos_install_protocol as protocol
 from ansible_collections.bootwright.core.plugins.module_utils.managedos_network import guest_state
+from ansible_collections.bootwright.core.plugins.modules.managedos_network_compare import result as compare_network
 from ansible_collections.bootwright.core.tests.unit import role_tasks
 from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER, SKIP, Interpreter, TaskFailed
 
@@ -105,7 +106,7 @@ def test_network_task_order():
     commit = index_of(tasks, runs("commit"), "commit")
     mark = index_of(tasks, runs("mark"), "mark")
     poweroff = index_of(tasks, runs("poweroff"), "poweroff")
-    off = index_of(tasks, lambda task: "ansible.builtin.assert" in task, "the Off assert")
+    off = index_of(tasks, named("Stop at a machine that did not power off within its budget"), "the Off check")
     disk = min(index for index, task in enumerate(tasks)
                if (task.get("ansible.builtin.include_role") or {}).get("tasks_from") == "boot_disk")
     boot_id = index_of(tasks, runs("boot_id"), "boot id")
@@ -179,65 +180,6 @@ def failing_scope(**overrides):
     }
     scope.update(overrides)
     return scope
-
-
-DESTROYING = (
-    "Stop at a machine that cannot apply a declared network",
-    "Stop at a rollback NetworkManager refused",
-    "Stop at a declared network NetworkManager refused",
-    "Stop at a network change still uncommitted after the connection returned",
-    "Stop at a declared network that cut the controller off",
-    "Stop at a running network that differs from its declaration",
-)
-
-
-def test_network_failures_are_partial_and_name_destroy():
-    tasks = flattened("network.yml")
-    templar = Templar(loader=LOADER, variables=dict(defaults(), **failing_scope()))
-    for name in DESTROYING:
-        task = tasks[index_of(tasks, named(name), name)]
-        conditions = task.get("when", [])
-        for condition in conditions if isinstance(conditions, list) else [conditions]:
-            assert templar.evaluate_conditional(condition), name
-        message = templar.template(trust_as_template(task[FAIL]["msg"]))
-        assert MACHINE in message and "run bootwright destroy, which erases the Machines" in message, (name, message)
-        assert message.isprintable(), (name, message)
-    for task in tasks:
-        if FAIL in task:
-            text = task[FAIL]["msg"]
-            assert "no effect" not in text and "nothing was installed" not in text, task["name"]
-            assert ("repeat bootwright apply" in text or "managedos_install_anaconda_network_recovery" in text
-                    or REPLAN in text), task["name"]
-            assert "bootwright destroy" not in text, task["name"]
-
-
-def test_a_physical_machine_is_told_to_power_off_after_destroy():
-    """A physical Machine's destroy keeps its installed system (B70), so the
-    remedy never claims it erases one and names the power-off that lets the
-    next apply install it again."""
-    tasks = flattened("network.yml")
-    scope = failing_scope()
-    scope["bootwright_os_install_request"]["target"] = {"substrate": "baremetal", "physical": True}
-    templar = Templar(loader=LOADER, variables=dict(defaults(), **scope))
-    for name in DESTROYING:
-        message = templar.template(trust_as_template(tasks[index_of(tasks, named(name), name)][FAIL]["msg"]))
-        assert "erases" not in message, (name, message)
-        assert ("run bootwright destroy, which releases Machine %s but keeps the system installed on it, then power %s "
-                "off from its management controller so the next apply installs it again" % (MACHINE, MACHINE)
-                ) in message, (name, message)
-
-
-def test_opt_in_physical_erase_recovery_names_the_destructive_policy_and_authorization():
-    tasks = flattened("network.yml")
-    scope = failing_scope()
-    scope["bootwright_os_install_request"]["target"] = {"substrate": "baremetal", "physical": True}
-    scope["bootwright_os_install_request"]["eraseOnRemoval"] = True
-    templar = Templar(loader=LOADER, variables=dict(defaults(), **scope))
-    for name in DESTROYING:
-        message = templar.template(trust_as_template(tasks[index_of(tasks, named(name), name)][FAIL]["msg"]))
-        assert "bootwright destroy --authorize data-loss=<digest apply|destroy --dry-run prints>, which overwrites" in message
-        assert "overwrites the declared disks of Machine " + MACHINE in message
-        assert "keeps the system installed" not in message
 
 
 def ssh_task(name, register):
@@ -475,14 +417,16 @@ class Guest:
     from a queue, with the frozen budgets; the first fail or assert that fires
     stops the run, as ansible-core stops the attempt, and is recorded."""
 
-    def __init__(self, answers, matched=True, power="Off"):
+    def __init__(self, answers, matched=True, power="Off", compare_running=False):
         self.answers = {name: list(queue) for name, queue in answers.items()}
         self.matched = matched
         self.power = power
+        self.compare_running = compare_running
         self.ran = []
         self.argv = {}
         self.budgets = []
         self.fired = []
+        self.refusal_site = None
         self.published = []
         self.scope = dict(defaults(), **{
             "bootwright_os_install_digest": DIGEST,
@@ -496,16 +440,22 @@ class Guest:
         })
 
     def run(self, name):
-        interpreter = Interpreter(ROLE, self.scope, self.step, include=lambda task: role_tasks.included_file(task) in SHARED)
+        return self.run_tasks(role_tasks.role_tasks(ROLE, name))
+
+    def run_tasks(self, tasks):
+        interpreter = Interpreter(ROLE, self.scope, self.step, include=lambda task: role_tasks.included_file(task) in (*SHARED, "refuse.yml"))
         try:
-            interpreter.run(name)
+            interpreter.run_tasks(tasks)
         except TaskFailed as failure:
-            self.fired.append(failure.task["name"])
+            self.fired.append(self.refusal_site or failure.task["name"])
             return self
         assert not any(self.answers.values()), ("commands never ran", self.answers)
         return self
 
     def step(self, task, templar):
+        if task.get(INCLUDE) == "refuse.yml":
+            self.refusal_site = task["name"]
+            return None
         if task.get(INCLUDE) in SHARED:
             return None
         if task.get(INCLUDE) == "guest.yml":
@@ -519,14 +469,20 @@ class Guest:
         if FAIL in task or "ansible.builtin.assert" in task or SET_FACT in task:
             return None
         if COMPARE in task:
-            return {"matched": self.matched, "differences": [] if self.matched else ["bond0 is down, declared up"]}
+            if self.compare_running:
+                return compare_network(**{key: templar.template(value) for key, value in task[COMPARE].items()})
+            return {"comparable": True, "matched": self.matched, "count": 0 if self.matched else 1,
+                    "differences": [] if self.matched else ["bond0 is down, declared up"]}
         if (task.get("ansible.builtin.include_role") or {}).get("tasks_from") == "state_read":
             assert task["ansible.builtin.include_role"]["name"] == "bootwright.core.substrate_machine"
             self.scope["substrate_machine_port_result"] = {"power": self.power}
         elif "ansible.builtin.pause" in task:
             self.ran.append("pause")
         elif PROTOCOL in task:
-            self.published.append(task[PROTOCOL]["phase"])
+            arguments = {key: templar.template(value) for key, value in task[PROTOCOL].items()}
+            result, records = published(arguments)
+            self.published.extend(records)
+            return result
         else:
             assert "ansible.builtin.include_role" in task, task["name"]
         return SKIP
@@ -576,7 +532,6 @@ ROLLED_BACK = guest_read(rc="0", checkpoint=CHECKPOINT, listed=[])
 APPLY_PATH = ["wait", "read", "prepare", "start", "wait", "read", "commit", "mark", "poweroff", "boot_id", "show"]
 LOST_PATH = ["wait", "read", "prepare", "start", "wait", "wait", "pause", "read"]
 LOST_BUDGETS = [("wait", "24"), ("wait", "24"), ("wait", "12")]
-CONSOLE = "restore its network from its console"
 
 
 def applying(**changed):
@@ -595,62 +550,68 @@ def lost(second):
 
 REFUSED = [
     ("unanswered-read", applying(read=[answered(rc=255)]), "Stop at a network state read the connection did not complete",
-     ["wait", "read"], "its state is unknown"),
+     ["wait", "read"], ("network-unreadable", "before-change")),
     ("unreadable-read", applying(read=[answered("state: unknown\n")]), "Stop at a network state Bootwright cannot read",
-     ["wait", "read"], "repeat bootwright apply"),
+     ["wait", "read"], ("network-unreadable", "state")),
     ("no-nmstatectl", applying(read=[answered(guest_read(nmstatectl="no"))]),
-     "Stop at a machine that cannot apply a declared network", ["wait", "read"], "bootwright destroy"),
+     "Stop at a machine that cannot apply a declared network", ["wait", "read"], ("network-not-applicable", "")),
     ("running", applying(read=[answered(guest_read(unit="active"))]), "Stop at a network change that is still running",
-     ["wait", "read"], "120 seconds; repeat bootwright apply"),
+     ["wait", "read"], ("network-still-running", "before-change")),
     ("rollback-refused", applying(read=[answered(guest_read(checkpoint=EARLIER_CHECKPOINT, listed=[EARLIER_CHECKPOINT]))],
                                   rollback=[answered(rc=1)]),
-     "Stop at a rollback NetworkManager refused", ["wait", "read", "rollback"], "bootwright destroy"),
+     "Stop at a rollback NetworkManager refused", ["wait", "read", "rollback"], ("network-rollback-refused", "")),
     ("prepare-refused", applying(prepare=[answered(rc=1)]), "Stop at a declared network the machine did not take",
-     ["wait", "read", "prepare"], "repeat bootwright apply"),
+     ["wait", "read", "prepare"], ("network-refused", "write")),
     ("start-refused", applying(start=[answered(rc=1)]), "Stop at a network apply that did not start",
-     ["wait", "read", "prepare", "start"], "repeat bootwright apply"),
+     ["wait", "read", "prepare", "start"], ("network-refused", "start")),
     ("still-running", applying(wait=[answered(), answered(rc=3), answered(rc=3)]),
-     "Stop at a network apply that is still running", LOST_PATH[:6], "180 seconds; repeat bootwright apply"),
+     "Stop at a network apply that is still running", LOST_PATH[:6], ("network-still-running", "after-reconnect")),
     ("lost-unanswered", lost(answered(rc=255)), "Stop at a machine that did not answer after its network changed",
-     LOST_PATH, "390 seconds; its state is unknown: repeat bootwright apply, and if %s stays unreachable, %s" % (MACHINE, CONSOLE)),
+     LOST_PATH, ("network-unanswered", "after-change")),
     ("lost-unreadable", lost(answered("state: unknown\n")), "Stop at an applied network state Bootwright cannot read",
-     LOST_PATH, "repeat bootwright apply"),
+     LOST_PATH, ("network-unreadable", "after-change")),
     ("lost-uncommitted", lost(answered(APPLIED)), "Stop at a network change still uncommitted after the connection returned",
-     LOST_PATH, "bootwright destroy"),
+     LOST_PATH, ("network-uncommitted", "")),
     ("lost-rolled-back", lost(answered(ROLLED_BACK)), "Stop at a declared network that cut the controller off",
-     LOST_PATH, "so %s stays reachable from the controller" % ADDRESS),
+     LOST_PATH, ("network-cut-off", "")),
     ("nm-refused", applying(read=[answered(guest_read()), answered(guest_read(rc="1", checkpoint=CHECKPOINT))]),
-     "Stop at a declared network NetworkManager refused", APPLY_PATH[:6], "bootwright destroy"),
+     "Stop at a declared network NetworkManager refused", APPLY_PATH[:6], ("network-refused", "apply")),
     ("rolled-back-unseen", applying(read=[answered(guest_read()), answered(ROLLED_BACK)]),
      "Stop at a declared network that cut the controller off", APPLY_PATH[:6],
-     "so %s stays reachable from the controller" % ADDRESS),
+     ("network-cut-off", "")),
     ("no-checkpoint", applying(read=[answered(guest_read()), answered(guest_read(rc="0"))]),
-     "Stop at an apply that reported no checkpoint", APPLY_PATH[:6], "bootwright destroy"),
+     "Stop at an apply that reported no checkpoint", APPLY_PATH[:6], ("network-no-checkpoint", "")),
     ("commit-refused", applying(commit=[answered(rc=1)]), "Stop at a commit NetworkManager did not take",
-     APPLY_PATH[:7], "repeat bootwright apply"),
+     APPLY_PATH[:7], ("network-commit-refused", "")),
     ("mark-refused", applying(mark=[answered(rc=1)]), "Stop at a network marker the machine did not take",
-     APPLY_PATH[:8], "repeat bootwright apply"),
+     APPLY_PATH[:8], ("network-marker-refused", "")),
     ("poweroff-refused", applying(poweroff=[answered(rc=1)]), "Stop at a machine that refused to power off",
-     APPLY_PATH[:9], "repeat bootwright apply"),
+     APPLY_PATH[:9], ("restart-unanswered", "request-off")),
     ("restart-unanswered", applying(boot_id=[answered(rc=255)]), "Stop at a restarted machine that did not answer",
-     APPLY_PATH[:10], "600 seconds of its restart; its state is unknown"),
+     APPLY_PATH[:10], ("restart-unanswered", "wait-ssh")),
     ("not-restarted", applying(boot_id=[answered(BOOT_ID + "\n")]), "Stop at a machine that did not restart",
-     APPLY_PATH[:10], "did not restart"),
+     APPLY_PATH[:10], ("restart-unproved", "same-boot")),
     ("show-unanswered", applying(show=[answered(rc=255)]), "Stop at a running network the machine did not report",
-     APPLY_PATH, CONSOLE),
+     APPLY_PATH, ("network-unanswered", "after-restart")),
 ]
 
 
-@pytest.mark.parametrize("answers, name, ran, remedy", [case[1:] for case in REFUSED], ids=[case[0] for case in REFUSED])
-def test_a_network_refusal_stops_the_attempt_where_it_fires(answers, name, ran, remedy):
+def refusal_record(reason, detail=""):
+    record = {"phase": "refused", "reason": reason}
+    if detail:
+        record["detail"] = detail
+    return record
+
+
+@pytest.mark.parametrize("answers, name, ran, refusal", [case[1:] for case in REFUSED], ids=[case[0] for case in REFUSED])
+def test_network_convergence_publishes_each_reason(answers, name, ran, refusal):
     guest = Guest(answers).run("network.yml")
     assert guest.fired == [name] and guest.ran == ran
     assert "managedos_install_anaconda_network_result" not in guest.scope
     if ran[:6] == LOST_PATH[:6]:
         assert guest.budgets[:3] == LOST_BUDGETS
-    task = next(task for task in flattened("network.yml") if task.get("name") == name)
-    message = Templar(loader=LOADER, variables=guest.scope).template(trust_as_template(task[FAIL]["msg"]))
-    assert MACHINE in message and remedy in message, message
+    reason, detail = refusal
+    assert guest.published == [refusal_record(reason, detail)]
     if name.endswith("cut the controller off"):
         assert "commit" not in guest.ran
 
@@ -659,30 +620,80 @@ def test_a_restart_the_controller_never_reports_off_stops_before_the_disk_boot()
     guest = Guest(applying(), power="On").run("network.yml")
     assert guest.fired == ["Stop at a machine that did not power off within its budget"]
     assert guest.ran == APPLY_PATH[:9] and "managedos_install_anaconda_network_result" not in guest.scope
+    assert guest.published == [refusal_record("restart-unanswered", "wait-off")]
 
 
 def test_a_declaration_that_differs_after_the_restart_is_refused():
     guest = Guest(applying(), matched=False).run("network.yml")
     assert guest.fired == ["Stop at a running network that differs from its declaration"]
     assert guest.ran == APPLY_PATH and "managedos_install_anaconda_network_result" not in guest.scope
+    assert guest.published == [refusal_record("network-differs", "1")]
 
 
-def test_a_difference_the_inspect_step_finds_names_both_ways_back():
-    """The inspect step restarts nothing, so its refusal never says a restart
-    produced the difference and offers the ways that return a network changed on
-    the machine, at runtime or saved in NetworkManager, beside the declaration
-    correction."""
+def test_a_difference_the_inspect_step_finds_publishes_network_drift():
     guest = Guest(converging(guest_read(marker=marker_of(EARLIER_BOOT_ID))), matched=False).run("network.yml")
-    drifted = "Stop at a running network that drifted from its declaration"
-    assert guest.fired == [drifted] and guest.ran == ["wait", "read", "show"]
-    task = next(task for task in flattened("network.yml") if task.get("name") == drifted)
-    message = Templar(loader=LOADER, variables=guest.scope).template(trust_as_template(task[FAIL]["msg"]))
-    assert "after a restart" not in message and "bond0 is down, declared up" in message, message
-    assert ("restore its committed network on %s: reboot it to undo a change made at runtime, or run nmstatectl"
-            " apply /etc/bootwright/network.yml as root to reapply its stored declaration over a change saved in"
-            " NetworkManager, then run bootwright apply" % MACHINE) in message, message
-    assert "run bootwright destroy, which erases the Machines this context installed, correct the network of %s" % MACHINE in message
-    assert message.isprintable(), message
+    assert guest.fired == ["Stop at a running network that drifted from its declaration"]
+    assert guest.ran == ["wait", "read", "show"]
+    assert guest.published == [refusal_record("network-drifted", "1")]
+
+
+@pytest.mark.parametrize("running", ["{malformed", "{}", '{"interfaces":[{}]}', " " * ((1 << 20) + 1)])
+@pytest.mark.parametrize("restarted", [True, False], ids=["after-restart", "inspect"])
+def test_an_unreadable_network_publishes_the_read_refusal(running, restarted):
+    if restarted:
+        answers = applying(show=[answered(running)])
+    else:
+        answers = converging(guest_read(marker=marker_of(EARLIER_BOOT_ID)))
+        answers["show"] = [answered(running)]
+    guest = Guest(answers, compare_running=True).run("network.yml")
+    assert guest.fired == ["Stop at an unreadable running network"]
+    assert guest.published == [refusal_record("network-unreadable", "running-read")]
+    assert "managedos_install_anaconda_network_result" not in guest.scope
+
+
+def task_at(file, name):
+    tasks = flattened(file)
+    return tasks[index_of(tasks, named(name), name)]
+
+
+def test_a_proved_machine_without_a_power_off_proof_publishes_a_refusal():
+    name = "Refuse to boot a proved machine that is not powered off"
+    guest = Guest({})
+    guest.scope["managedos_install_anaconda_proved_power"] = {"power": "On", "msg": SENTINEL}
+    guest.run_tasks([task_at("proved_boot.yml", name)])
+    assert guest.fired == [name]
+    assert guest.published == [refusal_record("restart-unproved", "proved-power")]
+
+
+def test_a_boot_read_failure_before_an_update_restart_publishes_a_refusal():
+    name = "Stop at a boot the machine did not report before its update's reboot"
+    guest = Guest({})
+    guest.scope["managedos_install_anaconda_guest"] = answered(rc=255)
+    guest.run_tasks([task_at("update.yml", name)])
+    assert guest.fired == [name]
+    assert guest.published == [refusal_record("update-boot-unread")]
+
+
+def test_an_unanswered_update_restart_uses_its_own_reason():
+    guest = Guest({"poweroff": [answered()], "boot_id": [answered(rc=255)]})
+    guest.scope["managedos_install_anaconda_update_boot_before"] = BOOT_ID
+    guest.run_tasks([task_at("update.yml", "Restart the machine on what its update installed")])
+    assert guest.fired == ["Stop at a restarted machine that did not answer"]
+    assert guest.published == [refusal_record("update-restart-unanswered", "wait-ssh")]
+
+
+def test_missing_installation_tooling_publishes_the_fixed_tool_name():
+    name = "Refuse an installation whose image-building tooling was never installed"
+    guest = Guest({})
+    guest.scope["managedos_install_anaconda_tooling_present"] = {
+        "results": [
+            {"item": "/usr/bin/mkksiso", "stat": {"exists": True}},
+            {"item": "/usr/bin/xorriso", "stat": {"exists": False}},
+        ],
+    }
+    guest.run_tasks([task_at("apply.yml", name)])
+    assert guest.fired == [name]
+    assert guest.published == [refusal_record("tooling-not-installed", "xorriso")]
 
 
 @pytest.mark.parametrize("answers, ran", [

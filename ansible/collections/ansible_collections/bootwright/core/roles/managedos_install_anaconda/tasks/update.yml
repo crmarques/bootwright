@@ -39,11 +39,9 @@
         managedos_install_anaconda_guest_command: '{{ managedos_install_anaconda_network_boot_id }}'
 
     - name: Stop at a boot the machine did not report before its update's reboot
-      ansible.builtin.fail:
-        msg: >-
-          the connection to Machine {{ bootwright_os_install_request.identity.object }}
-          at {{ bootwright_os_install_request.address }} failed while its boot was read
-          before the reboot of its update; repeat bootwright apply
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: update-boot-unread
       when: managedos_install_anaconda_guest.rc | default(1) != 0
 
     - name: Name the boot the update's reboot must leave behind
@@ -55,6 +53,7 @@
       ansible.builtin.include_tasks: reboot.yml
       vars:
         managedos_install_anaconda_reboot_before: '{{ managedos_install_anaconda_update_boot_before }}'
+        managedos_install_anaconda_reboot_refusal_reason: update-restart-unanswered
         managedos_install_anaconda_reboot_poweroff_attempts: >-
           {{ [(bootwright_os_install_request.budgets.reboot.attempts | int) // 4, 1] | max }}
         managedos_install_anaconda_reboot_return_attempts: >-

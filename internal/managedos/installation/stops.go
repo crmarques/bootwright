@@ -75,12 +75,12 @@ var (
 		Meaning: "the package transaction of the machine's update failed", Remedy: "repeat the operation once the update sources offer a consistent transaction"}
 )
 
-var stops = []diagnostics.Stop{
+var stops = append([]diagnostics.Stop{
 	installUnconfigured, installRequestInvalid, installInputInvalid, installMediaUnusable, installUnsupported, installRecordsMissing,
 	installEvidenceInvalid, installPostconditionUnmet, installForeignState, installNoOutcome, installHostKeyMismatch,
 	installForeignInstallation, installInstallerUnfinished, installSourceChanged, installArtifactServerNotApplied, installGuestPolicyUnmet,
 	installRegistrationRejected, installRegistrationTrustPath, installServiceUnavailable, installForeignRecord, installUpdateRefused, installUpdateFailed,
-}
+}, convergenceStops...)
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }
 

@@ -76,44 +76,8 @@ ROLE_COMMANDS_TO_CONVERT = {
     "roles/machine_power/tasks/bmc_restart.yml": {
         "Refuse a restart while the powered-on host may be reading virtual media/ansible.builtin.assert/fail_msg [bootwright machine]": 1
     },
-    "roles/managedos_install_anaconda/defaults/main.yml": {
-        "managedos_install_anaconda_network_recovery [bootwright destroy]": 3
-    },
-    "roles/managedos_install_anaconda/tasks/apply.yml": {
-        "Refuse an installation whose image-building tooling was never installed/ansible.builtin.fail/msg [bootwright apply]": 1
-    },
-    "roles/managedos_install_anaconda/tasks/network.yml": {
-        "Stop at a commit NetworkManager did not take/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at a declared network NetworkManager refused/ansible.builtin.fail/msg [bootwright apply]": 2,
-        "Stop at a declared network that cut the controller off/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at a declared network the machine did not take/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at a machine that did not answer after its network changed/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at a network apply that did not start/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at a network apply that is still running/ansible.builtin.fail/msg [bootwright apply]": 2,
-        "Stop at a network change still uncommitted after the connection returned/ansible.builtin.fail/msg [bootwright apply]": 2,
-        "Stop at a network change that is still running/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at a network marker the machine did not take/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at a network state Bootwright cannot read/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at a network state read the connection did not complete/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at a rollback NetworkManager refused/ansible.builtin.fail/msg [bootwright apply]": 2,
-        "Stop at a running network that differs from its declaration/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at a running network that drifted from its declaration/ansible.builtin.fail/msg [bootwright apply]": 2,
-        "Stop at a running network the machine did not report/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at an applied network state Bootwright cannot read/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at an apply that reported no checkpoint/ansible.builtin.fail/msg [bootwright apply]": 2
-    },
-    "roles/managedos_install_anaconda/tasks/proved_boot.yml": {
-        "Refuse to boot a proved machine that is not powered off/ansible.builtin.assert/fail_msg [bootwright apply]": 1
-    },
-    "roles/managedos_install_anaconda/tasks/reboot.yml": {
-        "Stop at a machine that did not power off within its budget/ansible.builtin.assert/fail_msg [bootwright apply]": 1,
-        "Stop at a machine that did not restart/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at a machine that refused to power off/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Stop at a restarted machine that did not answer/ansible.builtin.fail/msg [bootwright apply]": 1
-    },
     "roles/managedos_install_anaconda/tasks/update.yml": {
-        "Refuse a restarted machine that does not prove this installation's marker on its key/ansible.builtin.assert/fail_msg [bootwright apply]": 1,
-        "Stop at a boot the machine did not report before its update's reboot/ansible.builtin.fail/msg [bootwright apply]": 1
+        "Refuse a restarted machine that does not prove this installation's marker on its key/ansible.builtin.assert/fail_msg [bootwright apply]": 1
     },
     "roles/substrate_libvirt_host/tasks/apply.yml": {
         "Prove the hypervisor closure a controller-hosted provider was given/ansible.builtin.fail/msg [bootwright apply]": 1,
@@ -871,6 +835,23 @@ def names_refusal(task, register):
             and any(reads.search(value) and message.search(value) for value in strings(task)))
 
 
+def names_install_refusal(where, task, register):
+    if not where.startswith("managedos_install_anaconda/tasks/") or task.get("ansible.builtin.include_tasks") != "refuse.yml":
+        return False
+    variables = task.get("vars") or {}
+    if variables.get("managedos_install_anaconda_refusal_reason") not in {"restart-unanswered", "restart-unproved"}:
+        return False
+    if not re.search(r"\b%s\b" % re.escape(register), text(task.get("when"))):
+        return False
+    body = load(ROLES / "managedos_install_anaconda/tasks/refuse.yml")
+    return (
+        len(body) == 2 and all(hidden(item) and "when" not in item and "ignore_errors" not in item for item in body)
+        and phase(body[0]) == "refused"
+        and arguments(body[0]).get("reason") == "{{ managedos_install_anaconda_refusal_reason }}"
+        and action(body[1]) == "ansible.builtin.fail" and "failed_when" not in body[1]
+    )
+
+
 def publishes(task, register, looped):
     """Whether a protocol publication reads a registered result as an observation
     does: unconditionally and only through defaults, so a read that failed is
@@ -902,14 +883,16 @@ def returns_port_answer(task, register):
                for name, value in facts.items())
 
 
-def reporter(ordered, position):
+def reporter(where, ordered, position):
     """The task that reports what the controller task at this position of a walk
     registered: the refusal or publication that runs next, with nothing but the
     protocol's group records, which neither act nor stop, between them. None
     when any other task, a block included, runs first."""
     task = ordered[position]
     for other in ordered[position + 1:]:
-        if names_refusal(other, task["register"]) or publishes(other, task["register"], "loop" in task) or returns_port_answer(other, task["register"]):
+        register = task["register"]
+        if (names_refusal(other, register) or names_install_refusal(where, other, register)
+                or publishes(other, register, "loop" in task) or returns_port_answer(other, register)):
             return other
         if task.get("register", "").endswith("_port_result") and (
                 other.get("register", "").endswith("_port_identity")
@@ -969,7 +952,7 @@ def refuses(templar, task):
         return False
     if "when" in task and not all(templar.evaluate_conditional(item) for item in conditions(task["when"])):
         return False
-    if action(task) == "ansible.builtin.fail":
+    if action(task) in {"ansible.builtin.fail", "ansible.builtin.include_tasks"}:
         return True
     return not all(templar.evaluate_conditional(item) for item in conditions(arguments(task).get("that")))
 
@@ -1000,9 +983,8 @@ def refusal_problems(where, tasks):
     A task that reaches a controller under no_log never fails itself, because
     the adapter's output then shows nothing of its result but that it failed
     (plugins/callback/censored.py). It registers the result and tolerates its
-    failure, and the next task either refuses outside no_log with the
-    controller's own message, stopping the play whenever the controller
-    refused, or publishes the result as an observation.
+    failure. The next task stops the play with a named reason or with the
+    bounded controller message outside no_log, or publishes an observation.
     Only the protocol's group records may come between them.
     """
     problems = []
@@ -1015,12 +997,12 @@ def refusal_problems(where, tasks):
             problems.append("%s: %r fails under no_log itself, so the controller's refusal is censored; register "
                             "it with failed_when: false and refuse in a separate task" % (where, name))
             continue
-        other = reporter(ordered, position)
+        other = reporter(where, ordered, position)
         if other is None:
-            problems.append("%s: %r tolerates a refusal the task after it does not report: refuse outside no_log "
-                            "with %s.msg, or publish it as an observation, before any other task runs"
+            problems.append("%s: %r tolerates a refusal the task after it does not report: publish a named refusal, "
+                            "refuse outside no_log with %s.msg, or publish it as an observation before any other task runs"
                             % (where, name, register))
-        elif names_refusal(other, register):
+        elif names_refusal(other, register) or names_install_refusal(where, other, register):
             problems.extend(firing_problems(where, task, other))
     return problems
 
@@ -1065,7 +1047,7 @@ def controller_refusals():
         ordered = list(controller_walk(load(path)))
         for position, task in enumerate(ordered):
             if reaches_controller(task) and hidden(task) and isinstance(task.get("register"), str):
-                refusal = reporter(ordered, position)
+                refusal = reporter(label(path), ordered, position)
                 if refusal is not None and names_refusal(refusal, task["register"]):
                     found.append((label(path), task, refusal))
     return found

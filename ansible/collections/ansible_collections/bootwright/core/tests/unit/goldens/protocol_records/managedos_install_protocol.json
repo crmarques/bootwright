@@ -170,6 +170,276 @@
     }
   },
   {
+    "case": "refused network-unreadable",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-unreadable"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-not-applicable",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-not-applicable"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-still-running",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-still-running"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-rollback-refused",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-rollback-refused"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-refused",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-refused"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-uncommitted",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-uncommitted"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-cut-off",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-cut-off"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-no-checkpoint",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-no-checkpoint"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-unanswered",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-unanswered"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-commit-refused",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-commit-refused"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-marker-refused",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-marker-refused"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-differs",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-differs"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-drifted",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-drifted"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused restart-unanswered",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "restart-unanswered"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused restart-unproved",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "restart-unproved"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused update-boot-unread",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "update-boot-unread"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused update-restart-unanswered",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "update-restart-unanswered"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused tooling-not-installed",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "tooling-not-installed"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
     "case": "refused unnamed",
     "records": [],
     "result": {

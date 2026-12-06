@@ -17,7 +17,7 @@ description:
   - Compares the running network nmstate reported with the declared subset of
     the desired nmstate document and names each difference.
   - Reads no file, runs no command and needs no secret.
-  - An unreadable running network is a difference, never a failure.
+  - An unreadable running network returns its read problem without failing the module.
   - Performs no change and is safe to repeat.
 options:
   document:
@@ -40,6 +40,10 @@ EXAMPLES = r"""
 """
 
 RETURN = r"""
+comparable:
+  description: Whether the running network could be read for comparison.
+  returned: always
+  type: bool
 matched:
   description: Whether the running network holds the declared subset.
   returned: always
@@ -65,24 +69,31 @@ from ansible_collections.bootwright.core.plugins.module_utils.managedos_network 
 )
 
 
-def differences_of(document, running):
-    """Every difference of the running network text from the document."""
+def running_document(running):
+    """Read the running network and require the interface list the comparison needs."""
     if len(running.encode("utf-8", "replace")) > MAX_RUNNING_BYTES:
-        return ["the running network exceeds 1 MiB"]
+        return None, "the running network exceeds 1 MiB"
     try:
         parsed = json.loads(running)
     except (ValueError, RecursionError):
         parsed = None
     if not isinstance(parsed, dict):
-        return ["the running network is not a JSON object"]
-    return compare(document, parsed)
+        return None, "the running network is not a JSON object"
+    if not isinstance(parsed.get("interfaces"), list):
+        return None, "the running network lists no interfaces"
+    if any(not isinstance(interface, dict) or not isinstance(interface.get("name"), str) or not interface["name"].strip()
+           for interface in parsed["interfaces"]):
+        return None, "the running network lists malformed interfaces"
+    return parsed, ""
 
 
 def result(document, running):
     """The module result for a document and the running network text."""
-    differences = differences_of(document, running)
+    running, unreadable = running_document(running)
+    differences = [unreadable] if unreadable else compare(document, running)
     return {
         "changed": False,
+        "comparable": not unreadable,
         "matched": not differences,
         "count": len(differences),
         "differences": bounded_differences(differences),
