@@ -895,6 +895,9 @@ func TestAStageRefusalIsTheSameAfterAResolution(t *testing.T) {
 				if states["alpha"] != "failed" || states["bravo"] != "pending" {
 					t.Fatalf("the refused apply left %v, want the resolved alpha failed and bravo pending", states)
 				}
+				if result.Receipt.State != string(reconciliation.OperationFailed) {
+					t.Fatalf("the refused apply's receipt = %q, want failed", result.Receipt.State)
+				}
 			}
 		})
 	}

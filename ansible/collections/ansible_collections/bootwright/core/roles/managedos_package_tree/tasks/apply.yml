@@ -69,8 +69,21 @@
     request: '{{ bootwright_os_tree_request }}'
   register: managedos_package_tree_observed
 
+- name: Name an existing tree from another source
+  bootwright.core.managedos_tree_protocol:
+    phase: refused
+    reason: tree-source-drift
+  when: not (managedos_package_tree_source_matches | bool)
+  no_log: true
+
+- name: Refuse an existing tree from another source
+  ansible.builtin.assert:
+    that:
+      - managedos_package_tree_source_matches | bool
+    quiet: true
+
 # The source image is proved immediately before the extraction that reads it:
-# a complete tree naming an identity needs nothing from the image.
+# a complete tree with the frozen identity needs nothing from the image.
 - name: Read the frozen source media
   ansible.builtin.stat:
     path: '{{ managedos_package_tree_media }}'
@@ -95,19 +108,6 @@
       - managedos_package_tree_media_unchanged | bool
     quiet: true
   when: managedos_package_tree_reads_media | bool
-
-- name: Name an existing tree from another source
-  bootwright.core.managedos_tree_protocol:
-    phase: refused
-    reason: tree-source-drift
-  when: not (managedos_package_tree_source_matches | bool)
-  no_log: true
-
-- name: Refuse an existing tree from another source
-  ansible.builtin.assert:
-    that:
-      - managedos_package_tree_source_matches | bool
-    quiet: true
 
 - name: Publish the frozen tree when incomplete
   when: not (managedos_package_tree_observed.observation.tree | bool)

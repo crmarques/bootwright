@@ -283,6 +283,18 @@ def test_apply_refuses_a_tree_published_from_another_source(tmp_path, monkeypatc
     assert not host.completed()
 
 
+def test_a_tree_from_another_source_over_a_pruned_dvd_names_the_drift(tmp_path, monkeypatch):
+    host = Host(tmp_path, monkeypatch)
+    host.tree.mkdir(parents=True)
+    (host.tree / ".treeinfo").write_text("[general]\n")
+    (host.tree / ".bootwright-tree-identity").write_text("a" * 64 + "\n")
+    host.source.unlink()
+    with pytest.raises(TaskFailed, match="Refuse an existing tree from another source"):
+        host.run("apply.yml")
+    assert host.refusals() == ["tree-source-drift"]
+    assert host.checksummed == [] and host.extracts == 0
+
+
 @pytest.mark.parametrize("change", ["size", "checksum", "link", "absent"])
 def test_apply_refuses_source_media_changed_after_planning_before_extraction(tmp_path, monkeypatch, change):
     host = Host(tmp_path, monkeypatch)

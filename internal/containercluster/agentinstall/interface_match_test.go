@@ -120,7 +120,7 @@ func TestAnOverrideAddedInterfaceReachesTheAgentConfig(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("networkConfig does not carry the override-added enp2s0 with its address: %#v", host["networkConfig"])
+		t.Fatalf("networkConfig does not carry the override-added enp2s0 with its MAC address: %#v", host["networkConfig"])
 	}
 	matchesGolden(t, "install-agentconfig-override-interface", []byte(encoded(t, config)), false)
 }

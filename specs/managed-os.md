@@ -733,7 +733,7 @@ marker installs unless its apply recorded the before-state of
 bytes stay private; the diagnostic names the refused installation and the
 declaration-correction path, whose destroy plan names any erase.
 
-An input is proved immediately before the effect that reads it.
+The tree's DVD is proved just before its extraction.
 
 ### Inverse
 
@@ -3287,8 +3287,8 @@ An apply refuses, before it extracts or changes anything, through a named
 refusal for its `MachineInstallProfile`: `media-changed-tree` when the tree is
 incomplete and the DVD is no longer a regular file of the frozen size and SHA-256,
 whose remedy is the
-[media store's](#media-store); `tree-source-drift` when a tree at the
-path names another source identity, whose remedy takes the context back,
+[media store's](#media-store); `tree-source-drift`, checked before the DVD
+is read, when a tree at the path names another source identity, whose remedy takes the context back,
 which withdraws that tree, then applies; and `artifact-server-not-applied`
 when the artifact server's private directories, `services/artifact-server`
 beneath the context's hosted directory, or its content root are missing, or
