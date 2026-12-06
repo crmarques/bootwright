@@ -68,7 +68,9 @@ type Repository interface {
 	CheckInputDirectory(context.Context, string) error
 	// CheckInputFile checks manifest representability and parent containment.
 	CheckInputFile(context.Context, string) error
-	View(context.Context) (Registry, error)
+	// View reads the registry and lists each ready context whose mapping
+	// failed its proof; only store damage refuses it.
+	View(context.Context) (Registry, []Damage, error)
 	// Transact holds the root lock throughout the callback and commit. Roots
 	// exclude the state directory from every admitted input directory. Create is
 	// reserved for init and permits exact initial-registry recovery.

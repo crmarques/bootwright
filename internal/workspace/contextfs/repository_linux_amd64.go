@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -105,26 +106,37 @@ func safeError(err error) error {
 	return state(refused + ": " + errnoText(errno))
 }
 
-func (s *Store) View(ctx context.Context) (contexts.Registry, error) {
+func (s *Store) View(ctx context.Context) (contexts.Registry, []contexts.Damage, error) {
 	var registry contexts.Registry
-	err := s.withRead(ctx, syscall.LOCK_SH, readScope{absent: errAbsentRoot}, func(_ *directory, read contexts.Registry) error {
+	damage := []contexts.Damage{}
+	scope := readScope{absent: errAbsentRoot, damaged: func(damaged map[string]contexts.Damage) { damage = damageList(damaged) }}
+	err := s.withRead(ctx, syscall.LOCK_SH, scope, func(_ *directory, read contexts.Registry) error {
 		registry = read
 		return nil
 	})
 	if err == errAbsentRoot {
-		return emptyRegistry(), nil
+		return emptyRegistry(), []contexts.Damage{}, nil
 	}
-	return registry, err
+	if err != nil {
+		return contexts.Registry{}, nil, err
+	}
+	return registry, damage, nil
 }
 
 var errAbsentRoot = errors.New("state root is absent")
 
 // readScope is how one entry point's read prologue refuses an absent root or,
 // when registered, an absent registry, and a root lock another command holds.
+// A verified read refuses only the damage of the context it names, or of
+// every context when it serves them all; one naming none hands the damage to
+// damaged.
 type readScope struct {
 	absent     error
 	registered bool
 	unverified bool
+	name       string
+	every      bool
+	damaged    func(map[string]contexts.Damage)
 	held       func(error) error
 }
 
@@ -157,8 +169,20 @@ func (s *Store) withRead(ctx context.Context, how int, scope readScope, callback
 		return scope.absent
 	}
 	if !scope.unverified {
-		if err := verifyMappings(ctx, root, registry); err != nil {
+		_, damaged, err := proveMappings(ctx, root, registry, "", nil, nil)
+		if err != nil {
 			return safeError(err)
+		}
+		if scope.every {
+			if err := refuseEveryDamage(damaged); err != nil {
+				return err
+			}
+		}
+		if err := refuseDamage(damaged, scope.name); err != nil {
+			return err
+		}
+		if scope.damaged != nil {
+			scope.damaged(damaged)
 		}
 	}
 	return callback(root, registry)
@@ -530,30 +554,22 @@ func (s *Store) recoverInitialRegistry(ctx context.Context, root *directory) (bo
 	return true, nil
 }
 
-func verifyMappings(ctx context.Context, root *directory, registry contexts.Registry) error {
-	return verifyMappingsExcept(ctx, root, registry, "")
-}
-
-// verifyMappingsExcept verifies every ready context's mapping except skip's,
-// the one context a scoped deletion admits. Verification stays store-wide, so
-// any other damaged context still refuses, named.
-func verifyMappingsExcept(ctx context.Context, root *directory, registry contexts.Registry, skip string) error {
-	_, err := proveMappings(ctx, root, registry, skip, nil, nil)
-	return err
-}
-
 type provenMappings map[contexts.Record]int64
 
-func proveMappings(ctx context.Context, root *directory, registry contexts.Registry, skip string, proven provenMappings, leased map[string]*directory) (provenMappings, error) {
+// proveMappings proves every ready context's mapping except skip's. Store
+// damage refuses; a context's own damage is returned under its name, and that
+// context counts at the per-manifest bound toward the total, so nothing read
+// from it can carry the store past its limit.
+func proveMappings(ctx context.Context, root *directory, registry contexts.Registry, skip string, proven provenMappings, leased map[string]*directory) (provenMappings, map[string]contexts.Damage, error) {
 	if _, err := readControllerStored(ctx, root, registry); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sizes := provenMappings{}
+	damaged := map[string]contexts.Damage{}
 	fresh := make([]bool, len(registry.Contexts))
-	total := int64(0)
 	for index, record := range registry.Contexts {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if record.Mode != contexts.Ready || record.Name == skip {
 			continue
@@ -562,15 +578,19 @@ func proveMappings(ctx context.Context, root *directory, registry contexts.Regis
 		if _, held := leased[record.Name]; !known || held {
 			var err error
 			if size, err = verifyContextMapping(ctx, root, record); err != nil {
-				return nil, err
+				damage, scoped := damageOf(err)
+				if !scoped {
+					return nil, nil, err
+				}
+				damaged[record.Name] = damage
+				continue
 			}
 			fresh[index] = true
 		}
 		sizes[record] = size
-		total += size
-		if total > maxAllManifests {
-			return nil, state("aggregate referenced manifest bytes exceed their limit")
-		}
+	}
+	if err := manifestBound(sizes, damaged); err != nil {
+		return nil, nil, err
 	}
 	for index, record := range registry.Contexts {
 		if !fresh[index] || record.Revision == "" {
@@ -579,11 +599,101 @@ func proveMappings(ctx context.Context, root *directory, registry contexts.Regis
 		_, _, close, err := openManifestBounded(ctx, root, record, int(sizes[record]))
 		if err != nil {
 			entry := "contexts/" + record.Name + "/desired-state/revisions/" + record.Revision + "/manifest.json"
-			return nil, contextDamage(ctx, record.Name, entry, err, purgeRemediation(record.Name))
+			damage, scoped := damageOf(contextDamage(ctx, record.Name, entry, err, purgeRemediation(record.Name)))
+			if !scoped {
+				return nil, nil, ctx.Err()
+			}
+			delete(sizes, record)
+			damaged[record.Name] = damage
+			continue
 		}
 		close()
 	}
-	return sizes, root.Verify()
+	if err := manifestBound(sizes, damaged); err != nil {
+		return nil, nil, err
+	}
+	return sizes, damaged, root.Verify()
+}
+
+// manifestBound refuses a total of referenced manifest bytes beyond its
+// limit, counting each damaged context at the per-manifest bound and naming
+// each so counted, in name order, with its own exit.
+func manifestBound(sizes provenMappings, damaged map[string]contexts.Damage) error {
+	total := int64(0)
+	for _, size := range sizes {
+		total += size
+	}
+	total += int64(len(damaged)) * maxManifest
+	if total <= maxAllManifests {
+		return nil
+	}
+	if len(damaged) == 0 {
+		return state("aggregate referenced manifest bytes exceed their limit")
+	}
+	names, exits := slices.Sorted(maps.Keys(damaged)), []string{}
+	for _, name := range names {
+		exits = append(exits, damaged[name].Exit)
+	}
+	bound := strconv.Itoa(maxManifest>>20) + " MiB bound"
+	counted := "context " + names[0] + " cannot be verified and counts at its " + bound
+	if len(names) > 1 {
+		counted = "contexts " + strings.Join(names, ", ") + " cannot be verified and count at their " + bound
+	}
+	return contexts.Damage{
+		Scope:   contexts.StoreDamage,
+		Code:    "context.state",
+		Message: "aggregate referenced manifest bytes exceed their limit: " + counted,
+		Exit:    "delete each with its exit: " + strings.Join(exits, "; "),
+	}.Refusal()
+}
+
+// damagedContext is a ready context's damage: it refuses the commands naming
+// that context and is listed by those naming none.
+type damagedContext struct {
+	damage  contexts.Damage
+	failure error
+}
+
+func (e *damagedContext) Error() string { return e.failure.Error() }
+
+func (e *damagedContext) Unwrap() error { return e.failure }
+
+func damageOf(err error) (contexts.Damage, bool) {
+	var damaged *damagedContext
+	if !errors.As(err, &damaged) {
+		return contexts.Damage{}, false
+	}
+	return damaged.damage, true
+}
+
+// refuseDamage refuses with the damage of the context name, if it has one.
+func refuseDamage(damaged map[string]contexts.Damage, name string) error {
+	if damage, found := damaged[name]; found && name != "" {
+		return damage.Refusal()
+	}
+	return nil
+}
+
+// refuseEveryDamage refuses with every damaged context, in name order, one
+// diagnostic each.
+func refuseEveryDamage(damaged map[string]contexts.Damage) error {
+	if len(damaged) == 0 {
+		return nil
+	}
+	failure := &diagnostics.Failure{}
+	for _, name := range slices.Sorted(maps.Keys(damaged)) {
+		failure.Diagnostics = append(failure.Diagnostics, diagnostics.Of(damaged[name].Refusal())...)
+	}
+	return failure
+}
+
+// damageList is the damage of a store's contexts in name order.
+func damageList(damaged map[string]contexts.Damage) []contexts.Damage {
+	list := []contexts.Damage{}
+	for _, name := range slices.Sorted(maps.Keys(damaged)) {
+		list = append(list, damaged[name])
+	}
+	return list
 }
 
 // restoreStoreRemediation names damage a context's deletion cannot run over:
@@ -634,7 +744,8 @@ func contextDamage(ctx context.Context, name, entry string, cause error, remedia
 	if text := storeCauseText(cause); text != "" {
 		message += ": " + text
 	}
-	return contexts.StateErrorWithRemediation(message, remediation)
+	damage := contexts.Damage{Scope: contexts.ContextDamage, Subject: name, Entry: entry, Code: "context.state", Message: message, Exit: remediation}
+	return &damagedContext{damage: damage, failure: damage.Refusal()}
 }
 
 // reservationDamage names a context whose reservation failed verification;
@@ -653,7 +764,10 @@ func reservationDamage(ctx context.Context, name string, err error) error {
 func verifyContextMapping(ctx context.Context, root *directory, record contexts.Record) (int64, error) {
 	container, err := kernel.OpenDirectory(root, "contexts")
 	if err != nil {
-		return 0, contextDamage(ctx, record.Name, "contexts", err, restoreStoreRemediation)
+		if damage, scoped := damageOf(contextDamage(ctx, record.Name, "contexts", err, restoreStoreRemediation)); scoped {
+			return 0, damage.Refusal()
+		}
+		return 0, ctx.Err()
 	}
 	defer container.File.Close()
 	entry := "contexts/" + record.Name
@@ -804,7 +918,7 @@ func (s *Store) ReadInputs(ctx context.Context, name string) (desiredstate.Sourc
 		return desiredstate.Sources{}, state("no valid current context is selected")
 	}
 	var result desiredstate.Sources
-	err := s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name)}, func(root *directory, registry contexts.Registry) error {
+	err := s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name), name: name}, func(root *directory, registry contexts.Registry) error {
 		record, err := namedRecord(registry, name)
 		if err != nil {
 			return err
@@ -944,7 +1058,7 @@ func (s *Store) transactHeld(ctx context.Context, create bool, mode transactionM
 			return safeError(err)
 		}
 	}
-	mappings, err := proveMappings(ctx, root, registry, scope, nil, nil)
+	mappings, damaged, err := proveMappings(ctx, root, registry, scope, nil, nil)
 	if err != nil {
 		return safeError(err)
 	}
@@ -960,7 +1074,7 @@ func (s *Store) transactHeld(ctx context.Context, create bool, mode transactionM
 	if err != nil {
 		return safeError(err)
 	}
-	tx := &transaction{store: s, root: root, registry: registry, mappings: mappings, leases: make(map[string]*directory), evidence: make(map[string][]byte), shared: mode == inspectTransaction, deferCollection: mode == collectAfterAdmission}
+	tx := &transaction{store: s, root: root, registry: registry, mappings: mappings, damaged: damaged, leases: make(map[string]*directory), evidence: make(map[string][]byte), shared: mode == inspectTransaction, deferCollection: mode == collectAfterAdmission}
 	tx.expected = expected
 	defer tx.close()
 	if callback == nil {
@@ -979,6 +1093,7 @@ type transaction struct {
 	container           *directory
 	registry            contexts.Registry
 	mappings            provenMappings
+	damaged             map[string]contexts.Damage
 	leases              map[string]*directory
 	evidence            map[string][]byte
 	indexes             map[string][]byte
@@ -1037,9 +1152,18 @@ func (t *transaction) record(name string) (contexts.Record, error) {
 	return contexts.Record{}, state("context name has no registry reservation")
 }
 
+// undamaged refuses a named context whose mapping failed the transaction's
+// proof, with that context's damage.
+func (t *transaction) undamaged(name string) error {
+	return refuseDamage(t.damaged, name)
+}
+
 func (t *transaction) contextDirectory(ctx context.Context, name string) (*directory, error) {
 	if !contextName(name) {
 		return nil, state("context name is invalid")
+	}
+	if err := t.undamaged(name); err != nil {
+		return nil, err
 	}
 	record, err := t.record(name)
 	if err != nil {
@@ -1113,6 +1237,9 @@ func (t *transaction) MutationState(ctx context.Context, name string) ([]byte, e
 	if err := t.available(ctx); err != nil {
 		return nil, err
 	}
+	if err := t.undamaged(name); err != nil {
+		return nil, err
+	}
 	if err := t.checkControllerRecovery(ctx, name); err != nil {
 		return nil, err
 	}
@@ -1158,6 +1285,9 @@ func (t *transaction) OperationIndex(ctx context.Context, name string) ([]byte, 
 	if err := t.available(ctx); err != nil {
 		return nil, err
 	}
+	if err := t.undamaged(name); err != nil {
+		return nil, err
+	}
 	index, read := t.indexes[name]
 	if !read {
 		return nil, state("the operation index is read only with the context's mutation evidence")
@@ -1167,6 +1297,9 @@ func (t *transaction) OperationIndex(ctx context.Context, name string) ([]byte, 
 
 func (t *transaction) leaseContext(ctx context.Context, name string) (*directory, error) {
 	if err := t.available(ctx); err != nil {
+		return nil, err
+	}
+	if err := t.undamaged(name); err != nil {
 		return nil, err
 	}
 	if dir := t.leases[name]; dir != nil {
@@ -1418,6 +1551,9 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 		if next == prior {
 			continue
 		}
+		if err := t.undamaged(prior.Name); err != nil {
+			return err
+		}
 		if next.SelectionSequence != prior.SelectionSequence || next.SelectionDigest != prior.SelectionDigest {
 			return state("registry selection history is owned by the selection publication")
 		}
@@ -1477,9 +1613,16 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 	if err := t.verifyLeasedMappings(ctx); err != nil {
 		return err
 	}
-	mappings, err := proveMappings(ctx, t.root, registry, "", t.mappings, t.leases)
+	mappings, damaged, err := proveMappings(ctx, t.root, registry, "", t.mappings, t.leases)
 	if err != nil {
 		return err
+	}
+	for _, next := range registry.Contexts {
+		if prior, err := t.record(next.Name); err == nil && prior != next {
+			if err := refuseDamage(damaged, next.Name); err != nil {
+				return err
+			}
+		}
 	}
 	if err := t.recordSelections(ctx, &registry); err != nil {
 		return err
@@ -1488,6 +1631,7 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 		return err
 	}
 	t.mappings = mappings
+	t.damaged = damaged
 	t.committed = true
 	for _, record := range registry.Contexts {
 		if err := t.collectRevisions(ctx, record.Name); err != nil {

@@ -249,7 +249,7 @@ func TestALostFrozenBindingLeavesOnlyTheOrphanAcknowledgedDelete(t *testing.T) {
 				t.Fatalf("the unacknowledged deletion refused with %s", stderr)
 			}
 			contextRun(t, services, 0, "context", "delete", "--name", "alpha", "--purge", "--allow-orphans", "--yes")
-			registry, err := repository.View(context.Background())
+			registry, _, err := repository.View(context.Background())
 			if err != nil || len(registry.Contexts) != 0 {
 				t.Fatalf("the registry still holds %+v (%v)", registry.Contexts, err)
 			}

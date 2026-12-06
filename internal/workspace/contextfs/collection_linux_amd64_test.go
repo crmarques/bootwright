@@ -271,7 +271,7 @@ func TestTheNextRegistryTransactionCollectsRootRegistryStages(t *testing.T) {
 		name string
 		run  func() error
 	}{
-		{"view", func() error { _, err := store.View(ctx); return err }},
+		{"view", func() error { _, _, err := store.View(ctx); return err }},
 		{"inspect", func() error {
 			return store.Inspect(ctx, "", func(tx contexts.Transaction) error { _, err := tx.MutationState(ctx, checkpointContext); return err })
 		}},
@@ -343,7 +343,7 @@ func TestReadsNeverCollectAStage(t *testing.T) {
 		name string
 		run  func() error
 	}{
-		{"view", func() error { _, err := store.View(ctx); return err }},
+		{"view", func() error { _, _, err := store.View(ctx); return err }},
 		{"inspect", func() error {
 			return store.Inspect(ctx, "", func(tx contexts.Transaction) error { _, err := tx.MutationState(ctx, checkpointContext); return err })
 		}},

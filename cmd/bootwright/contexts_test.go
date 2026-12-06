@@ -237,7 +237,7 @@ func TestCompleteContextJourney(t *testing.T) {
 	}
 	contextRun(t, services, 1, "context", "current", "--short")
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestCompleteContextJourney(t *testing.T) {
 	}
 	contextRun(t, services, 1, "context", "init", "--name", "alpha", "--input-dir", input)
 	contextRun(t, services, 0, "context", "init", "--name", "other", "--input-dir", input)
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestCompleteContextJourney(t *testing.T) {
 		t.Fatal("second context from one input directory", registry)
 	}
 	identical, _ := contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input)
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestCompleteContextJourney(t *testing.T) {
 	}
 	contextRun(t, services, 1, "context", "update", "--name", "alpha", "--input-dir", input)
 	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func TestCompleteContextJourney(t *testing.T) {
 	}
 	addSecretInput(t, other, "controller.yaml", serviceHost)
 	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", other, "--yes")
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestCompleteContextJourney(t *testing.T) {
 	contextRun(t, services, 1, "context", "current", "--short")
 	contextRun(t, services, 1, "validate", "--context", "alpha")
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,8 +343,9 @@ func TestMissingContextRegistryExplainsSafeRecovery(t *testing.T) {
 }
 
 // A context directory removed by hand refuses every store command naming the
-// context, its entry and the kernel's answer; its purge refuses naming the
-// orphan acknowledgement, which then abandons exactly that context.
+// context, its entry and the kernel's answer, while the store still lists it;
+// its purge refuses naming the orphan acknowledgement, which then abandons
+// exactly that context.
 func TestAHandRemovedContextIsNamedAndAbandonedByItsPurge(t *testing.T) {
 	t.Parallel()
 	services, _, input, root := contextFixture(t)
@@ -353,10 +354,13 @@ func TestAHandRemovedContextIsNamedAndAbandonedByItsPurge(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(root, "contexts", "beta")); err != nil {
 		t.Fatal(err)
 	}
-	_, stderr := contextRun(t, services, 1, "context", "list")
+	if list, _ := contextRun(t, services, 0, "context", "list"); !strings.Contains(list, "alpha") || !strings.Contains(list, "beta") || strings.Contains(list, root) {
+		t.Fatalf("list beside a removed beta is %q", list)
+	}
+	_, stderr := contextRun(t, services, 1, "context", "update", "--name", "beta", "--input-dir", input)
 	if !strings.Contains(stderr, "context.state\n    context beta cannot be verified: contexts/beta: no such file or directory") ||
 		!strings.Contains(stderr, "--allow-orphans") || strings.Contains(stderr, root) {
-		t.Fatalf("list refused with %q", stderr)
+		t.Fatalf("the update of beta refused with %q", stderr)
 	}
 	_, stderr = contextRun(t, services, 1, "context", "delete", "--name", "beta", "--purge", "--yes")
 	if !strings.Contains(stderr, "context.unsafe-delete\n    context beta has lost its directory") ||
@@ -377,7 +381,7 @@ func TestContextInitWithoutInputCreatesSelectableEncryptedContext(t *testing.T) 
 	if stderr != "" || !strings.Contains(out, "Input    not imported") || strings.Contains(out, "Files copied") {
 		t.Fatal("unexpected empty context result", out, stderr)
 	}
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil || len(registry.Contexts) != 1 {
 		t.Fatal(registry, err)
 	}
@@ -432,7 +436,7 @@ func TestContextInitWithoutInputCreatesSelectableEncryptedContext(t *testing.T) 
 	}
 	contextRun(t, services, 0, "context", "update", "--name", "test", "--input-dir", input, "--yes")
 	contextRun(t, services, 0, "validate")
-	updated, err := repository.View(context.Background())
+	updated, _, err := repository.View(context.Background())
 	if err != nil || updated.Contexts[0].Name != record.Name || updated.Contexts[0].Revision == "" {
 		t.Fatal("first import did not preserve the context identity", updated, err)
 	}
@@ -496,7 +500,7 @@ func TestContextReplayAndReadOnlyEffects(t *testing.T) {
 	if explicit != frozen {
 		t.Fatalf("frozen admission changed results:\n%s\n%s", explicit, frozen)
 	}
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -585,7 +589,7 @@ func TestProtectedContextCannotBeDeleted(t *testing.T) {
 	t.Parallel()
 	services, repository, input, root := contextFixture(t)
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -596,7 +600,7 @@ func TestProtectedContextCannotBeDeleted(t *testing.T) {
 	contextRun(t, services, 1, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
 	contextRun(t, services, 1, "context", "delete", "--name", "alpha", "--purge", "--yes")
 	contextRun(t, services, 2, "context", "delete", "--name", "alpha", "--purge", "--yes", "--abandon-resources")
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -653,7 +657,7 @@ func TestMissingEvidenceIsRefusedAndAbandonedAsCorruptEvidenceIs(t *testing.T) {
 			if out, _ := contextRun(t, services, 0, append(strings.Fields(strings.TrimPrefix(exit, "bootwright ")), "--yes")...); !strings.Contains(out, "Orphans abandoned  true") {
 				t.Fatalf("the acknowledged deletion reported %s", out)
 			}
-			registry, err := repository.View(context.Background())
+			registry, _, err := repository.View(context.Background())
 			if err != nil || len(registry.Contexts) != 0 {
 				t.Fatalf("the registry still holds %+v (%v)", registry.Contexts, err)
 			}
@@ -743,7 +747,7 @@ func TestAnIdenticalReimportOverACompletedApplyPublishesNothing(t *testing.T) {
 	if !strings.HasPrefix(out, "  ✓ Context unchanged\n") || stderr != "" || !sameFingerprints(before, stateFingerprint(t, root)) {
 		t.Fatalf("the identical re-import changed the store or asked: %s %s", out, stderr)
 	}
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -760,7 +764,7 @@ func TestAnIdenticalReimportOverACompletedApplyPublishesNothing(t *testing.T) {
 	if !strings.HasPrefix(out, "  ✓ Context updated\n") || humanContent(stderr) != humanContent(want) {
 		t.Fatalf("changed input over a completed apply: %s %q", out, stderr)
 	}
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil || registry.Contexts[0].Revision == selected {
 		t.Fatalf("changed input kept the revision %+v (%v)", registry.Contexts, err)
 	}
@@ -815,7 +819,7 @@ func TestDesiredSelectionHistoryShowsUnappliedEditsAndSurvivesCollection(t *test
 	}
 	writeNetwork(original)
 	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
-	registry, err := repository.View(t.Context())
+	registry, _, err := repository.View(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

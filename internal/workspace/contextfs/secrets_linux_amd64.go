@@ -89,7 +89,7 @@ func (s *Store) SecretContext(ctx context.Context, name string) (secretstore.Con
 		return secretstore.ContextSnapshot{}, state("no valid current context is selected")
 	}
 	var snapshot secretstore.ContextSnapshot
-	err := s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name)}, func(root *directory, registry contexts.Registry) error {
+	err := s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name), name: name}, func(root *directory, registry contexts.Registry) error {
 		record, err := namedSecretRecord(registry, name)
 		if err != nil {
 			return err
@@ -160,7 +160,7 @@ func (s *Store) MutateSecrets(ctx context.Context, expected secretstore.Context,
 }
 
 func (s *Store) withSecretRecord(ctx context.Context, expected secretstore.Context, mutation bool, callback func(*directory, contexts.Registry, contexts.Record) error) error {
-	how, scope := syscall.LOCK_SH, readScope{}
+	how, scope := syscall.LOCK_SH, readScope{name: expected.Name}
 	if mutation {
 		how, scope.held = syscall.LOCK_EX, func(err error) error {
 			return secretLockFailure(ctx, "secret storage is held by another mutator", err)

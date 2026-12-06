@@ -29,7 +29,7 @@ func TestSupersededRegistryFormatsRefuseWithoutRewriting(t *testing.T) {
 			writePrivate(t, path, before)
 			ctx := context.Background()
 			for _, operation := range []func() error{
-				func() error { _, err := store.View(ctx); return err },
+				func() error { _, _, err := store.View(ctx); return err },
 				func() error { _, err := store.ReadInputs(ctx, record.Name); return err },
 				func() error {
 					return store.Transact(ctx, false, nil, func(contexts.Transaction) error { return nil })
@@ -134,7 +134,7 @@ func TestRegistryReservationRetryResumesItsReservedName(t *testing.T) {
 	}
 	expectState(t, reserve())
 	store.fail = nil
-	before, err := store.View(ctx)
+	before, _, err := store.View(ctx)
 	if err != nil || len(before.Contexts) != 2 || before.Contexts[0].Name != "another" || before.Contexts[0].Mode != contexts.Initializing {
 		t.Fatalf("interrupted reservation state: %#v %v", before, err)
 	}
@@ -144,7 +144,7 @@ func TestRegistryReservationRetryResumesItsReservedName(t *testing.T) {
 	if err := reserve(); err != nil {
 		t.Fatal(err)
 	}
-	after, err := store.View(ctx)
+	after, _, err := store.View(ctx)
 	if err != nil || len(after.Contexts) != 2 || after.Contexts[0].Name != before.Contexts[0].Name {
 		t.Fatalf("retry reserved another name: %#v %v", after, err)
 	}

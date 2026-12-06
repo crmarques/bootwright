@@ -322,7 +322,7 @@ func (s *Store) ReadHistory(ctx context.Context, name, cursor string, callback f
 	if !contextName(name) || callback == nil {
 		return state("history inspection requires a context name and reader")
 	}
-	return s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name), registered: true}, func(root *directory, registry contexts.Registry) error {
+	return s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name), registered: true, name: name}, func(root *directory, registry contexts.Registry) error {
 		record, err := readyLifecycleRecord(registry, name)
 		if err != nil {
 			return err

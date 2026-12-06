@@ -32,7 +32,7 @@ func interruptInit(t *testing.T, repository *contextfs.Store, environment string
 	if !errors.Is(err, interrupted) {
 		t.Fatalf("the planted reservation failed: %v", err)
 	}
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil || len(registry.Contexts) != 1 || registry.Contexts[0].Mode != contexts.Initializing || registry.Contexts[0].EnvironmentDirectory != environment {
 		t.Fatalf("no initializing record persisted: %+v %v", registry, err)
 	}
@@ -74,7 +74,7 @@ func TestAnInterruptedInitResumesFromAnotherDirectoryAndFromNoInput(t *testing.T
 			interruptInit(t, repository, environment)
 			second := secondInput(t)
 			contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", second)
-			registry, err := repository.View(context.Background())
+			registry, _, err := repository.View(context.Background())
 			if err != nil || len(registry.Contexts) != 1 {
 				t.Fatalf("registry %+v %v", registry, err)
 			}
@@ -97,7 +97,7 @@ func TestAnInterruptedInitResumesFromAnotherDirectoryAndFromNoInput(t *testing.T
 		if strings.Contains(errOut, "  error  ") {
 			t.Fatal(errOut)
 		}
-		registry, err := repository.View(context.Background())
+		registry, _, err := repository.View(context.Background())
 		if err != nil || len(registry.Contexts) != 0 {
 			t.Fatalf("the discarded initialization left %+v %v", registry, err)
 		}

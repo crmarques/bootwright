@@ -44,8 +44,8 @@ func (*Store) CheckInputDirectory(ctx context.Context, _ string) error { return 
 
 func (*Store) CheckInputFile(ctx context.Context, _ string) error { return unsupported(ctx) }
 
-func (*Store) View(ctx context.Context) (contexts.Registry, error) {
-	return contexts.Registry{}, unsupported(ctx)
+func (*Store) View(ctx context.Context) (contexts.Registry, []contexts.Damage, error) {
+	return contexts.Registry{}, nil, unsupported(ctx)
 }
 
 func (*Store) ReadInputs(ctx context.Context, _ string) (desiredstate.Sources, error) {

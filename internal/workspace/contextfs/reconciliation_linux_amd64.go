@@ -251,7 +251,7 @@ func (s *Store) readLifecycle(ctx context.Context, name string, bounded bool, ca
 	if !contextName(name) {
 		return state("lifecycle inspection requires an explicit context name")
 	}
-	return s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name), registered: true}, func(root *directory, registry contexts.Registry) error {
+	return s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name), registered: true, name: name}, func(root *directory, registry contexts.Registry) error {
 		return s.readLifecycleContext(ctx, root, registry, name, bounded, callback)
 	})
 }
@@ -406,6 +406,9 @@ func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lif
 		mode = collectAfterAdmission
 	}
 	err := s.transactHeld(ctx, false, mode, nil, "", func(t *transaction) error {
+		if err := t.undamaged(name); err != nil {
+			return err
+		}
 		record, err := lifecycleRecord(t.registry, name)
 		if err != nil {
 			return err

@@ -502,7 +502,7 @@ func (s Service) List(ctx context.Context, _ ListRequest) (*ListResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	reg, err := s.repository.View(ctx)
+	reg, _, err := s.repository.View(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -538,7 +538,7 @@ func (s Service) Current(ctx context.Context, _ CurrentRequest) (*CurrentResult,
 	if selected.Name == "" {
 		return nil, NoSelection()
 	}
-	reg, err := s.repository.View(ctx)
+	reg, _, err := s.repository.View(ctx)
 	if err != nil {
 		return nil, err
 	}

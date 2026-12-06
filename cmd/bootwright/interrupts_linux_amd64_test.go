@@ -69,7 +69,7 @@ func TestInterruptDuringRealConfirmationPreservesSelection(t *testing.T) {
 	services := testServices(t, repository, root)
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
 	addSecretInput(t, input, "environment.yaml", strings.ReplaceAll(syntheticEnvironment, "example.test", "changed.test"))
-	before, err := repository.View(context.Background())
+	before, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestInterruptDuringRealConfirmationPreservesSelection(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 130 || !strings.HasPrefix(stdout.String(), "  Context update plan\n") || strings.Contains(stdout.String(), "✓") || !strings.Contains(stderr.String(), "runtime.interrupted") {
 		t.Fatalf("interrupt: %v stdout=%s stderr=%s", err, stdout.String(), stderr.String())
 	}
-	after, err := repository.View(context.Background())
+	after, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

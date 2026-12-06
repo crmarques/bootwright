@@ -70,6 +70,7 @@ type repository struct {
 	roots          []string
 	evidence       map[string][]byte
 	operationIndex map[string][]byte
+	damage         []contexts.Damage
 	current        map[string]contexts.CurrentOperation
 	published      map[string]desiredstate.Sources
 	revisions      int
@@ -139,14 +140,14 @@ func (r *repository) ReadInputs(context.Context, string) (desiredstate.Sources, 
 	return desiredstate.Sources{}, nil
 }
 
-func (r *repository) View(ctx context.Context) (contexts.Registry, error) {
+func (r *repository) View(ctx context.Context) (contexts.Registry, []contexts.Damage, error) {
 	if r.locked {
 		r.t.Fatal("read-only view was called inside a mutation")
 	}
 	if err := r.step(ctx, "view"); err != nil {
-		return contexts.Registry{}, err
+		return contexts.Registry{}, nil, err
 	}
-	return cloneRegistry(r.registry), nil
+	return cloneRegistry(r.registry), slices.Clone(r.damage), nil
 }
 
 func (r *repository) Transact(ctx context.Context, create bool, roots []string, fn func(contexts.Transaction) error) error {

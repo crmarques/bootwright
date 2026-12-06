@@ -45,7 +45,7 @@ func TestTheStateRootInspectionReachesTheRootAsTheStoreOpensIt(t *testing.T) {
 				if inspection.Status != "not-ready" || inspection.Observed != "behind a path every store command refuses to open" {
 					t.Fatalf("inspection = %+v, want not-ready behind a path every store command refuses to open", inspection)
 				}
-				_, viewErr := store.View(ctx)
+				_, _, viewErr := store.View(ctx)
 				if viewErr == nil {
 					t.Fatal("the store opened a root behind a symbolic link")
 				}

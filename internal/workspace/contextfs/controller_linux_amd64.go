@@ -253,7 +253,10 @@ func (s *Store) ReadController(ctx context.Context, name string, callback func(p
 		err = verifyRootEntries(ctx, root, registry)
 	}
 	if err == nil {
-		err = verifyMappings(ctx, root, registry)
+		var damaged map[string]contexts.Damage
+		if _, damaged, err = proveMappings(ctx, root, registry, "", nil, nil); err == nil {
+			err = refuseDamage(damaged, name)
+		}
 	}
 	if err != nil {
 		return safeError(err)

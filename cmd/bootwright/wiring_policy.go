@@ -22,7 +22,7 @@ type policyCommands struct {
 	graph      effectiveGraph
 	selection  func(context.Context) (string, error)
 	repository interface {
-		View(context.Context) (contexts.Registry, error)
+		View(context.Context) (contexts.Registry, []contexts.Damage, error)
 	}
 	hold      func(context.Context) (func(), error)
 	publish   func(context.Context, contexts.Record, []byte) error
@@ -35,7 +35,7 @@ func (p policyCommands) selectedRecord(ctx context.Context, name string) (contex
 	if err != nil {
 		return contexts.Record{}, err
 	}
-	registry, err := p.repository.View(ctx)
+	registry, _, err := p.repository.View(ctx)
 	if err != nil {
 		return contexts.Record{}, err
 	}

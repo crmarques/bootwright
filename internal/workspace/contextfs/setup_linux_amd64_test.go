@@ -127,7 +127,7 @@ func TestTheSetupSubtreeIsOutsideTheRegistryDescriptor(t *testing.T) {
 	if !bytes.Equal(before, after) {
 		t.Fatalf("setup moved the registry:\n%s\n%s", before, after)
 	}
-	registry, err := store.View(context.Background())
+	registry, _, err := store.View(context.Background())
 	if err != nil {
 		t.Fatalf("a store holding the setup subtree no longer verifies: %#v", err)
 	}
@@ -137,7 +137,7 @@ func TestTheSetupSubtreeIsOutsideTheRegistryDescriptor(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(store.options.Root, controllerContainer, installSubtree, setupStateName), []byte("written by a future build"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.View(context.Background()); err != nil {
+	if _, _, err := store.View(context.Background()); err != nil {
 		t.Fatalf("the store decoded the setup record: %#v", err)
 	}
 	if err := store.Transact(context.Background(), false, nil, func(contexts.Transaction) error { return nil }); err != nil {
@@ -152,7 +152,7 @@ func TestASetupSubtreeOfAnotherTypeRefusesTheStore(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(store.options.Root, controllerContainer, installSubtree), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.View(context.Background()); err == nil {
+	if _, _, err := store.View(context.Background()); err == nil {
 		t.Fatal("a setup entry that is no private directory was admitted")
 	}
 }

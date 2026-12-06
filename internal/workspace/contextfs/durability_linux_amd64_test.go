@@ -38,7 +38,7 @@ func TestInitializationRetryRequiresDurableRegistryIntent(t *testing.T) {
 	}
 	expectState(t, reserve())
 	store.fail = nil
-	registry, err := store.View(ctx)
+	registry, _, err := store.View(ctx)
 	if err != nil || len(registry.Contexts) != 1 || registry.Contexts[0].Mode != contexts.Initializing || registry.Contexts[0].DirectoryInode != 0 {
 		t.Fatalf("uncertain initialization intent: %#v %v", registry, err)
 	}
@@ -78,7 +78,7 @@ func TestDeletionRetryRequiresDurableRegistryIntent(t *testing.T) {
 	}
 	expectState(t, deleteContext(t, store, record))
 	store.fail = nil
-	registry, err := store.View(context.Background())
+	registry, _, err := store.View(context.Background())
 	if err != nil || len(registry.Contexts) != 1 || registry.Contexts[0].Mode != contexts.Deleting {
 		t.Fatalf("uncertain deletion intent: %#v %v", registry, err)
 	}
@@ -205,7 +205,7 @@ func TestInitializationFlushesReusedFilesBeforeReady(t *testing.T) {
 	if err := initialize(true, nil); err != nil {
 		t.Fatal(err)
 	}
-	registry, err := store.View(ctx)
+	registry, _, err := store.View(ctx)
 	if err != nil || len(registry.Contexts) != 1 || registry.Contexts[0].Mode != contexts.Ready {
 		t.Fatalf("durable ready publication: %#v %v", registry, err)
 	}

@@ -67,15 +67,17 @@ func revisionEntry(beta contexts.Record, name ...string) string {
 	return filepath.Join(append([]string{"contexts", beta.Name, "desired-state", "revisions", beta.Revision}, name...)...)
 }
 
-// One damaged context still refuses every store command, but the refusal names
-// that context, the entry relative to the state root and the kernel's answer or
-// the store's own refusal, never the root's absolute path, with the exit that
-// damage has: the purge only for an entry it can remove.
-func TestADamagedContextIsNamedEverywhere(t *testing.T) {
-	t.Parallel()
+// damageRows are the nine ways one ready context's mapping fails its proof,
+// each with the entry relative to the state root, the cause it names and its
+// exit: the purge only for an entry it can remove.
+func damageRows() []struct {
+	name, exit, cause string
+	entry             func(contexts.Record) string
+	damage            func(*testing.T, *Store, string)
+} {
 	const purge = "bootwright context delete --name beta --purge"
 	const unsafe = unsafeEntryRemediation
-	for _, row := range []struct {
+	return []struct {
 		name, exit, cause string
 		entry             func(contexts.Record) string
 		damage            func(*testing.T, *Store, string)
@@ -101,33 +103,63 @@ func TestADamagedContextIsNamedEverywhere(t *testing.T) {
 		{"manifest readable by others", unsafe, "manifest handle is unsafe",
 			func(beta contexts.Record) string { return revisionEntry(beta, "manifest.json") },
 			func(t *testing.T, store *Store, entry string) { loosen(t, store, entry, 0644) }},
-	} {
+	}
+}
+
+// reserveFor runs one lifecycle mutation of a context that reserves a host key.
+func reserveFor(ctx context.Context, store *Store, name string) error {
+	return store.MutateLifecycle(ctx, name, func(tx lifecycle.Transaction) error {
+		return tx.Reserve(ctx, []infrastructureservices.HostReservation{{Context: name, Kind: "substrate-machine", Service: name, Keys: []string{"unit:bootwright-" + name}}})
+	})
+}
+
+// A damaged context is its own fault domain: the store lists it with its
+// damage, every command naming it refuses with the damage, naming the entry
+// relative to the state root and the kernel's answer or the store's own
+// refusal, never the root's absolute path, with that damage's exit, and every
+// command naming a healthy context beside it runs.
+func TestADamagedContextIsNamedEverywhere(t *testing.T) {
+	t.Parallel()
+	for _, row := range damageRows() {
 		t.Run(row.name, func(t *testing.T) {
 			store, alpha, beta := damagedPair(t)
+			publishControllerState(t, store, syntheticControllerState(t))
 			entry := row.entry(beta)
 			row.damage(t, store, entry)
 			ctx := context.Background()
-			_, view := store.View(ctx)
+			want := "context beta cannot be verified: " + entry + ": " + row.cause
+			registry, damaged, err := store.View(ctx)
+			if err != nil || len(registry.Contexts) != 2 || len(damaged) != 1 {
+				t.Fatalf("view = %+v %+v (%#v)", registry.Contexts, damaged, diagnostics.Of(err))
+			}
+			if got := damaged[0]; got.Scope != contexts.ContextDamage || got.Subject != "beta" || got.Entry != entry || got.Code != "context.state" || got.Message != want || !strings.Contains(got.Exit, row.exit) {
+				t.Fatalf("beta's damage = %+v, want %q naming %q", got, want, row.exit)
+			}
 			_, inputs := store.ReadInputs(ctx, alpha.Name)
 			_, secret := store.SecretContext(ctx, alpha.Name)
-			deletion := store.Transact(ctx, false, nil, func(tx contexts.Transaction) error {
-				if _, err := tx.MutationState(ctx, alpha.Name); err != nil {
-					return err
+			read := store.ReadLifecycle(ctx, alpha.Name, func(lifecycle.View) error { return nil })
+			mutation := reserveFor(ctx, store, alpha.Name)
+			_, deletion, purged := purge(ctx, store, alpha)
+			for name, err := range map[string]error{"inputs": inputs, "secret context": secret, "lifecycle read": read, "lifecycle mutation": mutation, "deletion state": deletion, "deletion": purged} {
+				if err != nil {
+					t.Fatalf("%s of alpha beside a damaged beta refused: %#v", name, diagnostics.Of(err))
 				}
-				return tx.Delete(ctx, alpha)
-			})
-			want := "context beta cannot be verified: " + entry + ": " + row.cause
-			for name, err := range map[string]error{"view": view, "inputs": inputs, "secret context": secret, "deletion of alpha": deletion} {
+			}
+			_, inputs = store.ReadInputs(ctx, beta.Name)
+			_, secret = store.SecretContext(ctx, beta.Name)
+			read = store.ReadLifecycle(ctx, beta.Name, func(lifecycle.View) error { return nil })
+			mutation = reserveFor(ctx, store, beta.Name)
+			for name, err := range map[string]error{"inputs": inputs, "secret context": secret, "lifecycle read": read, "lifecycle mutation": mutation} {
 				reported := diagnostics.Of(err)
 				if len(reported) != 1 || reported[0].Code != "context.state" || reported[0].Message != want || !strings.Contains(reported[0].Remediation, row.exit) {
-					t.Fatalf("%s refused with %v %#v, want %q naming %q", name, err, reported, want, row.exit)
+					t.Fatalf("%s of beta refused with %v %#v, want %q naming %q", name, err, reported, want, row.exit)
 				}
 				if strings.Contains(reported[0].Message+reported[0].Remediation, store.options.Root) {
 					t.Fatalf("%s names the state root: %#v", name, reported)
 				}
 			}
-			if !strings.Contains(row.exit, "--purge") && strings.Contains(diagnostics.Of(view)[0].Remediation, "--purge") {
-				t.Fatalf("damage the purge refuses names the purge: %#v", diagnostics.Of(view))
+			if !strings.Contains(row.exit, "--purge") && strings.Contains(damaged[0].Exit, "--purge") {
+				t.Fatalf("damage the purge refuses names the purge: %+v", damaged[0])
 			}
 		})
 	}
@@ -181,29 +213,29 @@ func TestEvidenceAbsentFromAReadyContextReadsEmpty(t *testing.T) {
 	}
 }
 
-// purgeBeta runs the deletion of beta over its scoped transaction as the
-// service does: it reads beta's mutation state, then releases and deletes.
-func purgeBeta(ctx context.Context, store *Store, beta contexts.Record) ([]string, error, error) {
+// purge runs the deletion of one context over its scoped transaction as the
+// service does: it reads its mutation state, then releases and deletes.
+func purge(ctx context.Context, store *Store, record contexts.Record) ([]string, error, error) {
 	var released []string
 	var state error
-	err := store.TransactDeletion(ctx, beta.Name, func(tx contexts.Transaction) error {
-		_, state = tx.MutationState(ctx, beta.Name)
+	err := store.TransactDeletion(ctx, record.Name, func(tx contexts.Transaction) error {
+		_, state = tx.MutationState(ctx, record.Name)
 		if state != nil && !errors.Is(state, contexts.ErrLostContext) {
 			return state
 		}
-		keys, err := tx.HostReservations(ctx, beta.Name)
+		keys, err := tx.HostReservations(ctx, record.Name)
 		if err != nil {
 			return err
 		}
 		released = keys
-		return tx.Delete(ctx, beta)
+		return tx.Delete(ctx, record)
 	})
 	return released, state, err
 }
 
 func requireOnlyAlpha(t *testing.T, store *Store, alpha contexts.Record) {
 	t.Helper()
-	registry, err := store.View(context.Background())
+	registry, _, err := store.View(context.Background())
 	if err != nil || len(registry.Contexts) != 1 || registry.Contexts[0] != alpha {
 		t.Fatalf("after the purge the store holds %+v (%v)", registry.Contexts, err)
 	}
@@ -253,14 +285,15 @@ func claimForBeta(t *testing.T, store *Store, beta contexts.Record) ([]string, f
 // exactly that one: a context whose evidence is readable is deleted as any
 // other, a missing or inconsistent entry included, a lost directory is refused
 // as lost and then abandoned with its claims, an entry the store refuses to
-// open refuses the purge too, and another damaged context still refuses, named.
+// open refuses the purge too, and another damaged context stays listed as
+// damaged.
 func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	t.Run("configuration removed", func(t *testing.T) {
 		store, alpha, beta := damagedPair(t)
 		damage(t, store, "contexts/beta/context.yaml")
-		if _, state, err := purgeBeta(ctx, store, beta); state != nil || err != nil {
+		if _, state, err := purge(ctx, store, beta); state != nil || err != nil {
 			t.Fatalf("the purge refused: %#v %#v", diagnostics.Of(state), diagnostics.Of(err))
 		}
 		if _, err := os.Lstat(filepath.Join(store.options.Root, "contexts", "beta")); !errors.Is(err, os.ErrNotExist) {
@@ -279,7 +312,7 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store, alpha, beta := damagedPair(t)
 			row.damage(t, store, row.entry(beta))
-			if _, state, err := purgeBeta(ctx, store, beta); state != nil || err != nil {
+			if _, state, err := purge(ctx, store, beta); state != nil || err != nil {
 				t.Fatalf("the purge refused: %#v %#v", diagnostics.Of(state), diagnostics.Of(err))
 			}
 			requireOnlyAlpha(t, store, alpha)
@@ -302,12 +335,12 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 				entry = revisionEntry(beta, row.entry)
 			}
 			loosen(t, store, entry, row.mode)
-			if _, state, err := purgeBeta(ctx, store, beta); state == nil && err == nil {
+			if _, state, err := purge(ctx, store, beta); state == nil && err == nil {
 				t.Fatal("the purge ran over an entry the store refuses to open")
 			}
-			_, err := store.View(ctx)
-			if reported := diagnostics.Of(err); len(reported) != 1 || !strings.Contains(reported[0].Remediation, "context delete refuses an entry it cannot open safely") {
-				t.Fatalf("after the refused purge the store answers %#v", reported)
+			registry, damaged, err := store.View(ctx)
+			if err != nil || len(registry.Contexts) != 2 || len(damaged) != 1 || damaged[0].Subject != beta.Name || !strings.Contains(damaged[0].Exit, "context delete refuses an entry it cannot open safely") {
+				t.Fatalf("after the refused purge the store lists %+v %+v (%#v)", registry.Contexts, damaged, diagnostics.Of(err))
 			}
 		})
 	}
@@ -315,7 +348,7 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 		store, alpha, beta := damagedPair(t)
 		keys, claims := claimForBeta(t, store, beta)
 		damage(t, store, "contexts/beta")
-		released, state, err := purgeBeta(ctx, store, beta)
+		released, state, err := purge(ctx, store, beta)
 		reported := diagnostics.Of(state)
 		if !errors.Is(state, contexts.ErrLostContext) || len(reported) != 1 || reported[0].Code != "context.unsafe-delete" ||
 			reported[0].Message != "context beta has lost its directory (contexts/beta: no such file or directory), so what it owned cannot be listed" ||
@@ -343,12 +376,12 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 			fired = true
 			return interrupted
 		}
-		_, state, err := purgeBeta(ctx, store, beta)
+		_, state, err := purge(ctx, store, beta)
 		store.fail = nil
 		if !fired || err == nil || !errors.Is(state, contexts.ErrLostContext) {
 			t.Fatalf("the injected refusal fired=%t: %v %#v", fired, err, diagnostics.Of(err))
 		}
-		registry, err := store.View(ctx)
+		registry, _, err := store.View(ctx)
 		if err != nil {
 			t.Fatalf("an interrupted abandonment blocks the store: %#v", diagnostics.Of(err))
 		}
@@ -382,7 +415,7 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 	t.Run("reservation removed", func(t *testing.T) {
 		store, _, beta := damagedPair(t)
 		damage(t, store, "contexts/beta/state/reservation.json")
-		_, state, err := purgeBeta(ctx, store, beta)
+		_, state, err := purge(ctx, store, beta)
 		reported := diagnostics.Of(err)
 		if state == nil || len(reported) != 1 || reported[0].Code != "context.state" ||
 			reported[0].Message != "context beta cannot be verified: contexts/beta/state/reservation.json: no such file or directory" ||
@@ -394,7 +427,7 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 		store, sources := fixture(t)
 		beta := publish(t, store, "beta", sources)
 		damage(t, store, "contexts")
-		_, state, err := purgeBeta(ctx, store, beta)
+		_, state, err := purge(ctx, store, beta)
 		reported := diagnostics.Of(err)
 		if errors.Is(state, contexts.ErrLostContext) || len(reported) != 1 || reported[0].Code != "context.state" ||
 			reported[0].Message != "context beta cannot be verified: contexts: no such file or directory" ||
@@ -406,10 +439,12 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 		store, _, beta := damagedPair(t)
 		damage(t, store, "contexts/beta/context.yaml")
 		damage(t, store, "contexts/alpha/context.yaml")
-		_, state, err := purgeBeta(ctx, store, beta)
-		reported := diagnostics.Of(err)
-		if state != nil || len(reported) != 1 || !strings.HasPrefix(reported[0].Message, "context alpha cannot be verified: contexts/alpha/context.yaml") {
-			t.Fatalf("the purge of beta over a damaged alpha = %v %#v", err, reported)
+		if _, state, err := purge(ctx, store, beta); state != nil || err != nil {
+			t.Fatalf("the purge of beta beside a damaged alpha refused: %#v %#v", diagnostics.Of(state), diagnostics.Of(err))
+		}
+		registry, damaged, err := store.View(ctx)
+		if err != nil || len(registry.Contexts) != 1 || len(damaged) != 1 || !strings.HasPrefix(damaged[0].Message, "context alpha cannot be verified: contexts/alpha/context.yaml") {
+			t.Fatalf("after beta's purge the store lists %+v %+v (%#v)", registry.Contexts, damaged, diagnostics.Of(err))
 		}
 	})
 	t.Run("scope", func(t *testing.T) {
@@ -435,7 +470,7 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 				t.Fatalf("%s inside beta's deletion = %v %#v", name, refusal, reported)
 			}
 		}
-		registry, err := store.View(ctx)
+		registry, _, err := store.View(ctx)
 		if err != nil || len(registry.Contexts) != 2 {
 			t.Fatalf("the refused calls changed the store: %+v (%v)", registry.Contexts, err)
 		}

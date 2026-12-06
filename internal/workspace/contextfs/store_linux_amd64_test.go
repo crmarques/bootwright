@@ -180,7 +180,7 @@ func TestImmutableInputAndReadOnlyLifecycleBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		view, err := store.View(context.Background())
+		view, _, err := store.View(context.Background())
 		if err != nil || len(view.Contexts) != 1 || view.Contexts[0].Name != "example" {
 			t.Fatalf("view: %v", err)
 		}
@@ -201,7 +201,7 @@ func TestImmutableInputAndReadOnlyLifecycleBoundary(t *testing.T) {
 func TestMissingStoreAndInputPreflight(t *testing.T) {
 	t.Parallel()
 	store, sources := fixture(t)
-	view, err := store.View(context.Background())
+	view, _, err := store.View(context.Background())
 	if err != nil || view.Version != contexts.RegistryVersion || len(view.Contexts) != 0 {
 		t.Fatalf("absent list: %v", err)
 	}
@@ -251,7 +251,7 @@ func TestEmptyRootViewRemainsReadOnly(t *testing.T) {
 	if err := os.Mkdir(store.options.Root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	view, err := store.View(context.Background())
+	view, _, err := store.View(context.Background())
 	if err != nil || !reflect.DeepEqual(view, emptyRegistry()) {
 		t.Fatalf("empty root view: %#v %v", view, err)
 	}
@@ -310,7 +310,7 @@ func TestAViewToleratesARegistryStageAKillLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 	writePrivate(t, filepath.Join(store.options.Root, plantedStageName(1, ".json")), registry)
-	view, err := store.View(context.Background())
+	view, _, err := store.View(context.Background())
 	if err != nil || !reflect.DeepEqual(view, emptyRegistry()) {
 		t.Fatalf("a killed replacement's stage changed the visible registry: %#v %v", view, err)
 	}
@@ -320,7 +320,7 @@ func TestAViewToleratesARegistryStageAKillLeft(t *testing.T) {
 	if err := reserve(); err != nil {
 		t.Fatal(err)
 	}
-	view, err = store.View(context.Background())
+	view, _, err = store.View(context.Background())
 	if err != nil || len(view.Contexts) != 1 || view.Contexts[0].Mode != contexts.Initializing {
 		t.Fatalf("retry did not publish initialization intent: %#v %v", view, err)
 	}
@@ -354,7 +354,7 @@ func TestInterruptedInitialRegistryPublicationRecoversOnlyDuringCreate(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.View(context.Background()); err == nil {
+	if _, _, err := store.View(context.Background()); err == nil {
 		t.Fatal("read-only view accepted an unpublished initial registry")
 	} else {
 		expectPendingRegistry(t, err)
@@ -396,7 +396,7 @@ func TestInterruptedInitialRegistryPublicationRecoversOnlyDuringCreate(t *testin
 	if !callbackCalled {
 		t.Fatal("create transaction did not continue after initial registry recovery")
 	}
-	view, err := store.View(context.Background())
+	view, _, err := store.View(context.Background())
 	if err != nil || !reflect.DeepEqual(view, emptyRegistry()) {
 		t.Fatalf("recovered registry cannot be read: %#v %v", view, err)
 	}
@@ -674,7 +674,7 @@ func TestInitialRegistryRecoveryRejectsPostRenameRootChange(t *testing.T) {
 	}
 	store.fail = nil
 	callbackCalled = false
-	if _, err := store.View(context.Background()); err == nil {
+	if _, _, err := store.View(context.Background()); err == nil {
 		t.Fatal("read-only view accepted the changed recovered root")
 	} else {
 		expectUnsupportedRootState(t, err)
@@ -708,7 +708,7 @@ func TestRootSelectionIgnoresEnvironment(t *testing.T) {
 	}
 	expectState(t, New(Options{Root: "relative"}).CheckInputDirectory(context.Background(), t.TempDir()))
 	if os.Geteuid() != 0 {
-		_, err = New(Options{}).View(context.Background())
+		_, _, err = New(Options{}).View(context.Background())
 		expectState(t, err)
 	}
 }
@@ -790,8 +790,15 @@ func TestUnsafeStoreObjects(t *testing.T) {
 			}
 			_, err := store.ReadInputs(context.Background(), "example")
 			expectState(t, err)
-			if kind != "blob-link" && kind != "blob-digest" {
-				_, err = store.View(context.Background())
+			switch kind {
+			case "blob-link", "blob-digest":
+			case "missing-reservation", "missing-manifest", "manifest-mode":
+				_, damaged, err := store.View(context.Background())
+				if err != nil || len(damaged) != 1 || damaged[0].Subject != "example" {
+					t.Fatalf("view lists %+v (%#v), want the damaged example", damaged, diagnostics.Of(err))
+				}
+			default:
+				_, _, err = store.View(context.Background())
 				expectState(t, err)
 			}
 		})
@@ -894,7 +901,7 @@ func TestTransactionDoesNotPublishWithoutCommit(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	view, err := store.View(context.Background())
+	view, _, err := store.View(context.Background())
 	if err != nil || view.Contexts[0].Revision != record.Revision || orphan == record.Revision {
 		t.Fatalf("uncommitted publication: %v", err)
 	}
@@ -982,7 +989,7 @@ func TestPublicationFailurePoints(t *testing.T) {
 			})
 			expectState(t, err)
 			store.fail = nil
-			view, err := store.View(context.Background())
+			view, _, err := store.View(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1056,7 +1063,7 @@ func TestCrashReleasesLocksAndLeavesCompleteSelection(t *testing.T) {
 			if !errors.As(err, &exit) || exit.ExitCode() != 77 {
 				t.Fatalf("crash helper: %v %s", err, output)
 			}
-			view, err := store.View(context.Background())
+			view, _, err := store.View(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1165,7 +1172,7 @@ func TestEveryPublicationEffectCanBeInterrupted(t *testing.T) {
 		})
 		expectState(t, err)
 		store.fail = nil
-		view, err := store.View(context.Background())
+		view, _, err := store.View(context.Background())
 		if err != nil {
 			t.Fatalf("checkpoint %d %s: %v", interrupted, trace[interrupted], err)
 		}
@@ -1262,11 +1269,13 @@ func TestViewValidatesManifestAgreement(t *testing.T) {
 			}
 			writePrivate(t, path, data)
 		}
-		_, err := store.View(context.Background())
-		expectState(t, err)
-		err = store.Transact(context.Background(), false, nil, func(contexts.Transaction) error {
-			t.Fatal("mutation callback reached inconsistent manifest")
-			return nil
+		_, damaged, err := store.View(context.Background())
+		if err != nil || len(damaged) != 1 || damaged[0].Subject != record.Name {
+			t.Fatalf("view lists %+v (%#v), want the damaged example", damaged, diagnostics.Of(err))
+		}
+		err = store.Transact(context.Background(), false, nil, func(tx contexts.Transaction) error {
+			_, err := tx.MutationState(context.Background(), record.Name)
+			return err
 		})
 		expectState(t, err)
 	}
@@ -1290,7 +1299,7 @@ func TestAggregateManifestBytesPrecedeDecoding(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err := store.View(context.Background())
+	_, _, err := store.View(context.Background())
 	expectState(t, err)
 	var failure *diagnostics.Failure
 	errors.As(err, &failure)

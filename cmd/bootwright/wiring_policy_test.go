@@ -26,8 +26,9 @@ import (
 
 type policyRegistry func(context.Context) (contexts.Registry, error)
 
-func (view policyRegistry) View(ctx context.Context) (contexts.Registry, error) {
-	return view(ctx)
+func (view policyRegistry) View(ctx context.Context) (contexts.Registry, []contexts.Damage, error) {
+	registry, err := view(ctx)
+	return registry, nil, err
 }
 
 type policyGraph func(context.Context, compilation.EffectiveRequest) (*compilation.EffectiveResult, error)

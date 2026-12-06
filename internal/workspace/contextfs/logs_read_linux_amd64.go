@@ -150,7 +150,7 @@ func (s *Store) readLogs(ctx context.Context, name string, callback func(*logsVi
 	if !contextName(name) {
 		return state("log inspection requires an explicit context name")
 	}
-	return s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name), registered: true}, func(root *directory, registry contexts.Registry) error {
+	return s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name), registered: true, name: name}, func(root *directory, registry contexts.Registry) error {
 		return s.readLogsContext(root, registry, name, callback)
 	})
 }
