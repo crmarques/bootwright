@@ -177,7 +177,7 @@ func (s Service) removalFacts(block reconciliation.Block, waived []string, fact 
 	}
 	fact.RelaxesMachine, fact.AbandonsMachine = offeredRelaxations(capability, block)
 	_, fact.KeepsHosts = capability.(KeptHostRemoval)
-	fact.RetiresOffline = contractOf(capability).RetiresOffline
+	fact.RetiresOffline = contractOf(capability).RetiresOffline != ""
 	if hosted, hosts := capability.(HostedConsumer); hosts {
 		home, err := hosted.HostObject(block)
 		if err != nil {

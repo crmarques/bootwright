@@ -2266,6 +2266,53 @@ func TestEveryBindingThatReferencesSecretsProvesThem(t *testing.T) {
 	}
 }
 
+func TestEveryContractReasonCitesAnExistingSection(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	for _, binding := range resolver.Bindings() {
+		bound, _ := resolver.Resolve(binding.Kind, binding.Implementation)
+		contract := bound.Contract()
+		for _, reason := range []string{contract.RetiresOffline, contract.NoRootReset, contract.NoMaterialRule,
+			contract.RecordsNoUnknownEvidence, contract.Preparation} {
+			if reason != "" && !specAnchorExists(t, reason) {
+				t.Errorf("%s/%s has a reason with no spec anchor: %q", binding.Kind, binding.Implementation, reason)
+			}
+		}
+		for _, group := range contract.Convergible {
+			if !specAnchorExists(t, group.Reason) {
+				t.Errorf("%s/%s has a convergence group with no spec anchor: %q", binding.Kind, binding.Implementation, group.Reason)
+			}
+		}
+	}
+}
+
+func TestEveryConvergibleFieldIsAFrozenRequestPath(t *testing.T) {
+	t.Parallel()
+	requests := map[string]map[string]bool{}
+	for _, version := range contractVersions() {
+		paths := map[string]bool{}
+		for _, field := range schemaFingerprint(version.request) {
+			path, _, _ := strings.Cut(field, " ")
+			paths[path] = true
+		}
+		requests[version.implementation] = paths
+	}
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	for _, binding := range resolver.Bindings() {
+		bound, _ := resolver.Resolve(binding.Kind, binding.Implementation)
+		for _, group := range bound.Contract().Convergible {
+			if len(group.Fields) == 0 {
+				t.Errorf("%s/%s declares an empty convergence group", binding.Kind, binding.Implementation)
+			}
+			for _, field := range group.Fields {
+				if !requests[binding.Implementation][field] {
+					t.Errorf("%s/%s converges %q, which its frozen request does not name", binding.Kind, binding.Implementation, field)
+				}
+			}
+		}
+	}
+}
+
 var specAnchorCitation = regexp.MustCompile(`specs/([a-z0-9./-]+\.md)#([a-z0-9_-]+)`)
 
 func specAnchorExists(t *testing.T, text string) bool {

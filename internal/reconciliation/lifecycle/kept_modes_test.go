@@ -14,7 +14,7 @@ type offlineRetiring struct{ *retiringTestCapability }
 
 func (c offlineRetiring) Contract() capability.Contract {
 	contract := c.retiringTestCapability.Contract()
-	contract.RetiresOffline = true
+	contract.RetiresOffline = "test retirement"
 	return contract
 }
 

@@ -1,13 +1,28 @@
 package ceph
 
 import (
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 )
 
-func (Capability) Contract() capability.Contract {
-	return capability.Contract{Role: capability.Cluster, Faces: []capability.Face{capability.Relax}, RetirementNeed: reconciliation.NeedHostReleased, CarriesRemovalPreparation: true, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning,
+func (c Capability) Contract() capability.Contract {
+	contract := capability.Contract{Role: capability.Cluster, Faces: []capability.Face{capability.Relax}, RetirementNeed: reconciliation.NeedHostReleased, CarriesRemovalPreparation: true, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning,
 		Preparation: "its manager retirement records the managers it stopped before it powers their hosts off, which no later read can prove (specs/state-reconciliation.md#operation-records)"}
+	switch c.kind {
+	case api.CephFilesystem:
+		contract.Convergible = []capability.Convergible{
+			{Fields: []string{"filesystem.activeCount", "filesystem.standbyCountWanted", "filesystem.standbyReplay"},
+				Reason: "the filesystem has the recorded identity and pools (specs/ceph-resources.md#cephfilesystem)"},
+			{Fields: []string{"filesystem.groups[].mode", "filesystem.groups[].uid", "filesystem.groups[].gid", "filesystem.groups[].pool", "filesystem.groups[].sizeBytes"},
+				Reason: "the group belongs to this filesystem operation (specs/ceph-resources.md#cephfilesystem)"},
+		}
+	case api.CephSubvolume:
+		contract.Convergible = []capability.Convergible{
+			{Fields: []string{"subvolume.mode"}, Reason: "an owned creation attempt has not recorded the path yet and only the mode differs (specs/ceph-resources.md#cephsubvolume)"},
+		}
+	}
+	return contract
 }
 
 func (ImageCapability) Contract() capability.Contract {

@@ -48,6 +48,13 @@ type Identity struct {
 	ContentDigest  string
 }
 
+// Convergible names the frozen request fields a replay may reconcile under
+// the guard in Reason. It describes replay of the same request.
+type Convergible struct {
+	Fields []string
+	Reason string
+}
+
 type Contract struct {
 	Role                      Role
 	Faces                     []Face
@@ -57,7 +64,7 @@ type Contract struct {
 	CarriesRemovalPreparation bool
 	ProbesQuiescence          bool
 	DecidedAtRun              bool
-	RetiresOffline            bool
+	RetiresOffline            string
 	KeptHosts                 Identity
 	RootReset                 Identity
 	NoMaterialRule            string
@@ -65,6 +72,7 @@ type Contract struct {
 	RecordsNoUnknownEvidence  string
 	ServesDependants          bool
 	Preparation               string
+	Convergible               []Convergible
 }
 
 func (c Contract) Has(face Face) bool { return slices.Contains(c.Faces, face) }

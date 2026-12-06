@@ -134,7 +134,9 @@ func (keptNodeMedia) Keep(context.Context, Execution) ([]Produced, error) {
 
 type keptNodeAddon struct{ *testCapability }
 
-func (keptNodeAddon) Contract() capability.Contract { return capability.Contract{RetiresOffline: true} }
+func (keptNodeAddon) Contract() capability.Contract {
+	return capability.Contract{RetiresOffline: "test retirement"}
+}
 
 type keptCluster struct {
 	h       *harness

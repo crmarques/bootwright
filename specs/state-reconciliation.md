@@ -2910,7 +2910,11 @@ of colliding with it.
 This is what makes a retry safe, and every retry in this contract depends on
 it: a failed block is retried by repeating its operation, and a block resolved
 from a partial realization is retried the same way. Each capability owns which
-of its own differences are convergible and names them beside its replay rules.
+of its own differences are convergible. Its contract names groups of frozen
+request fields and cites the replay rule that admits each group.
+
+Held by: `TestEveryConvergibleFieldIsAFrozenRequestPath` and
+`TestEveryContractReasonCitesAnExistingSection`.
 
 ### Resolving an unknown outcome
 

@@ -11,5 +11,9 @@ func (MachineCapability) Contract() capability.Contract {
 }
 
 func (HostCapability) Contract() capability.Contract {
-	return capability.Contract{Role: capability.InputCarrier, Faces: []capability.Face{capability.Carries}, Carried: []string{string(api.Network)}, EntryPower: capability.EntryRunning}
+	return capability.Contract{Role: capability.InputCarrier, Faces: []capability.Face{capability.Carries}, Carried: []string{string(api.Network)}, EntryPower: capability.EntryRunning,
+		Convergible: []capability.Convergible{
+			{Fields: []string{"networks"}, Reason: "the network holds the provider's ownership marker and no domain uses it when it must restart (specs/substrates.md#provider-host-realization)"},
+			{Fields: []string{"poolName", "poolPath"}, Reason: "the pool is absent or its owned autostart setting drifted (specs/substrates.md#provider-host-realization)"},
+		}}
 }

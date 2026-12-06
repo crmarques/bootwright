@@ -113,7 +113,7 @@ func TestAStepReachingBeyondItsPlacementRetiresOffline(t *testing.T) {
 			}
 			block, _ := input.plan.Plan.Block(row.Block)
 			capability, _ := resolver.Resolve(block.Kind, block.Implementation)
-			if !capability.Contract().RetiresOffline {
+			if capability.Contract().RetiresOffline == "" {
 				t.Errorf("%s: %s reaches %v beyond its placement %v and does not retire offline", input.name, row.Block, row.Reach, row.Placement)
 			}
 		}

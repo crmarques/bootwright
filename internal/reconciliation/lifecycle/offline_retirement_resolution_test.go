@@ -14,7 +14,7 @@ import (
 type offlineRetirement struct{ *testCapability }
 
 func (offlineRetirement) Contract() capability.Contract {
-	return capability.Contract{Role: capability.Cluster, RetiresOffline: true, EntryPower: capability.EntryRunning}
+	return capability.Contract{Role: capability.Cluster, RetiresOffline: "test retirement", EntryPower: capability.EntryRunning}
 }
 
 func TestAFreshDestroyReadsAnOfflineRetirementsApplyObservationFirst(t *testing.T) {

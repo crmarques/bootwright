@@ -86,7 +86,7 @@ func bindingFacets(facets map[string][]string, capability lifecycle.Capability) 
 	}{
 		{"probes-quiescence", "true", contract.ProbesQuiescence},
 		{"carries-removal-preparation", "true", contract.CarriesRemovalPreparation},
-		{"retires-offline", "true", contract.RetiresOffline},
+		{"retires-offline", "true", contract.RetiresOffline != ""},
 		{"retirement-need", contract.RetirementNeed, contract.RetirementNeed != ""},
 		{"decided-at-run", "true", contract.DecidedAtRun},
 		{"kept-hosts-contract", contract.KeptHosts.Implementation, contract.KeptHosts.Implementation != ""},

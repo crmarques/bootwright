@@ -42,7 +42,7 @@ func (s Service) onKept(block reconciliation.Block) (string, string, error) {
 		return "", "", refuse("declares no kept mode of untouched, records, blank or refuses")
 	case (declared.Mode == reconciliation.OnKeptRefuses) != (declared.Reason != "") || declared.Reason != "" && !reconciliation.SafeKeptReason(declared.Reason):
 		return "", "", refuse("declares a kept reason that is not one safe line beside a refusing kept mode")
-	case (declared.Mode == reconciliation.OnKeptUntouched || declared.Mode == reconciliation.OnKeptBlank) && (facts.KeptOnline || contract.RetiresOffline):
+	case (declared.Mode == reconciliation.OnKeptUntouched || declared.Mode == reconciliation.OnKeptBlank) && (facts.KeptOnline || contract.RetiresOffline != ""):
 		return "", "", refuse("declares its removal " + declared.Mode + " on kept hosts, and also runs it while they run or with its cluster")
 	case declared.Mode == reconciliation.OnKeptRefuses:
 		return declared.Mode, declared.Reason, nil
@@ -51,7 +51,7 @@ func (s Service) onKept(block reconciliation.Block) (string, string, error) {
 	switch {
 	case s.runsWhileKept(block, facts):
 		mode = reconciliation.OnKeptOnline
-	case contract.RetiresOffline:
+	case contract.RetiresOffline != "":
 		mode = reconciliation.OnKeptWithCluster
 	}
 	if _, removes := s.capabilityOf(block).(KeptHostRemoval); !removes && len(frozenKeptHosts(block)) != 0 && mode != reconciliation.OnKeptUntouched && mode != reconciliation.OnKeptWithCluster {

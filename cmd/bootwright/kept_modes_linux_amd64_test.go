@@ -40,7 +40,7 @@ func TestEveryRemovalBlockFreezesItsKeptAndReleasedModes(t *testing.T) {
 					case !slices.Contains(declarable, declared.Mode) || (declared.Mode == reconciliation.OnKeptRefuses) != (declared.Reason != "") || declared.Reason != "" && !reconciliation.SafeKeptReason(declared.Reason):
 						t.Errorf("%s: %s (%s) declares the kept mode %+v, outside the closed set", input.name, block.ID, block.Implementation, declared)
 					}
-					retiresOffline := capability.Contract().RetiresOffline && !facts.KeptOnline
+					retiresOffline := capability.Contract().RetiresOffline != "" && !facts.KeptOnline
 					if _, removes := capability.(lifecycle.KeptHostRemoval); !removes && !retiresOffline && (declared.Mode == reconciliation.OnKeptRecords || declared.Mode == reconciliation.OnKeptBlank) {
 						t.Errorf("%s: %s (%s) declares %s on kept hosts and states no removal while they stay", input.name, block.ID, block.Implementation, declared.Mode)
 					}
