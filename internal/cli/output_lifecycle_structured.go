@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -144,11 +146,17 @@ type operationPresentation struct {
 	Settled           bool                         `json:"settled"`
 	Recovered         string                       `json:"recovered"`
 	Next              string                       `json:"next"`
+	RemainingSteps    *remainingStepsPresentation  `json:"remainingSteps,omitempty"`
 	Scope             *scopePresentation           `json:"scope,omitempty"`
 	Receipt           receiptPresentation          `json:"receipt"`
 }
 
 func (operationPresentation) documentedResult() {}
+
+type remainingStepsPresentation struct {
+	Count  int      `json:"count"`
+	Stages []string `json:"stages"`
+}
 
 type scopePresentation struct {
 	Floor            string   `json:"floor"`
@@ -185,7 +193,7 @@ type operationBlockPresentation struct {
 }
 
 func displayOperation(result *lifecycle.OperationResult) operationPresentation {
-	shown := operationPresentation{KeepGoing: result.KeepGoing, RetiringWithHosts: displayLines(result.RetiringWithHosts), Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Blocks: []operationBlockPresentation{}, Settled: result.Settled, Recovered: escapeDisplayLine(result.Recovered), Next: escapeDisplayLine(result.NextCommand), Scope: displayScope(result.Scope), Receipt: displayReceipt(result.Receipt)}
+	shown := operationPresentation{KeepGoing: result.KeepGoing, RetiringWithHosts: displayLines(result.RetiringWithHosts), Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Blocks: []operationBlockPresentation{}, Settled: result.Settled, Recovered: escapeDisplayLine(result.Recovered), Next: escapeDisplayLine(result.NextCommand), RemainingSteps: displayRemaining(result.Remaining), Scope: displayScope(result.Scope), Receipt: displayReceipt(result.Receipt)}
 	for _, b := range result.Blocks {
 		block := operationBlockPresentation{ID: escapeDisplayLine(b.ID), Description: escapeDisplayLine(b.Description), Stage: escapeDisplayLine(b.Stage), State: escapeDisplayLine(b.State), Outcome: escapeDisplayLine(b.Outcome), Attempts: b.Attempts}
 		if b.Unresolved != nil {
@@ -204,4 +212,23 @@ func displayOperation(result *lifecycle.OperationResult) operationPresentation {
 func writeStructuredOperation(out io.Writer, path string, operation *lifecycle.OperationResult, reported []diagnostic, exitCode int) error {
 	return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: escapeDisplayLine(path), OK: exitCode == 0, ExitCode: exitCode, Result: displayOperation(operation),
 		Diagnostics: displayDiagnosticsInOrder(append(slices.Clone(operation.Warnings), reported...)), Logs: displayLines(operation.Logs)})
+}
+
+func displayRemaining(remaining *lifecycle.RemainingSteps) *remainingStepsPresentation {
+	if remaining == nil {
+		return nil
+	}
+	return &remainingStepsPresentation{Count: remaining.Count, Stages: displayLines(remaining.Stages)}
+}
+
+func remainingLine(remaining *lifecycle.RemainingSteps) string {
+	noun := "steps"
+	if remaining.Count == 1 {
+		noun = "step"
+	}
+	stages := "stage"
+	if len(remaining.Stages) != 1 {
+		stages = "stages"
+	}
+	return fmt.Sprintf("%d %s in %s %s", remaining.Count, noun, stages, escapeDisplayLine(strings.Join(remaining.Stages, ", ")))
 }

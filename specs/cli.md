@@ -815,6 +815,12 @@ and they close with the ordered result, the safe log reference with its
 `Follow` command, `Next` (the
 exact command, with `--context`, that continues a `paused`, `failed`,
 `unknown` or `running` operation) and the [receipt](#lifecycle-receipt). An
+apply paused under a selection or `--until`, a stop the operator chose, names
+the plain continuation, and above `Next` a `Remaining` line counts its frozen
+steps not `done` and names their stages in plan order (`remainingSteps` in
+JSON). An apply that failed, went unknown or was cut under a selection names
+that same selection without `--dry-run`, whose continuation still resolves
+every unproved block first, inside the selection or not. An
 interrupt after registration writes that result and receipt, then
 `runtime.interrupted` naming the same command, and exits `130`. A refusal
 before registration reports its diagnostics and no receipt. A root lock or
@@ -855,8 +861,8 @@ after its controller process exits. While the lease is held,
 If the operator needs to interrupt a still-running invocation, the original
 terminal's interrupt or `SIGTERM` to its verified Bootwright supervisor starts
 [normal cancellation](#sudo-output-and-signals). Wait for lease release, then use
-the continuation `status` names, with any required authorizations. Pass the
-original selectors to keep that invocation's scope. The continuation uses
+the continuation `status` names, with any required authorizations; it carries
+the selectors of the invocation that left the apply running. The continuation uses
 the frozen operation and observes uncertain effects before retrying them.
 The kernel releases the lease when its holder exits. Keep the context's state
 intact for continuation.
@@ -872,6 +878,25 @@ defines admission, pauses and refusals. The preview identifies immediately
 ready work, work that can follow it, blocked work and work outside the
 selection. An apply's [authorization](state-reconciliation.md#confirmation-and-authorization)
 covers the destructive effects that invocation could execute.
+
+### Outdated clients
+
+Over an apply, `status` and [`diff`](#desired-and-realized-state-comparison)
+also report each client the apply's controller stage proved at a release below
+this build's [minimum](controller.md#the-tool-table), which a settling apply
+and a removal keep running. They read it from that stage block's completed
+proof alone, contacting no host, and report each such client as an
+`outdatedClients` row of their [results](cli/output.md#lifecycle-and-status-results)
+and a `controller.outdated-client` warning naming the client, the proved
+release and the minimum, whose remedy is a destroy and a fresh apply, which
+install this build's default, or keeping the build that applied it. A client
+at or above the minimum, or one the table gives no minimum, adds nothing.
+
+## Lifecycle next steps and exits
+
+An `apply` or `destroy` result, its terminal diagnostic, its receipt and the
+steps `status` offers name one next command, built by one map over the
+operation's records and the invocation's selection.
 
 ### Lifecycle receipt
 
@@ -892,7 +917,7 @@ the steps `status` offers name the command the token maps to:
 
 | Token | Command |
 | --- | --- |
-| `apply`, `continue-apply` | `bootwright apply --context <name>` |
+| `apply`, `continue-apply` | `bootwright apply --context <name>`, with the selection of the invocation that left the operation failed, unknown or running |
 | `destroy`, `continue-destroy` | `bootwright destroy --context <name>`, with `--from-stage <floor>` when the operation froze one ([staged destroy](state-reconciliation.md#staged-destroy)) |
 | `resolve` | the operation's own verb: `bootwright apply --context <name>` or `bootwright destroy --context <name>` |
 | `none` | no step |
@@ -1087,19 +1112,6 @@ receipt with a fifth line, `stop: <code>`, when its first error diagnostic is a
 receipt carries it as `stop`; any other result writes no such line. A script
 reads the first four lines as before, and `bootwright explain --code <code>`
 prints the stop's meaning and recovery.
-
-### Outdated clients
-
-Over an apply, `status` and [`diff`](#desired-and-realized-state-comparison)
-also report each client the apply's controller stage proved at a release below
-this build's [minimum](controller.md#the-tool-table), which a settling apply
-and a removal keep running. They read it from that stage block's completed
-proof alone, contacting no host, and report each such client as an
-`outdatedClients` row of their [results](cli/output.md#lifecycle-and-status-results)
-and a `controller.outdated-client` warning naming the client, the proved
-release and the minimum, whose remedy is a destroy and a fresh apply, which
-install this build's default, or keeping the build that applied it. A client
-at or above the minimum, or one the table gives no minimum, adds nothing.
 
 ## Desired and realized state comparison
 

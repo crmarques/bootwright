@@ -259,7 +259,7 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if err != nil {
 		logs = nil
 	}
-	blocks, err := s.recordedBlockResults(ctx, store, operation, plan, states, continuationCommand(view.Identity().Name, operation, plan, states))
+	blocks, err := s.recordedBlockResults(ctx, store, operation, plan, states, s.statusNext(ctx, view, store, operation, plan, states))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -547,7 +547,7 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 		if operation.Verb == reconciliation.Apply && next != string(reconciliation.Destroy) && !s.ledgerRoom(ctx, store, operation.ID) {
 			return s.ledgerSteps(ctx, view), nil
 		}
-		steps = append(steps, s.continuation(ctx, view, operation, frozen, states, next)...)
+		steps = append(steps, s.continuation(ctx, view, store, operation, frozen, states, next)...)
 	} else if operation.Verb == reconciliation.Destroy {
 		command, _ := deletionCommand(view)
 		steps = append(steps, command)
@@ -648,8 +648,8 @@ func (s Service) setupGates(ctx context.Context, view View) bool {
 // replacement is a fresh removal, which is not held to that re-proof but
 // proves the host's setup like every transition that registers, so setup
 // takes its place while setup gates it.
-func (s engine) continuation(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, next string) []string {
-	command := continuationCommand(view.Identity().Name, operation, frozen, states)
+func (s engine) continuation(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, next string) []string {
+	command := s.statusNext(ctx, view, store, operation, frozen, states)
 	if !pendingRemains(frozen, states) {
 		return []string{command}
 	}

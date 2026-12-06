@@ -626,7 +626,7 @@ func (s engine) invoke(ctx context.Context, run invocation, block reconciliation
 				name := tx.Identity().Name
 				continuation = s.preparationRetry(name, contextCommand(name, string(reconciliation.Apply), authorizing(plan)...))
 			} else {
-				continuation = contextCommand(tx.Identity().Name, "apply --dry-run", invocationFlags(stagedFloor{}, run.selection, nil)...)
+				continuation = selectedContinuation(tx.Identity().Name, plan, nil, run.selection)
 			}
 		}
 		if operation.Verb == reconciliation.Apply && resolution == 0 && attempt > 0 {
@@ -890,19 +890,9 @@ func (s engine) finish(ctx context.Context, tx Transaction, store OperationStore
 		return result, err
 	}
 	name := tx.Identity().Name
-	command := continuationCommand(name, current, plan, states)
-	if command != "" && operation.Verb == reconciliation.Apply {
-		command = s.preparationRetry(name, command)
-	}
+	command := s.nextCommand(name, current, plan, states, selection)
 	if result.KeepGoing && command != "" {
 		command += " --keep-going"
-	}
-	if next != reconciliation.OperationDone && !selection.Empty() {
-		if next == reconciliation.OperationPaused {
-			command = contextCommand(name, "apply --dry-run")
-		} else {
-			command = contextCommand(name, "apply --dry-run", invocationFlags(stagedFloor{}, selection, nil)...)
-		}
 	}
 	result.Blocks, err = s.recordedBlockResults(ctx, store, current, plan, states, command)
 	if err != nil {
@@ -918,9 +908,12 @@ func (s engine) finish(ctx context.Context, tx Transaction, store OperationStore
 	}
 	result.NextCommand = command
 	if next == reconciliation.OperationPaused {
+		if operation.Verb == reconciliation.Apply && !selection.Empty() {
+			result.Remaining = remainingSteps(plan, states)
+		}
 		return result, nil
 	}
-	return result, terminalFailure(name, current, plan, states, command, !selection.Empty())
+	return result, terminalFailure(name, current, plan, states, command)
 }
 
 // terminalFailure reports what an operation that did not complete asks for, as
@@ -928,12 +921,9 @@ func (s engine) finish(ctx context.Context, tx Transaction, store OperationStore
 // beside the resolution, because the removal proves the same effects itself
 // and is the road out when the repair is to the automation the operation
 // froze. A failed removal is replaced rather than continued, and says so.
-func terminalFailure(contextName string, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates, command string, preview bool) error {
+func terminalFailure(contextName string, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates, command string) error {
 	switch {
 	case operation.State == reconciliation.OperationUnknown && operation.Verb == reconciliation.Apply:
-		if preview {
-			return applyUnresolved.Fail("an effect has an unresolved outcome", "review the continuation with "+command)
-		}
 		return applyUnresolved.Fail("an effect has an unresolved outcome",
 			"resolve it with "+command+", which observes that effect before anything else starts, or take back what it started with "+
 				contextCommand(contextName, string(reconciliation.Destroy)))
@@ -945,9 +935,6 @@ func terminalFailure(contextName string, operation operationstore.Operation, pla
 	}
 	if operation.Verb == reconciliation.Destroy {
 		return destroyIncomplete.Fail("the destroy did not complete", "continue it with "+command)
-	}
-	if preview {
-		return applyIncomplete.Fail("the apply did not complete", "review the continuation with "+command)
 	}
 	return applyIncomplete.Fail("the apply did not complete", "continue it with "+command)
 }

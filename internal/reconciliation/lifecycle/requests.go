@@ -304,9 +304,15 @@ type OperationResult struct {
 	// NextCommand is the exact command an operator runs for an operation that
 	// is paused, failed, unknown or running, or to review a fresh start following recovered finalization.
 	NextCommand string
+	Remaining   *RemainingSteps
 	Warnings    []diagnostics.Diagnostic
 	Receipt     Receipt
 	Scope       *StagedScope
+}
+
+type RemainingSteps struct {
+	Count  int
+	Stages []string
 }
 
 // What a settled invocation may have done before it settled. Either performs

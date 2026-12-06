@@ -469,7 +469,7 @@ func (c *scheduler) observingCommand() string {
 		return contextCommand(name, string(reconciliation.Destroy), invocationFlags(c.floor, reconciliation.Selection{}, authorizingUnfixed(*c.removal))...)
 	}
 	if c.operation.Verb == reconciliation.Apply && !c.selection.Empty() {
-		return contextCommand(name, "apply --dry-run", invocationFlags(stagedFloor{}, c.selection, nil)...)
+		return selectedContinuation(name, c.plan, c.states, c.selection)
 	}
 	if command := continuationCommand(name, c.operation, c.plan, c.states); command != "" {
 		if c.operation.Verb == reconciliation.Apply {

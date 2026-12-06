@@ -1,0 +1,125 @@
+package lifecycle
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
+)
+
+func TestASelectedContinuationResolvesAnUnknownBlockOutsideItsSelection(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{
+		stagedDefinition("artifacts", reconciliation.StageInfrastructureServices),
+		stagedDefinition("provider-metal", reconciliation.StageSubstrates),
+		stagedDefinition("host-node", reconciliation.StageMachines, "provider-metal"),
+	})
+	h.capability.outcomeFor = map[string]Result{
+		"artifacts": {Outcome: reconciliation.OutcomeUnknown},
+	}
+	first, _ := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+	if first == nil || first.Receipt.State != string(reconciliation.OperationUnknown) {
+		t.Fatalf("first apply = %+v", first)
+	}
+	h.capability.outcomeFor = nil
+	h.capability.observes = nil
+	result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, Stages: []string{"substrates", "machines"}, SkipConfirmation: true})
+	if result == nil {
+		t.Fatalf("the selected continuation returned no result: %v", err)
+	}
+	if !slices.Contains(h.capability.observes, "artifacts") {
+		t.Fatalf("the selected continuation observed %v, not the unknown block outside its selection (%v)", h.capability.observes, err)
+	}
+}
+
+func TestAChosenStopNamesThePlainContinuationAndWhatRemains(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, nestedDefinitions())
+	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, Stages: []string{"infrastructure-services"}, SkipConfirmation: true})
+	if err != nil || result.Receipt.State != "paused" || result.NextCommand != "bootwright apply --context lab" {
+		t.Fatalf("chosen stop = %+v, %v", result, err)
+	}
+	want := RemainingSteps{Count: 6, Stages: []string{"substrates", "machines", "clusters", "add-ons"}}
+	if result.Remaining == nil || result.Remaining.Count != want.Count || !slices.Equal(result.Remaining.Stages, want.Stages) {
+		t.Fatalf("remaining = %+v, want %+v", result.Remaining, want)
+	}
+	whole, err := newPlannedHarness(t, nestedDefinitions()).service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+	if err != nil || whole.Remaining != nil {
+		t.Fatalf("a completed apply named what remains: %+v, %v", whole.Remaining, err)
+	}
+}
+
+func TestAFailureUnderASelectionNamesTheSameSelection(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, outcome := range []reconciliation.Outcome{reconciliation.OutcomeFailed, reconciliation.OutcomeUnknown} {
+		h := newPlannedHarness(t, nestedDefinitions())
+		h.capability.outcomeFor = map[string]Result{"provider-metal": {Outcome: outcome}}
+		result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, Stages: []string{"infrastructure-services", "substrates"}, SkipConfirmation: true})
+		want := "bootwright apply --context lab --stage infrastructure-services,substrates"
+		if result == nil || result.NextCommand != want || result.Remaining != nil {
+			t.Fatalf("%s under a selection = %+v, %v", outcome, result, err)
+		}
+		reported := diagnostics.Of(err)
+		if len(reported) == 0 || !strings.Contains(reported[len(reported)-1].Remediation, want) {
+			t.Fatalf("%s under a selection reported %+v", outcome, reported)
+		}
+		status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+		if err != nil || len(status.NextSteps) == 0 || status.NextSteps[0] != want {
+			t.Fatalf("status after the %s apply offers %+v, %v", outcome, status, err)
+		}
+	}
+}
+
+func TestTheNextCommandIsOneMapOverEveryJourney(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	failing := func(block string, outcome reconciliation.Outcome) func(*harness) {
+		return func(h *harness) { h.capability.outcomeFor = map[string]Result{block: {Outcome: outcome}} }
+	}
+	cases := []struct {
+		name    string
+		arrange func(*harness)
+		stages  []string
+		destroy bool
+		token   string
+	}{
+		{name: "a chosen stop", arrange: func(*harness) {}, stages: []string{"infrastructure-services"}, token: "continue-apply"},
+		{name: "a failure under a selection", arrange: failing("provider-metal", reconciliation.OutcomeFailed), stages: []string{"infrastructure-services", "substrates"}, token: "continue-apply"},
+		{name: "an unknown under a selection", arrange: failing("provider-metal", reconciliation.OutcomeUnknown), stages: []string{"substrates"}, token: "resolve"},
+		{name: "a failure", arrange: failing("host-node", reconciliation.OutcomeFailed), token: "continue-apply"},
+		{name: "an unknown", arrange: failing("host-node", reconciliation.OutcomeUnknown), token: "resolve"},
+		{name: "a failed destroy", arrange: func(h *harness) {
+			completeApply(t, h)
+			h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
+		}, destroy: true, token: "destroy"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newPlannedHarness(t, nestedDefinitions())
+			tc.arrange(h)
+			var result *OperationResult
+			var err error
+			if tc.destroy {
+				result, err = h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
+			} else {
+				result, err = h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, Stages: tc.stages, SkipConfirmation: true})
+			}
+			if result == nil || result.NextCommand == "" || strings.Contains(result.NextCommand, "--dry-run") || result.Receipt.Next != tc.token {
+				t.Fatalf("result = %+v, %v", result, err)
+			}
+			if reported := diagnostics.Of(err); len(reported) != 0 && !strings.Contains(reported[len(reported)-1].Remediation, result.NextCommand) {
+				t.Fatalf("the terminal diagnostic names %q, not %q", reported[len(reported)-1].Remediation, result.NextCommand)
+			}
+			status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+			if err != nil || len(status.NextSteps) == 0 || status.NextSteps[0] != result.NextCommand || status.Lifecycle.Next != tc.token {
+				t.Fatalf("status offers %+v (next %q), not %q: %v", status.NextSteps, status.Lifecycle.Next, result.NextCommand, err)
+			}
+		})
+	}
+}

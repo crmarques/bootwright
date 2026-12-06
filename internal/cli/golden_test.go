@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1374,7 +1375,7 @@ func TestSuccessfulValidateWritesExactlyOneSummaryLine(t *testing.T) {
 // lost an outcome or stopped running; a completed apply names none.
 func TestPausedFailedUnknownAndRunningResultsNameTheNextCommand(t *testing.T) {
 	const resume = "bootwright apply --context lab"
-	names := map[string]string{"cli-apply": "", "cli-apply-paused": "bootwright apply --dry-run --context lab", "cli-apply-failed": resume, "cli-apply-unknown": resume, "cli-apply-running": resume}
+	names := map[string]string{"cli-apply": "", "cli-apply-paused": "bootwright apply --context lab", "cli-apply-failed": resume, "cli-apply-unknown": resume, "cli-apply-running": resume}
 	for _, test := range cliGoldens() {
 		want, listed := names[test.golden]
 		if !listed {
@@ -1386,7 +1387,7 @@ func TestPausedFailedUnknownAndRunningResultsNameTheNextCommand(t *testing.T) {
 			test.record(record)
 			var out bytes.Buffer
 			New(Config{Out: &out, Services: dispatchSpies(record)}).Run(context.Background(), strings.Fields(test.args))
-			named := strings.Contains(out.String(), "\n    Next    "+want+"\noperation: ")
+			named := regexp.MustCompile(`\n    Next +` + regexp.QuoteMeta(want) + `\noperation: `).MatchString(out.String())
 			if named != (want != "") || strings.Contains(out.String(), "Next ") != (want != "") {
 				t.Fatalf("the result names a next command: %t, want %q: %q", named, want, out.String())
 			}
