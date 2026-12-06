@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -250,6 +251,23 @@ func TestAnObservationNeedingAnOperationNamesThatInsteadOfARestore(t *testing.T)
 	if alpha.Real.State != "unknown" || alpha.Real.Reason != UnrecordedMaterialRefusal ||
 		alpha.Real.Remedy != "this observation needs an operation, so bootwright diff --context lab reads this block from its records" {
 		t.Fatalf("alpha reads %+v", alpha.Real)
+	}
+}
+
+func TestACompletedObservationWithRejectedEvidenceRendersUnknown(t *testing.T) {
+	t.Parallel()
+	f, projecting, _ := observedFixture(t, "alpha")
+	projecting.answers["alpha"] = imageObservation("v2", reconciliation.EffectCompleted)
+	f.capability.rejects = func(block reconciliation.Block, verb reconciliation.Verb, _ json.RawMessage) error {
+		if block.ID != "alpha" || verb != reconciliation.Apply {
+			t.Errorf("the diff validated %s as %s", block.ID, verb)
+		}
+		return errors.New("the evidence names another target")
+	}
+	result := f.observe(t)
+	alpha := objectOf(t, result, api.ArtifactServer, "alpha")
+	if alpha.Real.State != "unknown" || alpha.Real.Source != "observed" || alpha.Real.Object != nil || len(projecting.projected) != 0 || result.Blocks.Unknown != 1 {
+		t.Fatalf("alpha reads %+v, projected %v", alpha.Real, projecting.projected)
 	}
 }
 
