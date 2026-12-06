@@ -386,7 +386,8 @@ or run as root. A report the supervisor writes replaces the held
 lines and exits `130` after an interrupt and `1` otherwise, as
 [streams and exit status](cli/output.md#streams-and-exit-status) requires;
 every other ending forwards a human invocation's held lines and exits with the
-child's status, never `0` when sudo could not be waited for. A child that
+child's status, never `0` when sudo could not be waited for. A `Sorry, user <account> is not
+allowed to execute '<executable>` line adds that report and remedy. A child that
 ends after the supervisor relayed an interrupt to it chose that status, so it
 stands, `0` included; output still open five seconds after sudo exits counts
 as sudo not being waited for. After relaying, the supervisor waits for the
@@ -440,8 +441,7 @@ elevated child whose sudo is gone, which refuses. Ignore spoofed sudo metadata o
 account homes without `HOME`. An unverifiable account refuses
 `runtime.privilege`, naming why, and names a local account or a clean root
 login (`su -`, `sudo su -` or a root SSH session) with `--context` as the
-remedy. A process resolves it once, a refusal included. A passwd answer of more than
-one line or not seven fields names its shape.
+remedy. A process resolves it once, a refusal included.
 The input directory and named Context or desired-state YAML file, a media source file, secret
 files, a key offered with `--ssh-id-file` and the selection files are opened
 with the invoking account's credentials: a bounded helper passes each
