@@ -87,6 +87,8 @@ func CheckContract(binding CapabilityBinding, bound Capability) error {
 		return refuse("decides its removal at run only through the RecordedRemoval methods, which it lacks")
 	case contract.ProbesQuiescence && !machine:
 		return refuse("probes quiescence only for a Machine it realizes")
+	case contract.ServesDependants && (contract.Role != capability.RunsOnHost && contract.Role != capability.Service || contract.Has(capability.RecordProves)):
+		return refuse("serves dependants only from a live service its role runs and its observation reads, and this one does not")
 	}
 	return nil
 }

@@ -201,3 +201,47 @@ func TestTheGuardTiesTheRealizingRoleToItsFamily(t *testing.T) {
 		}
 	}
 }
+
+type servingContract struct {
+	Capability
+	role capability.Role
+}
+
+func (s servingContract) Contract() capability.Contract {
+	contract := capability.Contract{Role: s.role, EntryPower: capability.EntryRunning, ServesDependants: true}
+	for _, face := range ContractFaces() {
+		if face.Has(s) {
+			contract.Faces = append(contract.Faces, face.Face)
+		}
+	}
+	return contract
+}
+
+type servingRecord struct{ *recordOnly }
+
+func (s servingRecord) Contract() capability.Contract {
+	contract := capability.Contract{Role: capability.Service, EntryPower: capability.EntryRunning, ServesDependants: true}
+	for _, face := range ContractFaces() {
+		if face.Has(s) {
+			contract.Faces = append(contract.Faces, face.Face)
+		}
+	}
+	return contract
+}
+
+func TestTheContractGuardRefusesAServingBindingWithNothingLive(t *testing.T) {
+	t.Parallel()
+	binding := CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-v1"}
+	if err := CheckContract(binding, servingContract{&testCapability{}, capability.RunsOnHost}); err != nil {
+		t.Fatalf("a runs-on-host binding that serves dependants = %+v", diagnostics.Of(err))
+	}
+	for name, bound := range map[string]Capability{
+		"with the record-proves face": servingRecord{&recordOnly{testCapability: &testCapability{}}},
+		"claiming a Machine":          servingContract{&testCapability{}, capability.ClaimsMachine},
+	} {
+		reported := diagnostics.Of(CheckContract(binding, bound))
+		if len(reported) != 1 || reported[0].Code != "engine.wiring-missing" || !strings.Contains(reported[0].Message, "serves dependants only from a live service") {
+			t.Errorf("a serving binding %s: the guard returned %+v", name, reported)
+		}
+	}
+}

@@ -450,6 +450,7 @@ binding Proxy proxy-squid-v1 managed-service
   SecretReferencer
   UnsupportedReporter
   bindingProver
+  serves-dependants=true
 binding DNSServer dns-server-dnsmasq-v1 managed-service
   ControllerPrecursor
   Hosts
@@ -457,6 +458,7 @@ binding DNSServer dns-server-dnsmasq-v1 managed-service
   SecretReferencer
   UnsupportedReporter
   bindingProver
+  serves-dependants=true
 binding NTPServer ntp-server-chrony-v1 managed-service
   ControllerPrecursor
   Hosts
@@ -464,6 +466,7 @@ binding NTPServer ntp-server-chrony-v1 managed-service
   SecretReferencer
   UnsupportedReporter
   bindingProver
+  serves-dependants=true
 binding Registry registry-distribution-v1 managed-service
   ControllerPrecursor
   Hosts
@@ -471,6 +474,7 @@ binding Registry registry-distribution-v1 managed-service
   SecretReferencer
   UnsupportedReporter
   bindingProver
+  serves-dependants=true
 binding ArtifactServer artifact-server-nginx-v1 managed-service
   ControllerPrecursor
   Hosts
@@ -478,6 +482,7 @@ binding ArtifactServer artifact-server-nginx-v1 managed-service
   SecretReferencer
   UnsupportedReporter
   bindingProver
+  serves-dependants=true
 binding ArtifactServer mirror-files-v1 mirror-fill
   ControllerPrecursor
   Hosts

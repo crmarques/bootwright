@@ -63,6 +63,7 @@ type Contract struct {
 	NoMaterialRule            string
 	EntryPower                EntryPower
 	RecordsNoUnknownEvidence  string
+	ServesDependants          bool
 }
 
 func (c Contract) Has(face Face) bool { return slices.Contains(c.Faces, face) }

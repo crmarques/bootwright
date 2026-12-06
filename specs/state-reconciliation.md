@@ -2257,8 +2257,9 @@ declared in `internal/reconciliation/capability`: its role (realizes-machine,
 claims-machine, prepares-host, runs-on-host, cluster, service or
 input-carrier), its constants (retirement need, entry power, probes
 quiescence, carries removal preparation, decided at run, retires offline,
-kept-hosts and root-reset contracts, the no-material-rule reason and the
-records-no-unknown declaration, each with its spec section) and the faces it
+kept-hosts and root-reset contracts, the no-material-rule reason, the
+records-no-unknown declaration and serves dependants, each with its spec
+section) and the faces it
 has (start power, root reset, deletion, release, relax, abandon, controller
 independence, record proves, produced identity, carries). A per-block
 judgment stays a port method; the record only names its face. The record is
@@ -2271,8 +2272,9 @@ any other role has one of them, when relax or abandon sits outside a
 host-bound role, when carries and the input-carrier role and its carried
 kinds disagree, when a carried kind is not an API kind, when its entry power
 is not `off` or `running`, when it decides its removal at run without the
-recorded-removal methods, or when it probes quiescence without realizing a
-Machine. A kind no domain bears an effect for is carried by an input-carrier
+recorded-removal methods, when it probes quiescence without realizing a
+Machine, or when it serves dependants outside the runs-on-host and service
+roles or with the record-proves face. A kind no domain bears an effect for is carried by an input-carrier
 binding or declares why it bears none.
 
 A binding's role follows what its effect lives on, and

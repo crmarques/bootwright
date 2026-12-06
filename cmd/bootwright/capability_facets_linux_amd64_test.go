@@ -91,6 +91,7 @@ func bindingFacets(facets map[string][]string, capability lifecycle.Capability) 
 		{"decided-at-run", "true", contract.DecidedAtRun},
 		{"kept-hosts-contract", contract.KeptHosts.Implementation, contract.KeptHosts.Implementation != ""},
 		{"root-reset-contract", contract.RootReset.Implementation, contract.RootReset.Implementation != ""},
+		{"serves-dependants", "true", contract.ServesDependants},
 	} {
 		if constant.held {
 			held = append(held, constant.name+"="+constant.value)
