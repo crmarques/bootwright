@@ -3,6 +3,7 @@ package contexts
 import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 type InitRequest struct {
@@ -99,6 +100,7 @@ type DeletionPlan struct {
 	Reason       string
 	Lost         bool
 	WorkAreas    []WorkArea
+	Remains      reconciliation.Remains
 }
 
 type WorkArea struct {

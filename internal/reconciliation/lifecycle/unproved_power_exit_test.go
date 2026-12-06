@@ -444,6 +444,9 @@ func (tx *purgeTransaction) HostReservations(context.Context, string) ([]string,
 func (tx *purgeTransaction) ExclusiveHostReservations(context.Context, string) ([]string, error) {
 	return nil, nil
 }
+func (tx *purgeTransaction) Remains(context.Context, string) (reconciliation.Remains, error) {
+	return nil, nil
+}
 func (tx *purgeTransaction) InstallerWorkAreas(context.Context, string) ([]contexts.WorkArea, error) {
 	return nil, nil
 }

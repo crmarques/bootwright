@@ -1,0 +1,12 @@
+  Context deletion plan
+
+    Name             lab
+    Input revisions  selected rev-1
+    Keyring          removed with every secret version it holds
+    Reservations     none
+    Owned objects    none
+
+  Remains left by the last destroy
+    Machine rhel-01  the installed cluster ocp-01 on its nodes' disks on cluster ocp-01
+                     (released, left as it is); serial:LAB-RHEL-01-D01 (cleared, not sanitized)
+    controller  the installed system of rhel-01 (outlives this context)

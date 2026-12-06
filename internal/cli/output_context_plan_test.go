@@ -10,6 +10,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
@@ -100,6 +101,26 @@ func TestTheContextDeletionPlanNamesWhatItRemovesAndAbandons(t *testing.T) {
 				t.Fatalf("the plan of %s lacks %q:\n%s", test.plan.Context, line, out.String())
 			}
 		}
+	}
+}
+
+func TestTheDeletionPlanPrintsWhatTheLastDestroyLeft(t *testing.T) {
+	plan := contexts.DeletionPlan{Context: "lab", Mode: contexts.Ready, Revision: "rev-1", Abandons: contexts.AbandonsNone, Remains: reconciliation.Remains{
+		{Machine: "rhel-01", Lines: []reconciliation.RemainsLine{
+			{Object: "the installed cluster ocp-01 on its nodes' disks", Location: "cluster/ocp-01", Why: "released, left as it is"},
+			{Object: "serial:LAB-RHEL-01-D01", Location: "machine/rhel-01/disk/serial:LAB-RHEL-01-D01", Why: reconciliation.RemainsCleared},
+		}},
+		{Place: "controller", Lines: []reconciliation.RemainsLine{{Object: "the installed system of rhel-01", Location: "controller", Why: "outlives this context"}}},
+	}}
+	var out, errOut bytes.Buffer
+	if err := NewContextPlanPresenter(&out, &errOut).PresentDeletion(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	matchesTextGolden(t, "context-delete-plan-remains", out.Bytes())
+	plan.Remains = nil
+	out.Reset()
+	if err := NewContextPlanPresenter(&out, &errOut).PresentDeletion(context.Background(), plan); err != nil || strings.Contains(out.String(), lastRemainsTitle) {
+		t.Fatalf("a plan with no Remains prints %q (%v)", out.String(), err)
 	}
 }
 

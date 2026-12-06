@@ -21,6 +21,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
@@ -328,6 +329,22 @@ func (s *Store) readyEvidence(ctx context.Context, dir *directory, name string) 
 	}
 	_, err = s.readOperationIndex(ctx, dir, name)
 	return evidence, err
+}
+
+func (t *transaction) Remains(ctx context.Context, name string) (reconciliation.Remains, error) {
+	if err := t.available(ctx); err != nil {
+		return nil, err
+	}
+	dir := t.leases[name]
+	if dir == nil || t.store.options.Operations == nil {
+		return nil, nil
+	}
+	active := true
+	defer func() { active = false }()
+	live := func() bool { return active }
+	records := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, active: live, readOnly: true}
+	logs := &operationArea{store: t.store, subtree: operationLogs, context: dir, name: name, active: live, readOnly: true, logged: true}
+	return lifecycle.LastRemains(ctx, t.store.options.Operations(records, logs))
 }
 
 func (s *Store) readOperationIndex(ctx context.Context, dir *directory, name string) ([]byte, error) {

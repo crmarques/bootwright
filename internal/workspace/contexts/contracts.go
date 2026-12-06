@@ -7,6 +7,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
@@ -106,6 +107,7 @@ type Transaction interface {
 	HostReservations(context.Context, string) ([]string, error)
 	ExclusiveHostReservations(context.Context, string) ([]string, error)
 	InstallerWorkAreas(context.Context, string) ([]WorkArea, error)
+	Remains(context.Context, string) (reconciliation.Remains, error)
 	Delete(context.Context, Record) error
 	Commit(context.Context, Registry) error
 }

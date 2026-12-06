@@ -1292,6 +1292,19 @@ Not yet met: `status` lists only the objects the selected input declares, so it
 omits an object the owning apply realized that the input no longer declares;
 tracked as [B578](milestones/backlog.md#b578).
 
+A default `--purge` after a completed destroy reads pristine evidence and
+abandons nothing, but the destroy may have left effects in place: released
+bare-metal clusters, kept roots, disks cleared but not sanitized. Its deletion
+plan therefore prints the
+[Remains after this destroy](state-reconciliation.md#remains-after-this-destroy)
+of the context's latest operation when that is a done destroy, read under the
+root lock and the context lease the plan's digest binds, under the heading
+`Remains left by the last destroy`, and its confirmation reads "delete, leaving on N Machines what
+its last destroy kept". An operation area that cannot be read adds nothing and
+refuses nothing beyond what the evidence rules above already decide
+(`TestTheContextDeletionPlanNamesWhatTheLastDestroyLeft`,
+`TestTheDeletionReadsWhatTheLastDestroyLeftUnderItsLease`).
+
 Only the explicit orphan acknowledgement defined by that guard waives the
 disposal verdict. Over missing, corrupt or unsupported evidence in a present
 context directory nothing proves what the context owns: an input update and a

@@ -247,6 +247,9 @@ func lifecycleQuestions() map[string]func() confirm.Question {
 			return journeyAsked(journeyUnfinishedStaged(), lifecycle.DestroyRequest{Command: lifecycle.Command{Floor: string(reconciliation.StageSubstrates)}})
 		},
 		"cli-confirm-destroy-remains": func() confirm.Question { return journeyAsked(journeyRemaining(), lifecycle.DestroyRequest{}) },
+		"cli-confirm-context-delete-remains": func() confirm.Question {
+			return confirm.Question{Kind: confirm.DeleteContext, Context: "lab", Detail: "delete, leaving on 2 Machines what its last destroy kept"}
+		},
 		"cli-confirm-destroy-abandon": func() confirm.Question {
 			return journeyAsked(journeyAbandoned(), lifecycle.DestroyRequest{Command: lifecycle.Command{Relaxations: map[string]string{"rhel-01": lifecycle.Abandon}}})
 		},

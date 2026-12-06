@@ -82,6 +82,7 @@ func (p *ContextPlanPresenter) PresentDeletion(ctx context.Context, plan context
 	text.headline("", "Context deletion plan")
 	text.section("")
 	text.fields(fields...)
+	writeRemains(&text, plan.Remains, lastRemainsTitle)
 	if err := p.write(ctx, text); err != nil {
 		return err
 	}

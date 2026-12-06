@@ -98,7 +98,10 @@ func writeRemainingCleanup(text *display, result *lifecycle.OperationResult) {
 	text.lines([]string{fmt.Sprintf("%d of %d cleanup steps recorded as complete.", completed, len(result.Blocks))})
 }
 
-const remainsTitle = "Remains after this destroy"
+const (
+	remainsTitle     = "Remains after this destroy"
+	lastRemainsTitle = "Remains left by the last destroy"
+)
 
 func writeRemains(text *display, remains lifecycle.Remains, title string) {
 	if len(remains) == 0 {

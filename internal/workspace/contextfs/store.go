@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
@@ -36,6 +37,7 @@ type Options struct {
 	Hosted        string
 	LibvirtImages string
 	Owner         *Ownership
+	Operations    lifecycle.OperationStoreFactory
 }
 
 // Store has no effects until a repository method is called. A Store is safe for

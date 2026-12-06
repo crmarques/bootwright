@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -559,6 +560,14 @@ func deleteAction(plan DeletionPlan) string {
 		return "delete, abandoning the objects bootwright status --context " + plan.Context + " and bootwright diff --context " +
 			plan.Context + " list, freeing the exclusive keys the plan names, and removing" + custody + left
 	}
+	switch machines := plan.Remains.Machines(); {
+	case machines == 1:
+		return "delete, leaving on 1 Machine what its last destroy kept"
+	case machines > 1:
+		return "delete, leaving on " + strconv.Itoa(machines) + " Machines what its last destroy kept"
+	case len(plan.Remains) != 0:
+		return "delete, leaving in place what its last destroy kept"
+	}
 	return "delete"
 }
 
@@ -717,6 +726,15 @@ func (s Service) decideDeletion(ctx context.Context, tx Transaction, record Reco
 	}
 	if plan.WorkAreas, err = tx.InstallerWorkAreas(ctx, record.Name); err != nil {
 		return DeletionPlan{}, err
+	}
+	if record.Mode == Ready && !plan.Lost {
+		remains, err := tx.Remains(ctx, record.Name)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return DeletionPlan{}, ctxErr
+		}
+		if err == nil {
+			plan.Remains = remains
+		}
 	}
 	return plan, nil
 }

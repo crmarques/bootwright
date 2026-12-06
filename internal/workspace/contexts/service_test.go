@@ -17,6 +17,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/yamlstream"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/environment"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/contextguard"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
@@ -80,6 +81,8 @@ type repository struct {
 	confirmed      string
 	reservations   map[string][]string
 	workAreas      map[string][]contexts.WorkArea
+	remains        map[string]reconciliation.Remains
+	remainsErr     error
 	deletion       string
 	lost           string
 	controller     []string
@@ -361,6 +364,11 @@ func (tx transaction) ExclusiveHostReservations(_ context.Context, name string) 
 	return slices.DeleteFunc(slices.Clone(tx.r.reservations[name]), func(key string) bool { return strings.HasPrefix(key, "media:") }), nil
 }
 
+func (tx transaction) Remains(_ context.Context, name string) (reconciliation.Remains, error) {
+	tx.requireLock()
+	return tx.r.remains[name], tx.r.remainsErr
+}
+
 func (tx transaction) InstallerWorkAreas(_ context.Context, name string) ([]contexts.WorkArea, error) {
 	tx.requireLock()
 	return slices.Clone(tx.r.workAreas[name]), nil
@@ -426,7 +434,7 @@ func (c confirmer) Confirm(ctx context.Context, asked confirm.Question) error {
 	if c.r.confirming != nil {
 		c.r.confirming()
 	}
-	named := len(c.r.workAreas) != 0 && strings.HasPrefix(action, "delete, abandoning")
+	named := len(c.r.workAreas) != 0 && strings.HasPrefix(action, "delete, abandoning") || len(c.r.remains) != 0 && strings.HasPrefix(action, "delete, leaving")
 	if name == "" || action != "update" && action != "delete" && action != orphanAction && action != unreadableAction && !lost && !named {
 		c.r.t.Fatal("unexpected confirmation request", action, name)
 	}
@@ -1451,6 +1459,39 @@ func TestOrdinaryConfirmationNamesTheObjectsADeletionAbandons(t *testing.T) {
 	got, err = service(t, r, sourceFixture("/synthetic/input")).Delete(context.Background(), contexts.DeleteRequest{Name: "example", Purge: true, AllowOrphans: true})
 	if err != nil || got == nil || got.OrphansAbandoned || r.confirmed != "delete" {
 		t.Fatalf("a disposable context was confirmed as an abandonment: %#v %v %q", got, err, r.confirmed)
+	}
+}
+
+func TestTheContextDeletionPlanNamesWhatTheLastDestroyLeft(t *testing.T) {
+	two := reconciliation.Remains{
+		{Machine: "rhel-01", Lines: []reconciliation.RemainsLine{{Object: "the server", Location: "machine/rhel-01/root", Why: "released, left as it is"}}},
+		{Machine: "rhel-02", Lines: []reconciliation.RemainsLine{{Object: "serial:D1", Location: "machine/rhel-02/disk/serial:D1", Why: reconciliation.RemainsCleared}}},
+		{Place: "controller", Lines: []reconciliation.RemainsLine{{Object: "the cache", Location: "controller", Why: "outlives this context"}}},
+	}
+	for _, test := range []struct {
+		remains reconciliation.Remains
+		err     error
+		asked   string
+	}{
+		{two, nil, "delete, leaving on 2 Machines what its last destroy kept"},
+		{two[1:], nil, "delete, leaving on 1 Machine what its last destroy kept"},
+		{two[2:], nil, "delete, leaving in place what its last destroy kept"},
+		{nil, nil, "delete"},
+		{two, errors.New("the operation index cannot be read"), "delete"},
+	} {
+		r := existingRepository(t)
+		r.remains, r.remainsErr = map[string]reconciliation.Remains{"example": test.remains}, test.err
+		got, err := service(t, r, sourceFixture("/synthetic/input")).Delete(context.Background(), contexts.DeleteRequest{Name: "example", Purge: true})
+		if err != nil || got == nil || got.OrphansAbandoned || r.confirmed != test.asked {
+			t.Fatalf("the deletion over %+v (%v) asked %q: %#v %v", test.remains, test.err, r.confirmed, got, err)
+		}
+		want := test.remains
+		if test.err != nil {
+			want = nil
+		}
+		if r.deletionPlan == nil || !reflect.DeepEqual(r.deletionPlan.Remains, want) {
+			t.Fatalf("the deletion plan names the Remains %+v, want %+v", r.deletionPlan, want)
+		}
 	}
 }
 

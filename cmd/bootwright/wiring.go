@@ -121,7 +121,7 @@ func wireServices(process processDependencies) (cli.Services, func()) {
 // localServiceDependencies binds every local adapter to its port, and also
 // returns the release for every local resource those adapters retain.
 func localServiceDependencies(process processDependencies) (serviceDependencies, func()) {
-	repository := contextfs.New(contextfs.Options{LibvirtImages: substrate.ImagePrefix})
+	repository := contextfs.New(contextfs.Options{LibvirtImages: substrate.ImagePrefix, Operations: operationStores(systemClock{}, process.Executable)})
 	account := invokingAccount{resolver: privilege.Resolver{}}
 	files := openerFiles{opener: account.files()}
 	controllerPorts, release := localControllerDependencies(repository, process)

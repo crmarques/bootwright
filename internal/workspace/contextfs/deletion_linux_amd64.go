@@ -16,6 +16,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/nativefs"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
@@ -578,6 +579,13 @@ func (d *deletionTransaction) MutationState(ctx context.Context, name string) ([
 		return nil, reservationDamage(ctx, name, err)
 	}
 	return nil, d.tx.lostRefusal(ctx, name, err)
+}
+
+func (d *deletionTransaction) Remains(ctx context.Context, name string) (reconciliation.Remains, error) {
+	if err := d.scoped(name); err != nil {
+		return nil, err
+	}
+	return d.tx.Remains(ctx, name)
 }
 
 func (d *deletionTransaction) OperationIndex(ctx context.Context, name string) ([]byte, error) {

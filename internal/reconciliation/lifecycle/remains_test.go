@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -15,6 +16,20 @@ func remainsHarness(t *testing.T) *harness {
 	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: retainingCapability{h.capability}} })
 	completeApply(t, h)
 	return h
+}
+
+func lastRemains(t *testing.T, h *harness) reconciliation.Remains {
+	t.Helper()
+	var remains reconciliation.Remains
+	err := h.workspace.ReadLifecycle(context.Background(), testContextName, func(view View) error {
+		var err error
+		remains, err = LastRemains(context.Background(), h.service.store(view))
+		return err
+	})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	return remains
 }
 
 func namesRemains(remains reconciliation.Remains, object string) bool {
@@ -38,6 +53,9 @@ func TestRemainsIsDerivedAndNeverStored(t *testing.T) {
 	if !namesRemains(result.Remains, "the data charlie served") || result.Remains[0].Place != reconciliation.LocationController || result.Remains[0].Lines[0].Why != "outlives this context" {
 		t.Fatalf("the done destroy names the Remains %+v", result.Remains)
 	}
+	if last := lastRemains(t, h); !reflect.DeepEqual(last, result.Remains) {
+		t.Fatalf("the last destroy left %+v, its result named %+v", last, result.Remains)
+	}
 	for name, area := range map[string]*memoryArea{"records": h.workspace.area, "logs": h.workspace.logArea, "runs": h.workspace.runArea} {
 		area.mutex.Lock()
 		for path, data := range area.files {
@@ -57,9 +75,15 @@ func TestRemainsIsDerivedAndNeverStored(t *testing.T) {
 func TestARemovalThatReplacesAnotherNamesWhatBothLeave(t *testing.T) {
 	t.Parallel()
 	h := remainsHarness(t)
+	if last := lastRemains(t, h); last != nil {
+		t.Fatalf("a done apply left the Remains %+v", last)
+	}
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeFailed}}
 	if err := destroyWith(h); err == nil {
 		t.Fatal("the first destroy did not fail")
+	}
+	if last := lastRemains(t, h); last != nil {
+		t.Fatalf("a failed destroy left the Remains %+v", last)
 	}
 	failed := currentOperation(t, h)
 	h.capability.outcomes = nil
@@ -77,7 +101,7 @@ func TestARemovalThatReplacesAnotherNamesWhatBothLeave(t *testing.T) {
 	if readOperation(t, h, currentOperation(t, h)).Replaces != failed {
 		t.Fatalf("the destroy did not replace %s", failed)
 	}
-	if !namesRemains(result.Remains, "the data charlie served") {
+	if !namesRemains(result.Remains, "the data charlie served") || !namesRemains(lastRemains(t, h), "the data charlie served") {
 		t.Fatalf("the replacing destroy's result names the Remains %+v", result.Remains)
 	}
 }
@@ -119,5 +143,12 @@ func TestAStagedDestroyNamesTheClusterItKeeps(t *testing.T) {
 	want := reconciliation.Remains{{Machine: "rhel-01", Lines: []reconciliation.RemainsLine{{Object: "the objects of add-on gitops", Location: "cluster/ocp", Why: "stays on ocp, which this destroy keeps"}}}}
 	if len(preview.Remains) != 1 || preview.Remains[0].Machine != want[0].Machine || len(preview.Remains[0].Lines) != 1 || preview.Remains[0].Lines[0] != want[0].Lines[0] {
 		t.Fatalf("the staged preview names the Remains %+v", preview.Remains)
+	}
+	result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Command: Command{Floor: string(reconciliation.StageAddOns)}})
+	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
+		t.Fatalf("the staged destroy = %+v (%v)", result, diagnostics.Of(err))
+	}
+	if last := lastRemains(t, h); !reflect.DeepEqual(last, preview.Remains) || !reflect.DeepEqual(result.Remains, preview.Remains) {
+		t.Fatalf("the staged destroy named %+v and left %+v, its preview %+v", result.Remains, last, preview.Remains)
 	}
 }
