@@ -194,8 +194,9 @@ outside the add-on's own namespace other than that Namespace and the
 CatalogSource in `openshift-marketplace`, before any adapter call, while
 retiring it still works.
 The content digest covers the implementation, request, evidence
-and program versions and the ownership and approval rule tags; a change to what
-a package renders changes the request and its content digest; another build
+and program versions and the ownership and approval rule tags, and nothing a
+package renders: a change to what a package renders changes the frozen request
+and so the plan digest, never the content digest; another build
 continues an operation only as
 [dependency safety during recovery](state-reconciliation.md#dependency-safety-during-recovery)
 proves.
