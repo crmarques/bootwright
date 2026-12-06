@@ -150,13 +150,14 @@ The [package decision](ceph.md#frozen-release-and-trust) is frozen as for a
 hosted tree: repository metadata and every payload by digest, each BaseOS and
 AppStream package under Red Hat's signer. A resume reads the host's
 repositories again before any download, for the entitlement and the route
-alone, and fetches the URLs and digests the decision froze; a payload whose
-URL the host's repositories no longer hold refuses `packages`, naming the
-cause and a recovery.
+alone, and fetches the URLs and digests the decision froze. A frozen package
+URL under the Satellite content root that matches neither of the host's
+current repositories refuses `package-source-moved`. Restore the earlier
+release or content view on the host and repeat the apply, or take back the
+operation with `bootwright destroy --context <context>`. The decision stays
+frozen. A detected entitlement denial names the Satellite source and the
+access failure. The DVD route retains `packages` for a URL outside its
+declared sources.
 
 A host the Satellite already updated past the hosted DVD's packages takes
 them from the same content here, so the solve meets no downgrade.
-
-Not yet met: a payload whose URL the host's repositories no longer hold
-refuses with the generic `packages` diagnostic, which names no cause and no
-recovery; tracked as [B1551](milestones/backlog.md#b1551).

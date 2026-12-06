@@ -50,6 +50,7 @@ options:
       - evidence
       - material
       - packages
+      - package-source-moved
       - package-artifact
       - package-drift
       - package-journal

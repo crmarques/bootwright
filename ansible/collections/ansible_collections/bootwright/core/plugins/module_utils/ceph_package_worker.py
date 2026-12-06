@@ -21,7 +21,7 @@ MODULES = ("native_diagnostics", "canonical_json", "bounded_process", "tls_trust
            "ceph_native_stretch", "ceph_native_validate", "native_resolution", "native_signatures", "native_apply", "transport_faults",
            "ceph_package_sources", "ceph_crypto_policy", "ceph_packages")
 # The closed reasons a package failure names; any other refusal is packages.
-REASONS = ("fips-policy", "packages", "package-artifact", "package-drift", "package-host", "package-journal",
+REASONS = ("fips-policy", "packages", "package-source-moved", "package-artifact", "package-drift", "package-host", "package-journal",
            "package-license", "package-limit", "package-platform",
            "package-timeout", "package-acquisition", "package-resolution", "package-signature", "package-transaction")
 LIMIT = 2 << 20

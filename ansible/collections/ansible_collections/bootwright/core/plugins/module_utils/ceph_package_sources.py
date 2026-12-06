@@ -277,6 +277,12 @@ def artifact(coordinate):
         raise AcquisitionLoss(coordinate, str(error)).with_traceback(error.__traceback__) from error
 
 
+SATELLITE_ENTITLEMENT_ALERTS = frozenset((
+    "SSLV3_ALERT_BAD_CERTIFICATE", "SSLV3_ALERT_CERTIFICATE_EXPIRED", "SSLV3_ALERT_CERTIFICATE_REVOKED",
+    "SSLV3_ALERT_UNSUPPORTED_CERTIFICATE", "TLSV1_ALERT_UNKNOWN_CA", "TLSV13_ALERT_CERTIFICATE_REQUIRED",
+))
+
+
 class RepositoryTrustFailure(Exception):
     """A package repository connection its TLS anchor did not verify; the message names only the repository and the anchor."""
 
@@ -381,7 +387,7 @@ class Acquisition:
             if url.startswith(repository["url"] + "/"):
                 origin = "the Satellite " + satellite["hostname"] + " content root " + content
                 return repository["opener"], (origin, "CA bundle Secret " + self.source["certificateRef"])
-        raise ceph_native.Refusal("packages")
+        raise ceph_native.Refusal("package-source-moved")
 
     def satellite_repositories(self):
         if self.satellite is None:
@@ -431,12 +437,22 @@ class Acquisition:
             return opener.open(request, timeout=timeout)
         try:
             return opener.open(request, timeout=timeout)
-        except urllib.error.URLError as error:
-            if not isinstance(error.reason, ssl.SSLCertVerificationError):
+        except (urllib.error.URLError, ssl.SSLError) as failure:
+            error = failure.reason if isinstance(failure, urllib.error.URLError) else failure
+            if isinstance(error, ssl.SSLCertVerificationError):
+                refused = RepositoryTrustFailure("TLS verification of " + origin[0] + " failed against " + origin[1])
+            elif not origin[0].startswith("the Satellite "):
                 raise
-        except ssl.SSLCertVerificationError:
-            pass
-        raise RepositoryTrustFailure("TLS verification of " + origin[0] + " failed against " + origin[1])
+            elif isinstance(error, ssl.SSLError) and getattr(error, "reason", None) in SATELLITE_ENTITLEMENT_ALERTS:
+                refused = ceph_native.NativeFailure("packages", origin[0],
+                                                    "the Satellite refused the host entitlement certificate during TLS authentication")
+            elif isinstance(failure, urllib.error.HTTPError) and failure.code in (401, 403):
+                failure.close()
+                refused = ceph_native.NativeFailure("packages", origin[0],
+                                                    "the Satellite denied access to the selected repository (HTTP %d)" % failure.code)
+            else:
+                raise
+        raise refused
 
     def bytes(self, url, limit):
         import io

@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 import pytest
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_package_sources as sources, native_signatures
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_package_sources as sources, native_signatures
 from ansible_collections.bootwright.core.tests.unit.test_ceph_package_tree_acquisition import COMMON, Quiet, repodata, serve, serving_identity
 
 RELEASE = "/pulp/content/Default_Organization/Library/content/dist/rhel9/9.8/x86_64"
@@ -111,9 +111,13 @@ def test_the_satellite_refuses_a_host_without_the_entitlement_certificate(satell
     records = [dict(r, sslclientcert=str(entitlement / "9999.pem"), sslclientkey=str(entitlement / "9999-key.pem")) for r in satellite.records]
     scratch = tmp_path / "stage"
     scratch.mkdir()
-    # Under load the refusal can arrive as a lost connection, which the bounded retry names a transport loss.
-    with pytest.raises((urllib.error.URLError, sources.ssl.SSLError, OSError, sources.AcquisitionLoss)):
+    # A client-auth alert proves rejection. A lost connection still uses the bounded transport path.
+    with pytest.raises((ceph_native.NativeFailure, urllib.error.URLError, sources.ssl.SSLError, OSError, sources.AcquisitionLoss)) as failure:
         acquisition(satellite, satellite.bundle, records).repositories(str(scratch))
+    if isinstance(failure.value, ceph_native.NativeFailure):
+        assert str(failure.value) == "packages"
+        assert "refused the host entitlement certificate" in failure.value.native_error["cause"]
+        assert failure.value.__cause__ is None and failure.value.__context__ is None
     assert satellite.seen == []
 
 

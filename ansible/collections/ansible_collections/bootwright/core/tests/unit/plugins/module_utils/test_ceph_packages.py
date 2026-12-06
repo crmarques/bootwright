@@ -250,6 +250,28 @@ def test_partial_or_foreign_inventory_never_gets_a_fresh_plan_or_transaction(pac
     assert "transaction" not in boundary.events
 
 
+def test_resume_can_find_a_moved_source_after_a_partially_executed_transaction(package_request, boundary, monkeypatch):
+    def interrupted(*_args):
+        boundary.state["inventorySHA256"] = "f" * 64
+        raise InterruptedError("synthetic interruption")
+
+    monkeypatch.setattr(native_apply, "apply", interrupted)
+    with pytest.raises(ceph_native.NativeFailure, match="^package-transaction$"):
+        prepare(package_request, boundary)
+    assert set(boundary.journal.records) == {"decision.json", "verified.json"}
+    previous = copy.deepcopy(boundary.journal.records)
+
+    def moved(*_args):
+        raise ceph_native.Refusal("package-source-moved")
+
+    monkeypatch.setattr(boundary.acquisition, "payloads", moved)
+    monkeypatch.setattr(native_resolution, "solve4", lambda *_: pytest.fail("re-solved the frozen decision"))
+    monkeypatch.setattr(native_apply, "apply", lambda *_: pytest.fail("started another transaction"))
+    with pytest.raises(ceph_native.Refusal, match="^package-source-moved$"):
+        prepare(package_request, boundary)
+    assert boundary.journal.records == previous and boundary.state["inventorySHA256"] == "f" * 64
+
+
 def test_replay_checks_installed_closure_without_repository_access(package_request, boundary, monkeypatch):
     prepare(package_request, boundary)
     monkeypatch.setattr(packages, "integrity", lambda *args: False)

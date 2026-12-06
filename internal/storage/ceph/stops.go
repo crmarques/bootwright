@@ -121,6 +121,10 @@ var (
 		Cause: diagnostics.CauseBound, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "the selected Ceph image's cephadm exceeds the build's 8 MiB payload bound",
 		Remedy:  "select a qualified Ceph image with a cephadm of at most 8 MiB or use a build that supports the selected payload size"}
+	cephPackageSourceMoved = diagnostics.Stop{Code: "ceph.package-source-moved", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "the host's current Satellite repositories no longer serve a package URL frozen by the Ceph operation",
+		Remedy:  "restore the earlier Satellite release or content view on the host and repeat the apply, or take back the operation with bootwright destroy --context <context>"}
 	cephPackageUnproved = diagnostics.Stop{Code: "ceph.package-unproved", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the Ceph package preparation of a host refused its request, source or result, so the host's packages are unproved", Remedy: "inspect the host's package journal and the declared package sources, then apply again"}
@@ -170,7 +174,7 @@ var stops = []diagnostics.Stop{
 	cephRequestInvalid, cephUnconfigured, cephRecordsMissing, cephSignOnSuspensionDamaged, cephEvidenceMismatch, cephProofMismatch, cephOtherBuild, cephHostKeyInvalid, cephDisksShared, cephFipsUnproved,
 	cephUnsupportedRelease, cephLicenseUnaccepted, cephImageInvalid, cephUnsupportedProfile, cephUnsupportedTopology, cephUnsupportedService, cephUnsupportedDisk, cephUnsupportedPool,
 	cephPackageSourceUnsupported, cephBudgetExceeded, cephRetirementRefused, cephHostsSurvive, cephSecretInvalid, cephStretchIntent, cephSSHPolicyExcluded, cephSSHPolicyUnreadable,
-	cephDeviceRefused, cephUnqualified, cephForeign, cephDrifted, cephPrerequisite, cephPreconditionUnmet, cephReadinessTimeout, cephNotReady, cephOSDUnproved, cephCryptsetupMissing, cephadmPayloadBound, cephPackageUnproved, cephBoundaryUnproved, cephPartialCluster, cephEnrollmentBudget,
+	cephDeviceRefused, cephUnqualified, cephForeign, cephDrifted, cephPrerequisite, cephPreconditionUnmet, cephReadinessTimeout, cephNotReady, cephOSDUnproved, cephCryptsetupMissing, cephadmPayloadBound, cephPackageSourceMoved, cephPackageUnproved, cephBoundaryUnproved, cephPartialCluster, cephEnrollmentBudget,
 	cephConsumerIncomplete, cephUnproved, cephResultInvalid, cephEvidenceUnproved, cephTiebreakerUnproved, cephSignOnUnaddable, cephSignOnFirewallUnmanaged, cephSignOnBypassOpen,
 }
 

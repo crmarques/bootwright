@@ -11,13 +11,15 @@ import hashlib
 import io
 import ssl
 import stat
+import sys
 import urllib.error
-from types import SimpleNamespace
+import warnings
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_crypto_policy as policy, ceph_native
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_package_sources as sources, native_signatures
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_package_sources as sources, ceph_packages as packages, native_signatures
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.test_ceph_package_sources import FILELISTS, PRIMARY
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.test_ceph_packages import package_request  # noqa: F401 pylint: disable=unused-import
 
@@ -207,10 +209,20 @@ def test_stream_refuses_a_url_outside_the_content_root_and_the_ibm_repository_be
     assert calls == []
 
 
-def test_stream_refuses_a_content_root_url_outside_the_selected_repositories(package_request, monkeypatch):
-    value, _contexts, _openers = acquisition(package_request, monkeypatch)
-    with pytest.raises(ceph_native.Refusal, match="^packages$"):
-        value.stream(RELEASE + "/codeready-builder/os/repodata/repomd.xml", io.BytesIO(), 7)
+@pytest.mark.parametrize("moved", [RELEASE.replace("9.8", "9"), RELEASE.replace("/Library/", "/Released/")])
+def test_stream_names_a_frozen_package_source_the_satellite_repositories_moved_away_from(package_request, monkeypatch, moved):
+    reads, downloads = [], []
+
+    def reader():
+        reads.append("read")
+        return [record(kind, baseurl=[moved + "/" + kind + "/os"]) for kind in ("baseos", "appstream")]
+
+    value, _, _ = acquisition(package_request, monkeypatch, reader=reader)
+    monkeypatch.setattr(value, "attempt", lambda *_args, **_kwargs: downloads.append("fetch"))
+    output = io.BytesIO()
+    with pytest.raises(ceph_native.Refusal, match="^package-source-moved$"):
+        value.stream(RELEASE + "/baseos/os/Packages/synthetic.rpm", output, 7)
+    assert reads == ["read"] and not downloads and output.getvalue() == b""
 
 
 def test_a_satellite_certificate_the_bundle_does_not_verify_names_the_satellite_and_the_secret(package_request, monkeypatch):
@@ -266,3 +278,67 @@ def test_repositories_return_the_satellite_baseos_appstream_and_the_ibm_reposito
     assert {name for name, url in seen if url.startswith(RELEASE + "/baseos/os/")} == {"baseos"}
     assert {name for name, url in seen if url.startswith(RELEASE + "/appstream/os/")} == {"appstream"}
     assert {name for name, url in seen if url.startswith(MIRROR + "/")} == {"ibm"} and len(seen) == 9
+
+
+def test_repository_reader_warning_and_missing_repositories_refuse_before_download(package_request, monkeypatch):
+    class Substitutions(dict):
+        def update_from_etc(self, root):
+            assert root == "/"
+
+    class Base:
+        def __init__(self, config):
+            assert config.config_file_path == sources.REDHAT_REPO
+            assert config.reposdir == []
+            self.repos = {}
+
+        def read_all_repos(self):
+            warnings.warn("synthetic repository parse warning", RuntimeWarning, stacklevel=2)
+
+    dnf = ModuleType("dnf")
+    dnf.conf = ModuleType("dnf.conf")
+    dnf.rpm = ModuleType("dnf.rpm")
+    dnf.conf.Conf = lambda: SimpleNamespace(substitutions=Substitutions())
+    dnf.rpm.detect_releasever = lambda _: "9.8"
+    dnf.Base = Base
+    for name, module in (("dnf", dnf), ("dnf.conf", dnf.conf), ("dnf.rpm", dnf.rpm)):
+        monkeypatch.setitem(sys.modules, name, module)
+    value, _, _ = acquisition(package_request, monkeypatch, reader=sources.read_redhat_repo)
+    monkeypatch.setattr(value, "stream", lambda *_args, **_kwargs: pytest.fail("a failed repository read attempted a download"))
+    with pytest.warns(RuntimeWarning, match="synthetic repository parse warning"):
+        with pytest.raises(ceph_native.Refusal, match="^packages$"):
+            value.publisher_key("/nonexistent")
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_satellite_rejecting_the_entitlement_certificate_refuses_the_package_source(package_request, monkeypatch, wrapped):
+    value, _, _ = acquisition(package_request, monkeypatch)
+    error = ssl.SSLError("synthetic entitlement TLS alert")
+    error.reason = "TLSV1_ALERT_UNKNOWN_CA"
+
+    def rejected(_request, timeout):
+        if wrapped:
+            raise urllib.error.URLError(error)
+        raise error
+
+    value.satellite_repositories()["baseos"]["opener"] = SimpleNamespace(open=rejected)
+    with pytest.raises(ceph_native.NativeFailure, match="^packages$") as refusal:
+        with packages.phase("package-signature"):
+            value.stream(RELEASE + "/baseos/os/Packages/test.rpm", io.BytesIO(), 7)
+    assert refusal.value.native_error == {
+        "coordinate": "the Satellite satellite.example.test content root " + SATELLITE,
+        "cause": "the Satellite refused the host entitlement certificate during TLS authentication",
+    }
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_satellite_http_access_denial_reports_access_without_assuming_a_bad_certificate(package_request, monkeypatch, status):
+    value, _, _ = acquisition(package_request, monkeypatch)
+
+    def denied(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, status, "private fixture", {}, io.BytesIO(b"private fixture body"))
+
+    value.satellite_repositories()["baseos"]["opener"] = SimpleNamespace(open=denied)
+    with pytest.raises(ceph_native.NativeFailure, match="^packages$") as refusal:
+        with packages.phase("package-signature"):
+            value.stream(RELEASE + "/baseos/os/Packages/test.rpm", io.BytesIO(), 7)
+    assert refusal.value.native_error["cause"] == "the Satellite denied access to the selected repository (HTTP %d)" % status
