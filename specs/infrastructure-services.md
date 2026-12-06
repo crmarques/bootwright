@@ -550,10 +550,12 @@ resolution remains unknown only when its observation cannot be made, cannot be
 read as this request's own, or contradicts itself: absence evidence that still
 reports part of the service, or presence evidence that names none of it.
 
-**Quiescence.** A managed service's quiescence follows the Machines under the
-[removal gate](state-reconciliation.md#quiescence-before-removal); its own
+**Quiescence.** A managed service's quiescence follows the
+[consumer-edge rule](state-reconciliation.md#consumer-edges): its answer names
+each declared consumer that outlives the removal and never refuses on it, since
+a consumer on a kept managed Machine has already refused the destroy. Its own
 listener is never observed for use, because refusing on it would refuse a
-removal whose Machines are already stopped.
+removal whose consumers are already gone.
 
 ### Consumer publication
 

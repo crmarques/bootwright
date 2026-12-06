@@ -4798,12 +4798,15 @@ consumer reads, whether or not it retires with its hosts
 (`TestANonRetiringHostBoundProviderRefusesASurvivingConsumer`), and
 [consumer edges](#consumer-edges) extend it to a declared service use.
 
-Bootwright removes and replaces only what is out of use. A Machine capability
-that probes quiescence (libvirt, KubeVirt and vSphere) proves its targets
-stopped from native state; a silent or unreadable target is unproved and
-refuses. A bare-metal Machine's capability answers quiescent without a probe,
-because its removal releases only a claim, and its stop is proved by the power
-reading at entry and, in a destroy over a destroy, by its stop step. Beyond
+Bootwright removes and replaces only what is out of use. Every quiescence
+answer is read by a probe or derived by a stated rule: a Machine capability
+(libvirt, KubeVirt, vSphere and bare metal, which reads power through its
+management controller as at entry) and the libvirt provider host probe; any
+other capability names the rule its own spec gives, and a managed service
+follows [consumer edges](#consumer-edges)
+(`TestEveryQuiescenceProbesOrNamesItsDerivation`). A probing Machine
+capability proves its targets stopped from native state; a silent or
+unreadable target is unproved and refuses. Beyond
 the entry reading, a fresh removal proves every affected Machine that probes
 quiescence stopped before registration, except a Machine the plan lists under
 `Bootwright starts and stops again`, a Machine whose proof follows a pre-stop
@@ -4825,12 +4828,8 @@ not `destroy.in-use`
 (`TestARemovalGateRefusedOnlyByOneCapabilityStopReportsThatStop`). Each Machine inverse revalidates its target
 just before removing it.
 
-Not yet met: a managed service, the artifact server or an installation
-derives its quiescence from its consumers' stop proofs. The [entry power
-check](#power-before-a-new-apply-or-destroy) reads every managed target Machine
-off once, a retained bare-metal one too, whose capability still answers
-quiescent; a provided host, which that check leaves available, proves no stop, so a destroy removes a service such a host still
-uses; it is [named, not frozen](#consumer-edges), so a continued destroy
+Not yet met: a provided host proves no stop, so a destroy removes a service
+such a host still uses; it is [named, not frozen](#consumer-edges), so a continued destroy
 does not repeat it and a whole destroy over a trimmed context does not check
 it, and a consumer in another context is not seen; tracked as
 [B571](milestones/backlog.md#b571).
@@ -5150,7 +5149,10 @@ too (`TestADestroyRefusesAKeptManagedServiceConsumerWhenItStartsARemoval`); a
 consumer on a provided host or the controller is outside the guarantee, so
 the apply warns of it with `plan.consumer-outlives-destroy`, and the fresh
 destroy's preview and result name it and leave that setting as it is
-(`TestAProvidedHostConsumerOfAManagedNTPServerIsWarnedAndNamed`). A
+(`TestAProvidedHostConsumerOfAManagedNTPServerIsWarnedAndNamed`). The
+removal gate hands each managed service the consumers of its edges that
+outlive the removal, and its quiescence answer names them and stays
+quiescent (`TestAManagedServiceQuiescenceNamesItsOutlivingConsumers`). A
 continued or replacing destroy, and a whole destroy over a staged one, run
 neither (`TestTheServiceEdgeGuardSkipsAContinuedDestroy`).
 

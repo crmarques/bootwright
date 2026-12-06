@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -15,7 +16,13 @@ import (
 // bindings do.
 type serviceUsingCapability struct {
 	*consumingTestCapability
-	uses map[string][]string
+	uses   map[string][]string
+	probed *sync.Map
+}
+
+func (c serviceUsingCapability) Quiescent(ctx context.Context, probe Probe) (Quiescence, error) {
+	c.probed.Store(probe.Block.ID, probe.Consumers)
+	return c.consumingTestCapability.Quiescent(ctx, probe)
 }
 
 func (c serviceUsingCapability) UsedServiceKinds(block reconciliation.Block) ([]string, error) {
@@ -31,7 +38,7 @@ func serviceEdgeHarness(t *testing.T) (*harness, serviceUsingCapability) {
 	machines.releases["node"], c.removes["node"] = false, false
 	c.homes = map[string]reconciliation.ObjectRef{"consumer": {Kind: "ArtifactServer", Object: "cluster"}}
 	c.nodes = map[string][]string{"cluster": {"ocp-01"}}
-	user := serviceUsingCapability{consumingTestCapability: c, uses: map[string][]string{}}
+	user := serviceUsingCapability{consumingTestCapability: c, uses: map[string][]string{}, probed: &sync.Map{}}
 	h.reconfigure(func(cfg *TestConfig) {
 		cfg.Capabilities = keptResolver{
 			{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}:                                       user,
@@ -169,5 +176,9 @@ func TestAProvidedServiceConsumerIsNamedAndTheDestroyRuns(t *testing.T) {
 	result, err := destroy(h)
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) || !named(result.Warnings) {
 		t.Fatalf("the destroy = %+v (%+v)", result, diagnostics.Of(err))
+	}
+	consumers, _ := user.probed.Load("storage")
+	if found, _ := consumers.([]SurvivingConsumer); len(found) != 1 || found[0].Machine != "ocp-01" || found[0].Consumer.Object != "consumer" {
+		t.Fatalf("the provider's quiescence probe named %+v", consumers)
 	}
 }

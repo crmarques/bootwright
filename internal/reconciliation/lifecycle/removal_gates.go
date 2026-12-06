@@ -479,7 +479,7 @@ func (s Service) probeQuiescent(ctx context.Context, store OperationStore, conte
 	defer clear(lent)
 	return capability.Quiescent(ctx, Probe{
 		ApplyOperation: applyOperation, ApplyProved: applyProved, Context: contextName, Block: block, Launch: launch, Material: lent,
-		RetiredWithHosts: phases.retired[block.ID], LendProduced: lend, Relaxations: frozenLoci(plan),
+		RetiredWithHosts: phases.retired[block.ID], LendProduced: lend, Relaxations: frozenLoci(plan), Consumers: s.outlivingConsumers(plan, block.ID),
 	})
 }
 

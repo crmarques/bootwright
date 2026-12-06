@@ -38,6 +38,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactserver"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/mirrorfill"
@@ -76,6 +77,9 @@ type contractRow struct {
 	produced func(*testing.T, lifecycle.Execution, string) secrets.Material
 	// probes marks the one Quiescent that observes through the runner.
 	probes bool
+	// quiescenceDerivedBy is the rule, citing the spec section that states it,
+	// by which a binding that does not probe derives its quiescence.
+	quiescenceDerivedBy string
 	// absence is what this binding's absence evidence carries beyond the
 	// fields every binding's shares.
 	absence map[string]any
@@ -273,48 +277,48 @@ func contractRows() []contractRow {
 		contractCephCoreRow(api.CephObjectBucket, "libvirt-3-nodes-ceph-object+bucket"),
 		contractCephCoreRow(api.CephNVMeoFSubsystem, "libvirt-5-nodes-ceph-nvmeof"),
 		contractCephCoreRow(api.CephNFSExport, "libvirt-3-nodes-ceph-nfs"),
-		{kind: string(api.CephCluster), implementation: ceph.HostImplementation, example: "libvirt-3-nodes-ceph", presence: contractCephHostPresence, retains: true,
+		{kind: string(api.CephCluster), implementation: ceph.HostImplementation, example: "libvirt-3-nodes-ceph", quiescenceDerivedBy: "a host retires with its cluster or refuses while its hosts survive (specs/ceph.md#removal-and-concurrency)", presence: contractCephHostPresence, retains: true,
 			completes: []string{".cluster.fsid", ".cluster.image", ".cluster.owner", ".cluster.packages.sources"}, completedBy: contractCephHostCompleted, noEffectOf: contractCephHostNoEffect, absenceOf: contractCephHostAbsence, absence: map[string]any{"absent": nil, "postcondition": nil}, destroyOutcome: reconciliation.OutcomeUnchanged,
 			partial: map[string]any{"postcondition": nil, "ready": false}, drift: map[string]any{"uid": 0, "gid": 0},
 			noEffect:   map[string]any{"absent": nil, "postcondition": nil},
 			runnerFree: map[string]string{"observe-removal": "specs/ceph.md, Frozen release and trust: a virtual host's release retains its packages and image, so its removal observation reads the frozen request and proves the release without contacting the host"}},
-		{kind: string(api.CephCluster), implementation: ceph.PhysicalRetirementImplementation, example: "physical-3-nodes-ceph", presence: contractRetirementPresence, setup: contractRetirementSetup,
+		{kind: string(api.CephCluster), implementation: ceph.PhysicalRetirementImplementation, example: "physical-3-nodes-ceph", quiescenceDerivedBy: "the retirement verification owns only a durable policy (specs/ceph.md#devices-and-destructive-ownership)", presence: contractRetirementPresence, setup: contractRetirementSetup,
 			runnerFree: map[string]string{
 				"apply":           "specs/ceph.md, Physical host retirement: an apply only records the retirement policy",
 				"observe":         "specs/ceph.md, Physical host retirement: an apply's resolution reads the same record the apply wrote",
 				"destroy":         "specs/ceph.md, Physical host retirement: physical retirement verifies original host disk bindings against complete original-policy erase receipts before claim release",
 				"observe-removal": "specs/ceph.md, Physical host retirement: a removal observation reads the same receipts the removal verifies",
 			}},
-		{kind: string(api.CephReplication), implementation: ceph.ReplicationImplementation, example: "libvirt-2x4-nodes-ceph-multisite", presence: contractReplicationPresence,
+		{kind: string(api.CephReplication), implementation: ceph.ReplicationImplementation, example: "libvirt-2x4-nodes-ceph-multisite", quiescenceDerivedBy: "a Ceph effect retires with its hosts or refuses while they survive (specs/ceph.md#removal-and-concurrency)", presence: contractReplicationPresence,
 			absenceOf: contractReplicationAbsence, absence: map[string]any{"absent": nil, "postcondition": nil}, partial: map[string]any{"postcondition": nil, "ready": false},
 			completes: []string{".primary.scope", ".secondary.scope"}, setup: contractRetiredWithHosts, runnerFree: contractCephRetired, unretired: contractCephHostsSurvive,
 			drift: map[string]any{"owned": false}},
-		{kind: string(api.CephSMBResource), implementation: ceph.SMBImplementation, example: "libvirt-6-nodes-ceph-services", presence: contractSMBPresence,
+		{kind: string(api.CephSMBResource), implementation: ceph.SMBImplementation, example: "libvirt-6-nodes-ceph-services", quiescenceDerivedBy: "a Ceph effect retires with its hosts or refuses while they survive (specs/ceph.md#removal-and-concurrency)", presence: contractSMBPresence,
 			absenceOf: contractSMBAbsence, absence: map[string]any{"absent": nil, "postcondition": nil}, partial: map[string]any{"postcondition": nil, "ready": false, "partial": true},
 			completes: []string{".images", ".scope"}, setup: contractRetiredWithHosts, runnerFree: contractCephRetired, unretired: contractCephHostsSurvive,
 			drift: map[string]any{"resource": "ceph.smb.foreign"}},
-		{kind: string(api.CephSignOn), implementation: ceph.SignOnImplementation, example: "libvirt-4-nodes-ceph-observability", presence: contractSignOnPresence,
+		{kind: string(api.CephSignOn), implementation: ceph.SignOnImplementation, example: "libvirt-4-nodes-ceph-observability", quiescenceDerivedBy: "a Ceph effect retires with its hosts or refuses while they survive (specs/ceph.md#removal-and-concurrency)", presence: contractSignOnPresence,
 			absenceOf: contractSignOnAbsence, absence: map[string]any{"absent": nil, "postcondition": nil}, partial: map[string]any{"postcondition": nil, "ready": false, "partial": true},
 			completes: contractSignOnCompletes, completedBy: contractSignOnCompleted, setup: contractRetiredWithHosts, runnerFree: contractCephRetired, unretired: contractCephHostsSurvive,
 			drift: map[string]any{"health": "HEALTH_ERR"}},
-		{kind: string(api.CephConsumer), implementation: ceph.ConsumerImplementation, example: "lab-compact-df", presence: contractConsumerPresence, produced: contractConsumerProduced,
+		{kind: string(api.CephConsumer), implementation: ceph.ConsumerImplementation, example: "lab-compact-df", quiescenceDerivedBy: "a Ceph effect retires with its hosts or refuses while they survive (specs/ceph.md#removal-and-concurrency)", presence: contractConsumerPresence, produced: contractConsumerProduced,
 			partial: map[string]any{"postcondition": nil, "ready": false}, completes: []string{".scope"}, setup: contractConsumerSetup, runnerFree: contractCephRetired, unretired: contractCephHostsSurvive,
 			absenceRefusal: "export-absent",
 			drift:          map[string]any{"leader": "foreign"}},
-		{kind: string(api.CephCluster), implementation: ceph.ImageImplementation, example: "libvirt-3-nodes-ceph", presence: contractImagePresence, indivisible: true,
+		{kind: string(api.CephCluster), implementation: ceph.ImageImplementation, example: "libvirt-3-nodes-ceph", quiescenceDerivedBy: "a resolved image reference holds nothing in use (specs/ceph.md#image-resolution)", presence: contractImagePresence, indivisible: true,
 			declared: "specs/ceph.md, Frozen release and trust: a resolution retains nothing, so its removal takes back nothing a run could observe",
 			drift:    map[string]any{"platform": "linux/arm64"}},
-		{kind: clients.Kind, implementation: clients.Implementation, example: "lab-rhel", presence: contractClientsPresence},
+		{kind: clients.Kind, implementation: clients.Implementation, example: "lab-rhel", quiescenceDerivedBy: "its removal retains the shared client closure (specs/controller.md#the-controller-stage)", presence: contractClientsPresence},
 		{kind: libvirt.MachineKind, implementation: libvirt.MachineImplementation, example: "lab-rhel", probes: true,
 			absence: map[string]any{"answered": true, "listener": false}, presence: contractMachinePresence,
 			readiness: "power", removalPartial: contractStoppedController, drift: map[string]any{"controller": contractDriftedImage}},
 		contractVSphereRow(),
-		{kind: baremetal.Kind, implementation: baremetal.Implementation, example: "lab-baremetal", presence: contractBareMetalPresence,
+		{kind: baremetal.Kind, implementation: baremetal.Implementation, example: "lab-baremetal", probes: true, presence: contractBareMetalPresence,
 			retains: true, indivisible: true,
 			noEffectUnreported: "specs/substrates.md proves no effect only from a claim never published, which the controller's reservations hold, not the adapter's evidence",
 			declared:           "specs/substrates.md, Physical machine realization, releases only the claim and never contacts the machine",
 			drift:              map[string]any{"power": ""}},
-		{kind: kubevirt.HostKind, implementation: kubevirt.HostImplementation, example: "lab-kubevirt-external", presence: contractKubeVirtHostPresence,
+		{kind: kubevirt.HostKind, implementation: kubevirt.HostImplementation, example: "lab-kubevirt-external", quiescenceDerivedBy: "the provider proof takes nothing back (specs/substrates.md#kubevirt-machine-realization)", presence: contractKubeVirtHostPresence,
 			retains: true, indivisible: true,
 			noEffectUnreported: "specs/substrates.md, KubeVirt machine realization: the provider proof changes nothing, so its evidence never reports an effect it had",
 			drift:              map[string]any{"readWriteMany": false}},
@@ -322,48 +326,48 @@ func contractRows() []contractRow {
 			absenceOf: contractKubeVirtMachineAbsence, absence: map[string]any{"absent": nil, "postcondition": nil},
 			readiness: "instance", removalPartial: map[string]any{"virtualMachine": "", "owned": false, "instance": "", "receipts": []any{}, "postcondition": false},
 			drift: map[string]any{"foreign": true}},
-		{kind: installation.TreeKind, implementation: installation.TreeImplementation, example: "lab-rhel", presence: contractTreePresence,
+		{kind: installation.TreeKind, implementation: installation.TreeImplementation, example: "lab-rhel", quiescenceDerivedBy: "every installation that reads the tree precedes it in removal (specs/managed-os.md#shared-package-tree-publication)", presence: contractTreePresence,
 			noEffect: map[string]any{"version": installation.TreeEvidenceVersion}, absence: map[string]any{"version": installation.TreeEvidenceVersion},
 			drift: map[string]any{"identity": strings.Repeat("a", 64)}},
-		{kind: installation.Kind, implementation: installation.Implementation, example: "lab-rhel", presence: contractInstallationPresence, retains: true,
+		{kind: installation.Kind, implementation: installation.Implementation, example: "lab-rhel", quiescenceDerivedBy: "an installed Machine no longer reads the installer content, and its Machine is proved stopped (specs/managed-os.md#quiescence-and-cancellation)", presence: contractInstallationPresence, retains: true,
 			noEffect: map[string]any{"power": "Off"}, drift: map[string]any{"reachable": false}},
-		{kind: installation.Kind, implementation: providedupdate.Implementation, example: "lab-rhel+provided-update",
+		{kind: installation.Kind, implementation: providedupdate.Implementation, example: "lab-rhel+provided-update", quiescenceDerivedBy: "removal retains the Machine and its installed packages (specs/managed-os.md#provided-os-updates)",
 			retains: true, retirementOnly: true, presence: contractProvidedUpdatePresence,
 			absence:  map[string]any{"version": providedupdate.EvidenceVersion, "state": "retained"},
 			noEffect: map[string]any{"version": providedupdate.EvidenceVersion, "state": "absent", "release": "9.8"},
 			declared: "specs/managed-os.md, Provided OS updates: removal retains the Machine and its packages without contacting it",
 			drift:    map[string]any{"release": "9.9"}},
-		{kind: installation.Kind, implementation: providedhostname.Implementation, example: "lab-rhel+provided-hostname",
+		{kind: installation.Kind, implementation: providedhostname.Implementation, example: "lab-rhel+provided-hostname", quiescenceDerivedBy: "removal retains the Machine and its hostname (specs/managed-os.md#provided-hostname)",
 			retains: true, retirementOnly: true, indivisible: true, presence: contractProvidedHostnamePresence,
 			absence:  map[string]any{"version": providedhostname.EvidenceVersion, "state": "retained"},
 			noEffect: map[string]any{"version": providedhostname.EvidenceVersion, "state": "absent", "hostname": "witness.example.test"},
 			declared: "specs/managed-os.md, Provided hostname: removal retains the Machine and its hostname without contacting it",
 			drift:    map[string]any{"hostname": "other.example.test"}},
-		{kind: installation.Kind, implementation: providedregistration.Implementation, example: "lab-rhel+provided-registration",
+		{kind: installation.Kind, implementation: providedregistration.Implementation, example: "lab-rhel+provided-registration", quiescenceDerivedBy: "removal retains the Machine, its registration and its configuration (specs/managed-os.md#provided-registration)",
 			retains: true, retirementOnly: true, presence: contractProvidedRegistrationPresence,
 			absence:  map[string]any{"version": providedregistration.EvidenceVersion, "state": "retained"},
 			noEffect: map[string]any{"version": providedregistration.EvidenceVersion, "state": "absent", "consumer": ""},
 			declared: "specs/managed-os.md, Provided registration: removal retains the Machine, its registration and its configuration without contacting it",
 			drift:    map[string]any{"state": "registered"}},
-		{kind: installation.Kind, implementation: providedtime.Implementation, example: "lab-rhel+provided-time",
+		{kind: installation.Kind, implementation: providedtime.Implementation, example: "lab-rhel+provided-time", quiescenceDerivedBy: "removal retains the Machine's time configuration (specs/managed-os.md#provided-time-synchronization)",
 			retains: true, retirementOnly: true, presence: contractProvidedTimePresence,
 			absence:  map[string]any{"version": providedtime.EvidenceVersion, "state": "retained", "servers": []string{"192.0.2.1"}},
 			noEffect: map[string]any{"version": providedtime.EvidenceVersion, "state": "absent", "servers": []string{"192.0.2.1"}},
 			declared: "specs/managed-os.md, Provided time synchronization: removal retains the Machine's time configuration without contacting it",
 			drift:    map[string]any{"servers": []string{"192.0.2.2"}}},
-		{kind: installation.Kind, implementation: hostfirewall.FirewallImplementation, example: "lab-rhel+firewall", presence: contractFirewallPresence,
+		{kind: installation.Kind, implementation: hostfirewall.FirewallImplementation, example: "lab-rhel+firewall", quiescenceDerivedBy: "every block that published a requirement is removed before it, or its services leave with the Machine (specs/managed-os.md#firewall-requests-and-removal)", presence: contractFirewallPresence,
 			reads: map[string]reconciliation.EffectState{"observe-removal-proves-absence": reconciliation.EffectPartial}, readsWhy: "specs/managed-os.md, Firewall requests and removal: an installed Machine's firewall removal ends by powering the Machine off, so its observation reads the absence of the services as partial until that attempt settles",
 			partial: map[string]any{"services": []any{map[string]any{"name": contractFirewallService, "state": "owned", "digest": strings.Repeat("a", 64), "covered": false, "memberships": []any{}}}},
 			absence: map[string]any{"version": hostfirewall.FirewallEvidenceVersion, "ready": true, "services": []any{map[string]any{"name": contractFirewallService, "state": "absent", "digest": "", "covered": false, "memberships": []any{}}}},
 			drift:   map[string]any{"sshPolicy": "foreign"}, setup: contractFirewallSetup},
-		{kind: installation.Kind, implementation: diskdiscovery.DiscoveryImplementation, example: "lab-baremetal+discovery", presence: contractDiscoveryPresence,
+		{kind: installation.Kind, implementation: diskdiscovery.DiscoveryImplementation, example: "lab-baremetal+discovery", quiescenceDerivedBy: "discovery cleanup proves its own temporary boot (specs/managed-os.md#automatic-root-disk-discovery)", presence: contractDiscoveryPresence,
 			reads:    map[string]reconciliation.EffectState{"observe-absence-proves-no-effect": reconciliation.EffectPartial, "observe-removal-reads-presence": reconciliation.EffectCompleted},
 			readsWhy: "specs/managed-os.md, Automatic root-disk discovery: a boot whose inventory is unfinished is partial, never no effect, and a completed inventory stays recorded, so its removal takes back nothing",
 			absence:  map[string]any{"absent": nil, "postcondition": nil, "version": diskdiscovery.DiscoveryImplementation, "cleaned": true, "completed": false},
 			partial:  map[string]any{"postcondition": nil, "cleaned": false, "completed": false, "report": nil},
 			drift:    map[string]any{"version": "os-disk-discovery-foreign"}, setup: contractDiscoverySetup,
 			applyOutcome: reconciliation.OutcomeChanged, applyOutcomeWhy: "specs/managed-os.md, Automatic root-disk discovery: an apply prepares missing inventory, so one that completes its inventory and cleanup always records changed"},
-		{kind: installation.Kind, implementation: physicalerase.EraseImplementation, example: "lab-baremetal+erase", presence: contractErasePresence,
+		{kind: installation.Kind, implementation: physicalerase.EraseImplementation, example: "lab-baremetal+erase", quiescenceDerivedBy: "the offline erase requires a powered-off target or its authenticated RAM worker (specs/state-reconciliation.md#opt-in-physical-logical-overwrite)", presence: contractErasePresence,
 			retains: true, noEffectUnreported: "specs/state-reconciliation.md, Opt-in physical logical overwrite: an erase proves no effect only from an installation that never booted its installer, which the original apply records show and its adapter never reports",
 			runnerFree: map[string]string{
 				"apply":   "specs/state-reconciliation.md, Opt-in physical logical overwrite: an apply only records the verified policy and the claim UUID the erase will require",
@@ -375,33 +379,33 @@ func contractRows() []contractRow {
 		{kind: libvirt.HostKind, implementation: libvirt.HostImplementation, example: "lab-rhel", probes: true, presence: contractHostPresence,
 			absence:   map[string]any{"uri": true, "poolAnswered": true, "directory": false, "carrierPolicy": map[string]any{"answered": true}, "firewallReady": map[string]any{"answered": true}, "connectionsAnswered": true},
 			readiness: "services", removalPartial: contractStoppedPool, drift: map[string]any{"poolAutostart": false}},
-		{kind: agentinstall.Kind, implementation: agentinstall.MediaImplementation, example: "lab-sno", presence: contractMediaPresence,
+		{kind: agentinstall.Kind, implementation: agentinstall.MediaImplementation, example: "lab-sno", quiescenceDerivedBy: "an installed cluster no longer reads its media, and its node Machines are proved stopped (specs/openshift-clusters.md#installation)", presence: contractMediaPresence,
 			drift: map[string]any{"installer": "0.0.0"}},
-		{kind: agentinstall.Kind, implementation: agentinstall.InstallImplementation, example: "lab-sno", presence: contractClusterPresence,
+		{kind: agentinstall.Kind, implementation: agentinstall.InstallImplementation, example: "lab-sno", quiescenceDerivedBy: "a running cluster no longer reads its installation state, and its node Machines are proved stopped (specs/openshift-clusters.md#installation)", presence: contractClusterPresence,
 			absence: map[string]any{"booted": false, "inserted": false}, removalKeepsPresence: true, drift: map[string]any{"release": "0.0.0"}},
-		{kind: string(proxy.Definition().Kind), implementation: proxy.Definition().Implementation, example: "lab-rhel", presence: contractServicePresence,
+		{kind: string(proxy.Definition().Kind), implementation: proxy.Definition().Implementation, example: "lab-rhel", quiescenceDerivedBy: "the engine names each declared consumer that outlives the removal (specs/state-reconciliation.md#consumer-edges)", presence: contractServicePresence,
 			readiness: "answers", removalPartial: contractStoppedService, drift: contractFailedUnit},
-		{kind: string(dnsServerDefinition().Kind), implementation: dnsServerDefinition().Implementation, example: "lab-rhel", presence: contractServicePresence,
+		{kind: string(dnsServerDefinition().Kind), implementation: dnsServerDefinition().Implementation, example: "lab-rhel", quiescenceDerivedBy: "the engine names each declared consumer that outlives the removal (specs/state-reconciliation.md#consumer-edges)", presence: contractServicePresence,
 			readiness: "answers", removalPartial: contractStoppedService, drift: contractFailedUnit},
-		{kind: string(ntpserver.Definition().Kind), implementation: ntpserver.Definition().Implementation, example: "lab-rhel", presence: contractServicePresence,
+		{kind: string(ntpserver.Definition().Kind), implementation: ntpserver.Definition().Implementation, example: "lab-rhel", quiescenceDerivedBy: "the engine names each declared consumer that outlives the removal (specs/state-reconciliation.md#consumer-edges)", presence: contractServicePresence,
 			readiness: "answers", removalPartial: contractStoppedService, drift: contractFailedUnit},
-		{kind: string(registryDefinition().Kind), implementation: registryDefinition().Implementation, example: "lab-rhel+registry", presence: contractServicePresence,
+		{kind: string(registryDefinition().Kind), implementation: registryDefinition().Implementation, example: "lab-rhel+registry", quiescenceDerivedBy: "the engine names each declared consumer that outlives the removal (specs/state-reconciliation.md#consumer-edges)", presence: contractServicePresence,
 			readiness: "answers", removalPartial: contractStoppedService, drift: contractFailedUnit},
-		{kind: artifactserver.Kind, implementation: artifactserver.Implementation, example: "lab-rhel", presence: contractArtifactServerPresence,
+		{kind: artifactserver.Kind, implementation: artifactserver.Implementation, example: "lab-rhel", quiescenceDerivedBy: "the engine names each declared consumer that outlives the removal (specs/state-reconciliation.md#consumer-edges)", presence: contractArtifactServerPresence,
 			readiness: "listeners", removalPartial: contractStoppedService, drift: contractFailedUnit},
-		{kind: mirrorfill.Kind, implementation: mirrorfill.FilesImplementation, example: "lab-sno-mirror-host", presence: contractMirrorFilesPresence,
+		{kind: mirrorfill.Kind, implementation: mirrorfill.FilesImplementation, example: "lab-sno-mirror-host", quiescenceDerivedBy: "every reader of the mirror precedes its fill in removal (specs/infrastructure-services.md#mirror-host)", presence: contractMirrorFilesPresence,
 			noEffect: map[string]any{"version": mirrorfill.FilesEvidenceVersion}, absence: map[string]any{"version": mirrorfill.FilesEvidenceVersion},
 			drift: map[string]any{"files": []any{map[string]any{"path": "foreign/v1/file", "verified": true}}}},
-		{kind: account.Kind, implementation: account.Implementation, example: "lab-rhel+enrollment"},
-		{kind: hardware.Kind, implementation: hardware.Implementation, example: "lab-rhel-mirror-host", presence: contractHardwarePresence,
+		{kind: account.Kind, implementation: account.Implementation, example: "lab-rhel+enrollment", quiescenceDerivedBy: "the owned access is removed after every dependent effect (specs/cli.md#managed-machine-enrollment)"},
+		{kind: hardware.Kind, implementation: hardware.Implementation, example: "lab-rhel-mirror-host", quiescenceDerivedBy: "its removal retains the server and reads nothing (specs/substrates.md#physical-machine-realization)", presence: contractHardwarePresence,
 			retains: true, indivisible: true, absence: map[string]any{"addresses": []any{}, "version": hardware.EvidenceVersion},
 			noEffectUnreported: "specs/substrates.md, Physical machine realization: the hardware read changes nothing, so its evidence never reports an effect it had",
 			declared:           "specs/substrates.md, Physical machine realization: the release of a server reached over SSH reads nothing",
 			drift:              map[string]any{"postcondition": false}},
-		{kind: mirrorfill.ImagesKind, implementation: mirrorfill.ImagesImplementation, example: "lab-rhel-mirror-host", presence: contractMirrorImagesPresence, declared: contractFillSettled,
+		{kind: mirrorfill.ImagesKind, implementation: mirrorfill.ImagesImplementation, example: "lab-rhel-mirror-host", quiescenceDerivedBy: "every reader of the mirror precedes its fill in removal (specs/infrastructure-services.md#mirror-host)", presence: contractMirrorImagesPresence, declared: contractFillSettled,
 			noEffect: map[string]any{"images": []any{}, "version": mirrorfill.ImagesEvidenceVersion}, absence: map[string]any{"images": []any{}, "version": mirrorfill.ImagesEvidenceVersion},
 			drift: map[string]any{"images": []any{map[string]any{"repository": "docker.io/foreign/image", "digest": "sha256:" + strings.Repeat("f", 64), "verified": true}}}},
-		{kind: mirrorfill.ReleaseKind, implementation: mirrorfill.ReleaseImplementation, example: "lab-sno-release-mirror", presence: contractMirrorReleasePresence, declared: contractFillSettled,
+		{kind: mirrorfill.ReleaseKind, implementation: mirrorfill.ReleaseImplementation, example: "lab-sno-release-mirror", quiescenceDerivedBy: "every reader of the mirror precedes its fill in removal (specs/infrastructure-services.md#mirror-host)", presence: contractMirrorReleasePresence, declared: contractFillSettled,
 			noEffect: map[string]any{"components": []any{}, "version": mirrorfill.ReleaseEvidenceVersion}, absence: map[string]any{"components": []any{}, "version": mirrorfill.ReleaseEvidenceVersion},
 			drift: map[string]any{"absent": true, "digest": "sha256:" + strings.Repeat("f", 64), "components": []any{}, "version": mirrorfill.ReleaseEvidenceVersion}},
 	}
@@ -430,7 +434,8 @@ func contractSources(t *testing.T, name string) desiredstate.Sources {
 // (specs/ceph.md, Frozen release and trust), as its presence fixture does.
 func contractCephCoreRow(kind api.Kind, example string) contractRow {
 	return contractRow{kind: string(kind), implementation: ceph.Implementation, example: example,
-		presence: contractCephCorePresence, absenceOf: contractCephCoreAbsence, produced: contractCephCoreProduced,
+		quiescenceDerivedBy: "a Ceph effect retires with its hosts or refuses while they survive (specs/ceph.md#removal-and-concurrency)",
+		presence:            contractCephCorePresence, absenceOf: contractCephCoreAbsence, produced: contractCephCoreProduced,
 		absence:     map[string]any{"absent": nil, "postcondition": nil},
 		partial:     map[string]any{"postcondition": nil, "ready": false, "partial": true},
 		completes:   []string{".auxiliary", ".client.caps.mds", ".client.subvolumePath", ".fsid", ".image", ".nfsExport.subvolumePath", ".owner"},
@@ -2307,6 +2312,37 @@ func TestASpecAnchorCitationMustNameAnExistingSection(t *testing.T) {
 	} {
 		if got := specAnchorExists(t, text); got != want {
 			t.Errorf("specAnchorExists(%q) = %v, want %v", text, got, want)
+		}
+	}
+}
+
+// TestEveryQuiescenceProbesOrNamesItsDerivation keeps every quiescence answer
+// read or ruled: each row probes through the runner or names, by an existing
+// spec section, the rule that derives its answer; a binding with a power reader
+// or a provider host whose role carries networks cannot derive, and a managed
+// service derives by the consumer-edge rule.
+func TestEveryQuiescenceProbesOrNamesItsDerivation(t *testing.T) {
+	t.Parallel()
+	offered := buildCapabilities(systemClock{}, controllerDependencies{}, nil)
+	for _, row := range append(contractRows(), contractRowVariants()...) {
+		capability, ok := offered.Resolve(row.kind, row.implementation)
+		if !ok {
+			t.Fatalf("%s/%s does not resolve", row.kind, row.implementation)
+		}
+		derived := row.quiescenceDerivedBy != ""
+		_, readsPower := capability.(lifecycle.MachineStartPower)
+		carriesNetworks := slices.Contains(capability.Contract().Carried, string(api.Network))
+		switch {
+		case row.probes == derived:
+			t.Errorf("%s/%s must either probe its quiescence or name the rule that derives it, not both or neither", row.kind, row.implementation)
+		case derived && readsPower:
+			t.Errorf("%s/%s reads its Machine's power, so it probes its quiescence instead of deriving it", row.kind, row.implementation)
+		case derived && carriesNetworks:
+			t.Errorf("%s/%s owns networks other domains may use, so it probes its quiescence instead of deriving it", row.kind, row.implementation)
+		case derived && !specAnchorExists(t, row.quiescenceDerivedBy):
+			t.Errorf("%s/%s names no existing spec section for its derivation: %q", row.kind, row.implementation, row.quiescenceDerivedBy)
+		case infrastructureservices.IsService(api.Kind(row.kind)) && capability.Contract().ServesDependants && !strings.Contains(row.quiescenceDerivedBy, "#consumer-edges"):
+			t.Errorf("%s/%s is a managed service, so its quiescence follows the consumer-edge rule", row.kind, row.implementation)
 		}
 	}
 }

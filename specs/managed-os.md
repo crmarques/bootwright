@@ -3216,7 +3216,9 @@ not answer, of the record, the file, `chronyd`'s state or `NTPSynchronized`,
 reads `unknown`, an unknown effect
 ([resolution outcomes](state-reconciliation.md#resolution-outcomes)), and the
 `time-unavailable` remedy restores it by hand. Destroy retains the configuration,
-which names the declared servers; the block's removal has no host effect.
+which names the declared servers; the block's removal has no host effect. A
+destroy that removes a managed `NTPServer` this Machine still uses names it
+under the [consumer-edge rule](state-reconciliation.md#consumer-edges).
 
 The storage preflight reports its `host.time` probe on such a Machine as
 pending, not failed, because the machines stage synchronizes the clock before

@@ -1544,11 +1544,12 @@ erasure belongs to the separately selected
 which orders its verified receipt and cleanup before this claim is released.
 The claim block itself never writes a disk or turns retention into erase proof.
 
-**Quiescence.** The removal takes back only a claim, which nothing reads, so
-this block is always quiescent under the
-[removal gate](state-reconciliation.md#quiescence-before-removal) and says so;
-that gate proves the Machine's stop through its power reading instead, and
-states what a running retained host leaves unproved.
+**Quiescence.** The removal takes back only a claim, but the
+[removal gate](state-reconciliation.md#quiescence-before-removal) still proves
+the Machine stopped: its probe is the same BMC power reader
+as the entry check, over the BMC material lent to the quiescence probe, so
+`Off` is quiescent, `On` is in use with its `machine stop` command, and a
+BMC that does not prove the machine's identity and power is unproved.
 The running operating system is not this block's to stop: a removal that leaves
 the machine untouched interrupts nothing, and the installation that would
 change it has its own gate below. No effect of this block can be left half

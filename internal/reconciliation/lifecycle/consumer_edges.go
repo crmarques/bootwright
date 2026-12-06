@@ -69,7 +69,17 @@ func (s Service) serviceEdges(plan reconciliation.Plan) []consumerEdge {
 
 func (e consumerEdge) survivor() SurvivingConsumer {
 	return SurvivingConsumer{Consumer: reconciliation.ObjectRef{Kind: e.consumer.Kind, Object: e.consumer.Object},
-		Provider: reconciliation.ObjectRef{Kind: e.provider.Kind, Object: e.provider.Object}}
+		Provider: reconciliation.ObjectRef{Kind: e.provider.Kind, Object: e.provider.Object}, Machine: e.machine}
+}
+
+func (s Service) outlivingConsumers(plan reconciliation.Plan, provider string) []SurvivingConsumer {
+	var consumers []SurvivingConsumer
+	for _, edge := range s.serviceEdges(plan) {
+		if edge.provider.ID == provider {
+			consumers = append(consumers, edge.survivor())
+		}
+	}
+	return consumers
 }
 
 func (e consumerEdge) through() string {
