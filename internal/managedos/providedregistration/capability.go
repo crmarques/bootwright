@@ -259,3 +259,7 @@ func effects(machine string) []reconciliation.LocatedEffect {
 		{Class: reconciliation.EffectCredential, Location: root, Object: "the Satellite registration, its CA /etc/rhsm/ca/bootwright-satellite.pem and its repository files", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}},
 	}
 }
+
+func (Capability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

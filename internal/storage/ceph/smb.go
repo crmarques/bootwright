@@ -557,3 +557,7 @@ func (SMBCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, er
 	}
 	return hostUses(r.Machines, capability.Listens), nil
 }
+
+func (SMBCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

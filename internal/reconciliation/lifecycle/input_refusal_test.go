@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -234,17 +235,22 @@ func TestACanceledNamingReturnsTheCancellation(t *testing.T) {
 	}
 }
 
-// WP7.2: an additive apply reads the field delta's overflow, never a length:
-// a delta that ends past its limit is no addition, and a binding gains package
-// members only by members it adds whole.
+// WP7.2, WP7.3: an additive apply reads the field delta's overflow, never a
+// length: a delta that ends past its limit is no addition, and a binding gains
+// package members only by the members its added blocks claim whole.
 func TestAnAdditiveOverOverflowingChangesRefusesNotAnAddition(t *testing.T) {
 	t.Parallel()
+	binding := string(api.ClusterAddonBinding)
+	claimed := []AddedObject{{Kind: binding, Name: "b"}, {Kind: binding, Name: "b", Paths: [][]string{{"spec", "packages"}, {"spec", "packages", "gitops"}, {"spec", "packages", "acm"}}}}
 	added := desiredstate.ObjectDelta{Kind: api.ClusterAddonBinding, Name: "b", Action: desiredstate.DeltaAdd}
-	if adds, _ := (decider{}).addsObjects(api.Catalog{}, api.Catalog{}, desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}}); !adds {
+	if !claimsEvery(desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}}, claimed) {
 		t.Fatal("an added binding is no addition")
 	}
-	if adds, _ := (decider{}).addsObjects(api.Catalog{}, api.Catalog{}, desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}, Overflow: true}); adds {
+	if claimsEvery(desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}, Overflow: true}, claimed) {
 		t.Fatal("a delta past its limit admitted an addition")
+	}
+	if claimsEvery(desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}}, nil) {
+		t.Fatal("an added binding no block claims is an addition")
 	}
 	field := func(action desiredstate.DeltaAction, path ...string) desiredstate.FieldChange {
 		return desiredstate.FieldChange{Action: action, Path: path}
@@ -255,13 +261,30 @@ func TestAnAdditiveOverOverflowingChangesRefusesNotAnAddition(t *testing.T) {
 	}{
 		{[]desiredstate.FieldChange{field(desiredstate.DeltaAdd, "spec", "packages")}, true},
 		{[]desiredstate.FieldChange{field(desiredstate.DeltaAdd, "spec", "packages", "gitops"), field(desiredstate.DeltaAdd, "spec", "packages", "acm")}, true},
+		{[]desiredstate.FieldChange{field(desiredstate.DeltaAdd, "spec", "packages", "kubevirt")}, false},
 		{[]desiredstate.FieldChange{field(desiredstate.DeltaReplace, "spec", "packages", "gitops")}, false},
 		{[]desiredstate.FieldChange{field(desiredstate.DeltaAdd, "spec", "packages", "gitops", "channel")}, false},
 		{[]desiredstate.FieldChange{field(desiredstate.DeltaAdd, "spec", "packages", "gitops"), field(desiredstate.DeltaOpaque, "metadata", "labels")}, false},
 		{nil, false},
 	} {
-		if got := addsPackageMembers(check.fields); got != check.adds {
-			t.Errorf("addsPackageMembers(%+v) = %t", check.fields, got)
+		replaced := desiredstate.ObjectDelta{Kind: api.ClusterAddonBinding, Name: "b", Action: desiredstate.DeltaReplace, Fields: check.fields}
+		if got := claimsEvery(desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{replaced}}, claimed); got != check.adds {
+			t.Errorf("claimsEvery(%+v) = %t", check.fields, got)
+		}
+	}
+}
+
+// WP7.3: the additive apply names no kind and no field of one; each added
+// block's capability claims what its addition brings.
+func TestTheAdditiveApplyNamesNoKind(t *testing.T) {
+	t.Parallel()
+	source, err := os.ReadFile("additive.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, named := range []string{"bootwright/api/v1alpha1", "api.", `"packages"`} {
+		if strings.Contains(string(source), named) {
+			t.Errorf("additive.go names %s", named)
 		}
 	}
 }

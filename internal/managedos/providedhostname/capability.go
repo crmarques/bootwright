@@ -222,3 +222,7 @@ func effects(machine string) []reconciliation.LocatedEffect {
 		{Class: reconciliation.EffectHostSetting, Location: root, Object: "the static hostname", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}},
 	}
 }
+
+func (Capability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

@@ -380,3 +380,7 @@ func (PhysicalRetirementCapability) Hosts(block reconciliation.Block) ([]capabil
 	}
 	return hostUses(machines, capability.Boot), nil
 }
+
+func (PhysicalRetirementCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

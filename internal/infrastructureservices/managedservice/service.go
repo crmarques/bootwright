@@ -468,3 +468,7 @@ func PulledImage(image, service string) string {
 	}
 	return "the pulled image of " + service
 }
+
+func (Service[R, E]) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

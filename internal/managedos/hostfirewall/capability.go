@@ -598,3 +598,7 @@ func (c Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, err
 	}
 	return uses, nil
 }
+
+func (Capability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

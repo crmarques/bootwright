@@ -192,13 +192,13 @@ the changed-input refusal `apply.input-changed` with its change list:
 - the completed apply and every predecessor read `done`, every block of their
   plans `done`; an unfinished block refuses `apply.records-missing`;
 - the frozen revision compiles and the objects it differs from the selected
-  input by are only added `ClusterAddonBinding` objects, added objects a
-  capability's optional `AddedObjectsAdmitter` port names (the management
-  sign-on names each added `CephSignOn` and each added `OIDCProvider` an added
-  CephSignOn names), added `Secret` objects that an added block names for the
-  first time and no lineage block references, or bindings whose every changed
-  path is `spec.packages.<member>` for a member the frozen binding does not
-  declare; an added Secret that fails this refuses `apply.not-an-addition`,
+  input by are only additions an added block's capability claims through
+  its `AdditionAnswerer` port (an added `ClusterAddonBinding`, or the binding's
+  `spec.packages` map and the member `spec.packages.<member>` its block
+  installs; the management sign-on claims its `CephSignOn` and the
+  `OIDCProvider` it names; every other capability answers never), or added
+  `Secret` objects that an added block names for the first time and no lineage
+  block references; an added Secret that fails this refuses `apply.not-an-addition`,
   naming it, and a changed or removed Secret, a changed OIDCProvider and an
   added one no added CephSignOn names keep the changed-input refusal
   (`TestAnAdditiveApplyAdmitsOnlyANewSecretAnAddedBlockNames`,
@@ -347,9 +347,9 @@ default:
   (`internal/reconciliation/lifecycle/decision.go`) holds the only path where
   a completed apply meets a changed input; a scenario adds its admission
   before the refusal.
-- **Admission ports.** An added Secret, an added `ClusterAddonBinding` and a
-  binding's new package members count as additions; any other added object
-  counts only where a capability's `AddedObjectsAdmitter` names it. An added
+- **Admission ports.** An added Secret counts as an addition; any other added
+  object or added field counts only where an added block's capability claims
+  it through `AdditionAnswerer`, which every capability implements. An added
   block is admitted only where its capability implements `DeltaAdmitter`,
   `ApplyOnlyMaterial`, answering that the block reads bound material only in
   its apply, and `SecretReferencer`
@@ -2330,7 +2330,7 @@ link its role gives, and the guard keeps realizes-machine to the
 | Removal settlement | `RecordedRemoval`, `RemovalLoci`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
 | Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow and the [produced material](#produced-material-custody) it reads. | custody and attempts |
 | Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `ProofLessor`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
-| Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AddedObjectsAdmitter`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
+| Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AdditionAnswerer`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
 | Inspection | `Projector`, `Discoverer`, `Carrier` | A binding projects the fields it observes and carries objects it realizes without a block. | diff and status |
 
 `TestEveryBindingFacetMatchesItsGolden` pins each binding's ports and

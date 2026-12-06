@@ -808,3 +808,11 @@ func failureMessage(err error) string {
 	}
 	return err.Error()
 }
+
+func (HostCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}
+
+func (MachineCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

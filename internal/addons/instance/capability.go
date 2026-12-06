@@ -244,6 +244,15 @@ func (c Capability) AdmitAdded(lineage reconciliation.Plan, added reconciliation
 	return nil
 }
 
+func (Capability) Addition(block reconciliation.Block) lifecycle.AdditionAnswer {
+	request, err := DecodeRequest(block.Request)
+	if err != nil {
+		return lifecycle.AdditionAnswer{Never: true}
+	}
+	members := [][]string{{"spec", "packages"}, {"spec", "packages", request.Package}}
+	return lifecycle.AdditionAnswer{Objects: []lifecycle.AddedObject{{Kind: Kind, Name: request.Binding}, {Kind: Kind, Name: request.Binding, Paths: members}}}
+}
+
 func (Capability) Hosts(reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{}, nil
 }

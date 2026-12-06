@@ -345,3 +345,7 @@ func (MachineCapability) ProveBinding(_ context.Context, name string, b reconcil
 func (MachineCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Boot}}, nil
 }
+
+func (MachineCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

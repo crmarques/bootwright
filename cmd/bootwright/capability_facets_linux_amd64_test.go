@@ -120,6 +120,20 @@ func TestEveryBindingFacetMatchesItsGolden(t *testing.T) {
 	matchesTextGolden(t, filepath.Join("facets", "bindings"), []byte(facetsGolden(lifecycleFacets(t), resolver)))
 }
 
+// WP7.3: every capability this build offers states whether its block may
+// join a completed apply, and which added objects and fields that block
+// claims, so the engine names no kind an addition may bring.
+func TestEveryCapabilityAnswersAddition(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	for _, binding := range resolver.Bindings() {
+		capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)
+		if _, answers := capability.(lifecycle.AdditionAnswerer); !answers {
+			t.Errorf("the capability of %s %s gives no addition answer", binding.Kind, binding.Implementation)
+		}
+	}
+}
+
 type plantedDeletion struct{ lifecycle.Capability }
 
 func (plantedDeletion) DeletesMachine(reconciliation.Block) bool { return true }

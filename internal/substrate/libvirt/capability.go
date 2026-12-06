@@ -596,3 +596,11 @@ func (HostCapability) Hosts(reconciliation.Block) ([]capability.HostUse, error) 
 func (MachineCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Boot}}, nil
 }
+
+func (HostCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}
+
+func (MachineCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

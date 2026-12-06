@@ -3,7 +3,6 @@ package ceph
 import (
 	"encoding/json"
 	"slices"
-	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -23,24 +22,12 @@ func (SignOnCapability) ReadsMaterialOnlyInApply(block reconciliation.Block) boo
 	return err == nil
 }
 
-func (SignOnCapability) AdmitsAddedObjects(after api.Catalog, added []string) []string {
-	var admitted, providers []string
-	for _, identity := range added {
-		if kind, name, _ := strings.Cut(identity, "/"); kind == string(api.CephSignOn) {
-			object, found := after.Find(api.CephSignOn, name)
-			if !found {
-				continue
-			}
-			admitted = append(admitted, identity)
-			providers = append(providers, string(api.OIDCProvider)+"/"+object.Spec().Get("oidcProviderRef").Text())
-		}
+func (SignOnCapability) Addition(block reconciliation.Block) lifecycle.AdditionAnswer {
+	r, err := DecodeSignOnRequest(block.Request)
+	if err != nil {
+		return lifecycle.AdditionAnswer{Never: true}
 	}
-	for _, identity := range added {
-		if slices.Contains(providers, identity) {
-			admitted = append(admitted, identity)
-		}
-	}
-	return admitted
+	return lifecycle.AdditionAnswer{Objects: []lifecycle.AddedObject{{Kind: string(api.CephSignOn), Name: r.Object}, {Kind: string(api.OIDCProvider), Name: r.Provider.Name}}}
 }
 
 func (SignOnCapability) AdmitAdded(lineage reconciliation.Plan, added reconciliation.Block) error {

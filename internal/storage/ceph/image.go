@@ -526,3 +526,7 @@ func (ImageCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, 
 	}
 	return []capability.HostUse{}, nil
 }
+
+func (ImageCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

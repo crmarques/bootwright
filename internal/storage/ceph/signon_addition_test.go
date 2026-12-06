@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -158,19 +159,20 @@ func TestAnUnresolvedAddedSignOnNamesWhatToCheckBeforeTheContinuation(t *testing
 	}
 }
 
-func TestAnAddedSignOnBringsOnlyItselfAndTheProviderItNames(t *testing.T) {
-	catalog := signOnCatalog(t, true, signOnObject(), api.NewObject(api.OIDCProvider, "spare", api.Value{}, requestMap("management", "external", "issuerURL", "https://other.example.test")))
-	added := []string{"CephSignOn/ceph-sso", "OIDCProvider/corp-sso", "OIDCProvider/spare", "CephPool/volumes", "CephSignOn/missing"}
-	if got := (SignOnCapability{}).AdmitsAddedObjects(catalog, added); !slices.Equal(got, []string{"CephSignOn/ceph-sso", "OIDCProvider/corp-sso"}) {
-		t.Fatalf("the sign-on admits %v", got)
+func TestAnAddedSignOnClaimsOnlyItselfAndTheProviderItNames(t *testing.T) {
+	added, _ := signOnFreePlan(t, signOnCatalog(t, true)).Block(SignOnBlockID("example"))
+	want := lifecycle.AdditionAnswer{Objects: []lifecycle.AddedObject{{Kind: string(api.CephSignOn), Name: "ceph-sso"}, {Kind: string(api.OIDCProvider), Name: "corp-sso"}}}
+	if got := (SignOnCapability{}).Addition(added); !reflect.DeepEqual(got, want) {
+		t.Fatalf("the sign-on answers %+v", got)
 	}
-	if got := (SignOnCapability{}).AdmitsAddedObjects(catalog, []string{"OIDCProvider/corp-sso"}); len(got) != 0 {
-		t.Fatalf("a provider added without its sign-on is admitted: %v", got)
+	added.Request = []byte(`{}`)
+	if got := (SignOnCapability{}).Addition(added); !got.Never {
+		t.Fatalf("an unreadable sign-on answers %+v", got)
 	}
 }
 
 var (
-	_ lifecycle.AddedObjectsAdmitter = SignOnCapability{}
-	_ lifecycle.DeltaAdmitter        = SignOnCapability{}
-	_ lifecycle.ApplyOnlyMaterial    = SignOnCapability{}
+	_ lifecycle.AdditionAnswerer  = SignOnCapability{}
+	_ lifecycle.DeltaAdmitter     = SignOnCapability{}
+	_ lifecycle.ApplyOnlyMaterial = SignOnCapability{}
 )

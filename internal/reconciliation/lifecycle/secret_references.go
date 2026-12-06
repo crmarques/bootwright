@@ -3,6 +3,8 @@ package lifecycle
 import (
 	"slices"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
@@ -10,6 +12,24 @@ func SecretNames(references ...string) []string {
 	names := slices.DeleteFunc(slices.Clone(references), func(name string) bool { return name == "" })
 	slices.Sort(names)
 	return slices.Compact(names)
+}
+
+func secretsClaimed(names []string) []AddedObject {
+	claimed := make([]AddedObject, 0, len(names))
+	for _, name := range names {
+		claimed = append(claimed, AddedObject{Kind: string(api.Secret), Name: name})
+	}
+	return claimed
+}
+
+func addedSecrets(delta desiredstate.FieldDelta) []string {
+	var names []string
+	for _, object := range delta.Objects {
+		if object.Action == desiredstate.DeltaAdd && object.Kind == api.Secret {
+			names = append(names, object.Name)
+		}
+	}
+	return names
 }
 
 const unnamedSecretRemedy = "this build is defective: the capability must name every Secret it binds in the SecretReferences of a block it plans; report it with this message"

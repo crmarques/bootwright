@@ -350,3 +350,7 @@ func (ReplicationCapability) Hosts(block reconciliation.Block) ([]capability.Hos
 	}
 	return hostUses(append(slices.Clone(r.Primary.Machines), r.Secondary.Machines...), capability.Placed), nil
 }
+
+func (ReplicationCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

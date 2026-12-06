@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -169,9 +170,8 @@ func TestASignOnAddedToTheObservabilityExampleAddsOnlyItsBlock(t *testing.T) {
 	if scoped, ok := capability.(lifecycle.ApplyOnlyMaterial); !ok || !scoped.ReadsMaterialOnlyInApply(added.Blocks[0]) {
 		t.Fatal("the sign-on does not state that it reads bound material only in its own apply")
 	}
-	state, _ := compileAcceptance(t, exampleDirectory(t, name))
-	objects := []string{"CephSignOn/ceph-lab-sso", "OIDCProvider/qualification-idp"}
-	if admitter, ok := capability.(lifecycle.AddedObjectsAdmitter); !ok || !slices.Equal(admitter.AdmitsAddedObjects(state.Effective(), objects), objects) {
-		t.Fatal("the sign-on does not bring its object and the provider it names")
+	objects := []lifecycle.AddedObject{{Kind: "CephSignOn", Name: "ceph-lab-sso"}, {Kind: "OIDCProvider", Name: "qualification-idp"}}
+	if answerer, ok := capability.(lifecycle.AdditionAnswerer); !ok || !reflect.DeepEqual(answerer.Addition(added.Blocks[0]).Objects, objects) {
+		t.Fatal("the sign-on does not claim its object and the provider it names")
 	}
 }

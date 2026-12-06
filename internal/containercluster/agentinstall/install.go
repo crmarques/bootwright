@@ -740,3 +740,7 @@ func (InstallCapability) Hosts(block reconciliation.Block) ([]capability.HostUse
 	}
 	return uses, nil
 }
+
+func (InstallCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

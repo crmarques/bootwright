@@ -768,3 +768,7 @@ func (Capability) CleansSurvivors(block reconciliation.Block) ([]string, error) 
 	}
 	return providedMachines(r), nil
 }
+
+func (Capability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

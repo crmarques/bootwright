@@ -246,3 +246,7 @@ func effects(machine string) []reconciliation.LocatedEffect {
 		{Class: reconciliation.EffectHostSetting, Location: root, Object: "the chrony package and /etc/chrony.conf", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}},
 	}
 }
+
+func (Capability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

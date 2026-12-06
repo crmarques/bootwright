@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -25,57 +24,71 @@ type additiveAdmission struct {
 	external        []string
 }
 
-func (d decider) addsObjects(before, after api.Catalog, delta desiredstate.FieldDelta) (bool, []string) {
+func onlyAdds(delta desiredstate.FieldDelta) bool {
 	if delta.Overflow {
-		return false, nil
+		return false
 	}
-	var secrets, others []string
-	bindings := false
-	for _, change := range delta.Objects {
-		kind, name := string(change.Kind), change.Name
-		switch {
-		case change.Action == desiredstate.DeltaAdd && kind == string(api.Secret):
-			secrets = append(secrets, name)
-		case change.Action == desiredstate.DeltaAdd && kind != string(api.ClusterAddonBinding):
-			others = append(others, change.Identity())
-		case kind != string(api.ClusterAddonBinding):
-			return false, nil
-		case change.Action == desiredstate.DeltaAdd:
-			bindings = true
-		case change.Action == desiredstate.DeltaReplace:
-			if _, found := before.Find(api.ClusterAddonBinding, name); !found || !addsPackageMembers(change.Fields) {
-				return false, nil
+	for _, object := range delta.Objects {
+		switch object.Action {
+		case desiredstate.DeltaAdd:
+		case desiredstate.DeltaReplace:
+			if len(object.Fields) == 0 || slices.ContainsFunc(object.Fields, func(field desiredstate.FieldChange) bool { return field.Action != desiredstate.DeltaAdd }) {
+				return false
 			}
-			bindings = true
 		default:
-			return false, nil
-		}
-	}
-	if len(others) == 0 {
-		return bindings, secrets
-	}
-	var admitted []string
-	for _, bound := range d.capabilities.Bindings() {
-		capability, found := d.capabilities.Resolve(bound.Kind, bound.Implementation)
-		if objects, admits := capability.(AddedObjectsAdmitter); found && admits {
-			admitted = append(admitted, objects.AdmitsAddedObjects(after, others)...)
-		}
-	}
-	for _, identity := range others {
-		if !slices.Contains(admitted, identity) {
-			return false, nil
-		}
-	}
-	return true, secrets
-}
-
-func addsPackageMembers(fields []desiredstate.FieldChange) bool {
-	for _, field := range fields {
-		if field.Action != desiredstate.DeltaAdd || len(field.Path) < 2 || len(field.Path) > 3 || field.Path[0] != "spec" || field.Path[1] != "packages" {
 			return false
 		}
 	}
-	return len(fields) != 0
+	return true
+}
+
+func (d decider) additionClaims(fresh reconciliation.Plan, delta reconciliation.Delta) []AddedObject {
+	var claimed []AddedObject
+	for _, change := range delta {
+		block, found := fresh.Block(change.Block)
+		if change.Change != reconciliation.Added || !found {
+			continue
+		}
+		capability, resolved := d.capabilities.Resolve(block.Kind, block.Implementation)
+		answerer, answers := capability.(AdditionAnswerer)
+		if !resolved || !answers {
+			continue
+		}
+		answer := answerer.Addition(block)
+		if answer.Never {
+			continue
+		}
+		claimed = append(claimed, answer.Objects...)
+	}
+	return claimed
+}
+
+func claimsEvery(delta desiredstate.FieldDelta, claimed []AddedObject) bool {
+	if !onlyAdds(delta) {
+		return false
+	}
+	claims := func(object desiredstate.ObjectDelta, path []string) bool {
+		return slices.ContainsFunc(claimed, func(claim AddedObject) bool {
+			if claim.Kind != string(object.Kind) || claim.Name != object.Name {
+				return false
+			}
+			if path == nil {
+				return claim.Paths == nil
+			}
+			return slices.ContainsFunc(claim.Paths, func(claimed []string) bool { return slices.Equal(claimed, path) })
+		})
+	}
+	for _, object := range delta.Objects {
+		if object.Action == desiredstate.DeltaAdd && !claims(object, nil) {
+			return false
+		}
+		for _, field := range object.Fields {
+			if !claims(object, field.Path) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 type notAnAddition struct{ error }
@@ -121,8 +134,8 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 	if !ok {
 		return nil, nil
 	}
-	adds, addedSecrets := d.addsObjects(before.Effective(), after.Effective(), desiredstate.Delta(before.Effective(), after.Effective()))
-	if !adds {
+	fields := desiredstate.Delta(before.Effective(), after.Effective())
+	if len(fields.Objects) == 0 || !onlyAdds(fields) {
 		return nil, nil
 	}
 	unfinished, err := unfinishedOver(ctx, store, operation, frozen, states)
@@ -150,6 +163,9 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 		return nil, err
 	}
 	delta := reconciliation.Compare(held, fresh)
+	if !claimsEvery(fields, append(d.additionClaims(fresh, delta), secretsClaimed(addedSecrets(fields))...)) {
+		return nil, nil
+	}
 	if first, differs := delta.First(); differs && first.Change != reconciliation.Added {
 		return nil, refusal(applyNotAnAddition.Fail(
 			"this executable would freeze the block "+first.Block+" differently from the plan this apply froze, so the input is no addition to it",
@@ -166,7 +182,7 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 		return nil, err
 	}
 	admission.controller, admission.external = planned.controller, planned.external
-	if err := d.refuseUnnamedSecrets(view, chain, admission, addedSecrets); err != nil {
+	if err := d.refuseUnnamedSecrets(view, chain, admission, addedSecrets(fields)); err != nil {
 		return nil, err
 	}
 	if !proveCustody {

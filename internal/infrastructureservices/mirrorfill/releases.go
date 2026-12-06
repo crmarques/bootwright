@@ -169,3 +169,7 @@ func (c ReleaseFill) claimedClusters(catalog api.Catalog) []string {
 	}
 	return claimed
 }
+
+func (ReleaseFill) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

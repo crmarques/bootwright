@@ -29,6 +29,7 @@ type planningCapability struct {
 	// admitFault fails the admission of an add-on block with a plain error.
 	admitFault error
 	planned    func()
+	providers  map[string]string
 }
 
 func (c *planningCapability) Plan(ctx context.Context, input PlanInput) (CapabilityPlan, error) {
@@ -58,6 +59,10 @@ func (c *planningCapability) Plan(ctx context.Context, input PlanInput) (Capabil
 	}
 	for _, object := range input.State.Effective().OfKind(api.CephSignOn) {
 		definitions = append(definitions, stagedDefinition("signon-"+object.Name(), reconciliation.StageAddOns, "producer-a"))
+		if c.providers == nil {
+			c.providers = map[string]string{}
+		}
+		c.providers["signon-"+object.Name()] = object.Spec().Get("oidcProviderRef").Text()
 	}
 	plan.Definitions = definitions
 	if slices.Contains(members, c.reserves) {
@@ -98,21 +103,15 @@ func (c *addonCapability) AdmitAdded(lineage reconciliation.Plan, added reconcil
 	return nil
 }
 
-func (c *addonCapability) AdmitsAddedObjects(after api.Catalog, added []string) []string {
-	var admitted, providers []string
-	for _, identity := range added {
-		if kind, name, _ := strings.Cut(identity, "/"); kind == string(api.CephSignOn) {
-			object, _ := after.Find(api.CephSignOn, name)
-			admitted = append(admitted, identity)
-			providers = append(providers, string(api.OIDCProvider)+"/"+object.Spec().Get("oidcProviderRef").Text())
-		}
+func (c *planningCapability) Addition(block reconciliation.Block) AdditionAnswer {
+	if member, found := strings.CutPrefix(block.ID, "addon-"); found {
+		binding := string(api.ClusterAddonBinding)
+		return AdditionAnswer{Objects: []AddedObject{{Kind: binding, Name: "binding"}, {Kind: binding, Name: "binding", Paths: [][]string{{"spec", "packages"}, {"spec", "packages", member}}}}}
 	}
-	for _, identity := range added {
-		if slices.Contains(providers, identity) {
-			admitted = append(admitted, identity)
-		}
+	if name, found := strings.CutPrefix(block.ID, "signon-"); found {
+		return AdditionAnswer{Objects: []AddedObject{{Kind: string(api.CephSignOn), Name: name}, {Kind: string(api.OIDCProvider), Name: c.providers[block.ID]}}}
 	}
-	return admitted
+	return AdditionAnswer{Never: true}
 }
 
 func (c *addonCapability) ReadsMaterialOnlyInApply(block reconciliation.Block) bool {

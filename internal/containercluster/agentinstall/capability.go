@@ -438,3 +438,7 @@ func mediaDefinition(request MediaRequest, needs Requirements, verb reconciliati
 func (MediaCapability) Hosts(reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{}, nil
 }
+
+func (MediaCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

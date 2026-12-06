@@ -269,3 +269,7 @@ func filesClaimed(catalog api.Catalog) []string {
 	}
 	return []string{mirror.Server.Identity()}
 }
+
+func (Files) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

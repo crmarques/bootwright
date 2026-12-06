@@ -886,3 +886,7 @@ func (HostCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, e
 	host, _ := r.target()
 	return hostListUses([]Host{host}, capability.Placed), nil
 }
+
+func (HostCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

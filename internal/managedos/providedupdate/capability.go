@@ -308,3 +308,7 @@ func effects(request Request) []reconciliation.LocatedEffect {
 	slices.SortFunc(effects, reconciliation.CompareEffects)
 	return effects
 }
+
+func (Capability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

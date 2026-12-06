@@ -683,9 +683,18 @@ type DeltaAdmitter interface {
 	AdmitAdded(lineage reconciliation.Plan, added reconciliation.Block) error
 }
 
-// AddedObjectsAdmitter names the added objects an addition of its blocks brings.
-type AddedObjectsAdmitter interface {
-	AdmitsAddedObjects(after api.Catalog, added []string) []string
+type AddedObject struct {
+	Kind, Name string
+	Paths      [][]string
+}
+
+type AdditionAnswer struct {
+	Never   bool
+	Objects []AddedObject
+}
+
+type AdditionAnswerer interface {
+	Addition(reconciliation.Block) AdditionAnswer
 }
 
 type ApplyOnlyMaterial interface {

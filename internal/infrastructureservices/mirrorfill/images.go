@@ -162,3 +162,7 @@ func imagesClaimed(catalog api.Catalog) []string {
 	}
 	return []string{mirror.Registry.Identity()}
 }
+
+func (ImageFill) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}

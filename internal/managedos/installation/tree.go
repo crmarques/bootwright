@@ -354,3 +354,7 @@ func (TreeCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, e
 	}
 	return []capability.HostUse{{Machine: request.Placement.Machine, Use: capability.Placed}}, nil
 }
+
+func (TreeCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
+	return lifecycle.AdditionAnswer{Never: true}
+}
