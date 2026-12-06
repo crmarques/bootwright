@@ -16,6 +16,7 @@ type HistoryAttempt struct {
 	Phase              string
 	Outcome            reconciliation.Outcome
 	Effect             reconciliation.EffectState
+	FailureCode, Build string
 	Started, Updated   string
 }
 
@@ -92,9 +93,17 @@ func (s *Store) AttemptHistory(ctx context.Context, id, block string) (BlockHist
 			resolution = record.Resolution
 		}
 		last = record
+		build := BuildIdentity(record.Build.Executable)
+		if record.Build.Modified && build != "" {
+			build += " (modified)"
+		}
+		var code string
+		if record.Failure != nil {
+			code = record.Failure.Code
+		}
 		history = append(history, HistoryAttempt{
 			Number: record.Number, Resolution: record.Resolution, ApplyInvocation: record.ApplyInvocation, DuringRemoval: record.Removal, Phase: record.Phase,
-			Outcome: record.Outcome, Effect: record.Effect, Started: record.Started, Updated: record.Updated,
+			Outcome: record.Outcome, Effect: record.Effect, FailureCode: code, Build: build, Started: record.Started, Updated: record.Updated,
 		})
 	}
 	current, present, err := s.readBlockRecord(ctx, id, block)

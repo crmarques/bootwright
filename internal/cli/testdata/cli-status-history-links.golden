@@ -1,0 +1,56 @@
+  ✓ Lifecycle history for lab
+    Selected revision  rev-8c41d07e
+    Current operation  op-3f9a0c12
+
+  Desired selections
+    1 of 4096 receipts used
+    #1  - → rev-8c41d07e  2026-11-29T12:00:00Z
+      No linked operation for this revision.
+      Network.spec.description replacement count unavailable.
+
+  Apply invocations
+    2 of 256 receipts used
+    #1  apply  failed  rev-1b7e55a0
+    Started     2026-11-29T12:00:00Z
+    Operations  op-3f9a0c12
+    Finished  2026-11-29T12:00:00Z
+    Stages  add-ons
+    Until  lab.example
+    Clusters  lab
+    #2  machine discover  outcome-unrecorded  rev-8c41d07e
+    Started     2026-11-29T12:00:00Z
+    Operations  -
+    Targets  node
+
+  Linked operations
+    Operation coverage is limited to linked records. Invocation results and native field values
+    may be unavailable.
+
+  apply op-3f9a0c12
+    Frozen revision  rev-1b7e55a0
+    Recorded state   done
+    Registered       2026-11-29T12:00:00Z
+    Updated          2026-11-29T12:00:00Z
+    Registered by  v1.2.3 (0123456)
+    example done
+      attempt 1 (apply #1) observed failed unknown 2026-11-29T12:00:00Z failure engine.example
+    by v1.2.4 (2345678) (modified)
+      attempt 1 resolution 1 (during destroy) observed unchanged completed 2026-11-29T12:00:00Z
+
+  destroy op-01010101010101010101010101010101
+    Frozen revision  rev-1b7e55a0
+    Recorded state   done
+    Registered       2026-11-29T12:00:00Z
+    Updated          2026-11-29T12:00:00Z
+    Removes  op-3f9a0c12
+    Replaces  op-02020202020202020202020202020202
+    Registered by  v1.2.4 (2345678)
+    From stage  clusters (clusters edge)
+
+  apply op-03030303030303030303030303030303
+    Frozen revision  rev-1b7e55a0
+    Recorded state   done
+    Registered       2026-11-29T12:00:00Z
+    Updated          2026-11-29T12:00:00Z
+    Extends  op-3f9a0c12
+    Restores  op-01010101010101010101010101010101

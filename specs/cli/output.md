@@ -1398,6 +1398,9 @@ The text result prints the cursor as the command to repeat.
 | `created` | string, UTC RFC 3339 time | always |
 | `updated` | string, UTC RFC 3339 time | always |
 | `previousPublished` | string, the operation the index published before it | always; empty on the first registration |
+| `source`, `replaces`, `predecessor`, `restores` | operation IDs | when recorded |
+| `stage` | `{floor, clusters}`, with `clusters` present for a cluster scope | on a staged destroy |
+| `build` | string, the build that registered the operation | when recorded |
 | `blocks` | array of [block history](#block-history) rows | always |
 
 ### Block history
@@ -1420,6 +1423,8 @@ The text result prints the cursor as the command to repeat.
 | `phase` | string: `running`, `observed` or `start-uncommitted` | always |
 | `outcome` | string: `changed`, `unchanged`, `failed`, `canceled`, `unknown` or `abandoned` | when `phase` is `observed` |
 | `effect` | string: `no-effect`, `partial`, `completed`, `inconclusive` or `unknown` | when `phase` is `observed` |
+| `failureCode` | string, the recorded failure's code | when recorded |
+| `build` | string, the attempt or resolution build, with `(modified)` when marked | when recorded |
 | `started` | string, UTC RFC 3339 time | always |
 | `updated` | string, UTC RFC 3339 time | always |
 

@@ -23,12 +23,20 @@ type HistoryInvocation struct {
 }
 
 type HistoryOperation struct {
-	ID, Revision      string
-	PreviousPublished string
-	Verb              reconciliation.Verb
-	State             reconciliation.OperationState
-	Blocks            []HistoryBlock
-	Created, Updated  string
+	ID, Revision                            string
+	PreviousPublished                       string
+	Source, Replaces, Predecessor, Restores string
+	Stage                                   *HistoryStage
+	Build                                   string
+	Verb                                    reconciliation.Verb
+	State                                   reconciliation.OperationState
+	Blocks                                  []HistoryBlock
+	Created, Updated                        string
+}
+
+type HistoryStage struct {
+	Floor    reconciliation.Stage
+	Clusters []string
 }
 
 type HistoryBlock struct {
@@ -151,7 +159,12 @@ func (r *historyReader) appendOperation(ctx context.Context, operation operation
 		return damagedHistory("an operation contradicts its frozen plan")
 	}
 	entry := HistoryOperation{ID: operation.ID, Revision: operation.Revision, Verb: operation.Verb,
-		PreviousPublished: operation.PreviousPublished, State: operation.State, Created: operation.Created, Updated: operation.Updated, Blocks: []HistoryBlock{}}
+		PreviousPublished: operation.PreviousPublished, State: operation.State, Created: operation.Created, Updated: operation.Updated, Blocks: []HistoryBlock{},
+		Source: operation.Source, Replaces: operation.Replaces, Predecessor: operation.Predecessor, Restores: operation.Restores,
+		Build: operationstore.BuildIdentity(operation.Executable)}
+	if stage := operation.Stage; stage != nil {
+		entry.Stage = &HistoryStage{Floor: stage.Floor, Clusters: slices.Clone(stage.Clusters)}
+	}
 	for i := range r.result.Invocations {
 		invocation := &r.result.Invocations[i]
 		if slices.Contains(invocation.Receipt.Continued, operation.ID) {

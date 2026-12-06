@@ -910,8 +910,11 @@ published by the index, including across a completed destroy and a fresh
 apply. The first registration writes an empty `previousPublished`. This link
 carries chronology only: ownership and removal read `source`, `predecessor`,
 `replaces` and `restores` ([step life](#step-life)), never it. History walks published, source, predecessor, restore and replacement
-links and reports linked operations before the ones that refer to them. Each
-block lists its attempts and resolution observations by number, including
+links and reports linked operations before the ones that refer to them. The
+result includes those links, the floor and cluster scope of each staged
+destroy, and the build that registered each operation. Each block lists
+attempt and resolution builds and failure codes where recorded. Attempts
+and resolutions appear by number, including
 failures beneath an eventually successful operation. A resolution
 recorded during destroy names that fact, and one it settled without reading
 the target, the only removal resolution recording outcome `failed` with

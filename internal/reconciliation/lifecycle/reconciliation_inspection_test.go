@@ -81,6 +81,10 @@ func TestHistoryIncludesFailedAttemptBeforeSuccessfulRetry(t *testing.T) {
 		h.Operations[2].ID != recreatedID || h.Operations[2].PreviousPublished != destroyID {
 		t.Fatalf("history = %+v", h)
 	}
+	recordedRemoval := result.History.Operations[1]
+	if recordedRemoval.Source != applyID || recordedRemoval.Build == "" || recordedRemoval.Stage != nil {
+		t.Fatalf("recorded removal lost its source or build: %+v", recordedRemoval)
+	}
 	invocations := result.History.Invocations
 	if len(invocations) != 3 || invocations[0].Receipt.Outcome != operationstore.InvocationFailed ||
 		invocations[1].Receipt.Outcome != operationstore.InvocationSucceeded ||

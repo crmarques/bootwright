@@ -269,6 +269,27 @@ func inspectionHistory() *lifecycle.StatusResult {
 	}}
 }
 
+func inspectionHistoryLinks() *lifecycle.StatusResult {
+	result := inspectionHistory()
+	history := result.History
+	apply := &history.Operations[0]
+	apply.Build = "v1.2.3 (0123456)"
+	apply.Blocks[0].Attempts[0].FailureCode = "engine.example"
+	apply.Blocks[0].Attempts[0].Build = "v1.2.4 (2345678) (modified)"
+	const destroy = "op-01010101010101010101010101010101"
+	history.Operations = append(history.Operations, lifecycle.HistoryOperation{
+		ID: destroy, Verb: reconciliation.Destroy, State: reconciliation.OperationDone, Revision: apply.Revision,
+		Created: apply.Created, Updated: apply.Updated, PreviousPublished: apply.ID, Source: apply.ID,
+		Replaces: "op-02020202020202020202020202020202", Build: "v1.2.4 (2345678)",
+		Stage: &lifecycle.HistoryStage{Floor: reconciliation.StageClusters, Clusters: []string{"edge"}},
+	})
+	history.Operations = append(history.Operations, lifecycle.HistoryOperation{
+		ID: "op-03030303030303030303030303030303", Verb: reconciliation.Apply, State: reconciliation.OperationDone, Revision: apply.Revision,
+		Created: apply.Created, Updated: apply.Updated, PreviousPublished: destroy, Predecessor: apply.ID, Restores: destroy,
+	})
+	return result
+}
+
 func inspectionHistoryDeclared() *lifecycle.StatusResult {
 	result := inspectionHistory()
 	operation := &result.History.Operations[0]
@@ -286,6 +307,8 @@ func diffGoldens() []cliGolden {
 		{golden: "cli-diff-update-policy-no-semantic-change", args: "diff --update-policy", record: func(r *dispatchRecord) { r.result.lifecycleDiff = diffNoSemanticChange() }},
 		{golden: "cli-status-history", args: "status --history", record: func(r *dispatchRecord) { r.result.lifecycleStatus = inspectionHistory() }},
 		{golden: "cli-status-history-json", args: "status --history --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = inspectionHistory() }},
+		{golden: "cli-status-history-links", args: "status --history", record: func(r *dispatchRecord) { r.result.lifecycleStatus = inspectionHistoryLinks() }},
+		{golden: "cli-status-history-links-json", args: "status --history --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = inspectionHistoryLinks() }},
 		{golden: "cli-status-history-declared", args: "status --history", record: func(r *dispatchRecord) { r.result.lifecycleStatus = inspectionHistoryDeclared() }},
 		{golden: "cli-status-history-declared-json", args: "status --history --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = inspectionHistoryDeclared() }},
 		{golden: "cli-diff-color", args: "diff --color always", record: func(r *dispatchRecord) { r.result.lifecycleDiff = diffMixed() }},

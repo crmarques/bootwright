@@ -257,7 +257,18 @@ type historyOperation struct {
 	Created           string         `json:"created"`
 	Updated           string         `json:"updated"`
 	PreviousPublished string         `json:"previousPublished"`
+	Source            string         `json:"source,omitempty"`
+	Replaces          string         `json:"replaces,omitempty"`
+	Predecessor       string         `json:"predecessor,omitempty"`
+	Restores          string         `json:"restores,omitempty"`
+	Stage             *historyStage  `json:"stage,omitempty"`
+	Build             string         `json:"build,omitempty"`
 	Blocks            []historyBlock `json:"blocks"`
+}
+
+type historyStage struct {
+	Floor    string   `json:"floor"`
+	Clusters []string `json:"clusters,omitempty"`
 }
 
 type historyBlock struct {
@@ -276,6 +287,8 @@ type historyAttempt struct {
 	Phase           string `json:"phase"`
 	Outcome         string `json:"outcome,omitempty"`
 	Effect          string `json:"effect,omitempty"`
+	FailureCode     string `json:"failureCode,omitempty"`
+	Build           string `json:"build,omitempty"`
 	Started         string `json:"started"`
 	Updated         string `json:"updated"`
 }
@@ -289,13 +302,17 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 	}
 	for _, operation := range history.Operations {
 		row := historyOperation{ID: operation.ID, Verb: string(operation.Verb), State: string(operation.State),
-			Revision: operation.Revision, PreviousPublished: operation.PreviousPublished, Created: operation.Created, Updated: operation.Updated, Blocks: []historyBlock{}}
+			Revision: operation.Revision, PreviousPublished: operation.PreviousPublished, Created: operation.Created, Updated: operation.Updated, Blocks: []historyBlock{},
+			Source: operation.Source, Replaces: operation.Replaces, Predecessor: operation.Predecessor, Restores: operation.Restores, Build: operation.Build}
+		if stage := operation.Stage; stage != nil {
+			row.Stage = &historyStage{Floor: string(stage.Floor), Clusters: stage.Clusters}
+		}
 		for _, block := range operation.Blocks {
 			b := historyBlock{ID: block.ID, State: string(block.State), Attempts: []historyAttempt{}, declared: block.Basis != ""}
 			for _, attempt := range block.Attempts {
 				row := historyAttempt{Number: attempt.Number, Resolution: attempt.Resolution, ApplyInvocation: attempt.ApplyInvocation, DuringRemoval: attempt.DuringRemoval,
 					Phase: attempt.Phase, Outcome: string(attempt.Outcome), Effect: string(attempt.Effect),
-					Started: attempt.Started, Updated: attempt.Updated}
+					Started: attempt.Started, Updated: attempt.Updated, FailureCode: attempt.FailureCode, Build: attempt.Build}
 				if lifecycle.ResolutionProof(attempt) == lifecycle.ProofDeclared {
 					row.Proof = string(lifecycle.ProofDeclared)
 				}
@@ -323,6 +340,7 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 		text.section(operation.Verb + " " + operation.ID)
 		text.fields(field{Label: "Frozen revision", Value: operation.Revision}, field{Label: "Recorded state", Value: operation.State},
 			field{Label: "Registered", Value: operation.Created}, field{Label: "Updated", Value: operation.Updated})
+		displayOperationLinks(&text, operation)
 		for _, block := range operation.Blocks {
 			text.lines([]string{block.ID + " " + block.State})
 			if block.declared {
@@ -341,9 +359,41 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 				} else if attempt.DuringRemoval {
 					entry += " (during destroy)"
 				}
-				text.lines([]string{entry + " " + strings.Join([]string{attempt.Phase, attempt.Outcome, attempt.Effect, attempt.Updated}, " ")})
+				entry += " " + strings.Join([]string{attempt.Phase, attempt.Outcome, attempt.Effect, attempt.Updated}, " ")
+				if attempt.FailureCode != "" {
+					entry += " failure " + attempt.FailureCode
+				}
+				if attempt.Build != "" && attempt.Build != operation.Build {
+					entry += " by " + attempt.Build
+				}
+				text.lines([]string{entry})
 			}
 		}
 	}
 	return text.writeTo(out)
+}
+
+func displayOperationLinks(text *display, operation historyOperation) {
+	source := "Source"
+	if operation.Verb == destroyVerb {
+		source = "Removes"
+	}
+	for _, link := range []field{
+		{Label: source, Value: operation.Source},
+		{Label: "Replaces", Value: operation.Replaces},
+		{Label: "Extends", Value: operation.Predecessor},
+		{Label: "Restores", Value: operation.Restores},
+		{Label: "Registered by", Value: operation.Build},
+	} {
+		if link.Value != "" {
+			text.fields(link)
+		}
+	}
+	if stage := operation.Stage; stage != nil {
+		floor := stage.Floor
+		if len(stage.Clusters) != 0 {
+			floor += " (clusters " + strings.Join(stage.Clusters, ", ") + ")"
+		}
+		text.fields(field{Label: "From stage", Value: floor})
+	}
 }

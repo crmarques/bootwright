@@ -1,0 +1,137 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "status",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "context": "lab",
+    "selectedRevision": "rev-8c41d07e",
+    "currentOperation": "op-3f9a0c12",
+    "coverage": "linked-records-only",
+    "operations": [
+      {
+        "id": "op-3f9a0c12",
+        "verb": "apply",
+        "state": "done",
+        "frozenRevision": "rev-1b7e55a0",
+        "created": "2026-11-29T12:00:00Z",
+        "updated": "2026-11-29T12:00:00Z",
+        "previousPublished": "",
+        "build": "v1.2.3 (0123456)",
+        "blocks": [
+          {
+            "id": "example",
+            "state": "done",
+            "attempts": [
+              {
+                "number": 1,
+                "applyInvocation": 1,
+                "phase": "observed",
+                "outcome": "failed",
+                "effect": "unknown",
+                "failureCode": "engine.example",
+                "build": "v1.2.4 (2345678) (modified)",
+                "started": "2026-11-29T12:00:00Z",
+                "updated": "2026-11-29T12:00:00Z"
+              },
+              {
+                "number": 1,
+                "resolution": 1,
+                "duringRemoval": true,
+                "phase": "observed",
+                "outcome": "unchanged",
+                "effect": "completed",
+                "started": "2026-11-29T12:00:00Z",
+                "updated": "2026-11-29T12:00:00Z"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "op-01010101010101010101010101010101",
+        "verb": "destroy",
+        "state": "done",
+        "frozenRevision": "rev-1b7e55a0",
+        "created": "2026-11-29T12:00:00Z",
+        "updated": "2026-11-29T12:00:00Z",
+        "previousPublished": "op-3f9a0c12",
+        "source": "op-3f9a0c12",
+        "replaces": "op-02020202020202020202020202020202",
+        "stage": {
+          "floor": "clusters",
+          "clusters": [
+            "edge"
+          ]
+        },
+        "build": "v1.2.4 (2345678)",
+        "blocks": []
+      },
+      {
+        "id": "op-03030303030303030303030303030303",
+        "verb": "apply",
+        "state": "done",
+        "frozenRevision": "rev-1b7e55a0",
+        "created": "2026-11-29T12:00:00Z",
+        "updated": "2026-11-29T12:00:00Z",
+        "previousPublished": "op-01010101010101010101010101010101",
+        "predecessor": "op-3f9a0c12",
+        "restores": "op-01010101010101010101010101010101",
+        "blocks": []
+      }
+    ],
+    "desiredSelections": {
+      "coverage": "selection-receipts",
+      "used": 1,
+      "limit": 4096,
+      "selections": [
+        {
+          "sequence": 1,
+          "previous": "",
+          "revision": "rev-8c41d07e",
+          "recorded": "2026-11-29T12:00:00Z",
+          "hasLinkedOperation": false,
+          "networkDescriptionsReplaced": null
+        }
+      ]
+    },
+    "applyInvocations": [
+      {
+        "sequence": 1,
+        "selectedRevision": "rev-1b7e55a0",
+        "entryPoint": "apply",
+        "stages": [
+          "add-ons"
+        ],
+        "until": "lab.example",
+        "clusters": [
+          "lab"
+        ],
+        "outcome": "failed",
+        "started": "2026-11-29T12:00:00Z",
+        "finished": "2026-11-29T12:00:00Z",
+        "operations": [
+          "op-3f9a0c12"
+        ]
+      },
+      {
+        "sequence": 2,
+        "selectedRevision": "rev-8c41d07e",
+        "entryPoint": "prepare",
+        "preparation": {
+          "command": "machine discover",
+          "targets": [
+            "node"
+          ],
+          "preparePrerequisites": true
+        },
+        "outcome": "outcome-unrecorded",
+        "started": "2026-11-29T12:00:00Z",
+        "operations": []
+      }
+    ],
+    "applyInvocationLimit": 256
+  },
+  "diagnostics": [],
+  "logs": []
+}
