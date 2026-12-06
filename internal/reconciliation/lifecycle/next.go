@@ -96,7 +96,7 @@ const (
 	VerdictFail = "fail"
 )
 
-func (result *StatusResult) Verdict() string {
+func StatusVerdict(result *StatusResult) string {
 	switch {
 	case result.History != nil:
 		return ""

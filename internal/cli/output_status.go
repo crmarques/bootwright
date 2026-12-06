@@ -239,7 +239,7 @@ func displayFailure(failure *lifecycle.BlockFailure) *statusFailure {
 func displayStatus(result *lifecycle.StatusResult) statusResult {
 	out := statusResult{
 		Context:        resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)},
-		Verdict:        result.Verdict(),
+		Verdict:        lifecycle.StatusVerdict(result),
 		MutationActive: result.MutationActive,
 		SetupChecks:    make([]statusCheck, 0, len(result.SetupChecks)),
 		Desired: statusDesired{
@@ -535,13 +535,13 @@ func statusHeadline(result *lifecycle.StatusResult) (string, string) {
 		state = "running at read time"
 	case summary != nil && summary.State == "running":
 		state = "interrupted at read time"
-	case summary != nil && (result.Verdict() == lifecycle.VerdictWarn || summary.State == "failed" || summary.State == "unknown"):
+	case summary != nil && (lifecycle.StatusVerdict(result) == lifecycle.VerdictWarn || summary.State == "failed" || summary.State == "unknown"):
 		state = summary.State
 	}
 	if state != "" {
 		title += ": " + strings.ToUpper(summary.Verb[:1]) + summary.Verb[1:] + " " + state
 	}
-	switch result.Verdict() {
+	switch lifecycle.StatusVerdict(result) {
 	case lifecycle.VerdictFail:
 		if state == "" && len(result.Contradictions) != 0 {
 			title += ": its records contradict"
