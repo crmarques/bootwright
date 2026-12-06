@@ -1320,8 +1320,9 @@ plan therefore prints the
 of the context's latest operation when that is a done destroy, read under the
 root lock and the context lease the plan's digest binds, under the heading
 `Remains left by the last destroy`, and its confirmation reads "delete, leaving on N Machines what
-its last destroy kept". An operation area that cannot be read adds nothing and
-refuses nothing beyond what the evidence rules above already decide
+its last destroy kept". An operation area that cannot be read refuses nothing
+beyond what the evidence rules above already decide; the plan then says under
+that heading that what the last destroy left could not be read
 (`TestTheContextDeletionPlanNamesWhatTheLastDestroyLeft`,
 `TestTheDeletionReadsWhatTheLastDestroyLeftUnderItsLease`).
 

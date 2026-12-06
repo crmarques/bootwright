@@ -1489,7 +1489,7 @@ func TestTheContextDeletionPlanNamesWhatTheLastDestroyLeft(t *testing.T) {
 		if test.err != nil {
 			want = nil
 		}
-		if r.deletionPlan == nil || !reflect.DeepEqual(r.deletionPlan.Remains, want) {
+		if r.deletionPlan == nil || !reflect.DeepEqual(r.deletionPlan.Remains, want) || r.deletionPlan.RemainsUnread != (test.err != nil) {
 			t.Fatalf("the deletion plan names the Remains %+v, want %+v", r.deletionPlan, want)
 		}
 	}
