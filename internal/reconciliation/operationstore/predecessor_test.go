@@ -481,3 +481,69 @@ func TestAStagedDestroyNamesItsClustersOnlyUnderAClusterFloor(t *testing.T) {
 		}
 	}
 }
+
+// A zero-block apply that names the apply its staged destroy removed and that
+// destroy is the settle of a trimmed context: the store claims, registers and
+// reads it back with today's members, and its lineage's removal holds only the
+// steps the context keeps.
+func TestTheStoreAcceptsAZeroBlockApplyWithPredecessorAndRestores(t *testing.T) {
+	ctx := context.Background()
+	store, _ := newStore(t)
+	root := goldenPlan(t)
+	applied := testOperation(t, root)
+	if _, err := store.Index(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerFixture(store, ctx, applied, root); err != nil {
+		t.Fatal(err)
+	}
+	scoped, err := root.Retain([]string{"install-node-01"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inverse, err := scoped.Inverse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	removal := testOperation(t, inverse)
+	removal.ID, removal.Source = "op-"+strings.Repeat("cd", 16), applied.ID
+	removal.Stage = &Stage{Floor: reconciliation.StageMachines, TakenBack: []string{"install-node-01"}}
+	if err := registerFixture(store, ctx, removal, inverse); err != nil {
+		t.Fatalf("registering the staged destroy: %v", diagnostics.Of(err))
+	}
+	removal.State = reconciliation.OperationDone
+	if err := store.UpdateOperation(ctx, removal); err != nil {
+		t.Fatal(err)
+	}
+	settle, err := reconciliation.RestoringNone(root)
+	if err != nil || len(settle.Blocks) != 0 {
+		t.Fatalf("the settle's plan is %+v (%v)", settle, err)
+	}
+	operation := additiveOperation(t, settle, applied.ID)
+	operation.Restores = removal.ID
+	if err := store.ClaimAdding(ctx, operation.ID, settle, applied.ID, removal.ID); err != nil {
+		t.Fatalf("the settle's claim: %v", diagnostics.Of(err))
+	}
+	if err := registerFixture(store, ctx, operation, settle); err != nil {
+		t.Fatalf("registering the settle: %v", diagnostics.Of(err))
+	}
+	read, err := store.ReadPlan(ctx, operation.ID)
+	if err != nil || len(read.Blocks) != 0 || read.Verb != reconciliation.Apply {
+		t.Fatalf("the settle's plan reads %+v (%v)", read, err)
+	}
+	record, err := store.ReadOperation(ctx, operation.ID)
+	if err != nil || record.Predecessor != applied.ID || record.Restores != removal.ID {
+		t.Fatalf("the settle's record reads %+v (%v)", record, err)
+	}
+	left, err := store.lineageRemoval(ctx, operation.ID, applied.ID, removal.ID, settle)
+	if err != nil {
+		t.Fatalf("the settle's lineage removal: %v", diagnostics.Of(err))
+	}
+	var ids []string
+	for _, block := range left.Blocks {
+		ids = append(ids, block.ID)
+	}
+	if !slices.Equal(ids, []string{"server-lab"}) {
+		t.Fatalf("the settle's lineage removes %v, want only the kept server-lab", ids)
+	}
+}

@@ -108,7 +108,7 @@ func (l lineage) members() []reconciliation.Member {
 		members = append(members, reconciliation.Member{
 			Operation: member.operation.ID, Plan: member.plan, States: member.states, Effects: member.effects,
 			Completed: member.operation.Verb == reconciliation.Apply && member.operation.State == reconciliation.OperationDone,
-			TakenBack: member.takenBack, Whole: member.whole,
+			TakenBack: member.takenBack, Whole: member.whole, Restores: member.operation.Restores,
 		})
 	}
 	return members

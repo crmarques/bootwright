@@ -37,6 +37,17 @@ func AdditiveOver(fresh Plan, members ...Member) (Plan, error) {
 
 func Restoring(fresh, owned Plan) (Plan, error) { return additive(fresh, owned) }
 
+func RestoringNone(fresh Plan) (Plan, error) {
+	if fresh.Verb != Apply {
+		return Plan{}, planError("only an apply plan can be added")
+	}
+	settle, err := NewPlan(Apply, nil)
+	if err != nil {
+		return Plan{}, err
+	}
+	return settle.WithPreparation(fresh.Preparation)
+}
+
 func additive(fresh, lineage Plan) (Plan, error) {
 	if fresh.Verb != Apply {
 		return Plan{}, planError("only an apply plan can be added")

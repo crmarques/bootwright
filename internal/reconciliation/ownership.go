@@ -56,6 +56,7 @@ type Member struct {
 	Completed bool
 	TakenBack []string
 	Whole     bool
+	Restores  string
 }
 
 type Holding struct {
@@ -111,6 +112,14 @@ func (o *Ownership) apply(index int) {
 		state := member.States.Of(block.ID)
 		o.hold(Holding{Block: block, Created: block, Holder: index, Incarnation: index, State: state,
 			Life: LifeAfter(LifeAbsent, Apply, state, member.Effects[block.ID], nil)})
+	}
+	if member.Restores == "" {
+		return
+	}
+	for _, holding := range slices.Clone(o.holdings) {
+		if o.takenBack(holding) && o.members[holding.Holder].Operation == member.Restores {
+			o.release(holding.Block.ID)
+		}
 	}
 }
 

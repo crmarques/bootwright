@@ -550,3 +550,39 @@ func TestALeavesWithEffectSettlesOnlyOnceEveryNamedStepIsTakenBack(t *testing.T)
 		t.Fatalf("every node taken back: the step is %s, want absent", holding.Life)
 	}
 }
+
+// TestFoldEndsTheTrimmedStateAfterAZeroBlockRestore folds an apply, a staged
+// destroy that took back two steps, and a restore that re-creates one and
+// names the destroy: the other step no longer reads taken back, and the
+// lineage holds the kept and the re-created steps only; without the restore's
+// name the dropped step stays taken back.
+func TestFoldEndsTheTrimmedStateAfterAZeroBlockRestore(t *testing.T) {
+	root := planOf(t, definition("net"), definition("cluster", "net"), definition("instance", "cluster"))
+	done := map[string]BlockState{"net": BlockDone, "cluster": BlockDone, "instance": BlockDone}
+	removal := Member{Operation: "removal", Plan: Plan{Verb: Destroy}, TakenBack: []string{"cluster", "instance"}}
+	recreated := planOf(t, withPrerequisites("cluster", nil, "net"))
+	for name, test := range map[string]struct {
+		settle Plan
+		held   []string
+	}{
+		"zero-block": {Plan{Verb: Apply}, []string{"net"}},
+		"mixed":      {recreated, []string{"net", "cluster"}},
+	} {
+		member := Member{Operation: "settle", Plan: test.settle, Restores: "removal"}
+		settled := Fold(Member{Operation: "root", Plan: root, States: done}, removal, member)
+		var held []string
+		for _, holding := range settled.Holdings() {
+			if settled.TakenBack(holding) {
+				t.Errorf("%s: the settled lineage still reads %s taken back", name, holding.Block.ID)
+			}
+			held = append(held, holding.Block.ID)
+		}
+		if !slices.Equal(held, test.held) {
+			t.Errorf("%s: the settled lineage holds %v, want %v", name, held, test.held)
+		}
+		member.Restores = ""
+		if unsettled := Fold(Member{Operation: "root", Plan: root, States: done}, removal, member); !slices.ContainsFunc(unsettled.Holdings(), unsettled.TakenBack) {
+			t.Errorf("%s: a restore naming no destroy ended the trimmed state", name)
+		}
+	}
+}
