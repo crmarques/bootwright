@@ -25,15 +25,16 @@ type facts struct {
 	emulatedBMC        bool
 	hypervisorClient   bool
 	templateField      string
+	controllerName     string
 }
 
 var account = [2]secrets.Part{secrets.UsernamePart, secrets.PasswordPart}
 
 var armFacts = map[Arm]facts{
-	ArmBaremetal: {requiredInstallKey: true, clusterMachines: true, taggedCarriage: true, deliveredHostKey: true, delivery: DeliveryFetch, accessCredential: true, credential: account},
-	ArmLibvirt:   {clusterMachines: true, taggedCarriage: true, precedesController: true, virtual: true, deliveredHostKey: true, delivery: DeliveryFetch, bridgedGuests: true, credential: account, emulatedBMC: true, hypervisorClient: true},
-	ArmVSphere:   {requiredInstallKey: true, templateField: "template", templateClone: true, taggedCarriage: true, virtual: true, delivery: DeliveryPush, accessCredential: true, deliveredHostKey: true, portPinned: true, credential: account},
-	ArmKubeVirt:  {templateField: "templateSnapshotRef", clusterMachines: true, virtual: true, delivery: DeliveryPush, accessCredential: true, tools: []string{"virtctl"}, credential: [2]secrets.Part{secrets.ValuePart}, portPinned: true},
+	ArmBaremetal: {requiredInstallKey: true, clusterMachines: true, taggedCarriage: true, deliveredHostKey: true, delivery: DeliveryFetch, accessCredential: true, credential: account, controllerName: "BMC"},
+	ArmLibvirt:   {clusterMachines: true, taggedCarriage: true, precedesController: true, virtual: true, deliveredHostKey: true, delivery: DeliveryFetch, bridgedGuests: true, credential: account, emulatedBMC: true, hypervisorClient: true, controllerName: "emulated management controller"},
+	ArmVSphere:   {requiredInstallKey: true, templateField: "template", templateClone: true, taggedCarriage: true, virtual: true, delivery: DeliveryPush, accessCredential: true, deliveredHostKey: true, portPinned: true, credential: account, controllerName: "VM on its vCenter"},
+	ArmKubeVirt:  {templateField: "templateSnapshotRef", clusterMachines: true, virtual: true, delivery: DeliveryPush, accessCredential: true, tools: []string{"virtctl"}, credential: [2]secrets.Part{secrets.ValuePart}, portPinned: true, controllerName: "VirtualMachine on its host cluster"},
 }
 
 // TemplateSourceField names an arm's authoring field for a native template source.
@@ -56,6 +57,8 @@ func SupportsDeliveredHostKey(provider api.Object) bool {
 func PortPinned(arm Arm) bool { return armFacts[arm].portPinned }
 
 func EmulatedBMC(arm Arm) bool { return armFacts[arm].emulatedBMC }
+
+func ControllerName(arm Arm) string { return armFacts[arm].controllerName }
 
 func ControllerCredential(arm Arm) (user, password secrets.Part) {
 	credential, ok := armFacts[arm]

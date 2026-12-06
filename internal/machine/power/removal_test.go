@@ -49,7 +49,7 @@ func TestAMachineTheCurrentDestroyRemovedIsOffAndCannotBeStarted(t *testing.T) {
 			PowerRequest{ContextName: "lab", Names: []string{"node-0"}, Verb: verb, SkipConfirmation: true})
 		reported := diagnostics.Of(err)
 		if len(reported) != 1 || reported[0].Code != "access.unavailable" ||
-			reported[0].Message != "the destroy current in this context removed the realization of Machine/node-0, so there is nothing to "+string(verb) ||
+			reported[0].Message != "the destroy current in this context removed the realization of Machine/node-0 as a VirtualMachine on its host cluster, so there is nothing to "+string(verb) ||
 			reported[0].Remediation != "finish the removal with bootwright destroy --context lab, then bootwright apply --context lab realizes Machine/node-0 again" {
 			t.Fatalf("%s of a removed Machine = %+v", verb, reported)
 		}

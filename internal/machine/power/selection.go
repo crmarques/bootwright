@@ -47,8 +47,12 @@ func requestFor(catalog api.Catalog, contextName, name string, verb Verb, force 
 		return Request{}, false, false, err
 	}
 	if removed && verb != Stop && verb != EjectMedia {
+		label := object.Identity()
+		if !substrate.EmulatedBMC(target.Port) {
+			label += " as a " + substrate.ControllerName(target.Port)
+		}
 		return Request{}, false, false, failure("access.unavailable",
-			"the destroy current in this context removed the realization of "+object.Identity()+", so there is nothing to "+string(verb),
+			"the destroy current in this context removed the realization of "+label+", so there is nothing to "+string(verb),
 			"finish the removal with bootwright destroy --context "+contextName+", then bootwright apply --context "+contextName+" realizes "+object.Identity()+" again")
 	}
 	return Request{
@@ -106,9 +110,14 @@ func controllerFor(catalog api.Catalog, object api.Object, contextName, controll
 			return substrate.Target{}, Access{}, machine.Placement{}, false, false, err
 		}
 		if !admitted && !removed {
+			name := substrate.ControllerName(target.Port)
+			label := object.Identity() + " as a " + name
+			if substrate.EmulatedBMC(target.Port) {
+				label = object.Identity() + " and its emulated BMC"
+			}
 			return substrate.Target{}, Access{}, machine.Placement{}, false, false, failure("access.unavailable",
-				"this Machine's emulated management controller is not realized",
-				"bootwright apply --context "+contextName+" realizes "+object.Identity()+" and its emulated BMC")
+				"this Machine's "+name+" is not realized",
+				"bootwright apply --context "+contextName+" realizes "+label)
 		}
 	}
 	access, placement, physical, err := endpointFor(target, controllerMachine)

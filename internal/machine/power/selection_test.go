@@ -250,3 +250,37 @@ func TestAnUnresolvableTargetOrVerbRefuses(t *testing.T) {
 		t.Fatalf("unsupported verb: %v", err)
 	}
 }
+
+func TestARemovedOrUnrealizedTargetNamesItsArmsController(t *testing.T) {
+	vsphere := api.NewCatalog([]api.Object{
+		object(api.Environment, "lab", m("controller", m("machineRef", "controller"))),
+		object(api.Machine, "controller", m("os", m("provided", m()), "access", m("local", m()))),
+		object(api.Machine, "guest", m("os", m("provided", m()), "hardware",
+			m("providerRef", "vc", "profileRef", "small", "nics", list(m("name", "lan"))))),
+		object(api.InfraProvider, "vc", m("vsphere", m(
+			"vcenters", list(m("server", "vcenter.example.test", "credentialsRef", "vc-login")),
+			"placements", list(m("name", "placement", "server", "vcenter.example.test", "datacenter", "/example", "datastore", "/example/datastore")),
+			"machineProfiles", list(m("name", "small", "placementRef", "placement"))))),
+	})
+	for _, test := range []struct {
+		substrate, name, controller string
+		catalog                     api.Catalog
+	}{
+		{"kubevirt", "node-0", "VirtualMachine on its host cluster", kubevirtCatalog()},
+		{"vsphere", "guest", "VM on its vCenter", vsphere},
+	} {
+		t.Run(test.substrate, func(t *testing.T) {
+			for _, state := range []realizations{nil, realizedAs(map[string]machine.OwnershipState{
+				test.name: {Verb: machine.VerbDestroy, State: machine.BlockDone},
+			})} {
+				request, _, _, err := requestFor(test.catalog, "lab", test.name, Start, false, state)
+				got := diagnostics.Of(err)
+				if len(got) != 1 || got[0].Code != "access.unavailable" || !strings.Contains(got[0].Message, test.controller) ||
+					!strings.Contains(got[0].Remediation, "bootwright apply --context lab realizes Machine/"+test.name) ||
+					request.Controller.Endpoint != "" {
+					t.Fatalf("request = %+v, refusal = %+v, want a refusal naming %s", request, got, test.controller)
+				}
+			}
+		})
+	}
+}
