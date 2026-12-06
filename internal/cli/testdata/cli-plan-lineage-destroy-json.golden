@@ -17,6 +17,7 @@
         "kind": "",
         "object": "",
         "stage": "add-ons",
+        "phase": "online",
         "impacts": [],
         "state": "pending",
         "selection": "start",

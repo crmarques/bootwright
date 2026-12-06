@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -217,6 +218,16 @@ func (d *display) lifecycleSteps(result lifecycle.PlanResult) {
 			}
 			action := lifecycleActionLabel(planned.Description, planned.Object, r.options)
 			r.styledParagraph(action+detail, fmt.Sprintf("    %s %d. ", marker, index+1), "plain")
+			if planned.Kind != reconciliation.StopGateKind {
+				switch planned.Phase {
+				case reconciliation.PhasePreStop:
+					r.paragraph("before Machines stop", "      ", "muted")
+				case reconciliation.PhaseOnline:
+					r.paragraph("while hosts run", "      ", "muted")
+				case reconciliation.PhaseDeferredStop:
+					r.paragraph("after Machines stop", "      ", "muted")
+				}
+			}
 			if cause := planned.PreviousFailure; cause != nil {
 				r.paragraph("Last attempt failed. "+cause.Message, "      ", "muted")
 				if cause.Remedy != "" {

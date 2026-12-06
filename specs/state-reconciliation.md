@@ -5139,8 +5139,9 @@ needs no running host. A host on Machines that probe no quiescence, such as
 bare metal, defers no Machine, and a provider naming an external host through
 `kubeconfigRef` is no online effect.
 
-A capability opts a block into the pre-stop phase of a removal through its
-facts. It does so only for an inverse that touches its own Machine's guest
+The preview shows each step's frozen removal phase. Its human rows say
+`before Machines stop`, `while hosts run`, or `after Machines stop`.
+A capability opts a block into the pre-stop phase through its facts. It does so only for an inverse that touches its own Machine's guest
 and its own published content and that no other block's inverse or retirement
 reads, such as an installation's unregistration from its subscription service.
 Machine blocks whose inverse dependency closure contains such a block, and

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -163,5 +164,30 @@ func TestTheHistoryNamesAStepSettledByDeclaration(t *testing.T) {
 	out.Reset()
 	if err := writeHistory(&out, "status", lifecycle.ContextIdentity{Name: "example"}, history, true); err != nil || strings.Contains(out.String(), "declared") || strings.Contains(out.String(), "basis") {
 		t.Fatalf("history JSON = %s (%v)", out.String(), err)
+	}
+}
+
+func TestARemovalStepShowsItsPhase(t *testing.T) {
+	result := previewResult()
+	result.Verb = "destroy"
+	result.Steps = []lifecycle.PlanStep{
+		{ID: "unregister", Description: "unregister the Machine", Phase: reconciliation.PhasePreStop},
+		{ID: "cleanup", Description: "remove owned guest resources", Phase: reconciliation.PhaseOnline},
+		{ID: "gate", Kind: reconciliation.StopGateKind, Description: "stop Machines and prove them off"},
+		{ID: "machine", Description: "remove the Machine", Phase: reconciliation.PhaseDeferredStop},
+	}
+	var out bytes.Buffer
+	if err := writeLifecyclePlan(&out, result); err != nil {
+		t.Fatal(err)
+	}
+	for _, phrase := range []string{"before Machines stop", "while hosts run", "stop Machines and prove them off", "after Machines stop"} {
+		if strings.Count(out.String(), phrase) != 1 {
+			t.Errorf("removal plan must name %q once:\n%s", phrase, out.String())
+		}
+	}
+	for index, step := range displayPlan(result).Steps {
+		if want := result.Steps[index].Phase; step.Phase != want {
+			t.Errorf("structured step %s phase = %q, want %q", step.ID, step.Phase, want)
+		}
 	}
 }

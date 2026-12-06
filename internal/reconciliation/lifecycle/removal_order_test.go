@@ -50,6 +50,11 @@ func TestARemovalFreezesItsPhasesAndTheOrderTheRunFollows(t *testing.T) {
 		"host":         {dependencies: []string{"machine"}},
 	}
 	got := frozenSteps(preview.Plan)
+	for _, step := range steps(preview.Plan, nil) {
+		if step.Phase != got[step.ID].phase {
+			t.Errorf("the preview reports %s phase %q, want %q", step.ID, step.Phase, got[step.ID].phase)
+		}
+	}
 	for id, step := range want {
 		if !sameStep(got[id], step) {
 			t.Errorf("the removal froze %s as %+v (inverted %v), want %+v (inverted %v)", id, got[id], got[id].inverted, step, step.inverted)

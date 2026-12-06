@@ -446,8 +446,10 @@ steps it waits for), `wave` (the earliest round it can start in, counted from
 one) and `consumes` (the authorizations its consequence needs). Executed
 steps carry the recorded block state. Preview fields `selection` and
 `waitsOn` are empty in executed results, where `blocks[].waitsFor` shows
-runtime waits. A `destroy`
-step also carries the [inverse](../state-reconciliation.md#frozen-requests-and-contract-guards)
+runtime waits. A removal step with a frozen phase carries `phase` as
+`pre-stop`, `online` or `deferred-stop`. Its plan row says when that
+work runs. A stop gate already names its action in the description.
+A `destroy` step also carries the [inverse](../state-reconciliation.md#frozen-requests-and-contract-guards)
 its block froze, each member only when it states something: `retains` (the
 object of each effect the plan freezes retained, engine-written), `leavesWith`
 (the IDs of the steps the step or any of its effects leaves with, sorted,

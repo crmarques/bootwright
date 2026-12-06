@@ -131,6 +131,7 @@ type Receipt struct {
 // when no stage selection is active, and otherwise says whether this
 // invocation would start the block or why it would not.
 type PlanStep struct {
+	Phase          string
 	ID             string
 	Description    string
 	Implementation string

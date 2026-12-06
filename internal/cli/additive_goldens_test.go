@@ -1,6 +1,9 @@
 package cli
 
-import "github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+import (
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+)
 
 const (
 	additiveRoot     = "op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a"
@@ -24,7 +27,7 @@ func lineagePlanFixture() *lifecycle.PlanResult {
 	return &lifecycle.PlanResult{
 		Context: lifecycle.ContextIdentity{Name: "lab", Revision: additiveRevision}, Verb: "destroy", TakesBack: []string{additiveRoot, additiveHead},
 		Steps: []lifecycle.PlanStep{
-			{ID: "addon-metallb-ocp-01", Description: "retire the add-on metallb on ocp-01", Stage: "add-ons", State: "pending", Selection: lifecycle.StepStart, Wave: 1},
+			{ID: "addon-metallb-ocp-01", Description: "retire the add-on metallb on ocp-01", Stage: "add-ons", Phase: reconciliation.PhaseOnline, State: "pending", Selection: lifecycle.StepStart, Wave: 1},
 			{ID: "cluster-ocp-01", Description: "remove the cluster ocp-01", Stage: "clusters", State: "pending", Selection: lifecycle.StepStart, After: []int{1}, Wave: 2},
 		},
 		Waves: 2, Widest: 1, Bound: 1, Startable: 2,

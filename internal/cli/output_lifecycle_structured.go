@@ -27,6 +27,7 @@ type planStepPresentation struct {
 	Kind            string                 `json:"kind"`
 	Object          string                 `json:"object"`
 	Stage           string                 `json:"stage"`
+	Phase           string                 `json:"phase,omitempty"`
 	Impacts         []string               `json:"impacts"`
 	State           string                 `json:"state"`
 	Selection       string                 `json:"selection"`
@@ -60,7 +61,7 @@ func displaySurvivors(survivors []lifecycle.Survivor) []survivorPresentation {
 func displayPlanSteps(steps []lifecycle.PlanStep) []planStepPresentation {
 	shown := make([]planStepPresentation, 0, len(steps))
 	for _, s := range steps {
-		shown = append(shown, planStepPresentation{ID: escapeDisplayLine(s.ID), Description: escapeDisplayLine(s.Description), Kind: escapeDisplayLine(s.Kind), Object: escapeDisplayLine(s.Object), Stage: escapeDisplayLine(s.Stage), Impacts: displayLines(s.Impacts), State: escapeDisplayLine(s.State), Selection: escapeDisplayLine(s.Selection), WaitsOn: escapeDisplayLine(s.WaitsOn), After: append([]int{}, s.After...), Wave: s.Wave, PreviousFailure: displayFailure(s.PreviousFailure), Consumes: displayLines(s.Consumes),
+		shown = append(shown, planStepPresentation{ID: escapeDisplayLine(s.ID), Description: escapeDisplayLine(s.Description), Kind: escapeDisplayLine(s.Kind), Object: escapeDisplayLine(s.Object), Stage: escapeDisplayLine(s.Stage), Phase: escapeDisplayLine(s.Phase), Impacts: displayLines(s.Impacts), State: escapeDisplayLine(s.State), Selection: escapeDisplayLine(s.Selection), WaitsOn: escapeDisplayLine(s.WaitsOn), After: append([]int{}, s.After...), Wave: s.Wave, PreviousFailure: displayFailure(s.PreviousFailure), Consumes: displayLines(s.Consumes),
 			Retains: displayLines(s.Retains), LeavesWith: displayLines(s.LeavesWith), Nothing: escapeDisplayLine(s.Nothing), Survivors: displaySurvivors(s.Survivors)})
 	}
 	return shown

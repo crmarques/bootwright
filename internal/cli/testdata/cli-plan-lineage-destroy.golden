@@ -4,6 +4,7 @@
   Plan
   Add-ons · 1 step
     ○ 1. retire the add-on metallb on ocp-01 · pending · start
+      while hosts run
 
   Clusters · 1 step
     ○ 2. remove the cluster ocp-01 · pending · start
