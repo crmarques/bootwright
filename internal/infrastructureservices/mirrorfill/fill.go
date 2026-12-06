@@ -249,10 +249,10 @@ func (c fill[R, E]) Unresolved(verb reconciliation.Verb, block reconciliation.Bl
 func (c fill[R, E]) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
 	removal := verb == reconciliation.Destroy
 	if removal && c.takenBack != nil {
-		if len(data) == 0 {
-			return nil
+		if len(data) != 0 {
+			return mirrorEvidenceMismatch.Fail("the "+c.noun+" is taken back by its registry and records no removal evidence", "")
 		}
-		removal = false
+		return nil
 	}
 	request, err := c.decode(block.Request)
 	if err != nil {

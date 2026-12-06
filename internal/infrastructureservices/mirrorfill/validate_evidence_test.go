@@ -135,3 +135,32 @@ func TestTheFillsValidateTheirOwnEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestTheTakenBackFillsRefuseApplyEvidenceUnderDestroy(t *testing.T) {
+	images, imagesBlock := imagesRequest(t)
+	imagesComplete := marshalled(t, ImagesEvidence{Images: []ImageEvidence{
+		{Repository: images.Images[0].Repository, Digest: images.Images[0].Digest, Verified: true},
+		{Repository: images.Images[1].Repository, Digest: images.Images[1].Digest, Verified: true},
+	}, Postcondition: true, Request: imagesBlock.RequestDigest, Version: ImagesEvidenceVersion})
+	_, releaseBlock := releaseRequest(t, releaseDigest)
+	releaseComplete := marshalled(t, ReleaseEvidence{Components: []ComponentEvidence{{Name: "cli", Digest: registryDigest}}, Digest: releaseDigest,
+		Postcondition: true, Request: releaseBlock.RequestDigest, Version: ReleaseEvidenceVersion})
+	for name, fill := range map[string]struct {
+		capability evidenceValidator
+		block      reconciliation.Block
+		complete   []byte
+	}{
+		"images":  {NewImages(nil, pinnedImages), imagesBlock, imagesComplete},
+		"release": {NewReleases(nil, clusterReleases(releaseDigest), secretmaterial.RegistryAuth), releaseBlock, releaseComplete},
+	} {
+		if err := fill.capability.ValidateEvidence(fill.block, reconciliation.Apply, fill.complete); err != nil {
+			t.Errorf("%s: the apply evidence was refused: %v", name, err)
+		}
+		if err := fill.capability.ValidateEvidence(fill.block, reconciliation.Destroy, fill.complete); err == nil {
+			t.Errorf("%s: apply evidence validated as a taken-back removal", name)
+		}
+		if err := fill.capability.ValidateEvidence(fill.block, reconciliation.Destroy, nil); err != nil {
+			t.Errorf("%s: the taken-back removal records nothing and was refused: %v", name, err)
+		}
+	}
+}
