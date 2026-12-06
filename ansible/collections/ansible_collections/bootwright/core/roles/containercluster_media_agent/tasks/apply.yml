@@ -49,19 +49,18 @@
       - version
   register: containercluster_media_agent_version
   changed_when: false
+  failed_when: false
+  no_log: true
 
 - name: Refuse an installer that does not build the declared release
-  ansible.builtin.assert:
-    that:
-      - containercluster_media_agent_version.stdout_lines | default([]) | length > 0
-      - (containercluster_media_agent_version.stdout_lines[0].split() | last)
-        == bootwright_cluster_media_request.release.version
-    fail_msg: >-
-      the installer this controller published builds
-      {{ containercluster_media_agent_version.stdout_lines[0] | default('an unreadable release') }},
-      and this cluster declares {{ bootwright_cluster_media_request.release.version }};
-      run bootwright apply --stage controller before building its image
-    quiet: true
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_media_agent_refusal: tooling-not-installed
+    containercluster_media_agent_refusal_detail: ''
+  when: >-
+    containercluster_media_agent_version.rc | default(-1) != 0
+    or ((containercluster_media_agent_version.stdout_lines | default([]) | first | default('')).split() | last | default(''))
+       != bootwright_cluster_media_request.release.version
 
 # The publication tasks in build.yml follow links, and the installation block's
 # walk to the reserved root refuses one from the content root down and any
@@ -99,14 +98,10 @@
 # recreated under the same name derives the same path, so the area is reused
 # or rebuilt only by the incarnation that built it.
 - name: Refuse a work area an earlier context of the same name built
-  ansible.builtin.fail:
-    msg: >-
-      the work area {{ containercluster_media_agent_work }} of cluster
-      {{ bootwright_cluster_media_request.identity.cluster }} was built by an earlier
-      context named {{ bootwright_cluster_media_request.identity.context }}, which
-      left it when it was deleted, and holds that context's installer state;
-      nothing was changed. Confirm nothing uses that area, remove it by hand, then
-      repeat bootwright apply --context {{ bootwright_cluster_media_request.identity.context }}
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_media_agent_refusal: media-foreign
+    containercluster_media_agent_refusal_detail: ''
   when: containercluster_media_agent_foreign | bool
 
 # A build starts by discarding the work area. Once a node of the cluster may
@@ -117,33 +112,23 @@
 # A marked area no node was handed the image in, an attempt whose every node
 # refused its pre-boot proof, is rebuilt.
 - name: Refuse to rebuild a work area a node may have been handed the image in
-  ansible.builtin.fail:
-    msg: >-
-      a node of cluster {{ bootwright_cluster_media_request.identity.cluster }}
-      may have been handed the boot image built in its work area, so the area
-      holds the state that node installs from and the cluster's only
-      administrator access, and building the image again would start by
-      discarding it; it would be built again because
-      {{ containercluster_media_agent_rebuild_causes | join(', and ') }}.
-      Nothing was changed. Destroy the cluster's installation first: bootwright
-      destroy --context {{ bootwright_cluster_media_request.identity.context }}
-      ejects its media before the work area is discarded, and the apply after
-      it builds the image afresh
+  ansible.builtin.include_tasks: refuse.yml
   vars:
+    containercluster_media_agent_refusal: media-held
+    containercluster_media_agent_refusal_detail: '{{ containercluster_media_agent_rebuild_causes | join(":") }}'
     containercluster_media_agent_seen: '{{ containercluster_media_agent_before.observation }}'
     containercluster_media_agent_recorded: >-
       {{ (containercluster_media_agent_seen.inputs | length > 0)
          and (containercluster_media_agent_seen.installer | length > 0) }}
     containercluster_media_agent_rebuild_causes: >-
-      {{ (['no image built there is published any more']
+      {{ (['image-absent']
           if not containercluster_media_agent_seen.image else [])
-         + (['no receipt there records what its image was built from']
+         + (['receipt-absent']
             if not containercluster_media_agent_recorded else [])
-         + (['the inputs frozen now are not the ones its image was built from']
+         + (['inputs-changed']
             if containercluster_media_agent_recorded
                and containercluster_media_agent_seen.inputs != bootwright_cluster_media_digest else [])
-         + (['its image was built by installer ' ~ containercluster_media_agent_seen.installer
-             ~ ' and this cluster declares ' ~ bootwright_cluster_media_request.release.version]
+         + (['release-changed']
             if containercluster_media_agent_recorded
                and containercluster_media_agent_seen.installer != bootwright_cluster_media_request.release.version
             else []) }}

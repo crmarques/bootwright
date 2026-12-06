@@ -966,27 +966,25 @@ the last and at most 40 times. Every attempt runs under `timeout` with only
 what the budget has left when that attempt starts, so the wait returns within
 its budget and a 30-second grace: `timeout` sends the installer SIGTERM once
 the budget is spent, and kills it with its process group once the grace has
-passed too. An attempt the budget stopped, which exits 124, or 137 as a shell
-reports the kill after the grace and -9 as the adapter does, fails the block as
-the budget spent, with a message of its own that no give-up of the installer's
-shares. It is resumable: the cluster keeps converging after its wait is
-stopped, so repeating the apply watches it again under a fresh budget. A
-give-up that proves the cluster stopped installing — a declared host the
-assisted service moved into error — is never re-invoked: the next
-window would watch a state that cannot change; it fails the block naming the
-host, what that state means and that recovery is a destroy (staged where
-admitted) and a fresh apply, the only recovery Bootwright performs, even when
-the budget stopped it (the service's recovery was observed by v1 never to move the
-rendezvous host out of the bootstrap control plane; re-verify, in
-[knowledge](../.agents/knowledge/openshift-agent-install-waits.md)). A
-give-up that proves a declared node never registered fails the block naming
-that node, because the cluster waits for exactly the nodes the install
-configuration declares. It does so even when the budget stops the attempt
-re-invoked after that give-up: an attempt the budget stopped proves nothing
-new, so when the last give-up the installer itself reported in that wait was a
-stall, the block fails as that stall and adds that the budget stopped the
-attempt after it. A wait is thus diagnosed as a host in error first, then as a
-stall, then as the budget spent, and only then as the installer's own timeout.
+passed too. Exit 124, 137 or -9 marks an attempt stopped by the budget.
+An installer wait reports a closed reason including a host error, a stall,
+the budget spent, the installer's own timeout, an unclassified failure or a
+refused kubeconfig restore. An attempt stopped by the budget retains a stall
+the preceding installer attempt proved. A host error takes precedence over
+the stall and the budget diagnosis.
+
+Go renders the remedy for the [installer stop](cli/stops.md#openshift-agent-install-stops).
+A timeout or spent budget asks the operator to repeat the apply under a fresh
+wait because the cluster can keep converging. A host in error requires a
+fresh installation after repairing the node. Go names a destroy preview
+limited to the cluster only when all its nodes are virtual. If a kept node
+cannot be reset, the preview names a wider scope to review. A cluster with a
+physical node gets a full-context preview. A failed read before media release
+leaves the media attached and asks the operator to restore access and repeat
+the apply. A comparable read that lacks proof of completion for the rendezvous node
+also names the removal preview. The rendezvous host staying in the bootstrap
+control plane after assisted recovery was observed by v1, with the
+[conditions to re-verify](../.agents/knowledge/openshift-agent-install-waits.md).
 
 The two installer give-ups a stall is recognized by, a cluster that stayed
 ready without starting to install and one that failed to prepare its
@@ -1002,24 +1000,14 @@ rendezvous address is the one that asset state names, and the read reaches it
 only when the frozen request declares a node at that address. It follows no
 redirect, reads no proxy setting, ends within 10 seconds of its start and
 drops an answer past 16 MiB; it runs under `no_log`, and the token never
-leaves the inspection that reads and sends it. The block then fails leading
-with each declared node that no registered host carries the name of, as its
-requested hostname or as the hostname its inventory reports, and says that the
-cluster reached ready without the rendezvous node starting to install only when
-the wait was diagnosed as a stall: after the installer's own timeout or a spent
-budget the cluster held short of a declared node need never have reached ready,
-so the block says only that installing starts once every declared node reports
-known. It then names each declared
-node whose host the service holds `insufficient`, `disconnected`,
-`pending-for-input`, `preparing-failed`, `installing-pending-user-action` or
-`error`, with that status, its status message and the identifiers of its
-failing validations; the image sets a node's hostname to its declared name when
-the node carries the MAC address of its first declared interface. A read that
-fails, an answer that is not exactly one cluster whose hosts each carry a name,
-or one with no missing or bad-state declared node names no node, and the block
-fails with that classification's own hint: the stall's own message after a
-stall, the spent budget's or the installer timeout's otherwise. The read comes after the wait, so it is no
-part of the wait's budget, and the installation's deadline covers it.
+leaves the inspection that reads and sends it. The role carries a bounded
+summary of unregistered node positions and reported states, with recognized
+validation identifiers. Go names those nodes from the frozen request and
+reports when the summary omits further registration details. Free-form installer output
+and host status messages stay outside the refusal record. An unreadable
+registration check leaves the wait's classification as its diagnostic.
+The installation's deadline covers the read, which runs after the wait
+returns.
 
 **The access it produces.** The installer writes the cluster administrator
 kubeconfig and the initial administrator password into the work area when it
@@ -1081,16 +1069,13 @@ declared node present, and only then, each node's virtual media is ejected and
 its BMC is pointed at the installed disk through the substrate's
 disk-boot entry point, which powers nothing on, in node-name order. An
 installation wait that returns while a declared node is missing releases
-nothing and fails the block naming each missing node. When that node is the
-rendezvous host, the failure says that it still runs the bootstrap control
-plane from the live image, because the assisted service stopped installing
-after another host's error and its recovery never pivots that host, and that
-recovery is a destroy and a fresh apply. Only a read in which every request
-was answered, the cluster with this build's identity, names a node missing or
-the rendezvous host stranded. When a request of that read fails, or the
-cluster does not answer with this build's identity, the block also releases
-nothing, and the failure says the cluster could not be read, that no media was
-released, and that the remedy is to repeat the apply; it offers no destroy.
+nothing and reports bounded missing node names. Only a read in which every
+request was answered by the cluster with this build's identity can establish
+that a node is absent from the listing. If that read lacks the rendezvous
+node, the stop keeps the media attached and names a destroy preview before
+a fresh apply. When a request fails or the cluster answers with another
+identity, the stop asks the operator to restore access and repeat the apply.
+The unread case leaves the media attached.
 Any other missing node or incomplete installation keeps the media attached
 and asks for the cluster to be inspected before the apply is repeated.
 
@@ -1253,7 +1238,9 @@ time by a budget its frozen request carries, never by a value the adapter
 chooses: the media request's build budget of 1,800 seconds, and the install
 request's boot budget, the per-round boot allowance of its slowest arm for each
 fan-out round, never less than 900 seconds, plus [firmware](#cluster-size),
-and its bootstrap and installation wait budgets of 5,400 seconds each. A
+and its bootstrap and installation wait budgets of 5,400 seconds each. The
+[wait diagnostic](#installation) distinguishes a spent budget from the
+installer exhausting its own timeout. A
 round's allowance is 600 seconds behind emulated BMCs, 1,800 behind physical
 ones; the
 KubeVirt arm publishes its own ([cluster size](#cluster-size)). The image build runs

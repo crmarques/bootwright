@@ -242,15 +242,10 @@
     # hosts and credentials, and the next build discards the work area its log
     # is in.
     - name: Refuse a build the installer failed
-      ansible.builtin.fail:
-        msg: >-
-          the installer failed to build the boot image of cluster
-          {{ bootwright_cluster_media_request.identity.cluster }} (exit status
-          {{ containercluster_media_agent_built.rc }}). Nothing was published.
-          The installer's log on the controller,
-          {{ containercluster_media_agent_work }}/.openshift_install.log, names
-          the cause; read it before repeating bootwright apply, which discards
-          the work area and builds the image again.
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        containercluster_media_agent_refusal: build-refused
+        containercluster_media_agent_refusal_detail: ''
       when:
         - containercluster_media_agent_built.rc != 0
         - containercluster_media_agent_built.rc not in containercluster_media_agent_budget_spent_codes
@@ -284,17 +279,10 @@
       register: containercluster_media_agent_fallback
 
     - name: Refuse an image built from a downloaded base image
-      ansible.builtin.fail:
-        msg: >-
-          the installer could not read the base image of cluster
-          {{ bootwright_cluster_media_request.identity.cluster }} from its
-          release and downloaded one instead, so its nodes would not install
-          from the release registry. The likely cause is that the release
-          registry's certificate verifies against neither the controller's
-          system roots nor the cluster's additionalTrustBundleRefs, or that the
-          mirror lacks the release; the work area's .openshift_install.log
-          names the read that failed. Nothing was published; fix the trust
-          bundle or the mirror, then repeat bootwright apply.
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        containercluster_media_agent_refusal: build-source-unreachable
+        containercluster_media_agent_refusal_detail: ''
       when: containercluster_media_agent_fallback.matched | int > 0
 
     - name: Find the image the installer produced

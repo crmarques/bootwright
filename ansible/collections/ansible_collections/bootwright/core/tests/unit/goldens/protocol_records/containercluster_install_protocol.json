@@ -170,6 +170,111 @@
     }
   },
   {
+    "case": "refused wait-host-error",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "wait-host-error"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused wait-budget-spent",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "wait-budget-spent"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused wait-timeout",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "wait-timeout"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused wait-stalled",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "wait-stalled"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused wait-unclassified",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "wait-unclassified"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused wait-restore-refused",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "wait-restore-refused"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused media-release-unproved",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "media-release-unproved"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
     "case": "refused unnamed",
     "records": [],
     "result": {

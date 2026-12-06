@@ -208,9 +208,13 @@ outcome:
       could not be restored and the installer never ran.
   returned: when O(wait) is set
   type: str
-message:
-  description: With O(wait), why the milestone was never reached, leading with its classification.
-  returned: when O(wait) is set and the outcome is not C(reached)
+reason:
+  description: A closed installer wait refusal reason.
+  returned: when an installer wait fails to reach its milestone
+  type: str
+detail:
+  description: Bounded milestone and registration information for the refusal.
+  returned: when an installer wait fails to reach its milestone
   type: str
 restored:
   description: With O(wait), whether this wait or an earlier one of this apply restored the installer's kubeconfig.
@@ -727,11 +731,9 @@ def registration(request):
     declared = [node.get("name") for node in request.get("nodes") or [] if isinstance(node, dict)]
     hosts = json.loads(body)[0]["hosts"]
     unready = []
-    bad = {"insufficient", "disconnected", "pending-for-input", "preparing-failed",
-           "installing-pending-user-action", "error"}
     for name in declared:
         for host in hosts:
-            if name not in host_names(host) or not isinstance(host.get("status"), str) or host["status"] not in bad:
+            if name not in host_names(host) or not isinstance(host.get("status"), str) or host["status"] not in waiting.BAD_HOST_STATES:
                 continue
             try:
                 validations = json.loads(host.get("validations_info") or "{}")

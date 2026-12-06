@@ -1,9 +1,8 @@
-"""Every message an installer wait fails with, byte for byte.
+"""Every refusal reason and detail an installer wait publishes.
 
 Each scenario is a scripted installer, (rc, stderr, seconds) per run, what the
 restore before each attempt does, and what the read of the registered hosts
-after a stall answers. The exact message each scenario produces is pinned,
-with the outcome it is classified as.
+after a stall answers. Pin the detail and reason for each classified outcome.
 """
 
 from __future__ import annotations
@@ -56,133 +55,27 @@ SCENARIOS = {
 
 
 EXPECTED = {
-    'reached':
-        '',
-    'host error':
-        'the assisted service moved a declared host into error and stopped installing this cluster, so '
-        'waiting again would watch a state that cannot change. A cluster diverted into recovery is never '
-        'pivoted out of bootstrap, so an install left short of a declared node does not finish on its '
-        'own. Repair the host, then take the cluster back and perform a fresh apply: destroy this '
-        'context, or, where its nodes are virtual, preview the narrower destroy of this cluster alone '
-        'with bootwright destroy --dry-run --from-stage clusters --clusters sno --context lab.\nThe installer did not '
-        'reach bootstrap-complete for sno.',
-    'host error stopped':
-        'the assisted service moved a declared host into error and stopped installing this cluster, so '
-        'waiting again would watch a state that cannot change. A cluster diverted into recovery is never '
-        'pivoted out of bootstrap, so an install left short of a declared node does not finish on its '
-        'own. Repair the host, then take the cluster back and perform a fresh apply: destroy this '
-        'context, or, where its nodes are virtual, preview the narrower destroy of this cluster alone '
-        'with bootwright destroy --dry-run --from-stage clusters --clusters sno --context lab.\nThe installer did not '
-        'reach bootstrap-complete for sno.',
-    'unclassified':
-        'this give-up is not one the installer can be resumed after, so the wait ran once and stopped. '
-        'Read the installer output before repeating the apply.\nThe installer did not reach '
-        'bootstrap-complete for sno.',
-    'timeout':
-        'the installer stopped watching on its own compiled deadline, and this wait had no budget or '
-        'attempt left to re-invoke it. The cluster keeps converging across that give-up, so the operator '
-        'conditions reported here are its state at the last give-up rather than proof of a failed '
-        'install; repeat the apply to resume watching where this attempt stopped.\nThe installer did not '
-        'reach bootstrap-complete for sno.',
-    'cluster init resumed then timeout':
-        "this wait's budget of 4703 seconds was spent while the installer was still watching, so timeout "
-        'stopped it: the installer did not give up on its own. The cluster keeps converging after the '
-        'wait is stopped, so this is no proof of a failed install; repeat the apply to resume watching '
-        'under a fresh budget.\nThe installer did not reach bootstrap-complete for sno.',
-    'budget spent':
-        "this wait's budget of 4703 seconds was spent while the installer was still watching, so timeout "
-        'stopped it: the installer did not give up on its own. The cluster keeps converging after the '
-        'wait is stopped, so this is no proof of a failed install; repeat the apply to resume watching '
-        'under a fresh budget.\nThe installer did not reach bootstrap-complete for sno.',
-    'budget spent by a kill':
-        "this wait's budget of 4703 seconds was spent while the installer was still watching, so timeout "
-        'stopped it: the installer did not give up on its own. The cluster keeps converging after the '
-        'wait is stopped, so this is no proof of a failed install; repeat the apply to resume watching '
-        'under a fresh budget.\nThe installer did not reach bootstrap-complete for sno.',
-    'stall':
-        'the cluster reached ready but the rendezvous node never started installing. It starts only once '
-        'every declared node reports known, so a node that never booted the image, whose declared '
-        'hardware address is not the one it registers with, or whose install disk was rejected holds the '
-        'cluster there.\nThe installer did not reach bootstrap-complete for sno.',
-    'stall then stopped':
-        'the cluster reached ready but the rendezvous node never started installing. It starts only once '
-        'every declared node reports known, so a node that never booted the image, whose declared '
-        'hardware address is not the one it registers with, or whose install disk was rejected holds the '
-        "cluster there. The installer was re-invoked after that give-up, and this wait's budget of 4703 "
-        'seconds stopped that attempt.\nThe installer did not reach bootstrap-complete for sno.',
-    'stall then timeout':
-        'the cluster reached ready but the rendezvous node never started installing. It starts only once '
-        'every declared node reports known, so a node that never booted the image, whose declared '
-        'hardware address is not the one it registers with, or whose install disk was rejected holds the '
-        "cluster there. The installer was re-invoked after that give-up, and this wait's budget of 4703 "
-        'seconds stopped that attempt.\nThe installer did not reach bootstrap-complete for sno.',
-    'stall read one':
-        'node master-1 never registered with the assisted service on the rendezvous host, so the cluster '
-        'reached ready but the rendezvous node never started installing: it starts installing only once '
-        'every declared node reports known. A node that never booted the image, or whose declared '
-        'hardware address is not the one it registers with, keeps the cluster from installing. the '
-        'cluster reached ready but the rendezvous node never started installing. It starts only once '
-        'every declared node reports known, so a node that never booted the image, whose declared '
-        'hardware address is not the one it registers with, or whose install disk was rejected holds the '
-        "cluster there. The installer was re-invoked after that give-up, and this wait's budget of 4703 "
-        'seconds stopped that attempt.\nThe installer did not reach bootstrap-complete for sno.',
-    'stall read one no stop':
-        'node master-1 never registered with the assisted service on the rendezvous host, so the cluster '
-        'reached ready but the rendezvous node never started installing: it starts installing only once '
-        'every declared node reports known. A node that never booted the image, or whose declared '
-        'hardware address is not the one it registers with, keeps the cluster from installing. the '
-        'cluster reached ready but the rendezvous node never started installing. It starts only once '
-        'every declared node reports known, so a node that never booted the image, whose declared '
-        'hardware address is not the one it registers with, or whose install disk was rejected holds the '
-        'cluster there.\nThe installer did not reach bootstrap-complete for sno.',
-    'timeout read two unready':
-        'nodes master-1, master-2 never registered with the assisted service on the rendezvous host. The '
-        'rendezvous node starts installing only once every declared node reports known. A node that never '
-        'booted the image, or whose declared hardware address is not the one it registers with, keeps the '
-        'cluster from installing. node master-0 is insufficient: Host isnot ready[0m; failing '
-        'validations: ntp-synced, has-inventory. the installer stopped watching on its own compiled '
-        'deadline, and this wait had no budget or attempt left to re-invoke it. The cluster keeps '
-        'converging across that give-up, so the operator conditions reported here are its state at the '
-        'last give-up rather than proof of a failed install; repeat the apply to resume watching where '
-        'this attempt stopped.\nThe installer did not reach bootstrap-complete for sno.',
-    'spent read unready':
-        'node master-0 is error: Host failed; failing validations: . node master-2 is disconnected: ; '
-        "failing validations: connected. this wait's budget of 4703 seconds was spent while the installer "
-        'was still watching, so timeout stopped it: the installer did not give up on its own. The cluster '
-        'keeps converging after the wait is stopped, so this is no proof of a failed install; repeat the '
-        'apply to resume watching under a fresh budget.\nThe installer did not reach bootstrap-complete '
-        'for sno.',
-    'stall failed read':
-        'the cluster reached ready but the rendezvous node never started installing. It starts only once '
-        'every declared node reports known, so a node that never booted the image, whose declared '
-        'hardware address is not the one it registers with, or whose install disk was rejected holds the '
-        "cluster there. The installer was re-invoked after that give-up, and this wait's budget of 4703 "
-        'seconds stopped that attempt.\nThe installer did not reach bootstrap-complete for sno.',
-    'install stall':
-        'the cluster reached ready but the rendezvous node never started installing. It starts only once '
-        'every declared node reports known, so a node that never booted the image, whose declared '
-        'hardware address is not the one it registers with, or whose install disk was rejected holds the '
-        "cluster there. The installer was re-invoked after that give-up, and this wait's budget of 4703 "
-        'seconds stopped that attempt.\nThe installer did not reach install-complete for sno.',
-    'restored then unclassified':
-        'this give-up is not one the installer can be resumed after, so the wait ran once and stopped. '
-        'Read the installer output before repeating the apply.\nThe installer did not reach '
-        "bootstrap-complete for sno. This apply restored the installer's kubeconfig from the kept copy "
-        'before waiting.',
-    'restored then reached':
-        '',
-    'restore refused':
-        "the installer's administrator kubeconfig in the work area of cluster sno no longer parses, and "
-        'the copy this installation kept names no identity or another one than this apply recorded before '
-        'its first effect, so it was not restored and the installer did not wait for bootstrap-complete. '
-        "Destroy the cluster's installation first: bootwright destroy --context lab ejects its media and "
-        'discards the work area, and the apply after it builds the image afresh',
-    'restore refused install':
-        "the installer's administrator kubeconfig in the work area of cluster sno no longer parses, and "
-        'the copy this installation kept names no identity or another one than this apply recorded before '
-        'its first effect, so it was not restored and the installer did not wait for install-complete. '
-        "Destroy the cluster's installation first: bootwright destroy --context lab ejects its media and "
-        'discards the work area, and the apply after it builds the image afresh',
+    "reached": None,
+    "host error": "bootstrap-complete",
+    "host error stopped": "bootstrap-complete",
+    "unclassified": "bootstrap-complete",
+    "timeout": "bootstrap-complete",
+    "cluster init resumed then timeout": "bootstrap-complete",
+    "budget spent": "bootstrap-complete",
+    "budget spent by a kill": "bootstrap-complete",
+    "stall": "bootstrap-complete",
+    "stall then stopped": "bootstrap-complete:budget-ended",
+    "stall then timeout": "bootstrap-complete:budget-ended",
+    "stall read one": "bootstrap-complete:budget-ended:missing.1",
+    "stall read one no stop": "bootstrap-complete:missing.1",
+    "timeout read two unready": "bootstrap-complete:missing.1:missing.2:node.0.insufficient.has-inventory.ntp-synced",
+    "spent read unready": "bootstrap-complete:node.0.error:node.2.disconnected.connected",
+    "stall failed read": "bootstrap-complete:budget-ended",
+    "install stall": "install-complete:budget-ended",
+    "restored then unclassified": "bootstrap-complete:restored",
+    "restored then reached": None,
+    "restore refused": "bootstrap-complete",
+    "restore refused install": "install-complete",
 }
 
 
@@ -210,9 +103,10 @@ def outcome(scenario):
 
 
 @pytest.mark.parametrize("name", list(SCENARIOS))
-def test_each_wait_fails_with_its_pinned_message(name):
-    message, unused = outcome(SCENARIOS[name])
-    assert (message or "") == EXPECTED[name], repr(message)
+def test_each_wait_fails_with_its_bounded_detail(name):
+    reason, wait = outcome(SCENARIOS[name])
+    assert wait.result.get("detail") == EXPECTED[name]
+    assert reason == (None if OUTCOMES[name] == "reached" else "wait-" + OUTCOMES[name])
 
 
 OUTCOMES = {
@@ -258,11 +152,10 @@ def test_the_inspection_waits_through_the_bounded_runner(run_module, monkeypatch
                  "identity": "a" * 64}
     result = run_module(inspection, arguments)
     assert result["outcome"] == "unclassified" and result["rc"] == 1 and result["changed"] is False
-    assert result["message"].startswith("this give-up is not one the installer can be resumed after")
+    assert result["reason"] == "wait-unclassified" and result["detail"] == "install-complete"
     assert [argv[3:7] for argv in runs] == [["/opt/installer", "agent", "wait-for", "install-complete"]]
     assert runs[0][0] == "/usr/bin/timeout" and runs[0][8] == str(tmp_path)
-    assert run_module(inspection, dict(arguments, restored=True))["message"].endswith(
-        "This apply restored the installer's kubeconfig from the kept copy before waiting.")
+    assert run_module(inspection, dict(arguments, restored=True))["detail"] == "install-complete:restored"
     assert run_module(inspection, dict(arguments, wait="bootstrap-complete"))["outcome"] == "reached"
     refused = run_module(inspection, dict(arguments, registered=True))
     assert refused["failed"] is True and "exclusive" in refused["msg"]

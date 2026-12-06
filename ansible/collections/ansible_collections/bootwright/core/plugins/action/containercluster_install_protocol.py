@@ -20,6 +20,8 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 REFUSALS = ("target-unanswered", "hardware-mismatch", "identity-mismatch", "machine-running", "tpm-absent", "firmware-setting-mismatch",
             "firmware-setting-not-applied", "media-missing", "private-delivery", "controller-read", "media-insert", "media-eject",
             "node-unreachable", "root-volume-mismatch")
+CLUSTER_REFUSALS = ("wait-host-error", "wait-budget-spent", "wait-timeout", "wait-stalled", "wait-unclassified",
+                    "wait-restore-refused", "media-release-unproved")
 MAX_NODE = 999
 MAX_NAMES = 128
 
@@ -144,6 +146,8 @@ def unproved(found, unplaced=()):
 def refused(arguments):
     """The reason a node's refusal is named by: the refusal and the node's position."""
     reason, node = arguments.get("reason"), arguments.get("node")
+    if reason in CLUSTER_REFUSALS and node is None:
+        return reason
     if reason not in REFUSALS:
         raise ValueError("refusal reason")
     if isinstance(node, str) and node.isdigit() and node == str(int(node)):

@@ -1,0 +1,11 @@
+---
+- name: Publish the named boot-media refusal
+  bootwright.core.containercluster_media_protocol:
+    phase: refused
+    reason: '{{ containercluster_media_agent_refusal }}'
+    detail: '{{ containercluster_media_agent_refusal_detail }}'
+  no_log: true
+
+- name: Stop the boot-media run at the named refusal
+  ansible.builtin.fail: {}
+  no_log: true

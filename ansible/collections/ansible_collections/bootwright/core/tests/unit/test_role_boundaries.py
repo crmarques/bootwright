@@ -45,33 +45,8 @@ ROLE_COMMANDS_TO_CONVERT = {
     "plugins/filter/run_content_digest.py": {
         "62 [bootwright apply]": 1
     },
-    "plugins/module_utils/containercluster_install_wait.py": {
-        "64 [bootwright destroy]": 1,
-        "98 [bootwright destroy]": 1
-    },
     "plugins/module_utils/libvirt_nm_connections.py": {
         "750 [bootwright machine]": 1
-    },
-    "roles/containercluster_install_agent/tasks/apply.yml": {
-        "Refuse an installation with no whole kubeconfig to read its cluster through/ansible.builtin.fail/msg [bootwright destroy]": 1
-    },
-    "roles/containercluster_install_agent/tasks/waits.yml": {
-        "Refuse media release until every declared node completed installation/ansible.builtin.fail/msg [bootwright destroy]": 1
-    },
-    "roles/containercluster_media_agent/tasks/apply.yml": {
-        "Refuse a work area an earlier context of the same name built/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Refuse an installer that does not build the declared release/ansible.builtin.assert/fail_msg [bootwright apply]": 1,
-        "Refuse to rebuild a work area a node may have been handed the image in/ansible.builtin.fail/msg [bootwright destroy]": 1
-    },
-    "roles/containercluster_media_agent/tasks/build.yml": {
-        "Refuse a build the installer failed/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Refuse an image built from a downloaded base image/ansible.builtin.fail/msg [bootwright apply]": 1
-    },
-    "roles/containercluster_media_agent/tasks/destroy.yml": {
-        "Refuse to remove a work area an earlier context of the same name built/ansible.builtin.fail/msg [bootwright destroy]": 1
-    },
-    "roles/containercluster_media_agent/tasks/observe.yml": {
-        "Refuse the hand-over from a work area an earlier context of the same name built/ansible.builtin.fail/msg [bootwright destroy]": 1
     },
     "roles/machine_power/tasks/bmc_restart.yml": {
         "Refuse a restart while the powered-on host may be reading virtual media/ansible.builtin.assert/fail_msg [bootwright machine]": 1

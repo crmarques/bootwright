@@ -21,6 +21,8 @@
   no_log: true
 
 - name: Report why this milestone was never reached
-  ansible.builtin.fail:
-    msg: '{{ containercluster_install_agent_wait.message }}'
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_install_agent_refusal: '{{ containercluster_install_agent_wait.reason }}'
+    containercluster_install_agent_refusal_detail: '{{ containercluster_install_agent_wait.detail }}'
   when: containercluster_install_agent_wait.outcome != 'reached'

@@ -23,7 +23,6 @@ from ansible.template import Templar
 
 from ansible_collections.bootwright.core.plugins.action import containercluster_install_protocol as protocol
 from ansible_collections.bootwright.core.plugins.module_utils import containercluster_cluster_read as reading
-from ansible_collections.bootwright.core.plugins.module_utils import containercluster_install_wait as waiting
 from ansible_collections.bootwright.core.plugins.modules.containercluster_install_inspect import KEPT, KUBECONFIG, keep, observe
 from ansible_collections.bootwright.core.tests.unit.role_tasks import Interpreter, LOADER, TaskFailed
 
@@ -414,13 +413,13 @@ def test_the_apply_proves_the_hosted_cluster_directories_before_any_effect():
 
 
 def refused(observation):
-    """Whether the apply's refusal fires over what its first inspection named, and its message."""
+    """Whether the apply refuses the first inspection and the reason it publishes."""
     refusal = one("apply.yml", lambda task: task.get("name") == "Refuse an installation with no whole kubeconfig to read its cluster through")
     templar = Templar(loader=LOADER, variables={
         "bootwright_cluster_install_request": {"identity": {"cluster": "sno", "context": "lab"}},
         "containercluster_install_agent_before": {"observation": observation},
     })
-    return templar.evaluate_conditional(refusal["when"]), templar.template(refusal["ansible.builtin.fail"]["msg"])
+    return templar.evaluate_conditional(refusal["when"]), refusal["vars"]["containercluster_install_agent_refusal"]
 
 
 # The copy every read goes through is kept before the first effect, and an
@@ -437,10 +436,7 @@ def test_the_apply_keeps_its_kubeconfig_and_refuses_without_one_before_its_first
     assert entries[kept][INSPECT]["keep"] is True
     assert kept < refusal < first_read < mark < boot
     assert refused({"identity": IDENTITY})[0] is False
-    fires, message = refused({"identity": ""})
-    assert fires is True
-    assert "cluster sno" in message and "Nothing was changed" in message
-    assert "bootwright destroy --context lab" in message
+    assert refused({"identity": ""}) == (True, "wait-restore-refused")
 
 
 # A first apply over an installer file an interrupted rewrite cut short keeps
@@ -495,14 +491,14 @@ def resolved_state(registered):
 
 
 def release_gate(registered, state):
-    """Whether the media release gate fires over that state, and its message."""
+    """Whether the media release gate fires over that state and the detail it publishes."""
     entries = apply_tasks()
     task = entries[only(entries, lambda task: task.get("name") ==
                         "Refuse media release until every declared node completed installation")]
     scope = dict(task["vars"], bootwright_cluster_install_request=COMPACT,
                  containercluster_install_agent_state=state, **registered)
     templar = Templar(loader=LOADER, variables=scope)
-    return templar.evaluate_conditional(task["when"]), " ".join(templar.template(task["ansible.builtin.fail"]["msg"]).split())
+    return templar.evaluate_conditional(task["when"]), templar.template(task["vars"]["containercluster_install_agent_refusal_detail"])
 
 
 def test_media_release_is_gated_by_a_fresh_read_after_the_installation_wait():
@@ -516,22 +512,17 @@ def test_media_release_is_gated_by_a_fresh_read_after_the_installation_wait():
     assert entries[gate - 1]["ansible.builtin.import_tasks"] == "cluster_state.yml"
 
 
-@pytest.mark.parametrize("registered,refuses,stranded", [
-    (reads(), False, False),
-    (reads(nodes="master-0"), True, False),
-    (reads(nodes="master-1"), True, True),
-    (reads(history_state="Partial"), True, False),
+@pytest.mark.parametrize("registered,refuses,expected_detail", [
+    (reads(), False, None),
+    (reads(nodes="master-0"), True, "incomplete:missing.1"),
+    (reads(nodes="master-1"), True, "rendezvous:missing.0"),
+    (reads(history_state="Partial"), True, "incomplete"),
 ])
-def test_media_release_names_the_stranded_rendezvous_only_from_a_read_that_lacks_it(registered, refuses, stranded):
-    fires, message = release_gate(registered, resolved_state(registered))
+def test_media_release_names_the_missing_nodes_only_from_a_read_that_lacks_them(registered, refuses, expected_detail):
+    fires, detail = release_gate(registered, resolved_state(registered))
     assert fires is refuses
     if refuses:
-        assert "No installation media was released" in message
-        assert "could not be read" not in message
-        assert ("bootstrap control plane" in message and "destroy this context, or, where its nodes are virtual" in message
-                and "--from-stage clusters --clusters compact" in message) is stranded
-        if not stranded:
-            assert "Keep the installation media attached" in message
+        assert detail == expected_detail
 
 
 # An apply after a host error found the rendezvous host missing goes back
@@ -556,15 +547,7 @@ def test_a_replay_of_a_stranded_rendezvous_fails_the_same_way():
         templar = Templar(loader=LOADER, variables=dict(scope, item=vip))
         assert not all(templar.evaluate_conditional(condition) for condition in probe["when"])
     assert release_gate(registered, state) == first
-    assert first[0] is True and "perform a fresh apply: destroy this context, or, where its nodes are virtual" in first[1]
-    assert "--from-stage clusters --clusters compact --context lab." in first[1]
-
-
-def test_the_host_error_hint_names_a_destroy_and_a_fresh_apply_never_a_repeat():
-    hint = waiting.HOST_ERROR_HINT % ("compact", "lab")
-    assert "perform a fresh apply: destroy this context, or, where its nodes are virtual" in hint
-    assert "--from-stage clusters --clusters compact --context lab." in hint
-    assert "repeat the apply" not in hint.lower()
+    assert first == (True, "rendezvous:missing.0")
 
 
 # A read that fails after the installation wait counts every declared node
@@ -573,11 +556,7 @@ def test_the_host_error_hint_names_a_destroy_and_a_fresh_apply_never_a_repeat():
 @pytest.mark.parametrize("registered", [reads(nodes_rc=1), reads(cluster_rc=1)])
 def test_a_failed_read_after_the_wait_releases_nothing_and_offers_no_destroy(registered):
     state = resolved_state(registered)
-    fires, message = release_gate(registered, state)
-    assert fires is True
-    assert "could not be read" in message and "Repeat the apply" in message
-    assert "No installation media was released" in message
-    assert "Destroy" not in message and "bootstrap control plane" not in message
+    assert release_gate(registered, state) == (True, "unread")
 
 
 def test_a_failed_node_read_cannot_prove_presence_from_partial_stdout():

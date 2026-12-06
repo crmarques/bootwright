@@ -61,32 +61,29 @@
 # A read that failed proves nothing about which nodes the cluster holds: the
 # nodes read then counts every declared node missing. Only a read in which
 # every request was answered, the cluster with this build's identity, can show
-# the rendezvous host absent and so name it stranded.
+# which declared nodes it lacks.
 - name: Refuse media release until every declared node completed installation
-  ansible.builtin.fail:
-    msg: >-
-      {% if containercluster_install_agent_unread | bool -%}
-      cluster {{ bootwright_cluster_install_request.identity.cluster }} could not
-      be read with this build's identity after its installation wait, so nothing
-      proved which declared nodes completed installation. No installation media
-      was released. Repeat the apply to read the cluster again.
-      {%- else -%}
-      cluster {{ bootwright_cluster_install_request.identity.cluster }} has not
-      proved installation complete; missing declared nodes:
-      {{ containercluster_install_agent_state.missing | sort | join(', ') or 'none' }}.
-      {{ ('Rendezvous host ' ~ containercluster_install_agent_rendezvous ~
-          ' still runs the bootstrap control plane from the live image; '
-          ~ 'assisted recovery after a host error never pivots it. Take the cluster '
-          ~ 'back and perform a fresh apply: destroy this context, or, where its '
-          ~ 'nodes are virtual, preview the narrower destroy of this cluster alone '
-          ~ 'with bootwright destroy --dry-run --from-stage clusters --clusters '
-          ~ bootwright_cluster_install_request.identity.cluster
-          ~ ' --context ' ~ bootwright_cluster_install_request.identity.context ~ '.')
-         if containercluster_install_agent_rendezvous in containercluster_install_agent_state.missing
-         else 'Keep the installation media attached and inspect the cluster before repeating the apply.' }}
-      No installation media was released.
-      {%- endif %}
+  ansible.builtin.include_tasks: refuse.yml
   vars:
+    containercluster_install_agent_refusal: media-release-unproved
+    containercluster_install_agent_refusal_detail: >-
+      {%- if containercluster_install_agent_unread -%}
+      unread
+      {%- else -%}
+      {%- set missing = containercluster_install_agent_state.missing -%}
+      {%- set summary = namespace(detail='rendezvous' if containercluster_install_agent_rendezvous in missing else 'incomplete', more=false) -%}
+      {%- for node in bootwright_cluster_install_request.nodes -%}
+      {%- if node.name in missing and not summary.more -%}
+      {%- set item = ':missing.' ~ loop.index0 -%}
+      {%- if (summary.detail ~ item) | length <= 155 -%}
+      {%- set summary.detail = summary.detail ~ item -%}
+      {%- else -%}
+      {%- set summary.more = true -%}
+      {%- endif -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{- summary.detail ~ (':more' if summary.more else '') -}}
+      {%- endif -%}
     containercluster_install_agent_rendezvous: >-
       {{ (bootwright_cluster_install_request.nodes | selectattr('address', 'equalto', bootwright_cluster_install_request.rendezvous)
           | map(attribute='name') | sort | first) | default('') }}

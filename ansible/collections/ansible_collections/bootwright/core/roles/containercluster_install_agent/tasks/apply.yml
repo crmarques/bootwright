@@ -95,19 +95,10 @@
 # prove it, so booting a node would start an installation nothing could ever
 # prove complete. This refuses before the first effect instead.
 - name: Refuse an installation with no whole kubeconfig to read its cluster through
-  ansible.builtin.fail:
-    msg: >-
-      the work area of cluster {{ bootwright_cluster_install_request.identity.cluster }}
-      holds no whole administrator kubeconfig naming this installation's
-      identity to read the cluster through: either the copy an earlier attempt
-      kept names none, or none was kept and the installer's own file is
-      missing, cut short by an interrupted write, larger than the 64 KiB the
-      inspection reads, or not in the form the installer writes. Nothing was
-      changed. Destroy the
-      cluster's installation first: bootwright destroy --context
-      {{ bootwright_cluster_install_request.identity.context }} ejects its
-      media and discards the work area, and the apply after it builds the image
-      afresh
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_install_agent_refusal: wait-restore-refused
+    containercluster_install_agent_refusal_detail: before-boot
   when: (containercluster_install_agent_before.observation.identity | default('')) | length == 0
 
 - name: Read cluster state before the node phase

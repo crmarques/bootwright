@@ -56,6 +56,7 @@ from ansible_collections.bootwright.core.plugins.modules import containercluster
 from ansible_collections.bootwright.core.plugins.modules.containercluster_install_inspect import (
     AGENT_CONFIG, AUTH_CONFIG, KEPT, RESTORED, STATE, UNTOUCHED, registration, restore)
 from ansible_collections.bootwright.core.tests.unit import role_tasks
+from ansible_collections.bootwright.core.tests.unit.plugins.action.test_protocol_records_unchanged import run as run_protocol
 from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 
 ROLES = pathlib.Path(__file__).resolve().parents[2] / "roles"
@@ -182,7 +183,7 @@ def wait_task():
 # classifies the result; wait.yml binds the frozen budget and reports.
 def test_each_installer_wait_is_one_inspection_bound_to_its_phases_budget_and_one_failure():
     tasks = trusted(INSTALL / "tasks" / "wait.yml")
-    assert [next(key for key in task if "." in key) for task in tasks] == [INSPECT, "ansible.builtin.fail"]
+    assert [next(key for key in task if "." in key) for task in tasks] == [INSPECT, "ansible.builtin.include_tasks"]
     task = wait_task()
     assert task[INSPECT]["wait"] == "{{ containercluster_install_agent_milestone }}"
     assert task[INSPECT]["budget"] == "{{ containercluster_install_agent_budget }}"
@@ -191,9 +192,34 @@ def test_each_installer_wait_is_one_inspection_bound_to_its_phases_budget_and_on
     for task in role_tasks.flatten(tasks):
         assert not {"until", "retries", "loop"} & set(task), task.get("name")
     report = tasks[1]
-    assert report["ansible.builtin.fail"]["msg"] == "{{ containercluster_install_agent_wait.message }}"
+    assert report["ansible.builtin.include_tasks"] == "refuse.yml"
+    assert report["vars"]["containercluster_install_agent_refusal"] == "{{ containercluster_install_agent_wait.reason }}"
+    assert report["vars"]["containercluster_install_agent_refusal_detail"] == "{{ containercluster_install_agent_wait.detail }}"
     assert report["when"] == "containercluster_install_agent_wait.outcome != 'reached'"
     assert not (INSTALL / "tasks" / "wait_attempt.yml").exists()
+
+
+def test_a_wait_refusal_publishes_only_bounded_detail_before_the_censored_stop(monkeypatch):
+    registration = {"read": True, "unready": [
+        {"name": "master-0", "status": "insufficient", "message": "private status",
+         "validations": ["has-inventory", "ntp-synced", "sufficient-memory", "a-private-token"]},
+        {"name": "master-1", "status": "private-state"},
+    ]}
+    report = waiting.wait({"nodes": NODES}, "bootstrap-complete", 1, lambda seconds: (124, "private stderr"),
+                          lambda: UNTOUCHED, lambda: registration)
+    template = scope(INSTALL, containercluster_install_agent_wait=report)
+    include = trusted(INSTALL / "tasks" / "wait.yml")[1]
+    assert template.evaluate_conditional(include["when"])
+    variables = {key: template.template(value) for key, value in include["vars"].items()}
+    publish, stop = trusted(INSTALL / "tasks" / include["ansible.builtin.include_tasks"])
+    assert publish["no_log"] is True
+    assert stop["no_log"] is True and stop["ansible.builtin.fail"] == {}
+    arguments = scope(INSTALL, **variables).template(publish["bootwright.core.containercluster_install_protocol"])
+    result = run_protocol("containercluster_install_protocol", arguments, monkeypatch)
+    assert result["records"] == [[{
+        "phase": "refused", "reason": "wait-budget-spent",
+        "detail": "bootstrap-complete:node.0.insufficient.has-inventory.ntp-synced:more",
+    }, False]]
 
 
 def attempted(rc, stderr=""):
@@ -211,12 +237,12 @@ def attempted(rc, stderr=""):
 
 
 def failure(rc, stderr, stalled=False):
-    """The message a wait whose last attempt ended so fails with, or None when it reached the milestone."""
+    """The reason a wait whose last attempt ended so names, or None when it reached the milestone."""
     record = {"rc": rc, "stderr": stderr, "stalled": stalled, "restored": False, "refused": False}
     outcome = waiting.classify(record)
     if outcome == "reached":
         return None
-    return waiting.message(outcome, record, INSTALL_REQUEST, "bootstrap-complete", 4703)
+    return "wait-" + outcome
 
 
 @pytest.mark.parametrize("rc", SPENT)
@@ -225,8 +251,7 @@ def test_an_attempt_the_budget_stopped_is_the_budget_spent_and_never_resumed(rc)
     # only the exit status keeps the wait from going on.
     assert attempted(rc)[1] is False
     assert attempted(rc, TIMED_OUT)[1] is False
-    message = failure(rc, TIMED_OUT)
-    assert message.startswith("this wait's budget of 4703 seconds was spent while the installer was still watching")
+    assert failure(rc, TIMED_OUT) == "wait-budget-spent"
 
 
 def test_only_a_give_up_the_installer_can_resume_from_is_resumed():
@@ -241,12 +266,12 @@ def test_only_a_give_up_the_installer_can_resume_from_is_resumed():
 
 def test_the_budget_spent_is_told_apart_from_the_installers_own_give_ups():
     assert attempted(1, TIMED_OUT)[1] is True
-    assert failure(1, TIMED_OUT).startswith("the installer stopped watching on its own compiled deadline")
+    assert failure(1, TIMED_OUT) == "wait-timeout"
     # No attempt ran because nothing of the budget was left.
-    assert failure(None, "").startswith("this wait's budget of 4703 seconds was spent")
+    assert failure(None, "") == "wait-budget-spent"
     # A host in error stopped the installation whatever stopped the wait.
     for rc in (1,) + SPENT:
-        assert failure(rc, "cluster has hosts in error").startswith("the assisted service moved a declared host into error")
+        assert failure(rc, "cluster has hosts in error") == "wait-host-error"
     assert failure(0, "") is None
     record = attempted(0)[0]
     assert (record["rc"], record["stderr"], waiting.classify(record)) == (0, "", "reached")
@@ -348,11 +373,11 @@ class Wait:
         self.started = None
 
     def run(self, milestone="bootstrap-complete"):
-        """Wait for one milestone; the message it failed with, or None when it was reached."""
+        """Wait for one milestone and return its refusal reason when it stops short."""
         self.started = self.clock.seconds
         self.result = waiting.wait(self.request, milestone, self.budget, self.installer, self.restore, self.read,
                                    self.result.get("restored", False), lambda: self.clock.seconds, self.pause)
-        return self.result.get("message")
+        return self.result.get("reason")
 
     def pause(self, seconds):
         self.pauses.append(seconds)
@@ -390,13 +415,13 @@ def test_a_wait_that_reaches_its_milestone_runs_the_installer_once():
     assert wait.runs == [(0, 4703)] and wait.pauses == []
 
 
-@pytest.mark.parametrize("stderr, hint", [
-    (HOST_ERROR, "the assisted service moved a declared host into error"),
-    ("level=fatal msg=\"failed to fetch the cluster\"", "this give-up is not one the installer can be resumed after"),
+@pytest.mark.parametrize("stderr, reason", [
+    (HOST_ERROR, "wait-host-error"),
+    ("level=fatal msg=\"failed to fetch the cluster\"", "wait-unclassified"),
 ], ids=["host-error", "not-resumable"])
-def test_a_give_up_the_installer_cannot_resume_from_runs_it_once(stderr, hint):
+def test_a_give_up_the_installer_cannot_resume_from_runs_it_once(stderr, reason):
     wait = Wait([(1, stderr, 600)])
-    assert wait.run().startswith(hint)
+    assert wait.run() == reason
     assert len(wait.runs) == 1 and wait.pauses == []
 
 
@@ -411,27 +436,27 @@ def test_each_attempt_is_given_what_the_budget_has_left_when_it_starts():
 
 def test_a_give_up_near_the_deadline_pauses_only_for_what_is_left_and_runs_no_more():
     wait = Wait([(1, TIMED_OUT, 4690)])
-    assert wait.run().startswith("the installer stopped watching on its own compiled deadline")
+    assert wait.run() == "wait-timeout"
     assert wait.runs == [(0, 4703)] and wait.pauses == [13]
     assert wait.clock.seconds - wait.started == 4703
 
 
 def test_repeated_give_ups_end_with_the_budget():
     wait = Wait([(1, TIMED_OUT, 20)] * 41, budget=100)
-    assert wait.run().startswith("the installer stopped watching on its own compiled deadline")
+    assert wait.run() == "wait-timeout"
     assert wait.runs == [(0, 100), (50, 50)] and wait.pauses == [30, 30]
 
 
 def test_quick_give_ups_end_with_the_last_attempt():
     wait = Wait([(1, TIMED_OUT, 1)] * 41)
-    assert wait.run().startswith("the installer stopped watching on its own compiled deadline")
+    assert wait.run() == "wait-timeout"
     assert len(wait.runs) == 41 and wait.pauses == [30] * 40
 
 
 @pytest.mark.parametrize("stopped", SPENT)
 def test_a_wait_the_budget_stops_ends_within_it_and_one_grace(stopped):
     wait = Wait([(0, "", 10**6)], stopped=stopped)
-    assert wait.run().startswith("this wait's budget of 4703 seconds was spent while the installer was still watching")
+    assert wait.run() == "wait-budget-spent"
     assert wait.runs == [(0, 4703)]
     assert wait.clock.seconds - wait.started <= 4703 + 30
 
@@ -439,20 +464,19 @@ def test_a_wait_the_budget_stops_ends_within_it_and_one_grace(stopped):
 @pytest.mark.parametrize("stopped", SPENT)
 def test_a_stall_stays_the_diagnosis_when_the_budget_stops_the_attempt_after_it(stopped):
     wait = Wait([(1, STALLED, 60), (0, "", 10**6)], stopped=stopped)
-    message = wait.run()
-    assert message.startswith("the cluster reached ready but the rendezvous node never started installing")
-    assert "this wait's budget of 4703 seconds stopped that attempt" in message
+    assert wait.run() == "wait-stalled"
+    assert wait.result["detail"] == "bootstrap-complete:budget-ended"
     assert wait.runs == [(0, 4703), (90, 4613)]
 
 
 def test_a_later_give_up_of_another_kind_replaces_the_stall():
     wait = Wait([(1, STALLED, 60), (1, TIMED_OUT, 60), (0, "", 10**6)])
-    assert wait.run().startswith("this wait's budget of 4703 seconds was spent while the installer was still watching")
+    assert wait.run() == "wait-budget-spent"
 
 
 def test_a_host_in_error_is_the_diagnosis_even_after_a_stall():
     wait = Wait([(1, STALLED, 60), (1, HOST_ERROR, 60)])
-    assert wait.run().startswith("the assisted service moved a declared host into error")
+    assert wait.run() == "wait-host-error"
     assert len(wait.runs) == 2
 
 
@@ -464,7 +488,7 @@ def test_the_next_wait_starts_afresh():
     # A stall the first wait recovered from is not the second one's diagnosis.
     wait = Wait([(1, STALLED, 60), (0, "", 600), (0, "", 10**6)])
     assert wait.run("bootstrap-complete") is None
-    assert wait.run("install-complete").startswith("this wait's budget of 4703 seconds was spent")
+    assert wait.run("install-complete") == "wait-budget-spent"
 
 
 def work_area(root, installer, kept):
@@ -501,10 +525,8 @@ def test_a_wait_whose_kept_copy_names_another_cluster_refuses_before_the_install
     cut = kubeconfig()[:200]
     work = work_area(tmp_path / "work", cut, kept)
     wait = Wait([(0, "", 600)], work=work, identity=anchor())
-    message = wait.run()
-    assert message.startswith("the installer's administrator kubeconfig in the work area of cluster sno no longer "
-                              "parses, and the copy this installation kept names no identity or another one")
-    assert "did not wait for bootstrap-complete" in message and "bootwright destroy --context lab" in message
+    assert wait.run() == "wait-restore-refused"
+    assert wait.result["detail"] == "bootstrap-complete"
     assert wait.restores == ["refused"] and wait.runs == []
     assert (work / "auth" / "kubeconfig").read_bytes() == cut and (work / KEPT).read_bytes() == kept
     assert wait.result["restored"] is False
@@ -597,28 +619,24 @@ def test_the_read_after_a_stall_runs_inside_the_wait_under_no_log():
 # each declared node no registered host carries the name of, and the failure
 # leads with it, also when the budget stopped the attempt after the stall.
 @pytest.mark.serial
-@pytest.mark.parametrize("registered, named", [
-    (("master-0", "master-2"), "node master-1 never registered"),
-    (("master-0",), "nodes master-1, master-2 never registered"),
+@pytest.mark.parametrize("registered, missing", [
+    (("master-0", "master-2"), "missing.1"),
+    (("master-0",), "missing.1:missing.2"),
 ], ids=["one node", "two nodes"])
-def test_a_stall_names_each_declared_node_that_never_registered(tmp_path, service, registered, named):
+def test_a_stall_names_each_declared_node_that_never_registered(tmp_path, service, registered, missing):
     service.answer = (200, listed(*registered))
     wait = Wait([(1, STALLED, 60), (0, "", 10**6)], work=asset_state(tmp_path / "work"), nodes=NODES)
-    message = wait.run()
-    assert message.startswith(named + " with the assisted service on the rendezvous host, so the cluster "
-                              "reached ready but the rendezvous node never started installing")
-    assert "this wait's budget of 4703 seconds stopped that attempt" in message
-    assert message.endswith("The installer did not reach bootstrap-complete for sno.")
-    assert service.seen == [READ] and TOKEN not in message
+    assert wait.run() == "wait-stalled"
+    assert wait.result["detail"] == "bootstrap-complete:budget-ended:" + missing
+    assert service.seen == [READ] and TOKEN not in wait.result["detail"]
 
 
 @pytest.mark.serial
 def test_a_wait_that_stalls_again_and_again_reads_once(tmp_path, service):
     service.answer = (200, listed("master-0", "master-1"))
     wait = Wait([(1, STALLED, 1)] * 41, work=asset_state(tmp_path / "work"), nodes=NODES)
-    message = wait.run()
-    assert message.startswith("node master-2 never registered with the assisted service")
-    assert "stopped that attempt" not in message
+    assert wait.run() == "wait-stalled"
+    assert wait.result["detail"] == "bootstrap-complete:missing.2"
     assert len(wait.runs) == 41 and len(wait.reads) == 1 and service.seen == [READ]
 
 
@@ -635,9 +653,8 @@ def test_a_read_that_names_no_node_keeps_the_stalls_own_hint(tmp_path, service, 
     service.answer = answer
     wait = Wait([(1, STALLED, 60), (1, STALLED, 60), (0, "", 10**6)], work=asset_state(tmp_path / "work", state),
                 nodes=NODES)
-    message = wait.run()
-    assert message.startswith("the cluster reached ready but the rendezvous node never started installing")
-    assert "this wait's budget of 4703 seconds stopped that attempt" in message
+    assert wait.run() == "wait-stalled"
+    assert wait.result["detail"] == "bootstrap-complete:budget-ended"
     assert len(wait.reads) == 1 and wait.reads[0]["read"] is (answer[0] == 200 and answer[1] != b"not json" and state)
     assert service.seen == ([READ] if state else [])
 
@@ -649,7 +666,7 @@ def test_a_rendezvous_host_that_does_not_answer_keeps_the_stalls_own_hint(tmp_pa
     closed.server_close()
     monkeypatch.setattr(inspection, "SERVICE_PORT", port)
     wait = Wait([(1, STALLED, 60)] + [(1, STALLED, 4690)], work=asset_state(tmp_path / "work"), nodes=NODES)
-    assert wait.run().startswith("the cluster reached ready but the rendezvous node never started installing")
+    assert wait.run() == "wait-stalled"
     assert wait.reads == [{"read": False, "unregistered": []}]
 
 
@@ -663,8 +680,7 @@ def test_a_rendezvous_host_that_does_not_answer_keeps_the_stalls_own_hint(tmp_pa
 ], ids=["reached", "reached after a stall", "host error", "host error after a stall", "not resumable"])
 def test_success_host_errors_and_unrelated_failures_do_not_read_registered_hosts(tmp_path, service, script):
     wait = Wait(script, work=asset_state(tmp_path / "work"), nodes=NODES)
-    message = wait.run()
-    assert message is None or not message.startswith(("node", "the cluster reached ready"))
+    assert wait.run() in (None, "wait-host-error", "wait-unclassified")
     assert wait.reads == [] and service.seen == []
 
 
@@ -674,9 +690,8 @@ def test_success_host_errors_and_unrelated_failures_do_not_read_registered_hosts
 # condition keeps the token from being sent.
 def test_a_host_in_error_after_a_stall_reads_nothing_when_the_budget_stopped_its_attempt(tmp_path, service):
     wait = Wait([(1, STALLED, 60), (1, HOST_ERROR, 10**6)], work=asset_state(tmp_path / "work"), nodes=NODES)
-    message = wait.run()
+    assert wait.run() == "wait-host-error"
     assert wait.result["rc"] == 124 and wait.result["outcome"] == "host-error"
-    assert message.startswith("the assisted service moved a declared host into error and stopped installing")
     assert wait.reads == [] and service.seen == []
 
 
@@ -857,9 +872,9 @@ def test_every_budget_clock_counts_true_seconds_across_a_daylight_saving_change(
 def test_a_failed_wait_names_the_kubeconfig_it_restored(tmp_path):
     work = work_area(tmp_path / "work", kubeconfig()[:200], kubeconfig())
     wait = Wait([(1, HOST_ERROR, 60)], work=work, identity=anchor())
-    message = wait.run()
+    assert wait.run() == "wait-host-error"
     assert wait.restores == [RESTORED]
-    assert "restored the installer's kubeconfig from the kept copy before waiting" in message
+    assert wait.result["detail"] == "bootstrap-complete:restored"
 
 
 @pytest.mark.serial
@@ -870,11 +885,10 @@ def test_a_failed_wait_names_the_kubeconfig_it_restored(tmp_path):
 ])
 def test_bootstrap_timeout_or_budget_spent_reads_hosts_once(tmp_path, service, script):
     wait = Wait(script, work=asset_state(tmp_path / "work"), nodes=NODES)
-    message = wait.run()
-    assert message.startswith("nodes master-1, master-2 never registered")
-    assert "reached ready" not in message and "never started installing" not in message
+    assert wait.run() in {"wait-budget-spent", "wait-timeout"}
+    assert wait.result["detail"] == "bootstrap-complete:missing.1:missing.2"
     assert service.seen == [READ]
-    assert TOKEN not in message
+    assert TOKEN not in wait.result["detail"]
 
 
 # The installer gives up on its own compiled deadline just short of the
@@ -883,16 +897,12 @@ def test_bootstrap_timeout_or_budget_spent_reads_hosts_once(tmp_path, service, s
 @pytest.mark.serial
 def test_the_installers_own_timeout_reads_hosts_and_names_no_stall(tmp_path, service):
     wait = Wait([(1, TIMED_OUT, 4690)], work=asset_state(tmp_path / "work"), nodes=NODES)
-    message = wait.run()
+    assert wait.run() == "wait-timeout"
     assert wait.runs == [(0, 4703)] and wait.pauses == [13]
     assert wait.result["rc"] == 1 and wait.result["outcome"] == "timeout"
     assert len(wait.reads) == 1 and service.seen == [READ]
-    assert message.startswith("nodes master-1, master-2 never registered with the assisted service on the "
-                              "rendezvous host. The rendezvous node starts installing only once every declared "
-                              "node reports known.")
-    assert "reached ready" not in message and "never started installing" not in message
-    assert "the installer stopped watching on its own compiled deadline" in message
-    assert TOKEN not in message
+    assert wait.result["detail"] == "bootstrap-complete:missing.1:missing.2"
+    assert TOKEN not in wait.result["detail"]
 
 
 def test_install_wait_timeout_never_reads_assisted_hosts(tmp_path, service):
@@ -910,11 +920,8 @@ def test_bootstrap_diagnosis_leads_with_missing_then_bad_state_nodes(tmp_path, s
     )
     service.answer = (200, json.dumps(hosts).encode())
     wait = Wait([(0, "", 10**6)], work=asset_state(tmp_path / "work"), nodes=NODES)
-    message = wait.run()
-    assert message.startswith("node master-1 never registered")
-    assert "node master-0 is insufficient: disk is too small" in message
-    assert "has-min-valid-disks" in message
-    assert message.index("master-1") < message.index("master-0")
+    assert wait.run() == "wait-budget-spent"
+    assert wait.result["detail"] == "bootstrap-complete:missing.1:node.0.insufficient.has-min-valid-disks"
     assert service.seen == [READ]
 
 
@@ -961,3 +968,20 @@ def test_linux_preflight_marker_and_deadline_bracket_handoff():
     physical = trusted(ROLES / "substrate_baremetal_machine/tasks/boot_media.yml")
     steps = [task["name"] for task in physical]
     assert steps.index("Check the caller's boot deadline before sending power-on") < steps.index("Power the machine on and poll it to running")
+
+
+@pytest.mark.parametrize("version,refused", [
+    ({"rc": 0, "stdout_lines": ["openshift-install 4.21.15"]}, False),
+    ({"rc": 2, "stdout_lines": ["openshift-install 4.21.15"]}, True),
+    ({"rc": 0, "stdout_lines": ["", "openshift-install 4.21.15"]}, True),
+    ({}, True),
+])
+def test_unusable_published_installer_version_uses_the_tooling_refusal(version, refused):
+    probe = found(MEDIA, "apply.yml", lambda task: task.get("register") == "containercluster_media_agent_version")
+    assert probe["failed_when"] is False and probe["no_log"] is True
+    gate = found(MEDIA, "apply.yml", lambda task: (task.get("vars") or {}).get(
+        "containercluster_media_agent_refusal") == "tooling-not-installed")
+    assert gate["ansible.builtin.include_tasks"] == "refuse.yml"
+    request = {"release": {"version": "4.21.15"}}
+    template = scope(MEDIA, bootwright_cluster_media_request=request, containercluster_media_agent_version=version)
+    assert template.evaluate_conditional(gate["when"]) is refused

@@ -538,6 +538,7 @@ func (c InstallCapability) runWithOutputs(ctx context.Context, execution lifecyc
 	if operation == "apply" {
 		maps.Copy(refusals, preBootRefusals(execution.Context, execution.Continuation, request))
 		maps.Copy(refusals, rootVolumeRefusals(execution, request))
+		maps.Copy(refusals, waitRefusals(execution, request))
 	}
 	// The attempt adds the placement's identity and host key. The serving
 	// certificate and each node's own credentials are lent here.

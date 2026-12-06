@@ -31,15 +31,10 @@
 # earlier context of the same name built offers nothing and refuses, naming it,
 # so the removal after this read never runs.
 - name: Refuse the hand-over from a work area an earlier context of the same name built
-  ansible.builtin.fail:
-    msg: >-
-      the work area {{ bootwright_cluster_media_request.workRoot }} of cluster
-      {{ bootwright_cluster_media_request.identity.cluster }} was built by an earlier
-      context named {{ bootwright_cluster_media_request.identity.context }}, which
-      left it when it was deleted, so its kept administrator access is not this
-      context's to hand over; nothing was changed. Confirm nothing uses that area,
-      remove it by hand, then repeat bootwright destroy --context
-      {{ bootwright_cluster_media_request.identity.context }}
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_media_agent_refusal: media-foreign
+    containercluster_media_agent_refusal_detail: ''
   when:
     - bootwright_cluster_media_output is defined
     - containercluster_media_agent_foreign | bool

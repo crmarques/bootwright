@@ -172,12 +172,12 @@ def media_scope(tmp_path, observation, **variables):
 
 
 def refusal():
-    return one([task for task in tasks(MEDIA, "apply.yml") if "ansible.builtin.fail" in task
+    return one([task for task in tasks(MEDIA, "apply.yml") if task.get("ansible.builtin.include_tasks") == "refuse.yml"
                 and task["name"].startswith("Refuse to rebuild")], "refuse a rebuild")
 
 
 def incarnation_refusal():
-    return one([task for task in tasks(MEDIA, "apply.yml") if "ansible.builtin.fail" in task
+    return one([task for task in tasks(MEDIA, "apply.yml") if task.get("ansible.builtin.include_tasks") == "refuse.yml"
                 and task["name"].startswith("Refuse a work area an earlier context")], "refuse another incarnation")
 
 
@@ -200,9 +200,8 @@ def test_a_work_area_another_incarnation_built_is_refused_before_any_effect(tmp_
                         bootwright_cluster_media_material={"incarnation": "64769:4242"})
     rendering = Templar(loader=LOADER, variables=scope)
     assert rendering.evaluate_conditional(task["when"]) is foreign
-    message = rendering.template(task["ansible.builtin.fail"]["msg"])
-    assert message.startswith("the work area %s of cluster sno was built by an earlier context named lab" % request(tmp_path)["workRoot"])
-    assert "64769" not in message
+    assert task["vars"]["containercluster_media_agent_refusal"] == "media-foreign"
+    assert task["vars"]["containercluster_media_agent_refusal_detail"] == ""
     apply = tasks(MEDIA, "apply.yml")
     read = one([index for index, entry in enumerate(apply) if entry.get("register") == "containercluster_media_agent_built"], "read the receipt")
     included = one([index for index, entry in enumerate(apply) if entry.get("ansible.builtin.include_tasks") == "build.yml"], "include the build")
@@ -226,14 +225,11 @@ def refuses(tmp_path, observation):
 
 PUBLISHED = {"booted": False, "image": True, "inserted": False, "inputs": DIGEST, "installer": RELEASE, "work": True}
 CHANGES = {
-    "no image": ({"image": False}, "no image built there is published any more"),
-    "no receipt": ({"inputs": "", "installer": ""}, "no receipt there records what its image was built from"),
-    "other inputs": ({"inputs": "b" * 64}, "the inputs frozen now are not the ones its image was built from"),
-    "other installer": ({"installer": "4.21.14"},
-                        "its image was built by installer 4.21.14 and this cluster declares 4.21.15"),
-    "no image and other inputs": ({"image": False, "inputs": "b" * 64},
-                                  "no image built there is published any more, and the inputs frozen now are "
-                                  "not the ones its image was built from"),
+    "no image": ({"image": False}, "image-absent"),
+    "no receipt": ({"inputs": "", "installer": ""}, "receipt-absent"),
+    "other inputs": ({"inputs": "b" * 64}, "inputs-changed"),
+    "other installer": ({"installer": "4.21.14"}, "release-changed"),
+    "no image and other inputs": ({"image": False, "inputs": "b" * 64}, "image-absent:inputs-changed"),
 }
 
 
@@ -242,14 +238,10 @@ def test_an_area_a_node_may_have_been_handed_the_image_in_refuses_naming_why_and
     observation = dict(PUBLISHED, booted=True, inserted=True, **change)
     assert refuses(tmp_path, observation) is True
     task = refusal()
-    message = Templar(loader=LOADER, variables=media_scope(tmp_path, observation, **task["vars"])).template(
-        task["ansible.builtin.fail"]["msg"])
-    assert message == (
-        "a node of cluster sno may have been handed the boot image built in its work area, so the area holds the "
-        "state that node installs from and the cluster's only administrator access, and building the image again "
-        "would start by discarding it; it would be built again because %s. Nothing was changed. Destroy the "
-        "cluster's installation first: bootwright destroy --context lab ejects its media before the work area is "
-        "discarded, and the apply after it builds the image afresh" % cause)
+    assert task["vars"]["containercluster_media_agent_refusal"] == "media-held"
+    detail = Templar(loader=LOADER, variables=media_scope(tmp_path, observation, **task["vars"])).template(
+        task["vars"]["containercluster_media_agent_refusal_detail"])
+    assert detail == cause
 
 
 @pytest.mark.parametrize("change", [change for change, _cause in CHANGES.values()], ids=list(CHANGES))

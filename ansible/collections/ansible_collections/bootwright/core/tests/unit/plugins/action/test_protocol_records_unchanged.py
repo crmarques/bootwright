@@ -21,6 +21,8 @@ from types import SimpleNamespace
 
 import pytest
 from ansible.plugins.action import ActionBase
+from ansible_collections.bootwright.core.plugins.action.containercluster_install_protocol import CLUSTER_REFUSALS
+from ansible_collections.bootwright.core.plugins.action.containercluster_media_protocol import REFUSALS as MEDIA_REFUSALS
 from ansible_collections.bootwright.core.plugins.action.managedos_install_protocol import CONVERGENCE_REFUSALS
 
 GOLDENS = pathlib.Path(__file__).resolve().parents[2] / "goldens" / "protocol_records"
@@ -133,7 +135,7 @@ CASES = {
         {"observation": {"container": "quay.io/x"}},
         {"observation": RUNNING, "listeners": [dict(LISTENERS[0], protocol="ftp")]},
     ),
-    "containercluster_media_protocol": common([]) + completions(
+    "containercluster_media_protocol": common([{"reason": reason} for reason in MEDIA_REFUSALS]) + completions(
         {"observation": {"image": True, "inputs": DIGEST, "installer": "4.21.15", "work": False}},
         {"observation": {"image": False, "inputs": "x", "installer": "", "work": True}},
         {"observation": {}},
@@ -215,7 +217,7 @@ CASES = {
         {"reason": "hardware-mismatch", "node": 0}, {"reason": "identity-mismatch", "node": "2"},
         {"reason": "machine-running", "node": 999}, {"reason": "machine-running", "node": 1000},
         {"reason": "root-volume-mismatch", "node": 2},
-    ]) + completions(
+    ] + [{"reason": reason} for reason in CLUSTER_REFUSALS]) + completions(
         {"identity": "c" * 64, "state": CLUSTER},
         {"identity": "d" * 64, "state": dict(CLUSTER, completed="true", missing=["sno-01"], media=["sno-01"])},
         {"state": {"media": []}},

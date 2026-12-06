@@ -1,0 +1,11 @@
+---
+- name: Publish the named cluster installation refusal
+  bootwright.core.containercluster_install_protocol:
+    phase: refused
+    reason: '{{ containercluster_install_agent_refusal }}'
+    detail: '{{ containercluster_install_agent_refusal_detail }}'
+  no_log: true
+
+- name: Stop the cluster installation at the named refusal
+  ansible.builtin.fail: {}
+  no_log: true

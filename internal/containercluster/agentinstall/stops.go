@@ -57,4 +57,10 @@ var stops = []diagnostics.Stop{openshiftPlanStateMissing, openshiftInputUnprojec
 	openshiftOutcomeUnusable, openshiftRequestInvalid, openshiftMachineProofMissing, openshiftEvidenceInvalid, openshiftEvidenceUnsettled,
 	openshiftEvidenceMismatch, openshiftNodeRefused, clusterRootVolumeMismatch, openshiftKubeconfigUnnamed, openshiftKeptNodeHanded}
 
-func Stops() []diagnostics.Stop { return slices.Clone(stops) }
+func Stops() []diagnostics.Stop {
+	catalog := slices.Clone(stops)
+	for _, refusal := range slices.Concat(installWaitRefusals, mediaRefusalStops) {
+		catalog = append(catalog, refusal.stop)
+	}
+	return catalog
+}

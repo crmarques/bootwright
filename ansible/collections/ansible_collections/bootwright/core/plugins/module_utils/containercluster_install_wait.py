@@ -60,45 +60,13 @@ RESUMABLE = re.compile(STALLED.pattern + r"|" + TIMED_OUT.pattern
                        + r"|failed to initialize the cluster|timed out waiting for the condition")
 HOST_ERROR = re.compile(r"has hosts in error|updated status from [a-z-]+ to error(?![-a-z])")
 
-HOST_ERROR_HINT = (
-    "the assisted service moved a declared host into error and stopped installing this cluster, so waiting again "
-    "would watch a state that cannot change. A cluster diverted into recovery is never pivoted out of bootstrap, so "
-    "an install left short of a declared node does not finish on its own. Repair the host, then take the cluster back "
-    "and perform a fresh apply: destroy this context, or, where its nodes are virtual, preview the narrower destroy of "
-    "this cluster alone with bootwright destroy --dry-run --from-stage clusters --clusters %s --context %s.")
-STALLED_HINT = (
-    "the cluster reached ready but the rendezvous node never started installing. It starts only once every declared "
-    "node reports known, so a node that never booted the image, whose declared hardware address is not the one it "
-    "registers with, or whose install disk was rejected holds the cluster there.")
-STOPPED_AFTER_STALL = (
-    "The installer was re-invoked after that give-up, and this wait's budget of %s seconds stopped that attempt.")
-BUDGET_SPENT_HINT = (
-    "this wait's budget of %s seconds was spent while the installer was still watching, so timeout stopped it: the "
-    "installer did not give up on its own. The cluster keeps converging after the wait is stopped, so this is no "
-    "proof of a failed install; repeat the apply to resume watching under a fresh budget.")
-TIMEOUT_HINT = (
-    "the installer stopped watching on its own compiled deadline, and this wait had no budget or attempt left to "
-    "re-invoke it. The cluster keeps converging across that give-up, so the operator conditions reported here are its "
-    "state at the last give-up rather than proof of a failed install; repeat the apply to resume watching where this "
-    "attempt stopped.")
-UNCLASSIFIED_HINT = (
-    "this give-up is not one the installer can be resumed after, so the wait ran once and stopped. Read the installer "
-    "output before repeating the apply.")
-# Only a stall proves the cluster reached ready: after the installer's own
-# timeout or a spent budget the hint names the nodes and nothing more.
-UNREGISTERED_HINT = (
-    "%s %s never registered with the assisted service on the rendezvous host%s starts installing only once every "
-    "declared node reports known. A node that never booted the image, or whose declared hardware address is not the "
-    "one it registers with, keeps the cluster from installing.")
-UNREGISTERED_STALL = ", so the cluster reached ready but the rendezvous node never started installing: it"
-UNREGISTERED_OTHER = ". The rendezvous node"
-UNREACHED = "\nThe installer did not reach %s for %s."
-RESTORED_NOTE = " This apply restored the installer's kubeconfig from the kept copy before waiting."
-RESTORE_REFUSED = (
-    "the installer's administrator kubeconfig in the work area of cluster %s no longer parses, and the copy this "
-    "installation kept names no identity or another one than this apply recorded before its first effect, so it was "
-    "not restored and the installer did not wait for %s. Destroy the cluster's installation first: bootwright "
-    "destroy --context %s ejects its media and discards the work area, and the apply after it builds the image afresh")
+BAD_HOST_STATES = frozenset(("insufficient", "disconnected", "pending-for-input", "preparing-failed",
+                             "installing-pending-user-action", "error"))
+VALIDATION_IDS = frozenset(("connected", "has-inventory", "has-min-valid-disks", "ntp-synced", "sufficient-installation-disk",
+                            "sufficient-cores", "sufficient-memory", "belongs-to-machine-cidr",
+                            "valid-platform-network-settings", "compatible-agent", "compatible-with-cluster-platform"))
+# The result protocol permits 160 ASCII bytes of refusal detail.
+DETAIL_BYTES = 160
 
 
 def now():
@@ -172,41 +140,46 @@ def reads_registration(milestone, outcome):
     return milestone == "bootstrap-complete" and outcome in ("stalled", "budget-spent", "timeout")
 
 
-def printable(text):
-    return "".join(character for character in text if character.isprintable())
-
-
-def registered(registration, stalled):
-    """What the read of the registered hosts names: each declared node never registered, and each in a bad state."""
-    if not registration or registration.get("read") is not True:
-        return ""
-    lead = ""
-    missing = registration.get("unregistered") or []
-    if missing:
-        lead = UNREGISTERED_HINT % ("node" if len(missing) == 1 else "nodes", ", ".join(missing),
-                                    UNREGISTERED_STALL if stalled else UNREGISTERED_OTHER) + " "
-    for host in registration.get("unready") or []:
-        lead += "node %s is %s: %s; failing validations: %s. " % (
-            host["name"], host["status"], printable(host["message"]), printable(", ".join(host["validations"])))
-    return lead
-
-
-def message(outcome, record, request, milestone, budget, registration=None, restored=False):
-    """Why the milestone was never reached, leading with the classification, since a run tree keeps only a message's beginning."""
-    identity = request["identity"]
-    if outcome == "restore-refused":
-        return RESTORE_REFUSED % (identity["cluster"], milestone, identity["context"])
-    hints = {"host-error": HOST_ERROR_HINT % (identity["cluster"], identity["context"]), "budget-spent": BUDGET_SPENT_HINT % budget, "timeout": TIMEOUT_HINT,
-             "unclassified": UNCLASSIFIED_HINT}
-    hint = hints.get(outcome, STALLED_HINT)
+def wait_detail(request, milestone, outcome, record, registration, restored):
+    """Describe the wait using frozen node positions and closed result words."""
+    detail = [milestone]
+    if restored:
+        detail.append("restored")
     if outcome == "stalled" and (record["rc"] is None or record["rc"] in SPENT):
-        hint += " " + STOPPED_AFTER_STALL % budget
-    return (registered(registration, outcome == "stalled") + hint + UNREACHED % (milestone, identity["cluster"])
-            + (RESTORED_NOTE if restored else ""))
+        detail.append("budget-ended")
+    if not registration or registration.get("read") is not True:
+        return ":".join(detail)
+
+    positions = {node["name"]: position for position, node in enumerate(request.get("nodes") or [])
+                 if isinstance(node, dict) and isinstance(node.get("name"), str)}
+    missing = sorted({positions[name] for name in registration.get("unregistered") or []
+                      if isinstance(name, str) and name in positions})
+    unready = []
+    omitted = False
+    for host in registration.get("unready") or []:
+        if not isinstance(host, dict):
+            continue
+        name, status = host.get("name"), host.get("status")
+        if not isinstance(name, str) or name not in positions or not isinstance(status, str) or status not in BAD_HOST_STATES:
+            continue
+        position = positions[name]
+        validations = sorted({check for check in host.get("validations") or []
+                              if isinstance(check, str) and check in VALIDATION_IDS})
+        omitted |= len(validations) > 2
+        unready.append((position, ".".join(("node", str(position), status, *validations[:2]))))
+    reports = ["missing.%d" % position for position in missing] + [report for _, report in sorted(unready)]
+    for report in reports:
+        if len(":".join((*detail, report))) > DETAIL_BYTES - len(":more"):
+            omitted = True
+            break
+        detail.append(report)
+    if omitted:
+        detail.append("more")
+    return ":".join(detail)
 
 
 def wait(request, milestone, budget, attempt, restore, read, restored=False, clock=now, pause=time.sleep):
-    """One wait's typed outcome: its attempts, then the read a failed bootstrap wait makes, then its message.
+    """One wait's typed outcome: its attempts, then the read a failed bootstrap wait makes, then bounded detail.
 
     `restored` says whether an earlier wait of the same apply restored the
     installer's kubeconfig; the result carries it on for the next one.
@@ -219,7 +192,8 @@ def wait(request, milestone, budget, attempt, restore, read, restored=False, clo
     result = {"outcome": outcome, "rc": record["rc"], "restored": restored or record["restored"],
               "changed": record["rc"] == 0 or record["restored"]}
     if outcome != "reached":
-        result["message"] = message(outcome, record, request, milestone, budget, registration, result["restored"])
+        result["reason"] = "wait-" + outcome
+        result["detail"] = wait_detail(request, milestone, outcome, record, registration, result["restored"])
     if registration is not None:
         result["registration"] = registration
     return result
