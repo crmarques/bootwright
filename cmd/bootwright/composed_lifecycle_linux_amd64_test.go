@@ -21,6 +21,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/ansiblerunner"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 )
 
@@ -52,6 +53,7 @@ type composedLab struct {
 	rows     map[string]contractRow
 	mutex    sync.Mutex
 	requests map[string]lifecycle.RunRequest
+	lent     map[string]map[string]secrets.Material
 	present  map[string]bool
 	acts     map[string]ledgeredAct
 	// stopped stands in for the operator's machine stop a destroy requires:
@@ -60,7 +62,9 @@ type composedLab struct {
 }
 
 // composedRunner records each run's request for its adapter before the real
-// runner starts it.
+// runner starts it. An observation lends no material files, so it reads the
+// copy of the material its block's last mutation was lent, as a readiness
+// re-proof observes a done server whose attempt cleared its own.
 type composedRunner struct {
 	runner ansiblerunner.Runner
 	lab    *composedLab
@@ -68,7 +72,13 @@ type composedRunner struct {
 
 func (r composedRunner) Run(ctx context.Context, request lifecycle.RunRequest) (lifecycle.RunResult, error) {
 	r.lab.mutex.Lock()
-	r.lab.requests[request.Block] = request
+	recorded := request
+	if request.Operation == "observe" {
+		recorded.Material = r.lab.lent[request.Block]
+	} else {
+		r.lab.lent[request.Block] = copiedMaterial(request.Material)
+	}
+	r.lab.requests[request.Block] = recorded
 	r.lab.mutex.Unlock()
 	return r.runner.Run(ctx, request)
 }
@@ -136,9 +146,21 @@ func (s sharedAutomation) StageForAdmission(ctx context.Context, _ string) (prer
 	return s.Stage(ctx)
 }
 
+func copiedMaterial(material map[string]secrets.Material) map[string]secrets.Material {
+	copied := make(map[string]secrets.Material, len(material))
+	for name, held := range material {
+		parts := map[secrets.Part][]byte{}
+		for _, part := range held.Parts() {
+			parts[part], _ = held.Part(part)
+		}
+		copied[name] = secrets.NewMaterial(parts)
+	}
+	return copied
+}
+
 func newComposedLab(t *testing.T, automation sharedAutomation) *composedLab {
 	t.Helper()
-	lab := &composedLab{t: t, rows: map[string]contractRow{}, requests: map[string]lifecycle.RunRequest{}, present: map[string]bool{}, acts: map[string]ledgeredAct{}}
+	lab := &composedLab{t: t, rows: map[string]contractRow{}, requests: map[string]lifecycle.RunRequest{}, lent: map[string]map[string]secrets.Material{}, present: map[string]bool{}, acts: map[string]ledgeredAct{}}
 	for _, row := range contractRows() {
 		if _, seen := lab.rows[row.implementation]; !seen {
 			lab.rows[row.implementation] = row
