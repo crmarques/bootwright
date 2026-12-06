@@ -4,9 +4,12 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
@@ -77,4 +80,97 @@ func TestPodIPAMExcludesTheAddressesHeldOnItsNetwork(t *testing.T) {
 		t.Fatalf("missing %q in %v", want, diagnostics.Of(err))
 	}
 	compileAcceptance(t, editedExample(t, "lab-networks", network("\n          excludeSubnets:\n            - 198.51.100.0/27\n            - 198.51.100.128/29\n")))
+}
+
+func TestLabNetworksInterfacePoolAdmissionFollowsTheGatewayForwarding(t *testing.T) {
+	t.Parallel()
+	t.Run("IPv4", func(t *testing.T) {
+		const setting = "        ipForwarding: Global\n"
+		for _, mode := range []string{setting, "        ipForwarding: Restricted\n", ""} {
+			compileAcceptance(t, editedExample(t, "lab-networks", exampleEdit{networksCluster, setting, mode}))
+		}
+		off := exampleEdit{networksCluster, "        routingViaHost: true\n", "        routingViaHost: false\n"}
+		refusal := requireRefusal(t, editedExample(t, "lab-networks", off), "api.invariant", "ClusterAddonBinding/metallb", "$.spec.packages.metallb.pools[1].l2.interface")
+		if !strings.Contains(refusal.Message, "needs gatewayConfig.routingViaHost: true") {
+			t.Fatalf("unexpected IPv4 refusal: %+v", refusal)
+		}
+	})
+	t.Run("IPv6", func(t *testing.T) {
+		const binding = `apiVersion: bootwright.io/v1alpha1
+kind: ClusterAddonBinding
+metadata:
+  name: metallb
+spec:
+  clusterRef: features
+  packages:
+    metallb:
+      subscription:
+        channel: example-channel
+        startingCSV: metallb-operator.v0.0.0
+      pools:
+        - name: services
+          addresses:
+            - 2001:db8:3::160-2001:db8:3::167
+          l2:
+            interface: enp2s0
+`
+		const segment = `apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: lab-routed
+spec:
+  provided: false
+  ipv6:
+    cidr: 2001:db8:3::/64
+  libvirt:
+    providerRef: lab-libvirt
+    bridge: virbr-routed
+    forward: none
+    hostAddress: 2001:db8:3::1
+`
+		sources := func(forwarding string) desiredstate.Sources {
+			gateway := "  networking:\n    ovnKubernetesConfig:\n      gatewayConfig:\n        routingViaHost: true\n"
+			if forwarding != "" {
+				gateway += "        ipForwarding: " + forwarding + "\n"
+			}
+			const dns = "    dns-resolver:\n"
+			const secondNIC = `      - name: enp2s0
+        type: ethernet
+        state: up
+
+        ipv4:
+          enabled: false
+
+        ipv6:
+          enabled: true
+          dhcp: false
+          autoconf: false
+
+`
+			edits := []exampleEdit{
+				{"clusters/features/cluster.yaml", "  networking:\n", gateway},
+				{"infra/networkconfigs/lab-guests.yaml", dns, secondNIC + dns},
+			}
+			for number := 1; number <= 3; number++ {
+				machine := fmt.Sprintf("infra/machines/features-%02d.yaml", number)
+				edits = append(edits,
+					exampleEdit{machine, "      - name: enp1s0\n", "      - name: enp1s0\n        segmentRef: lab-guests\n\n      - name: enp2s0\n        segmentRef: lab-routed\n"},
+					exampleEdit{machine, "        interface: enp1s0\n", fmt.Sprintf("        interface: enp1s0\n\n      - name: routed\n        address: 2001:db8:3::%d\n        interface: enp2s0\n", 20+number)},
+				)
+			}
+			input := editedExample(t, "lab-features-ipv6", edits...)
+			input.Files = append(input.Files,
+				desiredstate.NewSourceFile(filepath.Join(input.Roots[0], "metallb.yaml"), []byte(binding)),
+				desiredstate.NewSourceFile(filepath.Join(input.Roots[0], "lab-routed.yaml"), []byte(segment)),
+			)
+			return input
+		}
+		compileAcceptance(t, sources("Global"))
+		for _, mode := range []string{"Restricted", ""} {
+			refusal := requireRefusal(t, sources(mode), "api.invariant", "ClusterAddonBinding/metallb", "$.spec.packages.metallb.pools[0].l2.interface")
+			if !strings.Contains(refusal.Message, "needs gatewayConfig.ipForwarding: Global") {
+				t.Fatalf("unexpected IPv6 refusal for %q: %+v", mode, refusal)
+			}
+		}
+	})
 }
