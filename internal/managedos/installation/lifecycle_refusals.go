@@ -6,6 +6,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 // refusedBeforeBoot are raised only before any installer image is inserted;
@@ -36,7 +37,7 @@ func installerUnfinished(contextName, continuation string, request Request) erro
 		continuation = "bootwright apply --context " + contextName
 	}
 	budget := strconv.Itoa(request.Budgets.Installer.Attempts) + " attempts " + strconv.Itoa(request.Budgets.Installer.DelaySeconds) + " seconds apart"
-	return DetailRefusal{Render: func(detail string) error {
+	return lifecycle.DetailRefusal{Render: func(detail string) error {
 		answer, known := installerLastAnswer[detail]
 		if !known {
 			answer = "its management controller did not answer the last power read"

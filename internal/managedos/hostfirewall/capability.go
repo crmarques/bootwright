@@ -580,7 +580,7 @@ func firewallRefusals(contextName string, request FirewallRequest, removal bool)
 		return installation.MachineRefusal(installation.Request{Identity: installation.Identity{Object: request.Identity.Object}}, stop)(message, remediation)
 	}
 	service := func(render func(service FirewallService) error) error {
-		return installation.DetailRefusal{Render: func(detail string) error {
+		return lifecycle.DetailRefusal{Render: func(detail string) error {
 			at := slices.IndexFunc(request.Services, func(service FirewallService) bool { return service.Name == detail })
 			if at < 0 {
 				return render(FirewallService{Name: "unknown", Networks: []string{"its required networks"}})
@@ -604,7 +604,7 @@ func firewallRefusals(contextName string, request FirewallRequest, removal bool)
 		}),
 		"host-firewall-inactive": refused(firewallInactive, "firewalld is not running on "+machine+", whose install profile enables it",
 			"start firewalld on "+machine+" with systemctl enable --now firewalld, "+again),
-		"host-firewall-failed": installation.DetailRefusal{Render: func(detail string) error {
+		"host-firewall-failed": lifecycle.DetailRefusal{Render: func(detail string) error {
 			cause := installation.DetailOr(detail, func(value string) bool {
 				return slices.Contains([]string{"tooling", "reload", "zone", "write", "address", "runtime-drift", "enable", "ssh-admission"}, value)
 			})

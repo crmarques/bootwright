@@ -21,6 +21,7 @@ import re
 import pytest
 import yaml
 from ansible.errors import AnsibleError
+from ansible.parsing.mod_args import ModuleArgsParser
 from ansible.template import Templar, trust_as_template
 from ansible_collections.bootwright.core.tests.unit import role_tasks
 from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
@@ -28,6 +29,115 @@ from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 COLLECTION = pathlib.Path(__file__).resolve().parents[2]
 ROLES = COLLECTION / "roles"
 PLAYBOOKS = COLLECTION / "playbooks"
+PLUGINS = COLLECTION / "plugins"
+
+BOOTWRIGHT_COMMAND = re.compile(
+    r"(?<![\w-])bootwright[ \t]+"
+    r"(?:(?:-o|--(?:color|context|detail|output|progress|ssh-id-file|ssh-user|width))[= \t]+[^ \t\n]+[ \t]+"
+    r"|--(?:ascii|ssh-ask-password|ssh-ask-sudo-password|ssh-user-for-provisioned)(?:=(?:true|false))?[ \t]+)*"
+    r"(?:apply|catalog|cluster|completion|context|destroy|diff|explain|help|install|logs|machine|"
+    r"policy|rebind-host|render|sbom|secret|status|uninstall|validate|version|-h|--help)(?![\w-])",
+)
+
+# Remove an entry as its role or plugin starts publishing a named reason.
+# Exact counts also reject an obsolete exception and a second occurrence.
+ROLE_COMMANDS_TO_CONVERT = {
+    "plugins/filter/run_content_digest.py": {
+        "62 [bootwright apply]": 1
+    },
+    "plugins/module_utils/containercluster_install_wait.py": {
+        "64 [bootwright destroy]": 1,
+        "98 [bootwright destroy]": 1
+    },
+    "plugins/module_utils/libvirt_nm_connections.py": {
+        "750 [bootwright machine]": 1
+    },
+    "roles/containercluster_install_agent/tasks/apply.yml": {
+        "Refuse an installation with no whole kubeconfig to read its cluster through/ansible.builtin.fail/msg [bootwright destroy]": 1
+    },
+    "roles/containercluster_install_agent/tasks/waits.yml": {
+        "Refuse media release until every declared node completed installation/ansible.builtin.fail/msg [bootwright destroy]": 1
+    },
+    "roles/containercluster_media_agent/tasks/apply.yml": {
+        "Refuse a work area an earlier context of the same name built/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Refuse an installer that does not build the declared release/ansible.builtin.assert/fail_msg [bootwright apply]": 1,
+        "Refuse to rebuild a work area a node may have been handed the image in/ansible.builtin.fail/msg [bootwright destroy]": 1
+    },
+    "roles/containercluster_media_agent/tasks/build.yml": {
+        "Refuse a build the installer failed/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Refuse an image built from a downloaded base image/ansible.builtin.fail/msg [bootwright apply]": 1
+    },
+    "roles/containercluster_media_agent/tasks/destroy.yml": {
+        "Refuse to remove a work area an earlier context of the same name built/ansible.builtin.fail/msg [bootwright destroy]": 1
+    },
+    "roles/containercluster_media_agent/tasks/observe.yml": {
+        "Refuse the hand-over from a work area an earlier context of the same name built/ansible.builtin.fail/msg [bootwright destroy]": 1
+    },
+    "roles/machine_power/tasks/bmc_restart.yml": {
+        "Refuse a restart while the powered-on host may be reading virtual media/ansible.builtin.assert/fail_msg [bootwright machine]": 1
+    },
+    "roles/managedos_install_anaconda/defaults/main.yml": {
+        "managedos_install_anaconda_network_recovery [bootwright destroy]": 3
+    },
+    "roles/managedos_install_anaconda/tasks/apply.yml": {
+        "Refuse an installation whose image-building tooling was never installed/ansible.builtin.fail/msg [bootwright apply]": 1
+    },
+    "roles/managedos_install_anaconda/tasks/network.yml": {
+        "Stop at a commit NetworkManager did not take/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at a declared network NetworkManager refused/ansible.builtin.fail/msg [bootwright apply]": 2,
+        "Stop at a declared network that cut the controller off/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at a declared network the machine did not take/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at a machine that did not answer after its network changed/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at a network apply that did not start/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at a network apply that is still running/ansible.builtin.fail/msg [bootwright apply]": 2,
+        "Stop at a network change still uncommitted after the connection returned/ansible.builtin.fail/msg [bootwright apply]": 2,
+        "Stop at a network change that is still running/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at a network marker the machine did not take/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at a network state Bootwright cannot read/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at a network state read the connection did not complete/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at a rollback NetworkManager refused/ansible.builtin.fail/msg [bootwright apply]": 2,
+        "Stop at a running network that differs from its declaration/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at a running network that drifted from its declaration/ansible.builtin.fail/msg [bootwright apply]": 2,
+        "Stop at a running network the machine did not report/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at an applied network state Bootwright cannot read/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at an apply that reported no checkpoint/ansible.builtin.fail/msg [bootwright apply]": 2
+    },
+    "roles/managedos_install_anaconda/tasks/proved_boot.yml": {
+        "Refuse to boot a proved machine that is not powered off/ansible.builtin.assert/fail_msg [bootwright apply]": 1
+    },
+    "roles/managedos_install_anaconda/tasks/reboot.yml": {
+        "Stop at a machine that did not power off within its budget/ansible.builtin.assert/fail_msg [bootwright apply]": 1,
+        "Stop at a machine that did not restart/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at a machine that refused to power off/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Stop at a restarted machine that did not answer/ansible.builtin.fail/msg [bootwright apply]": 1
+    },
+    "roles/managedos_install_anaconda/tasks/update.yml": {
+        "Refuse a restarted machine that does not prove this installation's marker on its key/ansible.builtin.assert/fail_msg [bootwright apply]": 1,
+        "Stop at a boot the machine did not report before its update's reboot/ansible.builtin.fail/msg [bootwright apply]": 1
+    },
+    "roles/substrate_libvirt_host/tasks/apply.yml": {
+        "Prove the hypervisor closure a controller-hosted provider was given/ansible.builtin.fail/msg [bootwright apply]": 1,
+        "Refuse to reactivate a trunk a Machine still runs on/ansible.builtin.assert/fail_msg [bootwright machine]": 1,
+        "Refuse to restart a network a Machine still runs on/ansible.builtin.assert/fail_msg [bootwright machine]": 1
+    },
+    "roles/substrate_libvirt_host/tasks/destroy.yml": {
+        "Refuse to remove a network nothing proves idle/ansible.builtin.assert/fail_msg [bootwright machine]": 1,
+        "Refuse to remove a trunk nothing proves idle/ansible.builtin.assert/fail_msg [bootwright machine]": 1
+    },
+    "roles/substrate_libvirt_machine/tasks/destroy.yml": {
+        "Refuse to remove a machine that is not shut off/ansible.builtin.assert/fail_msg [bootwright machine]": 1,
+        "Refuse to undefine a machine that is no longer shut off or gone/ansible.builtin.assert/fail_msg [bootwright machine]": 1
+    }
+}
+
+CENSORED_MESSAGES_TO_CONVERT = {
+    ("roles/containercluster_install_agent/tasks/apply.yml", "Refuse media whose logical root volume differs from its Machine proof"),
+    ("roles/managedos_install_anaconda/tasks/apply.yml", "Prove the installed marker matches this frozen installation"),
+    ("roles/managedos_install_anaconda/tasks/apply.yml", "Refuse to register a machine that does not hold this installation's marker"),
+    ("roles/managedos_install_anaconda/tasks/proved_boot.yml", "Refuse a booted disk that does not hold this installation"),
+    ("roles/managedos_install_anaconda/tasks/update.yml", "Refuse to update a machine that does not hold this installation's marker"),
+    ("roles/managedos_install_anaconda/tasks/update.yml", "Refuse a restarted machine that does not prove this installation's marker on its key"),
+}
 
 # Every key a task may carry beside its one action.
 KEYWORDS = frozenset({
@@ -215,6 +325,112 @@ def text(value):
 
 def hidden(task):
     return task.get("no_log") is True
+
+
+def automation_documents(directory):
+    for path in sorted(directory.rglob("*")):
+        if path.suffix in {".yml", ".yaml"} and path.is_file():
+            for document in yaml.safe_load_all(path.read_text()):
+                yield path.relative_to(COLLECTION).as_posix(), document
+
+
+def plugin_strings(path):
+    """Runtime strings, including adjacent literals that Python joins."""
+    tree = ast.parse(path.read_text(), filename=str(path))
+    documentation = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and ast.get_docstring(node) is not None:
+            documentation.add(node.body[0].value)
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(target, ast.Name) and target.id in {"DOCUMENTATION", "EXAMPLES", "RETURN"} for target in targets):
+                documentation.update(ast.walk(node.value))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node not in documentation:
+            yield str(node.lineno), node.value
+
+
+def yaml_strings(item, location=""):
+    if isinstance(item, dict):
+        if isinstance(item.get("name"), str):
+            location = item["name"]
+        for key, value in item.items():
+            yield from yaml_strings(value, f"{location}/{key}".lstrip("/"))
+    elif isinstance(item, list):
+        for value in item:
+            yield from yaml_strings(value, location)
+    elif isinstance(item, str):
+        yield location, item
+
+
+def command_sites():
+    found = {}
+
+    def collect(path, values):
+        for location, value in values:
+            for match in BOOTWRIGHT_COMMAND.findall(value):
+                site = f"{location} [{match}]"
+                authored = found.setdefault(path, {})
+                authored[site] = authored.get(site, 0) + 1
+
+    for directory in (ROLES, PLAYBOOKS):
+        for path, document in automation_documents(directory):
+            collect(path, yaml_strings(document))
+    for path in sorted(PLUGINS.rglob("*.py")):
+        collect(path.relative_to(COLLECTION).as_posix(), plugin_strings(path))
+    return found
+
+
+def test_no_role_or_plugin_text_names_a_bootwright_command():
+    assert command_sites() == ROLE_COMMANDS_TO_CONVERT, "Ansible publishes the reason and Go renders the command"
+
+
+def imported_tasks(path, action_name, args):
+    if action_name == "import_tasks":
+        target = args.get("file", args.get("_raw_params", ""))
+        candidate = path.parent / target
+    else:
+        role = args.get("name", "").removeprefix("bootwright.core.")
+        target = args.get("tasks_from", "main")
+        candidate = ROLES / role / "tasks" / target
+    if not target or "{{" in str(candidate):
+        return None
+    if not candidate.suffix:
+        candidate = candidate.with_suffix(".yml")
+    candidate = candidate.resolve()
+    if candidate.is_relative_to(COLLECTION) and candidate.is_file():
+        return candidate
+    return None
+
+
+def censored_messages(path, tasks, parents=(), ancestors=()):
+    for visit in role_tasks.visits(tasks, parents=parents):
+        task = visit.task
+        action_name = (action(task) or "").rsplit(".", 1)[-1]
+        if action_name not in {"assert", "fail", "import_tasks", "import_role", "action", "local_action"}:
+            continue
+        censored = next((item["no_log"] for item in (task, *reversed(visit.parents)) if "no_log" in item), False)
+        if str(censored).strip().lower() in {"", "false", "no", "off", "none", "0", "n", "f"}:
+            continue
+        parsed, args, _ = ModuleArgsParser(task).parse(skip_action_validation=True)
+        action_name = parsed.rsplit(".", 1)[-1]
+        if action_name in {"assert", "fail"} and args.keys() & {"fail_msg", "msg"}:
+            yield path.relative_to(COLLECTION).as_posix(), task.get("name", "<unnamed task>")
+        if action_name in {"import_tasks", "import_role"} and (child := imported_tasks(path, action_name, args)) is not None:
+            if child not in (*ancestors, path):
+                yield from censored_messages(child, load(child), parents=(*visit.parents, task), ancestors=(*ancestors, path))
+
+
+def test_no_censored_task_carries_a_message():
+    found = set()
+    for path, document in automation_documents(ROLES):
+        if isinstance(document, list):
+            found.update(censored_messages(COLLECTION / path, document))
+    for path, document in automation_documents(PLAYBOOKS):
+        for play in document or []:
+            for section in ("pre_tasks", "tasks", "post_tasks", "handlers"):
+                found.update(censored_messages(COLLECTION / path, play.get(section), parents=(play,)))
+    assert found == CENSORED_MESSAGES_TO_CONVERT, "Publish an operator-facing refusal through the role protocol"
 
 
 def phase(task):

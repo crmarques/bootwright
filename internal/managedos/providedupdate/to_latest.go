@@ -5,13 +5,8 @@ import (
 	"slices"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
-
-type detailed struct{ render func(string) error }
-
-func (r detailed) Error() string                  { return r.render("").Error() }
-func (r detailed) Unwrap() error                  { return r.render("") }
-func (r detailed) WithDetail(detail string) error { return r.render(detail) }
 
 const (
 	detailLocked     = "locked"
@@ -28,7 +23,7 @@ func latestRefusals(request Request) map[string]error {
 		return stop.Fail(fmt.Sprintf("%s: %s", machine, message), remedy)
 	}
 	closed := func(reason string, details map[string]func() error) error {
-		return detailed{func(detail string) error {
+		return lifecycle.DetailRefusal{Render: func(detail string) error {
 			if render, ok := details[detail]; ok {
 				return render()
 			}

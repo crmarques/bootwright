@@ -7,6 +7,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/managedos"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 const (
@@ -83,15 +84,6 @@ func (u Update) wording() string {
 	return "within release " + u.Release
 }
 
-// DetailRefusal is completed by the worker's detail; without one the value reads unknown.
-type DetailRefusal struct {
-	Render func(detail string) error
-}
-
-func (r DetailRefusal) Error() string                  { return r.Render("").Error() }
-func (r DetailRefusal) Unwrap() error                  { return r.Render("") }
-func (r DetailRefusal) WithDetail(detail string) error { return r.Render(detail) }
-
 func DetailOr(detail string, valid func(string) bool) string {
 	if valid(detail) {
 		return detail
@@ -123,10 +115,10 @@ func updateRefusals(contextName string, request Request) map[string]error {
 	}
 	again := "then run bootwright destroy --context " + contextName + " and apply again"
 	fixed := func(stop diagnostics.Stop, message, remediation string) error {
-		return DetailRefusal{Render: func(string) error { return refused(stop)(message, remediation) }}
+		return lifecycle.DetailRefusal{Render: func(string) error { return refused(stop)(message, remediation) }}
 	}
 	caused := func(stop diagnostics.Stop, reason, message, remediation string) error {
-		return DetailRefusal{Render: func(detail string) error {
+		return lifecycle.DetailRefusal{Render: func(detail string) error {
 			cause := DetailOr(detail, func(value string) bool {
 				for _, known := range updateCause[reason] {
 					if value == known {
@@ -141,11 +133,11 @@ func updateRefusals(contextName string, request Request) map[string]error {
 	return map[string]error{
 		"update-release-unavailable": fixed(installUpdateRefused, "the subscription service offers no "+target+" to "+machine,
 			"set spec.os.version on "+profile+" to a release the subscription service offers, or set spec.updates.policy to none, "+again),
-		"update-release-mismatch": DetailRefusal{Render: func(detail string) error {
+		"update-release-mismatch": lifecycle.DetailRefusal{Render: func(detail string) error {
 			return refused(installUpdateRefused)(machine+" reports VERSION_ID "+DetailOr(detail, updateFound.MatchString)+", and its installation declares "+target,
 				"run bootwright destroy --context "+contextName+", make the update sources of "+profile+" offer "+request.Update.offered()+" alone, and apply again")
 		}},
-		"update-release-drift": DetailRefusal{Render: func(detail string) error {
+		"update-release-drift": lifecycle.DetailRefusal{Render: func(detail string) error {
 			found, repository := driftDetail(detail)
 			if request.Update.toLatest() {
 				return refused(installUpdateRefused)("the update of "+machine+" would move redhat-release to "+found+" from repository "+repository+", which is not the newest release of "+release+" its update sources offer",
@@ -154,7 +146,7 @@ func updateRefusals(contextName string, request Request) map[string]error {
 			return refused(installUpdateRefused)("the update of "+machine+" would move redhat-release to "+found+" from repository "+repository+", outside release "+release,
 				"pin repository "+repository+" of "+profile+" to release "+release+" or disable it, "+again)
 		}},
-		"update-release-unoffered": DetailRefusal{Render: func(detail string) error {
+		"update-release-unoffered": lifecycle.DetailRefusal{Render: func(detail string) error {
 			return refused(installUpdateRefused)("the update sources of "+machine+" offer no redhat-release "+release+" to update from "+DetailOr(detail, updateFound.MatchString),
 				"make the update sources of "+profile+" serve release "+release+", or import "+release+" media and set spec.updates.policy to withinRelease, "+again)
 		}},

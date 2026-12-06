@@ -5,13 +5,8 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
-
-type detailed struct{ render func(string) error }
-
-func (r detailed) Error() string                  { return r.render("").Error() }
-func (r detailed) Unwrap() error                  { return r.render("") }
-func (r detailed) WithDetail(detail string) error { return r.render(detail) }
 
 const sourceEntry = `[0-9A-Za-z.:-]{1,253}@[spl][SCNUFV][0-7]{1,3}`
 
@@ -24,7 +19,7 @@ func refusals(request Request) map[string]error {
 	name, servers := "Machine/"+request.Identity.Object, strings.Join(request.Servers, ", ")
 	refuse := func(stop diagnostics.Stop, message, remedy string) error { return stop.Fail(message, remedy) }
 	return map[string]error{
-		"time-service-conflict": detailed{func(detail string) error {
+		"time-service-conflict": lifecycle.DetailRefusal{Render: func(detail string) error {
 			unit := "unknown"
 			for _, known := range conflictUnits {
 				if detail == known {
@@ -38,7 +33,7 @@ func refusals(request Request) map[string]error {
 			"enable a repository that provides chrony on "+name+", or install it, and repeat apply"),
 		"time-config": refuse(timeRefused, "/etc/chrony.conf on "+name+" is a link, is not a regular file or is larger than 64 KiB",
 			"replace /etc/chrony.conf on "+name+" with a regular file of at most 64 KiB, and repeat apply"),
-		"time-unproved": detailed{func(detail string) error {
+		"time-unproved": lifecycle.DetailRefusal{Render: func(detail string) error {
 			if !sourcesDetail.MatchString(detail) {
 				detail = "unknown"
 			}
