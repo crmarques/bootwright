@@ -102,12 +102,20 @@ func (planned restorePlan) uncarried() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	dropped := false
 	for _, change := range reconciliation.Compare(full, planned.judged) {
-		if _, kept := planned.live.Block(change.Block); !kept && change.Change != reconciliation.Same {
+		if _, kept := planned.live.Block(change.Block); kept {
+			continue
+		}
+		switch {
+		case change.Change == reconciliation.Added || change.Change == reconciliation.Changed && change.Request:
 			return false, nil
+		case change.Change == reconciliation.Removed:
+			dropped = true
 		}
 	}
-	return true, nil
+	carried := dropped && !planned.fields.Overflow && !slices.ContainsFunc(planned.fields.Objects, func(object desiredstate.ObjectDelta) bool { return object.Action != desiredstate.DeltaRemove })
+	return !carried, nil
 }
 
 func (d decider) restorePreparation(ctx context.Context, view View) (*reconciliation.PreparationScope, error) {

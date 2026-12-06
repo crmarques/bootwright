@@ -212,9 +212,10 @@ func TestAPartialRestoreThatDropsATakenBackObjectIsAdmitted(t *testing.T) {
 	}
 }
 
-// Review of WP7.3 (M2): an edit whose only effect on the plan is a fresh edge
-// of a re-created step is carried out by that step.
-func TestAnEditCarriedOnlyByAReCreatedStepsEdgesIsAdmitted(t *testing.T) {
+// D-A3b-N2: an edge-only difference of a re-created step carries no edit, so
+// an edit whose only effect on the plan is such an edge refuses
+// apply.kept-block-changed.
+func TestAnEditCarriedOnlyByAReCreatedStepsEdgesRefuses(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, chainedDefinitions())
 	err := restoredUnder(t, h, []api.Object{providerOf("idp", "https://one.example.test")}, []api.Object{providerOf("idp", "https://two.example.test")},
@@ -222,7 +223,7 @@ func TestAnEditCarriedOnlyByAReCreatedStepsEdgesIsAdmitted(t *testing.T) {
 			definitions[2].Dependencies = []string{"alpha", "bravo"}
 			return definitions
 		})
-	if err != nil {
-		t.Fatalf("the restore refused: %+v", diagnostics.Of(err))
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != applyKeptBlockChanged.Code {
+		t.Fatalf("the restore reported %+v (%v), want apply.kept-block-changed", reported, err)
 	}
 }

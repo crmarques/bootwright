@@ -399,8 +399,9 @@ objects it keeps), then the take-back. An edit with no claimed addition names
 only the take-back, since a reverted input is a new revision refused the same
 way. A restoring apply whose selected input changes objects
 against the revision its lineage froze, while no step the staged destroy
-took back is planned differently (its request, its edges, or no more,
-which carries the drop of its own object), refuses
+took back is planned differently in its request, or added, or planned no
+more by an edit that only drops objects (an edge-only difference carries no
+edit; which object each step carries waits for per-edit attribution), refuses
 `apply.kept-block-changed` with the remedy to revert the edit or take back
 the whole context, and `context update` warns `input.changes-kept` naming
 the edit
