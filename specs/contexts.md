@@ -594,6 +594,8 @@ Secrets limits additionally bound their trees.
 | Desired selection receipts per context | 4096 | `MaxSelectionReceipts` in `internal/workspace/contexts/selection_history.go` | the context | only `bootwright context delete`, which starts a new history |
 | Bytes per desired selection receipt | 1 KiB | `maxSelectionReceipt` in `internal/workspace/contextfs/selection_history_linux_amd64.go` | - | - |
 | Root lock wait of a mutator | 1 minute | `rootLockWait` in `internal/workspace/contextfs/files_linux_amd64.go` | - | - |
+| [Lease wait](contexts/locks.md#lease-waits) of a transaction after effects | 2 minutes | `leaseLockWait` in `internal/workspace/contextfs/files_linux_amd64.go` | - | - |
+| [Read wait](contexts/locks.md#read-waits) for the shared root hold | 5 seconds | `readLockWait` in `internal/workspace/contextfs/files_linux_amd64.go` | - | - |
 
 `TestDocumentedBoundsMatchCode` compares each value with its code, and each
 deadline with the one its runner passes to `context.WithTimeout`: the lifecycle

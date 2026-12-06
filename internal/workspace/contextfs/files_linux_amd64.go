@@ -27,6 +27,7 @@ const (
 	maxRootLockPoll          = 250 * time.Millisecond
 	rootLockWait             = time.Minute
 	leaseLockWait            = 2 * time.Minute
+	readLockWait             = 5 * time.Second
 )
 
 // storeErrno finds the kernel's answer inside a store failure. Only the errno
@@ -491,15 +492,32 @@ func rootWait(s *Store) time.Duration {
 	return rootLockWait
 }
 
+func readWait(s *Store) time.Duration {
+	if s != nil && s.readWait > 0 {
+		return s.readWait
+	}
+	return readLockWait
+}
+
 func awaitRoot(ctx context.Context, s *Store, dir *directory, how int) error {
+	bounded, cancel := context.WithTimeout(ctx, rootWait(s))
+	defer cancel()
+	return awaitRootWithin(ctx, bounded, dir, how, "context state stayed held by another command for the whole root lock wait")
+}
+
+func awaitRead(ctx context.Context, s *Store, dir *directory) error {
+	bounded, cancel := context.WithTimeout(ctx, readWait(s))
+	defer cancel()
+	return awaitRootWithin(ctx, bounded, dir, syscall.LOCK_SH, "context state stayed held by another command for the whole read wait")
+}
+
+func awaitRootWithin(ctx, bounded context.Context, dir *directory, how int, busy string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := dir.Verify(); err != nil {
 		return err
 	}
-	bounded, cancel := context.WithTimeout(ctx, rootWait(s))
-	defer cancel()
 	for delay := rootLockPoll; ; delay = min(2*delay, maxRootLockPoll) {
 		err := syscall.Flock(int(dir.File.Fd()), how|syscall.LOCK_NB)
 		if err == nil {
@@ -515,7 +533,7 @@ func awaitRoot(ctx context.Context, s *Store, dir *directory, how int) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			return kernel.Busy("context state stayed held by another command for the whole root lock wait")
+			return kernel.Busy(busy)
 		case <-timer.C:
 		}
 	}

@@ -170,7 +170,7 @@ func (s *Store) prepareBoundedController(ctx context.Context, root *directory, r
 		}
 		mutex.Lock()
 		defer mutex.Unlock()
-		if err := kernel.LockShared(root); err != nil {
+		if err := awaitRoot(call, s, root, syscall.LOCK_SH); err != nil {
 			return err
 		}
 		defer syscall.Flock(int(root.File.Fd()), syscall.LOCK_UN)

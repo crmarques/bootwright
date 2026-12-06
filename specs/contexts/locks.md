@@ -24,7 +24,7 @@ retained beside it.
 | short publication | exclusive | none | Publish one record; every other command that may publish is one. |
 | leased publication | exclusive | held | Publish a context's state. |
 | lease-holding effect | none between short root transactions | exclusive | Execute a lifecycle effect. |
-| bounded run | shared during admission, none during effects | shared | Excludes lifecycle mutation of its context. |
+| bounded run | shared during admission and each bundle access, none otherwise during effects | shared | Excludes lifecycle mutation of its context. |
 | unlocked acquisition | none | none | Copy, hash, read or prompt between holds. |
 | setup lock | none | none, or the caller's | Prepare the controller runtime under [`controller/install/lock`](controller-record.md#the-setup-subtree), which the controller stage and a launch's rebuild also take. |
 
@@ -68,9 +68,10 @@ and the lease to write and re-proves its
 [replacement decision](../secrets.md#acquisition-and-commands) there. Every
 mutator except `uninstall` waits, unlocked, while anything holds
 the root lock, shared or exclusive, up to the root lock wait or cancellation,
-then refuses `context.busy`; uninstall, a read command taking its shared hold and
-a lease refuse at once with a retry remedy, except the
-[lease waits](#lease-waits); SSH session admission
+then refuses `context.busy`; a read and a bounded run's bundle access wait the
+same way for their shared hold, up to the [read wait](#read-waits) or, for a
+bundle access, the root lock wait; uninstall, a `logs` poll and a lease refuse
+at once with a retry remedy, except the [lease waits](#lease-waits); SSH session admission
 (`HoldSessionAdmission`) takes its shared hold with the mutators' wait; no lock or lease is ever taken over.
 Lifecycle admission and `status` use the same lease test as log following.
 A `logs --follow` takes no lease,
@@ -119,3 +120,20 @@ A bounded run, Machine power or `diff --observe`, that takes the lease in the
 gap and holds it past the lease wait still leaves the receipt
 outcome-unrecorded: the receipt is not published inside the execution
 transaction, because it also closes refusals that happen outside it.
+
+## Read waits
+
+A read takes its shared root hold waiting, unlocked, with the root lock wait's
+backoff, up to the read wait (`readLockWait` in
+`internal/workspace/contextfs/files_linux_amd64.go`), while a short exclusive
+publication holds the root lock; past it, it refuses `context.busy`. This holds
+for every read the class table names, the shared inspection a `context update`
+or `context delete` presents its plan from, and the controller read. A read
+holds no lease and no other lock while it waits.
+
+Three holds keep refusing at once: each `logs` poll, which log following
+skips and counts; `uninstall`, which takes the root lock itself; and every
+lease and lease probe. A bounded run's bundle access takes the shared root
+hold only for that access and waits for it as a mutator does, up to the root
+lock wait, holding only its own shared lease and bundle leases meanwhile, so
+no root holder waits for it.

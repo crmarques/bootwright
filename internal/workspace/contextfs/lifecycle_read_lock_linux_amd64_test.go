@@ -6,6 +6,7 @@ import (
 	"context"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -13,7 +14,8 @@ import (
 
 // A lifecycle read takes the shared root lock and no lease, so it runs beside
 // an operation that holds its context's lease for its effects, and it refuses
-// context.busy only while another command holds the root lock exclusively. A
+// context.busy only once another command held the root lock exclusively for
+// the whole read wait. A
 // bounded run, which diff --observe is, takes the shared lease and refuses
 // context.busy while the lease is held.
 func TestALifecycleReadRunsBesideAHeldLeaseAndRefusesBusyOnlyOnTheRootLock(t *testing.T) {
@@ -21,6 +23,7 @@ func TestALifecycleReadRunsBesideAHeldLeaseAndRefusesBusyOnlyOnTheRootLock(t *te
 	ctx := context.Background()
 	store, sources := fixture(t)
 	record := publish(t, store, "example", sources)
+	store.readWait = 50 * time.Millisecond
 	root, err := store.openRoot(ctx, false, nil)
 	if err != nil {
 		t.Fatal(err)

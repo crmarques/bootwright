@@ -51,6 +51,7 @@ type Store struct {
 	rootFilesystem func() int64
 	rootWait       time.Duration
 	leaseWait      time.Duration
+	readWait       time.Duration
 	leasePoll      func()
 	uninstallEntry func(parent, name string) (syscall.Stat_t, error)
 }

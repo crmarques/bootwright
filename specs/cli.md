@@ -1097,7 +1097,8 @@ Secret and creates no log; only `--output-dir` and `--tool` write files,
 outside the store. Without `--observe` it is a read of the
 [lock table](contexts.md#storage-locking-and-publication), holding the shared
 root lock and no lease, so it runs beside an apply or destroy and refuses
-`context.busy` only while another command holds the root lock exclusively;
+`context.busy` only once another command held the root lock exclusively for the
+whole [read wait](contexts/locks.md#read-waits);
 `--observe` takes the bounded-run shared lease and refuses `context.busy` while
 an apply or destroy executes. Every other refusal is a lifecycle read's own
 (`TestALifecycleReadRunsBesideAHeldLeaseAndRefusesBusyOnlyOnTheRootLock`).

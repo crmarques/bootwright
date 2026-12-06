@@ -125,6 +125,7 @@ type readScope struct {
 	absent     error
 	registered bool
 	unverified bool
+	immediate  bool
 	held       func(error) error
 }
 
@@ -137,10 +138,13 @@ func (s *Store) withRead(ctx context.Context, how int, scope readScope, callback
 		return safeError(err)
 	}
 	defer root.File.Close()
-	if how == syscall.LOCK_EX {
+	switch {
+	case how == syscall.LOCK_EX:
 		err = awaitRoot(ctx, s, root, syscall.LOCK_EX)
-	} else {
+	case scope.immediate:
 		err = kernel.LockShared(root)
+	default:
+		err = awaitRead(ctx, s, root)
 	}
 	if err != nil && scope.held != nil {
 		return scope.held(err)
@@ -916,7 +920,7 @@ func (s *Store) transactHeld(ctx context.Context, create bool, mode transactionM
 	defer root.File.Close()
 	hold := func(dir *directory) error { return awaitRoot(ctx, s, dir, syscall.LOCK_EX) }
 	if mode == inspectTransaction {
-		hold = kernel.LockShared
+		hold = func(dir *directory) error { return awaitRead(ctx, s, dir) }
 	}
 	if err := hold(root); err != nil {
 		return safeError(err)
