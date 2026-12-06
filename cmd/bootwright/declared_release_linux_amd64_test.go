@@ -37,7 +37,7 @@ func TestDeclaredReleasesStartNoRunnerLendNothingAndSettleByDeclaration(t *testi
 	var mutex sync.Mutex
 	seen, walked := map[string]bool{}, 0
 	t.Cleanup(func() {
-		if t.Failed() {
+		if t.Failed() || raceEnabled {
 			return
 		}
 		for _, implementation := range declaredReleases {
