@@ -899,7 +899,7 @@ remedy is to continue or remove the operation with that build; when the record
 itself names the unmodified running executable, the refusal says so and
 offers the report and deletion below instead.
 
-### Reading operation history
+## Reading operation history
 
 `status --history` reports the selected desired revision and the frozen
 revision of each operation reachable from the current index, alongside the
