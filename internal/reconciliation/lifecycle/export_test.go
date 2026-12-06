@@ -339,6 +339,26 @@ func (j *CapabilityJourney) FailPublication(err error) { j.harness.binder.produc
 // output.
 func (j *CapabilityJourney) Kept() []string { return j.harness.binder.producedEntries() }
 
+// HoldingProduced has custody hold value as block's produced output name,
+// recorded as presenting identity.
+func (j *CapabilityJourney) HoldingProduced(block, name, value, identity string) {
+	if j.harness.binder.produced == nil {
+		j.harness.binder.produced = map[string]string{}
+	}
+	if j.harness.binder.identities == nil {
+		j.harness.binder.identities = map[string]string{}
+	}
+	j.harness.binder.produced[block+"/"+name], j.harness.binder.identities[block+"/"+name] = value, identity
+}
+
+// Observing makes a scripted journey's capability answer its next
+// observations with these, in order.
+func (j *CapabilityJourney) Observing(observations ...Observation) {
+	j.harness.capability.mutex.Lock()
+	defer j.harness.capability.mutex.Unlock()
+	j.harness.capability.observations = observations
+}
+
 // CustodyJournal is every publication and withdrawal custody committed, in
 // order.
 func (j *CapabilityJourney) CustodyJournal() []string { return slices.Clone(j.harness.binder.journal) }

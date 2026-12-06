@@ -503,3 +503,43 @@ func TestAPhysicalConsumerRetiresOnlyWithTheErasePolicyAndItsLeavingHosts(t *tes
 		t.Fatal("a physical consumer was quiescent while its hosts survive", quiet, err)
 	}
 }
+
+func TestAConsumersDetailsNameItsClusterAndPrincipals(t *testing.T) {
+	r, e := consumerFixture(t)
+	owner := e.ApplyOperation
+	prefix := "client." + ConsumerPrincipalPrefix(owner, r.Name)
+	want := "cluster fsid " + FSIDFor(owner, r.Cluster) + " consumer " + r.Name + " as " + prefix + "-fs-node, " + prefix + "-fs-prov, " + prefix + "-health, " + prefix + "-rbd-node, " + prefix + "-rbd-prov"
+	for _, operation := range []string{"apply", "observe"} {
+		runner := &recordingRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: consumerReady(t, r, e, nil), Produced: detailsProduced(t, syntheticDetails(r, owner))}}
+		capability := NewConsumer(runner).WithProofs(hostProofs{})
+		var produced []lifecycle.Produced
+		var err error
+		if operation == "apply" {
+			var result lifecycle.Result
+			result, err = capability.Apply(context.Background(), e)
+			produced = result.Produced
+		} else {
+			var observation lifecycle.Observation
+			observation, err = capability.Observe(context.Background(), e)
+			produced = observation.Produced
+		}
+		if err != nil || len(produced) != 1 || produced[0].Name != ConsumerOutput || produced[0].Identity != want {
+			t.Fatalf("%s: produced %+v (%v), want the identity %q", operation, produced, diagnostics.Of(err), want)
+		}
+		lifecycle.ClearProduced(produced)
+	}
+	gateway, err := json.Marshal(ConsumerEvidence{FSID: "fsid", Principals: map[string]map[string]string{"client.b": {}, "client.a": {}}, RGWUser: "bw-ops"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	produced := []lifecycle.Produced{{Name: ConsumerOutput}}
+	if err := IdentifyConsumerDetails(produced, "df", gateway); err != nil || produced[0].Identity != "cluster fsid fsid consumer df as client.a, client.b, object user bw-ops" {
+		t.Fatalf("a gateway consumer's identity = %q (%v)", produced[0].Identity, err)
+	}
+	for name, evidence := range map[string]json.RawMessage{"undecodable": json.RawMessage(`[`), "no fsid": json.RawMessage(`{"principals":{"client.a":{}}}`), "no principal": json.RawMessage(`{"fsid":"fsid","principals":{}}`)} {
+		produced := []lifecycle.Produced{{Name: ConsumerOutput}}
+		if err := IdentifyConsumerDetails(produced, "df", evidence); err == nil || produced[0].Identity != "" {
+			t.Fatalf("%s: identity %q (%v)", name, produced[0].Identity, err)
+		}
+	}
+}

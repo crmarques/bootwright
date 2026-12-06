@@ -1690,7 +1690,11 @@ among the blocks it takes back and, if staged, those the context keeps outside
 its frozen taken-back set, over any lineage, and lend the entry while custody
 holds it, which is until the removal completes. A consumer reaches the cluster only at the server the entry
 names, verifies it against the entry's authority, and reads a foreign or
-silent answer as `unknown`. Because a consumer reads the entry again at each
+silent answer as `unknown`.
+
+#### Recapture identity
+
+Because a consumer reads the entry again at each
 attempt, a producer's recapture keeps the identity of the effect it proved,
 such as a cluster's authority or a principal, as the dashboard credential's
 recapture without rotation does, and a recapture that presents another
@@ -1708,12 +1712,18 @@ records that identity with the entry, so a recapture of another cluster's
 material under the same principal refuses, and the detection of a cluster
 bootstrapped again under the same fsid relies on that creation time
 (`TestEveryCephOutputPresentsItsClusterFSIDAndPrincipal`,
-`TestARecordedRecaptureIdentityRefusesAnotherBetweenAttempts`). An entry
+`TestARecordedRecaptureIdentityRefusesAnotherBetweenAttempts`). A Ceph
+consumer's `external-details` present its cluster's fsid, the consumer's name
+and, as principals, its sorted CephX entities and RGW user, each from its
+proved evidence, so a recapture whose evidence names another cluster refuses
+(`TestACephConsumerRecaptureAgainstAnotherFSIDRefuses`). An entry
 recorded with no identity is replaced and records the one presented; a
 recapture that presents none keeps the recorded one. An entry
 custody marks unproved is replaced by a proved capture whatever it presents.
 Custody is the context's: a block of an additive apply borrows the entry a block
 of its lineage captured, and never captures, copies or replaces it.
+
+#### Lent access
 
 A capability whose runs must not hold a produced entry itself borrows it for
 a *lend*: a run of operation `lend` that is handed the entry alone, mints from

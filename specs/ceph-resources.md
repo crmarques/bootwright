@@ -1690,7 +1690,11 @@ kind; no key, key digest, certificate private key or detail reaches a
 request, record, evidence, log, diagnostic or output. A failed check follows
 the external-details row of [Consumer refusals](#consumer-refusals), which
 `TestExportProducedDetailsValidator` holds for the checks. Observation compares
-each principal's key and capabilities privately and never writes.
+each principal's key and capabilities privately and never writes. The offered
+details present as identity the cluster fsid, the consumer's name and its sorted
+principals and RGW user, all from the proved evidence, so a recapture against
+another cluster refuses instead of replacing them
+([produced material custody](state-reconciliation.md#produced-material-custody)).
 
 The consumer block retires with its cluster under the two removal rows of
 [Consumer refusals](#consumer-refusals); the hosts' stop proof then stands in
