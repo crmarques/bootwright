@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -53,6 +54,9 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 			return err
 		}
 		result.MutationActive = active
+		if active && result.Registration != nil {
+			result.Registration.State = RegistrationRegistering
+		}
 		if request.Paths {
 			var warnings []diagnostics.Diagnostic
 			if result.Paths, warnings, err = s.contextPaths(ctx, name); err != nil {
@@ -232,12 +236,7 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	}
 	result.SetupChecks = setupChecks(view, index.Current != "")
 	if index.Current == "" {
-		result.Handoff = handoff("", operationstore.Operation{}, reconciliation.Plan{}, nil, "")
-		if result.Contradictions, err = unindexed(ctx, view, store); err != nil {
-			return nil, nil, err
-		}
-		result.NextSteps = s.idleOffer(ctx, view, store, result.Contradictions)
-		return result, selected, nil
+		return result, selected, s.idleStatus(ctx, view, store, result)
 	}
 	operation, err := store.ReadOperation(ctx, index.Current)
 	if err != nil {
@@ -306,6 +305,11 @@ func (s engine) lifecycleSummary(ctx context.Context, view View, store Operation
 	if summary.Logs == nil {
 		summary.Logs = []string{}
 	}
+	if owed, err := finalizationOwed(ctx, view, store, operation); err != nil {
+		return nil, err
+	} else if owed {
+		summary.Finalization = FinalizationOwed
+	}
 	if staged(operation) {
 		summary.Floor, summary.Clusters, summary.TakenBack = string(operation.Stage.Floor), slices.Clone(operation.Stage.Clusters), slices.Clone(operation.Stage.TakenBack)
 	}
@@ -348,12 +352,46 @@ func bindingsHeld(ctx context.Context, view View, store recordReader, operation 
 		return len(joinBindings(held.bindings(), replaced.bindings()...)), nil
 	}
 	if operation.Verb == reconciliation.Destroy && operation.State == reconciliation.OperationDone {
-		finished, err := finalized(ctx, view, store, operation)
-		if err != nil || finished {
+		owed, err := finalizationOwed(ctx, view, store, operation)
+		if err != nil || !owed {
 			return 0, err
 		}
 	}
 	return len(operation.Bindings), nil
+}
+
+func (s engine) idleStatus(ctx context.Context, view View, store OperationStore, result *StatusResult) error {
+	result.Handoff = handoff("", operationstore.Operation{}, reconciliation.Plan{}, nil, "")
+	var err error
+	if result.Contradictions, err = unindexed(ctx, view, store); err != nil {
+		return err
+	}
+	if result.Registration, err = registrationSummary(view, result.Contradictions); err != nil {
+		return err
+	}
+	result.NextSteps = s.idleOffer(ctx, view, store, result.Contradictions)
+	if result.Registration != nil && slices.Contains(result.NextSteps, contextCommand(view.Identity().Name, string(reconciliation.Apply))) {
+		result.NextSteps = append(result.NextSteps, contextCommand(view.Identity().Name, string(reconciliation.Destroy)))
+	}
+	return nil
+}
+
+func registrationSummary(view View, unindexed []string) (*RegistrationSummary, error) {
+	if len(unindexed) != 0 {
+		return nil, nil
+	}
+	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
+	if err != nil || bytes.Equal(view.Evidence(), pristine) && !holdsReservation(view) {
+		return nil, err
+	}
+	name := view.Identity().Name
+	held := 0
+	for _, reservation := range view.Controller().State.Reservations {
+		if reservation.Context == name {
+			held++
+		}
+	}
+	return &RegistrationSummary{State: RegistrationInterrupted, Reservations: held}, nil
 }
 
 // idleSteps is what status offers beside no operation. Both verbs refuse what
@@ -394,6 +432,13 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 			return nil, err
 		}
 		unfinished := len(held) != 0
+		owed, err := finalizationOwed(ctx, view, store, operation)
+		if err != nil {
+			return nil, err
+		}
+		if owed && !unfinished {
+			return []string{planCommand(view.Identity().Name, frozen, invocationFlags(frozenFloor(operation), reconciliation.Selection{}, frozenRelaxationFlags(frozen))...)}, nil
+		}
 		if operation.Verb == reconciliation.Apply && operation.LogFault && inputDrift(view, operation) == "" && !unfinished {
 			return []string{contextCommand(view.Identity().Name, string(reconciliation.Apply))}, nil
 		}

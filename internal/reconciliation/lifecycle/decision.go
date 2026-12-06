@@ -189,12 +189,12 @@ func (d decider) readStanding(ctx context.Context, view View, store decisionReco
 		}
 	}
 	read := d.factsOver(view, operation, frozen, states, attempts)
-	if !read.held.pending && operation.State == reconciliation.OperationDone {
-		finished, err := finalized(ctx, view, store, operation)
+	if !read.held.pending {
+		owed, err := finalizationOwed(ctx, view, store, operation)
 		if err != nil {
 			return facts{}, err
 		}
-		read.held.finalizing = !finished
+		read.held.finalizing = owed
 	}
 	return read, nil
 }

@@ -153,6 +153,15 @@ func TestStatusStepsAreExactlyWhatTheVerbsDecisionsDerive(t *testing.T) {
 		"a failed destroy and a failed receipt":    unprepared(chained(func(t *testing.T, h *harness) { failedChainedRemoval(t, h) })),
 		"an unknown apply whose blocks are done":   unknownApplyWithEveryBlockDone,
 		"an unknown destroy whose blocks are done": unknownDestroyWithEveryBlockDone,
+		"a completed apply whose finalization is owed": chained(func(t *testing.T, h *harness) {
+			completeApply(t, h)
+			h.workspace.evidence = evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
+		}),
+		"a completed destroy whose finalization is owed": chained(func(t *testing.T, h *harness) {
+			completeRemoval(t, h)
+			h.workspace.evidence = evidenceBytes(t, reconciliation.Destroy, reconciliation.OperationRunning)
+		}),
+		"an interrupted registration": interruptedRegistration,
 	}
 	for name, arrange := range rows {
 		t.Run(name, func(t *testing.T) {
@@ -162,6 +171,9 @@ func TestStatusStepsAreExactlyWhatTheVerbsDecisionsDerive(t *testing.T) {
 			}
 			candidates := []reconciliation.Verb{reconciliation.Apply}
 			idle := status.Lifecycle == nil
+			if idle && status.Registration != nil {
+				candidates = append(candidates, reconciliation.Destroy)
+			}
 			if !idle {
 				candidates = []reconciliation.Verb{reconciliation.Verb(status.Lifecycle.Verb)}
 				if candidates[0] == reconciliation.Apply && status.Lifecycle.State != "done" {

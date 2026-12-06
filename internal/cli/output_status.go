@@ -20,6 +20,7 @@ type statusResult struct {
 	Readiness       []statusReadiness      `json:"readiness"`
 	NextSteps       []string               `json:"nextSteps"`
 	Lifecycle       *statusLifecycle       `json:"lifecycle"`
+	Registration    *statusRegistration    `json:"registration,omitempty"`
 	Handoff         statusHandoff          `json:"handoff"`
 	Contradictions  []string               `json:"contradictions"`
 	Capacity        *statusCapacity        `json:"capacity,omitempty"`
@@ -114,9 +115,15 @@ type statusLifecycle struct {
 	AnotherBuild bool            `json:"anotherBuild"`
 	Lineage      []statusLineage `json:"lineage,omitempty"`
 	Stage        *statusStage    `json:"stage,omitempty"`
+	Finalization string          `json:"finalization,omitempty"`
 	Blocks       []statusBlock   `json:"blocks"`
 	Logs         []string        `json:"logs"`
 	Live         []statusLive    `json:"live"`
+}
+
+type statusRegistration struct {
+	State        string `json:"state"`
+	Reservations int    `json:"reservations"`
 }
 
 type statusStage struct {
@@ -208,6 +215,7 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 			Operation: escapeDisplayLine(summary.Operation), Verb: escapeDisplayLine(summary.Verb),
 			State: escapeDisplayLine(summary.State), Next: escapeDisplayLine(summary.Next),
 			AnotherBuild: summary.AnotherBuild, Blocks: blocks, Logs: displayLines(summary.Logs), Live: displayLive(summary.Live),
+			Finalization: escapeDisplayLine(summary.Finalization),
 		}
 		if summary.Floor != "" {
 			out.Lifecycle.Stage = &statusStage{Floor: escapeDisplayLine(summary.Floor), Clusters: displayLines(summary.Clusters), TakenBack: displayLines(summary.TakenBack)}
@@ -217,6 +225,9 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 				Operation: escapeDisplayLine(entry.Operation), Verb: escapeDisplayLine(entry.Verb), State: escapeDisplayLine(entry.State),
 			})
 		}
+	}
+	if registration := result.Registration; registration != nil {
+		out.Registration = &statusRegistration{State: escapeDisplayLine(registration.State), Reservations: registration.Reservations}
 	}
 	return out
 }
@@ -295,6 +306,7 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 		text.commands(result.NextSteps)
 	}
 	writeStatusLifecycle(&text, result)
+	writeStatusRegistration(&text, result.Registration)
 	text.section("Handoff")
 	if result.Handoff.Ready {
 		text.statusLine("ready", "ready")
@@ -406,6 +418,9 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 	if summary.State == "running" && !result.MutationActive {
 		rows = append(rows, field{Label: "Process", Value: "interrupted: no process holds the context (at read time)"})
 	}
+	if summary.Finalization == lifecycle.FinalizationOwed {
+		rows = append(rows, field{Label: "Finalization", Value: "owed: the " + displayValue(summary.Verb) + " completed and its bookkeeping did not finish; the next step finishes it without effects"})
+	}
 	text.verbatimFields(rows...)
 	if summary.Floor != "" {
 		text.verbatimFields(field{Label: "Stage", Value: displayValue(summary.Floor) + " and every stage built on it, taking back " + displayValue(strings.Join(summary.TakenBack, ", "))})
@@ -458,6 +473,18 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 			field{Label: "Remedy", Value: block.Unresolved.Remedy},
 		)
 	}
+}
+
+func writeStatusRegistration(text *display, registration *lifecycle.RegistrationSummary) {
+	if registration == nil {
+		return
+	}
+	text.section("Registration")
+	if registration.State == lifecycle.RegistrationRegistering {
+		text.lines([]string{"an apply is registering in another process (at read time)"})
+		return
+	}
+	text.lines([]string{"an apply stopped before it registered an operation; it holds " + strconv.Itoa(registration.Reservations) + " host reservations"})
 }
 
 // serviceStatusToken presents a cluster or shared service status. A value

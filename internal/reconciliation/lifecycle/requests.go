@@ -442,6 +442,19 @@ type LifecycleSummary struct {
 	Floor        string
 	Clusters     []string
 	TakenBack    []string
+	Finalization string
+}
+
+const FinalizationOwed = "owed"
+
+const (
+	RegistrationInterrupted = "interrupted"
+	RegistrationRegistering = "registering"
+)
+
+type RegistrationSummary struct {
+	State        string
+	Reservations int
 }
 
 // LiveBlock is a running block and its newest attempt's output, named relative
@@ -475,6 +488,7 @@ type StatusResult struct {
 	Readiness       []ReadinessGap
 	NextSteps       []string
 	Lifecycle       *LifecycleSummary
+	Registration    *RegistrationSummary
 	Handoff         HandoffSummary
 	// Contradictions names what the context's records contradict, in the
 	// words a refusal that points at status names each of them.

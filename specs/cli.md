@@ -982,7 +982,9 @@ by running its verb over the records and holds the steps to exactly them):
   deletion their refusal names,
   `bootwright context delete --name <name> --purge`, with `--allow-orphans`
   unless the evidence reads pristine, which over evidence the guard cannot
-  read abandons what it cannot list;
+  read abandons what it cannot list; where the context holds what an apply
+  interrupted before registration leaves (the `registration` member), also
+  `bootwright destroy --context <name>`, which releases it;
 - over an apply that has not completed, its continuation, which only
   [finalizes](state-reconciliation.md#lifecycle-unit) an apply whose blocks are
   all `done`, a `failed` one included, unless a lost block record refuses it
@@ -1018,6 +1020,8 @@ by running its verb over the records and holds the steps to exactly them):
 - over a completed staged destroy, `apply --dry-run`, `apply` and `destroy`,
   or `destroy --dry-run` and `destroy` where the restoring apply's admission
   refuses the selected input;
+- over a completed operation whose finalization is owed and whose blocks are
+  all `done`, its own verb alone, which finalizes it without effects;
 - over another completed operation, nothing, except over a completed destroy holding
   a block that is not `done`, which both verbs refuse: there the deletion of
   the context, as beside unindexed records, which abandons what the operation

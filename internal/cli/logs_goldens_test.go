@@ -111,5 +111,10 @@ func logsGoldens() []cliGolden {
 		{golden: "cli-status-live-json", args: "status --context lab --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = liveStatus(false) }},
 		{golden: "cli-status-paths", args: "status --context lab --paths --width 140", record: func(r *dispatchRecord) { r.result.lifecycleStatus = liveStatus(true) }},
 		{golden: "cli-status-paths-json", args: "status --context lab --paths --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = liveStatus(true) }},
+		{golden: "cli-status-finalization-owed", args: "status --context lab", record: func(r *dispatchRecord) { r.result.lifecycleStatus = owedStatus() }},
+		{golden: "cli-status-finalization-owed-json", args: "status --context lab --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = owedStatus() }},
+		{golden: "cli-status-registration-interrupted", args: "status --context lab", record: func(r *dispatchRecord) { r.result.lifecycleStatus = registrationStatus(false) }},
+		{golden: "cli-status-registration-interrupted-json", args: "status --context lab --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = registrationStatus(false) }},
+		{golden: "cli-status-registration-registering", args: "status --context lab", record: func(r *dispatchRecord) { r.result.lifecycleStatus = registrationStatus(true) }},
 	}
 }

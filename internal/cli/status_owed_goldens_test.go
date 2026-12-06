@@ -1,0 +1,34 @@
+package cli
+
+import "github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+
+func owedStatus() *lifecycle.StatusResult {
+	result := liveStatus(false)
+	result.MutationActive = false
+	result.NextSteps = []string{"bootwright apply --context lab"}
+	result.Handoff = lifecycle.HandoffSummary{Ready: true, Reasons: []string{}}
+	summary := result.Lifecycle
+	summary.State, summary.Next, summary.Live, summary.Finalization = "done", "none", []lifecycle.LiveBlock{}, lifecycle.FinalizationOwed
+	for i := range summary.Blocks {
+		summary.Blocks[i].State = "done"
+	}
+	return result
+}
+
+func registrationStatus(active bool) *lifecycle.StatusResult {
+	state := lifecycle.RegistrationInterrupted
+	if active {
+		state = lifecycle.RegistrationRegistering
+	}
+	return &lifecycle.StatusResult{
+		Context:        lifecycle.ContextIdentity{Name: "lab", Revision: additiveRevision, Mode: "ready"},
+		MutationActive: active,
+		SetupChecks:    []lifecycle.SetupCheck{{ID: "controller-binding", Status: "ready"}},
+		Desired:        lifecycle.DesiredSummary{Revision: additiveRevision, Environment: "lab", Files: 6, Objects: 6},
+		Secrets:        lifecycle.SecretSummary{Declared: 1},
+		Handoff:        lifecycle.HandoffSummary{Reasons: []string{"no apply is recorded"}},
+		NextSteps:      []string{"bootwright apply --dry-run --context lab", "bootwright apply --context lab", "bootwright destroy --context lab"},
+		Registration:   &lifecycle.RegistrationSummary{State: state, Reservations: 2},
+		Contradictions: []string{},
+	}
+}
