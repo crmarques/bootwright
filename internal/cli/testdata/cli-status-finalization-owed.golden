@@ -36,4 +36,6 @@
       Follow         bootwright logs --context lab --operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
 
   Handoff
-    ready
+    not ready
+    the apply's finalization is owed; bootwright apply --context lab finishes it without
+    effects

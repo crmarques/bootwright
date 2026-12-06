@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "status",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "context": {
+      "name": "example",
+      "mode": "ready"
+    },
+    "mutationActive": false,
+    "setupChecks": [],
+    "desired": {
+      "revision": "",
+      "environment": "",
+      "counts": {
+        "filesSeen": 0,
+        "objectsDecoded": 0
+      }
+    },
+    "clusters": [],
+    "storageClusters": [],
+    "shared": [],
+    "secrets": {
+      "declared": 0,
+      "bindings": 0
+    },
+    "readiness": [],
+    "nextSteps": [],
+    "lifecycle": {
+      "operation": "op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a",
+      "verb": "apply",
+      "state": "done",
+      "next": "none",
+      "anotherBuild": false,
+      "blocks": [
+        {
+          "id": "alpha",
+          "description": "install alpha",
+          "stage": "clusters",
+          "state": "done",
+          "attempts": 1
+        },
+        {
+          "id": "bravo",
+          "description": "install bravo",
+          "stage": "clusters",
+          "state": "done",
+          "attempts": 1
+        }
+      ],
+      "logs": [],
+      "live": []
+    },
+    "handoff": {
+      "ready": false,
+      "reasons": [
+        "the sign-on of cluster alpha is suspended; bootwright cluster sign-on resume --context example --name alpha restores it"
+      ]
+    },
+    "contradictions": []
+  },
+  "diagnostics": [],
+  "logs": []
+}

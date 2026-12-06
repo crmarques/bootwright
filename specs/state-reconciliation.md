@@ -4467,12 +4467,16 @@ Not yet met: a guest whose profile declares data disks and also holds a disk att
 State reconciliation owns the complete-environment GitOps-readiness predicate.
 An apply is ready for handoff exactly when:
 
-- the context's latest operation is an apply, that apply is `done`, and every
-  block in its immutable plan is `done`;
-- every completion, readiness, access, and ownership requirement frozen in
-  that plan has positive durable evidence;
+- the context's latest operation, the one its index names current, is an
+  apply that is not a [preparation](managed-os.md#automatic-root-disk-discovery) alone, that apply is
+  `done`, and every block in its immutable plan is `done`, which also
+  discharges every completion, readiness, access, and ownership requirement
+  frozen for that block (below);
 - no effect attempt remains unresolved `unknown`;
-- no latched required-log fault (`logFault`) still blocks work; and
+- no latched required-log fault (`logFault`) still blocks work;
+- that apply's [finalization](#state-machine) is complete;
+- no cluster sign-on the apply realized is
+  [suspended](cli/cluster-sign-on.md), or left suspending or resuming; and
 - the context's selected input is the revision, with the bytes, that apply
   froze, so ready never describes an input the apply did not realize.
 
@@ -4500,14 +4504,18 @@ transfers no ownership.
 
 `status` reports the predicate as its handoff section: ready, or each reason it
 is not, in this order: no apply recorded or a destroy as the latest operation,
-the apply not `done`, each block not `done` in plan order, each `unknown` block,
-a latched log fault, and a selected input that is not the revision the apply
-froze, which names that revision and `bootwright diff --context <name>`, whose
-comparison names what changed. A block recorded `done` discharges the completion,
-readiness, access and ownership requirements frozen for it, because the engine
-records `done` only after its capability validated positive evidence and
-captured the material the block produces, so the second condition holds
-whenever the first does. A latched log fault clears only through
+an apply that only prepared its kind and targets, the apply not `done`, each
+block not `done` in plan order, each `unknown` block once, a latched log fault,
+an owed finalization naming the command that finishes it without effects, each
+cluster whose sign-on reads suspended, suspending or resuming naming the
+`bootwright cluster sign-on resume` (or, for suspending, `suspend`) that restores
+it, or unknown when its suspension record cannot be read, and a selected input
+that is not the revision the apply froze, which names that revision and
+`bootwright diff --context <name>`, whose comparison names what changed. A block
+recorded `done` discharges the completion, readiness, access and ownership
+requirements frozen for it, because the engine records `done` only after its
+capability validated positive evidence and captured the material the block
+produces. A latched log fault clears only through
 [restoration](#converging-an-effect), which a settled `apply` over
 unchanged input performs before it reports; `status` never clears it.
 

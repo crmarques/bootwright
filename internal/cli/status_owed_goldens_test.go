@@ -6,7 +6,7 @@ func owedStatus() *lifecycle.StatusResult {
 	result := liveStatus(false)
 	result.MutationActive = false
 	result.NextSteps = []string{"bootwright apply --context lab"}
-	result.Handoff = lifecycle.HandoffSummary{Ready: true, Reasons: []string{}}
+	result.Handoff = lifecycle.HandoffSummary{Reasons: []string{"the apply's finalization is owed; bootwright apply --context lab finishes it without effects"}}
 	summary := result.Lifecycle
 	summary.State, summary.Next, summary.Live, summary.Finalization = "done", "none", []lifecycle.LiveBlock{}, lifecycle.FinalizationOwed
 	for i := range summary.Blocks {

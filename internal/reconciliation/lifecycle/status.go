@@ -252,7 +252,11 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if err != nil {
 		return nil, nil, err
 	}
-	result.Handoff = handoff(view.Identity().Name, operation, plan, states, inputDrift(view, operation))
+	held, err := s.handoffHeld(ctx, view, store, operation, plan, states)
+	if err != nil {
+		return nil, nil, err
+	}
+	result.Handoff = handoff(view.Identity().Name, operation, plan, states, inputDrift(view, operation), held)
 	if result.Contradictions, err = recordContradictions(ctx, store, operation, plan, states, attempts); err != nil {
 		return nil, nil, err
 	}
@@ -360,8 +364,24 @@ func bindingsHeld(ctx context.Context, view View, store recordReader, operation 
 	return len(operation.Bindings), nil
 }
 
+func (s engine) handoffHeld(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (handoffHeld, error) {
+	var held handoffHeld
+	owed, err := finalizationOwed(ctx, view, store, operation)
+	if err != nil {
+		return held, err
+	}
+	if owed {
+		held.finish = planCommand(view.Identity().Name, frozen, invocationFlags(frozenFloor(operation), reconciliation.Selection{}, frozenRelaxationFlags(frozen))...)
+	}
+	if operation.Verb != reconciliation.Apply || operation.State != reconciliation.OperationDone {
+		return held, nil
+	}
+	held.signOns, err = signOnStates(ctx, store, s.capabilities, operation, frozen, states)
+	return held, err
+}
+
 func (s engine) idleStatus(ctx context.Context, view View, store OperationStore, result *StatusResult) error {
-	result.Handoff = handoff("", operationstore.Operation{}, reconciliation.Plan{}, nil, "")
+	result.Handoff = handoff("", operationstore.Operation{}, reconciliation.Plan{}, nil, "", handoffHeld{})
 	var err error
 	if result.Contradictions, err = unindexed(ctx, view, store); err != nil {
 		return err

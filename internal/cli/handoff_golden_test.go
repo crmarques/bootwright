@@ -17,6 +17,11 @@ func handoffGoldens() []cliGolden {
 		{"unknown", "apply", "done", "unknown", "done", []string{"block alpha is unknown, not done", "block alpha has an unresolved unknown outcome"}},
 		{"log-fault", "apply", "done", "done", "done", []string{"the operation has a latched required-log fault"}},
 		{"ordered-reasons", "apply", "unknown", "unknown", "pending", []string{"the apply is unknown, not done", "block alpha is unknown, not done", "block bravo is pending, not done", "block alpha has an unresolved unknown outcome", "the operation has a latched required-log fault"}},
+		{"preparation", "apply", "done", "done", "done", []string{"the latest apply only prepared machines rhel-01, rhel-02; no environment is applied yet"}},
+		{"finalization-owed", "apply", "done", "done", "done", []string{"the apply's finalization is owed; bootwright apply --context example finishes it without effects"}},
+		{"sign-on-suspended", "apply", "done", "done", "done", []string{"the sign-on of cluster alpha is suspended; bootwright cluster sign-on resume --context example --name alpha restores it"}},
+		{"sign-on-suspending", "apply", "done", "done", "done", []string{"the sign-on of cluster alpha is suspending; bootwright cluster sign-on suspend --context example --name alpha restores it"}},
+		{"sign-on-resuming", "apply", "done", "done", "done", []string{"the sign-on of cluster alpha is resuming; bootwright cluster sign-on resume --context example --name alpha restores it"}},
 	}
 	out := make([]cliGolden, 0, len(cases)*2)
 	for _, row := range cases {
@@ -41,8 +46,11 @@ func handoffGoldens() []cliGolden {
 							},
 						}
 					}
-					if row.name == "log-fault" {
+					if row.name == "log-fault" || row.name == "finalization-owed" {
 						result.NextSteps = []string{"bootwright apply --context example"}
+					}
+					if row.name == "finalization-owed" {
+						result.Lifecycle.Finalization = lifecycle.FinalizationOwed
 					}
 					record.result.lifecycleStatus = result
 				},

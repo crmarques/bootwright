@@ -70,8 +70,10 @@
       "live": []
     },
     "handoff": {
-      "ready": true,
-      "reasons": []
+      "ready": false,
+      "reasons": [
+        "the apply's finalization is owed; bootwright apply --context lab finishes it without effects"
+      ]
     },
     "contradictions": []
   },

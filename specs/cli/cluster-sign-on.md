@@ -134,6 +134,10 @@ every user the identity provider signs in for the client reaches Prometheus
 and Alertmanager, silences included, so the client is restricted in the
 provider; the JSON output and `--secrets` stay unchanged.
 
+While the record reads `suspended`, `suspending` or `resuming`, `status` holds
+the [handoff](../state-reconciliation.md#bootstrap-completion-and-gitops-readiness)
+back and names the command that restores the sign-on.
+
 `apply` over the completed lineage settles without running the sign-on block,
 because it runs only in its own apply, and a continuation of that apply cannot
 exist while suspend requires it `done`; neither turns the sign-on back on. An
