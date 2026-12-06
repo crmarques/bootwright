@@ -94,11 +94,7 @@ func (s engine) closeInvocation(ctx context.Context, name string, result *Operat
 		outcome = operationstore.InvocationUnknown
 	}
 	recording := recordingContext(ctx)
-	transact := s.workspace.AwaitLifecycle
-	if ctx.Err() != nil {
-		transact = s.workspace.MutateLifecycle
-	}
-	err := transact(recording, name, func(tx Transaction) error {
+	err := s.workspace.AwaitLifecycle(ctx, name, func(tx Transaction) error {
 		if tx.Identity().Incarnation != a.incarnation {
 			return enginePlanMoved.Fail("the context was replaced before this apply could record its outcome",
 				"review the context and its lifecycle history")

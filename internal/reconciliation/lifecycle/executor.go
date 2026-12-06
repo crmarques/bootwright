@@ -91,7 +91,7 @@ func (s engine) execute(ctx context.Context, name string, decided operationPlan,
 	// receipt stays done whether or not everything it owned was given back.
 	if completedRemoval(decided, result) && !decided.staged() {
 		if unreleased == nil {
-			unreleased = s.completeRemoval(recordingContext(ctx), name, completion)
+			unreleased = s.completeRemoval(ctx, name, completion)
 		}
 		if unreleased != nil {
 			err, collect = withCause(err, incompleteRemoval(name, unreleased)), false

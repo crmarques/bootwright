@@ -124,3 +124,57 @@ func TestNoRootHolderPollsALease(t *testing.T) {
 		t.Fatalf("the lease wait polled %d times, %d of them holding the root lock", polls.Load(), held.Load())
 	}
 }
+
+// An interrupt during the lease wait ends it at once without running the
+// callback, while a context interrupted before the first try still makes that
+// one try, as an interrupted apply's closing receipt does.
+func TestAnInterruptEndsTheLeaseWait(t *testing.T) {
+	t.Parallel()
+	store := rootWaitFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	polled := make(chan struct{}, 1)
+	store.leasePoll = func() {
+		select {
+		case polled <- struct{}{}:
+		default:
+		}
+	}
+	done := holdBoundedRun(t, store, "example", 3*leaseHold)
+	go func() { <-polled; cancel() }()
+	started, called := time.Now(), 0
+	err := store.AwaitLifecycle(ctx, "example", func(lifecycle.Transaction) error { called++; return nil })
+	requireBusy(t, err, "an interrupted lease wait")
+	if waited := time.Since(started); waited >= leaseHold || called != 0 {
+		t.Fatalf("the interrupted wait ended after %v, called %d times", waited, called)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AwaitLifecycle(ctx, "example", func(lifecycle.Transaction) error { called++; return nil }); err != nil || called != 1 {
+		t.Fatalf("an interrupted context's single try = %+v, called %d times", diagnostics.Of(err), called)
+	}
+}
+
+// The lease wait is a hard bound: a try that meets the root lock held past it
+// refuses context.busy at the bound, not after a whole root lock wait.
+func TestTheLeaseWaitBoundsTheRootWaitOfATry(t *testing.T) {
+	t.Parallel()
+	store := rootWaitFixture(t)
+	store.leaseWait = 100 * time.Millisecond
+	root, err := os.Open(store.options.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := syscall.Flock(int(root.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	err = store.AwaitLifecycle(context.Background(), "example", func(lifecycle.Transaction) error { return nil })
+	syscall.Flock(int(root.Fd()), syscall.LOCK_UN)
+	requireBusy(t, err, "a try past the lease wait")
+	if waited := time.Since(started); waited >= 10*store.leaseWait {
+		t.Fatalf("the try refused after %v, past its %v bound", waited, store.leaseWait)
+	}
+}

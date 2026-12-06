@@ -25,10 +25,11 @@ type contendedWorkspace struct {
 	armed   *atomic.Bool
 	awaited *atomic.Int32
 	wait    time.Duration
+	waiting *func()
 }
 
 func contend(h *harness, wait time.Duration) contendedWorkspace {
-	w := contendedWorkspace{testWorkspace: h.workspace, armed: new(atomic.Bool), awaited: new(atomic.Int32), wait: wait}
+	w := contendedWorkspace{testWorkspace: h.workspace, armed: new(atomic.Bool), awaited: new(atomic.Int32), wait: wait, waiting: new(func())}
 	h.reconfigure(func(c *TestConfig) { c.Workspace = w })
 	return w
 }
@@ -42,8 +43,18 @@ func (w contendedWorkspace) MutateLifecycle(ctx context.Context, name string, ca
 
 func (w contendedWorkspace) AwaitLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
 	if w.armed.Load() {
+		if ctx.Err() != nil {
+			return contexts.MutationBusy(name)
+		}
 		w.awaited.Add(1)
-		time.Sleep(w.wait)
+		if *w.waiting != nil {
+			(*w.waiting)()
+		}
+		select {
+		case <-ctx.Done():
+			return contexts.MutationBusy(name)
+		case <-time.After(w.wait):
+		}
 	}
 	return w.testWorkspace.MutateLifecycle(ctx, name, callback)
 }
@@ -144,4 +155,100 @@ func TestRestoreEvidenceWaitsOutABoundedRunsLease(t *testing.T) {
 	if w.awaited.Load() == 0 || !bytes.Equal(h.workspace.evidence, killPristine(t)) {
 		t.Fatalf("the restoration awaited %d times and left evidence %q", w.awaited.Load(), h.workspace.evidence)
 	}
+}
+
+// An interrupt during the lease wait of a transaction after effects ends the
+// wait at once, so it never adds the lease wait to the command's end, and the
+// records stay as a refusal past the bound leaves them: the apply's receipt
+// unrecorded, a failed registration's running evidence and a completed
+// removal's finalization owed.
+func TestAnInterruptEndsTheLeaseWait(t *testing.T) {
+	t.Parallel()
+	running := func(t *testing.T, verb reconciliation.Verb) []byte {
+		return evidenceBytes(t, verb, reconciliation.OperationRunning)
+	}
+	interrupted := func(t *testing.T, h *harness, w contendedWorkspace, run func(context.Context) error) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		*w.waiting = cancel
+		started := time.Now()
+		if err := run(ctx); err == nil {
+			t.Fatal("an interrupted invocation reported success")
+		}
+		if took := time.Since(started); took > 5*time.Second || w.awaited.Load() == 0 {
+			t.Fatalf("the invocation took %v and waited %d times for the lease", took, w.awaited.Load())
+		}
+		w.armed.Store(false)
+	}
+	t.Run("closing receipt", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t, "alpha")
+		w := contend(h, time.Minute)
+		h.capability.hold = func(string) { w.armed.Store(true) }
+		interrupted(t, h, w, func(ctx context.Context) error {
+			_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+			return err
+		})
+		if outcome := receiptOutcome(t, h); outcome != operationstore.InvocationOpen {
+			t.Fatalf("the receipt reads %s, want it unrecorded", outcome)
+		}
+	})
+	t.Run("restored evidence", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t, "alpha")
+		w := contend(h, time.Minute)
+		h.workspace.area.landing = func(operation, target string, _ map[string][]byte) error {
+			if operation == "replace" && target == "index.json" {
+				w.armed.Store(true)
+				return errors.New("interrupted")
+			}
+			return nil
+		}
+		interrupted(t, h, w, func(ctx context.Context) error {
+			_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+			return err
+		})
+		if !bytes.Equal(h.workspace.evidence, running(t, reconciliation.Apply)) {
+			t.Fatalf("the restoration left evidence %q", h.workspace.evidence)
+		}
+	})
+	t.Run("completed removal", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t, "alpha")
+		if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+			t.Fatal(err)
+		}
+		w := contend(h, time.Minute)
+		h.capability.destroyHold = func(string) { w.armed.Store(true) }
+		interrupted(t, h, w, func(ctx context.Context) error {
+			_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
+			return err
+		})
+		if !bytes.Equal(h.workspace.evidence, running(t, reconciliation.Destroy)) {
+			t.Fatalf("the removal left evidence %q", h.workspace.evidence)
+		}
+	})
+	t.Run("finalized removal", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t, "alpha")
+		ctx := context.Background()
+		if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+			t.Fatal(err)
+		}
+		h.binder.releaseErr = errors.New("the custody store refused the release")
+		if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
+			t.Fatal("a removal whose release failed reported success")
+		}
+		h.binder.releaseErr = nil
+		w := contend(h, time.Minute)
+		h.binder.kill = func(string) error { w.armed.Store(true); return nil }
+		interrupted(t, h, w, func(ctx context.Context) error {
+			_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
+			return err
+		})
+		if !bytes.Equal(h.workspace.evidence, running(t, reconciliation.Destroy)) {
+			t.Fatalf("the finalization left evidence %q", h.workspace.evidence)
+		}
+	})
 }

@@ -358,7 +358,9 @@ func (s *Store) MutateLifecycle(ctx context.Context, name string, callback func(
 }
 
 func (s *Store) AwaitLifecycle(ctx context.Context, name string, callback func(lifecycle.Transaction) error) error {
-	return awaitLease(ctx, s, func(held *bool) error { return s.mutateLifecycle(ctx, name, nil, callback, held) })
+	return awaitLease(ctx, s, func(attempt context.Context, held *bool) error {
+		return s.mutateLifecycle(attempt, name, nil, callback, held)
+	})
 }
 
 // AdmitLifecycle holds the context lease through inspection, collection and mutation.

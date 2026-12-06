@@ -556,25 +556,34 @@ func leaseWait(s *Store) time.Duration {
 	return leaseLockWait
 }
 
-func awaitLease(ctx context.Context, s *Store, try func(held *bool) error) error {
-	bounded, cancel := context.WithTimeout(ctx, leaseWait(s))
+func awaitLease(ctx context.Context, s *Store, try func(context.Context, *bool) error) error {
+	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), leaseWait(s))
 	defer cancel()
+	waiting, stop := context.WithCancel(bounded)
+	defer stop()
+	defer context.AfterFunc(ctx, stop)()
+	attempt, refused := bounded, error(nil)
 	for delay := rootLockPoll; ; delay = min(2*delay, maxRootLockPoll) {
 		held := false
-		err := try(&held)
-		if !held {
+		err := try(attempt, &held)
+		switch {
+		case held:
+		case errors.Is(err, context.DeadlineExceeded) && bounded.Err() != nil:
+			return kernel.Busy("context state stayed held by another command for the whole lease wait")
+		case errors.Is(err, context.Canceled) && refused != nil:
+			return refused
+		default:
 			return err
 		}
+		refused = err
 		if s.leasePoll != nil {
 			s.leasePoll()
 		}
+		attempt = waiting
 		timer := time.NewTimer(delay)
 		select {
-		case <-bounded.Done():
+		case <-waiting.Done():
 			timer.Stop()
-			if canceled := ctx.Err(); canceled != nil {
-				return canceled
-			}
 			return err
 		case <-timer.C:
 		}

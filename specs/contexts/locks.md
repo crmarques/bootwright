@@ -107,11 +107,16 @@ refusal it tries again. It then returns, releasing the root lock, sleeps with
 the root lock wait's backoff and runs the whole transaction again, so each try
 re-proves the root, the registry, the context's identity and the basis it
 publishes against; no root holder ever waits for a lease. A callback that ran
-is never repeated, whatever it returned. Past the bound it refuses
-`context.busy`.
+is never repeated, whatever it returned. The bound is hard: a try's own root
+lock wait ends with it. Past the bound it refuses `context.busy`.
 
-An interrupted apply closes its receipt `canceled` without waiting, so an
-interrupt never adds the lease wait to the command's end. Every other
+An interrupt never adds the lease wait to the command's end: a transaction
+whose command was interrupted before it began makes its one try, so an
+interrupted apply still closes its receipt `canceled`, and an interrupt during
+the wait ends it at once with the refusal of the last try. A running
+callback is never interrupted. Each such transaction leaves what the bound
+leaves: the receipt outcome-unrecorded, the running evidence a failed
+registration raised, or a completed removal's finalization owed. Every other
 transaction is its own verb's main one and refuses a held lease at once; the
 claim reclaim after a settled destroy keeps that refusal too, because it
 refuses nothing and leaves the claim for the next one.
