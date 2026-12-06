@@ -170,7 +170,7 @@ func (c MachineCapability) run(ctx context.Context, e lifecycle.Execution, opera
 	if operation == "destroy" && !held.Owned {
 		return lifecycle.RunResult{}, refused.Fail("removal has no recorded owned VM and VMDK set", "repeat the destroy, which first reads the VM vCenter holds for this Machine")
 	}
-	result, err := c.runner.Run(ctx, lifecycle.RunFor(e, lifecycle.Invocation{Implementation: Implementation, Operation: operation, Variable: "bootwright_substrate_vsphere", Canonical: data, Placement: r.Placement, Materials: materials, Values: values, Deadline: machineDeadline}))
+	result, err := c.runner.Run(ctx, lifecycle.RunFor(e, lifecycle.Invocation{Implementation: Implementation, Operation: operation, Variable: "bootwright_substrate_vsphere", Canonical: data, Placement: r.Placement, Materials: materials, Values: values, TransportRefusals: []string{lifecycle.RefusalAdapterTransport}, Deadline: machineDeadline}))
 	if err != nil {
 		return result, err
 	}

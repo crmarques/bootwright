@@ -16,6 +16,8 @@ and imports nothing from ansible.plugins, so it keeps the managed-host floor.
 
 from __future__ import annotations
 
+from ansible_collections.bootwright.core.plugins.module_utils import adapter_fault
+
 PHASES = ("loaded", "group", "completed")
 # The privilege proof reports no progress: it is loaded, then completed.
 PROVING_PHASES = ("loaded", "completed")
@@ -91,10 +93,11 @@ class Capability:
     a completion's arguments and returns the advisories its record carries,
     each a mapping of `code`, `message` and optionally `object`. `projection`
     admits a separate live reading for a capability's unrecorded completion.
+    `transport_refusals` admits only the closed transport detail for those reasons.
     """
 
     def __init__(self, name, unpublished, completion, phases=PHASES, refusals=(), passthrough=(), detail=False, native_error=False,
-                 preparation=None, warnings=None, projection=None):
+                 preparation=None, warnings=None, projection=None, transport_refusals=()):
         self.name = name
         self.unpublished = unpublished
         self.completion = completion
@@ -102,6 +105,7 @@ class Capability:
         self.refusals = refusals
         self.passthrough = passthrough
         self.detail = detail
+        self.transport_refusals = transport_refusals
         self.native_error = native_error
         self.preparation = preparation
         self.warnings = warnings
@@ -248,7 +252,13 @@ def handed(arguments, capability, emit):
     if phase == "refused":
         record = {"phase": "refused", "reason": refusal(arguments, capability.refusals)}
         detail = arguments.get("detail")
-        if capability.detail and isinstance(detail, str) and 0 < len(detail) <= MAX_DETAIL and not set(detail) - DETAIL:
+        reason = record["reason"]
+        classified = isinstance(detail, str) and detail.startswith(adapter_fault.DETAIL_PREFIX)
+        if classified or reason == "adapter-transport" or detail and reason in capability.transport_refusals:
+            if not classified or reason not in capability.transport_refusals or not adapter_fault.valid_detail(detail):
+                raise ValueError("transport detail")
+            record["detail"] = detail
+        elif capability.detail and isinstance(detail, str) and 0 < len(detail) <= MAX_DETAIL and not set(detail) - DETAIL:
             record["detail"] = detail
         if "native_error" in arguments:
             from ansible_collections.bootwright.core.plugins.module_utils import native_diagnostics

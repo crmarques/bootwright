@@ -87,7 +87,7 @@ import stat
 import tempfile
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.bootwright.core.plugins.module_utils import controller_files
+from ansible_collections.bootwright.core.plugins.module_utils import adapter_fault, controller_files
 
 
 def held(destination, source):
@@ -177,7 +177,14 @@ def main():
         changed = publish(params["source"], params["egress"], params["dest"], params["seconds"],
                           params["staging_root"], params["local_payload"], params["redirects"])
     except controller_files.AcquisitionRefused as error:
-        module.exit_json(changed=False, refused="file-digest-mismatch" if error.reason in ("integrity", "size") else "file-unreachable")
+        if error.reason in ("integrity", "size"):
+            module.exit_json(changed=False, refused="file-digest-mismatch")
+        else:
+            result = {"changed": False, "refused": "file-unreachable"}
+            detail = adapter_fault.detail(error.fault)
+            if detail:
+                result["transport_detail"] = detail
+            module.exit_json(**result)
     except (OSError, ValueError):
         module.exit_json(changed=False, refused="file-unreachable")
     module.exit_json(changed=changed)

@@ -181,8 +181,10 @@ CAPABILITY = adapter_protocol.Capability(
     "physical machine",
     "the physical machine result could not be published",
     completion,
+    phases=adapter_protocol.REFUSING_PHASES,
     passthrough=(UnprovableIdentity,),
-    refusals=("target-unanswered",),
+    refusals=("target-unanswered", "adapter-transport"),
+    transport_refusals=("target-unanswered", "adapter-transport"),
 )
 
 

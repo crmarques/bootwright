@@ -20,7 +20,7 @@ import tarfile
 import time
 import urllib.parse
 
-from ansible_collections.bootwright.core.plugins.module_utils import tls_trust
+from ansible_collections.bootwright.core.plugins.module_utils import adapter_fault, tls_trust
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 
 MAX_SOURCE = 1 << 30
@@ -61,6 +61,14 @@ class Refused(ValueError):
     """A bounded operation lacks the required authority or integrity proof."""
 
 
+class StatusRefused(Refused):
+    """The source returned a terminal HTTP status before any bytes were accepted."""
+
+    def __init__(self, status):
+        super().__init__("source response")
+        self.status = status
+
+
 class Unreleased(Refused):
     """The release-stamp check found an oc that does not name its frozen
     release. It is the one refusal Go remedies by name, because the same
@@ -73,11 +81,12 @@ class AcquisitionRefused(Refused):
     the underlying exception. Only the class and source reach Go; the line
     reaches only the private run output."""
 
-    def __init__(self, message, reason=None, source=None, detail=""):
+    def __init__(self, message, reason=None, source=None, detail="", fault=None):
         super().__init__(message)
         self.reason = reason
         self.source = source
         self.detail = detail
+        self.fault = fault
 
 
 class VocabularyRefused(Refused):
@@ -170,7 +179,15 @@ def detail(error):
 
 def refused(error, message):
     """The AcquisitionRefused that replaces error, keeping message."""
-    return AcquisitionRefused(message, reason=classify(error), detail=detail(error))
+    if isinstance(error, StatusRefused):
+        fault = adapter_fault.from_status(error.status)
+    elif isinstance(error, AcquisitionRefused):
+        fault = error.fault
+    elif isinstance(error, Refused) and error.args == ("artifact write",):
+        fault = None
+    else:
+        fault = adapter_fault.classify(error)
+    return AcquisitionRefused(message, reason=classify(error), detail=detail(error), fault=fault)
 
 
 def sha256(data):
@@ -578,7 +595,9 @@ def respond(source, egress, deadline, consume, routes, redirects=True, mirror=""
                     current, response.headers.get("Location", "")
                 )
                 continue
-            if response.status != 200 or response.headers.get("Content-Encoding"):
+            if response.status != 200:
+                raise StatusRefused(response.status)
+            if response.headers.get("Content-Encoding"):
                 raise Refused("source response")
             declared = response.headers.get("Content-Length")
             if declared is not None and (
@@ -621,7 +640,10 @@ def stream_copy(read, size, deadline=None, descriptor=None, observers=()):
 def write_all(descriptor, block):
     remaining = memoryview(block)
     while remaining:
-        count = os.write(descriptor, remaining[:CHUNK])
+        try:
+            count = os.write(descriptor, remaining[:CHUNK])
+        except OSError as error:
+            raise Refused("artifact write") from error
         if count <= 0:
             raise Refused("artifact write")
         remaining = remaining[count:]

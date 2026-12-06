@@ -42,8 +42,14 @@
 - name: Report an unanswered physical proof
   bootwright.core.substrate_physical_protocol:
     phase: refused
-    reason: target-unanswered
-  when: substrate_baremetal_machine_observed.unanswered | default(false) | bool
+    reason: >-
+      {{ 'target-unanswered' if substrate_baremetal_machine_observed.unanswered | default(false) | bool else 'adapter-transport' }}
+    detail: >-
+      {{ 'fault:' ~ substrate_baremetal_machine_observed.transport_fault
+         if substrate_baremetal_machine_observed.transport_fault | default('') else omit }}
+  when: >-
+    substrate_baremetal_machine_observed.unanswered | default(false) | bool
+    or substrate_baremetal_machine_observed.transport_fault | default('', true) | length > 0
   no_log: true
 
 # The adapter's censored output keeps only the task name and the notice for a

@@ -84,6 +84,9 @@ func DriveRegistered(ctx context.Context, runner Runner, lender RegisteredLender
 		Placement: frozen.Placement, Materials: driveMaterials(frozen), Values: pinValues(pin),
 		Deadline: deadline,
 	})
+	if frozen.Arm == substrate.ArmBaremetal {
+		request.TransportRefusals = []string{lifecycle.RefusalAdapterTransport}
+	}
 	request.Digest = digest
 	if request.MaterialValues == nil {
 		request.MaterialValues = map[string]string{}

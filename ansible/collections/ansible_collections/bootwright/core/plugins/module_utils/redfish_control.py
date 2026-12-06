@@ -39,6 +39,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import unquote, urlsplit
 
+from ansible_collections.bootwright.core.plugins.module_utils import adapter_fault
 from ansible_collections.bootwright.core.plugins.module_utils import machine_identity, redfish_discovery, redfish_remote_ca, transport_faults, tls_trust
 from ansible_collections.bootwright.core.plugins.module_utils import redfish_media_verification
 
@@ -241,11 +242,12 @@ class ControllerError(Exception):
     never remembered as the answer.
     """
 
-    def __init__(self, line, remedy="", *, cause="request", transient=False):
+    def __init__(self, line, remedy="", *, cause="request", transient=False, fault=None):
         self.line = _printable(line, LINE_LIMIT, " ")
         super().__init__(self.line + ("; " + remedy if remedy else ""))
         self.cause = cause
         self.transient = transient
+        self.fault = fault
 
 
 class UnverifiedCertificate(ControllerError):
@@ -290,6 +292,7 @@ class Client:
         self.last_power, self.last_image = "", ""
         self.last_trust_slot = None
         self.lost = self.unsent = False
+        self.fault = self.inventory_fault = None
         self.unanswered = False
         self._system = self._media = self._member = None
         self._managers = []
@@ -321,6 +324,7 @@ class Client:
         """
         doing = doing or ("reading" if method == "GET" else "writing")
         self.lost = self.unsent = False
+        self.fault = None
         url = self._own(reference or self.endpoint, doing)
         if method != "GET":
             if self.write_proof is not None:
@@ -338,10 +342,11 @@ class Client:
         except urllib.error.HTTPError as refused:
             return refused.code, _body(_drain(refused), method), _lowered(refused.headers)
         except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as failed:
+            self.fault = adapter_fault.classify(failed)
             if _unverified(failed):
                 raise UnverifiedCertificate("%s %s: the controller's certificate did not verify against %s" % (
                     doing, _shown(url), "its declared trust bundle" if self.ca_data else "the system trust store"
-                )) from None
+                ), fault="certificate") from None
             self.lost = transport_faults.lost(failed)
             # urllib wraps any OSError from h.request in URLError, a send cut off part way included. That
             # still counts as unsent because http.client joins the headers and a bytes body into one send(),
@@ -445,7 +450,8 @@ class Client:
         """A resource that must be readable: 200 with one object, or a failure."""
         status, body, headers = self._get(reference, doing)
         if status != 200 or not isinstance(body, dict):
-            raise _failure(doing, reference or self.endpoint, status, body, transient=self._busy(status))
+            raise _failure(doing, reference or self.endpoint, status, body, transient=self._busy(status),
+                           fault=self.fault if status == 0 else None)
         if not reference:
             self._keep(body, headers)
         return body, headers
@@ -464,7 +470,7 @@ class Client:
                     raise
                 self._system = failure
         if isinstance(self._system, ControllerError):
-            raise type(self._system)(str(self._system))
+            raise type(self._system)(str(self._system), fault=self._system.fault)
         return self._system[0]
 
     def identity(self):
@@ -525,9 +531,11 @@ class Client:
         unreadable inventory but a controller that must not be believed.
         """
         self.unanswered = False
+        self.inventory_fault = None
         try:
             status, collection, _headers = self._get(self._interfaces_path())
             self.unanswered = self._busy(status)
+            self.inventory_fault = self.fault if status == 0 else adapter_fault.from_status(status)
         except UnverifiedCertificate:
             raise
         except ControllerError:
@@ -567,6 +575,8 @@ class Client:
         except ControllerError:
             return None
         self.unanswered = self.unanswered or self._busy(status)
+        if not self.inventory_fault:
+            self.inventory_fault = self.fault if status == 0 else adapter_fault.from_status(status)
         return member if status == 200 and isinstance(member, dict) else None
 
     def media_member(self):
@@ -585,7 +595,7 @@ class Client:
                     raise
                 self._media = failure
         if isinstance(self._media, ControllerError):
-            raise type(self._media)(str(self._media))
+            raise type(self._media)(str(self._media), fault=self._media.fault)
         return self._media
 
     def _discover(self):
@@ -632,7 +642,8 @@ class Client:
         if declared is None and (status == 501 or (400 <= status < 500 and status not in PRIVILEGE)):
             return []
         if status != 200 or not isinstance(collection, dict):
-            raise _failure("reading", url, status, collection, transient=self._busy(status))
+            raise _failure("reading", url, status, collection, transient=self._busy(status),
+                           fault=self.fault if status == 0 else None)
         members = redfish_discovery.complete_members(collection, MAX_MEDIA_CANDIDATES)
         if members is None:
             raise _failure("reading", url, status, collection, "the virtual-media collection is incomplete or exceeds its bound")
@@ -669,7 +680,8 @@ class Client:
         if self._member is None:
             status, body = self._probe(member, True)
             if self._member is None:
-                raise _failure(doing, member, status, body, transient=self._busy(status))
+                raise _failure(doing, member, status, body, transient=self._busy(status),
+                           fault=self.fault if status == 0 else None)
         return self._member
 
     def media_state(self):
@@ -684,7 +696,8 @@ class Client:
         if member and self._member is None:
             status, body = self._probe(member, True)
             if status != 404 and self._member is None:
-                raise _failure("reading", member, status, body, transient=self._busy(status))
+                raise _failure("reading", member, status, body, transient=self._busy(status),
+                           fault=self.fault if status == 0 else None)
         if not member or self._member is None:
             return False, ""
         present = redfish_discovery.media_present(self._member)
@@ -1183,7 +1196,8 @@ class Client:
                                                          doing="resetting"), False) if status == 0 else None
         status = self._await(attempts, POLL_DELAY, lambda seen: _power(seen) == expected, again=again)
         if status is not None:
-            raise _failure("resetting", self.endpoint, status, None, "the system does not report %s" % expected)
+            raise _failure("resetting", self.endpoint, status, None, "the system does not report %s" % expected,
+                           fault=self.fault if status == 0 else None)
         return True
 
     def _reset_request(self, kind):
@@ -1385,7 +1399,7 @@ def _privilege(doing, reference, status, body):
     return _failure(doing, reference, status, body, "the account's role lacks the privilege to configure virtual media")
 
 
-def _failure(doing, reference, status, body=None, detail="", transient=False):
+def _failure(doing, reference, status, body=None, detail="", transient=False, fault=None):
     """The line for an answer an operation cannot use."""
     if not detail and status == 200 and not isinstance(body, dict):
         detail = "the body is not a Redfish resource"
@@ -1394,7 +1408,7 @@ def _failure(doing, reference, status, body=None, detail="", transient=False):
         line += ", " + detail
     found = redfish_discovery.message_id(body)
     return ControllerError(line + (" (%s)" % found if found else ""), cause="privilege" if redfish_remote_ca.denied(status, body) else "request",
-                           transient=transient)
+                           transient=transient, fault=fault or adapter_fault.from_status(status))
 
 
 def _shown(reference):

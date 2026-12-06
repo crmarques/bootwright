@@ -79,7 +79,7 @@ publicFailure:
 """
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.bootwright.core.plugins.module_utils import native_diagnostics
+from ansible_collections.bootwright.core.plugins.module_utils import adapter_fault, native_diagnostics
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_registry_discovery as discovery
 
 
@@ -100,8 +100,9 @@ def main():
         native_error = getattr(error, "native_error", None) if isinstance(error, discovery.DiscoveryRefusal) else None
         if native_diagnostics.valid(native_error):
             failure["nativeError"] = native_error
-        if detail:
-            failure["detail"] = detail
+        transport_detail = adapter_fault.detail(error.fault) if isinstance(error, discovery.DiscoveryRefusal) else None
+        if transport_detail or detail:
+            failure["detail"] = transport_detail or detail
         failure["publicFailure"] = discovery.public_failure(reason, detail, native_error)
         module.fail_json(msg="Ceph image resolution refused", **failure)
     module.exit_json(**result)

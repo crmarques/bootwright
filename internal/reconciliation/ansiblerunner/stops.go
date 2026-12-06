@@ -115,4 +115,4 @@ var stops = []diagnostics.Stop{runnerResultChannel, runnerAuthorizationChannel, 
 	runnerInvocationEnded, runnerOutputInvalid, runnerPreparationUnrecorded, runnerBindingUnavailable, runnerHostKeyInvalid, runnerAutomationMismatch,
 	runnerPrivilegeUnproved}
 
-func Stops() []diagnostics.Stop { return slices.Clone(stops) }
+func Stops() []diagnostics.Stop { return append(slices.Clone(stops), transportStops...) }

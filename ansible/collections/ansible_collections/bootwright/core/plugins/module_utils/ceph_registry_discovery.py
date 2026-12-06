@@ -26,7 +26,7 @@ import types
 import urllib.parse
 
 from ansible_collections.bootwright.core.plugins.module_utils import (
-    ceph_native_worker, ceph_package_sources, ceph_pull_broker, ceph_registry_proxy, controller_files,
+    adapter_fault, ceph_native_worker, ceph_package_sources, ceph_pull_broker, ceph_registry_proxy, controller_files,
     native_diagnostics, registry_auth, transport_faults, tls_trust,
 )
 
@@ -71,6 +71,10 @@ TRANSPORT_PAUSE = 5
 class DiscoveryRefusal(ValueError):
     """A fixed reason only, without URLs, native output or credential facts."""
 
+    def __init__(self, reason, fault=None):
+        super().__init__(reason)
+        self.fault = fault or ("timeout" if reason == "timeout" else None)
+
 
 def require(value, reason="request"):
     if not value:
@@ -82,8 +86,8 @@ def transport_lost(error):
     return transport_faults.lost(error)
 
 
-def lost(cause):
-    error = DiscoveryRefusal("discovery")
+def lost(cause, fault=None):
+    error = DiscoveryRefusal("discovery", fault=fault or adapter_fault.classify(cause))
     error.transport = transport_lost(cause)
     if isinstance(cause, socket.gaierror):
         error.transport_cause = "registry-dns"
@@ -547,18 +551,19 @@ class Registry:
             require(self.now() < self.deadline, "timeout")
             return response.status, values, raw
         except ssl.SSLCertVerificationError:
-            error = DiscoveryRefusal("discovery")
+            error = DiscoveryRefusal("discovery", fault="certificate")
             error.untrusted = True
             raise error from None
         except ceph_registry_proxy.ProxyFailure as cause:
-            error = DiscoveryRefusal("discovery")
+            certificate = cause.args == ("proxy-tls",)
+            error = DiscoveryRefusal("discovery", fault="certificate" if certificate else None)
             message = "the declared proxy request was refused"
-            if cause.args == ("proxy-tls",):
+            if certificate:
                 message = "the declared HTTPS proxy certificate did not verify against controller system trust"
             error.native_error = native_diagnostics.error_detail(self.request["image"], message)
             raise error from None
         except (OSError, http.client.HTTPException) as cause:
-            raise lost(cause) from None
+            raise lost(cause, getattr(connection, "fault", None)) from None
         finally:
             connection.close()
 
@@ -664,7 +669,7 @@ def http_success(status, raw, coordinate, secrets=()):
                     pass
             elif isinstance(authorization, str) and authorization.startswith("Bearer "):
                 private.append(authorization[7:])
-        error = DiscoveryRefusal("discovery")
+        error = DiscoveryRefusal("discovery", fault=adapter_fault.from_status(status))
         error.native_error = native_diagnostics.error_detail(coordinate, "HTTP " + str(status) + ": " + raw.decode("utf-8", errors="replace"), secrets=private)
         raise error
 
@@ -687,7 +692,7 @@ def configuration_blob(client, namespace, config, authorization):
         return verified(raw, config["digest"], config["size"])
     status, raw = client.deliver(headers)
     if status != 200:
-        error = DiscoveryRefusal("discovery")
+        error = DiscoveryRefusal("discovery", fault=adapter_fault.from_status(status))
         error.native_error = native_diagnostics.error_detail(path, "config delivery answered HTTP " + str(int(status)))
         raise error
     return verified(raw, config["digest"], config["size"])

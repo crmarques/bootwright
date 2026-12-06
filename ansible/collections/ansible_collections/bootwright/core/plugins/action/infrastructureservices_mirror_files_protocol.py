@@ -54,6 +54,7 @@ CAPABILITY = adapter_protocol.Capability(
     completion,
     phases=adapter_protocol.REFUSING_PHASES,
     refusals=REFUSALS,
+    transport_refusals=("file-unreachable",),
 )
 
 

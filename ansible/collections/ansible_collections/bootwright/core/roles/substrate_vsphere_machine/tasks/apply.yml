@@ -31,6 +31,14 @@
   no_log: true
   diff: false
 
+- name: Publish the classified vCenter transport refusal
+  bootwright.core.substrate_vsphere_protocol:
+    phase: refused
+    reason: adapter-transport
+    detail: '{{ substrate_vsphere_machine_result.transport_detail }}'
+  when: substrate_vsphere_machine_result.transport_detail is defined
+  no_log: true
+
 - name: Report the sanitized vCenter refusal
   ansible.builtin.assert:
     that:

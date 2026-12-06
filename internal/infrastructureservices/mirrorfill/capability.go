@@ -41,6 +41,8 @@ func NewFiles(runner Runner, artifacts Artifacts, catalog ...CatalogSource) File
 	}
 	c.fillCapability = fill[FilesRequest, FilesEvidence]{
 		runner: runner, noun: "mirror files", kind: Kind, implementation: FilesImplementation, variable: "bootwright_mirror_files",
+		transportRefusals: []string{"file-unreachable"},
+
 		quiescent:   "the controller stage that reads the mirror precedes its fill in removal",
 		publicFiles: c.localSources,
 		decode:      DecodeFilesRequest,

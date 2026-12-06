@@ -149,7 +149,7 @@ def main():
             client.require_identity(params["expected_macs"], params.get("pinned_uuid_base64", ""), params.get("pinned_serial_base64", ""))
         power, present, media = read(client, bool(params["media"]))
     except redfish_control.ControllerError as failure:
-        module.fail_json(msg="the management controller could not be read: %s" % failure)
+        module.fail_json(msg="the management controller could not be read: %s" % failure, transport_fault=failure.fault)
     else:
         module.exit_json(changed=False, power=power, media=media, media_present=present)
 

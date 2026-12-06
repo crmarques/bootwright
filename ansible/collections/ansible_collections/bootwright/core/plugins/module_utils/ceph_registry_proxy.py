@@ -9,6 +9,8 @@ import ssl
 import time
 import urllib.parse
 
+from ansible_collections.bootwright.core.plugins.module_utils import adapter_fault, transport_faults
+
 
 class ProxyFailure(ValueError):
     """One fixed outer-proxy refusal, without exception values or request URLs."""
@@ -55,8 +57,10 @@ class ProxyConnection:
         self.context, self.timeout, self.trust = context, timeout, trust
         self.addresses = [row[4][0] for row in addresses] if addresses is not None else [self.host]
         self.stack, self.manager, self.response = contextlib.ExitStack(), None, None
+        self.fault = None
 
     def request(self, method, path, headers):
+        self.fault = None
         if method != "GET" or any(key.lower() in ("proxy-authorization", "cookie") for key in headers):
             raise ProxyFailure("request")
         outer = None
@@ -84,15 +88,12 @@ class ProxyConnection:
                 )
                 return
             except self.library.exceptions.HTTPError as error:
-                if position + 1 == len(self.addresses):
-                    translated(error, self.library)
                 # Only an actual connection loss may try another pinned IP.
                 try:
                     translated(error, self.library)
                 except (OSError, http.client.HTTPException) as cause:
-                    from ansible_collections.bootwright.core.plugins.module_utils import transport_faults
-
-                    if not transport_faults.lost(cause):
+                    if position + 1 == len(self.addresses) or not transport_faults.lost(cause):
+                        self.fault = adapter_fault.classify(error)
                         raise
 
     def getresponse(self):
@@ -109,6 +110,7 @@ class ProxyConnection:
         try:
             return self.response.read(maximum, decode_content=False)
         except self.library.exceptions.HTTPError as error:
+            self.fault = adapter_fault.classify(error)
             translated(error, self.library)
 
     def close(self):

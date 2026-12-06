@@ -14,9 +14,10 @@ from ansible_collections.bootwright.core.plugins.module_utils import private_fil
 class Refused(ValueError):
     """A fixed, public diagnosis. Native faults and their arguments remain private."""
 
-    def __init__(self, message, code=""):
+    def __init__(self, message, code="", fault=None):
         super().__init__(message)
         self.code = code
+        self.fault = fault
 
 
 def require(condition, message, code=""):
@@ -50,8 +51,11 @@ def connect(endpoint, user, password, ca, verify):
     require(verify is True, "vCenter management and media require verified TLS")
     url = origin(endpoint)
     tls = tls_trust.context(private_text(ca, 1 << 20)) if ca else ssl.create_default_context()
-    service = Connect(host=url.hostname, port=url.port or 443, user=private_text(user), pwd=private_text(password),
-                      sslContext=tls, httpConnectionTimeout=30, version="vim.version.v8_0_3_0")
+    try:
+        service = Connect(host=url.hostname, port=url.port or 443, user=private_text(user), pwd=private_text(password),
+                          sslContext=tls, httpConnectionTimeout=30, version="vim.version.v8_0_3_0")
+    except vim.fault.InvalidLogin:
+        raise Refused("vCenter refused the provisioning credential", fault="credential") from None
     try:
         yield Session(service, vim, vmodl, url, tls)
     finally:

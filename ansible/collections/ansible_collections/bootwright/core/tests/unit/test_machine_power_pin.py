@@ -141,7 +141,11 @@ def test_the_identity_is_read_and_compared_before_any_power_request():
                       "stop at a read the controller did not answer")
     compared = indexed(compares, "compare the pin")
     before = indexed(lambda task: "machine_power_before" in task.get("ansible.builtin.set_fact", {}), "read the power state")
-    includes = [index for index, task in enumerate(loaded) if any(action in task for action in INCLUDES)]
+    includes = [
+        index for index, task in enumerate(loaded)
+        if task.get("ansible.builtin.import_tasks") != "transport_refusal.yml"
+        and any(action in task for action in INCLUDES)
+    ]
     assert len(includes) == 4, "the walk no longer sees the power, eject and restart task files included"
     assert sorted(loaded[index]["ansible.builtin.include_tasks"] for index in includes) == ["bmc_restart.yml", "eject.yml", "start.yml", "stop.yml"]
     assert before < read < stopped < compared < min(includes)

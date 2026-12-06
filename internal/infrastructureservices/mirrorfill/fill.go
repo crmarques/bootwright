@@ -68,6 +68,8 @@ type fill[R, E any] struct {
 	drift       func(evidence E, request R) error
 	subject     func(R) string
 	claimed     func(api.Catalog) []string
+
+	transportRefusals []string
 }
 
 func (c fill[R, E]) withHostKeys(hostKeys lifecycle.InstalledHostKey) fillCapability {
@@ -170,7 +172,7 @@ func (c fill[R, E]) run(ctx context.Context, execution lifecycle.Execution, oper
 	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: c.implementation,
 		Operation: operation, Variable: c.variable, Canonical: canonical, Placement: placement,
-		Materials: materials, PublicFiles: publicFiles, Refusals: refusals, Deadline: c.deadline(request),
+		Materials: materials, PublicFiles: publicFiles, Refusals: refusals, TransportRefusals: c.transportRefusals, Deadline: c.deadline(request),
 	}))
 	return result, request, err
 }

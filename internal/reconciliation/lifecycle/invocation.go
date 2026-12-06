@@ -98,7 +98,10 @@ type RunRequest struct {
 	// adapter that names one of these reasons before it fails fails the run
 	// with the caller's diagnostic for it, which says what the refusal is about
 	// and what to change; a reason not listed here breaks the protocol.
-	Refusals          map[string]error
+	Refusals map[string]error
+	// TransportRefusals opts named refusal sites into the runner's closed
+	// fault detail. RefusalAdapterTransport has no capability diagnosis.
+	TransportRefusals []string
 	NativeErrors      bool
 	Groups            []string
 	GroupNote         func(group, detail string) (string, bool)
@@ -115,6 +118,9 @@ type RunRequest struct {
 	Prepare         func(context.Context, json.RawMessage) error
 	PrepareRequired bool
 }
+
+// RefusalAdapterTransport names a classified failure with no capability diagnosis.
+const RefusalAdapterTransport = "adapter-transport"
 
 const ObserveOperation = "observe"
 
@@ -172,6 +178,7 @@ type Invocation struct {
 	// Refusals are the adapter refusals the capability remedies by name, each
 	// with the diagnostic it reports in place of the adapter's failure.
 	Refusals          map[string]error
+	TransportRefusals []string
 	NativeErrors      bool
 	Groups            []string
 	GroupNote         func(group, detail string) (string, bool)
@@ -234,6 +241,7 @@ func RunFor(execution Execution, invocation Invocation) RunRequest {
 		Output:            execution.Output,
 		OutputRemediation: attemptOutputRemediation(execution),
 		Refusals:          maps.Clone(invocation.Refusals),
+		TransportRefusals: slices.Clone(invocation.TransportRefusals),
 		NativeErrors:      invocation.NativeErrors,
 		Groups:            slices.Clone(invocation.Groups),
 		GroupNote:         invocation.GroupNote,

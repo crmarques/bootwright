@@ -22,6 +22,7 @@ import tempfile
 import time
 from urllib.parse import quote, urlsplit
 
+from ansible_collections.bootwright.core.plugins.module_utils import adapter_fault
 from ansible_collections.bootwright.core.plugins.module_utils import private_files
 
 MAX_KUBECONFIG = 65536
@@ -48,6 +49,10 @@ class Refused(ValueError):
     """A request this client will not send or an answer it will not read, as one printable line."""
 
 
+class UnverifiedServer(Refused):
+    """The remote API server's certificate was refused during verification."""
+
+
 class Unanswered(Exception):
     """The host did not answer: the connection failed, timed out or answered past its bound.
 
@@ -57,10 +62,11 @@ class Unanswered(Exception):
     answer, as one printable phrase naming no content.
     """
 
-    def __init__(self, transient=False, reason="no answer was read"):
+    def __init__(self, transient=False, reason="no answer was read", fault=None):
         super().__init__(reason)
         self.transient = transient
         self.reason = reason
+        self.fault = fault
 
 
 def _unanswered(error):
@@ -257,9 +263,11 @@ class Client:
                 data = response.read(MAX_RESPONSE + 1)
                 return response.status, data, response.getheader("Retry-After")
             except ssl.SSLCertVerificationError:
-                raise Refused("the host's API server certificate is not verified by the kubeconfig's certificate authority") from None
+                raise UnverifiedServer("the host's API server certificate is not verified by the kubeconfig's certificate authority") from None
             except (OSError, http.client.HTTPException) as error:
-                raise _unanswered(error) from None
+                failure = _unanswered(error)
+                failure.fault = adapter_fault.classify(error)
+                raise failure from None
             finally:
                 connection.close()
         finally:

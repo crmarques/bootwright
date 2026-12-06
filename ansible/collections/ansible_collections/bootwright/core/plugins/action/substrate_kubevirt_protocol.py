@@ -179,8 +179,9 @@ CAPABILITY = adapter_protocol.Capability(
     "the KubeVirt substrate result could not be published",
     completion,
     phases=adapter_protocol.REFUSING_PHASES,
-    refusals=("machine-drifted",),
+    refusals=("machine-drifted", "adapter-transport"),
     detail=True,
+    transport_refusals=("adapter-transport",),
 )
 
 

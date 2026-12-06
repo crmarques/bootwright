@@ -18,9 +18,10 @@ import time
 
 from ansible.module_utils.common.yaml import yaml_load
 from ansible.plugins.action import ActionBase
+from ansible_collections.bootwright.core.plugins.module_utils import adapter_fault
 from ansible_collections.bootwright.core.plugins.module_utils import kubevirt_machine as arm
 from ansible_collections.bootwright.core.plugins.module_utils import kubevirt_bootstrap, kubevirt_root_reset, kubevirt_seed, kubevirt_template
-from ansible_collections.bootwright.core.plugins.module_utils.kubevirt_api import Answered, Client, Refused, Unanswered, load
+from ansible_collections.bootwright.core.plugins.module_utils.kubevirt_api import Answered, Client, Refused, Unanswered, UnverifiedServer, load
 
 BLOCKS = ("proof", "apply", "observe", "destroy")
 ROOT = ("root_reset", "root_read")
@@ -189,13 +190,21 @@ def failed(error):
         return {"failed": True, "msg": str(error), "refusal": "machine-drifted", "detail": error.field}
     if isinstance(error, arm.PortRefused):
         return {"failed": True, "msg": str(error), "refusal": error.code}
-    if isinstance(error, Refused):
-        return {"failed": True, "msg": str(error)}
-    if isinstance(error, Answered):
-        return {"failed": True, "msg": arm.answered_reason(error)}
-    if isinstance(error, Unanswered):
-        return {"failed": True, "msg": "the host cluster did not answer: " + error.reason}
-    return {"failed": True, "msg": "the host cluster did not answer"}
+    fault = None
+    if isinstance(error, UnverifiedServer):
+        message, fault = str(error), "certificate"
+    elif isinstance(error, Refused):
+        message = str(error)
+    elif isinstance(error, Answered):
+        message, fault = arm.answered_reason(error), adapter_fault.from_status(error.status)
+    elif isinstance(error, Unanswered):
+        message, fault = "the host cluster did not answer: " + error.reason, error.fault
+    else:
+        message = "the host cluster did not answer"
+    result = {"failed": True, "msg": message}
+    if fault:
+        result["transport_detail"] = adapter_fault.detail(fault)
+    return result
 
 
 class ActionModule(ActionBase):

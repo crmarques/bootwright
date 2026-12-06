@@ -290,7 +290,7 @@ def main():
             enable_verification=bool(params["enable_verification"]), allow_continuous=bool(params.get("allow_continuous")),
             pins=(params.get("pinned_uuid_base64") or "", params.get("pinned_serial_base64") or ""))
     except redfish_control.ControllerError as failure:
-        module.fail_json(msg="the management controller did not complete %s: %s" % (operation, failure))
+        module.fail_json(msg="the management controller did not complete %s: %s" % (operation, failure), transport_fault=failure.fault)
     else:
         result = {"changed": changed, "power": power, "media": media}
         if client.last_trust_slot is not None:

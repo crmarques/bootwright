@@ -340,7 +340,7 @@ func (c ImageCapability) run(ctx context.Context, e lifecycle.Execution, operati
 		files = append([]lifecycle.MaterialFile{{Name: "registry", Secret: registryMaterial, Part: secrets.ValuePart, Variable: "registryJSON"}}, trust...)
 	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(e, lifecycle.Invocation{Implementation: ImageImplementation, Operation: operation, Variable: "bootwright_ceph_image", Canonical: canonical,
-		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Values: values, Refusals: imageRefusals(), NativeErrors: true, Deadline: imageDeadline}))
+		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Values: values, Refusals: imageRefusals(), TransportRefusals: []string{"discovery", "timeout"}, NativeErrors: true, Deadline: imageDeadline}))
 	return result, r, err
 }
 

@@ -79,6 +79,16 @@
   ansible.builtin.include_tasks: drift_refusal.yml
   when: substrate_kubevirt_machine_result.refusal | default('') == 'machine-drifted'
 
+- name: Publish the classified host API transport refusal
+  bootwright.core.substrate_kubevirt_protocol:
+    phase: refused
+    reason: adapter-transport
+    detail: '{{ substrate_kubevirt_machine_result.transport_detail }}'
+  when:
+    - substrate_kubevirt_machine_result.transport_detail is defined
+    - not (bootwright_substrate_kubevirt_machine_values.startPower | default(false) | bool)
+  no_log: true
+
 # The adapter's censored output keeps only the task name and the notice for a
 # hidden failure. A refusal the operator acts on is a named reason. The
 # refusal is reported here, where no credential is.

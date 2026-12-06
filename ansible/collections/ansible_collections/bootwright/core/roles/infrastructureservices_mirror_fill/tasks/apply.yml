@@ -101,6 +101,10 @@
       bootwright.core.infrastructureservices_mirror_files_protocol:
         phase: refused
         reason: "{{ 'file-digest-mismatch' if 'file-digest-mismatch' in infrastructureservices_mirror_fill_refused else 'file-unreachable' }}"
+        detail: >-
+          {{ omit if 'file-digest-mismatch' in infrastructureservices_mirror_fill_refused
+             else (infrastructureservices_mirror_fill_downloaded.results | default([])
+                   | selectattr('transport_detail', 'defined') | map(attribute='transport_detail') | first | default(omit)) }}
       when: infrastructureservices_mirror_fill_refused | length > 0
       no_log: true
 

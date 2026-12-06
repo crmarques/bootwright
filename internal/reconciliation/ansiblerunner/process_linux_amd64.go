@@ -480,10 +480,10 @@ func (j *lifecycleJudge) Judge(ctx context.Context, record adapterprotocol.Recor
 	case "refused":
 		// The adapter names a refusal its caller remedies by name, then fails.
 		// The caller's own failure for it replaces the adapter's.
-		named := j.request.Refusals[record.Reason]
-		valid = valid && j.loaded && named != nil && (record.NativeError == nil || j.request.NativeErrors)
+		valid = valid && j.loaded
 		if valid {
-			verdict.Failure = refusalNative(refusalDetail(named, record.Detail), record.NativeError)
+			verdict.Failure = adapterRefusal(j.request, record)
+			valid = verdict.Failure != nil
 		}
 	default:
 		valid = false
@@ -538,6 +538,45 @@ func (j *lifecycleJudge) unprepared(err error) error {
 		return err
 	}
 	return runnerPreparationUnrecorded.Fail("the attempt's preparation could not be recorded", j.request.OutputRemediation)
+}
+
+func adapterRefusal(request lifecycle.RunRequest, record adapterprotocol.Record) error {
+	named := request.Refusals[record.Reason]
+	fault, classed := strings.CutPrefix(record.Detail, "fault:")
+	transport := slices.Contains(request.TransportRefusals, record.Reason)
+	if !classed && record.Reason != lifecycle.RefusalAdapterTransport {
+		if named == nil || transport && record.Detail != "" || record.NativeError != nil && !request.NativeErrors {
+			return nil
+		}
+		return refusalNative(refusalDetail(named, record.Detail), record.NativeError)
+	}
+	if !classed || !transport ||
+		record.NativeError != nil && (!request.NativeErrors || record.Reason == lifecycle.RefusalAdapterTransport) {
+		return nil
+	}
+	for _, stop := range transportStops {
+		if string(stop.Fault) != fault {
+			continue
+		}
+		classified := stop.Fail(stop.Meaning, "")
+		if record.Reason == lifecycle.RefusalAdapterTransport {
+			return classified
+		}
+		if diagnostics.ConfinementOf(named) != diagnostics.ConfinementNone || diagnostics.OnlyRetryBoundaries(named) {
+			return nil
+		}
+		named = refusalNative(named, record.NativeError)
+		found := diagnostics.Of(named)
+		if len(found) == 0 {
+			return nil
+		}
+		// A typed explanation of a network failure can accompany a named
+		// proof refusal. Keep its original certainty and any error signals.
+		return keepSignals(named, &diagnostics.Failure{
+			Diagnostics: append(found, diagnostics.Of(classified)...), Usage: diagnostics.IsUsage(named),
+		})
+	}
+	return nil
 }
 
 type completedRefusal interface{ WithDetail(detail string) error }

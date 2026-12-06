@@ -628,6 +628,7 @@ func machineInvocation(execution lifecycle.Execution, operation string, request 
 	return lifecycle.Invocation{
 		Implementation: MachineImplementation, Operation: operation, Variable: machineVariable,
 		Canonical: canonical, Placement: request.Placement, Deadline: deadline, Refusals: refusals,
+		TransportRefusals: []string{lifecycle.RefusalAdapterTransport},
 		Values: map[string]string{"operation": execution.ApplyOperation, "block": execution.Block.ID,
 			"registered": execution.ApplyRegistered, "pinned": string(encoded)},
 	}, nil

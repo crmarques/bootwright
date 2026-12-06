@@ -49,6 +49,11 @@
     machine_power_before: "{{ substrate_machine_port_result }}"
   no_log: true
 
+- name: Report a transport failure during the initial power read
+  ansible.builtin.import_tasks: transport_refusal.yml
+  vars:
+    machine_power_transport_result: '{{ machine_power_before | default({}) }}'
+
 # The adapter's censored output keeps only the task name and the notice for a
 # hidden failure. A refusal the operator acts on is a named reason. Each of
 # the controller's own refusals is reported by a step of its own, where no
@@ -91,6 +96,11 @@
     machine_power_identity: "{{ substrate_machine_port_result }}"
   when: machine_power_prove_system | bool
   no_log: true
+
+- name: Report a transport failure during the identity read
+  ansible.builtin.import_tasks: transport_refusal.yml
+  vars:
+    machine_power_transport_result: '{{ machine_power_identity | default({}) }}'
 
 - name: Stop at an identity read the management controller did not answer
   ansible.builtin.assert:
@@ -252,6 +262,11 @@
   ansible.builtin.set_fact:
     machine_power_after: "{{ substrate_machine_port_result }}"
   no_log: true
+
+- name: Report a transport failure during the final power read
+  ansible.builtin.import_tasks: transport_refusal.yml
+  vars:
+    machine_power_transport_result: '{{ machine_power_after | default({}) }}'
 
 - name: Stop at a settled read the management controller did not answer
   ansible.builtin.assert:

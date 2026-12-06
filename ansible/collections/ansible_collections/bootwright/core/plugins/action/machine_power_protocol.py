@@ -16,7 +16,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 
 # The refusals a power run names to its runner before it fails, each one the
 # runner reports as its caller's own diagnostic (internal/machine/power).
-REFUSALS = ("controller-host", "hardware-mismatch", "identity-unproved", "identity-mismatch", "controller-media-held")
+REFUSALS = ("controller-host", "hardware-mismatch", "identity-unproved", "identity-mismatch", "controller-media-held", "adapter-transport")
 REPORTED = {"On": "on", "Off": "off", "": ""}
 READINGS = {"On": "on", "Off": "off"}
 VERBS = {"start": "on", "stop": "off", "restart": "on", "eject-media": None, "restart-bmc": None}
@@ -144,6 +144,7 @@ CAPABILITY = adapter_protocol.Capability(
     completion,
     phases=adapter_protocol.REFUSING_PHASES,
     refusals=REFUSALS,
+    transport_refusals=("adapter-transport",),
 )
 
 

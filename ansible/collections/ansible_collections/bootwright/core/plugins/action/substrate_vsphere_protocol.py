@@ -38,7 +38,10 @@ def completion(args):
     return obs, "the vSphere Machine did not reach its postcondition"
 
 
-CAPABILITY = adapter_protocol.Capability("vSphere Machine", "the vSphere Machine result could not be published", completion)
+CAPABILITY = adapter_protocol.Capability(
+    "vSphere Machine", "the vSphere Machine result could not be published", completion,
+    phases=adapter_protocol.REFUSING_PHASES, refusals=("adapter-transport",), transport_refusals=("adapter-transport",),
+)
 
 
 class ActionModule(ActionBase):

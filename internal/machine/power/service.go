@@ -617,6 +617,9 @@ func invocation(runtime lifecycle.Runtime, frozen Request, canonical []byte, dig
 		OutputRemediation: runtime.OutputRemediation,
 		Progress:          progress,
 	}
+	if frozen.Arm == substrate.ArmBaremetal {
+		request.TransportRefusals = []string{lifecycle.RefusalAdapterTransport}
+	}
 	if request.MaterialValues == nil {
 		request.MaterialValues = map[string]string{}
 	}

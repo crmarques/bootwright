@@ -135,7 +135,7 @@ def main():
         observation = observe(client)
         if observation.get("failures") and getattr(client, "unanswered", False):
             module.fail_json(msg="the management controller did not answer the hardware inventory read",
-                             unanswered=True, transient=True)
+                             unanswered=True, transient=True, transport_fault=getattr(client, "inventory_fault", None))
             return
         if module.params.get("volume_ref"):
             if not module.params["verify"] or not module.params["endpoint"].startswith("https://"):
@@ -151,7 +151,7 @@ def main():
     except redfish_control.ControllerError as failure:
         module.fail_json(msg="the management controller could not be inspected: %s" % failure,
                          unanswered=not isinstance(failure, redfish_control.UnverifiedCertificate),
-                         transient=failure.transient)
+                         transient=failure.transient, transport_fault=failure.fault)
     else:
         module.exit_json(changed=False, observation=observation, tpm_usable=tpm)
 

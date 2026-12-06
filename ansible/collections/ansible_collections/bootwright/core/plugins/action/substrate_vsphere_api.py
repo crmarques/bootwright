@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ansible.plugins.action import ActionBase
+from ansible_collections.bootwright.core.plugins.module_utils import adapter_fault
 from ansible_collections.bootwright.core.plugins.module_utils import vsphere_machine as machine
 from ansible_collections.bootwright.core.plugins.module_utils import vsphere_session as api
 from ansible_collections.bootwright.core.plugins.module_utils.vsphere_session import connect
@@ -56,4 +57,8 @@ class ActionModule(ActionBase):
                     "ConcurrentAccess": "the VM configuration changed concurrently; observe before retry",
                 }.get(type(error).__name__, "vCenter did not prove this operation; check verified access, inventory, privileges and task state")
                 result = {"failed": True, "msg": reason}
+            if operation in ("apply", "destroy"):
+                fault = error.fault if isinstance(error, api.Refused) else adapter_fault.classify(error)
+                if fault:
+                    result["transport_detail"] = adapter_fault.detail(fault)
         return dict(result, _ansible_no_log=True)
