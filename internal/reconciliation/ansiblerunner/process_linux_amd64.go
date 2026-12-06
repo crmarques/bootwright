@@ -471,7 +471,7 @@ func (j *lifecycleJudge) Judge(ctx context.Context, record adapterprotocol.Recor
 		j.prepared = j.prepared || valid
 		verdict.Acknowledge = valid && verdict.Failure == nil
 	case "completed":
-		valid = valid && j.loaded
+		valid = valid && j.loaded && (j.prepared || !j.request.PrepareRequired || record.Outcome != string(reconciliation.OutcomeChanged))
 		j.completed = j.completed || valid
 	case "stopped":
 		valid = j.keep(record.Stop, moment)

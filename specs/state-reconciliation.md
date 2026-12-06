@@ -779,12 +779,13 @@ restate the request: the request an attempt or resolution acted on is its
 block's in `plan.json`, which the operation's plan digest names and nothing
 replaces. A running attempt may additionally publish one bounded `preparation`
 object, recorded durably while the attempt is still running and before it is
-permitted to change the host. An apply attempt's preparation is the
-before-state its capability observed. A destroy attempt's preparation is the
-removal receipt its capability validates (`Execution.PrepareRemoval`, held by
-`TestRemovalReceiptIsDurableBeforeContinuationAndReadOnlyOnResolution`). It is
-written once and never replaced, so a later recovery can tell an attempt that
-was authorized to change the host from one that never reached that point. A
+permitted to change the host: its capability's durable authorization to act
+on the host, as [attempt preparations](#attempt-preparations) rules: through
+`Execution.Prepare`, or as a removal receipt through
+`Execution.PrepareRemoval` (held by
+`TestRemovalReceiptIsDurableBeforeContinuationAndReadOnlyOnResolution`). It is written once and never
+replaced, so a later recovery can tell an attempt that was authorized to
+change the host from one that never reached that point. A
 lifecycle attempt publishes it through the acknowledged `prepared` record of
 [the adapter result protocol](architecture.md#the-adapter-result-protocol): its
 capability validates it, the runner records it, and only then is the adapter
@@ -2288,8 +2289,9 @@ claims-machine, prepares-host, runs-on-host, cluster, service or
 input-carrier), its constants (retirement need, entry power, probes
 quiescence, carries removal preparation, decided at run, retires offline,
 kept-hosts and root-reset contracts, the no-material-rule reason, the
-records-no-unknown declaration and serves dependants, each with its spec
-section) and the faces it
+records-no-unknown declaration, serves dependants and the
+[preparation](#operation-records) reason, each with its spec section) and the
+faces it
 has (start power, root reset, deletion, release, relax, abandon, controller
 independence, record proves, produced identity, carries). A per-block
 judgment stays a port method; the record only names its face. The record is
@@ -2304,7 +2306,8 @@ kinds disagree, when a carried kind is not an API kind, when its entry power
 is not `off` or `running`, when it decides its removal at run without the
 recorded-removal methods, when it probes quiescence without realizing a
 Machine, or when it serves dependants outside the runs-on-host and service
-roles or with the record-proves face. A kind no domain bears an effect for is carried by an input-carrier
+roles or with the record-proves face, or when it carries removal preparation
+without the reason it publishes one. A kind no domain bears an effect for is carried by an input-carrier
 binding or declares why it bears none.
 
 A binding's role follows what its effect lives on, and
@@ -2725,6 +2728,30 @@ but `observe`, a `lend`, and the read-only operations composition admits
 preparation. An invocation no operation record names, a quiescence probe
 or a comparison, may take over no produced material: the runner refuses one
 whose request declares an output.
+
+### Attempt preparations
+
+Rule: a capability publishes an attempt's
+[preparation](#operation-records) exactly when its attempt's effect cannot be
+decided later by its own `Observe` or `ObserveRemoval`, such as an erase, a
+power-off before a removal or an inventory bound to its attempt, or when a
+later proof reads it; otherwise it publishes none. Its contract states that
+reason (`Contract().Preparation`), and the composition guard refuses a binding
+that reads its removal receipts without it. The first apply attempt whose
+adapter run carries a preparation hook publishes it before a `changed`
+completion; the runner judges such a completion without it invalid
+(`runner.protocol-invalid`), so the attempt is `unknown` and observed before
+any retry.
+
+Exceptions: an `unchanged` completion, a retry after a recorded preparation
+and a removal's run stay valid, since a converged retry and the physical
+erase's withdrawal of a retained erase publish none. Disk discovery publishes
+through `Execution.Prepare` before its run starts.
+
+Held by: `TestAChangedCompletionWithoutAPreparationIsInvalid`,
+`TestRunForRequiresAFirstApplyAttemptsPreparation`,
+`TestEveryPreparationPublisherDeclaresIt`,
+`TestTheContractGuardRefusesAReceiptReaderThatStatesNoPreparation`.
 
 ### Converging an effect
 

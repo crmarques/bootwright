@@ -111,3 +111,37 @@ func TestLifecyclePreparationOnlyOnce(t *testing.T) {
 		t.Fatalf("the preparation was recorded %d times", calls)
 	}
 }
+
+func requiredPreparationRun(t *testing.T, records string) error {
+	t.Helper()
+	runner := sweepingRunner(t, func() *exec.Cmd {
+		return exec.Command("/bin/sh", "-c", `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; `+records+` exit 0`)
+	})
+	var output bytes.Buffer
+	request := adapterRequest(t, &output)
+	request.Prepare = func(context.Context, json.RawMessage) error { return nil }
+	request.PrepareRequired = true
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, err := runner.Run(ctx, request)
+	if ctx.Err() != nil {
+		t.Fatalf("the adapter ran until the deadline (%v)", err)
+	}
+	return err
+}
+
+func TestAChangedCompletionWithoutAPreparationIsInvalid(t *testing.T) {
+	t.Parallel()
+	const changed = `printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3;`
+	err := requiredPreparationRun(t, changed)
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "runner.protocol-invalid" || lifecycle.AttemptOutcome(err) != "unknown" {
+		t.Fatalf("a changed completion with no preparation reported %+v, outcome %s", reported, lifecycle.AttemptOutcome(err))
+	}
+	if err := requiredPreparationRun(t, `printf '{"evidence":{"absent":false},"outcome":"unchanged","phase":"completed"}\n' >&3;`); err != nil {
+		t.Fatalf("an unchanged completion with no preparation reported %+v", diagnostics.Of(err))
+	}
+	prepared := `printf '{"phase":"prepared","preparation":{"marker":"m-1"}}\n' >&3; read -r reply <&4 || exit 3; `
+	if err := requiredPreparationRun(t, prepared+changed); err != nil {
+		t.Fatalf("a prepared changed completion reported %+v", diagnostics.Of(err))
+	}
+}

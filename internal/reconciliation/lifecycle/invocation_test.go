@@ -132,6 +132,29 @@ func TestRunForDerivesReadOnlyAndUnrecorded(t *testing.T) {
 	}
 }
 
+func TestRunForRequiresAFirstApplyAttemptsPreparation(t *testing.T) {
+	t.Parallel()
+	prepare := func(context.Context, json.RawMessage) error { return nil }
+	accept := func(json.RawMessage) error { return nil }
+	earlier := []json.RawMessage{json.RawMessage(`{"marker":"m-1"}`)}
+	for _, test := range []struct {
+		name       string
+		execution  Execution
+		invocation Invocation
+		required   bool
+	}{
+		{"a first apply attempt", Execution{Attempt: 1, Prepare: prepare}, Invocation{Preparation: accept}, true},
+		{"a retry after a recorded preparation", Execution{Attempt: 2, Prepare: prepare, ApplyPreparations: earlier}, Invocation{Preparation: accept}, false},
+		{"an attempt that publishes none", Execution{Attempt: 1, Prepare: prepare}, Invocation{}, false},
+		{"a resolution", Execution{Attempt: 1, Resolution: 1, Prepare: prepare}, Invocation{Preparation: accept}, false},
+		{"a removal receipt", Execution{Attempt: 1, PrepareRemoval: prepare}, Invocation{RemovalPreparation: accept}, false},
+	} {
+		if request := RunFor(test.execution, test.invocation); request.PrepareRequired != test.required {
+			t.Errorf("%s requires a preparation %t, want %t", test.name, request.PrepareRequired, test.required)
+		}
+	}
+}
+
 // keepingCapability is the journey's capability with a copy its removal
 // would delete, recording every execution a keep is handed.
 type keepingCapability struct {

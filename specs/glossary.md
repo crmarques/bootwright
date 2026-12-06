@@ -186,7 +186,8 @@ the operator reads in output.
   ([resolution outcomes](state-reconciliation.md#resolution-outcomes)).
 - **Preparation**: always qualified. An attempt's preparation, the prepared
   record, is the one bounded object a running attempt publishes before it may
-  change the host: an apply's before-state or a destroy's removal receipt
+  change the host, its capability's durable authorization to act on it: an
+  apply's preparation or a destroy's removal receipt
   ([operation records](state-reconciliation.md#operation-records)). An
   explicit or automatic preparation is the discovery run that plans the
   closure of a Machine's inventory steps before installation

@@ -35,6 +35,9 @@ func (r *inventoryRunner) Run(_ context.Context, request lifecycle.RunRequest) (
 	if len(*r.prepared) != 1 {
 		r.t.Fatal("inventory started without durable attempt provenance")
 	}
+	if request.Prepare != nil || request.PrepareRequired {
+		r.t.Fatal("inventory published its provenance through the runner instead of Execution.Prepare")
+	}
 	raw, err := base64.StdEncoding.DecodeString(request.MaterialValues["bindingBase64"])
 	if err != nil {
 		r.t.Fatal(err)

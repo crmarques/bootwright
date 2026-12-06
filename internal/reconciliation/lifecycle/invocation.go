@@ -108,11 +108,12 @@ type RunRequest struct {
 	// Deadline bounds the run: the capability derives it from the waits its
 	// frozen request budgets, and the runner honors it as stated. Zero keeps
 	// the runner's default.
-	Deadline   time.Duration
-	Admission  bool
-	ReadOnly   bool
-	Unrecorded bool
-	Prepare    func(context.Context, json.RawMessage) error
+	Deadline        time.Duration
+	Admission       bool
+	ReadOnly        bool
+	Unrecorded      bool
+	Prepare         func(context.Context, json.RawMessage) error
+	PrepareRequired bool
 }
 
 const ObserveOperation = "observe"
@@ -188,7 +189,9 @@ func RunFor(execution Execution, invocation Invocation) RunRequest {
 	materials := append(slices.Clone(invocation.Materials), Materials(invocation.Placement)...)
 	readOnly := ReadOnlyRun(execution)
 	var prepare func(context.Context, json.RawMessage) error
+	required := false
 	if execution.Prepare != nil && invocation.Preparation != nil && !readOnly {
+		required = len(execution.ApplyPreparations) == 0
 		prepare = func(ctx context.Context, preparation json.RawMessage) error {
 			if err := invocation.Preparation(preparation); err != nil {
 				return err
@@ -197,6 +200,7 @@ func RunFor(execution Execution, invocation Invocation) RunRequest {
 		}
 	}
 	if execution.PrepareRemoval != nil && invocation.RemovalPreparation != nil && !readOnly {
+		required = false
 		prepare = func(ctx context.Context, preparation json.RawMessage) error {
 			if err := invocation.RemovalPreparation(preparation); err != nil {
 				return err
@@ -238,6 +242,7 @@ func RunFor(execution Execution, invocation Invocation) RunRequest {
 		ReadOnly:          readOnly,
 		Unrecorded:        !Recorded(execution),
 		Prepare:           prepare,
+		PrepareRequired:   required,
 	}
 }
 

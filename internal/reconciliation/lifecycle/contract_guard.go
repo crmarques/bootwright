@@ -83,12 +83,23 @@ func CheckContract(binding CapabilityBinding, bound Capability) error {
 		return refuse("declares no known entry power")
 	case slices.ContainsFunc(contract.Carried, func(kind string) bool { return !slices.Contains(api.Kinds(), api.Kind(kind)) }):
 		return refuse("carries a kind the API does not define")
-	case contract.DecidedAtRun && !recordsRemoval(bound):
-		return refuse("decides its removal at run only through the RecordedRemoval methods, which it lacks")
-	case contract.ProbesQuiescence && !machine:
-		return refuse("probes quiescence only for a Machine it realizes")
-	case contract.ServesDependants && (contract.Role != capability.RunsOnHost && contract.Role != capability.Service || contract.Has(capability.RecordProves)):
-		return refuse("serves dependants only from a live service its role runs and its observation reads, and this one does not")
+	}
+	if why := constantRefusal(contract, bound, machine); why != "" {
+		return refuse(why)
 	}
 	return nil
+}
+
+func constantRefusal(contract capability.Contract, bound Capability, machine bool) string {
+	switch {
+	case contract.DecidedAtRun && !recordsRemoval(bound):
+		return "decides its removal at run only through the RecordedRemoval methods, which it lacks"
+	case contract.ProbesQuiescence && !machine:
+		return "probes quiescence only for a Machine it realizes"
+	case contract.CarriesRemovalPreparation && contract.Preparation == "":
+		return "reads its removal receipts only where it states why it publishes them, and this one does not"
+	case contract.ServesDependants && (contract.Role != capability.RunsOnHost && contract.Role != capability.Service || contract.Has(capability.RecordProves)):
+		return "serves dependants only from a live service its role runs and its observation reads, and this one does not"
+	}
+	return ""
 }

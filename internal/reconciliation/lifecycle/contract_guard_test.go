@@ -245,3 +245,30 @@ func TestTheContractGuardRefusesAServingBindingWithNothingLive(t *testing.T) {
 		}
 	}
 }
+
+type receiptCarrier struct {
+	Capability
+	preparation string
+}
+
+func (r receiptCarrier) Contract() capability.Contract {
+	contract := capability.Contract{Role: capability.RunsOnHost, EntryPower: capability.EntryRunning, CarriesRemovalPreparation: true, Preparation: r.preparation}
+	for _, face := range ContractFaces() {
+		if face.Has(r) {
+			contract.Faces = append(contract.Faces, face.Face)
+		}
+	}
+	return contract
+}
+
+func TestTheContractGuardRefusesAReceiptReaderThatStatesNoPreparation(t *testing.T) {
+	t.Parallel()
+	binding := CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-v1"}
+	if err := CheckContract(binding, receiptCarrier{&testCapability{}, "it records its receipt first (specs/state-reconciliation.md#operation-records)"}); err != nil {
+		t.Fatalf("a receipt reader that states its preparation = %+v", diagnostics.Of(err))
+	}
+	reported := diagnostics.Of(CheckContract(binding, receiptCarrier{Capability: &testCapability{}}))
+	if len(reported) != 1 || reported[0].Code != "engine.wiring-missing" || !strings.Contains(reported[0].Message, "reads its removal receipts only where it states why it publishes them") {
+		t.Errorf("a receipt reader with no preparation: the guard returned %+v", reported)
+	}
+}
