@@ -14,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -460,19 +461,15 @@ type HostedConsumer interface {
 	HostObject(reconciliation.Block) (reconciliation.ObjectRef, error)
 }
 
-type HostRelation string
+type HostRelation = machine.HostRelation
 
 const (
-	Realizes HostRelation = "realizes"
-	Claims   HostRelation = "claims"
-	Prepares HostRelation = "prepares"
-	RunsOn   HostRelation = "runs-on"
-	NodeOf   HostRelation = "node-of"
+	Realizes = machine.Realizes
+	Claims   = machine.Claims
+	Prepares = machine.Prepares
+	RunsOn   = machine.RunsOn
+	NodeOf   = machine.NodeOf
 )
-
-func (r HostRelation) Own() bool {
-	return r == Realizes || r == Claims || r == Prepares
-}
 
 type HostLink struct {
 	Machine  string

@@ -135,7 +135,7 @@ func reachable(realized realizations, name string) (bool, bool, error) {
 		return false, false, nil
 	}
 	state, found, err := realized(name)
-	if err != nil || !found {
+	if err != nil || !found || state.MixedOwnership {
 		return false, false, err
 	}
 	switch state.Verb {

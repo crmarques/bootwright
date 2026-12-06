@@ -128,7 +128,7 @@ type removalReader struct {
 	asked            []string
 }
 
-func (r *removalReader) Evidence(context.Context, string, string, string) ([]lifecycle.BlockEvidence, error) {
+func (r *removalReader) MachinePowerEvidence(context.Context, string, string) ([]lifecycle.BlockEvidence, error) {
 	r.asked = append(r.asked, "current")
 	return r.current, nil
 }
@@ -144,6 +144,7 @@ func (r *removalReader) AppliedEvidence(context.Context, string, string, string)
 // current block stands is read from that block alone.
 func TestARealizationAReplacementDestroyNoLongerNamesIsRemoved(t *testing.T) {
 	t.Parallel()
+	realizes := machineBindingService().DeletingMachineRealizer
 	block := func(verb reconciliation.Verb, state reconciliation.BlockState) lifecycle.BlockEvidence {
 		return lifecycle.BlockEvidence{Kind: "Machine", Object: "node-0", Implementation: kubevirt.MachineImplementation, Verb: verb, State: state}
 	}
@@ -160,7 +161,7 @@ func TestARealizationAReplacementDestroyNoLongerNamesIsRemoved(t *testing.T) {
 		"never planned":                   {&removalReader{}, machine.OwnershipState{}, false, []string{"current", "applied"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			state, found, err := power.NewEvidenceRealization(test.reader, realizesMachine).Realization(context.Background(), "lab", "node-0")
+			state, found, err := power.NewEvidenceRealization(test.reader, realizes).Realization(context.Background(), "lab", "node-0")
 			if err != nil || found != test.found || state != test.want || !slices.Equal(test.reader.asked, test.asked) {
 				t.Fatalf("realization = %+v, %t (%v) after %v", state, found, err, test.reader.asked)
 			}
@@ -174,6 +175,7 @@ func TestARealizationAReplacementDestroyNoLongerNamesIsRemoved(t *testing.T) {
 // bare-metal claim, which creates no controller.
 func TestPowerAsksTheMachineBlockNotTheInstallation(t *testing.T) {
 	t.Parallel()
+	realizes := machineBindingService().DeletingMachineRealizer
 	block := func(implementation string, verb reconciliation.Verb, state reconciliation.BlockState) lifecycle.BlockEvidence {
 		return lifecycle.BlockEvidence{Kind: "Machine", Object: "rhel-01", Implementation: implementation, Verb: verb, State: state}
 	}
@@ -214,11 +216,32 @@ func TestPowerAsksTheMachineBlockNotTheInstallation(t *testing.T) {
 			machine.OwnershipState{}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			state, found, err := power.NewEvidenceRealization(&removalReader{current: test.published}, realizesMachine).Realization(context.Background(), "lab", "rhel-01")
+			state, found, err := power.NewEvidenceRealization(&removalReader{current: test.published}, realizes).Realization(context.Background(), "lab", "rhel-01")
 			if err != nil || state != test.want || found != test.found {
 				t.Fatalf("realization = %+v, %t, want %+v, %t", state, found, test.want, test.found)
 			}
 		})
+	}
+}
+
+func machineBindingService() lifecycle.Service {
+	return lifecycle.New(nil, nil, nil, nil, nil, nil, buildCapabilities(systemClock{}, controllerDependencies{}, nil), lifecycle.Options{})
+}
+
+func TestRealizesMachineIsTheContractsDeletingRealizers(t *testing.T) {
+	resolver := buildCapabilities(systemClock{}, controllerDependencies{}, nil)
+	service := lifecycle.New(nil, nil, nil, nil, nil, nil, resolver, lifecycle.Options{})
+	var got []string
+	for _, binding := range resolver.Bindings() {
+		if binding.Kind == "Machine" && service.DeletingMachineRealizer(binding.Implementation) {
+			got = append(got, binding.Implementation)
+		}
+	}
+	slices.Sort(got)
+	want := []string{kubevirt.MachineImplementation, libvirt.MachineImplementation, vsphere.Implementation}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("deleting Machine realizers = %v, want %v", got, want)
 	}
 }
 

@@ -702,23 +702,33 @@ available Placement, Access and Evidence facts; full detail adds declared
 addresses and provider identity. The command reads no
 Secret material and makes no power or SSH observation.
 
+`machine list` shows the least settled step in the current lineage whose
+frozen host facts realize, claim or prepare the Machine. A provided Machine
+moves with its own steps, including enrollment and firewall preparation.
+A controller service, Ceph host step or cluster install that only runs on
+the Machine or names it as a node leaves its position alone. When the recorded
+binding is unavailable in this build, a frozen Machine step is attributed to
+the Machine it names.
+
+The lifecycle position is `applying` or `destroying` while the verb's own
+steps are pending or running, `failed` when a step failed, and `unknown`
+when the step's effects are unproved. A completed apply reads `applied`.
+A completed removal can leave `retained` or `abandoned` effects. Only a
+taken-back realization or claim reads `destroyed`, including one taken back
+by a preceding removal. A Machine with no own steps, or with all its
+preparations taken back, reads `not-applied`.
+
 Each `machines` entry of `machine list` orders its fields as follows:
 
 ```json
-{"name":"rhel-01","contact":"rhel-01.lab.example.test","addresses":["198.51.100.11"],"os":"installed","provider":"lab-libvirt","clusters":[],"lifecycle":"applied","power":"on"}
+{"name":"rhel-01","contact":"rhel-01.lab.example.test","addresses":["198.51.100.11"],"os":"installed","provider":"lab-libvirt","clusters":[],"lifecycle":"applied","power":"on","declared":true}
 ```
 
-The `lifecycle` [position](../cli.md#resource-inspection-and-explicit-access)
-reads only the blocks whose object is the Machine itself, of kind `Machine`,
-such as its realization and installation, and keeps the least settled state
-among those the context's current lineage holds. A block of another object
-that runs on or changes the Machine, such as a controller service, a Ceph host
-step or a cluster installation, does not move it, so a provided Machine that
-carries only such steps reads `not-applied` although the context changed it;
-a typed fact naming the hosts a block reaches is
-[B522](../milestones/backlog.md#b522).
-
-`name`, `os` and `lifecycle` are strings and always present. `addresses` and
+`name`, `os` and `lifecycle` are strings and always present. `declared` is
+always present on `machine list` and records whether the selected input declares
+the Machine. The human lifecycle cell appends `(no longer declared)` when
+`declared` is false. That row shows `os: undeclared` with empty addresses and
+clusters and omits contact, provider and power. `addresses` and
 `clusters` are arrays, always present and empty when there are none:
 `addresses` keeps the order the Machine declares, and `clusters` is sorted.
 `contact`, `provider` and `power` are strings, each omitted when the Machine has

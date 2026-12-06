@@ -29,7 +29,7 @@ type Realization interface {
 }
 
 type RealizationEvidence interface {
-	Evidence(ctx context.Context, contextName, kind, object string) ([]lifecycle.BlockEvidence, error)
+	MachinePowerEvidence(ctx context.Context, contextName, object string) ([]lifecycle.BlockEvidence, error)
 	AppliedEvidence(ctx context.Context, contextName, kind, object string) ([]lifecycle.BlockEvidence, error)
 }
 

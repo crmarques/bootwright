@@ -29,7 +29,6 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 	"github.com/crmarques/bootwright/internal/substrate/baremetal"
 	"github.com/crmarques/bootwright/internal/substrate/kubevirt"
-	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 	"github.com/crmarques/bootwright/internal/substrate/vsphere"
 	"github.com/crmarques/bootwright/internal/trust"
 	"github.com/crmarques/bootwright/internal/trust/enrollment"
@@ -71,7 +70,7 @@ func wireMachine(deps machineDependencies) cli.Services {
 	evidence := machineOwnership{reconciler: deps.Lifecycle}
 	client := sessionClient(deps.Home, deps.Owner, deps.Files, deps.CopyAccount)
 	runner := ansiblerunner.New(operationPlaybook(), deps.Stager).AdmitReadOnly(readOnlyOperations()...)
-	powered := power.New(deps.State, power.NewEvidenceRealization(deps.Lifecycle, realizesMachine), machineIdentities{reconciler: deps.Lifecycle},
+	powered := power.New(deps.State, power.NewEvidenceRealization(deps.Lifecycle, deps.Lifecycle.DeletingMachineRealizer), machineIdentities{reconciler: deps.Lifecycle},
 		deps.Lifecycle, runner, runner.BeginInvocation, deps.Confirmer, deps.Reporter, selection).
 		WithHostAccess(hostedAccess{lender: kubevirt.NewLender(runner), custody: deps.Custody})
 	accessState := nodeAccessState{state: deps.State}
@@ -89,7 +88,7 @@ func wireMachine(deps machineDependencies) cli.Services {
 		direct, cluster = bound, bound
 	}
 	return cli.Services{
-		MachineInventory: inventory.New(accessState, evidence, powered, selection).WithAccount(func(ctx context.Context) string {
+		MachineInventory: inventory.New(accessState, deps.Lifecycle, powered, selection).WithAccount(func(ctx context.Context) string {
 			if deps.CopyAccount == nil {
 				return ""
 			}
@@ -225,10 +224,6 @@ func (o machineOwnership) Completed(ctx context.Context, contextName, kind, impl
 		completed = true
 	}
 	return completed, nil
-}
-
-func realizesMachine(implementation string) bool {
-	return implementation == libvirt.MachineImplementation || implementation == kubevirt.MachineImplementation || implementation == vsphere.Implementation
 }
 
 // machineHostKeys reads the host key one context's own installation proved.

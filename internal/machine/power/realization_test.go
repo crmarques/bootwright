@@ -16,7 +16,7 @@ type realizationReader struct {
 	asked            []string
 }
 
-func (r *realizationReader) Evidence(context.Context, string, string, string) ([]lifecycle.BlockEvidence, error) {
+func (r *realizationReader) MachinePowerEvidence(context.Context, string, string) ([]lifecycle.BlockEvidence, error) {
 	r.asked = append(r.asked, "current")
 	return r.current, nil
 }
@@ -42,6 +42,12 @@ func TestARealizationIsTheBlockTheBoundImplementationsClaimAndNoOther(t *testing
 		"the current plan's block wins over a later block": {&realizationReader{current: []lifecycle.BlockEvidence{
 			block("other", reconciliation.Apply, reconciliation.BlockFailed), block("realizer", reconciliation.Apply, reconciliation.BlockDone),
 		}}, machine.OwnershipState{Verb: "apply", State: "done"}, true, []string{"current"}},
+		"the least settled deleting realizer wins": {&realizationReader{current: []lifecycle.BlockEvidence{
+			block("realizer", reconciliation.Apply, reconciliation.BlockDone), block("realizer", reconciliation.Apply, reconciliation.BlockFailed),
+		}}, machine.OwnershipState{Verb: "apply", State: "failed"}, true, []string{"current"}},
+		"mixed removal and realization prove no current power authority": {&realizationReader{current: []lifecycle.BlockEvidence{
+			block("realizer", reconciliation.Destroy, reconciliation.BlockDone), block("realizer", reconciliation.Apply, reconciliation.BlockDone),
+		}}, machine.OwnershipState{Verb: "destroy", State: "unknown", MixedOwnership: true}, true, []string{"current"}},
 		"a block the replaced destroy removed":        {&realizationReader{applied: []lifecycle.BlockEvidence{block("realizer", reconciliation.Apply, reconciliation.BlockDone)}}, removed, true, []string{"current", "applied"}},
 		"an apply that never completed":               {&realizationReader{applied: []lifecycle.BlockEvidence{block("realizer", reconciliation.Apply, reconciliation.BlockFailed)}}, machine.OwnershipState{}, false, []string{"current", "applied"}},
 		"only a block no bound implementation claims": {&realizationReader{current: []lifecycle.BlockEvidence{block("other", reconciliation.Apply, reconciliation.BlockDone)}}, machine.OwnershipState{}, false, []string{"current", "applied"}},
@@ -61,11 +67,11 @@ type failingRealization struct {
 	err     error
 }
 
-func (r *failingRealization) Evidence(ctx context.Context, contextName, kind, name string) ([]lifecycle.BlockEvidence, error) {
+func (r *failingRealization) MachinePowerEvidence(ctx context.Context, contextName, name string) ([]lifecycle.BlockEvidence, error) {
 	if r.failing == "current" {
 		return nil, r.err
 	}
-	return r.realizationReader.Evidence(ctx, contextName, kind, name)
+	return r.realizationReader.MachinePowerEvidence(ctx, contextName, name)
 }
 
 func (r *failingRealization) AppliedEvidence(ctx context.Context, contextName, kind, name string) ([]lifecycle.BlockEvidence, error) {
@@ -85,6 +91,24 @@ func TestARealizationThatCannotBeReadRefuses(t *testing.T) {
 		state, found, err := NewEvidenceRealization(reader, func(string) bool { return true }).Realization(context.Background(), "lab", "node")
 		if !errors.Is(err, unreadable) || found || state != (machine.OwnershipState{}) {
 			t.Errorf("%s evidence failing = %+v, %t (%v)", failing, state, found, err)
+		}
+	}
+}
+
+func TestMixedRealizationCannotReachTheController(t *testing.T) {
+	for _, carried := range []bool{false, true} {
+		for _, state := range []reconciliation.BlockState{reconciliation.BlockPending, reconciliation.BlockRunning, reconciliation.BlockFailed} {
+			done := lifecycle.BlockEvidence{Implementation: "realizer", Verb: reconciliation.Destroy, State: reconciliation.BlockDone, CarriedRemoval: carried}
+			removing := lifecycle.BlockEvidence{Implementation: "realizer", Verb: reconciliation.Destroy, State: state}
+			for _, records := range [][]lifecycle.BlockEvidence{{done, removing}, {removing, done}} {
+				reader := NewEvidenceRealization(&realizationReader{current: records}, func(string) bool { return true })
+				ready, removed, err := reachable(func(name string) (machine.OwnershipState, bool, error) {
+					return reader.Realization(t.Context(), "lab", name)
+				}, "sample")
+				if ready || removed || err != nil {
+					t.Fatalf("mixed realization (%v, %t) reached the controller or claimed absence: %t, %t, %v", state, carried, ready, removed, err)
+				}
+			}
 		}
 	}
 }

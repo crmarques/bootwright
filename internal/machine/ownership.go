@@ -23,6 +23,7 @@ const (
 	BlockUnknown = "unknown"
 	BlockDone    = "done"
 
+	LifeAbsent    = "absent"
 	LifeRealized  = "realized"
 	LifeRetained  = "retained"
 	LifeLeaving   = "leaving"

@@ -1411,27 +1411,11 @@ It groups Identity and Custody facts without checking availability, decrypting
 material, invoking reveal, or inventing usage metadata. The
 [Secrets contract](secrets.md#acquisition-and-commands) owns its metadata scope.
 
-`machine list` reads each Machine's lifecycle position from this context's
-durable evidence. Its current power comes from that Machine's management
-controller.
-
-The lifecycle position names the verb that last acted on the Machine and
-whether that verb completed: `applied` once an apply proved its realization,
-`applying` while an apply has not, and `destroyed` once a destroy
-proved it took the Machine back. A completed destroy may leave a
-Machine `retained` by its inverse or `abandoned` by declaration.
-`destroying` marks an unfinished destroy, `failed` marks a failed attempt,
-`unknown` when an attempt proved nothing, and `not-applied` when no frozen plan
-names the Machine at all. A declaration alone never reports ownership, and a
-Machine outside the evidence is never reported as absent.
-
-A removal reads the apply it takes back as well as its own plan. Each attempt
-covers only what is not yet proved gone, so a Machine an earlier attempt
-removed leaves the current plan without ceasing to be removed: it reports
-`destroyed` rather than falling back to `not-applied`, and only a Machine no
-completed apply ever realized reports `not-applied` after a removal. A Machine
-whose removal has not completed still owns what it has not removed, so it
-reports `destroying` rather than either settled position.
+`machine list` reads the [lifecycle position](cli/output.md#machine-results)
+from this context's current lineage. A Machine whose own effects remain
+appears even after its declaration is dropped. Live power reads skip that
+row, and `machine info`, sessions, copy and power commands require a current
+declaration.
 
 A Machine's contact and its addresses are separate facts, and the listing
 reports both, as the `CONTACT` and `ADDRESSES` columns and the `contact` and
@@ -1851,7 +1835,9 @@ names them; tracked as [B545](milestones/backlog.md#b545).
 Resolution follows explicit access: an unknown or excluded name fails
 `access.target`, and a Machine this executable cannot reach a management
 controller for fails `access.unavailable`, both with exit `1`, empty standard
-output and no effect. A Machine whose provider emulates its management
+output and no effect. Power uses the same lifecycle progress rule restricted
+to proved realization steps of Machine bindings that declare a deletion face.
+A Machine whose provider emulates its management
 controller is reachable while the provider's machine block for it stands, that
 controller being one of the block's effects: from when the block
 completed under the current apply, whatever the installation reached, until a

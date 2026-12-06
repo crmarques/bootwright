@@ -32,6 +32,7 @@ type ListResult struct {
 // empty unless a reading was asked for and a controller was reachable.
 type MachineRow struct {
 	Name      string
+	Declared  bool
 	Address   string
 	IPs       []string
 	OS        string

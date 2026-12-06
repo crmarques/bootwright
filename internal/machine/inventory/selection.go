@@ -28,7 +28,7 @@ const (
 // Rows derives one row per selected Machine in canonical name order. A cluster
 // selection filters presentation alone: it never changes the graph, the
 // evidence, or what a Machine's lifecycle position means.
-func Rows(catalog api.Catalog, clusters []string, owned map[string]machine.OwnershipState) ([]MachineRow, error) {
+func Rows(catalog api.Catalog, clusters []string, held map[string][]machine.HeldBlock) ([]MachineRow, error) {
 	selection, filtered, err := selectClusters(catalog, clusters)
 	if err != nil {
 		return nil, err
@@ -40,7 +40,18 @@ func Rows(catalog api.Catalog, clusters []string, owned map[string]machine.Owner
 		if filtered && !slices.ContainsFunc(members, func(name string) bool { return slices.Contains(selection, name) }) {
 			continue
 		}
-		rows = append(rows, row(object, members, owned[object.Identity()]))
+		rows = append(rows, row(object, members, machine.Progress(held[object.Name()])))
+	}
+	if !filtered {
+		for name, blocks := range held {
+			if _, declared := catalog.Find(api.Machine, name); declared || !slices.ContainsFunc(blocks, machine.HeldBlock.HoldsMachine) {
+				continue
+			}
+			rows = append(rows, MachineRow{
+				Name: name, OS: "undeclared", Lifecycle: lifecycle(machine.Progress(blocks)),
+				IPs: []string{}, Clusters: []string{},
+			})
+		}
 	}
 	slices.SortFunc(rows, func(x, y MachineRow) int { return strings.Compare(x.Name, y.Name) })
 	return rows, nil
@@ -57,7 +68,7 @@ func Names(rows []MachineRow) []string {
 
 func row(object api.Object, members []string, evidence machine.OwnershipState) MachineRow {
 	current := MachineRow{
-		Name: object.Name(), OS: "provided", Lifecycle: lifecycle(evidence),
+		Name: object.Name(), Declared: true, OS: "provided", Lifecycle: lifecycle(evidence),
 		IPs:      machine.IPAddresses(object),
 		Provider: api.MachineProviderRef(object),
 		Clusters: slices.Clone(members),

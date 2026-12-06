@@ -218,6 +218,9 @@ func (o Ownership) Holding(id string) (Holding, bool) {
 
 func (o Ownership) Holdings() []Holding { return slices.Clone(o.holdings) }
 
+// Err reports an inconsistency discovered while folding the lineage.
+func (o Ownership) Err() error { return o.damage }
+
 // OwnedObject projects the deciding step of an API object. Blocks remain
 // in the fold's member and plan order.
 type OwnedObject struct {

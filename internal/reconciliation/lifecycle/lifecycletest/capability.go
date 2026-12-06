@@ -27,6 +27,7 @@ type Capability struct {
 	consumes    map[string][]string
 	effects     map[string][]reconciliation.LocatedEffect
 	impacts     map[string][]string
+	links       map[string][]lifecycle.HostLink
 	rejects     map[string]error
 }
 
@@ -73,6 +74,10 @@ func (c *Capability) Removal(_ context.Context, block reconciliation.Block) (lif
 
 func (c *Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	facts := lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}
+	if links, found := c.links[block.ID]; found {
+		facts.Hosts = slices.Clone(links)
+		return facts, nil
+	}
 	if block.Kind != string(api.Machine) {
 		return facts, nil
 	}
@@ -84,6 +89,12 @@ func (*Capability) Unresolved(reconciliation.Verb, reconciliation.Block, json.Ra
 }
 
 func (*Capability) Contract() capability.Contract { return capability.Contract{} }
+
+func (*Capability) StartPowerSecrets(reconciliation.Block) ([]string, error) { return nil, nil }
+
+func (*Capability) StartPower(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {
+	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "the fixture reports native absence"}, nil
+}
 
 func (c *Capability) Quiescent(_ context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
 	c.mutex.Lock()

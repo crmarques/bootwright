@@ -269,7 +269,7 @@ func TestAFailedRevokeIsShownByThePowerCommandsAndTheReadings(t *testing.T) {
 			r.result.mediaStatus = &power.MediaStatusResult{Context: "lab", Warnings: revoke, Machines: []power.MediaStatusRow{{Machine: "a", Media: power.MediaNone}}}
 		}},
 		"power reading": {"machine list --power-status", func(r *dispatchRecord) {
-			r.result.machines = &inventory.ListResult{Context: "lab", PowerRead: true, Warnings: revoke, Machines: []inventory.MachineRow{{Name: "a", Lifecycle: "applied", Power: "on"}}}
+			r.result.machines = &inventory.ListResult{Context: "lab", PowerRead: true, Warnings: revoke, Machines: []inventory.MachineRow{{Name: "a", Declared: true, Lifecycle: "applied", Power: "on"}}}
 		}},
 	} {
 		for _, structured := range []bool{false, true} {

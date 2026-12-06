@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "machine list",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "kind": "MachineList",
+    "context": "lab",
+    "machines": [
+      {
+        "name": "rhel-01",
+        "addresses": [],
+        "os": "undeclared",
+        "clusters": [],
+        "lifecycle": "applied",
+        "declared": false
+      }
+    ],
+    "powerRead": false
+  },
+  "diagnostics": [],
+  "logs": []
+}

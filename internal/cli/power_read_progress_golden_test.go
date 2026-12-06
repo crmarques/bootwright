@@ -48,7 +48,7 @@ func TestPowerReadSeparatesChecksFromTheMachineTable(t *testing.T) {
 	progress := NewLifecycleProgressPresenter(out, nil)
 	record := &dispatchRecord{result: commandResult{machines: &inventory.ListResult{
 		Context: "example", PowerRead: true,
-		Machines: []inventory.MachineRow{{Name: "sample", Lifecycle: "provided", Power: "on"}},
+		Machines: []inventory.MachineRow{{Name: "sample", Declared: true, Lifecycle: "provided", Power: "on"}},
 	}}}
 	record.afterCall = func() {
 		progress.ReportProgress(ctx, lifecycle.ProgressEvent{

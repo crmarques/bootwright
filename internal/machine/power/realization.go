@@ -18,7 +18,7 @@ func NewEvidenceRealization(reader RealizationEvidence, realizes func(implementa
 }
 
 func (r EvidenceRealization) Realization(ctx context.Context, contextName, name string) (machine.OwnershipState, bool, error) {
-	published, err := r.reader.Evidence(ctx, contextName, "Machine", name)
+	published, err := r.reader.MachinePowerEvidence(ctx, contextName, name)
 	if err != nil {
 		return machine.OwnershipState{}, false, err
 	}
@@ -36,10 +36,15 @@ func (r EvidenceRealization) Realization(ctx context.Context, contextName, name 
 }
 
 func (r EvidenceRealization) realizationOf(published []lifecycle.BlockEvidence) (machine.OwnershipState, bool) {
+	var held []machine.HeldBlock
+	var direct bool
 	for _, block := range published {
 		if r.realizes(block.Implementation) {
-			return machine.OwnershipState{Verb: string(block.Verb), State: string(block.State)}, true
+			held = append(held, machine.HeldBlock{ID: block.Block.ID, Relation: machine.Realizes, OwnershipState: machine.OwnershipState{
+				Verb: string(block.Verb), State: string(block.State),
+			}})
+			direct = direct || !block.CarriedRemoval
 		}
 	}
-	return machine.OwnershipState{}, false
+	return machine.Progress(held), direct
 }

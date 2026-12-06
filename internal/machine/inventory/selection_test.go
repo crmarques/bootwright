@@ -141,7 +141,7 @@ func TestLifecycleFollowsTheEvidenceRatherThanTheDeclaration(t *testing.T) {
 		{"removal unproved", machine.OwnershipState{Verb: "destroy", State: "unknown"}, LifecycleUnknown},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			owned := map[string]machine.OwnershipState{"Machine/guest": test.evidence}
+			owned := map[string][]machine.HeldBlock{"guest": {{Relation: machine.Realizes, OwnershipState: test.evidence}}}
 			rows, err := Rows(catalog(), nil, owned)
 			if err != nil {
 				t.Fatal(err)

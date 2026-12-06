@@ -13,14 +13,14 @@ import (
 
 type Service struct {
 	state     EffectiveState
-	ownership Ownership
+	progress  ProgressReader
 	power     PowerReader
 	selection CurrentSelection
 	account   func(context.Context) string
 }
 
-func New(state EffectiveState, ownership Ownership, power PowerReader, selection CurrentSelection) Service {
-	return Service{state: state, ownership: ownership, power: power, selection: selection}
+func New(state EffectiveState, progress ProgressReader, power PowerReader, selection CurrentSelection) Service {
+	return Service{state: state, progress: progress, power: power, selection: selection}
 }
 
 func (s Service) WithAccount(account func(context.Context) string) Service {
@@ -37,7 +37,7 @@ func (s Service) List(ctx context.Context, request ListRequest) (*ListResult, er
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if s.state == nil || s.ownership == nil {
+	if s.state == nil || s.progress == nil {
 		return nil, availability.ErrNotImplemented
 	}
 	name, err := machine.SelectedContext(ctx, s.selection, request.ContextName)
@@ -51,13 +51,16 @@ func (s Service) List(ctx context.Context, request ListRequest) (*ListResult, er
 	if _, _, err := selectClusters(effective.Effective, request.Clusters); err != nil {
 		return nil, err
 	}
-	owned, err := s.ownership.Ownership(ctx, name)
+	held, err := s.progress.MachineProgress(ctx, name)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := Rows(effective.Effective, request.Clusters, owned)
+	rows, err := Rows(effective.Effective, request.Clusters, held)
 	if err != nil {
 		return nil, err
+	}
+	if request.InspectAccess {
+		rows = slices.DeleteFunc(rows, func(row MachineRow) bool { return !row.Declared })
 	}
 	if request.Names != nil {
 		if err := diagnostics.UnknownNames("Machine", name, request.Names, Names(rows)); err != nil {
@@ -80,15 +83,26 @@ func (s Service) List(ctx context.Context, request ListRequest) (*ListResult, er
 	if !request.Power {
 		return &ListResult{Context: name, Machines: rows}, nil
 	}
+	var declared []string
+	for _, row := range rows {
+		if row.Declared {
+			declared = append(declared, row.Name)
+		}
+	}
+	if len(declared) == 0 {
+		return &ListResult{Context: name, Machines: rows}, nil
+	}
 	if s.power == nil {
 		return nil, availability.ErrNotImplemented
 	}
-	readings, reported, err := s.power.Read(ctx, name, Names(rows))
+	readings, reported, err := s.power.Read(ctx, name, declared)
 	if err != nil {
 		return nil, err
 	}
 	for index, row := range rows {
-		rows[index].Power = readings[row.Name]
+		if row.Declared {
+			rows[index].Power = readings[row.Name]
+		}
 	}
 	return &ListResult{Context: name, Machines: rows, PowerRead: true, Warnings: reported}, nil
 }

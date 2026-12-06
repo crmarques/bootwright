@@ -110,8 +110,11 @@ func TestASurveyLeavesOutAnEmulatedControllerThatIsNotRealized(t *testing.T) {
 // guest block completed and whose installation then failed.
 type installationFailed struct{}
 
-func (installationFailed) Ownership(context.Context, string) (map[string]machine.OwnershipState, error) {
-	return map[string]machine.OwnershipState{"Machine/guest": {Verb: machine.VerbApply, State: machine.BlockFailed}}, nil
+func (installationFailed) MachineProgress(context.Context, string) (map[string][]machine.HeldBlock, error) {
+	return map[string][]machine.HeldBlock{"guest": {
+		{Relation: machine.Realizes, OwnershipState: machine.OwnershipState{Verb: machine.VerbApply, State: machine.BlockDone}},
+		{Relation: machine.Prepares, OwnershipState: machine.OwnershipState{Verb: machine.VerbApply, State: machine.BlockFailed}},
+	}}, nil
 }
 
 // A reading follows the block that realizes a Machine exactly as a power verb

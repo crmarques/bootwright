@@ -16,10 +16,10 @@ import (
 func machineList() *inventory.ListResult {
 	return &inventory.ListResult{Context: "lab", Machines: []inventory.MachineRow{
 		{
-			Name: "guest", Address: "guest.lab.example.test", IPs: []string{"198.51.100.20", "192.0.2.20"},
+			Name: "guest", Declared: true, Address: "guest.lab.example.test", IPs: []string{"198.51.100.20", "192.0.2.20"},
 			OS: "installed", Provider: "lab", Clusters: []string{}, Lifecycle: "applied",
 		},
-		{Name: "node", OS: "provided", IPs: []string{}, Clusters: []string{"ocp"}, Lifecycle: "not-applied"},
+		{Name: "node", Declared: true, OS: "provided", IPs: []string{}, Clusters: []string{"ocp"}, Lifecycle: "not-applied"},
 	}}
 }
 
@@ -108,8 +108,8 @@ func TestMachineListJSONCarriesItsContextAndRows(t *testing.T) {
 	want := `{"schemaVersion":"v1alpha1","command":"machine list","ok":true,"exitCode":0,` +
 		`"result":{"kind":"MachineList","context":"lab","machines":[` +
 		`{"name":"guest","contact":"guest.lab.example.test","addresses":["198.51.100.20","192.0.2.20"],` +
-		`"os":"installed","provider":"lab","clusters":[],"lifecycle":"applied"},` +
-		`{"name":"node","addresses":[],"os":"provided","clusters":["ocp"],"lifecycle":"not-applied"}` +
+		`"os":"installed","provider":"lab","clusters":[],"lifecycle":"applied","declared":true},` +
+		`{"name":"node","addresses":[],"os":"provided","clusters":["ocp"],"lifecycle":"not-applied","declared":true}` +
 		`],"powerRead":false},"diagnostics":[],"logs":[]}` + "\n"
 	if out.String() != want {
 		t.Fatalf("JSON = %q, want %q", out.String(), want)
@@ -269,7 +269,7 @@ func TestMachineListAndPowerTextEscapeOnce(t *testing.T) {
 	raw := func(label string) string { return label + `\x` }
 	shown := func(label string) string { return label + `\\x` }
 	listing := &inventory.ListResult{Context: "lab", PowerRead: true, Machines: []inventory.MachineRow{{
-		Name: raw("name"), Address: raw("address"), IPs: []string{raw("ip1"), raw("ip2")}, OS: raw("os"),
+		Name: raw("name"), Declared: true, Address: raw("address"), IPs: []string{raw("ip1"), raw("ip2")}, OS: raw("os"),
 		Provider: raw("provider"), Clusters: []string{raw("c1"), raw("c2")}, Lifecycle: raw("lifecycle"), Power: raw("power"),
 	}}}
 	var list bytes.Buffer

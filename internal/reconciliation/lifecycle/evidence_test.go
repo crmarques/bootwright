@@ -70,6 +70,26 @@ func TestEvidenceReportsNothingBeforeAnOperationExists(t *testing.T) {
 	}
 }
 
+func TestPowerEvidenceRefusesBeforeReadingADamagedFold(t *testing.T) {
+	h := newHarness(t, "artifact-server-lab")
+	ctx := t.Context()
+	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
+		t.Fatal(err)
+	}
+	duplicate := func(_ context.Context, _ recordReader, member lineageMember) ([]lineageMember, error) {
+		member.states = reconciliation.BlockStates{"artifact-server-lab": reconciliation.BlockDone}
+		return []lineageMember{member, member}, nil
+	}
+	found := map[string][]BlockEvidence{"artifact-server-lab": nil}
+	err := h.workspace.ReadLifecycle(ctx, "lab", func(view View) error {
+		return h.service.evidenceAt(ctx, view, "ArtifactServer", found, duplicate, true)
+	})
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != engineRecordsDamaged.Code || len(found["artifact-server-lab"]) != 0 {
+		t.Fatalf("damaged records = %+v, error = %v", found, err)
+	}
+}
+
 // A block whose last attempt failed still carries what that attempt observed,
 // and reports the state an operator must act on rather than a settled one.
 func TestEvidenceCarriesAFailedAttemptWithItsState(t *testing.T) {

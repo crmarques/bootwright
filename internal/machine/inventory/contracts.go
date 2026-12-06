@@ -16,11 +16,9 @@ type EffectiveState interface {
 	RenderEffective(context.Context, compilation.EffectiveRequest) (*compilation.EffectiveResult, error)
 }
 
-// Ownership reports what the context's durable operation evidence proves about
-// the objects its frozen plan names. A Machine the evidence does not name is
-// reported as one no operation has applied rather than guessed.
-type Ownership interface {
-	Ownership(context.Context, string) (map[string]machine.OwnershipState, error)
+// ProgressReader reports the host links of the steps the current lineage holds.
+type ProgressReader interface {
+	MachineProgress(context.Context, string) (map[string][]machine.HeldBlock, error)
 }
 
 // PowerReader reports what each named Machine's own management controller

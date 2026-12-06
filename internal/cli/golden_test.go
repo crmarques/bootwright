@@ -504,9 +504,9 @@ func cliGoldens() []cliGolden {
 	// Rows arrive in name order, as inventory.Rows derives them.
 	machines := func(powerRead bool) *inventory.ListResult {
 		result := &inventory.ListResult{Context: "lab", PowerRead: powerRead, Machines: []inventory.MachineRow{
-			{Name: "controller", Address: "controller.lab.example.test", IPs: []string{"192.0.2.1"}, OS: "provided", Clusters: []string{}, Lifecycle: "not-applied"},
-			{Name: "rhel-01", Address: "rhel-01.lab.example.test", IPs: []string{"198.51.100.11"}, OS: "installed", Provider: "lab-libvirt", Clusters: []string{}, Lifecycle: "applied"},
-			{Name: "sno-01", IPs: []string{}, OS: "provided", Clusters: []string{"sno"}, Lifecycle: "not-applied"},
+			{Name: "controller", Declared: true, Address: "controller.lab.example.test", IPs: []string{"192.0.2.1"}, OS: "provided", Clusters: []string{}, Lifecycle: "not-applied"},
+			{Name: "rhel-01", Declared: true, Address: "rhel-01.lab.example.test", IPs: []string{"198.51.100.11"}, OS: "installed", Provider: "lab-libvirt", Clusters: []string{}, Lifecycle: "applied"},
+			{Name: "sno-01", Declared: true, IPs: []string{}, OS: "provided", Clusters: []string{"sno"}, Lifecycle: "not-applied"},
 		}}
 		if powerRead {
 			result.Machines[0].Power, result.Machines[1].Power = "unknown", "on"

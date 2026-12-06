@@ -45,6 +45,7 @@ type config struct {
 	consumes map[string][]string
 	effects  map[string][]reconciliation.LocatedEffect
 	impacts  map[string][]string
+	links    map[string][]lifecycle.HostLink
 }
 
 type Option func(*config)
@@ -100,6 +101,15 @@ func Impacting(block string, impacts ...string) Option {
 			c.impacts = map[string][]string{}
 		}
 		c.impacts[block] = append(c.impacts[block], impacts...)
+	}
+}
+
+func Linking(block string, links ...lifecycle.HostLink) Option {
+	return func(c *config) {
+		if c.links == nil {
+			c.links = map[string][]lifecycle.HostLink{}
+		}
+		c.links[block] = slices.Clone(links)
 	}
 }
 
@@ -161,7 +171,7 @@ func New(definitions []reconciliation.BlockDefinition, options ...Option) *Fixtu
 			},
 		},
 	}
-	capability := &Capability{definitions: definitions, retains: chosen.retains, consumes: chosen.consumes, effects: chosen.effects, impacts: chosen.impacts}
+	capability := &Capability{definitions: definitions, retains: chosen.retains, consumes: chosen.consumes, effects: chosen.effects, impacts: chosen.impacts, links: chosen.links}
 	var served lifecycle.Capability = capability
 	switch {
 	case chosen.deletes != nil:
@@ -298,6 +308,10 @@ func (f *Fixture) Declare(objects ...api.Object) {
 	environment := f.compiler.state.Load().Authored().OfKind(api.Environment)
 	catalog := api.NewCatalog(append(environment, objects...))
 	f.compiler.state.Store(compilation.NewState(catalog, catalog, nil))
+}
+
+func (f *Fixture) RenderEffective(context.Context, compilation.EffectiveRequest) (*compilation.EffectiveResult, error) {
+	return &compilation.EffectiveResult{Effective: f.compiler.state.Load().Effective()}, nil
 }
 
 type compiler struct {

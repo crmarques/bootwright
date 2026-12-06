@@ -23,12 +23,19 @@ type BlockEvidence struct {
 	State          reconciliation.BlockState
 	Evidence       json.RawMessage
 	FailureCodes   []string
+	CarriedRemoval bool
 }
 
 // Evidence reads current-operation facts without probing or writing. A missing
 // record cannot prove what was realized.
 func (s Service) Evidence(ctx context.Context, contextName, kind, object string) ([]BlockEvidence, error) {
-	return s.objectEvidence(ctx, contextName, kind, object, evidenceOwners)
+	return s.objectEvidence(ctx, contextName, kind, object, evidenceOwners, false)
+}
+
+// MachinePowerEvidence includes completed take-backs alongside live evidence
+// so a replacement's pending realizer cannot hide a preceding removal.
+func (s Service) MachinePowerEvidence(ctx context.Context, contextName, object string) ([]BlockEvidence, error) {
+	return s.objectEvidence(ctx, contextName, "Machine", object, evidenceOwners, true)
 }
 
 // EvidenceForObjects resolves the current lineage once for the named objects,
@@ -46,7 +53,7 @@ func (s Service) EvidenceForObjects(ctx context.Context, contextName, kind strin
 		records[object] = nil
 	}
 	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
-		return s.evidenceAt(ctx, view, kind, records, evidenceOwners)
+		return s.evidenceAt(ctx, view, kind, records, evidenceOwners, false)
 	})
 	if err != nil {
 		return nil, err
@@ -56,12 +63,12 @@ func (s Service) EvidenceForObjects(ctx context.Context, contextName, kind strin
 
 // AppliedEvidence reads the original apply lineage while a removal is current.
 func (s Service) AppliedEvidence(ctx context.Context, contextName, kind, object string) ([]BlockEvidence, error) {
-	return s.objectEvidence(ctx, contextName, kind, object, appliedOwners)
+	return s.objectEvidence(ctx, contextName, kind, object, appliedOwners, false)
 }
 
 type ownersOf func(context.Context, recordReader, lineageMember) ([]lineageMember, error)
 
-func (s Service) objectEvidence(ctx context.Context, contextName, kind, object string, owners ownersOf) ([]BlockEvidence, error) {
+func (s Service) objectEvidence(ctx context.Context, contextName, kind, object string, owners ownersOf, carried bool) ([]BlockEvidence, error) {
 	if err := s.available(ctx); err != nil {
 		return nil, err
 	}
@@ -72,27 +79,25 @@ func (s Service) objectEvidence(ctx context.Context, contextName, kind, object s
 	if err != nil {
 		return nil, err
 	}
-	var found []BlockEvidence
+	found := map[string][]BlockEvidence{object: nil}
 	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
-		var err error
-		found, err = s.objectEvidenceAt(ctx, view, kind, object, owners)
-		return err
+		return s.evidenceAt(ctx, view, kind, found, owners, carried)
 	})
 	if err != nil {
-		return nil, err
-	}
-	return found, nil
-}
-
-func (s Service) objectEvidenceAt(ctx context.Context, view View, kind, object string, owners ownersOf) ([]BlockEvidence, error) {
-	found := map[string][]BlockEvidence{object: nil}
-	if err := s.evidenceAt(ctx, view, kind, found, owners); err != nil {
 		return nil, err
 	}
 	return found[object], nil
 }
 
-func (s Service) evidenceAt(ctx context.Context, view View, kind string, found map[string][]BlockEvidence, owners ownersOf) error {
+func (s Service) objectEvidenceAt(ctx context.Context, view View, kind, object string, owners ownersOf) ([]BlockEvidence, error) {
+	found := map[string][]BlockEvidence{object: nil}
+	if err := s.evidenceAt(ctx, view, kind, found, owners, false); err != nil {
+		return nil, err
+	}
+	return found[object], nil
+}
+
+func (s Service) evidenceAt(ctx context.Context, view View, kind string, found map[string][]BlockEvidence, owners ownersOf, carried bool) error {
 	if _, emptyObject := found[""]; kind == "" || emptyObject {
 		return engineRequestDefect.Fail("an evidence read names no object", "")
 	}
@@ -113,13 +118,28 @@ func (s Service) evidenceAt(ctx context.Context, view View, kind string, found m
 	if err != nil {
 		return err
 	}
-	for _, holding := range lineage(held).ownership().Holdings() {
-		if !lineage(held).current(holding) {
-			continue
-		}
+	line := lineage(held)
+	ownership := line.ownership()
+	if carried && ownership.Err() != nil {
+		return engineRecordsDamaged.Fail("the current operation's recorded ownership cannot be folded", "")
+	}
+	for _, holding := range ownership.Holdings() {
 		owner, block := held[holding.Holder], holding.Block
 		records, selected := found[block.Object]
 		if block.Kind != kind || !selected {
+			continue
+		}
+		if !line.current(holding) {
+			if carried && holding.Incarnation >= 0 && ownership.TakenBack(holding) && s.DeletingMachineRealizer(block.Implementation) {
+				frozen := reconciliation.Plan{Blocks: []reconciliation.Block{block}}
+				if err := s.proveContracts(frozen, line.hostFactContracts(holding)); err != nil {
+					return err
+				}
+				found[block.Object] = append(records, BlockEvidence{
+					Operation: owner.operation.ID, Block: block, Kind: kind, Object: block.Object, Implementation: block.Implementation,
+					Verb: reconciliation.Destroy, State: reconciliation.BlockDone, CarriedRemoval: true,
+				})
+			}
 			continue
 		}
 		if err := s.proveContracts(reconciliation.Plan{Blocks: []reconciliation.Block{block}}, owner.operation.Contracts); err != nil {

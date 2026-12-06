@@ -4,8 +4,8 @@ specs/add-ons.md 3
 specs/api/environment.md 1
 specs/ceph-native-api.md 2
 specs/ceph.md 1
-specs/cli.md 3
-specs/cli/output.md 2
+specs/cli.md 2
+specs/cli/output.md 1
 specs/cli/stops.md 1
 specs/contexts/log-root.md 1
 specs/controller.md 3

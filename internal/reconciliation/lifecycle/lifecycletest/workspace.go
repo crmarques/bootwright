@@ -79,6 +79,13 @@ func (w *workspace) AwaitLifecycle(ctx context.Context, name string, callback fu
 	return w.MutateLifecycle(ctx, name, callback)
 }
 
+func (w *workspace) AdmitLifecycle(ctx context.Context, name string, check func(lifecycle.View) error, callback func(lifecycle.Transaction) error) error {
+	if err := w.ReadLifecycle(ctx, name, check); err != nil {
+		return err
+	}
+	return w.MutateLifecycle(ctx, name, callback)
+}
+
 type view struct{ workspace *workspace }
 
 func (v *view) Identity() lifecycle.ContextIdentity {

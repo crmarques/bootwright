@@ -16,7 +16,8 @@
         "os": "provided",
         "clusters": [],
         "lifecycle": "not-applied",
-        "power": "unknown"
+        "power": "unknown",
+        "declared": true
       },
       {
         "name": "rhel-01",
@@ -28,7 +29,8 @@
         "provider": "lab-libvirt",
         "clusters": [],
         "lifecycle": "applied",
-        "power": "on"
+        "power": "on",
+        "declared": true
       },
       {
         "name": "sno-01",
@@ -37,7 +39,8 @@
         "clusters": [
           "sno"
         ],
-        "lifecycle": "not-applied"
+        "lifecycle": "not-applied",
+        "declared": true
       }
     ],
     "powerRead": true

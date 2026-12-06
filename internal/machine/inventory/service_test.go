@@ -68,14 +68,15 @@ type ownership struct {
 	err   error
 }
 
-func (o ownership) Ownership(context.Context, string) (map[string]machine.OwnershipState, error) {
+func (o ownership) MachineProgress(context.Context, string) (map[string][]machine.HeldBlock, error) {
 	if o.reads != nil {
 		*o.reads++
 	}
 	if o.err != nil {
 		return nil, o.err
 	}
-	return map[string]machine.OwnershipState{"Machine/guest": {Verb: "apply", State: "done"}}, nil
+	return map[string][]machine.HeldBlock{"guest": {{Relation: machine.Realizes,
+		OwnershipState: machine.OwnershipState{Verb: machine.VerbApply, State: machine.BlockDone}}}}, nil
 }
 
 type controllers struct {

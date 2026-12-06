@@ -10,9 +10,9 @@ import (
 )
 
 type machineListPresentation struct {
-	Context   string                   `json:"context"`
-	Machines  []machineRowPresentation `json:"machines"`
-	PowerRead bool                     `json:"powerRead"`
+	Context   string                       `json:"context"`
+	Machines  []machineListRowPresentation `json:"machines"`
+	PowerRead bool                         `json:"powerRead"`
 }
 
 // A row omits a scalar it does not have rather than writing it empty: no
@@ -27,6 +27,11 @@ type machineRowPresentation struct {
 	Clusters  []string `json:"clusters"`
 	Lifecycle string   `json:"lifecycle"`
 	Power     string   `json:"power,omitempty"`
+}
+
+type machineListRowPresentation struct {
+	machineRowPresentation
+	Declared bool `json:"declared"`
 }
 
 func (machineListPresentation) resultKind() string { return "MachineList" }
@@ -75,10 +80,14 @@ func writeMachineList(out io.Writer, command string, result *inventory.ListResul
 	}
 	rows := make([][]string, 0, len(result.Machines))
 	for _, row := range result.Machines {
+		position := row.Lifecycle
+		if !row.Declared {
+			position += " (no longer declared)"
+		}
 		cells := []string{
 			row.Name, displayValue(row.Address), displayValue(strings.Join(row.IPs, ",")),
 			row.OS, displayValue(row.Provider),
-			displayValue(strings.Join(row.Clusters, ",")), row.Lifecycle,
+			displayValue(strings.Join(row.Clusters, ",")), position,
 		}
 		if result.PowerRead {
 			cells = append(cells, displayValue(row.Power))
@@ -94,20 +103,22 @@ func writeMachineList(out io.Writer, command string, result *inventory.ListResul
 }
 
 func displayMachineList(result *inventory.ListResult) machineListPresentation {
-	rows := make([]machineRowPresentation, 0, len(result.Machines))
+	rows := make([]machineListRowPresentation, 0, len(result.Machines))
 	for _, row := range result.Machines {
-		rows = append(rows, machineRowPresentation{
-			Name: escapeDisplayLine(row.Name), Contact: escapeDisplayLine(row.Address),
-			// Declared order, not sorted: the addresses read the way the
-			// Machine authors them, and the table shows the same sequence.
-			Addresses: displayLines(row.IPs), OS: escapeDisplayLine(row.OS),
-			Provider: escapeDisplayLine(row.Provider),
-			Clusters: displayNames(row.Clusters), Lifecycle: escapeDisplayLine(row.Lifecycle),
-			Power: escapeDisplayLine(row.Power),
-		})
+		rows = append(rows, machineListRowPresentation{machineRowPresentation: displayMachineRow(row), Declared: row.Declared})
 	}
 	return machineListPresentation{
 		Context: escapeDisplayLine(result.Context), Machines: rows, PowerRead: result.PowerRead,
+	}
+}
+
+func displayMachineRow(row inventory.MachineRow) machineRowPresentation {
+	return machineRowPresentation{
+		Name: escapeDisplayLine(row.Name), Contact: escapeDisplayLine(row.Address),
+		Addresses: displayLines(row.IPs), OS: escapeDisplayLine(row.OS),
+		Provider: escapeDisplayLine(row.Provider),
+		Clusters: displayNames(row.Clusters), Lifecycle: escapeDisplayLine(row.Lifecycle),
+		Power: escapeDisplayLine(row.Power),
 	}
 }
 
@@ -144,10 +155,9 @@ func (machineInfoPresentation) resultKind() string { return "MachineInfo" }
 
 func writeMachineInfo(out io.Writer, command string, result *inventory.ListResult, jsonMode bool) error {
 	if jsonMode {
-		list := displayMachineList(result)
-		info := machineInfoPresentation{Context: list.Context, PowerRead: list.PowerRead, Machines: make([]machineInfoRowPresentation, len(list.Machines))}
+		info := machineInfoPresentation{Context: escapeDisplayLine(result.Context), PowerRead: result.PowerRead, Machines: make([]machineInfoRowPresentation, len(result.Machines))}
 		for i, row := range result.Machines {
-			info.Machines[i] = machineInfoRowPresentation{machineRowPresentation: list.Machines[i], Session: displayMachineAccess(row.Session), Placement: displayMachineAccess(row.Placement)}
+			info.Machines[i] = machineInfoRowPresentation{machineRowPresentation: displayMachineRow(row), Session: displayMachineAccess(row.Session), Placement: displayMachineAccess(row.Placement)}
 		}
 		return writeEnvelope(out, newEnvelope(command, 0, info, displayDiagnostics(result.Warnings), []string{}))
 	}
