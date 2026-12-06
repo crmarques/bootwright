@@ -2531,8 +2531,11 @@ claims a `ClusterAddonBinding` and reports what it cannot realize as
 
 The engine's own refusals, of objects nothing claims or refuses, are the rows
 below, and `TestUnclaimedObjectTableMatchesTheEngine` holds
-`Unrealizable` to them. An external service and a Machine whose operating
-system is provided are inputs, never refused. Whether an
+`Unrealizable` to them. An external service is an input, never refused. A
+Machine whose operating system is provided is an input except for each
+provided step it declares, `updates` or `subscription`, which bears an effect
+a capability must claim; its hostname and time steps are selected only for a
+claimed Machine, so they bear none of their own. Whether an
 object bears an effect is its domain's predicate, which composition hands the
 engine, so it names no domain kind or field. Each
 reason and remedy is the diagnostic's message and remediation, in which
@@ -2546,6 +2549,8 @@ reason and remedy is the diagnostic's message and remediation, in which
 | An unclaimed managed service | a `management: managed` Proxy, DNSServer, NTPServer, Registry or ArtifactServer of a kind no capability claims | `no capability of this executable manages the <kind> kind` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
 | An unclaimed managed LoadBalancer | a `management: managed` LoadBalancer, which no capability claims | `no capability of this executable manages the <kind> kind` | `declare spec.management: external, without machineRef, implementation or image, on <object> to use a <kind> the operator runs, or remove it from the selected Environment` |
 | A Machine to install with no capability | a Machine with `spec.os.install` or `spec.os.clusterInstalled`, its kind unbound | `no capability of this executable realizes a Machine whose operating system is not provided` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
+| A provided Machine's update with no capability | a Machine with `spec.os.provided.updates`, no capability claiming it | `no capability of this executable realizes the Machine's provided OS update` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
+| A provided Machine's registration with no capability | a Machine with `spec.os.provided.subscription`, no capability claiming it | `no capability of this executable realizes the Machine's provided registration` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
 | An enabled CustomPlaybook | a CustomPlaybook with `spec.enabled: true`, its kind unbound | `no capability of this executable runs an enabled CustomPlaybook` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
 | An unclaimed object of a claimed kind | an effect-bearing object of a bound kind none claims | `no implementation of this executable claims <object>` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
 
