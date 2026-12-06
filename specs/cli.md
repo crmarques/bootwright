@@ -314,7 +314,7 @@ identity metadata rather than secret material
 answer the same way. `--yes` suppresses only this prompt, under
 [its flag rule](cli/commands.md#flag-relationships-and-safeguards).
 
-### Local privilege and user identity
+## Local privilege and user identity
 
 #### Re-execution through sudo
 

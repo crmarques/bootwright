@@ -175,6 +175,11 @@ decision and its plan before any effect.
 | `apply.serving-unready` | operation | none | target | - | fix-then-repeat | a step this apply would start borrows from a done service step that no longer proves it serves, so the apply started no step that borrows it | repair the named service on its Machine by hand so it serves as its apply left it, then repeat the apply |
 | `destroy.access-unproved` | operation | none | target | - | fix-then-repeat | a destroy could not prove first access to a Machine its removal connects to, so it started no removal that needs that access | run the destroy as an operator who administers the named Machine, or abandon a Machine that is gone |
 | `destroy.consumer-survives` | removal-phase | none | target | - | fix-then-repeat | a removal would retire what a consumer that outlives it still uses, through a produced input, a host-bound host, or a declared service use on a kept managed Machine | keep this context while the consumer runs; a destroy takes back what a consumer uses only when the consumer leaves with owned virtual node Machines the same destroy deletes, or bare-metal Machines it releases after proving them powered off |
+
+### Evidence and finalization
+
+| Code | Level | Certainty | Cause | Fault | Recovery | Meaning | Remedy |
+| --- | --- | --- | --- | --- | --- | --- | --- |
 | `apply.produced-input-missing` | block | none | records | - | fix-then-repeat | a block borrows an output its producer has not proved, or no longer offers | complete the producer block, then repeat the operation |
 | `engine.recapture-mismatch` | block | possible | target | - | fix-then-repeat | an output a block recaptured presents another identity than the one custody holds | find what replaced the effect the block proved; the context's records name the original |
 | `engine.evidence-rejected` | block | possible | target | - | repeat | a block reported success with evidence its capability does not accept | repeat the operation, which observes or retries the block; report the evidence as a defect if it repeats |

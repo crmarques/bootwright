@@ -339,7 +339,9 @@ edge into an owned step frozen as a `prerequisite`.
   plan the input.
 
 An edit no re-created step carries out, such as one of a field no step reads,
-refuses: see [change after apply](#change-after-apply).
+refuses under [change admission](#change-after-apply). For changed input the
+restore reads the earlier applied revision and verifies its digest before
+judging the edit. A failed read or comparison refuses the restore.
 
 ## Change after apply
 
@@ -1351,6 +1353,8 @@ froze, and execution checks it against the current implementation contract.
 This table and the five below state the transition code exactly:
 `TestTransitionTablesMatchSpec` drives that code with every row of each, so a
 row changes only together with the code.
+
+## Recorded attempt and resolution outcomes
 
 ### Attempt outcomes
 

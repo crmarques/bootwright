@@ -327,9 +327,9 @@ func stateMachineRows() map[string]stateMachineRow {
 					arrange: func(t *testing.T, h *harness) {
 						completeApply(t, h)
 						stagedDestroy(t, h, reconciliation.StageClusters)
-						h.workspace.inputs = desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
+						h.update("rev-edited", desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
 							desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
-						}}
+						}})
 					},
 					apply: "restore", destroy: "fresh destroy", staged: "settle", dryRun: reconciliation.Apply, next: "apply", reopens: true, shown: planning("apply"),
 				},
