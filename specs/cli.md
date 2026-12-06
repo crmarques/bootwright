@@ -1263,7 +1263,8 @@ is `partial` or `unknown`, follows after a blank line, in path order:
 ```text
 diff desired/<path> <source>/<path>
 # <Kind>/<name>: plan: <same|changed|added|removed> (<block ids>); realized: <realization>
-# <Kind>/<name>: not compared: <path>, <path>, ...
+# <Kind>/<name>: not compared by design: <path>, ...
+# <Kind>/<name>: not observed: <reason>: <path>, ...
 # <Kind>/<name>: drift, real against what was applied, not this edit: <path>, ...
 # <Kind>/<name>: <note>
 # <Kind>/<name>: <reason>
@@ -1274,9 +1275,10 @@ diff desired/<path> <source>/<path>
 ```
 
 The `#` lines appear for each such object of the file, in the file's object
-order. A `# not compared:` line names, for a `real` side only, the authored
-paths no projection observed, at most 12 and then `and <n> more`; they read
-as applied and are never a difference. A `# drift` line names, for a `real`
+order. The real side groups uncompared paths by class and reason. Schema-inert
+fields read `not compared by design`; other fields read `not observed` with
+their reason. Each line names at most 12 paths and then `and <n> more`. These
+fields read as applied and never create a difference. A `# drift` line names, for a `real`
 side only, the paths the live read moved away from the applied object, apart
 from the edit the patch shows, at most 12 and then `and <n> more`. The plan line reads
 `# plan: added` for an added instance that additive apply admits, `# plan: none` for an object no block realizes, and `realized` reads `none`

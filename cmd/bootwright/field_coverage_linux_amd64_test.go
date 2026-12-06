@@ -97,7 +97,7 @@ func TestEveryRealizedFieldHasOneCoverageClass(t *testing.T) {
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 	kinds := realizedCoverageKinds(t, resolver)
 	proved := map[string]lifecycle.FieldCoverage{
-		baremetal.Implementation:    {Path: "spec.hardware.nics[].macAddress"},
+		baremetal.Implementation:    {Path: "spec.hardware.nics[].macAddress", WholeSet: true},
 		installation.Implementation: {Path: "spec.network.addresses[].address", SelectedBy: "spec.network.installAddressRef"},
 	}
 	for _, bound := range resolver {
@@ -105,7 +105,7 @@ func TestEveryRealizedFieldHasOneCoverageClass(t *testing.T) {
 		t.Run(binding, func(t *testing.T) {
 			fields := bound.capability.FieldCoverage()
 			if proof := proved[bound.implementation]; proof.Path != "" && !slices.ContainsFunc(fields, func(row lifecycle.FieldCoverage) bool {
-				return row.Kind == api.Machine && row.Path == proof.Path && row.Class == lifecycle.CoverageProved && row.SelectedBy == proof.SelectedBy
+				return row.Kind == api.Machine && row.Path == proof.Path && row.Class == lifecycle.CoverageProved && row.SelectedBy == proof.SelectedBy && row.WholeSet == proof.WholeSet
 			}) {
 				t.Errorf("Machine %s needs its proved coverage row", proof.Path)
 			}
@@ -141,10 +141,16 @@ func checkFieldCoverage(t *testing.T, kind api.Kind, paths authoredPaths, rows [
 		}
 		if row.SelectedBy != "" {
 			list := paths.localReferences[row.SelectedBy]
-			if row.Class != lifecycle.CoverageProved || list == "" ||
+			if row.Class != lifecycle.CoverageProved || row.WholeSet || list == "" ||
 				strings.Count(row.Path, "[]") != 1 || !strings.HasPrefix(row.Path, list+"[].") {
 				t.Errorf("%s %s selects its proved list entry through invalid reference %q", kind, row.Path, row.SelectedBy)
 			}
+		}
+		if row.WholeSet && (row.Class != lifecycle.CoverageProved || strings.Count(row.Path, "[]") != 1) {
+			t.Errorf("%s %s declares set proof outside a proved list field", kind, row.Path)
+		}
+		if row.Class == lifecycle.CoverageProved && strings.Contains(row.Path, "[]") && row.SelectedBy == "" && !row.WholeSet {
+			t.Errorf("%s %s needs a selected-entry or set proof", kind, row.Path)
 		}
 
 		switch row.Class {
@@ -210,6 +216,9 @@ func TestTheFieldCoverageGoldenListsEveryRow(t *testing.T) {
 			}
 			if row.SelectedBy != "" {
 				line += " selected by " + row.SelectedBy
+			}
+			if row.WholeSet {
+				line += " whole set"
 			}
 			if row.Reason != "" {
 				line += " " + row.Reason

@@ -183,9 +183,9 @@ func TestDiffNotComparedNamesAtMostTwelvePaths(t *testing.T) {
 	for _, name := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"} {
 		paths = append(paths, "spec."+name)
 	}
-	result.Objects[0].Real.NotCompared = paths
+	result.Objects[0].Real.NotCompared = unobservedDiffFields(paths...)
 	text := runDiff(result, PresentationOptions{}, nil, "--observe").out
-	want := "# Machine/rhel-01: not compared: spec.a, spec.b, spec.c, spec.d, spec.e, spec.f, spec.g, spec.h, spec.i, spec.j, spec.k, spec.l and 3 more\n"
+	want := "# Machine/rhel-01: not observed: projector not built: spec.a, spec.b, spec.c, spec.d, spec.e, spec.f, spec.g, spec.h, spec.i, spec.j, spec.k, spec.l and 3 more\n"
 	if !strings.Contains(text, want) {
 		t.Fatalf("output lacks %q:\n%s", want, text)
 	}

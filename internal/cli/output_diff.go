@@ -78,15 +78,21 @@ type diffObject struct {
 }
 
 type diffReal struct {
-	Source      string          `json:"source"`
-	State       string          `json:"state"`
-	Path        string          `json:"path"`
-	Document    json.RawMessage `json:"document"`
-	NotCompared []string        `json:"notCompared"`
-	Drift       []string        `json:"drift"`
-	Notes       []string        `json:"notes"`
-	Reason      string          `json:"reason"`
-	Remedy      string          `json:"remedy"`
+	Source      string                `json:"source"`
+	State       string                `json:"state"`
+	Path        string                `json:"path"`
+	Document    json.RawMessage       `json:"document"`
+	NotCompared []diffUncomparedField `json:"notCompared"`
+	Drift       []string              `json:"drift"`
+	Notes       []string              `json:"notes"`
+	Reason      string                `json:"reason"`
+	Remedy      string                `json:"remedy"`
+}
+
+type diffUncomparedField struct {
+	Path   string `json:"path"`
+	Class  string `json:"class"`
+	Reason string `json:"reason"`
 }
 
 type diffDesired struct {
@@ -247,6 +253,16 @@ func splitLines(data []byte) []string {
 	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 }
 
+func displayUncomparedFields(fields []lifecycle.NotComparedField) []diffUncomparedField {
+	shown := make([]diffUncomparedField, 0, len(fields))
+	for _, field := range fields {
+		shown = append(shown, diffUncomparedField{
+			Path: escapeDisplayLine(field.Path), Class: escapeDisplayLine(string(field.Class)), Reason: escapeDisplayLine(field.Reason),
+		})
+	}
+	return shown
+}
+
 func displayDiff(result *lifecycle.DiffResult, rows []diffRow, files []diffFile) diffResult {
 	objects := make([]diffObject, 0, len(rows))
 	for _, row := range rows {
@@ -257,7 +273,7 @@ func displayDiff(result *lifecycle.DiffResult, rows []diffRow, files []diffFile)
 			Realization: escapeDisplayLine(string(object.Realization)),
 			Real: diffReal{
 				Source: escapeDisplayLine(side.Source), State: escapeDisplayLine(side.State), Path: escapeDisplayLine(diffRealPath(object)), Document: row.real,
-				NotCompared: displayLines(side.NotCompared), Drift: displayLines(side.Drift), Notes: displayLines(side.Notes),
+				NotCompared: displayUncomparedFields(side.NotCompared), Drift: displayLines(side.Drift), Notes: displayLines(side.Notes),
 				Reason: escapeDisplayLine(side.Reason), Remedy: escapeDisplayLine(side.Remedy),
 			},
 			Desired: diffDesired{Document: row.desired},

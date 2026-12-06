@@ -44,7 +44,8 @@ func TestDiffEscapesHostileNamesAndReasons(t *testing.T) {
 	result.Objects[1].Desired = &tabbed
 	result.Objects[1].Blocks = []string{hostile}
 	result.Objects[1].Real.Reason, result.Objects[1].Real.Remedy = hostile, hostile
-	result.Objects[1].Real.Notes, result.Objects[1].Real.NotCompared = []string{hostile}, []string{hostile}
+	result.Objects[1].Real.Notes = []string{hostile}
+	result.Objects[1].Real.NotCompared = []lifecycle.NotComparedField{{Path: hostile, Class: lifecycle.CoverageUnobserved, Reason: hostile}}
 	text := writeDiffText(t, result)
 	if strings.ContainsAny(text, "\x1b\r\t") {
 		t.Fatalf("text output holds a raw control character: %q", text)
@@ -123,6 +124,22 @@ func TestDiffTreatsObjectsWithEqualEncodingsAsUnchangedWhateverTheirValueOrder(t
 	}
 }
 
+func TestDiffGroupsNotComparedFieldsByClassAndReason(t *testing.T) {
+	fields := []lifecycle.NotComparedField{
+		{Path: "spec.description", Class: lifecycle.CoverageInert, Reason: "the API declares this field inert"},
+		{Path: "spec.mtu", Class: lifecycle.CoverageUnobserved, Reason: "projector not built"},
+		{Path: "spec.hardware.bmc.address", Class: lifecycle.CoverageUnobserved, Reason: "read uses the configured address"},
+	}
+	want := []string{
+		"# Network/example: not compared by design: spec.description",
+		"# Network/example: not observed: projector not built: spec.mtu",
+		"# Network/example: not observed: read uses the configured address: spec.hardware.bmc.address",
+	}
+	if got := diffUncomparedLines("# Network/example: ", fields); !slices.Equal(got, want) {
+		t.Fatalf("lines = %v, want %v", got, want)
+	}
+}
+
 func TestDiffNamesWhatAnObservedComparisonReadAndDidNotCompare(t *testing.T) {
 	result := diffRecorded()
 	result.Observed = true
@@ -131,14 +148,14 @@ func TestDiffNamesWhatAnObservedComparisonReadAndDidNotCompare(t *testing.T) {
 	partial := result.Objects[3]
 	partial.Real = lifecycle.RealSide{
 		Source: "observed", State: "partial", Object: partial.Desired,
-		NotCompared: []string{"spec.clusterRef", "spec.role"}, Notes: []string{"ceph-pool-rbd-data: pool listed without its size"},
+		NotCompared: unobservedDiffFields("spec.clusterRef", "spec.role"), Notes: []string{"ceph-pool-rbd-data: pool listed without its size"},
 	}
 	result.Objects = []lifecycle.ObjectDiff{result.Objects[1], partial}
 	text := writeDiffText(t, result)
 	for _, want := range []string{
 		"Against:  what apply op-3f9a0c12 (done) realized, read live: 2 blocks observed, 1 unknown, 3 not projected\n",
 		"Build:    this executable plans 1 block of op-3f9a0c12 differently from the build that froze it; --observe does not read it\n",
-		"diff desired/storage/clients.yaml real/storage/clients.yaml\n# CephClient/rbd-reader: plan: same (ceph-client-rbd-reader); realized: done\n# CephClient/rbd-reader: not compared: spec.clusterRef, spec.role\n# CephClient/rbd-reader: ceph-pool-rbd-data: pool listed without its size\n",
+		"diff desired/storage/clients.yaml real/storage/clients.yaml\n# CephClient/rbd-reader: plan: same (ceph-client-rbd-reader); realized: done\n# CephClient/rbd-reader: not observed: projector not built: spec.clusterRef, spec.role\n# CephClient/rbd-reader: ceph-pool-rbd-data: pool listed without its size\n",
 		"1 object differs: 1 changed, 0 added, 0 removed, 0 unmanaged, 0 unknown; 1 unchanged; 1 compared as applied; 1 object partially realized.\n",
 	} {
 		if !strings.Contains(text, want) {

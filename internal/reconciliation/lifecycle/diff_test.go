@@ -499,8 +499,15 @@ func (c carryingCapability) Claimed(catalog api.Catalog) []string {
 	return append(c.testCapability.Claimed(catalog), "Network/guests")
 }
 
-func (carryingCapability) Carries(api.Catalog) map[string][]string {
+func (carryingCapability) Carries(catalog api.Catalog) map[string][]string {
+	if network, found := catalog.Find(api.Network, "guests"); !found || network.Spec().Get("provided").Bool() {
+		return nil
+	}
 	return map[string][]string{"ArtifactServer/bravo": {"Network/guests"}}
+}
+
+func (carryingCapability) FieldCoverage() []FieldCoverage {
+	return AuthoredFieldCoverage(api.Network)
 }
 
 func carriedNetwork(mtu string) api.Object {
@@ -559,6 +566,39 @@ func TestACarriedObjectReadsTheBlocksThatRealizeIt(t *testing.T) {
 	f.publish("rev-44444444444444444444444444444444", "kind: Environment\nrevised: true\n", diffState(append(servers("v1", "alpha", "bravo"), carriedNetwork("9000"))...))
 	if guests := objectOf(t, f.diff(t), api.Network, "guests"); guests.Plan != "changed" || !slices.Equal(guests.Blocks, []string{"bravo"}) {
 		t.Fatalf("a changed carried Network reads %+v", guests)
+	}
+}
+
+func TestALiveDiffExplainsFieldsOfAnAppliedCarrier(t *testing.T) {
+	for _, provided := range []bool{true, false} {
+		name := "applied carrier"
+		if provided {
+			name = "desired-only carrier"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newCarryingHarness(t)
+			network := api.NewObject(api.Network, "guests", api.Value{}, carriedNetwork("1500").Spec().
+				With("provided", api.BoolValue(provided)).With("description", api.StringValue("fixture network")))
+			f.compiler.states[digestOf(f.workspace.inputs)] = diffState(append(servers("v1", "alpha", "bravo"), network)...)
+			f.apply(t)
+			if provided {
+				f.publish("rev-44444444444444444444444444444444", "kind: Environment\nrevised: true\n",
+					diffState(append(servers("v1", "alpha", "bravo"), carriedNetwork("1500"))...))
+			}
+			f.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}, {Effect: reconciliation.EffectCompleted}}
+			guests := objectOf(t, f.observe(t), api.Network, "guests")
+			var want []NotComparedField
+			if !provided {
+				want = []NotComparedField{
+					{Path: "spec.provided", Class: CoverageUnobserved, Reason: "projector not built"},
+					{Path: "spec.mtu", Class: CoverageUnobserved, Reason: "projector not built"},
+					{Path: "spec.description", Class: CoverageInert, Reason: "the API declares this field inert"},
+				}
+			}
+			if guests.Real.Source != sideApplied || guests.Real.State != sidePresent || !slices.Equal(guests.Real.NotCompared, want) {
+				t.Fatalf("the carried Network reads %+v, want recorded fields with coverage %+v", guests.Real, want)
+			}
+		})
 	}
 }
 

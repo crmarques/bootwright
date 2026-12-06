@@ -81,7 +81,7 @@ func TestAnObservationOverlaysTheAppliedObject(t *testing.T) {
 	result := f.observe(t)
 	alpha, bravo, charlie := objectOf(t, result, api.ArtifactServer, "alpha"), objectOf(t, result, api.ArtifactServer, "bravo"), objectOf(t, result, api.ArtifactServer, "charlie")
 	if want := tlsServer("alpha", "v2"); !sameObject(alpha.Real.Object, canonicalObject(want)) || !sameObject(alpha.Desired, canonicalObject(authored[0])) ||
-		!slices.Equal(alpha.Real.NotCompared, []string{"spec.tls.secretRef"}) {
+		!slices.Equal(notComparedPaths(alpha.Real), []string{"spec.tls.secretRef"}) {
 		t.Fatalf("a scalar beside a default observed as applied reads %+v against %+v", alpha.Real, alpha.Desired)
 	}
 	if want := tlsServer("bravo", "v1", text("minVersion", "TLSv1.3")); !sameObject(bravo.Real.Object, canonicalObject(want)) {
@@ -89,7 +89,7 @@ func TestAnObservationOverlaysTheAppliedObject(t *testing.T) {
 	}
 	listeners := charlie.Real.Object.Spec().Get("listeners")
 	if want := api.ListValue(listener("admin", "http", "9000"), listener("http", "http", "80"), listener("https", "https", "443")); !listeners.Equal(want) ||
-		!slices.Equal(charlie.Real.NotCompared, []string{"spec.listeners[https].protocol", "spec.listeners[https].port"}) ||
+		!slices.Equal(notComparedPaths(charlie.Real), []string{"spec.listeners[https].protocol", "spec.listeners[https].port"}) ||
 		charlie.Desired.Spec().Get("listeners").Len() != 2 {
 		t.Fatalf("a named list reads %+v, not compared %v, against %+v", listeners, charlie.Real.NotCompared, charlie.Desired)
 	}

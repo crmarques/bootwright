@@ -33,7 +33,7 @@ func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage {
 	machine := lifecycle.AuthoredFieldCoverage(api.Machine,
 		lifecycle.FieldCoverage{
 			Kind: api.Machine, Path: "spec.hardware.nics[].macAddress", Class: lifecycle.CoverageProved,
-			Check: baremetalInventoryMismatch.Code, Reason: "the complete MAC address set matches the frozen set",
+			Check: baremetalInventoryMismatch.Code, WholeSet: true, Reason: "the complete MAC address set matches the frozen set",
 		},
 		lifecycle.FieldCoverage{Kind: api.Machine, Path: "spec.hardware.bmc.credentialsRef", Class: lifecycle.CoverageUnobserved, Reason: "the credential reference names a Secret"},
 		lifecycle.FieldCoverage{Kind: api.Machine, Path: "spec.hardware.bmc.address", Class: lifecycle.CoverageUnobserved, Reason: "the read goes through the configured controller address"},

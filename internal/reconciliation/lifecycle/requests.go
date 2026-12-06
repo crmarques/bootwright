@@ -87,11 +87,19 @@ type RealSide struct {
 	Path        string
 	Discovered  bool
 	Object      *api.Object
-	NotCompared []string
+	NotCompared []NotComparedField
 	Drift       []string
 	Notes       []string
 	Reason      string
 	Remedy      string
+}
+
+const CoverageInert = CoverageClass(api.FieldInert)
+
+type NotComparedField struct {
+	Path   string
+	Class  CoverageClass
+	Reason string
 }
 
 type ApplyRequest struct {

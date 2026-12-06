@@ -2,6 +2,8 @@ package cli
 
 import (
 	"cmp"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -153,9 +155,7 @@ func diffObjectLines(row diffRow) []string {
 		plan = cmp.Or(object.Plan, "unplanned") + " (" + strings.Join(object.Blocks, ", ") + "); realized: " + cmp.Or(string(object.Realization), "none")
 	}
 	lines := []string{prefix + "plan: " + plan}
-	if len(side.NotCompared) != 0 {
-		lines = append(lines, prefix+"not compared: "+diffNotCompared(side.NotCompared))
-	}
+	lines = append(lines, diffUncomparedLines(prefix, side.NotCompared)...)
 	if len(side.Drift) != 0 {
 		lines = append(lines, prefix+"drift, real against what was applied, not this edit: "+diffNotCompared(side.Drift))
 	}
@@ -169,6 +169,26 @@ func diffObjectLines(row diffRow) []string {
 		lines = append(lines, prefix+"remedy: "+side.Remedy)
 	}
 	return displayLines(lines)
+}
+
+func diffUncomparedLines(prefix string, fields []lifecycle.NotComparedField) []string {
+	var inert []string
+	unobserved := map[string][]string{}
+	for _, field := range fields {
+		if field.Class == lifecycle.CoverageInert {
+			inert = append(inert, field.Path)
+		} else {
+			unobserved[field.Reason] = append(unobserved[field.Reason], field.Path)
+		}
+	}
+	var lines []string
+	if len(inert) != 0 {
+		lines = append(lines, prefix+"not compared by design: "+diffNotCompared(inert))
+	}
+	for _, reason := range slices.Sorted(maps.Keys(unobserved)) {
+		lines = append(lines, prefix+"not observed: "+reason+": "+diffNotCompared(unobserved[reason]))
+	}
+	return lines
 }
 
 func diffNotCompared(paths []string) string {

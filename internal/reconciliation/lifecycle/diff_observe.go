@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
+	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/fanout"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -22,7 +22,6 @@ const (
 	sideObserved                = "observed"
 	observationCheck            = "observation"
 	observationCheckDescription = "read what this context's apply realized, changing nothing"
-	maxNotCompared              = 12
 )
 
 type blockReading struct {
@@ -34,6 +33,10 @@ type blockReading struct {
 	projections    []Projection
 	notes          []string
 	projected      bool
+	identity       string
+	owner          string
+	coverage       []FieldCoverage
+	provedPaths    map[string]string
 }
 
 type fragment struct {
@@ -76,7 +79,7 @@ func (s engine) observeDiff(ctx context.Context, name string, read *diffRead) er
 			return err
 		}
 		read.unproven = s.unprovenKinds(blocks, readings)
-		foldObjects(read, blocks, readings)
+		foldObjects(read, blocks, readings, s.carriers(read.applied.effective))
 		return nil
 	})
 }
@@ -121,8 +124,28 @@ func (s Service) reproveDiff(ctx context.Context, view RunView, store recordRead
 // inspectAll starts observations in frozen order, a full throttle never holding back a later block that may run.
 func (s engine) inspectAll(ctx context.Context, view RunView, store recordReader, approved approved, read *diffRead, blocks []reconciliation.Block, material stepMaterial) map[string]blockReading {
 	readings := make(map[string]blockReading, len(blocks))
+	appliedOwners := map[string]*compilation.State{read.owning.ID: read.applied.state}
 	settle := func(block reconciliation.Block, reading blockReading) {
 		reading.implementation = block.Implementation
+		reading.identity = block.Kind + "/" + block.Object
+		if capability, offered := s.capabilities.Resolve(block.Kind, block.Implementation); offered {
+			reading.coverage = capability.FieldCoverage()
+		}
+		if reading.state == sidePresent && reading.owner != "" && slices.ContainsFunc(reading.coverage, func(field FieldCoverage) bool {
+			return field.Class == CoverageProved && !field.WholeSet && string(field.Kind) == block.Kind
+		}) {
+			frozen, readOwner := appliedOwners[reading.owner]
+			if !readOwner {
+				owner, err := store.ReadOperation(ctx, reading.owner)
+				if err == nil {
+					frozen, _, _ = s.appliedState(ctx, view, owner, read.desired.state)
+				}
+				appliedOwners[reading.owner] = frozen
+			}
+			if frozen != nil {
+				reading.provedPaths = retainedProofPaths(reading.coverage, block, frozen.Effective(), read.applied.effective)
+			}
+		}
 		readings[block.ID] = reading
 		s.reportObservation(ctx, ProgressEvent{
 			Group: block.ID, Detail: block.Description, Status: "running", Completed: len(readings), Declared: len(blocks),
@@ -221,12 +244,14 @@ func (s Service) inspect(ctx context.Context, view RunView, store recordReader, 
 		return interruptedSignOn(suspension, read.context.Name, cluster)
 	}
 	var observation Observation
+	var owner string
 	warned := &warningCollector{}
 	err = s.withPython(ctx, approved, func(launch prerequisites.PythonLaunch) error {
 		execution, err := s.inspection(ctx, view, store, approved, launch, read, block, material, shared)
 		if err != nil {
 			return err
 		}
+		owner = execution.ApplyOperation
 		execution.Warn = warned.collect
 		execution.SignOn = suspension
 		lend, release, lendErr := s.producedLender(block, planDefinitions(read.owningPlan), nil, s.producedInContext(read.context.Name))
@@ -259,6 +284,7 @@ func (s Service) inspect(ctx context.Context, view RunView, store recordReader, 
 		return err
 	})
 	reading := s.reading(ctx, store, read, block, observation, err)
+	reading.owner = owner
 	if suspension == SignOnSuspended && reading.state == sidePresent {
 		reading.notes = append(reading.notes, suspendedNote(block, read.context.Name, cluster))
 	}
@@ -389,7 +415,7 @@ func (s Service) unprovenKinds(blocks []reconciliation.Block, readings map[strin
 	return kinds
 }
 
-func foldObjects(read *diffRead, blocks []reconciliation.Block, readings map[string]blockReading) {
+func foldObjects(read *diffRead, blocks []reconciliation.Block, readings map[string]blockReading, appliedCarriers map[string][]string) {
 	own, fragments := map[string][]string{}, map[string][]fragment{}
 	for _, block := range blocks {
 		identity := block.Kind + "/" + block.Object
@@ -430,6 +456,28 @@ func foldObjects(read *diffRead, blocks []reconciliation.Block, readings map[str
 	}
 	for _, copied := range splits {
 		read.sides[copied.identity()] = read.splitSide(copied, readings, names)
+	}
+	for identity, carriers := range appliedCarriers {
+		if _, observed := read.sides[identity]; observed {
+			continue
+		}
+		var coverage []blockReading
+		for _, carrier := range carriers {
+			for _, id := range own[carrier] {
+				reading := readings[id]
+				if reading.owner != "" && (reading.state == sidePresent || reading.state == sidePartial) {
+					coverage = append(coverage, reading)
+				}
+			}
+		}
+		if len(coverage) == 0 {
+			continue
+		}
+		side := recordedSide(*read, identity)
+		if side.Object != nil {
+			side.NotCompared = uncomparedAppliedFields(*side.Object, coverage, read.patches[identity])
+			read.sides[identity] = side
+		}
 	}
 }
 
@@ -481,10 +529,14 @@ func (r diffRead) observedSide(identity string, ids []string, readings map[strin
 		side.Notes = append(side.Notes, readings[id].notes...)
 	}
 	kind, name, _ := strings.Cut(identity, "/")
+	coverage := comparisonReadings(ids, fragments, readings)
 	if len(fragments) == 0 {
 		side.Source = sideApplied
 		if applied, found := r.applied.authored.Find(api.Kind(kind), name); found {
 			side.Object = canonicalObject(applied)
+			if len(coverage) != 0 {
+				side.NotCompared = uncomparedAppliedFields(applied, coverage, r.patches[identity])
+			}
 		}
 		side.Notes = append(side.Notes, "observed "+side.State+"; "+unrendered(ids, readings)+" no field, so the fields shown are what apply "+r.owning.ID+" applied")
 		return side
@@ -492,7 +544,7 @@ func (r diffRead) observedSide(identity string, ids []string, readings map[strin
 	if _, declared := r.applied.authored.Find(api.Kind(kind), name); !declared {
 		return r.discoveredSide(api.Kind(kind), name, side, fragments, names)
 	}
-	return r.projectedSide(api.Kind(kind), name, side, fragments)
+	return r.projectedSide(api.Kind(kind), name, side, fragments, coverage...)
 }
 
 func unrendered(ids []string, readings map[string]blockReading) string {
@@ -509,13 +561,6 @@ func unrendered(ids []string, readings map[string]blockReading) string {
 		return implementations[0] + " renders"
 	}
 	return strings.Join(implementations, ", ") + " render"
-}
-
-func limitPaths(paths []string) []string {
-	if len(paths) <= maxNotCompared {
-		return paths
-	}
-	return append(slices.Clone(paths[:maxNotCompared]), "and "+strconv.Itoa(len(paths)-maxNotCompared)+" more")
 }
 
 func conflictNotes(fragments []fragment, shape *api.Shape, conflicts []string) []string {

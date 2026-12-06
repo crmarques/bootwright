@@ -130,21 +130,29 @@ func diffMachine(name string) *api.Object {
 	return &object
 }
 
+func unobservedDiffFields(paths ...string) []lifecycle.NotComparedField {
+	fields := make([]lifecycle.NotComparedField, 0, len(paths))
+	for _, path := range paths {
+		fields = append(fields, lifecycle.NotComparedField{Path: path, Class: lifecycle.CoverageUnobserved, Reason: "projector not built"})
+	}
+	return fields
+}
+
 func diffObserved() *lifecycle.DiffResult {
 	provider := lifecycle.ObjectDiff{
 		Kind: api.InfraProvider, Name: "lab-libvirt", Plan: "same", Blocks: []string{"substrate-host-lab-libvirt"}, Realization: lifecycle.RealizationDone,
 		Desired: diffProvider("80"),
-		Real: lifecycle.RealSide{Source: "observed", State: "present", Object: diffProvider("100"), NotCompared: []string{
+		Real: lifecycle.RealSide{Source: "observed", State: "present", Object: diffProvider("100"), NotCompared: unobservedDiffFields(
 			"spec.libvirt.uri", "spec.libvirt.machineRef", "spec.libvirt.bmcEmulation", "spec.libvirt.segments",
 			"spec.libvirt.machineProfiles[rhel].cpu", "spec.libvirt.machineProfiles[rhel].memoryMiB",
-		}, Drift: []string{"spec.libvirt.machineProfiles[rhel].diskGiB"}},
+		), Drift: []string{"spec.libvirt.machineProfiles[rhel].diskGiB"}},
 	}
 	partial := lifecycle.ObjectDiff{
 		Kind: api.Machine, Name: "rhel-01", Plan: "same", Blocks: []string{"machine-rhel-01"}, Realization: lifecycle.RealizationDone,
 		Desired: diffMachine("rhel-01"),
 		Real: lifecycle.RealSide{
 			Source: "observed", State: "partial", Object: diffMachine("rhel-01"),
-			NotCompared: []string{"spec.hardware.profileRef", "spec.hardware", "spec.os", "spec.network", "spec.access"},
+			NotCompared: unobservedDiffFields("spec.hardware.profileRef", "spec.hardware", "spec.os", "spec.network", "spec.access"),
 			Notes: []string{
 				"machine-rhel-01: part of this effect is realized as its frozen request states",
 				"machine-rhel-01: domain running; its BMC reports power On",

@@ -389,7 +389,7 @@ Machine/machine-baremetal-v1 Machine spec.hardware.bmc.tls unobserved projector 
 Machine/machine-baremetal-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/machine-baremetal-v1 Machine spec.hardware.dataDisks unobserved projector not built
 Machine/machine-baremetal-v1 Machine spec.hardware.firmware unobserved projector not built
-Machine/machine-baremetal-v1 Machine spec.hardware.nics[].macAddress proved baremetal.inventory-mismatch the complete MAC address set matches the frozen set
+Machine/machine-baremetal-v1 Machine spec.hardware.nics[].macAddress proved baremetal.inventory-mismatch whole set the complete MAC address set matches the frozen set
 Machine/machine-baremetal-v1 Machine spec.hardware.nics[].name unobserved projector not built
 Machine/machine-baremetal-v1 Machine spec.hardware.nics[].segmentRef unobserved projector not built
 Machine/machine-baremetal-v1 Machine spec.hardware.profileRef unobserved projector not built

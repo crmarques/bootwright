@@ -66,7 +66,7 @@ func mergeFragments(fragments []fragment, shape *api.Shape) (api.Value, []string
 	return merged, conflicts, append(notes, conflictNotes(fragments, shape, conflicts)...)
 }
 
-func (r diffRead) projectedSide(kind api.Kind, name string, side RealSide, fragments []fragment) RealSide {
+func (r diffRead) projectedSide(kind api.Kind, name string, side RealSide, fragments []fragment, coverage ...blockReading) RealSide {
 	shape := api.Schema(kind)
 	merged, conflicts, notes := mergeFragments(fragments, shape)
 	side.Notes = append(side.Notes, notes...)
@@ -88,8 +88,7 @@ func (r diffRead) projectedSide(kind api.Kind, name string, side RealSide, fragm
 	if applied.Labels().Len() != 0 {
 		paths = append([]string{"metadata.labels"}, paths...)
 	}
-	slices.SortStableFunc(paths, func(first, second string) int { return pathDepth(first) - pathDepth(second) })
-	side.NotCompared = limitPaths(paths)
+	side.NotCompared = uncomparedFields(applied, paths, coverage)
 	return side
 }
 

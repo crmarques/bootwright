@@ -72,13 +72,6 @@ func TestOverlayReplacesOnlyWhatDiffersFromTheEffectiveValue(t *testing.T) {
 	if paths := uncompared(authored, observed, shape, "spec", "", false, false); !slices.Equal(paths, []string{"spec.libvirt.uri", "spec.libvirt.machineProfiles[rhel].cpu"}) {
 		t.Fatalf("not compared = %v", paths)
 	}
-	paths := make([]string, 14)
-	for index := range paths {
-		paths[index] = string(rune('a' + index))
-	}
-	if limited := limitPaths(paths); len(limited) != 13 || limited[12] != "and 2 more" {
-		t.Fatalf("limited = %v", limited)
-	}
 }
 
 func TestOverlayKeepsADefaultedFieldAbsentUnlessItsObservedValueDiffers(t *testing.T) {

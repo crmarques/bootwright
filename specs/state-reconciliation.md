@@ -2444,9 +2444,14 @@ leaf can be projected. A `proved` leaf names the diagnostic its presence
 check raises if it differs. A scoped proof names the frozen selection that
 picks one list entry. The Anaconda proof covers the address where the pinned
 guest answers. Other addresses and the selector's name stay unobserved.
+Bare-metal inventory proves the MAC address set while leaving the mapping
+from authored NIC names to addresses unobserved.
 An `unobserved` field or whole record names the
-reason it cannot be compared. The schema supplies `inert` fields. The
-composition checks enumerate the kinds each binding claims and pin the rows
+reason it cannot be compared. The schema supplies `inert` fields and takes
+precedence. A completed live reading of the owning block covers its proved
+fields without a projection. Diff lists other uncompared paths by class and
+reason, shallowest first. The composition checks enumerate the kinds each
+binding claims and pin the rows
 in `cmd/bootwright/testdata/coverage/fields.golden`.
 
 **Contract record.** `Contract()` returns one closed value per binding,
@@ -4678,9 +4683,9 @@ the object itself keeps each applied item no fragment observes, as applied,
 because a projection observes the items its blocks realize and no others.
 While a block with observed `FieldCoverage` for the kind reads unknown,
 an applied item with no observed counterpart is kept in every
-list, because that block may hold it. Every authored leaf path of the
-applied object that no fragment carries, shallowest first, is listed as not
-compared; it reads as applied and is never a difference of its own. A
+list, because that block may hold it. Uncompared fields read as applied and
+create no difference. The [coverage rules](#capability-contract) explain
+each path. A
 present or partial object no fragment renders keeps the applied side, with
 the note `observed <state>; <implementation> renders no field, so the fields shown are what apply <op> applied`,
 naming each distinct implementation of its present or partial blocks, sorted

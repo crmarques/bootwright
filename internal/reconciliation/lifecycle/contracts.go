@@ -647,6 +647,8 @@ type FieldCoverage struct {
 	Check  string
 	// SelectedBy names the reference that selects the proved entry of a named list.
 	SelectedBy string
+	// WholeSet proves the set of values without associating values with entry names.
+	WholeSet bool
 }
 
 type ProjectionHolder struct {

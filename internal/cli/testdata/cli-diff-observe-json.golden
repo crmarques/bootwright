@@ -51,11 +51,31 @@
           "path": "machines/rhel.yaml",
           "document": null,
           "notCompared": [
-            "spec.hardware.profileRef",
-            "spec.hardware",
-            "spec.os",
-            "spec.network",
-            "spec.access"
+            {
+              "path": "spec.hardware.profileRef",
+              "class": "unobserved",
+              "reason": "projector not built"
+            },
+            {
+              "path": "spec.hardware",
+              "class": "unobserved",
+              "reason": "projector not built"
+            },
+            {
+              "path": "spec.os",
+              "class": "unobserved",
+              "reason": "projector not built"
+            },
+            {
+              "path": "spec.network",
+              "class": "unobserved",
+              "reason": "projector not built"
+            },
+            {
+              "path": "spec.access",
+              "class": "unobserved",
+              "reason": "projector not built"
+            }
           ],
           "drift": [],
           "notes": [
@@ -127,12 +147,36 @@
             }
           },
           "notCompared": [
-            "spec.libvirt.uri",
-            "spec.libvirt.machineRef",
-            "spec.libvirt.bmcEmulation",
-            "spec.libvirt.segments",
-            "spec.libvirt.machineProfiles[rhel].cpu",
-            "spec.libvirt.machineProfiles[rhel].memoryMiB"
+            {
+              "path": "spec.libvirt.uri",
+              "class": "unobserved",
+              "reason": "projector not built"
+            },
+            {
+              "path": "spec.libvirt.machineRef",
+              "class": "unobserved",
+              "reason": "projector not built"
+            },
+            {
+              "path": "spec.libvirt.bmcEmulation",
+              "class": "unobserved",
+              "reason": "projector not built"
+            },
+            {
+              "path": "spec.libvirt.segments",
+              "class": "unobserved",
+              "reason": "projector not built"
+            },
+            {
+              "path": "spec.libvirt.machineProfiles[rhel].cpu",
+              "class": "unobserved",
+              "reason": "projector not built"
+            },
+            {
+              "path": "spec.libvirt.machineProfiles[rhel].memoryMiB",
+              "class": "unobserved",
+              "reason": "projector not built"
+            }
           ],
           "drift": [
             "spec.libvirt.machineProfiles[rhel].diskGiB"

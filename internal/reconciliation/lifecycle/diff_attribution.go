@@ -182,7 +182,7 @@ func (r diffRead) splitSide(copied split, readings map[string]blockReading, name
 	for _, id := range ids {
 		side.Notes = append(side.Notes, readings[id].notes...)
 	}
-	side = r.projectedSide(copied.kind, copied.origin, side, copied.fragments)
+	side = r.projectedSide(copied.kind, copied.origin, side, copied.fragments, comparisonReadings(ids, nil, readings)...)
 	renamed := api.NewObject(copied.kind, copied.name, side.Object.Labels(), side.Object.Spec())
 	side.Object = &renamed
 	side.Notes = append(side.Notes, copied.notes...)

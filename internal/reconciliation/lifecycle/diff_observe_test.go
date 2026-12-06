@@ -26,6 +26,14 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
+func notComparedPaths(side RealSide) []string {
+	var paths []string
+	for _, field := range side.NotCompared {
+		paths = append(paths, field.Path)
+	}
+	return paths
+}
+
 type scriptedObservation struct {
 	observation Observation
 	err         error
@@ -758,7 +766,7 @@ func TestAConflictingLeafReadsAsAppliedWithANote(t *testing.T) {
 		t.Fatalf("real %+v", side.Object)
 	}
 	conflict := "spec.libvirt.machineProfiles[rhel].diskGiB: machine-rhel-01 observes 100, machine-rhel-03 observes 80"
-	if !slices.Contains(side.Notes, conflict) || slices.Contains(side.NotCompared, "spec.libvirt.machineProfiles[rhel].diskGiB") {
+	if !slices.Contains(side.Notes, conflict) || slices.Contains(notComparedPaths(side), "spec.libvirt.machineProfiles[rhel].diskGiB") {
 		t.Fatalf("notes %v, not compared %v", side.Notes, side.NotCompared)
 	}
 }
@@ -830,7 +838,7 @@ func TestAnUnobservedProfileIsKeptAsAppliedAndNotCompared(t *testing.T) {
 			if libvirt.Real.State != "present" || libvirt.Desired == nil || !libvirt.Desired.Spec().Equal(provider.Spec()) || !libvirt.Real.Object.Spec().Equal(tt.profiles) {
 				t.Fatalf("libvirt reads %+v against %+v", libvirt.Real, libvirt.Desired)
 			}
-			if !slices.Equal(libvirt.Real.NotCompared, tt.notCompared) {
+			if !slices.Equal(notComparedPaths(libvirt.Real), tt.notCompared) {
 				t.Fatalf("not compared = %v", libvirt.Real.NotCompared)
 			}
 		})
