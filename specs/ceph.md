@@ -421,7 +421,9 @@ That template grown to 64 such hosts plans 402 blocks, and with one 11-host
 cluster more, 75 hosts, 462; it plans up to 110 hosts, and at 111 hosts it
 refuses `records.plan-too-large`
 before registration, naming its block count, the limit and its largest
-families (`TestTheTemplateGrownToSixtyFourCephHostsPlans`).
+families (`TestTheTemplateGrownToSixtyFourCephHostsPlans`). The removal of
+the 110-host plan plans and fits what its apply kept
+(`TestTheLargestAdmittedTemplatePlansAndFitsItsRemovalInLinearReads`).
 
 The graph includes the following dependencies where the desired graph needs
 them; the [reference edges](state-reconciliation.md#reference-edges) catalog

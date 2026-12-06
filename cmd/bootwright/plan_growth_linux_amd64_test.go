@@ -4,21 +4,26 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 const (
 	templateCephHosts    = 6
 	grownClusterHosts    = 11
-	removalThawsPerBlock = 80
+	largestAdmittedHosts = 110
+	removalThawsPerBlock = 74
+	removalThawsSpread   = 3.0
 )
 
 func grownMachine(cluster, host, index, address int, mgrs []string) string {
@@ -283,23 +288,62 @@ func TestTheTemplateGrownToSixtyFourCephHostsPlans(t *testing.T) {
 	}
 }
 
-func TestTheTemplateGrownToSixtyFourCephHostsPlansItsRemovalInLinearReads(t *testing.T) {
-	state, _, err := compiledAcceptance(grownTemplate(t, clustersFor(64-templateCephHosts)))
+func removalOfTheGrownTemplate(t *testing.T, hosts int) (reconciliation.Plan, lifecycle.PreviewedRemoval, float64) {
+	t.Helper()
+	state, _, err := compiledAcceptance(grownTemplate(t, clustersFor(hosts-templateCephHosts)))
 	if err != nil {
-		t.Fatalf("the grown template does not compile: %+v", diagnostics.Of(err))
+		t.Fatalf("the template grown to %d hosts does not compile: %+v", hosts, diagnostics.Of(err))
 	}
 	frozen, err := planOffline(t, state, "env-ha-grown")
 	if err != nil {
-		t.Fatalf("the template grown to 64 managed physical Ceph hosts refuses: %+v", diagnostics.Of(err))
+		t.Fatalf("the template grown to %d managed physical Ceph hosts refuses: %+v", hosts, diagnostics.Of(err))
 	}
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 	before := reconciliation.Thaws()
 	removal, err := lifecycle.RemovalPreview(t.Context(), resolver, frozen.Plan, nil)
-	thaws := reconciliation.Thaws() - before
+	thaws := float64(reconciliation.Thaws()-before) / float64(len(frozen.Plan.Blocks))
 	if err != nil {
-		t.Fatalf("the removal of 64 managed physical Ceph hosts refuses: %+v", diagnostics.Of(err))
+		t.Fatalf("the removal of %d managed physical Ceph hosts in %d blocks refuses: %+v", hosts, len(frozen.Plan.Blocks), diagnostics.Of(err))
 	}
-	if blocks := len(frozen.Plan.Blocks); blocks != 402 || len(removal.Plan.Blocks) != 410 || thaws > removalThawsPerBlock*uint64(blocks) {
-		t.Fatalf("the removal of %d applied blocks plans %d blocks and reads frozen requests %d times, over %d per applied block", blocks, len(removal.Plan.Blocks), thaws, removalThawsPerBlock)
+	return frozen.Plan, removal, thaws
+}
+
+func TestTheLargestAdmittedTemplatePlansAndFitsItsRemovalInLinearReads(t *testing.T) {
+	_, _, small := removalOfTheGrownTemplate(t, templateCephHosts+grownClusterHosts)
+	applied, removal, largest := removalOfTheGrownTemplate(t, largestAdmittedHosts)
+	if small > removalThawsPerBlock || largest > removalThawsPerBlock || math.Abs(small-largest) > removalThawsSpread {
+		t.Fatalf("the removal reads frozen requests %.1f times per applied block at %d hosts and %.1f at %d, over %d or %.0f apart",
+			small, templateCephHosts+grownClusterHosts, largest, largestAdmittedHosts, removalThawsPerBlock, removalThawsSpread)
 	}
+	gates := 0
+	for _, block := range removal.Plan.Blocks {
+		if reconciliation.IsStopGate(block.BlockDefinition) {
+			gates++
+		}
+	}
+	inverse, err := applied.Inverse()
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if len(applied.Blocks) != 652 || len(removal.Plan.Blocks) != 664 || len(removal.Plan.Blocks)-gates != len(applied.Blocks) || gates > reconciliation.StopGateBound(inverse) {
+		t.Fatalf("the largest admitted apply plans %d blocks and its removal %d with %d stop steps, of a bound of %d", len(applied.Blocks), len(removal.Plan.Blocks), gates, reconciliation.StopGateBound(inverse))
+	}
+	encoded, err := canonicaljson.Encode(removal.Plan, canonicaljson.Line)
+	if err != nil || len(encoded)-1 >= operationstore.MaxPlanBytes {
+		t.Fatalf("the removal of the largest admitted apply encodes in %d bytes (%v), past its limit of %d", len(encoded), err, operationstore.MaxPlanBytes)
+	}
+	reserved, err := canonicaljson.Encode(inverse, canonicaljson.Line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := operationstore.RoomOf(operationstore.RemovalBlocks(inverse), len(reserved))
+	if entries := operationstore.AdmissionEntries(removal.Plan); operationstore.RemovalOperations*(entries-1) > room.Entries-operationstore.ReservedEntries {
+		t.Fatalf("each removal of the largest admitted apply needs %d entries, and its apply keeps %d for two", entries, room.Entries-operationstore.ReservedEntries)
+	}
+	registration := len(encoded) + operationstore.MaxOperationBytes + operationstore.MaxIndexBytes
+	if needed := int64(operationstore.RemovalOperations) * (int64(registration) + int64(len(removal.Plan.Blocks))*operationstore.FirstPassBlockBytes); needed > room.Bytes {
+		t.Fatalf("two removals of the largest admitted apply register and run their first passes in %d bytes, and its apply keeps %d", needed, room.Bytes)
+	}
+	t.Logf("the removal of %d applied blocks plans %d with %d stop steps and encodes in %d of %d bytes; %.1f and %.1f reads per applied block",
+		len(applied.Blocks), len(removal.Plan.Blocks), gates, len(encoded), operationstore.MaxPlanBytes, small, largest)
 }

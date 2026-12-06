@@ -922,7 +922,13 @@ template, and one 11-host cluster more
 `TestTheBlockLimitIsTheLargestPlanTheAreaAdmits`,
 `TestTheRemovalOfTheLargestAdmittedPlanFitsTheReserve`). The apply's own
 admission still counts only its removal room; the derivation counts its own
-first pass too, so the largest apply admitted also fits.
+first pass too, so the largest apply admitted also fits. A removal's stop
+steps count apart from the block limit, each bounded by the Machine blocks
+it stops, so the removal of every admitted apply plans: that template grown
+to 110 hosts, the largest that plans, applies 652 blocks, and its removal
+plans 664, 12 of them stop steps, encodes in 9024558 bytes of the plan's
+10 MiB and fits the entries and bytes its apply kept for two removals
+(`TestTheLargestAdmittedTemplatePlansAndFitsItsRemovalInLinearReads`).
 
 No command prunes the operations a context retains, so a refusal at the
 retained-operation bound names the exits that exist, from what a `destroy`
