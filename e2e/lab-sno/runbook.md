@@ -35,7 +35,7 @@ A drill counts only when its read-back names its target block ([Journey row](../
 | Forced stop | `cluster-install-sno` | `kill -9` the apply process during the installation wait | entry `cluster-install-sno` reads `unknown`, then `done` after the next apply resolves it by observation |
 | NMState phases (B1125), with `addons.nmstate=true` | `addon-nmstate-sno` | Ctrl-C during object creation, the approval wait and the readiness wait | entry `addon-nmstate-sno` reads not `done` after the interruption and `done` after the same apply, with already-created objects `unchanged` |
 | MetalLB phases (B1125), with `addons.metallb=true` | `addon-metallb-sno` | Ctrl-C during the approval wait and between the resource and the pools | entry `addon-metallb-sno` reads not `done` after the interruption and `done` after the same apply, with already-created objects `unchanged` |
-| Interrupted installation cleanup (B462) | `cluster-media-sno` | Ctrl-C after the media block is removed; then destroy | entry `cluster-media-sno` reads not `done` after the interruption |
+| Interrupted installation cleanup (B462) | `cluster-media-sno` | Ctrl-C after the media block is removed and before destroy completes | entry `cluster-media-sno` reads `done` within the interrupted destroy, and its log records `kept-unproved` before removal |
 
 Contract deviations open at this build: none.
 
@@ -452,12 +452,30 @@ add-on removal runs to completion. Start removal in the original terminal:
 ./bin/bootwright destroy --context "$CONTEXT" --authorize data-loss
 ```
 
-For B462, press Ctrl-C after the media block is removed. Check that kubeconfig
-export still succeeds and prints one `access.unproved` warning to stderr,
-then finish removal:
+For B462, press Ctrl-C after the media block is removed. Read the interrupted
+install and its removal from the controller before resuming destroy.
 
 ```sh
+./bin/bootwright status --context "$CONTEXT" --history
+./bin/bootwright logs --context "$CONTEXT" --step cluster-media-sno
 ./bin/bootwright cluster kubeconfig --context "$CONTEXT" --name sno > /dev/null
+sudo test ! -e /var/lib/bootwright-hosted/lab-sno/clusters/sno
+```
+
+In history, find the original `cluster-install-sno` attempt and its recorded
+outcome. An `unknown` outcome or a `running` attempt left by the force-stop
+shows the install did not record completion. Any resolution destroy makes
+appears separately. In the destroy log, require one `kept-unproved` event for
+`cluster-install-sno/kubeconfig` before the media step removes the work area.
+Require the export to succeed with one `access.unproved` warning on stderr.
+The log and export prove custody held the entry before the successful
+work-area absence check. Record the operation IDs and these read-backs in the
+[B462 acceptance row](../../docs/acceptance.md#journey-row) without storing the
+kubeconfig or its contents.
+
+Finish removal after collecting those observations.
+
+```sh
 ./bin/bootwright destroy --context "$CONTEXT" --authorize data-loss
 ```
 
