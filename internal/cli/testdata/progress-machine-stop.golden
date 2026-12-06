@@ -5,6 +5,6 @@
   [RUNNING]  [1/1] Stop Machine/rhel-01
   [RUNNING]  [1/1] Stop Machine/rhel-01: read the power state
   [RUNNING]  [1/1] Stop Machine/rhel-01: shut down
-  [RUNNING]  [1/1] Stop Machine/rhel-01: shut down  still running, 11s
-  [RUNNING]  [1/1] Stop Machine/rhel-01: shut down  still running, 21s
+  [RUNNING]  [1/1] Stop Machine/rhel-01: shut down  running 11s, last update 10s ago
+  [RUNNING]  [1/1] Stop Machine/rhel-01: shut down  running 21s, last update 20s ago
   [DONE]     [1/1] Stop Machine/rhel-01: off  26s

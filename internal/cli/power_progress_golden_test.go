@@ -34,7 +34,7 @@ func TestPowerStopProgressPastTheHeartbeatGolden(t *testing.T) {
 	presenter.ReportProgress(ctx, event("", "off", "changed"))
 	presenter.Finish()
 	text := out.String()
-	if !strings.Contains(text, "[RUNNING]  [1/1] Stop Machine/rhel-01: shut down  still running, ") ||
+	if !strings.Contains(text, "[RUNNING]  [1/1] Stop Machine/rhel-01: shut down  running ") ||
 		!strings.HasSuffix(text, "[DONE]     [1/1] Stop Machine/rhel-01: off  26s\n") {
 		t.Fatalf("a stop past the heartbeat rendered\n%s", text)
 	}

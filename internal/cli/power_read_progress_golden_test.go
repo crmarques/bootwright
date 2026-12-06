@@ -34,7 +34,7 @@ func TestPowerReadProgressPastTheHeartbeatGolden(t *testing.T) {
 	text := out.String()
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	if !strings.Contains(text, "Checks\n") || strings.Contains(text, "Progress\n") || strings.Contains(text, "Logs") ||
-		!strings.Contains(text, "[RUNNING]  [1/1] Read the power state through Machine/hypervisor: read-state  still running, ") ||
+		!strings.Contains(text, "[RUNNING]  [1/1] Read the power state through Machine/hypervisor: read-state  running ") ||
 		!strings.HasPrefix(lines[len(lines)-1], "  [OK]") {
 		t.Fatalf("a reading past the heartbeat rendered\n%s", text)
 	}

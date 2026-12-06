@@ -187,13 +187,15 @@ proved out of bytes to prove (the
 on the presenter's own clock since it first saw the group, and
 `about <time> left at the observed rate`; the rate and the time appear only
 after ten seconds of observation and once bytes have moved, so an adapter's
-claim of speed is never shown. The measure replaces the `still running` note
+claim of speed is never shown. The measure replaces the heartbeat note
 while it is current. The log record of such a group carries the same text as its
 detail at most once a minute per group and at each five percent step. A
 preview, a settled sub-step and a sub-step without a byte count show none of
 it. Every step settles with its observed
 outcome and a duration only when at least one second elapsed. A running step
-silent for ten seconds gets a `still running` heartbeat and its elapsed time.
+silent for ten seconds gets a heartbeat with its elapsed time and the time
+since its last step or sub-step update. After five minutes without an update,
+the heartbeat reads `no update for <duration>`.
 Concurrent steps retain separate rows. Checks and work never masquerade as one
 another, and only durable done events advance the lifecycle meter.
 

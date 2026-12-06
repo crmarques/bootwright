@@ -105,6 +105,7 @@ type progressStep struct {
 	measure   string
 	ctx       context.Context
 	started   time.Time
+	lastEvent time.Time
 	// reported is when this step last wrote a row, which is what the silence
 	// bound is measured from when rows are appended rather than redrawn.
 	reported time.Time
@@ -144,7 +145,7 @@ func (p *progressPresenter) report(ctx context.Context, event progressEvent) {
 	if p.observe != nil {
 		p.observe(event)
 	}
-	step.ctx = ctx
+	step.ctx, step.lastEvent = ctx, now
 	step.identity = event.Identity
 	if event.Declared > 0 {
 		step.completed, step.declared = event.Completed, event.Declared
@@ -332,7 +333,7 @@ func (p *progressPresenter) beat(generation int) {
 				continue
 			}
 			if step.measure == "" {
-				step.note = "still running, " + formatElapsed(now.Sub(step.started))
+				step.note = step.heartbeatNote(now)
 			}
 			redrawn = true
 		}
@@ -347,10 +348,37 @@ func (p *progressPresenter) beat(generation int) {
 			continue
 		}
 		if now.Sub(step.reported) >= progressHeartbeat {
-			p.append(step, "running", step.detail, "still running, "+formatElapsed(now.Sub(step.started)), now)
+			p.append(step, "running", step.detail, step.heartbeatNote(now), now)
 		}
 	}
 	p.arm(now)
+}
+
+func (step *progressStep) heartbeatNote(now time.Time) string {
+	running := "running"
+	if elapsed := heartbeatElapsed(now.Sub(step.started)); elapsed != "" {
+		running += " " + elapsed
+	}
+	silent := now.Sub(step.lastEvent)
+	since := heartbeatElapsed(silent)
+	if silent >= 5*time.Minute {
+		return running + ", no update for " + since
+	}
+	if since == "" {
+		return running + ", last update just now"
+	}
+	return running + ", last update " + since + " ago"
+}
+
+func heartbeatElapsed(duration time.Duration) string {
+	elapsed := formatElapsed(duration)
+	if strings.HasSuffix(elapsed, "m0s") {
+		elapsed = strings.TrimSuffix(elapsed, "0s")
+	}
+	if strings.HasSuffix(elapsed, "h0m") {
+		elapsed = strings.TrimSuffix(elapsed, "0m")
+	}
+	return elapsed
 }
 
 func (p *progressPresenter) stopHeartbeat() {

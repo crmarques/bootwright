@@ -87,7 +87,7 @@ func TestTerminalProgressKeepsDiscoveryPhaseVisibleBesideALongBlockLabel(t *test
 	clock.advance(5 * time.Minute)
 	screen := terminalScreen(out.String())
 	line := screen[len(screen)-2]
-	if !strings.Contains(line, "node-a") || !strings.Contains(line, "wait for RAM") || !strings.Contains(line, "still running") || utf8.RuneCountInString(line) >= 80 {
+	if !strings.Contains(line, "node-a") || !strings.Contains(line, "wait for RAM") || !strings.Contains(line, "no update for 5m") || utf8.RuneCountInString(line) >= 80 {
 		t.Fatalf("current phase or machine disappeared from the progress row: %q", line)
 	}
 	presenter.finish()
@@ -122,7 +122,7 @@ func TestProgressHeartbeatRepeatsASilentStep(t *testing.T) {
 	clock.advance(progressHeartbeat)
 	presenter.report(ctx, progressEvent{Heading: "Resolving", Label: "Native packages", Detail: "refreshing 3 repositories", Status: "running", Position: 2, Total: 3})
 	clock.advance(progressHeartbeat - time.Second)
-	if strings.Count(out.String(), "still running") != 2 {
+	if strings.Count(out.String(), "last update") != 2 {
 		t.Fatalf("heartbeat fired before its interval: %q", out.String())
 	}
 	clock.advance(time.Second)
@@ -131,10 +131,10 @@ func TestProgressHeartbeatRepeatsASilentStep(t *testing.T) {
 	clock.advance(3 * progressHeartbeat)
 	want := "  Resolving\n" +
 		"  [RUNNING]  [2/3] Native packages\n" +
-		"  [RUNNING]  [2/3] Native packages  still running, 10s\n" +
-		"  [RUNNING]  [2/3] Native packages  still running, 20s\n" +
+		"  [RUNNING]  [2/3] Native packages  running 10s, last update 10s ago\n" +
+		"  [RUNNING]  [2/3] Native packages  running 20s, last update 20s ago\n" +
 		"  [RUNNING]  [2/3] Native packages: refreshing 3 repositories\n" +
-		"  [RUNNING]  [2/3] Native packages: refreshing 3 repositories  still running, 30s\n" +
+		"  [RUNNING]  [2/3] Native packages: refreshing 3 repositories  running 30s, last update 10s ago\n" +
 		"  [OK]       [2/3] Native packages: 14 changes  30s\n"
 	if out.String() != want {
 		t.Fatalf("progress = %q, want %q", out.String(), want)
@@ -158,7 +158,7 @@ func TestProgressSettledSubStepAdvancesCompletionWithoutARow(t *testing.T) {
 	want := "  Progress\n" +
 		"  [RUNNING]  [1/1] Serve artifacts\n" +
 		"  [RUNNING]  [1/1] Serve artifacts: acquire the pinned server image - 0%\n" +
-		"  [RUNNING]  [1/1] Serve artifacts: acquire the pinned server image - 50%  still running, 10s\n" +
+		"  [RUNNING]  [1/1] Serve artifacts: acquire the pinned server image - 50%  running 10s, last update 6s ago\n" +
 		"  [DONE]     [1/1] Serve artifacts  14s\n"
 	if out.String() != want {
 		t.Fatalf("progress = %q, want %q", out.String(), want)
@@ -314,7 +314,7 @@ func TestTerminalProgressGivesEveryRunningStepItsOwnLine(t *testing.T) {
 		"  [RUNNING]  Installed host: verifying local identity",
 		"  [RUNNING]  Controller setup: verifying the controller runtime",
 		"", "  Progress",
-		"  [RUNNING]  [1/1] Serve artifacts  still running, 1s",
+		"  [RUNNING]  [1/1] Serve artifacts  running 1s, last update 1s ago",
 	}
 	if screen := terminalScreen(out.String()); !slices.Equal(screen, want) {
 		t.Fatalf("screen = %q, want %q", screen, want)
@@ -352,8 +352,8 @@ func TestTerminalProgressSettlesOutcomesInPositionOrder(t *testing.T) {
 	clock.advance(time.Second)
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Realize rhel-01", Status: "done", Position: 3, Total: 3})
 	want := []string{"  Progress",
-		"  [RUNNING]  [1/3] Serve artifacts  still running, 1s",
-		"  [RUNNING]  [2/3] Resolve names  still running, 1s",
+		"  [RUNNING]  [1/3] Serve artifacts  running 1s, last update 1s ago",
+		"  [RUNNING]  [2/3] Resolve names  running 1s, last update 1s ago",
 		"  [DONE]     [3/3] Realize rhel-01  1s",
 		"  ■■■□□□□□□□ 33% · 1/3 steps finished",
 	}
@@ -490,7 +490,7 @@ func TestTerminalProgressFitsEveryRowInTheTerminalWidth(t *testing.T) {
 			t.Fatalf("row %q occupies %d of %d columns", line, width, columns)
 		}
 	}
-	if !strings.Contains(out.String(), progressElision+"  still running, 1s") {
+	if !strings.Contains(out.String(), progressElision+"  running 1s, last update 1s ago") {
 		t.Fatalf("the elided row dropped its elapsed note: %q", out.String())
 	}
 }
@@ -533,8 +533,8 @@ func TestAppendedProgressInterleavesConcurrentStepsAndBeatsEachOne(t *testing.T)
 	want := "  Progress\n" +
 		"  [RUNNING]  [1/2] Serve artifacts\n" +
 		"  [RUNNING]  [2/2] Resolve names\n" +
-		"  [RUNNING]  [1/2] Serve artifacts  still running, 10s\n" +
-		"  [RUNNING]  [2/2] Resolve names  still running, 10s\n" +
+		"  [RUNNING]  [1/2] Serve artifacts  running 10s, last update 10s ago\n" +
+		"  [RUNNING]  [2/2] Resolve names  running 10s, last update 10s ago\n" +
 		"  [DONE]     [1/2] Serve artifacts  14s\n" +
 		"  [DONE]     [2/2] Resolve names  10s\n"
 	if out.String() != want {
@@ -566,8 +566,8 @@ func TestAppendedProgressSettlesOutcomesInPositionOrder(t *testing.T) {
 		"  [RUNNING]  [2/4] Resolve names\n" +
 		"  [RUNNING]  [3/4] Realize rhel-01\n" +
 		"  [RUNNING]  [4/4] Realize rhel-02\n" +
-		"  [RUNNING]  [1/4] Serve artifacts  still running, 10s\n" +
-		"  [RUNNING]  [4/4] Realize rhel-02  still running, 10s\n" +
+		"  [RUNNING]  [1/4] Serve artifacts  running 10s, last update 10s ago\n" +
+		"  [RUNNING]  [4/4] Realize rhel-02  running 10s, last update 10s ago\n" +
 		"  [DONE]     [1/4] Serve artifacts  12s\n" +
 		"  [FAIL]     [2/4] Resolve names: no answer  2s\n" +
 		"  [DONE]     [3/4] Realize rhel-01  2s\n" +
@@ -616,7 +616,7 @@ func TestDeferredWidthDeclinesTerminalRedraw(t *testing.T) {
 	ctx := context.Background()
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Controller setup", Status: "running"})
 	clock.advance(2 * progressHeartbeat)
-	if strings.Count(out.String(), "still running") != 2 {
+	if strings.Count(out.String(), "last update") != 2 {
 		t.Fatalf("heartbeat rows = %q", out.String())
 	}
 	presenter.report(ctx, progressEvent{Heading: "Progress", Label: "Controller setup", Detail: "one step", Status: "running", Nested: true})
@@ -776,5 +776,33 @@ func TestTerminalProgressKeepsTheMeterAtTheBottomThroughResize(t *testing.T) {
 	if !strings.Contains(transcript, "Third") || !strings.Contains(transcript, "Seventh") ||
 		!strings.Contains(transcript, "blocks done\n\n  Destroy result") {
 		t.Fatalf("terminal finish lost the transcript or its separator: %q", transcript)
+	}
+}
+
+func TestARunningStepShowsTimeSinceItsLastUpdate(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		build func() (*progressPresenter, *manualClock, *bytes.Buffer)
+	}{
+		{"append", newTestProgress},
+		{"redraw", func() (*progressPresenter, *manualClock, *bytes.Buffer) { return newTestTerminalProgress(140) }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			presenter, clock, out := test.build()
+			update := progressEvent{Label: "Reconcile", Status: "running", Position: 1, Total: 1}
+			presenter.report(t.Context(), update)
+			clock.moment = clock.moment.Add(38 * time.Minute)
+			update.Detail, update.Nested = "reading the stored result", true
+			presenter.report(t.Context(), update)
+			clock.advance(2 * time.Minute)
+			if !strings.Contains(out.String(), "running 40m, last update 2m ago") {
+				t.Fatal("the heartbeat did not measure from the nested update")
+			}
+			clock.advance(10 * time.Minute)
+			if !strings.Contains(out.String(), "running 50m, no update for 12m") {
+				t.Fatal("the heartbeat did not identify a prolonged silence")
+			}
+			presenter.finish()
+		})
 	}
 }
