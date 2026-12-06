@@ -2249,9 +2249,13 @@ each done step it borrows from (its frozen dependencies and lineage
 prerequisites) whose binding declares that it serves dependants, once per
 serving step per invocation, through that step's apply observation lent its
 own binding, the one its apply bound. A serving step done in the same
-invocation is proved by its attempt. Any answer but completion refuses
+invocation is proved by its attempt. An observation that answers anything but
+completion, or that its runner or target fails, refuses
 `apply.serving-unready`, naming the borrowing step, the serving object, the
-Machine it runs on and what the observation read; the refusal records nothing
+Machine it runs on and what the observation read, with a remedy that repeats
+the invocation's own stage and selection flags; a record the re-proof cannot
+read, a binding it cannot reopen, an undeclared lend and a cancellation stop
+with their own codes and remedies instead. Either way the refusal records nothing
 and starts no step that borrows it, and the serving step's records are left
 as they were. Nothing is repaired (B106 stays parked), no destroy, resolution
 or abandonment re-proves, and the dry run shows no row for it, as it binds no
@@ -2259,7 +2263,9 @@ credential. A server that stops after its re-proof fails its dependant as
 before, so the re-proof is a detection aid, not a promise
 (`TestADoneServingStepThatStoppedRefusesItsDependentBeforeAnyEffect`,
 `TestOneReadinessRunPerServingBlockPerInvocation`,
-`TestAServingStepDoneInThisInvocationIsNotReproved`).
+`TestAServingStepDoneInThisInvocationIsNotReproved`,
+`TestAPredecessorServingStepIsReprovedWithItsOwnBinding`,
+`TestAReproofThatCannotReadReturnsItsOwnCause`).
 
 ## Capability contract
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -56,12 +57,12 @@ func (s Service) frozenServing(ctx context.Context, run invocation, proof BlockE
 
 func (s Service) servedHere(run invocation, block reconciliation.Block, state reconciliation.BlockState) reconciliation.BlockState {
 	if run.readiness != nil && state == reconciliation.BlockDone && s.servesDependants(block) {
-		run.readiness.Store(block.ID, func() servingReading { return servingReading{ready: true} })
+		run.readiness.Store(block.ID, func() (servingReading, error) { return servingReading{ready: true}, nil })
 	}
 	return state
 }
 
-func (s Service) readyRereads(ctx context.Context, run invocation, block reconciliation.Block, proved []BlockEvidence) (bool, error) {
+func (s engine) readyRereads(ctx context.Context, run invocation, block reconciliation.Block, proved []BlockEvidence) (bool, error) {
 	reread, err := rereads(ctx, run.store, run.operation, block)
 	if err != nil {
 		return false, err
@@ -69,7 +70,7 @@ func (s Service) readyRereads(ctx context.Context, run invocation, block reconci
 	return reread, s.reproveBorrowed(ctx, run, block, proved)
 }
 
-func (s Service) reproveBorrowed(ctx context.Context, run invocation, block reconciliation.Block, proved []BlockEvidence) error {
+func (s engine) reproveBorrowed(ctx context.Context, run invocation, block reconciliation.Block, proved []BlockEvidence) error {
 	if run.operation.Verb != reconciliation.Apply || run.readiness == nil {
 		return nil
 	}
@@ -86,10 +87,13 @@ func (s Service) reproveBorrowed(ctx context.Context, run invocation, block reco
 			return err
 		}
 		proof.Block = frozen
-		answer, _ := run.readiness.LoadOrStore(proof.Block.ID, sync.OnceValue(func() servingReading {
+		answer, _ := run.readiness.LoadOrStore(proof.Block.ID, sync.OnceValues(func() (servingReading, error) {
 			return s.reproveServing(ctx, run, proof)
 		}))
-		reading := answer.(func() servingReading)()
+		reading, err := answer.(func() (servingReading, error))()
+		if err != nil {
+			return err
+		}
 		if reading.ready {
 			continue
 		}
@@ -99,51 +103,52 @@ func (s Service) reproveBorrowed(ctx context.Context, run invocation, block reco
 			on = " on Machine/" + strings.Join(facts.Machines(RunsOn), ", Machine/")
 		}
 		name := run.tx.Identity().Name
+		repeat := s.preparationRetry(name, planCommand(name, run.plan, invocationFlags(run.floor, run.selection, authorizing(run.plan))...))
 		return applyServingUnready.Fail(
 			"the step "+block.ID+" borrows "+served+" (step "+proof.Block.ID+" of apply "+proof.Operation+")"+on+", which no longer proves it serves: its observation read "+reading.read+"; the apply started no step that borrows it",
-			"repair "+served+on+" by hand so it serves as its apply left it (Bootwright repairs no done step), then repeat "+contextCommand(name, string(reconciliation.Apply)))
+			"repair "+served+on+" by hand so it serves as its apply left it (Bootwright repairs no done step), then repeat "+repeat)
 	}
 	return nil
 }
 
-func (s Service) reproveServing(ctx context.Context, run invocation, proof BlockEvidence) servingReading {
+func (s Service) reproveServing(ctx context.Context, run invocation, proof BlockEvidence) (servingReading, error) {
 	event := ProgressEvent{Phase: CheckPhase, Block: "readiness-" + proof.Block.ID, Description: "prove " + proof.Block.Kind + " " + proof.Block.Object + " still serves", Status: "running"}
 	s.report(ctx, event)
-	reading := s.observeServing(ctx, run, proof)
+	reading, err := s.observeServing(ctx, run, proof)
 	event.Status = "ok"
-	if !reading.ready {
+	if err != nil || !reading.ready {
 		event.Status = "failed"
 	}
 	s.report(ctx, event)
-	return reading
+	return reading, err
 }
 
-func (s Service) observeServing(ctx context.Context, run invocation, proof BlockEvidence) servingReading {
-	unread := func(err error) servingReading { return servingReading{read: "unknown (" + firstMessage(err) + ")"} }
+func (s Service) observeServing(ctx context.Context, run invocation, proof BlockEvidence) (servingReading, error) {
 	capability, ok := s.capabilities.Resolve(proof.Block.Kind, proof.Block.Implementation)
 	if !ok {
-		return servingReading{read: "unknown (this executable does not offer the implementation it froze)"}
+		return servingReading{read: "unknown (this executable does not offer the implementation it froze)"}, nil
 	}
 	owner, err := run.store.ReadOperation(ctx, proof.Operation)
 	if err != nil {
-		return unread(err)
+		return servingReading{}, err
 	}
 	plan, err := run.store.ReadPlan(ctx, proof.Operation)
 	if err != nil {
-		return unread(err)
+		return servingReading{}, err
 	}
 	material, release, err := s.servingMaterial(ctx, run, run.tx.Identity().Name, proof)
 	if err != nil {
-		return unread(err)
+		return servingReading{}, err
 	}
 	defer release()
 	lent, err := material.lendBound(proof.Block, ConsumeReadiness)
 	if err != nil {
-		return unread(err)
+		return servingReading{}, err
 	}
 	defer clear(lent)
 	view, name := run.tx.Controller(), run.tx.Identity().Name
 	var observed Observation
+	var unobserved error
 	err = s.withPython(ctx, run.approved, func(launch prerequisites.PythonLaunch) error {
 		proved, err := s.applyDependencies(ctx, run.store, proof.Operation, proof.Block.ID)
 		if err != nil {
@@ -168,22 +173,37 @@ func (s Service) observeServing(ctx context.Context, run invocation, proof Block
 		if execution.PreviousEvidence, err = previousBlockEvidence(ctx, run.store, proof.Operation, proof.Block.ID); err != nil {
 			return err
 		}
-		observed, err = capability.Observe(ctx, execution)
+		observed, unobserved = capability.Observe(ctx, execution)
 		ClearProduced(observed.Produced)
 		observed.Produced = nil
-		return err
+		return nil
 	})
 	switch {
 	case err != nil:
-		return unread(err)
+		return servingReading{}, err
+	case ctx.Err() != nil:
+		return servingReading{}, ctx.Err()
+	case engineFault(unobserved):
+		return servingReading{}, unobserved
+	case unobserved != nil:
+		return servingReading{read: "unknown (" + firstMessage(unobserved) + ")"}, nil
 	case observed.Effect == reconciliation.EffectCompleted:
-		return servingReading{ready: true}
+		return servingReading{ready: true}, nil
 	}
 	read := string(observed.Effect)
 	if reason, explained := capability.Unresolved(reconciliation.Apply, proof.Block, observed.Evidence, nil); explained && reason.Reason != "" {
 		read += " (" + reason.Reason + ")"
 	}
-	return servingReading{read: read}
+	return servingReading{read: read}, nil
+}
+
+func engineFault(err error) bool {
+	for _, reported := range diagnostics.Of(err) {
+		if domain, _, _ := strings.Cut(reported.Code, "."); domain == "engine" || domain == "lend" || domain == "secret" {
+			return true
+		}
+	}
+	return false
 }
 
 func (s Service) servingMaterial(ctx context.Context, run invocation, contextName string, proof BlockEvidence) (stepMaterial, func(), error) {

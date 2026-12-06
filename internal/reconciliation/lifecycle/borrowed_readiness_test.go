@@ -2,13 +2,21 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
+	"maps"
+	"os"
+	"path"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 const borrowingImplementation = "os-package-tree-v1"
@@ -164,4 +172,164 @@ func TestADestroyAndAResolutionRunNoReadinessReproof(t *testing.T) {
 	if got := observedServer(h); got != 0 {
 		t.Fatalf("a destroy re-proved the server %d times", got)
 	}
+}
+
+type armedProgress func(ProgressEvent)
+
+func (p armedProgress) ReportProgress(_ context.Context, event ProgressEvent) { p(event) }
+
+func (armedProgress) ReportLogLocation(context.Context, LogLocation) {}
+
+// stoppedServer leaves an apply whose server is done and whose borrower
+// failed, so its continuation re-proves the server first.
+func stoppedServer(t *testing.T) (*harness, invocation) {
+	t.Helper()
+	h := servingHarness(t, 1)
+	h.capability.outcomeFor = map[string]Result{"install-0": {Outcome: reconciliation.OutcomeFailed}}
+	if _, err := apply(h); err == nil {
+		t.Fatal("an apply whose borrowing step failed completed")
+	}
+	resetCalls(h, reconciliation.EffectCompleted)
+	return h, unsettledRun(t, h)
+}
+
+func TestAReproofThatCannotReadReturnsItsOwnCause(t *testing.T) {
+	t.Parallel()
+	t.Run("an unreadable record", func(t *testing.T) {
+		t.Parallel()
+		h, run := stoppedServer(t)
+		attempt, _ := reconciliation.FormatNumber(1)
+		read := "read " + path.Join(run.operation.ID, "blocks", "server", "attempt-"+attempt+".json")
+		h.reconfigure(func(c *TestConfig) {
+			c.Options.Progress = armedProgress(func(event ProgressEvent) {
+				if event.Block == "readiness-server" && event.Status == "running" {
+					h.workspace.area.mutex.Lock()
+					h.workspace.area.fail[read] = &os.PathError{Op: "read", Path: "/var/lib/private-path", Err: syscall.EIO}
+					h.workspace.area.mutex.Unlock()
+				}
+			})
+		})
+		_, err := apply(h)
+		h.workspace.area.mutex.Lock()
+		delete(h.workspace.area.fail, read)
+		h.workspace.area.mutex.Unlock()
+		if code := firstCode(err); code != "engine.start-unrecorded" {
+			t.Fatalf("a re-proof over an unreadable record = %+v (%v)", diagnostics.Of(err), err)
+		}
+		requireUnstarted(t, run, "install-0", reconciliation.BlockFailed, 1)
+	})
+	t.Run("a cancelled invocation", func(t *testing.T) {
+		t.Parallel()
+		h, run := stoppedServer(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		h.reconfigure(func(c *TestConfig) {
+			c.Options.Progress = armedProgress(func(event ProgressEvent) {
+				if event.Block == "readiness-server" && event.Status == "running" {
+					cancel()
+				}
+			})
+		})
+		_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+		if code := firstCode(err); code != "apply.incomplete" {
+			t.Fatalf("a cancelled re-proof = %+v (%v)", diagnostics.Of(err), err)
+		}
+		requireUnstarted(t, run, "install-0", reconciliation.BlockFailed, 1)
+	})
+}
+
+type servingAddons struct{ *addonCapability }
+
+func (servingAddons) Contract() capability.Contract {
+	return capability.Contract{Role: capability.RunsOnHost, EntryPower: capability.EntryRunning, ServesDependants: true}
+}
+
+// observedMaterial records what each observation was lent while it ran.
+type observedMaterial struct {
+	servingAddons
+	lent       []map[string]secrets.Material
+	executions []Execution
+}
+
+func (c *observedMaterial) Observe(ctx context.Context, execution Execution) (Observation, error) {
+	c.lent = append(c.lent, maps.Clone(execution.Material))
+	c.executions = append(c.executions, execution)
+	return c.servingAddons.Observe(ctx, execution)
+}
+
+// servedLineage applies a root whose server producer-a serves dependants and
+// publishes an added instance whose prerequisite is that lineage server, so
+// the additive apply re-proves it from the root's own binding, which also
+// holds the Secret of another root step that the server never reads.
+func servedLineage(t *testing.T) (*additiveFixture, *observedMaterial, operationstore.Operation) {
+	t.Helper()
+	f := newAdditiveFixture(t)
+	other := definition("other")
+	other.Request = json.RawMessage(`{"name":"other","tokenRef":"other-secret"}`)
+	f.harness.capability.definitions = append(f.harness.capability.definitions, other)
+	f.harness.capability.secrets = append(f.harness.capability.secrets, "other-secret")
+	f.binder.material["other-secret"] = secrets.NewMaterial(nil)
+	served := &observedMaterial{servingAddons: servingAddons{f.capability}}
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: served} })
+	f.binder.versions = map[string]string{"artifact-server-tls": "tls-1", "other-secret": "other-1", addonSecret: "addon-1"}
+	root := f.root(t)
+	if len(served.executions) != 0 {
+		t.Fatalf("the root apply re-proved %v", served.executions[0].Block.ID)
+	}
+	f.publish("rev-2", addonBinding("cluster", "nmstate"))
+	return f, served, root
+}
+
+func TestAPredecessorServingStepIsReprovedWithItsOwnBinding(t *testing.T) {
+	t.Parallel()
+	f, served, root := servedLineage(t)
+	f.capability.mutex.Lock()
+	f.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
+	f.capability.mutex.Unlock()
+	if result, err := apply(f.harness); err != nil || result.Receipt.State != "done" {
+		t.Fatalf("the additive apply = %+v (%v)", result, diagnostics.Of(err))
+	}
+	if len(served.executions) != 1 {
+		t.Fatalf("the additive apply observed %d times, want the server's re-proof alone", len(served.executions))
+	}
+	execution := served.executions[0]
+	if execution.Block.ID != "producer-a" || execution.ApplyOperation != root.ID {
+		t.Fatalf("the re-proof observed %s of apply %s, want producer-a of the root %s", execution.Block.ID, execution.ApplyOperation, root.ID)
+	}
+	if got := slices.Sorted(maps.Keys(served.lent[0])); !slices.Equal(got, []string{"artifact-server-tls"}) {
+		t.Fatalf("the re-proof was lent %v, want only the server's own Secret", got)
+	}
+	if len(execution.Material) != 0 {
+		t.Fatalf("the re-proof's lent material outlived it: %v", slices.Sorted(maps.Keys(execution.Material)))
+	}
+	if !slices.Contains(f.capability.applies, "addon-nmstate") {
+		t.Fatalf("the added instance never started after a ready re-proof: %v", f.capability.applies)
+	}
+}
+
+func TestAReproofWhoseBindingIsGoneKeepsTheSecretRemedy(t *testing.T) {
+	t.Parallel()
+	f, served, root := servedLineage(t)
+	f.binder.lost = append(f.binder.lost, root.Bindings...)
+	ran := len(f.capability.applies)
+	_, err := apply(f.harness)
+	if code := firstCode(err); !strings.HasPrefix(code, "secret.") {
+		t.Fatalf("a re-proof whose binding is gone = %+v, want the secret store's own stop", diagnostics.Of(err))
+	}
+	if len(served.executions) != 0 || len(f.capability.applies) != ran {
+		t.Fatalf("a re-proof without its binding observed %d times and ran %v", len(served.executions), f.capability.applies[ran:])
+	}
+}
+
+func TestAServingRefusalRepeatsTheInvocationsSelection(t *testing.T) {
+	t.Parallel()
+	h, run := stoppedServer(t)
+	resetCalls(h, reconciliation.EffectPartial)
+	stage := string(reconciliation.StageInfrastructureServices)
+	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true, Stages: []string{stage}})
+	reported := diagnostics.Of(err)
+	if firstCode(err) != "apply.serving-unready" || !strings.Contains(reported[0].Remediation, "apply --context "+testContextName+" --stage "+stage) {
+		t.Fatalf("a staged continuation over a server that stopped = %+v", reported)
+	}
+	requireUnstarted(t, run, "install-0", reconciliation.BlockFailed, 1)
 }
