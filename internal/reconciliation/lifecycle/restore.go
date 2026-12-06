@@ -200,6 +200,9 @@ func (d decider) restoring(ctx context.Context, view View, store decisionRecords
 	if err != nil {
 		return operationPlan{}, unremovable(head, err)
 	}
+	if err := d.planner.refuseUnfitRemoval(ctx, merged); err != nil {
+		return operationPlan{}, err
+	}
 	if err := d.proofs.restoreProved(ctx, view, chain, live, added); err != nil {
 		return operationPlan{}, err
 	}

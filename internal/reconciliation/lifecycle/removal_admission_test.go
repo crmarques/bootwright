@@ -106,3 +106,20 @@ func TestOneCommandPlansTheRemovalOfEachDistinctAdmittedPlanOnce(t *testing.T) {
 		t.Fatal("another command starts with the removals this command planned")
 	}
 }
+
+func TestARestoringApplyWhoseMergedRemovalOutgrowsThePlanLimitIsRefused(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	completeApply(t, h)
+	_, applied := headPlan(t, h)
+	_, real := removalBytes(t, h, applied)
+	stagedDestroy(t, h, reconciliation.StageClusters)
+	removal, _ := currentRecord(t, h)
+	h.capability.applies = nil
+	h.reconfigure(func(c *TestConfig) { c.Options.PlanBytes = real })
+	_, err := apply(h)
+	refusedForItsRemoval(t, err, h.capability.applies)
+	if current, _ := currentRecord(t, h); current.ID != removal.ID {
+		t.Fatalf("the refused restore registered %s over the removal %s", current.ID, removal.ID)
+	}
+}
