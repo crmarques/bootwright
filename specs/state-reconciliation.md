@@ -387,8 +387,8 @@ An unclaimed difference refuses with the flow's stop, unchanged:
 `apply.not-an-addition`, `apply.input-changed`, `apply.kept-block-changed`,
 `apply.restore-adds-new` or `prepare.refused`; `records.lineage-reshaped`
 stays for a reshape the judge did not admit. An input whose bytes changed but
-that declares the same objects refuses `apply.input-changed` with the remedy
-to revert the edit. A restoring apply whose selected input changes objects
+that declares the same objects refuses `apply.input-changed` with the
+take-back remedy of any other change. A restoring apply whose selected input changes objects
 against the revision its lineage froze, while no re-created step's request
 differs from the one it froze, refuses `apply.kept-block-changed` with the
 remedy to revert the edit or take back the whole context

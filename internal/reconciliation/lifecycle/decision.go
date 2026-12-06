@@ -436,9 +436,6 @@ func (d decider) changedInput(ctx context.Context, view View, operation operatio
 	if !ok {
 		return applyInputChanged.Fail(message, remedy)
 	}
-	if named == sameObjects {
-		return applyInputChanged.Fail(message+": "+named, revertRemedy(name))
-	}
 	return applyInputChanged.Fail(message+": "+named, remedy+"; "+contextCommand(name, "diff")+" shows each change")
 }
 

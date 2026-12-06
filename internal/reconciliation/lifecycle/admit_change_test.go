@@ -113,15 +113,16 @@ func TestAnEdgeOnlyChangeOverAStartedLineageBlockKeepsItFrozenWithAWarning(t *te
 	}
 }
 
-// WP7.3: an edit that leaves the object list the same refuses
-// apply.input-changed with the remedy to revert it, not the whole destroy.
-func TestAnEqualPlanWithDifferentBytesRefusesRevertTheEdit(t *testing.T) {
+// WP7.3 (D-A3-N3): an edit that leaves the object list the same refuses
+// apply.input-changed with the take-back remedy of any other change, since
+// reverting it leaves a new revision the apply refuses the same way until B598.
+func TestAnEqualPlanWithDifferentBytesRefusesWithTheTakeBackRemedy(t *testing.T) {
 	t.Parallel()
 	f := newAdditiveFixture(t, addonBinding("cluster", "nmstate"))
 	f.root(t)
 	f.publish("rev-2", addonBinding("cluster", "nmstate"))
 	reported := refusedAs(t, func() error { _, err := apply(f.harness); return err }(), applyInputChanged, "declares the same objects")
-	if !strings.HasPrefix(reported.Remediation, "revert the edit") || strings.Contains(reported.Remediation, "destroy") {
+	if strings.Contains(reported.Remediation, "revert the edit") || !strings.Contains(reported.Remediation, "destroy") {
 		t.Fatalf("the remedy reads %q", reported.Remediation)
 	}
 }

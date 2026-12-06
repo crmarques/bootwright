@@ -96,7 +96,7 @@ func TestABytesOnlyEditStillRefusesAndSaysSo(t *testing.T) {
 	t.Parallel()
 	f := appliedOver(t, diffState(pool("a", "3")))
 	f.publish("rev-2", "kind: Environment\n# a comment\n", diffState(pool("a", "3")))
-	applyRefusedWith(t, f, changedMessage+": its bytes changed, but it declares the same objects", revertRemedy("lab"))
+	applyRefusedWith(t, f, changedMessage+": its bytes changed, but it declares the same objects", namedRemedy)
 }
 
 func TestRestoredBytesUnderANewRevisionStillRefuseAndSaySo(t *testing.T) {

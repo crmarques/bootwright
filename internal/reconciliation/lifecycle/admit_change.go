@@ -167,8 +167,3 @@ func (a changeAdmission) warnings() []diagnostics.Diagnostic {
 	}
 	return warnings
 }
-
-func revertRemedy(name string) string {
-	return "revert the edit so the selected input declares what this apply froze, then run " + contextCommand(name, string(reconciliation.Apply)) +
-		"; " + contextCommand(name, "diff") + " shows each change"
-}
