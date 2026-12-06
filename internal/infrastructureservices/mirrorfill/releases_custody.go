@@ -22,17 +22,20 @@ func (c ReleaseFill) lendReleaseAuth(execution lifecycle.Execution, request Rele
 	if err := managedservice.ProveCredential(execution.Material, request.Mirror.CredentialsRef, execution.Context, false); err != nil {
 		return execution, err
 	}
-	bound, found := execution.Material[request.PullSecretRef]
-	if !found {
-		return execution, secrets.Refusal("store", "the pull secret "+request.PullSecretRef+" this operation bound is not available to this attempt", execution.Context, request.PullSecretRef,
-			lifecycle.ReopenBindings(execution.Context, execution.Continuation))
+	pullSecret, err := lifecycle.BoundPart(execution, request.PullSecretRef, secrets.ValuePart)
+	if err != nil {
+		return execution, err
 	}
-	pullSecret, _ := bound.Part(secrets.ValuePart)
 	defer clear(pullSecret)
-	credential := execution.Material[request.Mirror.CredentialsRef]
-	username, _ := credential.Part(secrets.UsernamePart)
+	username, err := lifecycle.BoundPart(execution, request.Mirror.CredentialsRef, secrets.UsernamePart)
+	if err != nil {
+		return execution, err
+	}
 	defer clear(username)
-	password, _ := credential.Part(secrets.PasswordPart)
+	password, err := lifecycle.BoundPart(execution, request.Mirror.CredentialsRef, secrets.PasswordPart)
+	if err != nil {
+		return execution, err
+	}
 	defer clear(password)
 	document, err := c.auth(pullSecret, releaseOrigin, username, password, request.Mirror.Host)
 	if err != nil {

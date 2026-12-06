@@ -89,15 +89,17 @@ func (SignOnCapability) SignOnCluster(block reconciliation.Block) (string, error
 	return r.Cluster, nil
 }
 
-func hostAccess(e lifecycle.Execution, r SignOnRequest) lifecycle.Execution {
+func hostAccess(e lifecycle.Execution, r SignOnRequest) (lifecycle.Execution, error) {
 	held := make(map[string]secrets.Material, len(r.HostSecretRefs))
 	for _, name := range r.HostSecretRefs {
-		if material, found := e.Material[name]; found {
-			held[name] = material
+		material, err := lifecycle.BoundMaterial(e, name)
+		if err != nil {
+			return e, err
 		}
+		held[name] = material
 	}
 	e.Material = held
-	return e
+	return e, nil
 }
 
 func (c SignOnCapability) PrepareSignOnSuspension(ctx context.Context, e lifecycle.Execution) (json.RawMessage, error) {
@@ -105,7 +107,11 @@ func (c SignOnCapability) PrepareSignOnSuspension(ctx context.Context, e lifecyc
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.runLending(ctx, hostAccess(e, r), "suspend_prepare", "suspend_prepare", unit, nil)
+	access, err := hostAccess(e, r)
+	if err != nil {
+		return nil, err
+	}
+	result, err := c.runLending(ctx, access, "suspend_prepare", "suspend_prepare", unit, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +130,11 @@ func (c SignOnCapability) SuspendSignOn(ctx context.Context, e lifecycle.Executi
 	if _, err := decodePreparation(preparation); err != nil {
 		return lifecycle.SignOnProof{}, err
 	}
-	result, err := c.runLending(ctx, hostAccess(e, r), "suspend", "suspend", unit, map[string]string{"signOnBaseline": string(preparation)})
+	access, err := hostAccess(e, r)
+	if err != nil {
+		return lifecycle.SignOnProof{}, err
+	}
+	result, err := c.runLending(ctx, access, "suspend", "suspend", unit, map[string]string{"signOnBaseline": string(preparation)})
 	if err != nil {
 		return lifecycle.SignOnProof{}, err
 	}
@@ -164,7 +174,11 @@ func (c SignOnCapability) observeSuspended(ctx context.Context, e lifecycle.Exec
 	if e.SignOn != signOnSuspended {
 		return unknown, cephNotReady.Fail("an interrupted sign-on suspend or resume left CephSignOn "+r.Object+" "+e.SignOn, "repeat the bootwright cluster sign-on command that was interrupted")
 	}
-	result, err := c.runLending(ctx, hostAccess(e, r), "observe", "observe", unit, map[string]string{"signOn": signOnSuspended})
+	access, err := hostAccess(e, r)
+	if err != nil {
+		return unknown, err
+	}
+	result, err := c.runLending(ctx, access, "observe", "observe", unit, map[string]string{"signOn": signOnSuspended})
 	if err != nil {
 		return unknown, err
 	}

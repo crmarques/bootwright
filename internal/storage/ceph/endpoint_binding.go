@@ -25,7 +25,11 @@ func evaluateBoundEvidence(data []byte, r Request, execution lifecycle.Execution
 		if !mgmtGatewayCertificate(binding) {
 			continue
 		}
-		leaf, ok := boundLeaf(execution.Material[binding.SecretRef])
+		material, err := lifecycle.BoundMaterial(execution, binding.SecretRef)
+		if err != nil {
+			return reconciliation.EffectUnknown, nil, err
+		}
+		leaf, ok := boundLeaf(material)
 		if !ok {
 			return reconciliation.EffectUnknown, nil, evidenceFailure()
 		}

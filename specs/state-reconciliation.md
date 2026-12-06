@@ -3111,13 +3111,17 @@ stands in for, those it reopens leniently, those its record names and those a
 completed removal gives back; the bind, the lost-binding refusals, the rebind
 and the release all read it (`TestBindingLedgerDerivesEveryBindingSetOnce`).
 
-An attempt that cannot read a bound Secret or the part it needs, in the Ansible
-runner, a managed-OS installation or an agent installation, refuses naming the
+Every reader of bound Secret material, in the Ansible runner or in Go, that
+cannot read the Secret or the part it needs refuses naming the
 exact command that repeats its operation and so reopens its bindings: the
 continuation the lifecycle handed the attempt, with `--context` and every
 `--authorize` token its frozen plan consumes, or, when the attempt carries
 none, `bootwright status --context <name>` and the command it names
-(`TestABindingRefusalNamesTheCommandThatReopensIt`). A fresh removal that
+(`TestABindingRefusalNamesTheCommandThatReopensIt`). A Go reader reads it
+through `lifecycle.BoundMaterial` or `lifecycle.BoundPart`, which refuse so, or
+names that remedy itself; a controller client's mirror trust anchor its apply
+never bound is refused with the take-back instead
+(`TestEveryGoReaderOfBoundMaterialNamesTheReopen`). A fresh removal that
 cannot prove what its effects left behind names, after each effect's own
 diagnostic, `bootwright destroy --context <name>` with the removal plan's
 `--authorize` tokens.
