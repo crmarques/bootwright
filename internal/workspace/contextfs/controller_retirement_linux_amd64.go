@@ -32,7 +32,7 @@ func (t *transaction) retireToolAreas(ctx context.Context, stored controllerStor
 		}
 		retiring = retiring || areas[index].Mode == retiringArea
 	}
-	data, err := encodeRecord(controllerRecord(value, areas), maxControllerState)
+	data, err := encodeControllerRecord(value, areas, partToolAreas)
 	if err != nil {
 		return stored, err
 	}
@@ -61,7 +61,7 @@ func (t *transaction) publishToolAreas(ctx context.Context, stored controllerSto
 	if err := validateControllerState(value, areas); err != nil {
 		return stored, err
 	}
-	data, err := encodeRecord(controllerRecord(value, areas), maxControllerState)
+	data, err := encodeControllerRecord(value, areas, partToolAreas)
 	if err != nil {
 		return stored, err
 	}

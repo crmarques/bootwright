@@ -620,7 +620,7 @@ func (t *lifecycleTransaction) ReproveReservations(ctx context.Context, check fu
 	if !marked {
 		return nil
 	}
-	return t.publishControllerState(ctx, value, t.stored.bundles, destroyRetry(t.identity.Name), checkpointBeforeReservation)
+	return t.publishControllerState(ctx, value, t.stored.bundles, destroyRetry(t.identity.Name), partReservations, checkpointBeforeReservation)
 }
 
 // Bind records this context's controller relationship on the prepared host.
@@ -666,7 +666,7 @@ func (t *lifecycleTransaction) Bind(ctx context.Context, machine string, host ev
 	slices.SortFunc(bindings, func(x, y prerequisites.ControllerBinding) int { return strings.Compare(x.Context, y.Context) })
 	value := cloneControllerState(t.stored.value)
 	value.Bindings = bindings
-	return t.publishControllerState(ctx, value, t.stored.bundles, applyRetry(t.identity.Name), checkpointBeforeBinding)
+	return t.publishControllerState(ctx, value, t.stored.bundles, applyRetry(t.identity.Name), partBindings, checkpointBeforeBinding)
 }
 
 // initializeController creates the controller record holding only this host's
@@ -707,8 +707,7 @@ func (t *lifecycleTransaction) publishReservations(ctx context.Context, next []i
 	}
 	if len(retained)+len(next) > maxControllerReservations {
 		return controllerFailure("controller.conflict", fmt.Sprintf("the controller record holds at most %d host reservations: this apply needs %d and other contexts hold %d",
-			maxControllerReservations, len(next), len(retained)),
-			"take back a context this host no longer needs with bootwright destroy --context <name>, or delete it with bootwright context delete --name <name> --purge, then repeat the apply")
+			maxControllerReservations, len(next), len(retained)), reservationsRemedy)
 	}
 	combined := append(retained, next...)
 	slices.SortFunc(combined, func(x, y infrastructureservices.HostReservation) int {
@@ -725,13 +724,13 @@ func (t *lifecycleTransaction) publishReservations(ctx context.Context, next []i
 	}
 	value := cloneControllerState(t.stored.value)
 	value.Reservations = combined
-	return t.publishControllerState(ctx, value, t.stored.bundles, retry, checkpointBeforeReservation)
+	return t.publishControllerState(ctx, value, t.stored.bundles, retry, partReservations, checkpointBeforeReservation)
 }
 
 // publishControllerState replaces the shared record atomically under the held
 // root lock, then re-reads it so the transaction keeps working from exactly
 // what is durable.
-func (t *lifecycleTransaction) publishControllerState(ctx context.Context, value prerequisites.HostState, bundles []controllerBundleReservation, retry string, point checkpoint) error {
+func (t *lifecycleTransaction) publishControllerState(ctx context.Context, value prerequisites.HostState, bundles []controllerBundleReservation, retry string, part recordPart, point checkpoint) error {
 	if err := t.base.store.checkpoint(ctx, point); err != nil {
 		return err
 	}
@@ -740,7 +739,7 @@ func (t *lifecycleTransaction) publishControllerState(ctx context.Context, value
 		return err
 	}
 	defer dir.Close()
-	data, err := encodeRecord(controllerRecord(value, bundles), maxControllerState)
+	data, err := encodeControllerRecord(value, bundles, part)
 	if err != nil {
 		return err
 	}

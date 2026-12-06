@@ -115,7 +115,7 @@ func (t *lifecycleTransaction) attributeClientArea(ctx context.Context, id strin
 		}
 		next := append(slices.Clone(t.stored.bundles), controllerBundleReservation{ID: id, Mode: "reserved"})
 		slices.SortFunc(next, func(x, y controllerBundleReservation) int { return strings.Compare(x.ID, y.ID) })
-		if err := t.publishControllerState(ctx, cloneControllerState(t.stored.value), next, applyRetry(t.identity.Name), checkpointBeforeClientAreaReservation); err != nil {
+		if err := t.publishControllerState(ctx, cloneControllerState(t.stored.value), next, applyRetry(t.identity.Name), partToolAreas, checkpointBeforeClientAreaReservation); err != nil {
 			return err
 		}
 	}
@@ -160,7 +160,7 @@ func (t *lifecycleTransaction) attributeClientArea(ctx context.Context, id strin
 		return state("controller client area reservation was lost before attribution")
 	}
 	next[index] = controllerBundleReservation{ID: id, Mode: "attributed", DirectoryDevice: uint64(identity.Dev), DirectoryInode: identity.Ino}
-	return t.publishControllerState(ctx, cloneControllerState(t.stored.value), next, applyRetry(t.identity.Name), checkpointBeforeClientAreaAttribution)
+	return t.publishControllerState(ctx, cloneControllerState(t.stored.value), next, applyRetry(t.identity.Name), partToolAreas, checkpointBeforeClientAreaAttribution)
 }
 
 // SealClientArea makes the published closure immutable and records it as the
@@ -194,7 +194,7 @@ func (t *lifecycleTransaction) SealClientArea(ctx context.Context, id string) er
 	if next[index].Mode == t.stored.bundles[index].Mode && (bound < 0 || t.stored.value.Bindings[bound].Tools == id) {
 		return nil
 	}
-	if err := t.publishControllerState(ctx, value, next, applyRetry(t.identity.Name), checkpointBeforeClientAreaSealing); err != nil {
+	if err := t.publishControllerState(ctx, value, next, applyRetry(t.identity.Name), partToolAreas, checkpointBeforeClientAreaSealing); err != nil {
 		return err
 	}
 	if area := t.areas.writer(id); area != nil {
@@ -221,7 +221,7 @@ func (t *lifecycleTransaction) RetainDependencies(ctx context.Context, sources [
 	if err != nil {
 		return err
 	}
-	return t.publishControllerState(ctx, value, t.stored.bundles, applyRetry(t.identity.Name), checkpointBeforeRetainedDependencies)
+	return t.publishControllerState(ctx, value, t.stored.bundles, applyRetry(t.identity.Name), partToolSources, checkpointBeforeRetainedDependencies)
 }
 
 func retainToolSources(value prerequisites.HostState, sources []prerequisites.DependencySource) (prerequisites.HostState, error) {
