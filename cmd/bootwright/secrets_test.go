@@ -50,6 +50,28 @@ func secretResult(t *testing.T, services cli.Services, want int, args ...string)
 	return envelope.Result
 }
 
+func TestEncryptionStatusReportsReservedIdentitiesAgainstTheCap(t *testing.T) {
+	services, _, input, _ := contextFixture(t)
+	addSecretInput(t, input, "secret.yaml", secretDocument("opaque", "opaque", "")+"\n---\n"+
+		secretDocument("token", "token", "  source: {generated: {}}\n"))
+	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
+	value := addSecretInput(t, t.TempDir(), "value", "synthetic")
+	contextRun(t, services, 0, "secret", "set", "--name", "opaque", "--value-file", value)
+	contextRun(t, services, 0, "secret", "generate", "--name", "token")
+
+	var counts struct {
+		ReservedIdentities int `json:"reservedIdentities"`
+		IdentityCap        int `json:"identityCap"`
+	}
+	result := secretResult(t, services, 0, "secret", "encryption", "status")
+	if err := json.Unmarshal(result["items"], &counts); err != nil {
+		t.Fatal(err)
+	}
+	if counts.ReservedIdentities != 2 || counts.IdentityCap != 32768 {
+		t.Fatalf("encryption status counts = %+v, want 2 of 32768", counts)
+	}
+}
+
 func TestCompleteSecretCommandAndBindingJourney(t *testing.T) {
 	t.Parallel()
 	for _, implementation := range []string{"local-keyring", "session-test"} {

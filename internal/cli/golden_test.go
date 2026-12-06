@@ -470,7 +470,7 @@ func cliGoldens() []cliGolden {
 			},
 			ActiveKey: &key,
 			Keys:      []secretstore.Key{{ID: activeKey, State: "active", Seals: 3}, {ID: retiredKey, State: "retired", Seals: 12}},
-			Items:     encryption.ItemStatus{CurrentVersions: 3, BoundVersions: 3, MaterialParts: 6},
+			Items:     encryption.ItemStatus{CurrentVersions: 3, BoundVersions: 3, MaterialParts: 6, ReservedIdentities: 5, IdentityCap: 32768},
 		}
 	}
 	// A reserved image that verified and an unreserved one whose bytes no

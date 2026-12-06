@@ -30,11 +30,13 @@ type ComponentStatus struct {
 }
 
 type ItemStatus struct {
-	CurrentVersions   int  `json:"currentVersions"`
-	BoundVersions     int  `json:"boundVersions"`
-	MaterialParts     int  `json:"materialParts"`
-	RetainedArtifacts int  `json:"retainedArtifacts"`
-	CleanupRequired   bool `json:"cleanupRequired"`
+	CurrentVersions    int  `json:"currentVersions"`
+	BoundVersions      int  `json:"boundVersions"`
+	MaterialParts      int  `json:"materialParts"`
+	ReservedIdentities int  `json:"reservedIdentities"`
+	IdentityCap        int  `json:"identityCap"`
+	RetainedArtifacts  int  `json:"retainedArtifacts"`
+	CleanupRequired    bool `json:"cleanupRequired"`
 }
 
 // StatusResult is the store's status. Context names the context it was read

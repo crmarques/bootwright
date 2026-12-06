@@ -161,6 +161,9 @@ func validEncryptionStatus(result *encryption.StatusResult) bool {
 	if result == nil || result.Items.CurrentVersions < 0 || result.Items.BoundVersions < 0 || result.Items.MaterialParts < 0 || result.Items.RetainedArtifacts < 0 {
 		return false
 	}
+	if result.Items.ReservedIdentities < 0 || result.Items.ReservedIdentities > result.Items.IdentityCap {
+		return false
+	}
 	if result.Items.CleanupRequired && result.Context.Name == "" {
 		return false
 	}
@@ -367,6 +370,7 @@ func writeEncryptionStatus(out io.Writer, command string, result *encryption.Sta
 		field{Label: "Current versions", Value: strconv.Itoa(result.Items.CurrentVersions)},
 		field{Label: "Bound versions", Value: strconv.Itoa(result.Items.BoundVersions)},
 		field{Label: "Material parts", Value: strconv.Itoa(result.Items.MaterialParts)},
+		field{Label: "Reserved identities", Value: strconv.Itoa(result.Items.ReservedIdentities) + " of " + strconv.Itoa(result.Items.IdentityCap)},
 		field{Label: "Retained artifacts", Value: strconv.Itoa(result.Items.RetainedArtifacts)},
 		field{Label: "Cleanup required", Value: strconv.FormatBool(result.Items.CleanupRequired)},
 	)
@@ -532,11 +536,13 @@ type encryptionKey struct {
 }
 
 type encryptionItems struct {
-	CurrentVersions   int  `json:"currentVersions"`
-	BoundVersions     int  `json:"boundVersions"`
-	MaterialParts     int  `json:"materialParts"`
-	RetainedArtifacts int  `json:"retainedArtifacts"`
-	CleanupRequired   bool `json:"cleanupRequired"`
+	CurrentVersions    int  `json:"currentVersions"`
+	BoundVersions      int  `json:"boundVersions"`
+	MaterialParts      int  `json:"materialParts"`
+	ReservedIdentities int  `json:"reservedIdentities"`
+	IdentityCap        int  `json:"identityCap"`
+	RetainedArtifacts  int  `json:"retainedArtifacts"`
+	CleanupRequired    bool `json:"cleanupRequired"`
 }
 
 func displayEncryptionStatus(result *encryption.StatusResult) *encryptionStatusResult {
@@ -545,6 +551,7 @@ func displayEncryptionStatus(result *encryption.StatusResult) *encryptionStatusR
 		Initialized: result.Initialized, ActiveKey: displayOptionalIdentifierPointer(result.ActiveKey), Keys: make([]encryptionKey, len(result.Keys)),
 		Items: encryptionItems{
 			CurrentVersions: items.CurrentVersions, BoundVersions: items.BoundVersions, MaterialParts: items.MaterialParts,
+			ReservedIdentities: items.ReservedIdentities, IdentityCap: items.IdentityCap,
 			RetainedArtifacts: items.RetainedArtifacts, CleanupRequired: items.CleanupRequired,
 		},
 	}

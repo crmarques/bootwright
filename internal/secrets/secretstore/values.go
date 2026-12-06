@@ -125,6 +125,8 @@ type Snapshot struct {
 	Produced          []Produced
 	ActiveKey         string
 	Keys              []Key
+	Reserved          int
+	ReservationCap    int
 	RetainedArtifacts int
 	CleanupRequired   bool
 }

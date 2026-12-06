@@ -833,7 +833,8 @@ another keyring is refused (`TestATamperedOrMissingReservationRecordRefuses`,
 `TestAForeignReservationRecordRefuses`). A publication that would exceed the
 cap refuses with `secret.store.limit` before any effect, so the cap bounds the
 identities one keyring can ever issue: reservations are never retired and
-rekeying does not reset them. The refusal's remedy is the only exit, because a
+rekeying does not reset them. `secret encryption status` reports the reserved
+identities against the cap. The refusal's remedy is the only exit, because a
 keyring cannot be emptied in place: remove what the context owns with
 `bootwright destroy --context <context>`, run
 `bootwright context delete --name <context> --purge` (with `--allow-orphans` to
@@ -858,9 +859,6 @@ subtree's root or in `keys/` whose bytes are not one complete JSON value is a
 temporary a killed write left: initialization recovery skips it, and cleanup
 after the next durable publication removes it. A stage that holds a complete
 JSON value is attributed as initialization evidence or refused.
-
-Not yet met: no command shows how many identities a keyring has reserved
-before the cap refuses; tracked as [B104](milestones/backlog.md#b104).
 
 Sync new immutable material first, then revalidate the expected metadata inode,
 bytes and context under the lease. Atomic `store.json` replacement is the
@@ -948,11 +946,12 @@ currentVersion/currentSequence/boundVersions; states current/stale/orphaned.
 Encryption status fields: initialized/nullable implementation/nullable activeKey/
 keys/items. Implementation exposes type/component references/state, no paths or
 config. Keys expose id/state/seals. Items reports currentVersions/boundVersions/
-materialParts/retainedArtifacts/cleanupRequired. Uninitialized has null IDs,
-empty keys and zero counts. Status never prompts/unlocks/initializes/writes.
-Human status lists the keys as a `KEY`, `STATE`, `SEALS` table and, when
-cleanup is required, closes with the next step `secret encryption init` bound to
-the context.
+materialParts/reservedIdentities/identityCap/retainedArtifacts/cleanupRequired.
+Uninitialized has null IDs, empty keys and zero counts, including the identity
+cap. Status never prompts/unlocks/initializes/writes. Human status lists the keys
+as a `KEY`, `STATE`, `SEALS` table and shows reserved identities as the count of
+the cap. When cleanup is required it closes with the next step
+`secret encryption init` bound to the context.
 
 Failures use the `secret.*` codes of the
 [diagnostic taxonomy](cli/output.md#diagnostic-taxonomy-and-order). Existing CLI

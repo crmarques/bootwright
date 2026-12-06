@@ -340,7 +340,7 @@ func TestSecretTextEscapesOnce(t *testing.T) {
 func TestUninitializedEncryptionStatusHasStableEmptyShape(t *testing.T) {
 	record := &dispatchRecord{result: commandResult{encryptionStatus: &encryption.StatusResult{Keys: []secretstore.Key{}}}}
 	code, out, errOut := runSecretResult([]string{"secret", "encryption", "status", "--output", "json"}, record)
-	wantResult := "\"result\":{\"kind\":\"EncryptionStatus\",\"initialized\":false,\"implementation\":null,\"activeKey\":null,\"keys\":[],\"items\":{\"currentVersions\":0,\"boundVersions\":0,\"materialParts\":0,\"retainedArtifacts\":0,\"cleanupRequired\":false}}"
+	wantResult := "\"result\":{\"kind\":\"EncryptionStatus\",\"initialized\":false,\"implementation\":null,\"activeKey\":null,\"keys\":[],\"items\":{\"currentVersions\":0,\"boundVersions\":0,\"materialParts\":0,\"reservedIdentities\":0,\"identityCap\":0,\"retainedArtifacts\":0,\"cleanupRequired\":false}}"
 	if code != 0 || errOut != "" || !strings.Contains(out, wantResult) {
 		t.Fatalf("uninitialized code=%d stdout=%q stderr=%q", code, out, errOut)
 	}

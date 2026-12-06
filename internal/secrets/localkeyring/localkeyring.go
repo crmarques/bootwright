@@ -158,7 +158,13 @@ func (s *session) Inspect(ctx context.Context) (secretstore.Snapshot, error) {
 	if err := s.refreshMetadata(ctx); err != nil {
 		return secretstore.Snapshot{}, err
 	}
-	result := secretstore.Snapshot{Versions: make([]secretstore.Version, 0, len(s.index.Versions)), Current: slices.Clone(s.index.Current), Bindings: cloneBindings(s.index.Bindings), Produced: slices.Clone(s.index.Produced), ActiveKey: s.index.ActiveKey, Keys: publicKeys(s.index), RetainedArtifacts: s.retained, CleanupRequired: s.cleanup}
+	result := secretstore.Snapshot{
+		Versions: make([]secretstore.Version, 0, len(s.index.Versions)),
+		Current:  slices.Clone(s.index.Current), Bindings: cloneBindings(s.index.Bindings),
+		Produced: slices.Clone(s.index.Produced), ActiveKey: s.index.ActiveKey, Keys: publicKeys(s.index),
+		Reserved: len(s.index.Reserved), ReservationCap: maxReservations,
+		RetainedArtifacts: s.retained, CleanupRequired: s.cleanup,
+	}
 	for _, version := range s.index.Versions {
 		result.Versions = append(result.Versions, publicVersion(version))
 	}

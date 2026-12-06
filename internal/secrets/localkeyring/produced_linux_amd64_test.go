@@ -115,9 +115,20 @@ func TestAnUnchangedRecaptureAddsNoVersion(t *testing.T) {
 	h := newIntegrationStore(t)
 	first := h.produce(producedBlock, map[string]string{producedName: firstKubeconfig})
 	record, parts := h.storeRecord(), h.partFiles()
+	firstReserved := len(h.reserved())
+	if status := h.snapshot(); status.Reserved != firstReserved || status.ReservationCap != maxReservations {
+		t.Fatalf("encryption status reports %d of %d reservations, want %d of %d", status.Reserved, status.ReservationCap, firstReserved, maxReservations)
+	}
 	again := h.produce(producedBlock, map[string]string{producedName: firstKubeconfig})
 	if !slices.Equal(again, first) || !bytes.Equal(h.storeRecord(), record) || h.partFiles() != parts {
 		t.Fatalf("an unchanged recapture published: %+v after %+v", again, first)
+	}
+	if got := h.snapshot().Reserved; got != firstReserved {
+		t.Fatalf("an unchanged recapture reports %d reservations, want %d", got, firstReserved)
+	}
+	h.produce(producedBlock, map[string]string{producedName: firstKubeconfig + "# changed\n"})
+	if got := h.snapshot().Reserved; got != firstReserved+1 {
+		t.Fatalf("a changed recapture reports %d reservations, want %d", got, firstReserved+1)
 	}
 }
 

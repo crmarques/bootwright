@@ -94,6 +94,8 @@ func (s Service) Status(ctx context.Context, request EncryptionStatusRequest) (*
 		for _, version := range snapshot.Versions {
 			result.Items.MaterialParts += len(version.Parts)
 		}
+		result.Items.ReservedIdentities = snapshot.Reserved
+		result.Items.IdentityCap = snapshot.ReservationCap
 		result.Items.RetainedArtifacts = snapshot.RetainedArtifacts
 		result.Items.CleanupRequired = snapshot.CleanupRequired
 		return nil
