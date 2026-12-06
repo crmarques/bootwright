@@ -50,7 +50,9 @@ func TestRegistrationValidatesItsOwnEvidence(t *testing.T) {
 		if err != nil || observation.Effect != test.want {
 			t.Fatalf("%s observation = %+v, %v", test.state, observation, err)
 		}
-		written["observe "+test.state] = observation.Evidence
+		if observation.Effect == reconciliation.EffectCompleted {
+			written["observe "+test.state] = observation.Evidence
+		}
 	}
 	capability := New(nil)
 	for name, data := range written {
@@ -81,5 +83,25 @@ func TestRegistrationValidatesItsOwnEvidence(t *testing.T) {
 				t.Fatalf("validation = %+v, want %s", got, registrationUnproved.Code)
 			}
 		})
+	}
+}
+
+func TestTheRegistrationValidatorRefusesWhatNoSettledApplyWrites(t *testing.T) {
+	execution := registrationExecution(t)
+	block := execution.Block
+	result, err := answering("converged", consumer, true, reconciliation.OutcomeChanged).Apply(t.Context(), execution)
+	if err != nil {
+		t.Fatalf("apply = %+v, %v", result, err)
+	}
+	capability := New(nil)
+	for name, data := range map[string]json.RawMessage{
+		"an absent registration":                    withMember(t, withMember(t, withMember(t, result.Evidence, "state", "absent"), "postcondition", false), "consumer", ""),
+		"a diverged registration":                   withMember(t, withMember(t, result.Evidence, "state", "diverged"), "postcondition", false),
+		"a converged registration without a proof":  withMember(t, result.Evidence, "postcondition", false),
+		"a converged registration without consumer": withMember(t, result.Evidence, "consumer", ""),
+	} {
+		if got := diagnostics.Of(capability.ValidateEvidence(block, reconciliation.Apply, data)); len(got) != 1 || got[0].Code != registrationUnproved.Code {
+			t.Errorf("%s: validation = %+v, want %s", name, got, registrationUnproved.Code)
+		}
 	}
 }

@@ -262,7 +262,7 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 	}
 	evidence, err := reconciliation.DecodeEvidence[Evidence](data, 4096, "provided registration")
 	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != block.RequestDigest ||
-		!slices.Contains([]string{"absent", "diverged", "converged", "unchanged"}, evidence.State) {
+		!slices.Contains([]string{"converged", "unchanged"}, evidence.State) || evidence.Consumer == "" || !evidence.Postcondition {
 		return mismatch
 	}
 	return nil
