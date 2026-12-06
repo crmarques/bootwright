@@ -164,3 +164,25 @@ then frees the lock` for a stopped process. With none it says `holder unknown`,
 or, past the root lock wait, `held by a read command or an unrecorded
 holder`. [`uninstall`](../controller.md#the-uninstall-flow) removes the holder
 root when no live record remains.
+
+## Command pairs
+
+Each pair below is a first command holding its lock and a second one started
+meanwhile; `TestTheThirteenCommandPairs` pins every row. Each `context.busy`
+names the first command as its [holder](#holder-records).
+
+| Pair | Deciding lock | Second command |
+| --- | --- | --- |
+| `apply` + `apply` | context lease, exclusive | refuses `context.busy` at once |
+| `apply` + `destroy` | context lease, exclusive | refuses `context.busy` at once |
+| `apply` + `status` | shared root hold, no lease | runs; waits out a short root publication up to the read wait |
+| `apply` + `status --history` | shared root hold, no lease | as `status`; a history moved meanwhile is the engine's retry |
+| `apply` + `diff` | shared root hold; `--observe` takes the bounded-run lease | `diff` runs as `status`; `--observe` refuses at once, and once observing waits out a short root publication for each bundle access |
+| `apply` + `logs --follow` | the lease probe; the shared root hold per poll | sees a writer while the lease is held; a poll refuses at once beside a root publication |
+| `apply` + `context update` | root lock, then the lease | refuses `context.busy` at once on the lease |
+| `apply` + `context delete` | root lock, then the lease | refuses `context.busy` at once on the lease |
+| `apply` + `machine power` | context lease against the bounded-run lease | power refuses at once; in reverse, the apply's [post-effect transaction](#lease-waits) waits out power, and refuses past the lease wait |
+| `apply` + `cluster update-admin-creds` | context lease, exclusive | refuses `context.busy` at once |
+| `apply` + `secret set` | context lease, exclusive | refuses `context.busy` at once |
+| `destroy` + `destroy` | context lease, exclusive | refuses `context.busy` at once |
+| two contexts, one host | host-wide root lock | a read and a mutator of the other context wait out a short exclusive hold, and refuse past the read wait or the root lock wait |
