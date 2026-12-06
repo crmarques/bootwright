@@ -10,12 +10,19 @@ while holding it. Callers pass a name, never a path, and map Busy and Unsafe to
 their own refusals; this module chooses none.
 
 exclusive refuses busy, naming the holder, once its bound passes. hold takes a
-lock for the life of a run and returns its descriptor, which the caller closes
-to release; inherit lets children started by exec keep it. probe answers
-whether a lock is absent, free or held; a probe takes the lock for an instant
-and releases it, so an exclusive taker with no wait may see one busy answer
-while a probe runs. A holder label is at most 256 printable ASCII bytes
-written into the file by the holder.
+lock for the life of a run and returns its descriptor, which the caller passes
+to release; inherit lets children started by exec keep it, and
+bounded_process.run reaches a child with pass_fds. A child made by fork without
+exec holds the lock like one that inherited it, so a holder that forks closes
+the descriptor in the child. probe answers whether a lock is absent, free or
+held; a probe takes the lock for an instant and releases it, so exclusive with
+no wait may see one busy answer while a probe runs, and hold retries for GRACE
+seconds before it refuses. A holder label is at most 256 printable ASCII bytes
+written into the file by the holder. It is advisory: release clears it, but a
+killed holder leaves it, and a new holder writes it just after it takes the
+lock, so a Busy may name a holder that has gone, or none. An empty label is
+unknown. Any OSError other than the refusals named here (permission denied, a
+read-only file system, no space) propagates for the caller to map.
 
 This file imports only the standard library and no sibling, so a worker shipped
 as one source can carry it unchanged. It stays within the managed-host Python
@@ -37,9 +44,10 @@ NAME = re.compile(r"[a-z0-9][a-z0-9.-]{0,62}\.lock")
 HOLDER_BOUND = 256
 RETRY = 0.05
 LOST_RACES = 16
+GRACE = 0.25
 DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-CREATE = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC
-EXISTING = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+CREATE = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+EXISTING = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 LINK_REFUSALS = (errno.ELOOP, errno.ENOTDIR)
 
 
@@ -170,7 +178,10 @@ def take(name, holder, wait, inherit, root):
                 break
             lost += 1
             if lost >= LOST_RACES:
-                raise Busy(name)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise Busy(name)
+                time.sleep(min(RETRY, remaining))
     finally:
         os.close(root_fd)
     try:
@@ -190,12 +201,21 @@ def exclusive(name, holder, wait=0.0, root=ROOT):
     try:
         yield
     finally:
-        os.close(descriptor)
+        release(descriptor)
 
 
 def hold(name, holder, inherit=False, root=ROOT):
-    """Take the lock now or raise Busy; the returned descriptor holds it until it and its copies are closed."""
-    return take(name, holder, 0.0, inherit, root)
+    """Take the lock, retrying for GRACE seconds, or raise Busy; the returned descriptor holds it until it and its copies are closed."""
+    return take(name, holder, GRACE, inherit, root)
+
+
+def release(descriptor):
+    """Clear the holder label and close the descriptor; a copy a child holds keeps the lock, with no label."""
+    try:
+        with contextlib.suppress(OSError):
+            os.ftruncate(descriptor, 0)
+    finally:
+        os.close(descriptor)
 
 
 def probe(name, root=ROOT):

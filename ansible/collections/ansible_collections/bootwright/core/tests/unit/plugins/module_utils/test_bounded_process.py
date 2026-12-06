@@ -259,3 +259,22 @@ def test_a_umask_reaches_the_child_and_a_bad_one_is_refused():
     with pytest.raises(bounded_process.Failure) as refused:
         run("pass", umask=0o1000)
     assert refused.value.kind == "command"
+
+
+def test_a_descriptor_passed_on_stays_open_in_the_child_and_a_bad_one_is_refused(tmp_path):
+    reader, writer = os.pipe()
+    try:
+        source = "import os, sys; os.write(int(sys.argv[1]), b'hi')"
+        assert run(source, writer, pass_fds=(writer,)).code == 0
+        assert os.read(reader, 2) == b"hi"
+        assert run(source, writer).code != 0
+    finally:
+        os.close(reader)
+        os.close(writer)
+    for bad in ((-1,), (1,), ("3",), (True,), 3):
+        with pytest.raises(bounded_process.Failure) as refused:
+            run("pass", pass_fds=bad)
+        assert refused.value.kind == "command"
+    with pytest.raises(bounded_process.Failure) as closed:
+        run("pass", pass_fds=(999,))
+    assert closed.value.kind == "command"

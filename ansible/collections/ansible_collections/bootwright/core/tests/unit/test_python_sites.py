@@ -8,7 +8,7 @@ subprocess runner, os.system, os.popen, os.fork, os.forkpty, any os.exec* or
 os.spawn* function, posix_spawn, pty.spawn, asyncio's subprocess starters or
 Ansible's run_command on any object, found in the syntax tree through any
 import alias; a command string inside a SOURCE constant is not a reach, so such
-a file is named only when it also reaches one. Taking a lock means reaching fcntl.flock, fcntl.lockf or fcntl.fcntl
+a file is named only when it also reaches one. Taking a lock means reaching fcntl.flock, fcntl.lockf, os.lockf or fcntl.fcntl
 with any command but a known non-lock one, or a star import of fcntl, found the same way, and only
 module_utils/host_lock.py takes one; a lock under a persisted or classified place, a lock on a directory and a
 controller-side lock are the named exceptions of today's sites. A file that runs alone (a script shipped as source, a worker in
@@ -71,8 +71,7 @@ LOCK_EXCEPTIONS = {
 }
 
 NON_LOCK_COMMANDS = frozenset(("F_GETFD", "F_SETFD", "F_GETFL", "F_SETFL", "F_DUPFD", "F_DUPFD_CLOEXEC", "F_GETPIPE_SZ", "F_SETPIPE_SZ",
-                               "F_GETOWN", "F_SETOWN", "F_GETSIG", "F_SETSIG", "F_GETLEASE", "F_SETLEASE", "F_NOTIFY", "F_ADD_SEALS",
-                               "F_GET_SEALS"))
+                               "F_GETOWN", "F_SETOWN", "F_GETSIG", "F_SETSIG", "F_NOTIFY", "F_ADD_SEALS", "F_GET_SEALS"))
 LOCK_CALLS = frozenset(("flock", "lockf", "fcntl"))
 
 PROCESS_CALLS = frozenset(("Popen", "run", "call", "check_call", "check_output", "getoutput", "getstatusoutput"))
@@ -147,7 +146,7 @@ def takes_lock(tree):
                 if isinstance(node, ast.Call) and lookup_name(node.func) == "fcntl" and len(node.args) >= 2
                 and isinstance(node.args[1], ast.Attribute) and isinstance(node.args[1].value, ast.Name)
                 and node.args[1].value.id in modules and node.args[1].attr in NON_LOCK_COMMANDS}
-    found = [node for node in reaches(tree, "fcntl", LOCK_CALLS) if id(node) not in harmless]
+    found = [node for node in reaches(tree, "fcntl", LOCK_CALLS) if id(node) not in harmless] + reaches(tree, "os", ("lockf",))
     return found + [node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module == "fcntl"
                     and any(alias.name == "*" for alias in node.names)]
 
@@ -187,8 +186,9 @@ def test_a_host_lock_is_taken_in_one_module_per_site():
 
 def test_the_lock_finder_sees_aliases_members_and_lock_commands_only():
     taken = ast.parse("import fcntl as f\nf.flock(1, f.LOCK_EX)\nfrom fcntl import lockf as l\nl(1, 2)\nfcntl2 = f.flock\n"
-                      "f.fcntl(1, 37, b'')\nf.fcntl(1, f.F_SETLK, b'')\nfrom fcntl import *\n")
-    assert len(takes_lock(taken)) == 6
+                      "f.fcntl(1, 37, b'')\nf.fcntl(1, f.F_SETLK, b'')\nfrom fcntl import *\n"
+                      "import os\nos.lockf(1, 1, 0)\nf.fcntl(1, f.F_SETLEASE, 1)\n")
+    assert len(takes_lock(taken)) == 8
     quiet = ast.parse("import fcntl\nfcntl.fcntl(1, fcntl.F_GETFD)\nfcntl.fcntl(1, fcntl.F_SETFL, 0)\nfcntl.ioctl(1, 2)\n"
                       "SOURCE = 'fcntl.flock(1, 2)'\ndef flock(a):\n    pass\nflock(1)\n")
     assert takes_lock(quiet) == []

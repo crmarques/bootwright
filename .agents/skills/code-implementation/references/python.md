@@ -54,7 +54,7 @@ Each file runs at exactly one site; know which before editing it.
   that runs alone, such as a script shipped as source, needs a named exception
   with its reason in `test_python_sites.py`, which fails on any other copy.
 - Take a host lock only through `plugins/module_utils/host_lock.py`; that test
-  fails on any other `fcntl` lock.
+  fails on any other `fcntl` or `os.lockf` lock.
 - Publish adapter records only through `plugins/module_utils/adapter_protocol.py`.
 - Take every endpoint, trust anchor and credential from the request or the
   runner, never from ambient proxy variables or user configuration: an opener

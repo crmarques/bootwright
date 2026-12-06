@@ -1,16 +1,18 @@
 """The host lock helper: exclusion refuses busy naming the holder, liveness is a held lock and never an age."""
 
+import errno
 import fcntl
 import os
 import pathlib
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
 
-from ansible_collections.bootwright.core.plugins.module_utils import host_lock
+from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, host_lock
 
 NAME = "x.lock"
 
@@ -110,16 +112,41 @@ def test_a_live_holder_is_held_whatever_the_age(root, children):
         host_lock.hold(NAME, "other", root=root)
 
 
+DETACH = ("import subprocess, sys\n"
+          "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], close_fds=False, start_new_session=True,\n"
+          "                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+          "print(child.pid)\n")
+
+
+def detached_child(pass_fds):
+    """Run a bounded child that leaves a descendant sleeping, and return that descendant's pid."""
+    result = bounded_process.run([sys.executable, "-I", "-c", DETACH], environment={"PATH": "/usr/bin:/bin"}, session=False, pass_fds=pass_fds)
+    assert result.code == 0
+    return int(result.stdout)
+
+
 def test_an_inherited_liveness_lock_outlives_its_taker(root):
     descriptor = host_lock.hold(NAME, "run", inherit=True, root=root)
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], close_fds=False)
+    child = detached_child((descriptor,))
     try:
         os.close(descriptor)
         assert host_lock.probe(NAME, root=root) == "held"
     finally:
-        child.kill()
-        child.wait()
+        os.kill(child, signal.SIGKILL)
+    deadline = time.monotonic() + 5
+    while host_lock.probe(NAME, root=root) != "free" and time.monotonic() < deadline:
+        time.sleep(0.05)
     assert host_lock.probe(NAME, root=root) == "free"
+
+
+def test_a_child_started_without_pass_fds_does_not_keep_the_lock(root):
+    descriptor = host_lock.hold(NAME, "run", inherit=True, root=root)
+    child = detached_child(())
+    try:
+        os.close(descriptor)
+        assert host_lock.probe(NAME, root=root) == "free"
+    finally:
+        os.kill(child, signal.SIGKILL)
 
 
 def test_a_liveness_lock_is_not_inherited_by_default(root):
@@ -131,6 +158,61 @@ def test_a_liveness_lock_is_not_inherited_by_default(root):
     finally:
         child.kill()
         child.wait()
+
+
+def test_a_released_lock_leaves_no_label_and_a_busy_holder_without_one_is_unknown(root):
+    with host_lock.exclusive(NAME, "first", root=root):
+        assert pathlib.Path(root, NAME).read_bytes() == b"first"
+    assert pathlib.Path(root, NAME).read_bytes() == b""
+    descriptor = host_lock.hold(NAME, "second", root=root)
+    assert pathlib.Path(root, NAME).read_bytes() == b"second"
+    host_lock.release(descriptor)
+    assert pathlib.Path(root, NAME).read_bytes() == b""
+    raw = os.open(os.path.join(root, NAME), os.O_RDWR)
+    try:
+        fcntl.flock(raw, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(host_lock.Busy) as refused:
+            host_lock.hold(NAME, "third", root=root)
+    finally:
+        os.close(raw)
+    assert refused.value.holder == "" and str(refused.value) == "host lock %s is held" % NAME
+
+
+def test_a_probe_in_flight_does_not_refuse_a_hold(root, monkeypatch):
+    os.close(host_lock.hold(NAME, "prepare", root=root))
+    real = fcntl.flock
+    calls = []
+
+    def probed(descriptor, operation):
+        calls.append(operation)
+        if len(calls) == 1:
+            raise BlockingIOError(errno.EAGAIN, "a probe holds the lock for an instant")
+        return real(descriptor, operation)
+
+    monkeypatch.setattr(host_lock.fcntl, "flock", probed)
+    descriptor = host_lock.hold(NAME, "winner", root=root)
+    monkeypatch.undo()
+    host_lock.release(descriptor)
+    assert len(calls) == 2
+
+
+def test_a_lock_lost_to_more_races_than_the_bound_is_retried_while_the_wait_lasts(root, monkeypatch):
+    os.close(host_lock.hold(NAME, "prepare", root=root))
+    real = host_lock.names_inode
+    calls = []
+
+    def racing(root_fd, name, descriptor):
+        calls.append(name)
+        return len(calls) > host_lock.LOST_RACES + 4 and real(root_fd, name, descriptor)
+
+    monkeypatch.setattr(host_lock, "names_inode", racing)
+    with host_lock.exclusive(NAME, "patient", wait=5.0, root=root):
+        pass
+    calls.clear()
+    with pytest.raises(host_lock.Busy):
+        with host_lock.exclusive(NAME, "impatient", root=root):
+            raise AssertionError("a lock lost in every race was taken")
+    assert len(calls) == host_lock.LOST_RACES
 
 
 def test_an_unlinked_lock_is_never_held_twice(root, monkeypatch):
@@ -157,7 +239,7 @@ def test_an_unlinked_lock_is_never_held_twice(root, monkeypatch):
         monkeypatch.undo()
         for descriptor in rival:
             os.close(descriptor)
-    assert len(calls) == 2
+    assert len(calls) >= 2
 
 
 def test_a_lock_unlinked_with_no_other_taker_is_taken_on_the_new_file(root, monkeypatch):
@@ -221,6 +303,47 @@ def test_a_symlinked_or_foreign_lock_refuses_unsafe(root, tmp_path, monkeypatch)
         with pytest.raises(host_lock.Unsafe) as refused:
             host_lock.hold("seed.lock", "a", root=root)
         assert refused.value.reason == "root-unsafe"
+
+
+def _refusal_thread(taker):
+    outcome = []
+
+    def call():
+        try:
+            taker()
+        except host_lock.Unsafe as refused:
+            outcome.append(refused.reason)
+
+    thread = threading.Thread(target=call, daemon=True)
+    thread.start()
+    return thread, outcome
+
+
+def test_a_fifo_is_refused_as_lock_unsafe_without_hanging(root):
+    os.close(host_lock.hold("seed.lock", "seed", root=root))
+    fifo = os.path.join(root, "fifo.lock")
+    os.mkfifo(fifo, 0o600)
+    for kind, taker in (("probe", lambda: host_lock.probe("fifo.lock", root=root)), ("retire", lambda: host_lock.retire("fifo.lock", root=root))):
+        thread, outcome = _refusal_thread(taker)
+        thread.join(5)
+        if thread.is_alive():
+            os.close(os.open(fifo, os.O_WRONLY))
+            thread.join(5)
+            pytest.fail("%s hung on a FIFO" % kind)
+        assert outcome == ["lock-unsafe"], kind
+    assert os.path.exists(fifo)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any directory")
+def test_an_unreadable_root_propagates_its_os_error(tmp_path):
+    closed = tmp_path / "closed"
+    closed.mkdir(mode=0o700)
+    closed.chmod(0)
+    try:
+        with pytest.raises(PermissionError):
+            host_lock.probe(NAME, root=str(closed))
+    finally:
+        closed.chmod(0o700)
 
 
 def test_an_unsafe_root_refuses_and_creates_nothing(tmp_path):
@@ -303,6 +426,23 @@ def test_retire_removes_only_a_free_lock(root, children):
     assert host_lock.retire(NAME, root=root) is True
     assert not os.path.exists(os.path.join(root, NAME))
     assert host_lock.probe(NAME, root=root) == "absent"
+
+
+def test_retire_leaves_a_lock_file_that_replaced_the_one_it_holds(root, monkeypatch):
+    os.close(host_lock.hold(NAME, "prepare", root=root))
+    path = os.path.join(root, NAME)
+    real = fcntl.flock
+
+    def replacing(descriptor, operation):
+        result = real(descriptor, operation)
+        os.unlink(path)
+        os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
+        return result
+
+    monkeypatch.setattr(host_lock.fcntl, "flock", replacing)
+    assert host_lock.retire(NAME, root=root) is False
+    monkeypatch.undo()
+    assert os.path.exists(path)
 
 
 def test_a_name_is_never_a_path(root):
