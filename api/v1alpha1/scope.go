@@ -28,6 +28,7 @@ type ScopeOwner struct {
 }
 
 func (s *Scope) Owners(object Object, record Value, catalog Catalog) ([]ScopeOwner, bool) {
+	referencesOwner := s.Sibling != "" || len(s.Each) > 0 || len(s.Owner) > 0
 	var owners []Object
 	switch {
 	case s.Sibling != "":
@@ -57,6 +58,9 @@ func (s *Scope) Owners(object Object, record Value, catalog Catalog) ([]ScopeOwn
 	}
 	var scoped []ScopeOwner
 	for _, owner := range owners {
+		if referencesOwner && !ValidLexical(LexicalName, owner.Name()) {
+			continue
+		}
 		if len(s.Within) > 0 && !owner.Spec().Has(s.Within...) {
 			continue
 		}

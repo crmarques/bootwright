@@ -55,7 +55,10 @@ func TestTypedSelectionsAndEndpointNormalization(t *testing.T) {
 			if issues := validate(m(ref, "one", "endpointRef", "unknown")); len(issues) != 0 {
 				t.Fatalf("an unresolved endpointRef, which the shared reference check reports, was reported again: %v", issues)
 			}
-			for _, invalid := range []api.Value{m(), m(ref, "unknown"), m(ref, "many"), m(ref, "external", "endpointRef", "x")} {
+			if issues := validate(m(ref, "unknown", "endpointRef", "a")); len(issues) != 0 {
+				t.Fatalf("an unresolved service reference, which the schema reports, was reported again: %v", issues)
+			}
+			for _, invalid := range []api.Value{m(ref, "many"), m(ref, "external", "endpointRef", "x")} {
 				if issues := validate(invalid); len(issues) == 0 {
 					t.Fatalf("invalid selection admitted: %v", invalid)
 				}
@@ -116,10 +119,13 @@ func TestArtifactEndpointSelectionAndHTTPContent(t *testing.T) {
 	if issues := ValidateArtifactEndpoint(selection, c, "$.selection", true); len(issues) > 0 {
 		t.Fatal(issues)
 	}
-	for _, invalid := range []api.Value{m("endpointRef", "packages"), m("serverRef", "artifact"), m("serverRef", "external", "endpointRef", "media"), m("serverRef", "artifact", "endpointRef", "media")} {
+	for _, invalid := range []api.Value{m("serverRef", "artifact"), m("serverRef", "external", "endpointRef", "media"), m("serverRef", "artifact", "endpointRef", "media")} {
 		if issues := ValidateArtifactEndpoint(invalid, c, "$.selection", true); len(issues) == 0 {
 			t.Fatalf("invalid artifact selection accepted: %v", invalid)
 		}
+	}
+	if issues := ValidateArtifactEndpoint(m("endpointRef", "packages"), c, "$.selection", true); len(issues) != 0 {
+		t.Fatalf("a missing serverRef, which the schema reports, was reported again: %v", issues)
 	}
 	if issues := ValidateArtifactEndpoint(m("serverRef", "artifact", "endpointRef", "unknown"), c, "$.selection", true); len(issues) != 0 {
 		t.Fatalf("an unresolved endpointRef, which the shared reference check reports, was reported again: %v", issues)

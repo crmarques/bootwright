@@ -70,3 +70,19 @@ func TestTheArtifactSocketBoundKeepsAClaimWithinItsKeys(t *testing.T) {
 		t.Fatalf("the bound counts %d sockets, the claim holds %d keys", infrastructureservices.ReservationSockets(server, machine), len(keys))
 	}
 }
+
+func TestTheArtifactListenerBoundDoesNotRequireAValidPlacement(t *testing.T) {
+	listeners := make([]api.Value, infrastructureservices.MaxReservationSockets+1)
+	for i := range listeners {
+		listeners[i] = api.MapValue(text("name", fmt.Sprintf("plain-%d", i)), text("protocol", "http"), number("port", fmt.Sprint(8000+i)))
+	}
+	const invalidName = "invalid."
+	machine := api.NewObject(api.Machine, invalidName, api.Value{}, controller().Spec())
+	server := artifactServer(text("machineRef", invalidName), text("bindAddress", "192.0.2.10"), field("listeners", api.ListValue(listeners...)))
+	for _, issue := range infrastructureservices.Validate(server, catalogOf(machine, server)) {
+		if issue.Code == "api.value" && issue.Field == "$.spec.listeners" {
+			return
+		}
+	}
+	t.Fatal("the listener sockets alone exceed the host reservation")
+}

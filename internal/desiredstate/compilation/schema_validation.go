@@ -78,25 +78,29 @@ func validateNested(record *objectRecord, name string, scope *api.Scope, path st
 	}
 	for _, owner := range owners {
 		declared := "spec." + strings.Join(owner.Entries, ".")
+		identity := owner.Object.Identity()
+		if !api.ValidLexical(api.LexicalName, owner.Object.Name()) {
+			identity = "this " + string(owner.Object.Kind())
+		}
 		joined := ""
 		if scope.Joined != nil {
 			joined = ", or a " + string(scope.Joined.Kind) + " whose spec." + strings.Join(scope.Joined.Field, ".") + " names " + owner.Object.Name()
 		}
 		switch matches := countOf(owner.Names, name); {
 		case matches == 0:
-			sink.issue(record, api.Issue{Code: "api.reference", Field: path, Message: "no " + scope.Noun + named + " is declared on " + owner.Object.Identity(),
-				Remediation: "correct the reference to name an entry of " + declared + " on " + owner.Object.Identity() + joined + ", or declare " + reference + " there"})
+			sink.issue(record, api.Issue{Code: "api.reference", Field: path, Message: "no " + scope.Noun + named + " is declared on " + identity,
+				Remediation: "correct the reference to name an entry of " + declared + " on " + identity + joined + ", or declare " + reference + " there"})
 		case matches > 1 && joinedBy(scope, owner.Object, name, catalog):
 			entries := "an entry"
 			if matches > 2 {
 				entries = strconv.Itoa(matches-1) + " entries"
 			}
 			other := string(scope.Joined.Kind) + "/" + name
-			sink.issue(record, api.Issue{Code: "api.reference", Field: path, Message: "the" + named + " is ambiguous: it names " + entries + " of " + declared + " on " + owner.Object.Identity() + " and " + other + ", whose spec." + strings.Join(scope.Joined.Field, ".") + " names " + owner.Object.Name(),
-				Remediation: "rename the entry of " + declared + " on " + owner.Object.Identity() + " named " + name + ", or " + other + ", with every reference to it"})
+			sink.issue(record, api.Issue{Code: "api.reference", Field: path, Message: "the" + named + " is ambiguous: it names " + entries + " of " + declared + " on " + identity + " and " + other + ", whose spec." + strings.Join(scope.Joined.Field, ".") + " names " + owner.Object.Name(),
+				Remediation: "rename the entry of " + declared + " on " + identity + " named " + name + ", or " + other + ", with every reference to it"})
 		case matches > 1:
-			sink.issue(record, api.Issue{Code: "api.reference", Field: path, Message: "the" + named + " is ambiguous: it names " + strconv.Itoa(matches) + " entries of " + declared + " on " + owner.Object.Identity(),
-				Remediation: "give the entries of " + declared + " on " + owner.Object.Identity() + " distinct names"})
+			sink.issue(record, api.Issue{Code: "api.reference", Field: path, Message: "the" + named + " is ambiguous: it names " + strconv.Itoa(matches) + " entries of " + declared + " on " + identity,
+				Remediation: "give the entries of " + declared + " on " + identity + " distinct names"})
 		default:
 			continue
 		}

@@ -399,8 +399,8 @@ func TestDisconnectedAndBaremetalArtifactSelections(t *testing.T) {
 	if missing.Spec().Has("install", "agent", "bootArtifacts", "artifactServerEndpoint", "serverRef") {
 		t.Fatal("artifact server inferred from catalog")
 	}
-	if issues := Validate(missing, c); !hasField(issues, "$.spec.install.agent.bootArtifacts.artifactServerEndpoint.serverRef") {
-		t.Fatal("missing explicit artifact reference admitted", issues)
+	if issues := Validate(missing, c); len(issues) != 0 {
+		t.Fatal("cluster check repeats the schema refusal", issues)
 	}
 	for _, bad := range []api.Object{
 		registry.WithSpec(registry.Spec().Without("trustBundleRef")),

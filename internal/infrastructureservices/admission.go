@@ -141,10 +141,13 @@ func Validate(o api.Object, c api.Catalog) []api.Issue {
 		issues = api.AppendIssues(issues, validateLocalDNSZones(value, c)...)
 	}
 	machine, placed := c.Find(api.Machine, value.Get("machineRef").Text())
+	placed = placed && api.ValidLexical(api.LexicalName, machine.Name())
 	if placed {
 		issues = api.AppendIssues(issues, validatePlacement(o.Kind(), value, machine)...)
-		issues = api.AppendIssues(issues, validateReservationBound(o, machine)...)
+	} else {
+		machine = api.Object{}
 	}
+	issues = api.AppendIssues(issues, validateReservationBound(o, machine)...)
 	if o.Kind() == api.Registry {
 		issues = api.AppendIssues(issues, validateRegistryCredential(value, c)...)
 	}
@@ -320,7 +323,7 @@ func boundAddress(value api.Value) (netip.Addr, bool) {
 }
 
 func placementOf(value api.Value) string {
-	if machine := value.Get("machineRef").Text(); machine != "" {
+	if machine := value.Get("machineRef").Text(); api.ValidLexical(api.LexicalName, machine) {
 		return "Machine/" + machine
 	}
 	return "the placement Machine"

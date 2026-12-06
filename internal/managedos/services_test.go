@@ -33,7 +33,7 @@ func TestProfileServiceChoicesUseExplicitTypedReferences(t *testing.T) {
 	}
 }
 
-func TestProfileArtifactsRequireExplicitServerAndIndependentHost(t *testing.T) {
+func TestProfileArtifactsNeverInferTheServerAndRequireAnIndependentHost(t *testing.T) {
 	server := obj(api.ArtifactServer, "artifacts", m("management", "managed", "machineRef", "services", "listeners", list(m("name", "plain", "protocol", "http"), m("name", "secure", "protocol", "https")), "endpoints", list(m("name", "packages", "listenerRef", "plain"), m("name", "media", "listenerRef", "secure"))))
 	machine := obj(api.Machine, "node", m("os", m("install", m("profileRef", "install"))))
 	catalog := api.NewCatalog([]api.Object{server, machine})
@@ -47,8 +47,8 @@ func TestProfileArtifactsRequireExplicitServerAndIndependentHost(t *testing.T) {
 	if missing.Spec().Has("installer", "anaconda", "redfishVirtualMedia", "artifactServerEndpoint", "serverRef") {
 		t.Fatal("singleton artifact server inferred")
 	}
-	if issues := Validate(missing, catalog); len(issues) == 0 {
-		t.Fatal("missing artifact server admitted")
+	if issues := Validate(missing, catalog); len(issues) != 0 {
+		t.Fatal("profile check repeats the schema refusal", issues)
 	}
 	encryptedPackages := profile.WithSpec(profile.Spec().WithPath(api.StringValue("media"), "installer", "anaconda", "packageSource", "hostedTree", "artifactServerEndpoint", "endpointRef"))
 	if issues := Validate(encryptedPackages, catalog); len(issues) != 0 {

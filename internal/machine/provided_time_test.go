@@ -61,12 +61,12 @@ func TestProvidedTimeAnEmptyListOrNoListPlansNothingAndRefusesNothing(t *testing
 	}
 }
 
-func TestProvidedTimeRefusesAnUnknownServerAtItsField(t *testing.T) {
+func TestProvidedTimeDomainChecksLeaveMissingServersToTheSchema(t *testing.T) {
 	catalog, remote := providedTimeCatalog()
 	unknown := object(api.Machine, "remote", remote.Spec().WithPath(list(m("serverRef", "absent")), "os", "provided", "ntp"))
 	issues := validateServices(unknown, catalog)
-	if len(issues) != 1 || issues[0].Code != "api.reference" || issues[0].Field != "$.spec.os.provided.ntp[0].serverRef" {
-		t.Fatalf("issues = %+v", issues)
+	if len(issues) != 0 {
+		t.Fatalf("domain check repeats the schema refusal: %+v", issues)
 	}
 	duplicate := object(api.Machine, "remote", remote.Spec().WithPath(list(m("serverRef", "pool"), m("serverRef", "pool")), "os", "provided", "ntp"))
 	if issues := validateServices(duplicate, catalog); len(issues) != 1 || issues[0].Field != "$.spec.os.provided.ntp[1]" {

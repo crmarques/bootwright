@@ -135,12 +135,9 @@ func normalizeEndpoint(selection api.Value, c api.Catalog, kind api.Kind, ref st
 }
 
 func validateEndpoint(selection api.Value, c api.Catalog, kind api.Kind, ref, field string) []api.Issue {
-	if !selection.Has(ref) {
-		return []api.Issue{api.ReferenceIssue(field+"."+ref, "service selection requires an explicit typed reference", "set "+spelled(field+"."+ref))}
-	}
 	service, ok := c.Find(kind, selection.Get(ref).Text())
 	if !ok {
-		return []api.Issue{api.ReferenceIssue(field+"."+ref, "service reference must resolve to one "+string(kind)+" object", "name a declared "+string(kind)+" in "+spelled(field+"."+ref))}
+		return nil // The schema owns missing and unresolved service references.
 	}
 	switch service.Spec().Get("management").Text() {
 	case "external":
@@ -163,15 +160,9 @@ func ArtifactEndpoint(selection api.Value, c api.Catalog) (api.Object, bool) {
 }
 
 func ValidateArtifactEndpoint(selection api.Value, c api.Catalog, field string, requireHTTP bool) []api.Issue {
-	if !selection.Present() {
-		return nil
-	}
-	if !selection.Has("serverRef") {
-		return []api.Issue{api.ReferenceIssue(field+".serverRef", "artifact consumer requires an explicit reference to a managed ArtifactServer", "set "+spelled(field+".serverRef")+" to a managed ArtifactServer")}
-	}
 	service, found := c.Find(api.ArtifactServer, selection.Get("serverRef").Text())
 	if !found {
-		return nil
+		return nil // The schema owns missing and unresolved server references.
 	}
 	mode := service.Spec().Get("management").Text()
 	if mode == "external" {

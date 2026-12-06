@@ -95,16 +95,20 @@ func TestAuthoredInstallServicesDeferCatalogChecks(t *testing.T) {
 	managed := object(api.Proxy, "egress", m("management", "managed", "endpoints", list(m("name", "valid"))))
 	clock := object(api.NTPServer, "clock", m("management", "managed", "endpoints", list(m("name", "valid"))))
 	catalog := api.NewCatalog([]api.Object{managed, clock})
-	for _, selection := range []api.Value{
-		m("proxy", m("proxyRef", "missing"), "ntp", list(m("serverRef", "missing"))),
-		m("proxy", m("proxyRef", "egress", "endpointRef", "missing"), "ntp", list(m("serverRef", "clock", "endpointRef", "missing"))),
+	for _, row := range []struct {
+		selection api.Value
+		effective bool
+	}{
+		{m("proxy", m("proxyRef", "missing"), "ntp", list(m("serverRef", "missing"))), false},
+		{m("proxy", m("proxyRef", "egress", "endpointRef", "missing"), "ntp", list(m("serverRef", "clock", "endpointRef", "missing"))), true},
 	} {
+		selection := row.selection
 		o := object(api.Machine, "node", m("os", m("install", m("profileRef", "install", "ntp", selection.Get("ntp"))), "proxy", selection.Get("proxy")))
 		if issues := ValidateAuthored(o, catalog); len(issues) != 0 {
 			t.Fatal("authored phase resolved a service or endpoint", issues)
 		}
-		if issues := validateServices(o, catalog); len(issues) == 0 {
-			t.Fatal("effective phase omitted service validation")
+		if issues := validateServices(o, catalog); (len(issues) != 0) != row.effective {
+			t.Fatalf("effective validation should check managed installation proxy policy when the reference resolves: %v", issues)
 		}
 	}
 }
@@ -148,7 +152,6 @@ func TestDNSSelectionsPreserveOrderAndCountDistinctManagedServers(t *testing.T) 
 		"ambiguous endpoint":  list(m("serverRef", "primary")),
 		"external endpoint":   list(m("serverRef", "external", "endpointRef", "invalid")),
 		"repeated choice":     list(m("serverRef", "external"), m("serverRef", "external")),
-		"missing server":      list(m("serverRef", "missing")),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if issues := validateConfiguration(normalizeConfiguration(m("dns", selections), c), c, "$.spec"); len(issues) == 0 {

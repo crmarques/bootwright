@@ -43,6 +43,10 @@ func refusalCompiler() compilation.Compiler {
 
 func refusalRows() []refusalRow {
 	secondEnvironment := "\n---\n" + strings.Replace(environmentYAML, "name: synthetic", "name: second", 1)
+	providedMachine := "apiVersion: bootwright.io/v1alpha1\nkind: Machine\nmetadata: {name: probe}\nspec:\n  os: {provided: {}}\n"
+	invalidMachine := strings.Replace(providedMachine, "name: probe", "name: "+refusalSentinel+".", 1) + "  network: {addresses: [{name: lan, address: 192.0.2.12}]}\n"
+	installProfile := "apiVersion: bootwright.io/v1alpha1\nkind: MachineInstallProfile\nmetadata: {name: probe}\nspec:\n  os: {family: rhel, version: '9.8', architecture: x86_64}\n  updates: {policy: none}\n"
+	installImage := "---\napiVersion: bootwright.io/v1alpha1\nkind: MachineImage\nmetadata: {name: probe}\nspec:\n  bootMedia: local-media:rhel-9.8-x86_64-boot.iso\n"
 	return []refusalRow{
 		{"enum", environmentYAML, refusalSecret + "  type: " + refusalSentinel + "\n"},
 		{"case-only enum", environmentYAML, refusalSecret + "  type: sshkeypair\n"},
@@ -51,6 +55,15 @@ func refusalRows() []refusalRow {
 		{"quoted boolean", environmentYAML, "apiVersion: bootwright.io/v1alpha1\nkind: Machine\nmetadata: {name: probe}\nspec:\n  os: {provided: \"false\"}\n"},
 		{"plain number in a string field", environmentYAML + "  sites: [{name: east, description: 9.8}]\n", ""},
 		{"missing reference", environmentYAML + "  remoteMachinesAccessKey: {keyRef: missing}\n", ""},
+		{"unresolved DNS server", environmentYAML, "apiVersion: bootwright.io/v1alpha1\nkind: NetworkConfig\nmetadata: {name: probe}\nspec:\n  dns: [{serverRef: missing, endpointRef: primary}]\n  nmstate: {}\n"},
+		{"unresolved NTP server", environmentYAML, installProfile + "  installer: {anaconda: {imageRef: probe}}\n  ntp: [{serverRef: missing, endpointRef: primary}]\n" + installImage},
+		{"unresolved proxy", environmentYAML, providedMachine + "  proxy: {proxyRef: missing, endpointRef: primary}\n"},
+		{"unresolved registry", environmentYAML + "  mirror: {registry: {registryRef: missing, endpointRef: primary}}\n", ""},
+		{"unresolved artifact server", environmentYAML + "  mirror: {artifacts: {serverRef: missing, endpointRef: primary}}\n", ""},
+		{"missing artifact server field", environmentYAML, installProfile + "  installer: {anaconda: {imageRef: probe, redfishVirtualMedia: {artifactServerEndpoint: {endpointRef: primary}}}}\n" + installImage},
+		{"managed Proxy on an invalid Machine name", environmentYAML, invalidMachine +
+			"---\napiVersion: bootwright.io/v1alpha1\nkind: Proxy\nmetadata: {name: edge}\nspec:\n  management: managed\n  implementation: squid\n  machineRef: " + refusalSentinel + ".\n  bindAddress: 192.0.2.11\n  endpoints: [{name: primary, addressRef: missing}, {name: secondary, addressRef: lan}]\n"},
+		{"nested reference on an invalid Machine name", environmentYAML, invalidMachine + "  access: {ssh: {addressRef: missing, auth: {operatorIdentity: {}}}}\n"},
 		{"missing afterRefs binding", environmentYAML, "apiVersion: bootwright.io/v1alpha1\nkind: ClusterAddonBinding\nmetadata: {name: probe}\nspec: {clusterRef: probe, afterRefs: [missing]}\n"},
 		{"wrong Secret type", environmentYAML + "  remoteMachinesAccessKey: {keyRef: probe}\n", refusalSecret + "  type: opaque\n"},
 		{"typo key", environmentYAML, refusalSecret + "  typ: opaque\n"},
