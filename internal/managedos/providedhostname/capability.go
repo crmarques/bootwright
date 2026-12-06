@@ -226,7 +226,7 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 	}
 	evidence, err := reconciliation.DecodeEvidence[Evidence](data, 4096, "provided OS hostname")
 	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != block.RequestDigest ||
-		evidence.Hostname != request.Hostname || evidence.State != "absent" && evidence.State != "complete" {
+		evidence.Hostname != request.Hostname || evidence.State != "complete" || !evidence.Postcondition {
 		return mismatch
 	}
 	return nil

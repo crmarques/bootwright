@@ -39,7 +39,7 @@ func TestHostnameValidatesItsOwnEvidence(t *testing.T) {
 		t.Fatalf("absent observation = %+v, %v", absent, err)
 	}
 	capability := New(nil)
-	for name, data := range map[string]json.RawMessage{"apply": result.Evidence, "observe": observation.Evidence, "absent": absent.Evidence} {
+	for name, data := range map[string]json.RawMessage{"apply": result.Evidence, "completed observation": observation.Evidence} {
 		if err := capability.ValidateEvidence(block, reconciliation.Apply, data); err != nil {
 			t.Fatalf("%s evidence refused: %v", name, err)
 		}
@@ -67,5 +67,27 @@ func TestHostnameValidatesItsOwnEvidence(t *testing.T) {
 				t.Fatalf("validation = %+v, want %s", got, hostnameUnproved.Code)
 			}
 		})
+	}
+}
+
+func TestTheHostnameValidatorRefusesWhatNoSettledApplyWrites(t *testing.T) {
+	execution := hostnameExecution(t)
+	block := execution.Block
+	written := Evidence{Hostname: "witness.example.test", State: "complete", Postcondition: true, Changed: true, Version: EvidenceVersion}
+	result, err := answering(t, written, reconciliation.OutcomeChanged).Apply(t.Context(), execution)
+	if err != nil {
+		t.Fatalf("apply = %+v, %v", result, err)
+	}
+	capability := New(nil)
+	unchanged := withMember(t, result.Evidence, "changed", false)
+	if err := capability.ValidateEvidence(block, reconciliation.Apply, unchanged); err != nil {
+		t.Errorf("an unchanged proved apply refused: %v", err)
+	}
+	absent := withMember(t, withMember(t, result.Evidence, "state", "absent"), "postcondition", false)
+	unproved := withMember(t, result.Evidence, "postcondition", false)
+	for name, data := range map[string]json.RawMessage{"an absent hostname": withMember(t, absent, "changed", false), "a complete hostname without its postcondition": unproved} {
+		if got := diagnostics.Of(capability.ValidateEvidence(block, reconciliation.Apply, data)); len(got) != 1 || got[0].Code != hostnameUnproved.Code {
+			t.Errorf("%s: validation = %+v, want %s", name, got, hostnameUnproved.Code)
+		}
 	}
 }
