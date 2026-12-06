@@ -22,7 +22,8 @@
     bootwright destroy --context lab
 
   Registration
-    an apply stopped before it registered an operation; it holds 2 host reservations
+    no operation was registered at read time; the context holds what an apply takes before it
+    registers, 2 host reservations, and a command between its transactions reads the same
 
   Handoff
     not ready

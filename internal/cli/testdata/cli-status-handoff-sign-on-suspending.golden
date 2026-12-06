@@ -25,4 +25,5 @@
   Handoff
     not ready
     the sign-on of cluster alpha is suspending; bootwright cluster sign-on suspend --context
-    example --name alpha restores it
+    example --name alpha finishes the suspension, and bootwright cluster sign-on resume
+    --context example --name alpha then restores it

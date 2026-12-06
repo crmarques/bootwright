@@ -72,7 +72,7 @@
     "handoff": {
       "ready": false,
       "reasons": [
-        "the apply's finalization is owed; bootwright apply --context lab finishes it without effects"
+        "the apply's finalization is owed at read time, or a later apply had not registered; bootwright apply --context lab finishes it without effects, and over a changed input then also plans the change"
       ]
     },
     "contradictions": []

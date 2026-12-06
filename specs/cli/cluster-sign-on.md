@@ -136,7 +136,8 @@ provider; the JSON output and `--secrets` stay unchanged.
 
 While the record reads `suspended`, `suspending` or `resuming`, `status` holds
 the [handoff](../state-reconciliation.md#bootstrap-completion-and-gitops-readiness)
-back and names the command that restores the sign-on.
+back and names the command that restores the sign-on: `resume`, and for
+`suspending` first the `suspend` that finishes the suspension.
 
 `apply` over the completed lineage settles without running the sign-on block,
 because it runs only in its own apply, and a continuation of that apply cannot

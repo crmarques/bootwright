@@ -31,9 +31,9 @@ func TestHandoffReasons(t *testing.T) {
 		"ready":            {done, plan, settled, handoffHeld{signOns: map[string]string{"edge": SignOnActive}}, []string{}},
 		"preparation only": {done, prepared, settled, handoffHeld{}, []string{"the latest apply only prepared machines rhel-01, rhel-02; no environment is applied yet"}},
 		"finalization owed": {done, plan, settled, handoffHeld{finish: "bootwright apply --context lab"},
-			[]string{"the apply's finalization is owed; bootwright apply --context lab finishes it without effects"}},
+			[]string{"the apply's finalization is owed at read time, or a later apply had not registered; bootwright apply --context lab finishes it without effects, and over a changed input then also plans the change"}},
 		"suspended sign-on":  {done, plan, settled, handoffHeld{signOns: map[string]string{"edge": SignOnSuspended}}, []string{"the sign-on of cluster edge is suspended; " + resume + " restores it"}},
-		"suspending sign-on": {done, plan, settled, handoffHeld{signOns: map[string]string{"edge": SignOnSuspending}}, []string{"the sign-on of cluster edge is suspending; " + suspend + " restores it"}},
+		"suspending sign-on": {done, plan, settled, handoffHeld{signOns: map[string]string{"edge": SignOnSuspending}}, []string{"the sign-on of cluster edge is suspending; " + suspend + " finishes the suspension, and " + resume + " then restores it"}},
 		"resuming sign-on":   {done, plan, settled, handoffHeld{signOns: map[string]string{"edge": SignOnResuming}}, []string{"the sign-on of cluster edge is resuming; " + resume + " restores it"}},
 		"damaged sign-on":    {done, plan, settled, handoffHeld{signOns: map[string]string{"edge": "unknown"}}, []string{"the sign-on of cluster edge is unknown: its suspension record cannot be read"}},
 		"a running block is listed once": {running, plan, reconciliation.BlockStates{"alpha": reconciliation.BlockRunning}, handoffHeld{},
@@ -55,7 +55,7 @@ func TestStatusHoldsTheHandoffBackOverAnOwedFinalization(t *testing.T) {
 	completeApply(t, h)
 	h.workspace.evidence = evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
 	status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
-	want := "the apply's finalization is owed; bootwright apply --context lab finishes it without effects"
+	want := "the apply's finalization is owed at read time, or a later apply had not registered; bootwright apply --context lab finishes it without effects, and over a changed input then also plans the change"
 	if err != nil || status.Handoff.Ready || !slices.Equal(status.Handoff.Reasons, []string{want}) {
 		t.Fatalf("handoff over an owed finalization = %+v (%v)", status.Handoff, err)
 	}
@@ -86,7 +86,7 @@ func TestStatusHoldsTheHandoffBackWhileASignOnIsSuspended(t *testing.T) {
 	if _, err := h.service.SignOn().Suspend(ctx, signOnAsked()); err == nil {
 		t.Fatal("the planted suspend failure did not fire")
 	}
-	if handoff := ready(); handoff.Ready || !slices.Equal(handoff.Reasons, []string{"the sign-on of cluster edge is suspending; " + signOnCommand(true, testContextName, "edge") + " restores it"}) {
+	if handoff := ready(); handoff.Ready || !slices.Equal(handoff.Reasons, []string{"the sign-on of cluster edge is suspending; " + signOnCommand(true, testContextName, "edge") + " finishes the suspension, and " + signOnCommand(false, testContextName, "edge") + " then restores it"}) {
 		t.Fatalf("a suspending sign-on reads %+v", handoff)
 	}
 	capability.suspendErr = nil

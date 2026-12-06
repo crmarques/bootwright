@@ -131,11 +131,12 @@ const (
 	HoldFinalizationOwed = "finalization-owed"
 	HoldUnregistered     = "unregistered"
 	HoldOwnsObjects      = "owns-objects"
+	HoldStagedReleasing  = "staged-releasing"
 )
 
 type CurrentOperation struct {
 	Operation, Verb, State string
-	Staged                 bool
+	Staged, Releasing      bool
 }
 
 type ContextMutationGuard interface {

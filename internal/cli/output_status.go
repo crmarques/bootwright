@@ -447,10 +447,10 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 		{Label: "State", Value: displayValue(summary.State), Tone: "state"},
 	}
 	if summary.State == "running" && !result.MutationActive {
-		rows = append(rows, field{Label: "Process", Value: "interrupted: no process holds the context (at read time)"})
+		rows = append(rows, field{Label: "Process", Value: "interrupted at read time: no process held the context; a command between its transactions reads the same"})
 	}
 	if summary.Finalization == lifecycle.FinalizationOwed {
-		rows = append(rows, field{Label: "Finalization", Value: "owed: the " + displayValue(summary.Verb) + " completed and its bookkeeping did not finish; the next step finishes it without effects"})
+		rows = append(rows, field{Label: "Finalization", Value: "owed at read time: the " + displayValue(summary.Verb) + " completed and its finalization did not, or a later apply had not registered; the next step finishes it without effects, and over a changed input then also plans the change"})
 	}
 	text.verbatimFields(rows...)
 	if summary.Floor != "" {
@@ -512,10 +512,10 @@ func writeStatusRegistration(text *display, registration *lifecycle.Registration
 	}
 	text.section("Registration")
 	if registration.State == lifecycle.RegistrationRegistering {
-		text.lines([]string{"an apply is registering in another process (at read time)"})
+		text.lines([]string{"another process held the context's lease at read time, such as an apply that is registering"})
 		return
 	}
-	text.lines([]string{"an apply stopped before it registered an operation; it holds " + strconv.Itoa(registration.Reservations) + " host reservations"})
+	text.lines([]string{"no operation was registered at read time; the context holds what an apply takes before it registers, " + strconv.Itoa(registration.Reservations) + " host reservations, and a command between its transactions reads the same"})
 }
 
 // serviceStatusToken presents a cluster or shared service status. A value

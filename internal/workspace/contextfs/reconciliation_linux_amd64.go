@@ -360,8 +360,21 @@ func (t *transaction) CurrentOperation(ctx context.Context, name string) (*conte
 	if err := json.Unmarshal(record, &operation); err != nil {
 		return nil, err
 	}
-	return &contexts.CurrentOperation{Operation: operation.ID, Verb: string(operation.Verb), State: string(operation.State),
-		Staged: operation.Verb == reconciliation.Destroy && operation.Stage != nil}, nil
+	if operation.ID != index.Current || operation.Verb != reconciliation.Apply && operation.Verb != reconciliation.Destroy || !reconciliation.ValidOperationState(operation.State) {
+		return nil, state("the current operation record does not name the operation its index names")
+	}
+	current := &contexts.CurrentOperation{Operation: operation.ID, Verb: string(operation.Verb), State: string(operation.State),
+		Staged: operation.Verb == reconciliation.Destroy && operation.Stage != nil}
+	if current.Staged && operation.State == reconciliation.OperationDone {
+		stored, err := readControllerStored(ctx, t.root, t.registry)
+		if err != nil {
+			return nil, err
+		}
+		current.Releasing = stored.data != nil && slices.ContainsFunc(stored.value.Reservations, func(reservation infrastructureservices.HostReservation) bool {
+			return reservation.Context == name && reservation.Releasing
+		})
+	}
+	return current, nil
 }
 
 func (s *Store) readOperationIndex(ctx context.Context, dir *directory, name string) ([]byte, error) {

@@ -55,6 +55,9 @@ func hold(data []byte, evidence reconciliation.Evidence, current *contexts.Curre
 		if owed, err := reconciliation.EvidenceOwed(reconciliation.Verb(current.Verb), current.Staged, data); err == nil && owed {
 			return contexts.HoldFinalizationOwed
 		}
+		if current.Staged && current.Releasing {
+			return contexts.HoldStagedReleasing
+		}
 	}
 	if evidence.Ownership == reconciliation.OwnershipRetained {
 		return contexts.HoldOwnsObjects

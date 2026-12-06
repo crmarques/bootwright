@@ -49,12 +49,14 @@ func handoff(contextName string, operation operationstore.Operation, frozen reco
 		result.Reasons = append(result.Reasons, "the operation has a latched required-log fault")
 	}
 	if held.finish != "" {
-		result.Reasons = append(result.Reasons, "the "+string(operation.Verb)+"'s finalization is owed; "+held.finish+" finishes it without effects")
+		result.Reasons = append(result.Reasons, "the "+string(operation.Verb)+"'s finalization is owed at read time, or a later apply had not registered; "+held.finish+" finishes it without effects, and over a changed input then also plans the change")
 	}
 	for _, cluster := range slices.Sorted(maps.Keys(held.signOns)) {
 		switch state := held.signOns[cluster]; state {
-		case SignOnSuspended, SignOnResuming, SignOnSuspending:
-			result.Reasons = append(result.Reasons, "the sign-on of cluster "+cluster+" is "+state+"; "+signOnCommand(state == SignOnSuspending, contextName, cluster)+" restores it")
+		case SignOnSuspended, SignOnResuming:
+			result.Reasons = append(result.Reasons, "the sign-on of cluster "+cluster+" is "+state+"; "+signOnCommand(false, contextName, cluster)+" restores it")
+		case SignOnSuspending:
+			result.Reasons = append(result.Reasons, "the sign-on of cluster "+cluster+" is suspending; "+signOnCommand(true, contextName, cluster)+" finishes the suspension, and "+signOnCommand(false, contextName, cluster)+" then restores it")
 		case SignOnActive:
 		default:
 			result.Reasons = append(result.Reasons, "the sign-on of cluster "+cluster+" is unknown: its suspension record cannot be read")

@@ -58,14 +58,21 @@ func heldCause(name string, held Disposition) (string, string, bool) {
 	current := held.Current
 	switch held.Hold {
 	case HoldInterrupted, HoldFailed, HoldUnknown:
-		return "context " + name + "'s " + current.Verb + " " + current.Operation + " is " + current.State + ", and a change would alter the input it continues from",
+		reads := current.State
+		if current.State == "running" {
+			reads = "running at read time, interrupted or between two of its transactions"
+		}
+		return "context " + name + "'s " + current.Verb + " " + current.Operation + " is " + reads + ", and a change would alter the input it continues from",
 			"bootwright status --context " + name + " names the command that continues or resolves it, or bootwright destroy --context " + name + " takes back what it owns", true
 	case HoldFinalizationOwed:
-		return "context " + name + "'s " + current.Verb + " " + current.Operation + " completed and its bookkeeping did not finish",
-			"bootwright " + current.Verb + " --context " + name + " finishes it without effects", true
+		return "context " + name + "'s " + current.Verb + " " + current.Operation + " completed and its finalization is owed, or a later apply had not registered at read time",
+			"bootwright " + current.Verb + " --context " + name + " finishes it without effects, and an apply over a changed input then also plans the change", true
+	case HoldStagedReleasing:
+		return "context " + name + "'s staged destroy " + current.Operation + " completed and the controller record still marks its host reservations releasing",
+			"bootwright status --context " + name + " says whether its finalization is owed and names the step that finishes it", true
 	case HoldUnregistered:
-		return "an apply of context " + name + " stopped before it registered an operation and still holds the context",
-			"bootwright destroy --context " + name + " releases what it reserved", true
+		return "an apply of context " + name + " had not registered an operation at read time and the context holds what it reserved; a command between its transactions reads the same",
+			"bootwright destroy --context " + name + " releases what it reserved, or, where destroy refuses operation records no index names, bootwright context delete --name " + name + " --purge --allow-orphans abandons them", true
 	}
 	return "", "", false
 }

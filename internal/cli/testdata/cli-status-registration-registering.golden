@@ -22,7 +22,7 @@
     bootwright destroy --context lab
 
   Registration
-    an apply is registering in another process (at read time)
+    another process held the context's lease at read time, such as an apply that is registering
 
   Handoff
     not ready

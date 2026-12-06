@@ -5,23 +5,33 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 func TestUpdateAndDeleteRefuseWithTheReasonTheRecordsGive(t *testing.T) {
 	t.Parallel()
 	const (
-		running     = `{"version":1,"operation":"pending","ownership":"retained"}` + "\n"
-		failed      = `{"version":1,"operation":"failed","ownership":"retained"}` + "\n"
-		unknown     = `{"version":1,"operation":"unknown","ownership":"retained"}` + "\n"
-		applied     = `{"version":1,"operation":"applied","ownership":"retained"}` + "\n"
-		interrupted = "context example's apply op-1 is running, and a change would alter the input it continues from"
-		continues   = "bootwright status --context example names the command that continues or resolves it, or bootwright destroy --context example takes back what it owns"
-		orphans     = ", then repeat the deletion; where the records refuse, abandon what it owns with bootwright context delete --name example --purge --allow-orphans"
+		running      = `{"version":1,"operation":"pending","ownership":"retained"}` + "\n"
+		failed       = `{"version":1,"operation":"failed","ownership":"retained"}` + "\n"
+		unknown      = `{"version":1,"operation":"unknown","ownership":"retained"}` + "\n"
+		applied      = `{"version":1,"operation":"applied","ownership":"retained"}` + "\n"
+		interrupted  = "context example's apply op-1 is running at read time, interrupted or between two of its transactions, and a change would alter the input it continues from"
+		owedCause    = " completed and its finalization is owed, or a later apply had not registered at read time"
+		finishes     = " --context example finishes it without effects, and an apply over a changed input then also plans the change"
+		unregistered = "an apply of context example had not registered an operation at read time and the context holds what it reserved; a command between its transactions reads the same"
+		releases     = "bootwright destroy --context example releases what it reserved, or, where destroy refuses operation records no index names, bootwright context delete --name example --purge --allow-orphans abandons them"
+		releasing    = "context example's staged destroy op-3 completed and the controller record still marks its host reservations releasing"
+		says         = "bootwright status --context example says whether its finalization is owed and names the step that finishes it"
+		continues    = "bootwright status --context example names the command that continues or resolves it, or bootwright destroy --context example takes back what it owns"
+		orphans      = ", then repeat the deletion; where the records refuse, abandon what it owns with bootwright context delete --name example --purge --allow-orphans"
 	)
 	apply := func(state string) *contexts.CurrentOperation {
 		return &contexts.CurrentOperation{Operation: "op-1", Verb: "apply", State: state}
 	}
+	stagedEvidence, _ := reconciliation.EvidenceFor(reconciliation.Destroy, reconciliation.OperationDone, true)
+	stagedBytes, _ := stagedEvidence.Bytes()
+	staged := string(stagedBytes)
 	orphan := diagnostics.Of(contexts.UnsafeDeleteWithRemediation("context example still owns realized objects; deleting it would orphan them", ""))[0].Message
 	for name, row := range map[string]struct {
 		evidence      string
@@ -37,14 +47,17 @@ func TestUpdateAndDeleteRefuseWithTheReasonTheRecordsGive(t *testing.T) {
 		"an unknown apply": {unknown, apply("unknown"), [2]string{"context example's apply op-1 is unknown, and a change would alter the input it continues from", continues + ", then repeat the update"},
 			[2]string{"context example's apply op-1 is unknown, and a change would alter the input it continues from; deleting it would orphan what it owns", continues + orphans}, false},
 		"a completed apply whose finalization is owed": {running, apply("done"),
-			[2]string{"context example's apply op-1 completed and its bookkeeping did not finish", "bootwright apply --context example finishes it without effects, then repeat the update"},
-			[2]string{"context example's apply op-1 completed and its bookkeeping did not finish; deleting it would orphan what it owns", "bootwright apply --context example finishes it without effects" + orphans}, false},
+			[2]string{"context example's apply op-1" + owedCause, "bootwright apply" + finishes + ", then repeat the update"},
+			[2]string{"context example's apply op-1" + owedCause + "; deleting it would orphan what it owns", "bootwright apply" + finishes + orphans}, false},
 		"a completed destroy whose finalization is owed": {running, &contexts.CurrentOperation{Operation: "op-2", Verb: "destroy", State: "done"},
-			[2]string{"context example's destroy op-2 completed and its bookkeeping did not finish", "bootwright destroy --context example finishes it without effects, then repeat the update"},
-			[2]string{"context example's destroy op-2 completed and its bookkeeping did not finish; deleting it would orphan what it owns", "bootwright destroy --context example finishes it without effects" + orphans}, false},
+			[2]string{"context example's destroy op-2" + owedCause, "bootwright destroy" + finishes + ", then repeat the update"},
+			[2]string{"context example's destroy op-2" + owedCause + "; deleting it would orphan what it owns", "bootwright destroy" + finishes + orphans}, false},
+		"a completed staged destroy still releasing": {staged, &contexts.CurrentOperation{Operation: "op-3", Verb: "destroy", State: "done", Staged: true, Releasing: true},
+			[2]string{},
+			[2]string{releasing + "; deleting it would orphan what it owns", says + orphans}, false},
 		"an interrupted registration": {running, nil,
-			[2]string{"an apply of context example stopped before it registered an operation and still holds the context", "bootwright destroy --context example releases what it reserved, then repeat the update"},
-			[2]string{"an apply of context example stopped before it registered an operation and still holds the context; deleting it would orphan what it owns", "bootwright destroy --context example releases what it reserved" + orphans}, false},
+			[2]string{unregistered, releases + ", then repeat the update"},
+			[2]string{unregistered + "; deleting it would orphan what it owns", releases + orphans}, false},
 		"a completed apply": {applied, apply("done"), [2]string{}, [2]string{orphan, ""}, true},
 	} {
 		t.Run(name, func(t *testing.T) {

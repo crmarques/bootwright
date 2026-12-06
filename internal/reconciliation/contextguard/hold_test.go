@@ -15,7 +15,8 @@ func TestTheGuardVerdictsDoNotMove(t *testing.T) {
 		for _, state := range []reconciliation.OperationState{reconciliation.OperationRunning, reconciliation.OperationPaused, reconciliation.OperationFailed, reconciliation.OperationUnknown, reconciliation.OperationDone} {
 			shapes = append(shapes, &contexts.CurrentOperation{Operation: "op-1", Verb: string(verb), State: string(state)})
 			if verb == reconciliation.Destroy {
-				shapes = append(shapes, &contexts.CurrentOperation{Operation: "op-1", Verb: string(verb), State: string(state), Staged: true})
+				shapes = append(shapes, &contexts.CurrentOperation{Operation: "op-1", Verb: string(verb), State: string(state), Staged: true},
+					&contexts.CurrentOperation{Operation: "op-1", Verb: string(verb), State: string(state), Staged: true, Releasing: true})
 			}
 		}
 	}
@@ -58,5 +59,12 @@ func TestTheGuardVerdictsDoNotMove(t *testing.T) {
 	data, _ := applied.Bytes()
 	if got, _ := (Guard{}).Check(context.Background(), data, &contexts.CurrentOperation{Verb: "apply", State: "done"}); got.Hold != contexts.HoldOwnsObjects {
 		t.Errorf("a finalized apply holds %q", got.Hold)
+	}
+	trimmed, _ := reconciliation.EvidenceFor(reconciliation.Destroy, reconciliation.OperationDone, true)
+	data, _ = trimmed.Bytes()
+	for releasing, want := range map[bool]string{true: contexts.HoldStagedReleasing, false: contexts.HoldOwnsObjects} {
+		if got, _ := (Guard{}).Check(context.Background(), data, &contexts.CurrentOperation{Verb: "destroy", State: "done", Staged: true, Releasing: releasing}); got.Hold != want {
+			t.Errorf("a done staged destroy releasing=%v holds %q, want %q", releasing, got.Hold, want)
+		}
 	}
 }

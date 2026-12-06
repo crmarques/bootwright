@@ -373,8 +373,8 @@ The record has three roles. It is the input the context guard grants
 guard also reads the operation record the index names current, which never
 changes a verdict and names why a refusal holds: an interrupted (running or
 paused), failed or unknown operation, a completed one whose finalization is
-owed, a registration interrupted before any index named it, or objects the
-context still owns. It
+owed, a completed staged destroy whose host reservations still read releasing,
+a registration no index named at read time, or objects the context still owns. It
 marks a [finalization](#lifecycle-unit) the next verb owes: evidence that is
 not the implied evidence of the operation the index names is a finalization that did
 not complete, or a fresh apply over it that has not registered, which the next
@@ -4511,10 +4511,11 @@ transfers no ownership.
 is not, in this order: no apply recorded or a destroy as the latest operation,
 an apply that only prepared its kind and targets, the apply not `done`, each
 block not `done` in plan order, each `unknown` block once, a latched log fault,
-an owed finalization naming the command that finishes it without effects, each
+an owed finalization naming the command that finishes it without effects (and,
+as an apply over a changed input, then also plans the change), each
 cluster whose sign-on reads suspended, suspending or resuming naming the
-`bootwright cluster sign-on resume` (or, for suspending, `suspend`) that restores
-it, or unknown when its suspension record cannot be read, and a selected input
+`bootwright cluster sign-on resume` that restores it (for suspending, after the
+`suspend` that finishes the suspension), or unknown when its suspension record cannot be read, and a selected input
 that is not the revision the apply froze, which names that revision and
 `bootwright diff --context <name>`, whose comparison names what changed. A block
 recorded `done` discharges the completion, readiness, access and ownership
