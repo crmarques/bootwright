@@ -140,9 +140,53 @@ type statusLifecycle struct {
 	Lineage      []statusLineage `json:"lineage,omitempty"`
 	Stage        *statusStage    `json:"stage,omitempty"`
 	Finalization string          `json:"finalization,omitempty"`
+	Restore      *statusRestore  `json:"restore,omitempty"`
 	Blocks       []statusBlock   `json:"blocks"`
 	Logs         []string        `json:"logs"`
 	Live         []statusLive    `json:"live"`
+}
+
+type statusRestore struct {
+	Admitted  bool                  `json:"admitted"`
+	Refused   *statusRestoreRefusal `json:"refused,omitempty"`
+	Unchecked *statusRestoreReason  `json:"unchecked,omitempty"`
+}
+
+type statusRestoreRefusal struct {
+	Stop    string `json:"code"`
+	Message string `json:"message"`
+	Remedy  string `json:"remedy"`
+	Floor   string `json:"floor,omitempty"`
+}
+
+type statusRestoreReason struct {
+	Reason string `json:"reason"`
+}
+
+func displayRestore(verdict *lifecycle.RestoreVerdict) *statusRestore {
+	if verdict == nil {
+		return nil
+	}
+	shown := &statusRestore{Admitted: verdict.Admitted}
+	if verdict.Refused != nil {
+		shown.Refused = &statusRestoreRefusal{Stop: escapeDisplayLine(verdict.Refused.Code), Message: escapeDisplayLine(verdict.Refused.Message), Remedy: escapeDisplayLine(verdict.Refused.Remedy), Floor: escapeDisplayLine(verdict.Refused.Floor)}
+	}
+	if verdict.Unchecked != "" {
+		shown.Unchecked = &statusRestoreReason{Reason: escapeDisplayLine(verdict.Unchecked)}
+	}
+	return shown
+}
+
+func restoreRows(verdict *lifecycle.RestoreVerdict) []field {
+	switch {
+	case verdict == nil:
+		return nil
+	case verdict.Refused != nil:
+		return []field{{Label: "Restore", Value: "refused (" + displayValue(verdict.Refused.Code) + "): " + displayValue(verdict.Refused.Message)}, {Label: "Remedy", Value: displayValue(verdict.Refused.Remedy)}}
+	case verdict.Unchecked != "":
+		return []field{{Label: "Restore", Value: "unchecked: " + displayValue(verdict.Unchecked)}}
+	}
+	return []field{{Label: "Restore", Value: "admitted"}}
 }
 
 type statusRegistration struct {
@@ -240,7 +284,7 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 			Operation: escapeDisplayLine(summary.Operation), Verb: escapeDisplayLine(summary.Verb),
 			State: escapeDisplayLine(summary.State), Next: escapeDisplayLine(summary.Next),
 			AnotherBuild: summary.AnotherBuild, Blocks: blocks, Logs: displayLines(summary.Logs), Live: displayLive(summary.Live),
-			Finalization: escapeDisplayLine(summary.Finalization),
+			Finalization: escapeDisplayLine(summary.Finalization), Restore: displayRestore(summary.Restore),
 		}
 		if summary.Floor != "" {
 			out.Lifecycle.Stage = &statusStage{Floor: escapeDisplayLine(summary.Floor), Clusters: displayLines(summary.Clusters), TakenBack: displayLines(summary.TakenBack)}
@@ -452,6 +496,7 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 	if summary.Finalization == lifecycle.FinalizationOwed {
 		rows = append(rows, field{Label: "Finalization", Value: "owed at read time: the " + displayValue(summary.Verb) + " completed and its finalization did not, or a later apply had not registered; the next step finishes it without effects, and over a changed input then also plans the change"})
 	}
+	rows = append(rows, restoreRows(summary.Restore)...)
 	text.verbatimFields(rows...)
 	if summary.Floor != "" {
 		text.verbatimFields(field{Label: "Stage", Value: displayValue(summary.Floor) + " and every stage built on it, taking back " + displayValue(strings.Join(summary.TakenBack, ", "))})

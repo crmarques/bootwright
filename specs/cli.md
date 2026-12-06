@@ -1052,7 +1052,12 @@ by running its verb over the records and holds the steps to exactly them):
   and stays offered;
 - over a completed staged destroy, `apply --dry-run`, `apply` and `destroy`,
   or `destroy --dry-run` and `destroy` where the restoring apply's admission
-  refuses the selected input;
+  refuses the selected input; where that refusal names a lower floor
+  (`apply.kept-block-changed` over a kept step a staged destroy takes back),
+  `apply --dry-run`, which shows the refusal, then
+  `destroy --dry-run --from-stage <floor>`, `destroy --from-stage <floor>`
+  and only then the whole `destroy`; the result's `lifecycle.restore` names
+  the verdict;
 - over a completed operation whose finalization is owed and whose blocks are
   all `done`, its own verb alone, which finalizes it without effects;
 - over a completed whole destroy, what `status` offers beside no operation

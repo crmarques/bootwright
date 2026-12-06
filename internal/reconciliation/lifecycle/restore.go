@@ -7,6 +7,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -85,25 +86,45 @@ func (d decider) restorePreparation(ctx context.Context, view View) (*reconcilia
 	return d.planner.admitPreparation(*scope)
 }
 
-func (d decider) restorable(ctx context.Context, view View, store recordReader, removal operationstore.Operation) (bool, error) {
+func (d decider) restorable(ctx context.Context, view View, store recordReader, removal operationstore.Operation) (RestoreVerdict, error) {
 	planned, err := d.planRestore(ctx, view, store, removal)
 	if err != nil {
-		return false, err
+		return RestoreVerdict{}, err
 	}
-	_, refused := d.admitRestore(view.Identity().Name, removal, planned)
-	return refused == nil, nil
+	kept, refused := d.admitRestore(view.Identity().Name, removal, planned)
+	switch {
+	case refused == nil:
+		return RestoreVerdict{Admitted: true}, nil
+	case kept.Unchecked != "":
+		return RestoreVerdict{Unchecked: kept.Unchecked}, nil
+	}
+	first := diagnostics.Of(refused)[0]
+	return RestoreVerdict{Refused: &RestoreRefusal{Code: first.Code, Message: first.Message, Remedy: first.Remediation, Floor: kept.Floor}}, nil
+}
+
+type RestoreVerdict struct {
+	Admitted  bool
+	Refused   *RestoreRefusal
+	Unchecked string
+}
+
+type RestoreRefusal struct {
+	Code    string
+	Message string
+	Remedy  string
+	Floor   string
 }
 
 func (d decider) admitRestore(name string, removal operationstore.Operation, planned restorePlan) (KeptChange, error) {
 	if planned.unplanned != nil {
 		return KeptChange{Removal: removal.ID, Unchecked: firstMessage(planned.unplanned)}, planned.unplanned
 	}
-	if changed, remedy := d.planner.keptChanges(name, planned.live, planned.judged); len(changed) != 0 {
+	if changed, remedy, floor := d.planner.keptChanges(name, planned.live, planned.judged); len(changed) != 0 {
 		why := "would freeze it differently"
 		if changed[0].Change == reconciliation.Removed {
 			why = "plans it no more"
 		}
-		kept := KeptChange{Removal: removal.ID, Remedy: remedy}
+		kept := KeptChange{Removal: removal.ID, Remedy: remedy, Floor: string(floor)}
 		for _, change := range changed {
 			kept.Steps = append(kept.Steps, change.Block)
 		}
@@ -197,7 +218,7 @@ func (s Service) addedSecrets(added reconciliation.Plan, binding capabilityBindi
 	return binding, nil
 }
 
-func (s Service) keptChanges(name string, live, fresh reconciliation.Plan) ([]reconciliation.BlockChange, string) {
+func (s Service) keptChanges(name string, live, fresh reconciliation.Plan) ([]reconciliation.BlockChange, string, reconciliation.Stage) {
 	var changed []reconciliation.BlockChange
 	var floor reconciliation.Stage
 	whole := false
@@ -216,9 +237,9 @@ func (s Service) keptChanges(name string, live, fresh reconciliation.Plan) ([]re
 		}
 	}
 	if whole || floor == "" {
-		return changed, "take back the whole context with " + contextCommand(name, "destroy --dry-run") + ", then apply again"
+		return changed, "take back the whole context with " + contextCommand(name, "destroy --dry-run") + ", then apply again", ""
 	}
-	return changed, "take it back with " + contextCommand(name, "destroy --dry-run", "--from-stage", string(floor)) + ", then apply again"
+	return changed, "take it back with " + contextCommand(name, "destroy --dry-run", "--from-stage", string(floor)) + ", then apply again", floor
 }
 
 type KeptChange struct {
@@ -228,6 +249,7 @@ type KeptChange struct {
 	Empty     bool
 	Remedy    string
 	Unchecked string
+	Floor     string
 }
 
 func (s Service) KeptChanges(ctx context.Context, name string, candidate desiredstate.Sources) (KeptChange, error) {

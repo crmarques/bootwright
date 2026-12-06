@@ -790,7 +790,7 @@ type decisionPlanner interface {
 	entryTargets(context.Context, View, operationPlan) ([]reconciliation.Block, error)
 	takeBackScope(context.Context, string, stagedFloor, liveState) ([]string, keptAnswer, error)
 	exitFrom(context.Context, string, stagedFloor, liveState, error) error
-	keptChanges(string, reconciliation.Plan, reconciliation.Plan) ([]reconciliation.BlockChange, string)
+	keptChanges(string, reconciliation.Plan, reconciliation.Plan) ([]reconciliation.BlockChange, string, reconciliation.Stage)
 	addedSecrets(reconciliation.Plan, capabilityBinding) (capabilityBinding, error)
 	automaticScope(context.Context, View, reconciliation.Selection) (*reconciliation.PreparationScope, []string, error)
 	admitPreparation(reconciliation.PreparationScope) (*reconciliation.PreparationScope, error)

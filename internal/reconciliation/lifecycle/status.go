@@ -293,7 +293,7 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if slices.ContainsFunc(result.Damaged, func(damage contexts.Damage) bool { return damage.Scope == contexts.OperationRecordDamage }) {
 		return result, selected, nil
 	}
-	if result.NextSteps, err = s.offered(ctx, view, store, operation, plan, states, summary.Next, result.Contradictions); err != nil {
+	if result.NextSteps, err = s.offered(ctx, view, store, operation, plan, states, summary.Next, summary.Restore, result.Contradictions); err != nil {
 		return nil, nil, err
 	}
 	if damaged {
@@ -368,6 +368,13 @@ func (s engine) lifecycleSummary(ctx context.Context, view View, store Operation
 		return nil, err
 	} else if owed {
 		summary.Finalization = FinalizationOwed
+	}
+	if trimmed(operation) && !pendingRemains(plan, states) {
+		verdict, err := s.decider(nil).restorable(ctx, view, store, operation)
+		if err != nil {
+			return nil, err
+		}
+		summary.Restore = &verdict
 	}
 	if staged(operation) {
 		summary.Floor, summary.Clusters, summary.TakenBack = string(operation.Stage.Floor), slices.Clone(operation.Stage.Clusters), slices.Clone(operation.Stage.TakenBack)
@@ -499,7 +506,7 @@ func idleSteps(view View, unindexed []string, room bool) []string {
 // then that removal and the deletion its apply's refusal names are offered. A
 // completed removal holding such a block is refused by both verbs, which name
 // the deletion the context guard admits, so that deletion alone is offered.
-func (s engine) offered(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, next string, contradicted []string) ([]string, error) {
+func (s engine) offered(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, next string, restore *RestoreVerdict, contradicted []string) ([]string, error) {
 	steps := []string{}
 	if operation.State == reconciliation.OperationDone {
 		held, err := unfinishedOver(ctx, store, operation, frozen, states)
@@ -527,7 +534,7 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 			if next == string(reconciliation.Apply) && !s.operationRoom(ctx, store) {
 				return s.boundSteps(ctx, view, store), nil
 			}
-			return trimmedSteps(view.Identity().Name, next), nil
+			return trimmedSteps(view.Identity().Name, next, restore), nil
 		}
 		if !unfinished && operation.Verb == reconciliation.Destroy {
 			return s.idleOffer(ctx, view, store, nil), nil
@@ -620,8 +627,12 @@ func (s Service) ledgerSteps(ctx context.Context, view View) []string {
 	return []string{removal, command}
 }
 
-func trimmedSteps(name, next string) []string {
+func trimmedSteps(name, next string, restore *RestoreVerdict) []string {
 	whole := []string{contextCommand(name, "destroy --dry-run"), contextCommand(name, string(reconciliation.Destroy))}
+	if restore != nil && restore.Refused != nil && restore.Refused.Floor != "" {
+		floor := stagedFloor{stage: reconciliation.Stage(restore.Refused.Floor)}
+		return []string{contextCommand(name, "apply --dry-run"), contextCommand(name, "destroy --dry-run", invocationFlags(floor, reconciliation.Selection{}, nil)...), contextCommand(name, string(reconciliation.Destroy), invocationFlags(floor, reconciliation.Selection{}, nil)...), whole[1]}
+	}
 	if next != string(reconciliation.Apply) {
 		return whole
 	}

@@ -960,7 +960,7 @@ func (d decider) nextOver(ctx context.Context, view View, store recordReader, op
 	if next != string(reconciliation.Apply) {
 		return next, nil
 	}
-	if restores, err := d.restorable(ctx, view, store, operation); err != nil || !restores {
+	if verdict, err := d.restorable(ctx, view, store, operation); err != nil || !verdict.Admitted {
 		return string(reconciliation.Destroy), err
 	}
 	return next, nil

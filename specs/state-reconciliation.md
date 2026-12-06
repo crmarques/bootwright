@@ -269,7 +269,8 @@ edge into an owned step frozen as a `prerequisite`.
   whole destroy when none does, as for a DNS record, the controller's client
   selection or a mirror copy a cluster's values reach. Added steps freeze the
   new requests, and the restore freezes the selected revision as its input,
-  so a repeated `apply` settles over it.
+  so a repeated `apply` settles over it. [`status`](cli.md#status-next-steps)
+  reports this verdict and the floor.
   An added step is only one the staged destroy's cumulative taken-back set
   holds or no member started; any other refuses `apply.restore-adds-new`,
   naming it, with the additive apply after the restore for what it admits, an

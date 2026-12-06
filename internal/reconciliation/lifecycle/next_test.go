@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -155,5 +156,31 @@ func TestContradictionsOverAnApplyOfferTheDeletion(t *testing.T) {
 	status, err := h.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
 	if err != nil || len(status.Contradictions) == 0 || !slices.ContainsFunc(status.NextSteps, func(step string) bool { return strings.HasPrefix(step, "bootwright context delete --name lab --purge") }) {
 		t.Fatalf("contradictions %q offer %q: %v", status.Contradictions, status.NextSteps, err)
+	}
+}
+
+func TestARefusedRestoreSaysWhyAndOffersTheLowerFloor(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := stagedHarness(t)
+	completeApply(t, h)
+	stagedDestroy(t, h, reconciliation.StageMachines)
+	admitted, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+	if err != nil || admitted.Lifecycle.Restore == nil || !admitted.Lifecycle.Restore.Admitted {
+		t.Fatalf("an admitted restore reads %+v: %v", admitted.Lifecycle, err)
+	}
+	h.capability.definitions[1].Request = json.RawMessage(`{"moved":true,"name":"host"}`)
+	status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+	if err != nil || status.Lifecycle.Restore == nil || status.Lifecycle.Restore.Refused == nil || status.Lifecycle.Restore.Refused.Code != applyKeptBlockChanged.Code {
+		t.Fatalf("a refused restore reads %+v: %v", status.Lifecycle, err)
+	}
+	want := []string{
+		"bootwright apply --dry-run --context lab",
+		"bootwright destroy --dry-run --context lab --from-stage substrates",
+		"bootwright destroy --context lab --from-stage substrates",
+		"bootwright destroy --context lab",
+	}
+	if !slices.Equal(status.NextSteps, want) || status.Lifecycle.Next != "destroy" {
+		t.Fatalf("a refused restore offers %q (next %q), want %q", status.NextSteps, status.Lifecycle.Next, want)
 	}
 }

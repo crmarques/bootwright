@@ -450,6 +450,7 @@ type LifecycleSummary struct {
 	Clusters     []string
 	TakenBack    []string
 	Finalization string
+	Restore      *RestoreVerdict
 }
 
 const FinalizationOwed = "owed"

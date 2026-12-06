@@ -75,7 +75,7 @@ func stepToken(name string, verb reconciliation.Verb, steps []string, recorded s
 			return "delete-context"
 		}
 		for _, candidate := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
-			if fields := strings.Fields(step); len(fields) < 2 || fields[1] != string(candidate) {
+			if fields := strings.Fields(step); len(fields) < 2 || fields[1] != string(candidate) || slices.Contains(fields, "--dry-run") {
 				continue
 			}
 			if recorded == "continue-"+string(candidate) || recorded == string(candidate) || recorded == "resolve" && verb == candidate {

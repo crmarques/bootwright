@@ -26,6 +26,7 @@
     Operation  op-02020202020202020202020202020202
     Verb       destroy
     State      done
+    Restore    admitted
     Stage  machines and every stage built on it, taking back addon-gitops-ocp-01, addon-logging-ocp-01, cluster-install-ocp-01, machine-rhel-01
 
   Add-ons
