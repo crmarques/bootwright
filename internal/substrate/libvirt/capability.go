@@ -2,6 +2,7 @@ package libvirt
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -381,6 +382,21 @@ func hostReading(request HostRequest, digest string) lifecycle.EffectReading {
 	}
 }
 
+func (HostCapability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
+	request, err := DecodeHostRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	return settled(hostReading(request, block.RequestDigest), verb, evidence)
+}
+
+func settled(reading lifecycle.EffectReading, verb reconciliation.Verb, evidence []byte) error {
+	if verb == reconciliation.Destroy {
+		return reading.Absence(evidence)
+	}
+	return reading.Presence(evidence)
+}
+
 func (c HostCapability) prepare(ctx context.Context, execution lifecycle.Execution) (HostRequest, error) {
 	if err := ctx.Err(); err != nil {
 		return HostRequest{}, err
@@ -475,6 +491,14 @@ func machineReading(request MachineRequest, digest string) lifecycle.EffectReadi
 		Unremoved:  func(evidence []byte) error { return ValidateMachineUnremoved(evidence, request, digest) },
 		Unfinished: func(evidence []byte) error { return ValidateMachineRemovalUnfinished(evidence, request, digest) },
 	}
+}
+
+func (MachineCapability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
+	request, err := DecodeMachineRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	return settled(machineReading(request, block.RequestDigest), verb, evidence)
 }
 
 func (c MachineCapability) prepare(ctx context.Context, execution lifecycle.Execution) (MachineRequest, error) {

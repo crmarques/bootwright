@@ -277,6 +277,28 @@ func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Exec
 	return observation, nil
 }
 
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := DecodeEraseRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	mismatch := stopEvidenceMismatch.Fail("the physical erase evidence of "+block.Object+" does not prove its frozen request", "")
+	if verb != reconciliation.Destroy {
+		if eraseEvidence(data, request, block.RequestDigest, false) != nil {
+			return mismatch
+		}
+		return nil
+	}
+	if waivedRetention(data, block.RequestDigest) {
+		return nil
+	}
+	effective, err := relaxedRequest(request, block.Relaxation)
+	if err != nil || eraseEvidence(data, effective, block.RequestDigest, true) != nil {
+		return mismatch
+	}
+	return nil
+}
+
 func observedRemoval(effective EraseRequest, waived bool, digest string, evidence json.RawMessage) lifecycle.Observation {
 	effect, unread := removalReading(effective, waived, digest, evidence)
 	observation := lifecycle.Observation{Effect: effect, Evidence: evidence}

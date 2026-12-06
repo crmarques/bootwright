@@ -840,3 +840,84 @@ func TestALostEnrollmentReplyResolvesDoneAndARetryRecordsUnchanged(t *testing.T)
 		t.Fatalf("retry outcome=%s state=%s err=%v", retry.Outcome, retry.Evidence, err)
 	}
 }
+
+func TestTheEnrollmentValidatesItsOwnEvidence(t *testing.T) {
+	ctx, release := BeginInvocation(t.Context())
+	defer release()
+	written := func(verb reconciliation.Verb, responses ...string) (Capability, reconciliation.Block, json.RawMessage) {
+		capability, execution, _, _ := enrollmentFixture(t, responses...)
+		var data json.RawMessage
+		var err error
+		switch {
+		case verb == reconciliation.Apply && len(responses) == 3:
+			var observed lifecycle.Observation
+			observed, err = capability.Observe(ctx, execution)
+			if observed.Effect != reconciliation.EffectCompleted {
+				t.Fatalf("observation %+v", observed)
+			}
+			data = observed.Evidence
+		case verb == reconciliation.Destroy && len(responses) == 1:
+			var observed lifecycle.Observation
+			observed, err = capability.ObserveRemoval(ctx, execution)
+			if observed.Effect != reconciliation.EffectCompleted {
+				t.Fatalf("observation %+v", observed)
+			}
+			data = observed.Evidence
+		case verb == reconciliation.Apply:
+			var result lifecycle.Result
+			result, err = capability.Apply(ctx, execution)
+			data = result.Evidence
+		default:
+			var result lifecycle.Result
+			result, err = capability.Destroy(ctx, execution)
+			data = result.Evidence
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return capability, execution.Block, data
+	}
+	for _, c := range []struct {
+		verb      reconciliation.Verb
+		responses []string
+	}{
+		{reconciliation.Apply, []string{"ready", "ready", "bootwright", "0"}},
+		{reconciliation.Apply, []string{"absent", "ready", "bootwright", "0"}},
+		{reconciliation.Apply, []string{"ready", "bootwright", "0"}},
+		{reconciliation.Destroy, []string{"ready", "absent"}},
+		{reconciliation.Destroy, []string{"absent", "absent"}},
+		{reconciliation.Destroy, []string{"absent"}},
+	} {
+		capability, block, data := written(c.verb, c.responses...)
+		if err := capability.ValidateEvidence(block, c.verb, data); err != nil {
+			t.Fatalf("%s %v: own evidence %s refused: %v", c.verb, c.responses, data, err)
+		}
+		other := reconciliation.Apply
+		if c.verb == reconciliation.Apply {
+			other = reconciliation.Destroy
+		}
+		var recorded Evidence
+		if err := json.Unmarshal(data, &recorded); err != nil {
+			t.Fatal(err)
+		}
+		foreign := block
+		foreign.RequestDigest = strings.Repeat("b", 64)
+		for name, refused := range map[string]func() error{
+			"undecodable": func() error { return capability.ValidateEvidence(block, c.verb, json.RawMessage("[")) },
+			"unknown member": func() error {
+				return capability.ValidateEvidence(block, c.verb, append(data[:len(data)-1:len(data)-1], `,"extra":1}`...))
+			},
+			"other request": func() error { return capability.ValidateEvidence(foreign, c.verb, data) },
+			"other verb":    func() error { return capability.ValidateEvidence(block, other, data) },
+			"unknown state": func() error {
+				changed, _ := json.Marshal(Evidence{recorded.Request, "partial"})
+				return capability.ValidateEvidence(block, c.verb, changed)
+			},
+			"nil": func() error { return capability.ValidateEvidence(block, c.verb, nil) },
+		} {
+			if refused() == nil {
+				t.Fatalf("%s %v: %s evidence accepted", c.verb, c.responses, name)
+			}
+		}
+	}
+}

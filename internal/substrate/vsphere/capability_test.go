@@ -475,3 +475,61 @@ func TestAVSphereRemovalNamesItsMediaAndSeedSweepAndKeepsLateDisks(t *testing.T)
 		t.Fatalf("the apply reads %+v", apply)
 	}
 }
+
+func TestTheMachineValidatesItsOwnEvidence(t *testing.T) {
+	_, e, obs := fixture(t)
+	f := &fakeRunner{e: obs}
+	c := NewMachine(f)
+	applied, err := c.Apply(t.Context(), e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed, err := c.Observe(t.Context(), e)
+	if err != nil || observed.Effect != reconciliation.EffectCompleted {
+		t.Fatalf("observation %+v (%v)", observed, err)
+	}
+	e.PreviousEvidence = applied.Evidence
+	f.e = Evidence{Request: obs.Request, Answered: true, Postcondition: true, Absent: true, VCenterUUID: obs.VCenterUUID, VMHome: obs.VMHome, StagingDatastoreRef: obs.StagingDatastoreRef, Disks: []Disk{}}
+	destroyed, err := c.Destroy(t.Context(), e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed, err := c.ObserveRemoval(t.Context(), e)
+	if err != nil || removed.Effect != reconciliation.EffectCompleted {
+		t.Fatalf("removal observation %+v (%v)", removed, err)
+	}
+	for name, c := range map[string]struct {
+		verb reconciliation.Verb
+		data json.RawMessage
+	}{
+		"apply": {reconciliation.Apply, applied.Evidence}, "observe": {reconciliation.Apply, observed.Evidence},
+		"destroy": {reconciliation.Destroy, destroyed.Evidence}, "observe removal": {reconciliation.Destroy, removed.Evidence},
+	} {
+		if err := NewMachine(nil).ValidateEvidence(e.Block, c.verb, c.data); err != nil {
+			t.Fatalf("own %s evidence refused: %v", name, err)
+		}
+	}
+	other := e.Block
+	other.RequestDigest = strings.Repeat("b", 64)
+	creating := obs
+	creating.Postcondition = false
+	for name, c := range map[string]struct {
+		block reconciliation.Block
+		verb  reconciliation.Verb
+		data  json.RawMessage
+	}{
+		"undecodable":       {e.Block, reconciliation.Apply, json.RawMessage("[")},
+		"unknown member":    {e.Block, reconciliation.Apply, append(applied.Evidence[:len(applied.Evidence)-1:len(applied.Evidence)-1], `,"extra":1}`...)},
+		"another request":   {other, reconciliation.Apply, applied.Evidence},
+		"another removal":   {other, reconciliation.Destroy, destroyed.Evidence},
+		"a creating VM":     {e.Block, reconciliation.Apply, mustJSON(t, creating)},
+		"a present VM gone": {e.Block, reconciliation.Destroy, applied.Evidence},
+		"an absent VM made": {e.Block, reconciliation.Apply, destroyed.Evidence},
+		"nil apply":         {e.Block, reconciliation.Apply, nil},
+		"nil destroy":       {e.Block, reconciliation.Destroy, nil},
+	} {
+		if NewMachine(nil).ValidateEvidence(c.block, c.verb, c.data) == nil {
+			t.Fatalf("%s evidence accepted", name)
+		}
+	}
+}

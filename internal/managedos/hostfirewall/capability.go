@@ -435,6 +435,40 @@ func decodeFirewallEvidence(data []byte, digest string) (FirewallEvidence, error
 	return evidence, nil
 }
 
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := DecodeFirewallRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	mismatch := firewallEvidenceMismatch.Fail("the host firewall evidence of Machine/"+request.Identity.Object+" names another request or version", "")
+	if verb == reconciliation.Destroy && request.Preparation {
+		if len(data) != 0 {
+			return mismatch
+		}
+		return nil
+	}
+	if verb == reconciliation.Destroy && !request.Direct {
+		if stopped, err := reconciliation.DecodeEvidence[stoppedRemoval](data, installation.MaxEvidenceBytes, "host firewall"); err == nil {
+			if stopped.Machine != request.Identity.Object || stopped.Request != block.RequestDigest || !stopped.StoppedOrAbsent {
+				return mismatch
+			}
+			return nil
+		}
+	}
+	evidence, err := reconciliation.DecodeEvidence[FirewallEvidence](data, installation.MaxEvidenceBytes, "host firewall")
+	if err != nil || evidence.Request != block.RequestDigest || evidence.Version != FirewallEvidenceVersion ||
+		evidence.Retired && (verb != reconciliation.Destroy || !evidence.Absent || !evidence.Postcondition) ||
+		!slices.Contains([]string{"", "ready", firewallAbsent, "drifted", "foreign"}, evidence.SSHPolicy) {
+		return mismatch
+	}
+	for _, service := range evidence.Services {
+		if !slices.Contains([]string{firewallOwned, firewallAbsent, "foreign"}, service.State) {
+			return mismatch
+		}
+	}
+	return nil
+}
+
 func firewallEffect(evidence FirewallEvidence, request FirewallRequest, digests map[string]string, removal bool) reconciliation.EffectState {
 	effect, _ := readFirewall(evidence, request, digests, removal)
 	return effect

@@ -452,6 +452,23 @@ func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Exec
 	return c.observe(ctx, execution, reconciliation.Destroy)
 }
 
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := DecodeRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	marker, err := MarkerFor(request, block.RequestDigest)
+	if err != nil {
+		return err
+	}
+	mismatch := installEvidenceInvalid.Fail("the installation evidence of Machine/"+block.Object+" names another request, marker or state than the block froze", "")
+	evidence, err := decodeEvidence(data, block.RequestDigest)
+	if err != nil || verb != reconciliation.Destroy && evidence.Marker != "" && evidence.Marker != string(marker) {
+		return mismatch
+	}
+	return nil
+}
+
 // installationEffect is the one reading of an installation observation for
 // the verb the block was frozen for: an apply's checks are its presence, no
 // effect and partial forms, a removal's its withdrawn, presence and unfinished

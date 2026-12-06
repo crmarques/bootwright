@@ -8,6 +8,12 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
+type stoppedRemoval struct {
+	Machine         string `json:"machine"`
+	Request         string `json:"request"`
+	StoppedOrAbsent bool   `json:"stoppedOrAbsent"`
+}
+
 func removalReceipt(e lifecycle.Execution) (json.RawMessage, error) {
 	var saved json.RawMessage
 	for _, receipt := range e.RemovalPreparations {
@@ -68,11 +74,7 @@ func (c Capability) observeInstalledRemoval(ctx context.Context, e lifecycle.Exe
 			return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 		}
 		if stopped {
-			proof, err := json.Marshal(struct {
-				Machine         string `json:"machine"`
-				Request         string `json:"request"`
-				StoppedOrAbsent bool   `json:"stoppedOrAbsent"`
-			}{r.Identity.Object, e.Block.RequestDigest, true})
+			proof, err := json.Marshal(stoppedRemoval{r.Identity.Object, e.Block.RequestDigest, true})
 			return lifecycle.Observation{Effect: reconciliation.EffectPartial, Evidence: proof}, err
 		}
 	}

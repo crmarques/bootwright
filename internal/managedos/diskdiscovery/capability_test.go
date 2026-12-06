@@ -306,6 +306,80 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 			t.Fatalf("the frozen nothing = %+v (%v)", result, err)
 		}
 	})
+	t.Run("the capability validates its own evidence", func(t *testing.T) {
+		current := execution
+		current.Incarnation = input.Context.Incarnation
+		validateDiscoveryEvidence(t, owner, runner, current, prepared, result.Evidence)
+	})
+}
+
+func validateDiscoveryEvidence(t *testing.T, owner Capability, runner *inventoryRunner, execution lifecycle.Execution, prepared []json.RawMessage, applied json.RawMessage) {
+	ctx := context.Background()
+	written := map[reconciliation.Verb]map[string]json.RawMessage{reconciliation.Apply: {"apply": applied}, reconciliation.Destroy: {}}
+	observing := execution
+	observing.ApplyPreparations = prepared
+	observation, err := owner.Observe(ctx, observing)
+	if err != nil || observation.Effect != reconciliation.EffectCompleted {
+		t.Fatalf("observation = %+v, %v", observation, err)
+	}
+	written[reconciliation.Apply]["observe"] = observation.Evidence
+	kept, err := owner.Destroy(ctx, lifecycle.Execution{Block: execution.Block, PreviousEvidence: applied})
+	if err != nil || kept.Outcome != reconciliation.OutcomeUnchanged {
+		t.Fatalf("destroy of a completed discovery = %+v, %v", kept, err)
+	}
+	written[reconciliation.Destroy]["completed destroy"] = kept.Evidence
+	removed, err := owner.ObserveRemoval(ctx, lifecycle.Execution{Block: execution.Block, PreviousEvidence: applied})
+	if err != nil || removed.Effect != reconciliation.EffectCompleted {
+		t.Fatalf("removal observation of a completed discovery = %+v, %v", removed, err)
+	}
+	written[reconciliation.Destroy]["completed removal observation"] = removed.Evidence
+	before := runner.evidence
+	runner.unfinished = true
+	unfinished, err := owner.ObserveRemoval(ctx, observing)
+	runner.unfinished, runner.evidence = false, before
+	if err != nil || unfinished.Effect != reconciliation.EffectPartial {
+		t.Fatalf("removal observation of an unfinished discovery = %+v, %v", unfinished, err)
+	}
+	written[reconciliation.Apply]["unfinished observation"] = unfinished.Evidence
+	written[reconciliation.Destroy]["unfinished removal observation"] = unfinished.Evidence
+	for verb, records := range written {
+		for name, data := range records {
+			if err := owner.ValidateEvidence(execution.Block, verb, data); err != nil {
+				t.Fatalf("%s evidence refused for %s: %v", name, verb, err)
+			}
+		}
+	}
+	proof, err := reconciliation.DecodeEvidence[DiscoveryEvidence](applied, diskselection.MaxReportBytes+4096, "disk discovery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := func(edit func(*DiscoveryEvidence)) json.RawMessage {
+		changed := proof
+		edit(&changed)
+		data, err := json.Marshal(changed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	for _, test := range []struct {
+		name string
+		verb reconciliation.Verb
+		data json.RawMessage
+	}{
+		{"undecodable", reconciliation.Apply, json.RawMessage("[")},
+		{"unknown member", reconciliation.Apply, append(json.RawMessage(`{"extra":true,`), applied[1:]...)},
+		{"another request", reconciliation.Apply, edited(func(e *DiscoveryEvidence) { e.Request = strings.Repeat("0", 64) })},
+		{"another version", reconciliation.Destroy, edited(func(e *DiscoveryEvidence) { e.Version = "other" })},
+		{"completed without cleanup", reconciliation.Apply, edited(func(e *DiscoveryEvidence) { e.Cleaned = false })},
+		{"completed without a report", reconciliation.Apply, edited(func(e *DiscoveryEvidence) { e.Report = nil })},
+		{"no apply evidence", reconciliation.Apply, nil},
+		{"no removal evidence", reconciliation.Destroy, nil},
+	} {
+		if reports := diagnostics.Of(owner.ValidateEvidence(execution.Block, test.verb, test.data)); len(reports) != 1 || reports[0].Code != discoveryEvidenceMismatch.Code {
+			t.Errorf("%s: validation = %+v, want %s", test.name, reports, discoveryEvidenceMismatch.Code)
+		}
+	}
 }
 
 func TestDiscoveryRefinementChangesOnlyUninstalledSelectionPolicy(t *testing.T) {

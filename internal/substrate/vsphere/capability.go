@@ -2,6 +2,7 @@ package vsphere
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -278,6 +279,17 @@ func (c MachineCapability) ObserveRemoval(ctx context.Context, e lifecycle.Execu
 		err = reportRetainedHome(ctx, e, observed.Evidence)
 	}
 	return observed, err
+}
+
+func (MachineCapability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
+	if verb == reconciliation.Destroy {
+		return validateAbsence(evidence, block.RequestDigest)
+	}
+	r, err := DecodeRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	return ValidatePresence(evidence, r, block.RequestDigest)
 }
 
 func (c MachineCapability) StartPower(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {

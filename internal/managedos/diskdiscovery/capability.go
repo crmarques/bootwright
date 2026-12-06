@@ -576,6 +576,14 @@ func completedDiscovery(block reconciliation.Block, evidence json.RawMessage) bo
 	return err == nil && proof.Completed && proof.Cleaned
 }
 
+func (Capability) ValidateEvidence(block reconciliation.Block, _ reconciliation.Verb, data json.RawMessage) error {
+	proof, report, err := discoveryEvidence(data, block.RequestDigest)
+	if err != nil || proof.Completed && (!proof.Cleaned || report.Validate() != nil) {
+		return discoveryEvidenceMismatch.Fail("the disk discovery evidence of "+block.Object+" does not match its request", "")
+	}
+	return nil
+}
+
 func frozenCompletion(block reconciliation.Block) error {
 	if !lifecycle.RecordedNoAction(block) {
 		return nil

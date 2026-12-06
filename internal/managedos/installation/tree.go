@@ -344,6 +344,18 @@ func (TreeCapability) Unresolved(verb reconciliation.Verb, block reconciliation.
 	return lifecycle.Drifted(verb, "the shared package tree", lifecycle.PlacedOn(request.Placement), installEvidenceInvalid.Fail("the tree identity differs from the frozen media source", ""))
 }
 
+func (TreeCapability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := DecodeTreeRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	evidence, err := decodeTreeEvidence(data, block.RequestDigest)
+	if err != nil || treeEffect(evidence, request, verb == reconciliation.Destroy) == reconciliation.EffectUnknown {
+		return installEvidenceInvalid.Fail("the package tree evidence of "+request.Identity.Profile+" names another request, version or source than the block froze", "")
+	}
+	return nil
+}
+
 func (TreeCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	request, err := DecodeTreeRequest(block.Request)
 	if err != nil {

@@ -338,6 +338,25 @@ func evidence(e lifecycle.Execution, condition string) json.RawMessage {
 	return data
 }
 
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := decode(block)
+	if err != nil {
+		return err
+	}
+	recorded, err := reconciliation.DecodeEvidence[Evidence](data, 1<<10, "machine enrollment")
+	if err != nil {
+		return err
+	}
+	states := []string{stateCreated, stateFound, "ready"}
+	if verb == reconciliation.Destroy {
+		states = []string{stateRemoved, stateAbsent}
+	}
+	if recorded.Request != block.RequestDigest || !slices.Contains(states, recorded.State) {
+		return refused(request.Placement, "its recorded enrollment evidence", "report the refusal as a defect: the evidence names another request or a state its "+string(verb)+" never records")
+	}
+	return nil
+}
+
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
 }
