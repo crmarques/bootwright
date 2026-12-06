@@ -38,6 +38,11 @@ var (
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "an attempt could not record its start, so it performed no effect", Remedy: "repeat the operation",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitDefect}}}
+	engineDependencyUnsettled = diagnostics.Stop{Code: "engine.dependency-unsettled", Level: diagnostics.LevelAttempt, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,
+		Meaning: "an attempt's start was refused because its block is not pending or failed, or a frozen dependency is not done, so it performed no effect",
+		Remedy:  "repeat the operation; report it if it stops the same way",
+		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitDefect}}}
 	applyUnresolved = diagnostics.Stop{Code: "apply.unresolved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseUnclassified, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the apply ended with an effect whose outcome is unproved", Remedy: "repeat the apply, which observes that effect before anything else starts",
@@ -495,7 +500,7 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}}}
 )
 
-var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineRecordsDenied, engineRecordsDevice, engineEscaped, engineStartUnrecorded, lendUndeclared,
+var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineRecordsDenied, engineRecordsDevice, engineEscaped, engineStartUnrecorded, engineDependencyUnsettled, lendUndeclared,
 	applyUnresolved, destroyUnresolved, applyIncomplete, destroyIncomplete, startPowerRefused, destroyInUse, destroyAccessUnproved, destroyConsumerSurvives,
 	engineRecordsContradict, engineOtherVerbIncomplete, applyRecordsMissing, destroyRecordsMissing, applyInputChanged,
 	applyNotAnAddition, applyPrerequisiteLost, applyNothingDeclared, applyStageEmpty, applyControllerUnproved, applyTargetOwnershipMissing, applyTargetUnknown, applyStageExcludesRetry, applyUntilUnknown,

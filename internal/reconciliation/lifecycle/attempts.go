@@ -176,7 +176,35 @@ func (s Service) startAttempt(ctx context.Context, run invocation, block reconci
 		_, unreadable := retryWaiting(ctx, run.store, run.operation, block.ID)
 		return 0, retryHeld{block: block.ID, unreadable: unreadable}
 	}
+	if err := startAdmitted(ctx, run, block); err != nil {
+		return 0, err
+	}
 	return run.store.StartAttempt(ctx, run.operation.ID, block.ID, s.ranUnder(block))
+}
+
+func startAdmitted(ctx context.Context, run invocation, block reconciliation.Block) error {
+	if run.deferredSource[block.ID] != nil {
+		return engineDependencyUnsettled.Fail("the attempt of the block "+block.ID+" was refused: it waits on a source this invocation deferred, so it performed no effect", "")
+	}
+	states := reconciliation.BlockStates{}
+	for _, id := range append([]string{block.ID}, block.Dependencies...) {
+		if _, frozen := run.plan.Block(id); !frozen && id != block.ID {
+			continue
+		}
+		record, err := run.store.Block(ctx, run.operation.ID, id)
+		if err != nil {
+			return err
+		}
+		states[id] = record.State
+	}
+	refusal := reconciliation.AdmitStart(run.plan, states, block)
+	switch {
+	case refusal.WaitsOn != "":
+		return engineDependencyUnsettled.Fail("the attempt of the block "+block.ID+" was refused: its frozen dependency "+refusal.WaitsOn+" is "+string(refusal.State)+", not done, so it performed no effect", "")
+	case refusal != (reconciliation.StartRefusal{}):
+		return engineDependencyUnsettled.Fail("the attempt of the block "+block.ID+" was refused: the block is "+string(refusal.State)+", neither pending nor failed, so it performed no effect", "")
+	}
+	return nil
 }
 
 // retryUnobserved reports whether an apply's block waits on an observation:

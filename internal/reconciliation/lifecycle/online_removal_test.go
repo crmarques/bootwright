@@ -388,6 +388,7 @@ func TestRetiredRemovalContinuesAfterAnUnknownInverseBeforeItsHost(t *testing.T)
 	completeApply(t, h)
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeUnknown}}
 	result, err := destroy(h)
+	noUnsettledStart(t, err)
 	if err == nil || result.Receipt.State != string(reconciliation.OperationUnknown) || !slices.Equal(h.capability.destroys, []string{"storage", "installation"}) {
 		t.Fatalf("seeded lost inverse did not fire: %+v, removed %v (%v)", result, h.capability.destroys, err)
 	}

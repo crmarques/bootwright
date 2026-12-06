@@ -1716,7 +1716,13 @@ entry custody holds.
 An `attempt` starts once every dependency is `done` and the block's stage is
 selected; a `retry` is a new attempt of a failed block the selection admits,
 started under the same rules, so independent failed blocks are retried
-together (D144). Either records `running` before its first side effect and
+together (D144). The one place the engine starts an attempt, behind the
+[declared retry boundary](#declared-retry-boundary), reads the records of the
+block and of its frozen dependencies and refuses `engine.dependency-unsettled`
+unless the block is `pending` or `failed`, every frozen dependency is `done`
+and no source of it was deferred; the scheduler admits by the same predicate
+(`TestAStartWithAnUnsettledDependencyIsRefused`,
+`TestReadyAndTheSchedulerAgreeWithAdmitStart`). Either records `running` before its first side effect and
 then its [attempt outcome](#attempt-outcomes). An `observe` step is a
 resolution and records its [resolution outcome](#resolution-outcomes);
 unproved blocks are observed before any other step starts. A resolution is not
@@ -1726,8 +1732,9 @@ retried by the same invocation as any failed block is, so its dependents can
 start there too (D146). Its progress row then stays running into that retry,
 and is settled `failed` if the invocation stops before the retry starts.
 
-An attempt that cannot start, because this executable lacks its implementation
-or the store refuses to allocate its number and record `running`, performs no
+An attempt that cannot start, because this executable lacks its implementation,
+its start guard refuses it (`engine.dependency-unsettled`, which keeps its own
+diagnostic) or the store refuses to allocate its number and record `running`, performs no
 effect and records no outcome. The log-fault flag is unchanged. The invocation
 re-reads the block's record and holds what it reads: the state it had,
 `pending` or the `failed` it was retrying, or `running` when the start's final
