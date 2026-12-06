@@ -1837,9 +1837,8 @@ Resolution follows explicit access: an unknown or excluded name fails
 controller for fails `access.unavailable`, both with exit `1`, empty standard
 output and no effect. Power uses the same lifecycle progress rule restricted
 to proved realization steps of Machine bindings that declare a deletion face.
-A Machine whose provider emulates its management
-controller is reachable while the provider's machine block for it stands, that
-controller being one of the block's effects: from when the block
+A Machine its substrate creates is reachable through that arm's management
+controller while the provider's Machine block stands, from when the block
 completed under the current apply, whatever the installation reached, until a
 removal proves it gone. A stop of one the
 current destroy [removed](substrates.md#identity-and-power-operations) exits

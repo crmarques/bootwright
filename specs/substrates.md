@@ -26,7 +26,8 @@ This contract realizes the libvirt, bare-metal, KubeVirt and vSphere Machine arm
 identities `substrate-host-libvirt-v1` and `machine-libvirt-v1`, `baremetal`
 selects `machine-baremetal-v1`, and `kubevirt` selects
 `substrate-host-kubevirt-v1` and `machine-kubevirt-v1`, whether it names its
-host through `kubeconfigRef` or `hostClusterRef`. A provider host block
+host through `kubeconfigRef` or `hostClusterRef`. `vsphere` selects
+`machine-vsphere-v1`. A provider host block
 is planned for every libvirt and KubeVirt `InfraProvider` in the selected
 graph, and a machine block for every Machine on any realized provider whose
 OS is not provided (`os.install` or `os.clusterInstalled`). A bare-metal `InfraProvider` plans no block
@@ -968,6 +969,28 @@ or any route, naming the other unit; a removal refuses the same way with the
 collision stated but not the other unit's name, because the destroy assert reads
 fixed-key evidence. Held routes alone read as this provider's remains, so a
 removal over them is unfinished, not unknown.
+
+## Machine arm lifecycle contract
+
+Each Machine arm proves its own target from the frozen apply request and
+its recorded evidence. The [capability contract](state-reconciliation.md#capability-contract)
+defines the realizing role, and [quiescence before removal](state-reconciliation.md#quiescence-before-removal)
+defines how the engine reacts when a probe cannot prove the target's state.
+Silence leaves the state unknown.
+
+| Implementation | Role | Registered power | Quiescence | Removal | Data loss | Root reset | Claim keys | Containment | Capacity admission | Abandon loci |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `machine-libvirt-v1` | realizes-machine | emulated management controller | native observation | delete | data-loss | machine-libvirt-root-reset-v1 | bmc, libvirt-domain, path, socket, unit | none | libvirt capacity | none |
+| `machine-kubevirt-v1` | realizes-machine | VirtualMachine on its host cluster | native observation | delete | data-loss | machine-kubevirt-root-reset-v1 | kubevirt-vm | hostClusterRef only | none | none |
+| `machine-vsphere-v1` | realizes-machine | VM on its vCenter | native observation | delete | data-loss | none | none | none | none | none |
+| `machine-baremetal-v1` | realizes-machine | BMC | start power | release | none | none | bmc, bmc-mac, bmc-system | none | none | none |
+
+`TestMachineArmTableMatchesPorts` checks this table against the bound
+implementations and their recorded-request fixtures. KubeVirt's reset
+requires an external kubeconfig and an ordinary root volume. Hosted and
+template-backed Machines have no reset through that arm. A realizing step has
+no abandon locus of its own. Abandon loci belong to eligible steps on its
+host. A new arm follows the [implementation touch set](architecture.md#adding-an-implementation-of-an-existing-capability).
 
 ## Machine realization
 
@@ -2121,13 +2144,27 @@ portgroup's tag policy and MTU; Managed OS owns the guest NMState. TPM 2.0
 needs an existing key provider. A TPM-enabled clone gets a new device identity
 and persistent key state; it never inherits the template's TPM secrets.
 
+### Ownership and evidence
+
 The create or clone request writes an ownership marker binding context, Machine
 and original apply operation atomically with creation. Replay reconciles that
 marker and refuses on a name collision. Persist the vCenter instance UUID, VM
 managed-object reference and instance UUID, and the identity of every owned
 disk. Compare live evidence before power, media, seed and removal effects.
+The binding has no separate reservation key. vCenter's ownership marker and
+recorded native identifiers bind the VM and its backing to the apply.
+
+### Observation and quiescence
+
 A failed observation is unknown. Refuse a conflicting live identity, an
 ambiguous recovery or an unproved backing before issuing a destructive call.
+The quiescence probe accepts proved absence, a stopped VM with its disks
+already retired, a VM proved off in its creating phase, or a proved owned VM
+that is off. A proved running VM names its stop command. A reading that
+cannot prove the VM's identity, power, or the end of a creation task is
+unproved.
+
+### Media and removal
 
 The media port reserves a unique private staging location before uploading,
 checks ownership and read-back before attachment, and binds each release to
@@ -2139,7 +2176,8 @@ If the final name is occupied and the move's proof was lost, stop for operator
 reconciliation with the vCenter task history and the recorded staging identity.
 The template path injects sensitive cloud-init material through guestinfo
 only on the owned VM. Both paths require a pinned Machine host key and a
-positive completion witness. Removal requires power off and a complete disk
+positive completion witness. Removal consumes `data-loss` authorization and
+requires power off and a complete disk
 inventory. Preserve the source template and foreign backing, dispose only of
 recorded ordinary disks and media, and observe their absence. Remove each
 owned VMDK under the configuration revision used to inspect it, then unregister
@@ -2163,6 +2201,10 @@ vCenter that does not answer, or refuses the read, refuses the removal the
 same way. A template or folder vCenter positively does not find ends the
 wait, since vCenter deletes neither while a clone or create uses it. A refusal during a destroy names the
 destroy, never an apply.
+
+vSphere has no root reset port. Removing the VM and its recorded disks is the
+supported lifecycle operation. An in-place reset is tracked in
+[B2117](milestones/m1.md#b2117).
 
 ## Identity and power operations
 
@@ -2289,8 +2331,8 @@ a Machine whose provider emulates a BMC is reached at its allocated port from
 the provider host, and only while the context owns the realization that BMC
 belongs to. A pin is read from the apply behind the current operation: the
 current apply, or, while a destroy is current, the apply it takes back, whose
-record must be readable. A Machine its substrate created, on the libvirt or
-KubeVirt arm, is removed when the current destroy proved its realization block
+record must be readable. A Machine its substrate created is removed when the
+current destroy proved its realization block
 gone, or when that destroy replaces a failed one and no longer names a block
 its apply completed, since a replacement keeps only what is not proved gone: `machine stop`, `--force` included, reports it
 `off` and unchanged with no `previous`, lending, binding and running nothing;
