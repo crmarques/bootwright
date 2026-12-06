@@ -89,6 +89,16 @@ func (c Capability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (
 	}
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: result.Evidence}, nil
 }
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	e, err := driver.DecodeEvidence(data, block.RequestDigest, EvidenceVersion)
+	if err != nil {
+		return err
+	}
+	if e.Retired != (verb == reconciliation.Destroy) {
+		return fmt.Errorf("cluster network evidence records the effect of another verb")
+	}
+	return nil
+}
 func (c Capability) Quiescent(ctx context.Context, p lifecycle.Probe) (lifecycle.Quiescence, error) {
 	if err := ctx.Err(); err != nil {
 		return lifecycle.Quiescence{}, err
