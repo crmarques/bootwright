@@ -2,6 +2,7 @@ package reconciliation
 
 import (
 	"cmp"
+	"encoding/hex"
 	"slices"
 	"strings"
 )
@@ -19,9 +20,10 @@ type RemainsLine struct {
 }
 
 const (
-	RemainsCleared     = "cleared, not sanitized"
-	RemainsClearImpact = "metadata-clear"
-	RemainsRootDisk    = "root disk"
+	RemainsCleared      = "cleared, not sanitized"
+	RemainsClearImpact  = "metadata-clear"
+	RemainsRootDisk     = "root disk"
+	RemainsRelaxedClear = " (relaxed from logical-overwrite)"
 )
 
 var remainsWhy = map[string]string{
@@ -145,14 +147,32 @@ func clearedOf(block Block) []remainsEntry {
 		entries = append(entries, remainsEntry{machine: block.Object, class: EffectDiskOverwrite, line: RemainsLine{Object: RemainsRootDisk, Location: RootOf(block.Object), Why: RemainsCleared}})
 	}
 	for _, impact := range block.Impacts {
-		fields := strings.Fields(impact)
+		fields := strings.Fields(strings.TrimSuffix(impact, RemainsRelaxedClear))
 		if len(fields) != 2 || fields[0] != RemainsClearImpact {
 			continue
 		}
-		location := LocationMachine + "/" + block.Object + "/" + MachineDisk + "/" + fields[1]
+		location := clearedLocation(block, fields[1])
+		if location == RootOf(block.Object) && block.Inverse != nil && block.Inverse.Covers == CoverageRootCleared {
+			continue
+		}
 		entries = append(entries, remainsEntry{machine: block.Object, class: EffectDiskOverwrite, line: RemainsLine{Object: fields[1], Location: location, Why: RemainsCleared}})
 	}
 	return entries
+}
+
+func clearedLocation(block Block, disk string) string {
+	if block.Inverse != nil {
+		for _, effect := range block.Inverse.Effects {
+			if effect.Class == EffectDiskOverwrite && strings.HasSuffix(effect.Object, " of "+disk) {
+				return effect.Location
+			}
+		}
+	}
+	location := LocationMachine + "/" + block.Object + "/" + MachineDisk + "/"
+	if _, err := ParseLocation(location + disk); err == nil {
+		return location + disk
+	}
+	return location + "hex:" + hex.EncodeToString([]byte(disk))
 }
 
 func retainedOf(effect LocatedEffect, nodes map[string][]string, keptNodes map[string]bool, relaxed []string) []remainsEntry {

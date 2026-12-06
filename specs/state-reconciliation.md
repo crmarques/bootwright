@@ -5760,9 +5760,12 @@ erase=<m>:retain", `operator-abandonment` "left by abandon=<m>",
 (`TestEveryRemainsReasonHasOnePhrase`). A cluster object every node Machine of
 which a staged destroy keeps reads "stays on <c>, which this destroy keeps"
 (`TestAStagedDestroyNamesTheClusterItKeeps`). A Machine step's frozen
-`metadata-clear <target>` impact adds the line "<target> (cleared, not
-sanitized)", and a `root-cleared` coverage the line "root disk (cleared, not
-sanitized)": a metadata clear counts a disk gone only where the plan says so.
+`metadata-clear <target>` impact, declared or relaxed from
+`logical-overwrite`, adds the line "<target> (cleared, not sanitized)" at the
+location of the step's disk-overwrite effect on that target, and a
+`root-cleared` coverage the line "root disk (cleared, not sanitized)" in place
+of its root target's line: a metadata clear counts a disk gone only where the
+plan says so (`TestRemainsNameEveryClearedDiskOnceAtItsPlannedLocation`).
 The confirmation adds how many Machines keep effects named under Remains; the
 count is outside the plan digest. A partial or keep-going result names
 `Remaining cleanup` instead. The environment-ha shape pins it
