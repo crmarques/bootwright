@@ -55,16 +55,11 @@ func TestTheBootMediaValidatesItsOwnEvidence(t *testing.T) {
 	}
 	absent := func(e *MediaEvidence) { *e = MediaEvidence{Absent: true, Postcondition: true, Request: testDigest} }
 	nothing := func(e *MediaEvidence) { *e = MediaEvidence{Request: testDigest} }
-	partial := func(e *MediaEvidence) { e.Postcondition, e.Inputs = false, "" }
 	run("apply", reconciliation.Apply, nil, applied)
 	run("observed completed", reconciliation.Apply, nil, observed(reconciliation.EffectCompleted))
-	run("observed no effect", reconciliation.Apply, nothing, observed(reconciliation.EffectNoEffect))
-	run("observed partial", reconciliation.Apply, partial, observed(reconciliation.EffectPartial))
 	run("destroy", reconciliation.Destroy, absent, destroyed)
 	run("observed removal of absent", reconciliation.Destroy, absent, removalObserved(reconciliation.EffectCompleted))
 	run("observed removal of nothing", reconciliation.Destroy, nothing, removalObserved(reconciliation.EffectCompleted))
-	run("observed removal partial", reconciliation.Destroy, partial, removalObserved(reconciliation.EffectPartial))
-	run("observed removal no effect", reconciliation.Destroy, nil, removalObserved(reconciliation.EffectNoEffect))
 	media := NewMedia(nil, nil)
 	for name, test := range written {
 		if err := media.ValidateEvidence(block, test.verb, test.evidence); err != nil {
@@ -139,19 +134,11 @@ func TestTheInstallationValidatesItsOwnEvidence(t *testing.T) {
 		e.Absent, e.Postcondition, e.Cluster, e.Powered = true, true, "", []string{}
 		e.Media, e.OwnMedia = []string{"sno-01"}, []string{}
 	}
-	ownMedia := func(e *InstallEvidence) {
-		e.Postcondition, e.Media, e.OwnMedia = false, []string{"sno-01"}, []string{"sno-01"}
-	}
 	run("apply", plain, reconciliation.Apply, nil, applied)
 	run("observed completed", plain, reconciliation.Apply, nil, observed(reconciliation.EffectCompleted))
-	run("observed partial", plain, reconciliation.Apply, func(e *InstallEvidence) { e.Postcondition, e.Completed = false, false }, observed(reconciliation.EffectPartial))
-	run("observed no effect", plain, reconciliation.Apply, func(e *InstallEvidence) {
-		*e = InstallEvidence{Identity: anchorIdentity, Media: []string{}, Missing: []string{}, OwnMedia: []string{}, Powered: []string{}, Request: testDigest}
-	}, observed(reconciliation.EffectNoEffect))
 	run("destroy", plain, reconciliation.Destroy, released, destroyed)
 	run("kept destroy", keeping, reconciliation.Destroy, keptReleased, destroyed)
 	run("observed removal", plain, reconciliation.Destroy, nil, removalObserved(reconciliation.EffectCompleted))
-	run("observed removal partial", plain, reconciliation.Destroy, ownMedia, removalObserved(reconciliation.EffectPartial))
 	run("observed kept removal", keeping, reconciliation.Destroy, keptReleased, removalObserved(reconciliation.EffectCompleted))
 	install := NewInstall(nil)
 	for name, test := range written {
@@ -175,6 +162,76 @@ func TestTheInstallationValidatesItsOwnEvidence(t *testing.T) {
 	} {
 		if err := install.ValidateEvidence(test.block, test.verb, test.evidence); err == nil {
 			t.Fatalf("%s evidence was accepted", name)
+		}
+	}
+}
+
+func TestTheBootMediaValidatorRefusesAnUnsettledReading(t *testing.T) {
+	ctx := context.Background()
+	execution, _ := mediaExecution(t, testDigest)
+	block := execution.Block
+	media := NewMedia(nil, nil)
+	nothing := func(e *MediaEvidence) { *e = MediaEvidence{Request: testDigest} }
+	partial := func(e *MediaEvidence) { e.Postcondition, e.Inputs = false, "" }
+	for name, test := range map[string]struct {
+		verb   reconciliation.Verb
+		mutate func(*MediaEvidence)
+		want   reconciliation.EffectState
+		call   func(MediaCapability) (lifecycle.Observation, error)
+	}{
+		"observed no effect": {reconciliation.Apply, nothing, reconciliation.EffectNoEffect, func(c MediaCapability) (lifecycle.Observation, error) { return c.Observe(ctx, execution) }},
+		"observed partial":   {reconciliation.Apply, partial, reconciliation.EffectPartial, func(c MediaCapability) (lifecycle.Observation, error) { return c.Observe(ctx, execution) }},
+		"observed removal partial": {reconciliation.Destroy, partial, reconciliation.EffectPartial, func(c MediaCapability) (lifecycle.Observation, error) {
+			return c.ObserveRemoval(ctx, execution)
+		}},
+		"observed removal no effect": {reconciliation.Destroy, nil, reconciliation.EffectNoEffect, func(c MediaCapability) (lifecycle.Observation, error) {
+			return c.ObserveRemoval(ctx, execution)
+		}},
+	} {
+		runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: mediaEvidence(t, testDigest, test.mutate)}}
+		observation, err := test.call(NewMedia(runner, material.AuthorizedKey))
+		if err != nil || observation.Effect != test.want {
+			t.Fatalf("%s = %+v, %v", name, observation, err)
+		}
+		if err := media.ValidateEvidence(block, test.verb, observation.Evidence); err == nil {
+			t.Errorf("%s evidence validated as a settled %s", name, test.verb)
+		}
+	}
+}
+
+func TestTheInstallationValidatorRefusesAnUnsettledReading(t *testing.T) {
+	ctx := context.Background()
+	plain, _ := installExecution(t, singleNodeCatalog(), testDigest)
+	install := NewInstall(nil)
+	ownMedia := func(e *InstallEvidence) {
+		e.Postcondition, e.Media, e.OwnMedia = false, []string{"sno-01"}, []string{"sno-01"}
+	}
+	for name, test := range map[string]struct {
+		execution lifecycle.Execution
+		verb      reconciliation.Verb
+		mutate    func(*InstallEvidence)
+		want      reconciliation.EffectState
+	}{
+		"observed partial": {plain, reconciliation.Apply, func(e *InstallEvidence) { e.Postcondition, e.Completed = false, false }, reconciliation.EffectPartial},
+		"observed no effect": {plain, reconciliation.Apply, func(e *InstallEvidence) {
+			*e = InstallEvidence{Identity: anchorIdentity, Media: []string{}, Missing: []string{}, OwnMedia: []string{}, Powered: []string{}, Request: testDigest}
+		}, reconciliation.EffectNoEffect},
+		"observed removal partial": {plain, reconciliation.Destroy, ownMedia, reconciliation.EffectPartial},
+	} {
+		runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: installEvidence(t, testDigest, test.mutate)}}
+		var observation lifecycle.Observation
+		var err error
+		if test.verb == reconciliation.Apply {
+			observation, err = NewInstall(runner).Observe(ctx, test.execution)
+		} else {
+			observation, err = NewInstall(runner).ObserveRemoval(ctx, test.execution)
+		}
+		lifecycle.ClearProduced(observation.Produced)
+		if err != nil || observation.Effect != test.want {
+			t.Fatalf("%s = %+v, %v", name, observation, err)
+		}
+		if err := install.ValidateEvidence(test.execution.Block, test.verb, observation.Evidence); err == nil {
+			t.Errorf("%s evidence validated as a settled %s", name, test.verb)
 		}
 	}
 }

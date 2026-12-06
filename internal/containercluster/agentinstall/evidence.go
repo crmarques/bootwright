@@ -454,8 +454,8 @@ func settledReading(effect reconciliation.EffectState, err error) error {
 	if err != nil {
 		return err
 	}
-	if effect == reconciliation.EffectUnknown {
-		return openshiftEvidenceUnsettled.Fail("the evidence proves no state of this block", "")
+	if effect != reconciliation.EffectCompleted {
+		return openshiftEvidenceUnsettled.Fail("the evidence proves no completed effect of this block", "")
 	}
 	return nil
 }
