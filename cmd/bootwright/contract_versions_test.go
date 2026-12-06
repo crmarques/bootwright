@@ -52,6 +52,7 @@ import (
 	"github.com/crmarques/bootwright/internal/substrate/kubevirt"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 	"github.com/crmarques/bootwright/internal/substrate/vsphere"
+	"github.com/crmarques/bootwright/internal/workspace/contextfs"
 )
 
 // contractVersion is one implementation's contract: its content digest and
@@ -814,6 +815,38 @@ func TestEveryAutomationVersionLiteralIsClassified(t *testing.T) {
 			if !implementations[implementation] {
 				t.Errorf("%q names %s, which no contract version names", literal, implementation)
 			}
+		}
+	}
+}
+
+// controllerOnlyPlaces are the host paths only the controller writes, which
+// no embedded automation may carry, so a role can never take one over or
+// collide with it: the per-boot root of lock holder records.
+var controllerOnlyPlaces = map[string]string{
+	contextfs.HolderRoot: "the per-boot root of the records that name a busy lock's holder",
+}
+
+// TestNoAutomationCarriesAControllerOnlyPlace holds the controller-only host
+// paths out of the embedded collection, and holds each apart from every place
+// the collection classifies.
+func TestNoAutomationCarriesAControllerOnlyPlace(t *testing.T) {
+	t.Parallel()
+	found, _ := automationLiterals()
+	formats := automationFormats()
+	for place, reason := range controllerOnlyPlaces {
+		if place != "/run/bootwright-holders" || reason == "" {
+			t.Errorf("the controller-only place %q moved or lost its reason: review this row", place)
+		}
+		if automationCarries(strings.TrimPrefix(place, "/run/")) {
+			t.Errorf("embedded automation carries the controller-only place %s", place)
+		}
+		for literal := range found {
+			if strings.HasPrefix(literal, place) || strings.HasPrefix(place, literal+"/") {
+				t.Errorf("the embedded literal %q overlaps the controller-only place %s", literal, place)
+			}
+		}
+		if _, ok := formats[place]; ok {
+			t.Errorf("the controller-only place %s is classified as automation", place)
 		}
 	}
 }

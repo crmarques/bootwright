@@ -137,3 +137,30 @@ lease and lease probe. A bounded run's bundle access takes the shared root
 hold only for that access and waits for it as a mutator does, up to the root
 lock wait, holding only its own shared lease and bundle leases meanwhile, so
 no root holder waits for it.
+
+## Holder records
+
+A command that takes the root lock exclusively, or a context's lease, shared
+or exclusive, records itself as that lock's holder: a strict JSON record of at
+most 4 KiB naming the lock, its mode, the context, the locked directory's
+inode, the command, its pid, process start time and boot id, and when it took
+the lock. A read's shared root hold records nothing. Records live per boot in
+the holder root `/run/bootwright-holders`, never in the store: a root-owned
+`0700` directory the writer reaches by no-follow descent and creates `0700`
+when missing; a root that is a link or not private is neither written nor
+read. The writer stages `<pid>-<start>-<seq>.partial`, takes an exclusive
+flock on it through a close-on-exec descriptor it keeps, writes it and renames
+it to `.json`; on release it unlinks the record, closes it, then unlocks the
+lock. Before writing it removes, bounded to 1024 entries, each final record
+whose flock is free.
+
+A record is advisory and never the lock: exclusion is only the kernel flock
+on the root or the context directory, and a record that cannot be written is
+skipped without a refusal or a warning. A refusal of a busy lock names each
+holder whose record flock is held, whose pid has the recorded start time and
+whose boot is this one: `held by bootwright apply (pid 4211, since 12:03:07)`,
+adding `process stopped: resume it with kill -CONT 4211 or end it; the kernel
+then frees the lock` for a stopped process. With none it says `holder unknown`,
+or, past the root lock wait, `held by a read command or an unrecorded
+holder`. [`uninstall`](../controller.md#the-uninstall-flow) removes the holder
+root when no live record remains.

@@ -17,7 +17,7 @@ import (
 type BusyError struct{ Failure error }
 
 func Busy(message string) error {
-	return &BusyError{contexts.ContextBusy.Fail(message, "retry after the running Bootwright command finishes")}
+	return &BusyError{contexts.ContextBusy.Fail(message, "repeat the command once the other Bootwright command, on this context or, for the host-wide root lock, on any context, has finished")}
 }
 
 func (e *BusyError) Error() string { return e.Failure.Error() }

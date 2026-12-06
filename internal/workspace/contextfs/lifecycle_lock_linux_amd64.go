@@ -32,10 +32,11 @@ func (l *leasedLifecycle) shared(ctx context.Context, call func(context.Context)
 	if err := t.base.available(ctx); err != nil {
 		return err
 	}
-	if err := awaitRoot(ctx, t.base.store, t.base.root, syscall.LOCK_EX); err != nil {
+	unlock, err := t.base.store.holdRoot(ctx, t.base.root)
+	if err != nil {
 		return err
 	}
-	defer syscall.Flock(int(t.base.root.File.Fd()), syscall.LOCK_UN)
+	defer unlock()
 	registry, _, err := readRegistry(ctx, t.base.root)
 	if err != nil {
 		return err

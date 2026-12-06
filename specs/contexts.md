@@ -1083,8 +1083,9 @@ check; tracked as [B1346](milestones/backlog.md#b1346) and
 
 ## Roots beside the store
 
-Two roots beside the store hold what is no evidence of it: what a context
-realizes on a host as a workload host, and troubleshooting output.
+Three roots beside the store hold what is no evidence of it: what a context
+realizes on a host as a workload host, troubleshooting output, and the
+per-boot records that name a busy lock's holder.
 
 ### Hosted root
 
@@ -1110,6 +1111,16 @@ and losing it changes no outcome. No lifecycle decision reads it; `bootwright
 logs` and `status` read it as the
 [log root contract](contexts/log-root.md#writers-readers-and-bounds) states.
 Its layout, modes, writers, bounds, retention and lifetime are that contract.
+
+### Holder root
+
+The holder root `/run/bootwright-holders` is per boot: a root-owned `0700`
+directory with one advisory record per holder of the root lock or a lease, as
+[holder records](contexts/locks.md#holder-records) state. A record is never
+evidence and never a lock, so it is no durable record and the record catalog
+names none; a reboot loses it with the locks it names.
+[`uninstall`](controller.md#the-uninstall-flow) removes the root when no live
+record remains.
 
 ## Durable records
 

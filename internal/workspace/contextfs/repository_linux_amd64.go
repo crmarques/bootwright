@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
@@ -138,9 +139,13 @@ func (s *Store) withRead(ctx context.Context, how int, scope readScope, callback
 		return safeError(err)
 	}
 	defer root.File.Close()
+	unlock := func() { syscall.Flock(int(root.File.Fd()), syscall.LOCK_UN) }
 	switch {
 	case how == syscall.LOCK_EX:
-		err = awaitRoot(ctx, s, root, syscall.LOCK_EX)
+		var held func()
+		if held, err = s.holdRoot(ctx, root); err == nil {
+			unlock = held
+		}
 	case scope.immediate:
 		err = kernel.LockShared(root)
 	default:
@@ -152,7 +157,7 @@ func (s *Store) withRead(ctx context.Context, how int, scope readScope, callback
 	if err != nil {
 		return err
 	}
-	defer syscall.Flock(int(root.File.Fd()), syscall.LOCK_UN)
+	defer unlock()
 	registry, exists, err := readRegistry(ctx, root)
 	if err != nil {
 		return safeError(err)
@@ -918,14 +923,17 @@ func (s *Store) transactHeld(ctx context.Context, create bool, mode transactionM
 		return safeError(err)
 	}
 	defer root.File.Close()
-	hold := func(dir *directory) error { return awaitRoot(ctx, s, dir, syscall.LOCK_EX) }
+	var unlock func()
 	if mode == inspectTransaction {
-		hold = func(dir *directory) error { return awaitRead(ctx, s, dir) }
+		err = awaitRead(ctx, s, root)
+		unlock = sync.OnceFunc(func() { syscall.Flock(int(root.File.Fd()), syscall.LOCK_UN) })
+	} else {
+		unlock, err = s.holdRoot(ctx, root)
 	}
-	if err := hold(root); err != nil {
+	if err != nil {
 		return safeError(err)
 	}
-	defer syscall.Flock(int(root.File.Fd()), syscall.LOCK_UN)
+	defer unlock()
 	registry, exists, err := readRegistry(ctx, root)
 	var missing *missingRegistryError
 	if create && errors.As(err, &missing) && missing.recoverable {
@@ -964,7 +972,7 @@ func (s *Store) transactHeld(ctx context.Context, create bool, mode transactionM
 	if err != nil {
 		return safeError(err)
 	}
-	tx := &transaction{store: s, root: root, registry: registry, mappings: mappings, leases: make(map[string]*directory), evidence: make(map[string][]byte), shared: mode == inspectTransaction, deferCollection: mode == collectAfterAdmission}
+	tx := &transaction{store: s, root: root, unlockRoot: unlock, registry: registry, mappings: mappings, leases: make(map[string]*directory), holders: make(map[string]func()), evidence: make(map[string][]byte), shared: mode == inspectTransaction, deferCollection: mode == collectAfterAdmission}
 	tx.expected = expected
 	defer tx.close()
 	if callback == nil {
@@ -980,6 +988,8 @@ type transaction struct {
 	deferCollection     bool
 	store               *Store
 	root                *directory
+	unlockRoot          func()
+	holders             map[string]func()
 	container           *directory
 	registry            contexts.Registry
 	mappings            provenMappings
@@ -1000,7 +1010,10 @@ type transaction struct {
 
 func (t *transaction) close() {
 	t.closed = true
-	for _, dir := range t.leases {
+	for name, dir := range t.leases {
+		if release := t.holders[name]; release != nil {
+			release()
+		}
 		syscall.Flock(int(dir.File.Fd()), syscall.LOCK_UN)
 		dir.File.Close()
 	}
@@ -1185,6 +1198,7 @@ func (t *transaction) leaseContext(ctx context.Context, name string) (*directory
 		hold = kernel.LockShared
 	}
 	if err := hold(dir); err != nil {
+		err = t.store.namedBusy(err, name, dir)
 		dir.File.Close()
 		return nil, err
 	}
@@ -1193,6 +1207,11 @@ func (t *transaction) leaseContext(ctx context.Context, name string) (*directory
 		dir.File.Close()
 		return nil, err
 	}
+	mode := holderExclusive
+	if t.shared {
+		mode = holderShared
+	}
+	t.holders[name] = t.store.recordHolder(holderLeaseLock, mode, name, dir.Identity.Ino)
 	t.leases[name] = dir
 	return dir, nil
 }

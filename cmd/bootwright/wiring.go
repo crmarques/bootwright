@@ -38,6 +38,7 @@ import (
 // capability.
 type processDependencies struct {
 	Delegated          bool
+	Command            string
 	Confirmer          confirm.Confirmer
 	Streams            machineaccess.Streams
 	Terminal           func() (bool, error)
@@ -121,7 +122,7 @@ func wireServices(process processDependencies) (cli.Services, func()) {
 // localServiceDependencies binds every local adapter to its port, and also
 // returns the release for every local resource those adapters retain.
 func localServiceDependencies(process processDependencies) (serviceDependencies, func()) {
-	repository := contextfs.New(contextfs.Options{LibvirtImages: substrate.ImagePrefix})
+	repository := contextfs.New(contextfs.Options{LibvirtImages: substrate.ImagePrefix, Command: process.Command})
 	account := invokingAccount{resolver: privilege.Resolver{}}
 	files := openerFiles{opener: account.files()}
 	controllerPorts, release := localControllerDependencies(repository, process)

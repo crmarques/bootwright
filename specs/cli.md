@@ -818,7 +818,8 @@ exact command, with `--context`, that continues a `paused`, `failed`,
 interrupt after registration writes that result and receipt, then
 `runtime.interrupted` naming the same command, and exits `130`. A refusal
 before registration reports its diagnostics and no receipt. A root lock or
-context lease that cannot be acquired fails `context.busy`. A lifecycle command
+context lease that cannot be acquired fails `context.busy`, naming the
+[holder](contexts/locks.md#holder-records) and the safe retry. A lifecycle command
 that detects an active mutation at its initial decision refuses before it shows
 a confirmation. If another command acquires the lease afterward, execution
 still requires its own lease. A lease refusal names the context's `status` and
@@ -1099,8 +1100,8 @@ outside the store. Without `--observe` it is a read of the
 root lock and no lease, so it runs beside an apply or destroy and refuses
 `context.busy` only once another command held the root lock exclusively for the
 whole [read wait](contexts/locks.md#read-waits);
-`--observe` takes the bounded-run shared lease and refuses `context.busy` while
-an apply or destroy executes. Every other refusal is a lifecycle read's own
+`--observe` takes the bounded-run shared lease and refuses `context.busy`,
+naming the apply or destroy holding the lease, while one executes. Every other refusal is a lifecycle read's own
 (`TestALifecycleReadRunsBesideAHeldLeaseAndRefusesBusyOnlyOnTheRootLock`).
 
 ### Observation and exit status

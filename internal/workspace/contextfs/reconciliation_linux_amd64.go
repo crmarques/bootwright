@@ -270,9 +270,14 @@ func (s *Store) readLifecycleContext(ctx context.Context, root *directory, regis
 	defer dir.File.Close()
 	if bounded {
 		if err := kernel.LockShared(dir); err != nil {
+			var busy *kernel.BusyError
+			if errors.As(err, &busy) {
+				return kernel.Busy("context " + record.Name + " is held by another command, " + s.leaseHolder(record.Name, dir))
+			}
 			return err
 		}
 		defer syscall.Flock(int(dir.File.Fd()), syscall.LOCK_UN)
+		defer s.recordHolder(holderLeaseLock, holderShared, record.Name, dir.Identity.Ino)()
 	}
 	inputs, err := readSnapshot(ctx, root, record)
 	if err != nil {
@@ -391,7 +396,7 @@ func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lif
 				if held != nil {
 					*held = true
 				}
-				return &kernel.BusyError{Failure: contexts.MutationBusy(record.Name)}
+				return &kernel.BusyError{Failure: contexts.MutationBusyHeld(record.Name, s.contextHolder(record))}
 			}
 			return err
 		}
@@ -433,9 +438,7 @@ func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lif
 		// Every publication this transaction performs is independently atomic
 		// and verified, so it needs no registry commit: a lifecycle operation
 		// changes no context record.
-		if err := syscall.Flock(int(t.root.File.Fd()), syscall.LOCK_UN); err != nil {
-			return err
-		}
+		t.unlockRoot()
 		if admit != nil {
 			if err := leased.admit(ctx, admit); err != nil {
 				return err

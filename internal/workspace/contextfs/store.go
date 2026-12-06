@@ -29,12 +29,16 @@ const pristineMutation = "{\"version\":1,\"operation\":\"none\",\"ownership\":\"
 // Ownership is an explicit filesystem test seam; production uses UID and GID zero.
 type Ownership struct{ UID, GID uint32 }
 
+const HolderRoot = "/run/bootwright-holders"
+
 type Options struct {
 	Root          string
 	Staging       string
 	Logs          string
 	Hosted        string
 	LibvirtImages string
+	Holders       string
+	Command       string
 	Owner         *Ownership
 }
 

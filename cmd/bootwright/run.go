@@ -116,6 +116,7 @@ func (b privilegeBoundary) run(ctx context.Context, args []string, stdout, stder
 	b.enterRoot(classification)
 	process, hooks := interactiveProcess(classification, args, stdout, stderr, route)
 	process.Delegated = delegated
+	process.Command = classification.Command
 	sudoCommand, _ := b.lookupEnv("SUDO_COMMAND")
 	if !delegated && classification.EnrollmentInput && (verifiedInput || sudoCommand == "" && privilege.DirectRootInput()) {
 		process.EnrollmentTerminal = process.SecretTerminal

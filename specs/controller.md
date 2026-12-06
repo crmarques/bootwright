@@ -465,8 +465,9 @@ this host, whole ([D244](milestones/backlog.md#d244)): the store
 `/var/lib/bootwright`, the staging directory `/var/lib/bootwright-staging`,
 the [log root](contexts.md#log-root) `/var/log/bootwright`, the
 [hosted root](contexts.md#hosted-root) `/var/lib/bootwright-hosted` with any
-physical-erase receipts under `machines/<machine>/erase/<op>`, and the libvirt
-image prefix `/var/lib/libvirt/images/bootwright` when it is empty, so the
+physical-erase receipts under `machines/<machine>/erase/<op>`, the
+[holder root](contexts/locks.md#holder-records) `/run/bootwright-holders` when
+no live record remains, and the libvirt image prefix `/var/lib/libvirt/images/bootwright` when it is empty, so the
 host is as it was before its first install apart from what the operator or a
 context's controller stage added. No context remains, so no operation can
 read what those roots hold again. It never removes the Bootwright executable,

@@ -502,16 +502,21 @@ func readWait(s *Store) time.Duration {
 func awaitRoot(ctx context.Context, s *Store, dir *directory, how int) error {
 	bounded, cancel := context.WithTimeout(ctx, rootWait(s))
 	defer cancel()
-	return awaitRootWithin(ctx, bounded, dir, how, "context state stayed held by another command for the whole root lock wait")
+	return awaitRootWithin(ctx, bounded, dir, how, func() string {
+		return "context state stayed held by another command for the whole root lock wait, " + s.rootHolder(dir)
+	})
 }
 
 func awaitRead(ctx context.Context, s *Store, dir *directory) error {
 	bounded, cancel := context.WithTimeout(ctx, readWait(s))
 	defer cancel()
-	return awaitRootWithin(ctx, bounded, dir, syscall.LOCK_SH, "context state stayed held by another command for the whole read wait")
+	return awaitRootWithin(ctx, bounded, dir, syscall.LOCK_SH, func() string {
+		return "context state stayed held by another command for the whole read wait, " +
+			holderText(s.holdersOf(holderRootLock, "", dir.Identity.Ino), "holder unknown")
+	})
 }
 
-func awaitRootWithin(ctx, bounded context.Context, dir *directory, how int, busy string) error {
+func awaitRootWithin(ctx, bounded context.Context, dir *directory, how int, busy func() string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -533,7 +538,7 @@ func awaitRootWithin(ctx, bounded context.Context, dir *directory, how int, busy
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			return kernel.Busy(busy)
+			return kernel.Busy(busy())
 		case <-timer.C:
 		}
 	}

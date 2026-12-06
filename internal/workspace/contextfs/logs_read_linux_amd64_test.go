@@ -303,7 +303,7 @@ func TestMutatingSeesAnExclusiveLeaseAndNotASharedOne(t *testing.T) {
 		return nil
 	})
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "context.busy" ||
-		reported[0].Message != "another command holds a lease on context example" {
+		!strings.HasPrefix(reported[0].Message, "another command holds a lease on context example, held by bootwright (pid ") {
 		t.Errorf("bounded run contention diagnostics = %#v", reported)
 	}
 	release()

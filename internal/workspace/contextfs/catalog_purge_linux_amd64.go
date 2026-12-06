@@ -100,7 +100,7 @@ func (s *Store) catalogPurge(ctx context.Context, kind catalogpurge.Kind, force 
 				}
 			}
 			if force && len(plan.Entries) != 0 {
-				if err := idlePurgeContexts(root, registry); err != nil {
+				if err := s.idlePurgeContexts(root, registry); err != nil {
 					return safeError(err)
 				}
 			}
@@ -199,7 +199,7 @@ func catalogPurgeReferences(ctx context.Context, root *directory, registry conte
 	return nil
 }
 
-func idlePurgeContexts(root *directory, registry contexts.Registry) error {
+func (s *Store) idlePurgeContexts(root *directory, registry contexts.Registry) error {
 	for _, record := range registry.Contexts {
 		if record.Mode != contexts.Ready {
 			continue
@@ -209,15 +209,17 @@ func idlePurgeContexts(root *directory, registry contexts.Registry) error {
 			return err
 		}
 		err = kernel.Lock(dir)
+		holder := ""
 		if err == nil {
 			kernel.UnlockAndClose(dir.File)
 		} else {
+			holder = s.leaseHolder(record.Name, dir)
 			dir.Close()
 		}
 		container.Close()
 		var busy *kernel.BusyError
 		if errors.As(err, &busy) {
-			return kernel.Busy("catalog purge cannot remove reserved data while context " + record.Name + " is active")
+			return kernel.Busy("catalog purge cannot remove reserved data while context " + record.Name + " is active, " + holder)
 		}
 		if err != nil {
 			return err
