@@ -371,3 +371,48 @@ func TestRemainingSubsetReopensADoneStepAnEffectOfWhichLeavesWithAPendingOne(t *
 		}
 	}
 }
+
+func TestAdmitStartRefusesAnUnsettledDependencyOrAForeignState(t *testing.T) {
+	plan, err := NewPlan(Apply, []BlockDefinition{
+		definition("alpha"),
+		definition("bravo"),
+		definition("charlie", "bravo", "alpha"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	charlie, _ := plan.Block("charlie")
+	first := ""
+	for _, block := range plan.Blocks {
+		if block.ID == "alpha" || block.ID == "bravo" {
+			first = block.ID
+			break
+		}
+	}
+	second := map[string]string{"alpha": "bravo", "bravo": "alpha"}[first]
+	all := []BlockState{BlockPending, BlockRunning, BlockFailed, BlockUnknown, BlockDone}
+	for _, own := range all {
+		for _, dependency := range all {
+			states := BlockStates{"charlie": own, "alpha": dependency, "bravo": dependency}
+			got := AdmitStart(plan, states, charlie)
+			want := StartRefusal{}
+			switch {
+			case own != BlockPending && own != BlockFailed:
+				want = StartRefusal{State: own}
+			case dependency != BlockDone:
+				want = StartRefusal{State: dependency, WaitsOn: first}
+			}
+			if got != want {
+				t.Errorf("own %s, dependencies %s: AdmitStart = %+v, want %+v", own, dependency, got, want)
+			}
+		}
+	}
+	states := BlockStates{"charlie": BlockPending, first: BlockDone, second: BlockRunning}
+	if got := AdmitStart(plan, states, charlie); got != (StartRefusal{State: BlockRunning, WaitsOn: second}) {
+		t.Errorf("with %s done, AdmitStart = %+v, want it waiting on %s", first, got, second)
+	}
+	alpha, _ := plan.Block("alpha")
+	if got := AdmitStart(plan, BlockStates{}, alpha); got != (StartRefusal{}) {
+		t.Errorf("a pending root is refused: %+v", got)
+	}
+}
