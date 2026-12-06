@@ -54,7 +54,9 @@ func TestUpdateValidatesItsOwnEvidence(t *testing.T) {
 		if err != nil || observation.Effect != test.want {
 			t.Fatalf("%s observation = %+v, %v", test.evidence.State, observation, err)
 		}
-		written["observe "+test.evidence.State] = observation.Evidence
+		if observation.Effect == reconciliation.EffectCompleted {
+			written["observe "+test.evidence.State] = observation.Evidence
+		}
 	}
 	capability := New(nil)
 	for name, data := range written {
@@ -88,5 +90,30 @@ func TestUpdateValidatesItsOwnEvidence(t *testing.T) {
 				t.Fatalf("validation = %+v, want %s", got, updateUnproved.Code)
 			}
 		})
+	}
+}
+
+func TestTheUpdateValidatorRefusesWhatNoSettledApplyWrites(t *testing.T) {
+	execution := updateExecution(t)
+	block := execution.Block
+	result, err := answeringUpdate(Evidence{Packages: 3, Postcondition: true, Rebooted: true, Release: "9.8", State: "complete", Version: EvidenceVersion}, reconciliation.OutcomeChanged).Apply(t.Context(), execution)
+	if err != nil {
+		t.Fatalf("apply = %+v, %v", result, err)
+	}
+	capability := New(nil)
+	current := withMember(t, withMember(t, result.Evidence, "packages", 0), "rebooted", false)
+	if err := capability.ValidateEvidence(block, reconciliation.Apply, current); err != nil {
+		t.Errorf("a proved apply that found nothing to upgrade refused: %v", err)
+	}
+	for name, data := range map[string]json.RawMessage{
+		"an absent update":                          withMember(t, withMember(t, withMember(t, withMember(t, result.Evidence, "state", "absent"), "postcondition", false), "packages", 0), "rebooted", false),
+		"a pending update":                          withMember(t, withMember(t, withMember(t, withMember(t, result.Evidence, "state", "pending"), "postcondition", false), "packages", 0), "rebooted", false),
+		"an upgraded update before its reboot":      withMember(t, withMember(t, result.Evidence, "state", "upgraded"), "postcondition", false),
+		"a complete update without its proof":       withMember(t, result.Evidence, "postcondition", false),
+		"a complete update that skipped its reboot": withMember(t, result.Evidence, "rebooted", false),
+	} {
+		if got := diagnostics.Of(capability.ValidateEvidence(block, reconciliation.Apply, data)); len(got) != 1 || got[0].Code != updateUnproved.Code {
+			t.Errorf("%s: validation = %+v, want %s", name, got, updateUnproved.Code)
+		}
 	}
 }

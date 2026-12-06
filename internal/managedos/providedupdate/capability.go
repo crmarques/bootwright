@@ -310,7 +310,7 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 	evidence, err := reconciliation.DecodeEvidence[Evidence](data, 4096, "provided OS update")
 	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != block.RequestDigest ||
 		!validReleaseEvidence(request, evidence) || evidence.Packages < 0 || !validPinEvidence(request, evidence) ||
-		!slices.Contains([]string{"absent", "pending", "upgraded", "complete"}, evidence.State) {
+		evidence.State != "complete" || !evidence.Postcondition || evidence.Rebooted != (evidence.Packages > 0) {
 		return mismatch
 	}
 	return nil
