@@ -408,7 +408,7 @@ pin nested shapes.
 | `secret encryption status` | `EncryptionStatus` | `initialized`, `implementation`, `activeKey`, `keys`, `items` |  |
 | `secret info` | `SecretInfo` | `context`, `secrets` |  |
 | `secret list` | `SecretList` | `context`, `secrets` |  |
-| `status` | `ContextStatus` | `context`, `mutationActive`, `setupChecks`, `desired`, `clusters`, `storageClusters`, `shared`, `secrets`, `readiness`, `nextSteps`, `lifecycle`, `handoff`, `contradictions` | `verdict`, `holders`, `owned`, `registration`, `damaged`, `capacity`, `outdatedClients`, `paths` |
+| `status` | `ContextStatus` | `context`, `mutationActive`, `setupChecks`, `desired`, `clusters`, `storageClusters`, `shared`, `secrets`, `readiness`, `nextSteps`, `lifecycle`, `handoff`, `contradictions` | `verdict`, `holders`, `machines`, `owned`, `registration`, `damaged`, `capacity`, `outdatedClients`, `paths` |
 | `status` | `LifecycleHistory` | `context`, `selectedRevision`, `coverage`, `operations`, `desiredSelections`, `applyInvocations`, `applyInvocationLimit` | `currentOperation` |
 | `uninstall` | `Uninstall` | `outcome`, `packages`, `paths`, `kept` | `actions` |
 | `validate` | `Validation` | `counts`, `excludedContainerClusters`, `excludedStorageClusters`, `advisories` |  |
@@ -1228,6 +1228,7 @@ transactions. Its result orders these fields:
 | `desired` | `revision`, `environment` and admission `counts` of the selected immutable input. `counts` holds `filesSeen` and `objectsDecoded`, and `desired` is always an object. A selected revision this build no longer compiles keeps only its `revision`, with an empty `environment` and zero `counts`, and the clusters, storage clusters, shared services and declared Secrets it would summarize are empty; `damaged` names it. |
 | `clusters` | Ordered `{name, kind, status}` rows for selected and still-owned OpenShiftCluster roots, with `undeclared: true` when the selected input no longer declares the cluster. |
 | `storageClusters` | Ordered `{name, kind, status, resources}` rows for selected and still-owned CephClusters, with `undeclared: true` when the selected input no longer declares the cluster. `resources` holds one `{kind, name, status}` row for each selected storage child object (a kind whose `clusterRef` names a CephCluster) whose `clusterRef` names this cluster, ordered by API kind order then name, `status` in the realization vocabulary below; it is `[]` for an external CephCluster and for one with no such object. |
+| `machines` | Ordered `{name, declared, lifecycle, blocking}` rows from the same progress that [machine list](#machine-results) reads. `blocking` lists unsettled own step IDs in lineage order. The array is empty for a Machine with no unsettled own step. Contradictory records or unreadable host facts give `unknown` progress. `declared` is omitted when the selected input cannot be read. `machines` is omitted when the listing has no rows. |
 | `shared` | Ordered `{kind, name, machine, status}` rows for selected managed shared services, `status` in the realization vocabulary below. |
 | `owned` | `{kind, name, life, declared}` for each object with a step whose recorded life is other than `absent`, sorted by kind and name. A pending step beside a held effect can leave the object's life `unproved`. `declared` reports membership in the readable compiled input and is omitted if the input cannot be read. `owned` is omitted when no rows can be shown. |
 | `secrets` | `declared`, the Secret objects the selected input declares, and `bindings`, the Secret bindings the current operation's record holds: one per operation however many Secrets it covers, and 0 beside no operation and once a completed removal finalized, which its pristine evidence proves without reading the keyring. |
@@ -1277,7 +1278,7 @@ kind order then name, everything else in ascending bytewise name order. Human
 order: the headline, `Mode` and `Active mutation`; the cause
 (`Contradictions`, `Damaged`, then each `Failed <block>` and
 `Unresolved <block>` section); `Next steps`; `Lifecycle`; `Registration`;
-`Handoff`; and then the inventory (setup, desired state, clusters, shared
+`Handoff`; and then the inventory (setup, desired state, clusters, Machines, shared
 services, owned objects, Secrets, readiness, capacity, paths), each in JSON order. Its
 Setup rows name each check by the label controller readiness gives it, and a
 `pending` controller binding adds `bound by the first apply`. A `Storage

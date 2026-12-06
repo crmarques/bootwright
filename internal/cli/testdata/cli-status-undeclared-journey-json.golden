@@ -38,6 +38,14 @@
       }
     ],
     "storageClusters": [],
+    "machines": [
+      {
+        "name": "rhel-01",
+        "declared": false,
+        "lifecycle": "applied",
+        "blocking": []
+      }
+    ],
     "shared": [],
     "owned": [
       {

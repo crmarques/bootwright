@@ -147,7 +147,7 @@ func TestListReadsNoControllerUnlessTheInvocationAsked(t *testing.T) {
 	if result.PowerRead || result.Context != "lab" {
 		t.Fatalf("result = %+v", result)
 	}
-	if !slices.ContainsFunc(result.Machines, func(row MachineRow) bool { return row.Lifecycle == LifecycleApplied }) {
+	if !slices.ContainsFunc(result.Machines, func(row MachineRow) bool { return row.Lifecycle == machine.LifecycleApplied }) {
 		t.Fatal("the applied Machine did not report its lifecycle position")
 	}
 }

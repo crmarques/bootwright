@@ -8,7 +8,9 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/machine/inventory"
+	"github.com/crmarques/bootwright/internal/machine/power"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle/lifecycletest"
@@ -91,5 +93,54 @@ func TestAProvidedMachineMovesWithItsOwnSteps(t *testing.T) {
 				t.Fatalf("listing = %+v, %v, want %s", result, err, test.want)
 			}
 		})
+	}
+}
+
+func TestMachineListPowerAndStatusCountTheSameBlocks(t *testing.T) {
+	firewall := lifecycletest.Block("controller-firewall", "prepare the controller firewall", "ArtifactServer", reconciliation.StageAddOns, journeyLogging)
+	f := lifecycletest.New(append(journeyBlocks(), firewall),
+		lifecycletest.Linking(journeyMachine, lifecycle.HostLink{Machine: "rhel-01", Relation: lifecycle.Realizes}),
+		lifecycletest.Linking(journeyArtifact, lifecycle.HostLink{Machine: "controller", Relation: lifecycle.RunsOn}),
+		lifecycletest.Linking(firewall.ID, lifecycle.HostLink{Machine: "controller", Relation: lifecycle.Prepares}),
+		lifecycletest.Linking(journeyCluster, lifecycle.HostLink{Machine: "rhel-01", Relation: lifecycle.NodeOf}),
+	)
+	f.Declare(api.NewObject(api.Machine, "controller", api.Value{}, api.Value{}), api.NewObject(api.Machine, "rhel-01", api.Value{}, api.Value{}))
+	f.Fail(firewall.ID, errors.New("the planned firewall preparation failed"))
+	journeyApply(f, journeyContext())
+
+	ctx, name := t.Context(), lifecycletest.ContextName
+	held, err := f.Service.MachineProgress(ctx, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := inventory.New(f, f.Service, nil, nil)
+	list, err := service.List(ctx, inventory.ListRequest{ContextName: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := journeyStatus(f)
+	powered := power.NewEvidenceRealization(f.Service, func(implementation string) bool { return implementation == "fixture-v1" })
+	want := []struct {
+		name, lifecycle string
+		blocking        []string
+		power           bool
+	}{
+		{name: "controller", lifecycle: "failed", blocking: []string{firewall.ID}},
+		{name: "rhel-01", lifecycle: "applied", power: true},
+	}
+	if len(list.Machines) != len(want) || len(status.Machines) != len(want) {
+		t.Fatalf("list = %+v, status = %+v", list.Machines, status.Machines)
+	}
+	for i, expected := range want {
+		row, summary := list.Machines[i], status.Machines[i]
+		if row.Name != expected.name || summary.Name != expected.name ||
+			!row.Declared || !summary.Declared || row.Lifecycle != expected.lifecycle || summary.Lifecycle != expected.lifecycle ||
+			!slices.Equal(summary.Blocking, expected.blocking) || machine.LifecyclePosition(machine.Progress(held[row.Name])) != expected.lifecycle {
+			t.Fatalf("%s list = %+v, status = %+v, held = %+v", expected.name, row, summary, held[expected.name])
+		}
+		state, found, err := powered.Realization(ctx, name, expected.name)
+		if err != nil || found != expected.power || state.Realized() != expected.power {
+			t.Fatalf("%s power = %+v, %t, %v", expected.name, state, found, err)
+		}
 	}
 }

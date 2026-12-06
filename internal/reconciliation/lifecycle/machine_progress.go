@@ -7,7 +7,6 @@ import (
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
-	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 // MachineProgress reads host links from the current ownership lineage without
@@ -24,25 +23,35 @@ func (s Service) MachineProgress(ctx context.Context, contextName string) (map[s
 	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
 		store := s.store(view)
 		current, err := indexedInventoryMember(ctx, store)
-		if err != nil || current.operation.ID == "" {
+		if err != nil {
 			return err
+		}
+		if current.operation.ID == "" {
+			contradictions, err := unindexed(ctx, view, store)
+			if err == nil && len(contradictions) != 0 {
+				err = engineRecordsDamaged.Fail("the operation index does not account for the recorded operations", "")
+			}
+			return err
+		}
+		if current.operation.State == reconciliation.OperationDone && pendingRemains(current.plan, current.states) {
+			return engineRecordsDamaged.Fail("the completed operation has unfinished step records", "")
 		}
 		held, err := inventoryLineage(ctx, store, current)
 		if err != nil {
 			return err
 		}
-		progress, err = s.machineProgress(held)
+		progress, err = s.machineProgress(held, held.ownership())
 		return err
 	})
 	return progress, err
 }
 
-func (s Service) machineProgress(held lineage) (map[string][]machine.HeldBlock, error) {
-	ownership := held.ownership()
+func (s Service) machineProgress(held lineage, ownership reconciliation.Ownership) (map[string][]machine.HeldBlock, error) {
 	if ownership.Err() != nil {
 		return nil, engineRecordsDamaged.Fail("the current operation's recorded ownership cannot be folded", "")
 	}
 	progress := map[string][]machine.HeldBlock{}
+	var unreadableFacts error
 	for _, holding := range ownership.Holdings() {
 		block := holding.Block
 		if block.Kind == "" || block.Object == "" {
@@ -51,13 +60,19 @@ func (s Service) machineProgress(held lineage) (map[string][]machine.HeldBlock, 
 		bound, offered := s.capabilities.Resolve(block.Kind, block.Implementation)
 		var links []HostLink
 		contracts := held.hostFactContracts(holding)
-		if offered && bound != nil && s.proveContracts(reconciliation.Plan{Blocks: []reconciliation.Block{block}}, contracts) == nil {
+		supported := offered && bound != nil && s.proveContracts(reconciliation.Plan{Blocks: []reconciliation.Block{block}}, contracts) == nil
+		if supported {
 			facts, err := bound.Facts(block)
-			if err != nil {
-				return nil, unreadable(block, operationstore.Executable{}, err)
+			if err == nil {
+				links = facts.Hosts
+			} else {
+				supported = false
+				if unreadableFacts == nil {
+					unreadableFacts = unreadable(block, held[holding.Holder].operation.Executable, err)
+				}
 			}
-			links = facts.Hosts
-		} else if block.Kind == string(api.Machine) {
+		}
+		if !supported && block.Kind == string(api.Machine) {
 			links = []HostLink{{Machine: block.Object, Relation: Realizes}}
 		}
 		for _, link := range links {
@@ -69,7 +84,7 @@ func (s Service) machineProgress(held lineage) (map[string][]machine.HeldBlock, 
 			})
 		}
 	}
-	return progress, nil
+	return progress, unreadableFacts
 }
 
 // A carried take-back can name the preceding removal as its holder without

@@ -129,16 +129,16 @@ func TestLifecycleFollowsTheEvidenceRatherThanTheDeclaration(t *testing.T) {
 		evidence machine.OwnershipState
 		want     string
 	}{
-		{"no evidence", machine.OwnershipState{}, LifecycleNotApplied},
-		{"applied", machine.OwnershipState{Verb: "apply", State: "done"}, LifecycleApplied},
-		{"apply pending", machine.OwnershipState{Verb: "apply", State: "pending"}, LifecycleApplying},
-		{"apply running", machine.OwnershipState{Verb: "apply", State: "running"}, LifecycleApplying},
-		{"failed", machine.OwnershipState{Verb: "apply", State: "failed"}, LifecycleFailed},
-		{"unproved", machine.OwnershipState{Verb: "apply", State: "unknown"}, LifecycleUnknown},
-		{"removed", machine.OwnershipState{Verb: "destroy", State: "done"}, LifecycleDestroyed},
-		{"removal pending", machine.OwnershipState{Verb: "destroy", State: "pending"}, LifecycleDestroying},
-		{"removal running", machine.OwnershipState{Verb: "destroy", State: "running"}, LifecycleDestroying},
-		{"removal unproved", machine.OwnershipState{Verb: "destroy", State: "unknown"}, LifecycleUnknown},
+		{"no evidence", machine.OwnershipState{}, machine.LifecycleNotApplied},
+		{"applied", machine.OwnershipState{Verb: "apply", State: "done"}, machine.LifecycleApplied},
+		{"apply pending", machine.OwnershipState{Verb: "apply", State: "pending"}, machine.LifecycleApplying},
+		{"apply running", machine.OwnershipState{Verb: "apply", State: "running"}, machine.LifecycleApplying},
+		{"failed", machine.OwnershipState{Verb: "apply", State: "failed"}, machine.LifecycleFailed},
+		{"unproved", machine.OwnershipState{Verb: "apply", State: "unknown"}, machine.LifecycleUnknown},
+		{"removed", machine.OwnershipState{Verb: "destroy", State: "done"}, machine.LifecycleDestroyed},
+		{"removal pending", machine.OwnershipState{Verb: "destroy", State: "pending"}, machine.LifecycleDestroying},
+		{"removal running", machine.OwnershipState{Verb: "destroy", State: "running"}, machine.LifecycleDestroying},
+		{"removal unproved", machine.OwnershipState{Verb: "destroy", State: "unknown"}, machine.LifecycleUnknown},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			owned := map[string][]machine.HeldBlock{"guest": {{Relation: machine.Realizes, OwnershipState: test.evidence}}}
@@ -149,7 +149,7 @@ func TestLifecycleFollowsTheEvidenceRatherThanTheDeclaration(t *testing.T) {
 			if rows[0].Lifecycle != test.want {
 				t.Fatalf("lifecycle = %q, want %q", rows[0].Lifecycle, test.want)
 			}
-			if rows[1].Lifecycle != LifecycleNotApplied {
+			if rows[1].Lifecycle != machine.LifecycleNotApplied {
 				t.Fatalf("a Machine outside the evidence reported %q", rows[1].Lifecycle)
 			}
 			if rows[0].Power != "" || rows[1].Power != "" {
@@ -204,13 +204,13 @@ func TestAnUnknownClusterRefusesNamingTheSelectableClusters(t *testing.T) {
 
 func TestARetainedOrAbandonedMachineNeverReadsReleased(t *testing.T) {
 	for _, test := range []struct{ life, position string }{
-		{machine.LifeRetained, LifecycleRetained},
-		{machine.LifeLeaving, LifecycleRetained},
-		{machine.LifeAbandoned, LifecycleAbandoned},
+		{machine.LifeRetained, machine.LifecycleRetained},
+		{machine.LifeLeaving, machine.LifecycleRetained},
+		{machine.LifeAbandoned, machine.LifecycleAbandoned},
 	} {
 		t.Run(test.life, func(t *testing.T) {
 			evidence := machine.OwnershipState{Verb: machine.VerbDestroy, State: machine.BlockDone, Life: test.life}
-			if got := lifecycle(evidence); got != test.position {
+			if got := machine.LifecyclePosition(evidence); got != test.position {
 				t.Errorf("Machine position = %q, want %q", got, test.position)
 			}
 			if evidence.Realized() || evidence.Credited() {
@@ -222,7 +222,7 @@ func TestARetainedOrAbandonedMachineNeverReadsReleased(t *testing.T) {
 
 func TestMixedMachineOwnershipProvesNoReusableCapacity(t *testing.T) {
 	state := machine.OwnershipState{Verb: machine.VerbDestroy, State: machine.BlockUnknown, MixedOwnership: true}
-	if state.Realized() || state.Credited() || lifecycle(state) != LifecycleUnknown {
+	if state.Realized() || state.Credited() || machine.LifecyclePosition(state) != machine.LifecycleUnknown {
 		t.Fatalf("a partial take-back widens authority: %+v", state)
 	}
 }

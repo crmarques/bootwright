@@ -502,6 +502,14 @@ type OwnedObjectSummary struct {
 	DeclarationUnreadable bool
 }
 
+type MachineSummary struct {
+	Name                  string
+	Declared              bool
+	DeclarationUnreadable bool
+	Lifecycle             string
+	Blocking              []string
+}
+
 type StatusResult struct {
 	Context         ContextIdentity
 	MutationActive  bool
@@ -511,6 +519,7 @@ type StatusResult struct {
 	Desired         DesiredSummary
 	Clusters        []ClusterSummary
 	StorageClusters []ClusterSummary
+	Machines        []MachineSummary
 	Shared          []ServiceSummary
 	Owned           []OwnedObjectSummary
 	Secrets         SecretSummary

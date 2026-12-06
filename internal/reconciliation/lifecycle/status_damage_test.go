@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"testing"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
@@ -19,6 +23,52 @@ var retiredField = diagnostics.NewFailure("input.unknown-field", "field spec.ret
 
 func uncompiled(h *harness) {
 	h.service = h.service.reconfigured(func(c *TestConfig) { c.Compiler = testCompiler{err: retiredField} })
+}
+
+func TestStatusKeepsMachineDeclarationsWhenProgressCannotBeProved(t *testing.T) {
+	const block = "artifact-server-lab"
+	for _, test := range []struct {
+		name      string
+		change    func(*harness, string)
+		wantState string
+	}{
+		{name: "pristine", wantState: machine.LifecycleNotApplied},
+		{name: "unreadable host facts", wantState: machine.LifecycleUnknown, change: func(h *harness, _ string) {
+			h.capability.factsErr = errors.New("cannot decode fixture host facts")
+		}},
+		{name: "lost operation index", wantState: machine.LifecycleUnknown, change: func(h *harness, _ string) {
+			lose(h, "index.json")
+		}},
+		{name: "lost completed block", wantState: machine.LifecycleUnknown, change: func(h *harness, operation string) {
+			lose(h, path.Join(operation, "blocks", block)+"/")
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := newHarness(t, block)
+			h.reconfigure(func(c *TestConfig) {
+				objects := c.Compiler.(testCompiler).state.Effective().Objects()
+				catalog := api.NewCatalog(append(objects, api.NewObject(api.Machine, "node", api.Value{}, api.MapValue())))
+				c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)}
+			})
+			if test.change != nil {
+				test.change(h, completeApply(t, h))
+			}
+			status, err := h.service.Status(t.Context(), StatusRequest{ContextName: testContextName})
+			if err != nil || len(status.Machines) != 1 || !status.Machines[0].Declared ||
+				status.Machines[0].Lifecycle != test.wantState {
+				t.Fatalf("status = %+v, %v, want declared Machine with %s", status, err, test.wantState)
+			}
+			if test.name == "unreadable host facts" && (status.Lifecycle == nil || status.Lifecycle.State != "done" ||
+				!slices.ContainsFunc(status.Warnings, func(w diagnostics.Diagnostic) bool {
+					return w.Severity == "warning" && strings.Contains(w.Message, "cannot decode fixture host facts")
+				})) {
+				t.Fatalf("status lost the frozen operation or diagnostic: %+v", status)
+			}
+			if _, err := h.service.MachineProgress(t.Context(), testContextName); (err != nil) != (test.change != nil) {
+				t.Fatalf("Machine listing evidence returned %v", err)
+			}
+		})
+	}
 }
 
 // Status over a revision this build no longer compiles still reads the

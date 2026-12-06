@@ -1,5 +1,12 @@
 package machine
 
+import (
+	"slices"
+	"strings"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+)
+
 type HostRelation string
 
 const (
@@ -98,4 +105,85 @@ func Settlement(state string) int {
 	default:
 		return 0
 	}
+}
+
+type ProgressRow struct {
+	Name      string
+	Declared  bool
+	Lifecycle string
+	Blocking  []string
+}
+
+// ProgressRows lists the selected Machines and Machines with remaining own
+// effects in name order. A nil catalog leaves declaration membership unknown.
+func ProgressRows(catalog *api.Catalog, held map[string][]HeldBlock) []ProgressRow {
+	names := map[string]bool{}
+	if catalog != nil {
+		for _, object := range catalog.OfKind(api.Machine) {
+			names[object.Name()] = true
+		}
+	}
+	for name, blocks := range held {
+		if _, declared := names[name]; !declared && slices.ContainsFunc(blocks, HeldBlock.HoldsMachine) {
+			names[name] = false
+		}
+	}
+	rows := make([]ProgressRow, 0, len(names))
+	for name, declared := range names {
+		blocks := held[name]
+		blocking := []string{}
+		for _, block := range blocks {
+			if block.Relation.Own() && block.ID != "" && block.State != BlockDone {
+				blocking = append(blocking, block.ID)
+			}
+		}
+		rows = append(rows, ProgressRow{
+			Name: name, Declared: declared, Lifecycle: LifecyclePosition(Progress(blocks)), Blocking: slices.Compact(blocking),
+		})
+	}
+	slices.SortFunc(rows, func(a, b ProgressRow) int { return strings.Compare(a.Name, b.Name) })
+	return rows
+}
+
+const (
+	LifecycleNotApplied = "not-applied"
+	LifecycleApplying   = "applying"
+	LifecycleApplied    = "applied"
+	LifecycleDestroying = "destroying"
+	LifecycleDestroyed  = "destroyed"
+	LifecycleRetained   = "retained"
+	LifecycleAbandoned  = "abandoned"
+	LifecycleFailed     = "failed"
+	LifecycleUnknown    = "unknown"
+)
+
+// LifecyclePosition translates the frozen verb and the least settled state its blocks
+// reached into the position an operator reads. A verb that has not completed
+// names itself in progress, because a Machine halfway through a removal still
+// owns what is not yet removed and must not read as one nothing has touched.
+func LifecyclePosition(evidence OwnershipState) string {
+	destroying := evidence.Verb == VerbDestroy
+	switch evidence.State {
+	case "":
+		return LifecycleNotApplied
+	case BlockUnknown:
+		return LifecycleUnknown
+	case BlockFailed:
+		return LifecycleFailed
+	case BlockDone:
+		if destroying {
+			switch evidence.Life {
+			case LifeRetained, LifeLeaving:
+				return LifecycleRetained
+			case LifeAbandoned:
+				return LifecycleAbandoned
+			}
+			return LifecycleDestroyed
+		}
+		return LifecycleApplied
+	}
+	if destroying {
+		return LifecycleDestroying
+	}
+	return LifecycleApplying
 }

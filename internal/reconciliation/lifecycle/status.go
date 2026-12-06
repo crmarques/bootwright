@@ -10,6 +10,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
@@ -213,6 +214,10 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if err != nil {
 		return nil, nil, err
 	}
+	declarations := selected
+	if damaged {
+		declarations = nil
+	}
 	store := s.store(view)
 	result.Capacity = capacity(ctx, view, store)
 	index, err := store.Index(ctx)
@@ -221,7 +226,9 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	}
 	result.SetupChecks = setupChecks(view, index.Current != "")
 	if index.Current == "" {
-		if err := s.idleStatus(ctx, view, store, result); err != nil || !damaged {
+		err := s.idleStatus(ctx, view, store, result)
+		result.Machines = machineSummaries(declarations, nil, len(result.Contradictions) != 0)
+		if err != nil || !damaged {
 			return result, selected, err
 		}
 		uncompiled.Exit, result.NextSteps = idleDamageExit(view.Identity().Name, result.NextSteps, result.Registration == nil)
@@ -293,11 +300,18 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	result.Clusters = realizedClusters(result.Clusters, realized)
 	result.StorageClusters = realizedStorage(result.StorageClusters, realized)
 	result.Shared = realizedServices(result.Shared, realized)
-	declarations := selected
-	if damaged {
-		declarations = nil
-	}
 	addOwnedStatusRows(result, declarations, read)
+	var progress map[string][]machine.HeldBlock
+	var progressErr error
+	if read.inventory != nil {
+		progress, progressErr = s.machineProgress(read.lineage, read.fold)
+		for _, reported := range diagnostics.Of(progressErr) {
+			result.Warnings = append(result.Warnings, diagnostics.Diagnostic{
+				Severity: "warning", Code: reported.Code, Message: reported.Message, Remediation: reported.Remediation,
+			})
+		}
+	}
+	result.Machines = machineSummaries(declarations, progress, read.inventory == nil || progressErr != nil || len(result.Contradictions) != 0)
 	if slices.ContainsFunc(result.Damaged, func(damage contexts.Damage) bool { return damage.Scope == contexts.OperationRecordDamage }) {
 		return result, selected, nil
 	}
@@ -847,14 +861,21 @@ type inventoryRead struct {
 	objects   map[string]RealizationStatus
 	retained  map[string]bool
 	abandoned map[string][]string
+	lineage   lineage
+	fold      reconciliation.Ownership
 }
 
 func readInventory(ctx context.Context, store recordReader, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates) (inventoryRead, error) {
-	inventory, err := ownedInventory(ctx, store, lineageMember{operation: operation, plan: plan, states: states})
+	held, err := inventoryLineage(ctx, store, lineageMember{operation: operation, plan: plan, states: states})
 	if err != nil {
 		return inventoryRead{}, err
 	}
-	read := inventoryRead{inventory: inventory, objects: make(map[string]RealizationStatus, len(inventory))}
+	fold := held.ownership()
+	inventory := fold.Inventory()
+	if inventory == nil {
+		return inventoryRead{}, engineRecordsDamaged.Fail("the current operation's recorded ownership cannot be folded", "")
+	}
+	read := inventoryRead{inventory: inventory, objects: make(map[string]RealizationStatus, len(inventory)), lineage: held, fold: fold}
 	for _, object := range inventory {
 		identity := object.Kind + "/" + object.Object
 		read.objects[identity] = inventoryRealization(object, operation)
@@ -872,6 +893,22 @@ func readInventory(ctx context.Context, store recordReader, operation operations
 		}
 	}
 	return read, nil
+}
+
+func machineSummaries(catalog *api.Catalog, progress map[string][]machine.HeldBlock, unknown bool) []MachineSummary {
+	positions := machine.ProgressRows(catalog, progress)
+	result := make([]MachineSummary, 0, len(positions))
+	for _, position := range positions {
+		lifecycle := position.Lifecycle
+		if unknown {
+			lifecycle = machine.LifecycleUnknown
+		}
+		result = append(result, MachineSummary{
+			Name: position.Name, Declared: position.Declared, DeclarationUnreadable: catalog == nil,
+			Lifecycle: lifecycle, Blocking: position.Blocking,
+		})
+	}
+	return result
 }
 
 func inventoryRealization(object reconciliation.OwnedObject, operation operationstore.Operation) RealizationStatus {

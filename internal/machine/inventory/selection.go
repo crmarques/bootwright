@@ -8,23 +8,6 @@ import (
 	"github.com/crmarques/bootwright/internal/machine"
 )
 
-// How far through this context's lifecycle a Machine has been carried. Each
-// value names the verb that last acted on it and whether that verb completed,
-// because an operator asking about a Machine is asking exactly that: has
-// anything been applied, is something running, and did a removal finish. It is
-// not the Machine's power, which only its management controller answers.
-const (
-	LifecycleNotApplied = "not-applied"
-	LifecycleApplying   = "applying"
-	LifecycleApplied    = "applied"
-	LifecycleDestroying = "destroying"
-	LifecycleDestroyed  = "destroyed"
-	LifecycleRetained   = "retained"
-	LifecycleAbandoned  = "abandoned"
-	LifecycleFailed     = "failed"
-	LifecycleUnknown    = "unknown"
-)
-
 // Rows derives one row per selected Machine in canonical name order. A cluster
 // selection filters presentation alone: it never changes the graph, the
 // evidence, or what a Machine's lifecycle position means.
@@ -35,25 +18,21 @@ func Rows(catalog api.Catalog, clusters []string, held map[string][]machine.Held
 	}
 	memberships := machine.Memberships(catalog)
 	rows := []MachineRow{}
-	for _, object := range catalog.OfKind(api.Machine) {
-		members := memberships[object.Name()]
+	for _, position := range machine.ProgressRows(&catalog, held) {
+		members := memberships[position.Name]
 		if filtered && !slices.ContainsFunc(members, func(name string) bool { return slices.Contains(selection, name) }) {
 			continue
 		}
-		rows = append(rows, row(object, members, machine.Progress(held[object.Name()])))
-	}
-	if !filtered {
-		for name, blocks := range held {
-			if _, declared := catalog.Find(api.Machine, name); declared || !slices.ContainsFunc(blocks, machine.HeldBlock.HoldsMachine) {
-				continue
-			}
-			rows = append(rows, MachineRow{
-				Name: name, OS: "undeclared", Lifecycle: lifecycle(machine.Progress(blocks)),
-				IPs: []string{}, Clusters: []string{},
-			})
+		object, declared := catalog.Find(api.Machine, position.Name)
+		if declared {
+			rows = append(rows, row(object, members, position.Lifecycle))
+			continue
 		}
+		rows = append(rows, MachineRow{
+			Name: position.Name, OS: "undeclared", Lifecycle: position.Lifecycle,
+			IPs: []string{}, Clusters: []string{},
+		})
 	}
-	slices.SortFunc(rows, func(x, y MachineRow) int { return strings.Compare(x.Name, y.Name) })
 	return rows, nil
 }
 
@@ -66,9 +45,9 @@ func Names(rows []MachineRow) []string {
 	return names
 }
 
-func row(object api.Object, members []string, evidence machine.OwnershipState) MachineRow {
+func row(object api.Object, members []string, position string) MachineRow {
 	current := MachineRow{
-		Name: object.Name(), Declared: true, OS: "provided", Lifecycle: lifecycle(evidence),
+		Name: object.Name(), Declared: true, OS: "provided", Lifecycle: position,
 		IPs:      machine.IPAddresses(object),
 		Provider: api.MachineProviderRef(object),
 		Clusters: slices.Clone(members),
@@ -121,37 +100,6 @@ func accessFor(catalog api.Catalog, object api.Object, account string) (*Access,
 		}
 	}
 	return session, automation
-}
-
-// lifecycle translates the frozen verb and the least settled state its blocks
-// reached into the position an operator reads. A verb that has not completed
-// names itself in progress, because a Machine halfway through a removal still
-// owns what is not yet removed and must not read as one nothing has touched.
-func lifecycle(evidence machine.OwnershipState) string {
-	destroying := evidence.Verb == machine.VerbDestroy
-	switch evidence.State {
-	case "":
-		return LifecycleNotApplied
-	case machine.BlockUnknown:
-		return LifecycleUnknown
-	case machine.BlockFailed:
-		return LifecycleFailed
-	case machine.BlockDone:
-		if destroying {
-			switch evidence.Life {
-			case machine.LifeRetained, machine.LifeLeaving:
-				return LifecycleRetained
-			case machine.LifeAbandoned:
-				return LifecycleAbandoned
-			}
-			return LifecycleDestroyed
-		}
-		return LifecycleApplied
-	}
-	if destroying {
-		return LifecycleDestroying
-	}
-	return LifecycleApplying
 }
 
 // selectClusters refuses a member that names no cluster the context selects,

@@ -39,7 +39,7 @@ func TestMachineProgressUsesOnlyHostFactsItCanDecodeFromTheRecordedContract(t *t
 				plan:      reconciliation.Plan{Verb: reconciliation.Apply, Blocks: []reconciliation.Block{block}},
 				states:    reconciliation.BlockStates{block.ID: reconciliation.BlockDone},
 			}}
-			progress, err := service.machineProgress(held)
+			progress, err := service.machineProgress(held, held.ownership())
 			if got := progress[block.Object]; err != nil || len(got) != 1 || got[0].Relation != test.want || !machine.Progress(got).Realized() {
 				t.Fatalf("host links = %+v, %v, want %s", got, err, test.want)
 			}

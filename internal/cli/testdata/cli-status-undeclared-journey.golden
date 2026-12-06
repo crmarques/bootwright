@@ -41,6 +41,10 @@
   State   Cluster
   [OK]    OpenShiftCluster/ocp-01 (no longer declared)
 
+  Machines
+  Name                           Lifecycle   Blocking
+  rhel-01 (no longer declared)   applied     -
+
   Owned objects
   Life       Object
   realized   ArtifactServer/lab-artifacts (no longer declared)

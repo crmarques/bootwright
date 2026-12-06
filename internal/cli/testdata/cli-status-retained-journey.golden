@@ -46,6 +46,10 @@
   State       Cluster
   [PENDING]   OpenShiftCluster/ocp-01
 
+  Machines
+  Name      Lifecycle   Blocking
+  rhel-01   retained    -
+
   Owned objects
   Life       Object
   retained   Machine/rhel-01

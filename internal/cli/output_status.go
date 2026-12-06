@@ -19,6 +19,7 @@ type statusResult struct {
 	Desired         statusDesired          `json:"desired"`
 	Clusters        []statusCluster        `json:"clusters"`
 	StorageClusters []statusStorageCluster `json:"storageClusters"`
+	Machines        []statusMachine        `json:"machines,omitempty"`
 	Shared          []statusService        `json:"shared"`
 	Owned           []statusOwned          `json:"owned,omitempty"`
 	Secrets         statusSecrets          `json:"secrets"`
@@ -39,6 +40,13 @@ type statusOwned struct {
 	Name     string `json:"name"`
 	Life     string `json:"life"`
 	Declared *bool  `json:"declared,omitempty"`
+}
+
+type statusMachine struct {
+	Name      string   `json:"name"`
+	Declared  *bool    `json:"declared,omitempty"`
+	Lifecycle string   `json:"lifecycle"`
+	Blocking  []string `json:"blocking"`
 }
 
 type statusHolder struct {
@@ -315,6 +323,16 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 		}
 		out.Owned = append(out.Owned, row)
 	}
+	for _, machine := range result.Machines {
+		row := statusMachine{
+			Name: escapeDisplayLine(machine.Name), Lifecycle: escapeDisplayLine(machine.Lifecycle),
+			Blocking: displayLines(machine.Blocking),
+		}
+		if !machine.DeclarationUnreadable {
+			row.Declared = &machine.Declared
+		}
+		out.Machines = append(out.Machines, row)
+	}
 	if summary := result.Lifecycle; summary != nil {
 		blocks := make([]statusBlock, 0, len(summary.Blocks))
 		for _, block := range summary.Blocks {
@@ -434,6 +452,7 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 	writeStatusClusters(&text, "Clusters", result.Clusters)
 	writeStatusClusters(&text, "Storage clusters", result.StorageClusters)
 	writeStatusResources(&text, result.StorageClusters)
+	writeStatusMachines(&text, result.Machines)
 	writeStatusShared(&text, result.Shared)
 	writeStatusOwned(&text, result.Owned)
 	text.section("Secrets")
@@ -543,6 +562,22 @@ func writeStatusShared(text *display, services []lifecycle.ServiceSummary) {
 		rows = append(rows, []string{serviceStatusToken(service.Status), service.Kind + "/" + service.Name, displayValue(service.Machine)})
 	}
 	text.resourceTable([]string{"State", "Service", "Machine"}, rows, tableStyle{Kind: "service", Identity: 1, States: []int{0}})
+}
+
+func writeStatusMachines(text *display, machines []lifecycle.MachineSummary) {
+	if len(machines) == 0 {
+		return
+	}
+	rows := make([][]string, 0, len(machines))
+	for _, machine := range machines {
+		name := machine.Name
+		if !machine.Declared && !machine.DeclarationUnreadable {
+			name += " (no longer declared)"
+		}
+		rows = append(rows, []string{name, machine.Lifecycle, displayValue(strings.Join(machine.Blocking, ", "))})
+	}
+	text.section("Machines")
+	text.resourceTable([]string{"Name", "Lifecycle", "Blocking"}, rows, tableStyle{Kind: "machine", Identity: 0, States: []int{1}})
 }
 
 // writeStatusLifecycle adds what JSON leaves out: the build that registered
