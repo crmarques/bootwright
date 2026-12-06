@@ -199,7 +199,7 @@ func (t *transaction) writeSelectionReceipt(ctx context.Context, dir *directory,
 
 	receipt := selectionReceipt{Version: SelectionReceiptVersion, Incarnation: born, Sequence: prior.SelectionSequence + 1,
 		Previous: prior.Revision, Revision: candidate.revision, PreviousDigest: prior.SelectionDigest,
-		Recorded: time.Now().UTC().Format(time.RFC3339Nano), Summary: candidate.summary}
+		Recorded: t.store.options.Clock().UTC().Format(time.RFC3339Nano), Summary: candidate.summary}
 	name := selectionFilename(receipt.Sequence)
 	data, err := encodeRecord(receipt, maxSelectionReceipt)
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/desiredstate"
@@ -32,6 +33,18 @@ func selectionPage(store *Store, name, cursor string) (contexts.SelectionHistory
 
 func receiptFile(store *Store, record contexts.Record, sequence int) string {
 	return filepath.Join(filepath.Dir(revisionDirectory(store, record)), selectionHistoryDir, selectionFilename(sequence))
+}
+
+func TestSelectionReceiptsUseTheStoreClock(t *testing.T) {
+	t.Parallel()
+	store, sources := fixture(t)
+	now := time.Date(2026, time.January, 2, 3, 4, 5, 123456789, time.FixedZone("fixture", 3600))
+	store.options.Clock = func() time.Time { return now }
+	record := publish(t, store, "example", sources)
+	history, err := selectionPage(store, record.Name, "")
+	if err != nil || len(history.Receipts) != 1 || history.Receipts[0].Recorded != "2026-01-02T02:04:05.123456789Z" {
+		t.Fatalf("selection = %+v (%v)", history, err)
+	}
 }
 
 func TestSelectionHistorySurvivesRevisionCollection(t *testing.T) {

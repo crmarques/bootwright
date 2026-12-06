@@ -42,6 +42,7 @@ type Options struct {
 	Command       string
 	Owner         *Ownership
 	Operations    lifecycle.OperationStoreFactory
+	Clock         func() time.Time
 }
 
 // Store has no effects until a repository method is called. A Store is safe for
@@ -63,6 +64,9 @@ type Store struct {
 }
 
 func New(options Options) *Store {
+	if options.Clock == nil {
+		options.Clock = time.Now
+	}
 	if options.Owner != nil {
 		owner := *options.Owner
 		options.Owner = &owner
