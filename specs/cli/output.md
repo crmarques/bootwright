@@ -416,7 +416,10 @@ place in plan order. In an `apply` or `destroy` result, `steps` lists the
 frozen blocks in plan order, each with `id`, `description`, `kind`, `object`,
 `stage`, `impacts`, `state`, `selection`, `waitsOn`, `after` (the places of the
 steps it waits for), `wave` (the earliest round it can start in, counted from
-one) and `consumes` (the authorizations its consequence needs). A `destroy`
+one) and `consumes` (the authorizations its consequence needs). Executed
+steps carry the recorded block state. Preview fields `selection` and
+`waitsOn` are empty in executed results, where `blocks[].waitsFor` shows
+runtime waits. A `destroy`
 step also carries the [inverse](../state-reconciliation.md#frozen-requests-and-contract-guards)
 its block froze, each member only when it states something: `retains` (the
 object of each effect the plan freezes retained, engine-written), `leavesWith`

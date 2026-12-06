@@ -1,0 +1,185 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "apply",
+  "ok": false,
+  "exitCode": 1,
+  "result": {
+    "context": {
+      "name": "lab",
+      "mode": "ready"
+    },
+    "verb": "apply",
+    "steps": [
+      {
+        "id": "artifact-server-lab-artifacts",
+        "description": "serve artifacts for lab-artifacts on controller",
+        "kind": "ArtifactServer",
+        "object": "lab-artifacts",
+        "stage": "infrastructure-services",
+        "impacts": [],
+        "state": "done",
+        "selection": "",
+        "waitsOn": "",
+        "after": [],
+        "wave": 1,
+        "consumes": []
+      },
+      {
+        "id": "substrate-host-lab-libvirt",
+        "description": "realize the libvirt host of lab-libvirt on controller",
+        "kind": "InfraProvider",
+        "object": "lab-libvirt",
+        "stage": "substrates",
+        "impacts": [],
+        "state": "done",
+        "selection": "",
+        "waitsOn": "",
+        "after": [
+          1
+        ],
+        "wave": 2,
+        "consumes": []
+      },
+      {
+        "id": "machine-rhel-01",
+        "description": "realize the virtual machine rhel-01 and its emulated BMC",
+        "kind": "Machine",
+        "object": "rhel-01",
+        "stage": "machines",
+        "impacts": [],
+        "state": "failed",
+        "selection": "",
+        "waitsOn": "",
+        "after": [
+          2
+        ],
+        "wave": 3,
+        "consumes": []
+      },
+      {
+        "id": "cluster-install-ocp-01",
+        "description": "install the cluster ocp-01",
+        "kind": "OpenShiftCluster",
+        "object": "ocp-01",
+        "stage": "clusters",
+        "impacts": [],
+        "state": "pending",
+        "selection": "",
+        "waitsOn": "",
+        "after": [
+          3
+        ],
+        "wave": 4,
+        "consumes": []
+      },
+      {
+        "id": "addon-gitops-ocp-01",
+        "description": "install the add-on gitops on ocp-01",
+        "kind": "ClusterAddonBinding",
+        "object": "lab.gitops",
+        "stage": "add-ons",
+        "impacts": [],
+        "state": "pending",
+        "selection": "",
+        "waitsOn": "",
+        "after": [
+          4
+        ],
+        "wave": 5,
+        "consumes": []
+      },
+      {
+        "id": "addon-logging-ocp-01",
+        "description": "install the add-on logging on ocp-01",
+        "kind": "ClusterAddonBinding",
+        "object": "lab.logging",
+        "stage": "add-ons",
+        "impacts": [],
+        "state": "pending",
+        "selection": "",
+        "waitsOn": "",
+        "after": [
+          5
+        ],
+        "wave": 6,
+        "consumes": []
+      }
+    ],
+    "blocks": [
+      {
+        "id": "artifact-server-lab-artifacts",
+        "description": "serve artifacts for lab-artifacts on controller",
+        "stage": "infrastructure-services",
+        "state": "done",
+        "outcome": "changed",
+        "attempts": 1
+      },
+      {
+        "id": "substrate-host-lab-libvirt",
+        "description": "realize the libvirt host of lab-libvirt on controller",
+        "stage": "substrates",
+        "state": "done",
+        "outcome": "changed",
+        "attempts": 1
+      },
+      {
+        "id": "machine-rhel-01",
+        "description": "realize the virtual machine rhel-01 and its emulated BMC",
+        "stage": "machines",
+        "state": "failed",
+        "outcome": "failed",
+        "attempts": 2
+      },
+      {
+        "id": "cluster-install-ocp-01",
+        "description": "install the cluster ocp-01",
+        "stage": "clusters",
+        "state": "pending",
+        "outcome": "pending",
+        "attempts": 0,
+        "waitsFor": [
+          "machine-rhel-01"
+        ]
+      },
+      {
+        "id": "addon-gitops-ocp-01",
+        "description": "install the add-on gitops on ocp-01",
+        "stage": "add-ons",
+        "state": "pending",
+        "outcome": "pending",
+        "attempts": 0,
+        "waitsFor": [
+          "cluster-install-ocp-01"
+        ]
+      },
+      {
+        "id": "addon-logging-ocp-01",
+        "description": "install the add-on logging on ocp-01",
+        "stage": "add-ons",
+        "state": "pending",
+        "outcome": "pending",
+        "attempts": 0,
+        "waitsFor": [
+          "addon-gitops-ocp-01"
+        ]
+      }
+    ],
+    "settled": false,
+    "recovered": "",
+    "next": "bootwright apply --context lab",
+    "receipt": {
+      "operation": "op-01010101010101010101010101010101",
+      "verb": "apply",
+      "state": "failed",
+      "next": "continue-apply"
+    }
+  },
+  "diagnostics": [],
+  "logs": [
+    "contexts/lab/operations/op-01010101010101010101010101010101/operation.jsonl",
+    "contexts/lab/operations/op-01010101010101010101010101010101/blocks/artifact-server-lab-artifacts/attempt-000001.jsonl",
+    "contexts/lab/operations/op-01010101010101010101010101010101/blocks/substrate-host-lab-libvirt/attempt-000001.jsonl",
+    "contexts/lab/operations/op-01010101010101010101010101010101/blocks/machine-rhel-01/attempt-000001.jsonl",
+    "contexts/lab/operations/op-01010101010101010101010101010101/blocks/machine-rhel-01/attempt-000002.jsonl"
+  ]
+}

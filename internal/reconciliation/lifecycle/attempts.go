@@ -937,6 +937,7 @@ func (s engine) finish(ctx context.Context, tx Transaction, store OperationStore
 	if err != nil {
 		return result, err
 	}
+	result.Steps = steps(plan, states)
 	next, err := reconciliation.NextOperationState(orderedStates(plan, states), pause)
 	if err != nil {
 		return result, err

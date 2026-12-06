@@ -205,12 +205,18 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 		return nil, err
 	}
 	ctx = s.invocationContext(ctx)
-	result := &OperationResult{Context: tx.Identity(), Verb: string(operation.Verb), Steps: steps(plan, nil), KeepGoing: s.command.keepGoing, Scope: decided.scope()}
+	result := &OperationResult{Context: tx.Identity(), Verb: string(operation.Verb), KeepGoing: s.command.keepGoing, Scope: decided.scope()}
 	// A log fault requests cancellation of the work in flight, never of the
 	// records that settle it, which are written under the recording boundary.
 	work, cancel := context.WithCancel(ctx)
 	defer cancel()
 	logging := newLogBoundary(store, operation.ID, cancel)
+	defer func() { logging.close(ctx, log) }()
+	states, err := store.BlockStates(ctx, operation.ID, plan)
+	if err != nil {
+		return result, err
+	}
+	result.Steps = steps(plan, states)
 	// A continuation restored its operation log as it registered; a fresh
 	// operation opens its own, which exists only once it is registered.
 	if log == nil {
@@ -218,17 +224,12 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 			return result, err
 		}
 	}
-	defer logging.close(ctx, log)
 	if err := logBindingEvents(ctx, logging, log, decided, opened); err != nil {
 		return result, err
 	}
 	// The location is named before the first effect, because its whole purpose
 	// is to be followed while the work runs.
 	result.LogLocation = store.LogDirectory(operation.ID)
-	states, err := store.BlockStates(ctx, operation.ID, plan)
-	if err != nil {
-		return result, err
-	}
 	run := invocation{
 		gates: gates, phases: decided.phases, deferredSource: deferred, tx: tx, store: store, approved: located, boundary: logging,
 		operation: operation, plan: plan, edges: decided.executionProof.edges, material: material, unregistered: frozenUnregistered(decided.plan), floor: decided.floor(), clusterStarts: removalStarts(operation.Verb),

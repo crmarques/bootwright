@@ -74,3 +74,29 @@ func TestRemainsWithdrawsNothingFromAPartialResult(t *testing.T) {
 		t.Fatalf("the partial result renders:\n%s", rendered)
 	}
 }
+
+func TestExecutedStepStatesMatchTheirBlockStates(t *testing.T) {
+	for _, name := range []string{"cli-apply-done-journey", "cli-apply-failed-journey", "cli-destroy-done-journey"} {
+		t.Run(name, func(t *testing.T) {
+			result := journeyOperation(name)
+			if len(result.Steps) == 0 || len(result.Steps) != len(result.Blocks) {
+				t.Fatalf("journey steps = %v, blocks = %v", result.Steps, result.Blocks)
+			}
+			for index, block := range result.Blocks {
+				step := result.Steps[index]
+				if step.ID != block.ID || step.State != block.State || step.Selection != "" || len(step.WaitsOn) != 0 {
+					t.Errorf("step %s has state %s and selection %s, block %s has state %s", step.ID, step.State, step.Selection, block.ID, block.State)
+				}
+			}
+			var out bytes.Buffer
+			exit := 1
+			if result.Receipt.State == "done" {
+				exit = 0
+			}
+			if err := writeStructuredOperation(&out, result.Verb, result, nil, exit); err != nil {
+				t.Fatal(err)
+			}
+			matchesGolden(t, name+"-json", out.Bytes(), true)
+		})
+	}
+}

@@ -17,7 +17,7 @@
         "object": "lab-artifacts",
         "stage": "infrastructure-services",
         "impacts": [],
-        "state": "pending",
+        "state": "done",
         "selection": "",
         "waitsOn": "",
         "after": [],
@@ -31,7 +31,7 @@
         "object": "lab-libvirt",
         "stage": "substrates",
         "impacts": [],
-        "state": "pending",
+        "state": "done",
         "selection": "",
         "waitsOn": "",
         "after": [
@@ -47,7 +47,7 @@
         "object": "rhel-01",
         "stage": "machines",
         "impacts": [],
-        "state": "pending",
+        "state": "failed",
         "selection": "",
         "waitsOn": "",
         "after": [
