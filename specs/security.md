@@ -126,6 +126,13 @@ controller necessarily receives a private virtual-media URL to fetch an image
 and may retain it or log it in its own access records; treat those records as
 confidential too. An emulated BMC has the same behavior.
 
+Bootwright keeps Secret material in owned byte buffers and clears those
+buffers when it is done with them. When asked to reveal a value through
+`--secrets`, `--object-user` or structured `secret show` output, Bootwright
+can create transient Go strings and encoder copies that may remain in memory
+until the process exits. Plain `secret show` writes its bytes directly. A
+terminal, pipe or other reader can retain its own copies of any revealed value.
+
 `validate` and `render effective` read no Secret material under the
 [compiler boundary](api.md#compiler-boundary), and desired state names no
 Secret payload path, so `secret set` is the only command that opens an

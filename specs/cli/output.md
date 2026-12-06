@@ -1018,7 +1018,8 @@ flag named, and no other field of a cluster result holds one:
 | `objectUsers[].secretKey` | `--object-user` |
 
 `TestTheRevealedFieldsOfClusterInfoAreTheInventory` holds the table to the
-result types.
+result types. The [sensitive material boundary](../security.md#sensitive-material)
+describes the transient copies created by an explicit reveal.
 
 `accessCommands` contains exactly one entry for each canonical command, ordered
 `cluster exec`, `cluster keyring`, `cluster kubeconfig`, `cluster kubectl`,
