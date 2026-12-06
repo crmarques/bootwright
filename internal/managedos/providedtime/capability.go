@@ -249,7 +249,7 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 	}
 	evidence, err := reconciliation.DecodeEvidence[Evidence](data, 4096, "provided time synchronization")
 	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != block.RequestDigest ||
-		!slices.Equal(evidence.Servers, request.Servers) || !slices.Contains([]string{"absent", "partial", "complete"}, evidence.State) {
+		!slices.Equal(evidence.Servers, request.Servers) || evidence.State != "complete" || !evidence.Postcondition {
 		return mismatch
 	}
 	return nil

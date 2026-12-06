@@ -43,7 +43,9 @@ func TestTimeValidatesItsOwnEvidence(t *testing.T) {
 		if err != nil || observation.Effect != test.want {
 			t.Fatalf("%s observation = %+v, %v", test.evidence.State, observation, err)
 		}
-		written["observe "+test.evidence.State] = observation.Evidence
+		if observation.Effect == reconciliation.EffectCompleted {
+			written["observe "+test.evidence.State] = observation.Evidence
+		}
 	}
 	capability := New(nil)
 	for name, data := range written {
@@ -75,5 +77,27 @@ func TestTimeValidatesItsOwnEvidence(t *testing.T) {
 				t.Fatalf("validation = %+v, want %s", got, timeUnproved.Code)
 			}
 		})
+	}
+}
+
+func TestTheTimeValidatorRefusesWhatNoSettledApplyWrites(t *testing.T) {
+	execution := timeExecution(t)
+	block := execution.Block
+	result, err := answering(t, Evidence{Servers: servers, State: "complete", Postcondition: true, Changed: true, Version: EvidenceVersion}, reconciliation.OutcomeChanged).Apply(t.Context(), execution)
+	if err != nil {
+		t.Fatalf("apply = %+v, %v", result, err)
+	}
+	capability := New(nil)
+	if err := capability.ValidateEvidence(block, reconciliation.Apply, withMember(t, result.Evidence, "changed", false)); err != nil {
+		t.Errorf("an unchanged proved apply refused: %v", err)
+	}
+	for name, data := range map[string]json.RawMessage{
+		"an absent clock":                    withMember(t, withMember(t, withMember(t, result.Evidence, "state", "absent"), "postcondition", false), "changed", false),
+		"a partial clock":                    withMember(t, withMember(t, withMember(t, result.Evidence, "state", "partial"), "postcondition", false), "changed", false),
+		"a complete clock without its proof": withMember(t, result.Evidence, "postcondition", false),
+	} {
+		if got := diagnostics.Of(capability.ValidateEvidence(block, reconciliation.Apply, data)); len(got) != 1 || got[0].Code != timeUnproved.Code {
+			t.Errorf("%s: validation = %+v, want %s", name, got, timeUnproved.Code)
+		}
 	}
 }
