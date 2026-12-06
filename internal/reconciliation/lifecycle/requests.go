@@ -137,6 +137,7 @@ type PlanStep struct {
 	Implementation string
 	Kind           string
 	Object         string
+	Site           string
 	Stage          string
 	Impacts        []string
 	State          string
@@ -504,6 +505,7 @@ type OwnedObjectSummary struct {
 
 type MachineSummary struct {
 	Name                  string
+	Site                  string
 	Declared              bool
 	DeclarationUnreadable bool
 	Lifecycle             string

@@ -1,0 +1,25 @@
+  Apply plan
+    Preview only; no changes have been made.
+
+  Plan
+  Infrastructure · 1 step
+    ○ 1. serve artifacts for lab-artifacts on controller · pending
+
+  Add-ons · 3 steps
+    ○ 2. prepare the dc1 firewall · site dc1 · pending
+    ○ 3. configure replication · pending
+    ○ 4. configure an unplaced host with dc1 · pending
+
+  Machines · 4 steps
+    ○ 5. realize Machine/rhel-01 · site dc1 · pending
+    ○ 6. realize Machine/rhel-02 · site dc1 · pending
+    ○ 7. realize Machine/rhel-03 · site dc2 · pending
+    ○ 8. realize Machine/rhel-04 · pending
+
+    Concurrency               2 waves, widest 4 steps; this invocation starts 1 block at a time
+    Power off before running  rhel-01, rhel-02, rhel-03, rhel-04
+    Plan digest               512b8ff69247
+operation: none
+verb: plan
+state: preview
+next: apply

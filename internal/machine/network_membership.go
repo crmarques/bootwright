@@ -11,8 +11,11 @@ import (
 	"github.com/crmarques/bootwright/internal/network"
 )
 
+// Site is the site declared by the Machine.
+func Site(o api.Object) string { return o.Spec().Get("site").Text() }
+
 func assignmentNetwork(o api.Object, c api.Catalog, address netip.Addr) (network.Held, []network.Held, []network.Held) {
-	site := o.Spec().Get("site").Text()
+	site := Site(o)
 	held := network.Containing(c, address)
 	var scoped []network.Held
 	for _, candidate := range held {
@@ -33,7 +36,7 @@ func assignmentIssues(o api.Object, c api.Catalog, entry api.Value, path string)
 		return []api.Issue{invariant(path+".address", "address "+entry.Get("address").Text()+" of interface "+iface+" on "+o.Identity()+" is no IP address, and an interface assignment configures one",
 			"write "+path[2:]+".address on "+o.Identity()+" as a bare IP address, or remove "+path[2:]+".interface to keep a DNS name as a contact")}
 	}
-	site := o.Spec().Get("site").Text()
+	site := Site(o)
 	family := network.Family(address)
 	match, held, scoped := assignmentNetwork(o, c, address)
 	switch {

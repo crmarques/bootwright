@@ -42,8 +42,8 @@
   [SKIPPED]   OpenShiftCluster/ocp-01
 
   Machines
-  Name      Lifecycle   Blocking
-  rhel-01   abandoned   -
+  Name      Site   Lifecycle   Blocking
+  rhel-01   -      abandoned   -
 
   Owned objects
   Life        Object

@@ -331,6 +331,20 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 		result.Receipt = Receipt{Operation: decided.operation.ID, Verb: "plan", State: "preview", Next: nextAction(decided.operation, decided.plan, decided.states)}
 	}
 	result.Context, result.Bound = view.Identity(), s.concurrency()
+	if len(result.Steps) != 0 && (decided.sites == nil || result.Finalizes) {
+		sitePlan := decided
+		if result.Finalizes {
+			sitePlan = marked
+		}
+		sitePlan.sites = decision.planSites(ctx, view, sitePlan, true)
+		if err := ctx.Err(); err != nil {
+			return nil, operationPlan{}, basis{}, err
+		}
+		s.namePlanSites(sitePlan, result.Steps)
+		if !result.Finalizes {
+			decided.sites = sitePlan.sites
+		}
+	}
 	if result.KeepGoing {
 		store := s.store(view)
 		if err := previousRemovalFailures(ctx, store, decided.basis, result.Steps); err != nil {

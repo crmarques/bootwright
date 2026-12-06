@@ -728,7 +728,9 @@ Each `machines` entry of `machine list` orders its fields as follows:
 always present on `machine list` and records whether the selected input declares
 the Machine. The human lifecycle cell appends `(no longer declared)` when
 `declared` is false. That row shows `os: undeclared` with empty addresses and
-clusters and omits contact, provider and power. `addresses` and
+clusters and omits contact, provider and power. `site` follows `declared` when
+the Machine declares `spec.site`. The human table adds a `SITE` column when
+any row has a site. `addresses` and
 `clusters` are arrays, always present and empty when there are none:
 `addresses` keeps the order the Machine declares, and `clusters` is sorted.
 `contact`, `provider` and `power` are strings, each omitted when the Machine has
@@ -1128,6 +1130,9 @@ Known frozen kinds and implementations use a concise action followed by a separa
 styled object identity in plan and effect progress rows. When metadata cannot
 distinguish the action, the complete frozen description appears without an
 appended object. Check progress retains the check description.
+The human plan adds `site <name>` beside a step when all the Machines its
+frozen host facts name share that declared site. A destroy reads site labels
+from the apply's frozen revision when it can compile that revision.
 
 Because the plan is frozen
 [wave by wave](../state-reconciliation.md#plan-and-execution), the numbered
@@ -1228,7 +1233,7 @@ transactions. Its result orders these fields:
 | `desired` | `revision`, `environment` and admission `counts` of the selected immutable input. `counts` holds `filesSeen` and `objectsDecoded`, and `desired` is always an object. A selected revision this build no longer compiles keeps only its `revision`, with an empty `environment` and zero `counts`, and the clusters, storage clusters, shared services and declared Secrets it would summarize are empty; `damaged` names it. |
 | `clusters` | Ordered `{name, kind, status}` rows for selected and still-owned OpenShiftCluster roots, with `undeclared: true` when the selected input no longer declares the cluster. |
 | `storageClusters` | Ordered `{name, kind, status, resources}` rows for selected and still-owned CephClusters, with `undeclared: true` when the selected input no longer declares the cluster. `resources` holds one `{kind, name, status}` row for each selected storage child object (a kind whose `clusterRef` names a CephCluster) whose `clusterRef` names this cluster, ordered by API kind order then name, `status` in the realization vocabulary below; it is `[]` for an external CephCluster and for one with no such object. |
-| `machines` | Ordered `{name, declared, lifecycle, blocking}` rows from the same progress that [machine list](#machine-results) reads. `blocking` lists unsettled own step IDs in lineage order. The array is empty for a Machine with no unsettled own step. Contradictory records or unreadable host facts give `unknown` progress. `declared` is omitted when the selected input cannot be read. `machines` is omitted when the listing has no rows. |
+| `machines` | Ordered `{name, site, declared, lifecycle, blocking}` rows from the same progress that [machine list](#machine-results) reads. `site` is omitted when it is not declared. `blocking` lists unsettled own step IDs in lineage order. The array is empty for a Machine with no unsettled own step. Contradictory records or unreadable host facts give `unknown` progress. `declared` is omitted when the selected input cannot be read. `machines` is omitted when the listing has no rows. |
 | `shared` | Ordered `{kind, name, machine, status}` rows for selected managed shared services, `status` in the realization vocabulary below. |
 | `owned` | `{kind, name, life, declared}` for each object with a step whose recorded life is other than `absent`, sorted by kind and name. A pending step beside a held effect can leave the object's life `unproved`. `declared` reports membership in the readable compiled input and is omitted if the input cannot be read. `owned` is omitted when no rows can be shown. |
 | `secrets` | `declared`, the Secret objects the selected input declares, and `bindings`, the Secret bindings the current operation's record holds: one per operation however many Secrets it covers, and 0 beside no operation and once a completed removal finalized, which its pristine evidence proves without reading the keyring. |

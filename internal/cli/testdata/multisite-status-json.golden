@@ -1,0 +1,266 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "status",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "kind": "ContextStatus",
+    "context": {
+      "name": "lab",
+      "mode": "ready"
+    },
+    "verdict": "ok",
+    "mutationActive": false,
+    "setupChecks": [
+      {
+        "id": "controller-binding",
+        "status": "ready"
+      },
+      {
+        "id": "execution-bundle",
+        "status": "ready"
+      }
+    ],
+    "desired": {
+      "revision": "rev-0123456789abcdef0123456789abcdef",
+      "environment": "lab",
+      "counts": {
+        "filesSeen": 0,
+        "objectsDecoded": 0
+      }
+    },
+    "clusters": [],
+    "storageClusters": [],
+    "machines": [
+      {
+        "name": "rhel-01",
+        "site": "dc1",
+        "declared": true,
+        "lifecycle": "applied",
+        "blocking": []
+      },
+      {
+        "name": "rhel-02",
+        "site": "dc1",
+        "declared": true,
+        "lifecycle": "applied",
+        "blocking": []
+      },
+      {
+        "name": "rhel-03",
+        "site": "dc2",
+        "declared": true,
+        "lifecycle": "applied",
+        "blocking": []
+      },
+      {
+        "name": "rhel-04",
+        "declared": true,
+        "lifecycle": "applied",
+        "blocking": []
+      }
+    ],
+    "shared": [],
+    "owned": [
+      {
+        "kind": "ArtifactServer",
+        "name": "firewall-dc1",
+        "life": "realized",
+        "declared": false
+      },
+      {
+        "kind": "ArtifactServer",
+        "name": "lab-artifacts",
+        "life": "realized",
+        "declared": false
+      },
+      {
+        "kind": "ArtifactServer",
+        "name": "replication",
+        "life": "realized",
+        "declared": false
+      },
+      {
+        "kind": "ArtifactServer",
+        "name": "unplaced",
+        "life": "realized",
+        "declared": false
+      },
+      {
+        "kind": "Machine",
+        "name": "rhel-01",
+        "life": "realized",
+        "declared": true
+      },
+      {
+        "kind": "Machine",
+        "name": "rhel-02",
+        "life": "realized",
+        "declared": true
+      },
+      {
+        "kind": "Machine",
+        "name": "rhel-03",
+        "life": "realized",
+        "declared": true
+      },
+      {
+        "kind": "Machine",
+        "name": "rhel-04",
+        "life": "realized",
+        "declared": true
+      }
+    ],
+    "secrets": {
+      "declared": 0,
+      "bindings": 1
+    },
+    "readiness": [],
+    "nextSteps": [],
+    "lifecycle": {
+      "operation": "op-01010101010101010101010101010101",
+      "verb": "apply",
+      "state": "done",
+      "next": "none",
+      "anotherBuild": false,
+      "blocks": [
+        {
+          "id": "artifact-server-lab-artifacts",
+          "description": "serve artifacts for lab-artifacts on controller",
+          "stage": "infrastructure-services",
+          "state": "done",
+          "outcome": "changed",
+          "attempts": 1
+        },
+        {
+          "id": "firewall-dc1",
+          "description": "prepare the dc1 firewall",
+          "stage": "add-ons",
+          "state": "done",
+          "outcome": "changed",
+          "attempts": 1
+        },
+        {
+          "id": "replication",
+          "description": "configure replication",
+          "stage": "add-ons",
+          "state": "done",
+          "outcome": "changed",
+          "attempts": 1
+        },
+        {
+          "id": "unplaced",
+          "description": "configure an unplaced host with dc1",
+          "stage": "add-ons",
+          "state": "done",
+          "outcome": "changed",
+          "attempts": 1
+        },
+        {
+          "id": "machine-rhel-01",
+          "description": "realize Machine/rhel-01",
+          "stage": "machines",
+          "state": "done",
+          "outcome": "changed",
+          "attempts": 1
+        },
+        {
+          "id": "machine-rhel-02",
+          "description": "realize Machine/rhel-02",
+          "stage": "machines",
+          "state": "done",
+          "outcome": "changed",
+          "attempts": 1
+        },
+        {
+          "id": "machine-rhel-03",
+          "description": "realize Machine/rhel-03",
+          "stage": "machines",
+          "state": "done",
+          "outcome": "changed",
+          "attempts": 1
+        },
+        {
+          "id": "machine-rhel-04",
+          "description": "realize Machine/rhel-04",
+          "stage": "machines",
+          "state": "done",
+          "outcome": "changed",
+          "attempts": 1
+        }
+      ],
+      "logs": [
+        "contexts/lab/operations/op-01010101010101010101010101010101/operation.jsonl",
+        "contexts/lab/operations/op-01010101010101010101010101010101/blocks/artifact-server-lab-artifacts/attempt-000001.jsonl",
+        "contexts/lab/operations/op-01010101010101010101010101010101/blocks/firewall-dc1/attempt-000001.jsonl",
+        "contexts/lab/operations/op-01010101010101010101010101010101/blocks/replication/attempt-000001.jsonl",
+        "contexts/lab/operations/op-01010101010101010101010101010101/blocks/unplaced/attempt-000001.jsonl",
+        "contexts/lab/operations/op-01010101010101010101010101010101/blocks/machine-rhel-01/attempt-000001.jsonl",
+        "contexts/lab/operations/op-01010101010101010101010101010101/blocks/machine-rhel-02/attempt-000001.jsonl",
+        "contexts/lab/operations/op-01010101010101010101010101010101/blocks/machine-rhel-03/attempt-000001.jsonl",
+        "contexts/lab/operations/op-01010101010101010101010101010101/blocks/machine-rhel-04/attempt-000001.jsonl"
+      ],
+      "live": []
+    },
+    "handoff": {
+      "ready": true,
+      "reasons": []
+    },
+    "contradictions": [],
+    "capacity": {
+      "limits": [
+        {
+          "resource": "applyInvocations",
+          "unit": "count",
+          "used": 1,
+          "limit": 256
+        },
+        {
+          "resource": "invocationReceipts",
+          "unit": "count",
+          "used": 1,
+          "limit": 4096
+        },
+        {
+          "resource": "invocationBytes",
+          "unit": "bytes",
+          "used": 192,
+          "limit": 2097152
+        },
+        {
+          "resource": "selections",
+          "unit": "count",
+          "used": 1,
+          "limit": 4096
+        },
+        {
+          "resource": "revisions",
+          "unit": "count",
+          "used": 1,
+          "limit": 4096
+        },
+        {
+          "resource": "operations",
+          "unit": "count",
+          "used": 1,
+          "limit": 1024
+        },
+        {
+          "resource": "operationEntries",
+          "unit": "count",
+          "used": 30,
+          "limit": 11256
+        },
+        {
+          "resource": "operationBytes",
+          "unit": "bytes",
+          "used": 9566,
+          "limit": 142606336
+        }
+      ],
+      "warnings": []
+    }
+  },
+  "diagnostics": [],
+  "logs": []
+}

@@ -1,0 +1,5 @@
+  NAME      SITE   CONTACT   ADDRESSES   OS         PROVIDER   CLUSTERS   LIFECYCLE
+  rhel-01   dc1    -         -           provided   -          -          applied
+  rhel-02   dc1    -         -           provided   -          -          applied
+  rhel-03   dc2    -         -           provided   -          -          applied
+  rhel-04   -      -         -           provided   -          -          applied

@@ -29,6 +29,7 @@ func (s engine) present(ctx context.Context, name string, decided operationPlan)
 // before they confirm, and what plan previews of the same transition.
 func (s engine) presentation(ctx context.Context, decided operationPlan) (PlanResult, error) {
 	result := planPreview(decided.plan, decided.executionProof.ordered(decided.plan), decided.states, decided.selection, s.Throttle())
+	s.namePlanSites(decided, result.Steps)
 	digest, err := decided.plan.Digest()
 	if err != nil {
 		return PlanResult{}, err

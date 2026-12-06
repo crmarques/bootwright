@@ -217,6 +217,9 @@ func (d *display) lifecycleSteps(result lifecycle.PlanResult) {
 				}
 			}
 			action := lifecycleActionLabel(planned.Description, planned.Object, r.options)
+			if planned.Site != "" {
+				action += styleMuted(" · site "+escapeDisplayLine(planned.Site), r.options)
+			}
 			r.styledParagraph(action+detail, fmt.Sprintf("    %s %d. ", marker, index+1), "plain")
 			if planned.Kind != reconciliation.StopGateKind {
 				switch planned.Phase {

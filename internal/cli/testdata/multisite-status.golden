@@ -1,0 +1,70 @@
+  ✓ Context lab
+
+      Mode  ready
+      Active mutation  no
+
+  Lifecycle
+    Operation  op-01010101010101010101010101010101
+    Verb       apply
+    State      done
+
+  Infrastructure
+    [DONE] 1. serve artifacts for lab-artifacts on controller (changed)
+  Add-ons
+    [DONE] 2. prepare the dc1 firewall (changed)
+    [DONE] 3. configure replication (changed)
+    [DONE] 4. configure an unplaced host with dc1 (changed)
+  Machines
+    [DONE] 5. realize Machine/rhel-01 (changed)
+    [DONE] 6. realize Machine/rhel-02 (changed)
+    [DONE] 7. realize Machine/rhel-03 (changed)
+    [DONE] 8. realize Machine/rhel-04 (changed)
+
+      Registered by  devel (abcdef1)
+      Logs           /var/log/bootwright/contexts/lab/operations/op-01010101010101010101010101010101
+      Follow         bootwright logs --context lab --operation op-01010101010101010101010101010101
+
+  Handoff
+    ready
+
+  Setup
+  [OK]   Controller binding
+  [OK]   Controller setup
+
+  Desired
+      Revision         rev-0123456789abcdef0123456789abcdef
+      Environment      lab
+      Files seen       0
+      Objects decoded  0
+
+  Machines
+  Name      Site   Lifecycle   Blocking
+  rhel-01   dc1    applied     -
+  rhel-02   dc1    applied     -
+  rhel-03   dc2    applied     -
+  rhel-04   -      applied     -
+
+  Owned objects
+  Life       Object
+  realized   ArtifactServer/firewall-dc1 (no longer declared)
+  realized   ArtifactServer/lab-artifacts (no longer declared)
+  realized   ArtifactServer/replication (no longer declared)
+  realized   ArtifactServer/unplaced (no longer declared)
+  realized   Machine/rhel-01
+  realized   Machine/rhel-02
+  realized   Machine/rhel-03
+  realized   Machine/rhel-04
+
+  Secrets
+    Declared  0
+    Bindings  1
+
+  Capacity
+    Apply invocations         1 of 256
+    Invocation receipts       1 of 4096
+    Invocation history bytes  192 of 2097152
+    Desired selections        1 of 4096
+    Input revisions           1 of 4096
+    Retained operations       1 of 1024
+    Operation area entries    30 of 11256
+    Operation area bytes      9566 of 142606336

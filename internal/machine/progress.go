@@ -109,6 +109,7 @@ func Settlement(state string) int {
 
 type ProgressRow struct {
 	Name      string
+	Site      string
 	Declared  bool
 	Lifecycle string
 	Blocking  []string
@@ -117,19 +118,19 @@ type ProgressRow struct {
 // ProgressRows lists the selected Machines and Machines with remaining own
 // effects in name order. A nil catalog leaves declaration membership unknown.
 func ProgressRows(catalog *api.Catalog, held map[string][]HeldBlock) []ProgressRow {
-	names := map[string]bool{}
+	names := map[string]api.Object{}
 	if catalog != nil {
 		for _, object := range catalog.OfKind(api.Machine) {
-			names[object.Name()] = true
+			names[object.Name()] = object
 		}
 	}
 	for name, blocks := range held {
 		if _, declared := names[name]; !declared && slices.ContainsFunc(blocks, HeldBlock.HoldsMachine) {
-			names[name] = false
+			names[name] = api.Object{}
 		}
 	}
 	rows := make([]ProgressRow, 0, len(names))
-	for name, declared := range names {
+	for name, declaration := range names {
 		blocks := held[name]
 		blocking := []string{}
 		for _, block := range blocks {
@@ -138,7 +139,8 @@ func ProgressRows(catalog *api.Catalog, held map[string][]HeldBlock) []ProgressR
 			}
 		}
 		rows = append(rows, ProgressRow{
-			Name: name, Declared: declared, Lifecycle: LifecyclePosition(Progress(blocks)), Blocking: slices.Compact(blocking),
+			Name: name, Site: Site(declaration), Declared: declaration.Name() != "",
+			Lifecycle: LifecyclePosition(Progress(blocks)), Blocking: slices.Compact(blocking),
 		})
 	}
 	slices.SortFunc(rows, func(a, b ProgressRow) int { return strings.Compare(a.Name, b.Name) })

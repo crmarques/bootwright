@@ -90,6 +90,9 @@ func (d decider) withEntry(ctx context.Context, view View, decided operationPlan
 		return decided, err
 	}
 	decided.entry, err = d.planner.entryTargets(ctx, view, decided)
+	if err == nil && len(decided.plan.Blocks) != 0 && d.sources.hasCompiled() {
+		decided.sites = d.planSites(ctx, view, decided, false)
+	}
 	return decided, err
 }
 

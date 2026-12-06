@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "machine list",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "kind": "MachineList",
+    "context": "lab",
+    "machines": [
+      {
+        "name": "rhel-01",
+        "addresses": [],
+        "os": "provided",
+        "clusters": [],
+        "lifecycle": "applied",
+        "declared": true,
+        "site": "dc1"
+      },
+      {
+        "name": "rhel-02",
+        "addresses": [],
+        "os": "provided",
+        "clusters": [],
+        "lifecycle": "applied",
+        "declared": true,
+        "site": "dc1"
+      },
+      {
+        "name": "rhel-03",
+        "addresses": [],
+        "os": "provided",
+        "clusters": [],
+        "lifecycle": "applied",
+        "declared": true,
+        "site": "dc2"
+      },
+      {
+        "name": "rhel-04",
+        "addresses": [],
+        "os": "provided",
+        "clusters": [],
+        "lifecycle": "applied",
+        "declared": true
+      }
+    ],
+    "powerRead": false
+  },
+  "diagnostics": [],
+  "logs": []
+}

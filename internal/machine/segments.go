@@ -337,7 +337,7 @@ func validateStackedVLANs(o api.Object, c api.Catalog, native api.Value) []api.I
 			if substrate.TaggedCarriage(variant) {
 				carried := "the Network of VLAN " + strconv.FormatInt(id, 10)
 				for _, candidate := range c.OfKind(api.Network) {
-					if vlan, tagged := network.VLAN(candidate); tagged && int64(vlan) == id && network.Serves(candidate, o.Spec().Get("site").Text()) {
+					if vlan, tagged := network.VLAN(candidate); tagged && int64(vlan) == id && network.Serves(candidate, Site(o)) {
 						carried = candidate.Name()
 					}
 				}

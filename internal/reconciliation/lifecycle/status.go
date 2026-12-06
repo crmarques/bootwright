@@ -904,7 +904,7 @@ func machineSummaries(catalog *api.Catalog, progress map[string][]machine.HeldBl
 			lifecycle = machine.LifecycleUnknown
 		}
 		result = append(result, MachineSummary{
-			Name: position.Name, Declared: position.Declared, DeclarationUnreadable: catalog == nil,
+			Name: position.Name, Site: position.Site, Declared: position.Declared, DeclarationUnreadable: catalog == nil,
 			Lifecycle: lifecycle, Blocking: position.Blocking,
 		})
 	}

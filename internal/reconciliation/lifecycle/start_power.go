@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
@@ -273,15 +274,18 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 		}
 		s.report(ctx, event)
 	}
-	var blocked, remedies, machines []string
+	var remedies, machines []string
+	blocked := map[string][]string{}
 	unproved := false
 	for i, reading := range readings {
 		q := reading.power
 		if q.Settled() {
 			continue
 		}
-		blocked = append(blocked, "Machine/"+targets[i].probe.Block.Object+" ("+q.Reason+")")
-		machines = append(machines, targets[i].probe.Block.Object)
+		machine := targets[i].probe.Block.Object
+		site := decided.sites[machine]
+		blocked[site] = append(blocked[site], "Machine/"+machine+" ("+q.Reason+")")
+		machines = append(machines, machine)
 		if q.State == Live && q.Stop != "" {
 			remedies = append(remedies, q.Stop)
 		}
@@ -298,7 +302,15 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 		if exit := scoped(machines); exit != "" {
 			remedies = append(remedies, exit)
 		}
-		return startPowerRefused.Fail("cannot start "+string(decided.verb)+": "+strings.Join(blocked, ", "), strings.Join(remedies, "; "))
+		var groups []string
+		for _, site := range slices.Sorted(maps.Keys(blocked)) {
+			group := strings.Join(blocked[site], ", ")
+			if site != "" {
+				group = "site " + site + ": " + group
+			}
+			groups = append(groups, group)
+		}
+		return startPowerRefused.Fail("cannot start "+string(decided.verb)+": "+strings.Join(groups, ", "), strings.Join(remedies, "; "))
 	}
 	return nil
 }

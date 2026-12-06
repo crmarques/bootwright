@@ -46,6 +46,7 @@ type config struct {
 	effects  map[string][]reconciliation.LocatedEffect
 	impacts  map[string][]string
 	links    map[string][]lifecycle.HostLink
+	powered  map[string]bool
 }
 
 type Option func(*config)
@@ -113,6 +114,15 @@ func Linking(block string, links ...lifecycle.HostLink) Option {
 	}
 }
 
+func PoweredOnAtEntry(machines ...string) Option {
+	return func(c *config) {
+		c.powered = map[string]bool{}
+		for _, name := range machines {
+			c.powered[name] = true
+		}
+	}
+}
+
 func Consuming(token string, blocks ...string) Option {
 	return func(c *config) {
 		if c.consumes == nil {
@@ -171,7 +181,7 @@ func New(definitions []reconciliation.BlockDefinition, options ...Option) *Fixtu
 			},
 		},
 	}
-	capability := &Capability{definitions: definitions, retains: chosen.retains, consumes: chosen.consumes, effects: chosen.effects, impacts: chosen.impacts, links: chosen.links}
+	capability := &Capability{definitions: definitions, retains: chosen.retains, consumes: chosen.consumes, effects: chosen.effects, impacts: chosen.impacts, links: chosen.links, powered: chosen.powered}
 	var served lifecycle.Capability = capability
 	switch {
 	case chosen.deletes != nil:

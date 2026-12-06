@@ -33,6 +33,7 @@ type ListResult struct {
 type MachineRow struct {
 	Name      string
 	Declared  bool
+	Site      string
 	Address   string
 	IPs       []string
 	OS        string

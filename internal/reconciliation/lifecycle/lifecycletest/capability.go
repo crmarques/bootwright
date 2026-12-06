@@ -28,6 +28,7 @@ type Capability struct {
 	effects     map[string][]reconciliation.LocatedEffect
 	impacts     map[string][]string
 	links       map[string][]lifecycle.HostLink
+	powered     map[string]bool
 	rejects     map[string]error
 }
 
@@ -92,7 +93,10 @@ func (*Capability) Contract() capability.Contract { return capability.Contract{}
 
 func (*Capability) StartPowerSecrets(reconciliation.Block) ([]string, error) { return nil, nil }
 
-func (*Capability) StartPower(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {
+func (c *Capability) StartPower(_ context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
+	if c.powered[probe.Block.Object] {
+		return lifecycle.Quiescence{State: lifecycle.Live, Reason: "the fixture reports running"}, nil
+	}
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "the fixture reports native absence"}, nil
 }
 

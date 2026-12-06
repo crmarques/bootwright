@@ -4834,7 +4834,9 @@ provider. A physical Machine must answer even before its first installation.
 Provided infrastructure and the controller stay available. A failed or
 ambiguous reading refuses the complete flow with `lifecycle.start-power` before any registration,
 credential issue, recovery write or cleanup. It leaves existing records,
-logs, staged files and subscriptions intact. Repeating the command checks
+logs, staged files and subscriptions intact. The refusal groups Machines by
+site when that revision's compiled input is already available. For destroy,
+site labels come from the frozen apply's revision. Repeating the command checks
 again: the refusal names it with its floor, selection and the tokens its plan
 requires, names the stop command of a target read running, and never asks to
 stop a target that could not be read; for that one it names the

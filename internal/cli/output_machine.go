@@ -31,7 +31,8 @@ type machineRowPresentation struct {
 
 type machineListRowPresentation struct {
 	machineRowPresentation
-	Declared bool `json:"declared"`
+	Declared bool   `json:"declared"`
+	Site     string `json:"site,omitempty"`
 }
 
 func (machineListPresentation) resultKind() string { return "MachineList" }
@@ -75,6 +76,12 @@ func writeMachineList(out io.Writer, command string, result *inventory.ListResul
 	// The power column appears only where a reading was taken, so the table
 	// never shows a column of absences for the answer nobody asked for.
 	headings := []string{"NAME", "CONTACT", "ADDRESSES", "OS", "PROVIDER", "CLUSTERS", "LIFECYCLE"}
+	withSites := slices.ContainsFunc(result.Machines, func(row inventory.MachineRow) bool { return row.Site != "" })
+	stateColumn := len(headings) - 1
+	if withSites {
+		headings = slices.Insert(headings, 1, "SITE")
+		stateColumn++
+	}
 	if result.PowerRead {
 		headings = append(headings, "POWER")
 	}
@@ -89,14 +96,17 @@ func writeMachineList(out io.Writer, command string, result *inventory.ListResul
 			row.OS, displayValue(row.Provider),
 			displayValue(strings.Join(row.Clusters, ",")), position,
 		}
+		if withSites {
+			cells = slices.Insert(cells, 1, displayValue(row.Site))
+		}
 		if result.PowerRead {
 			cells = append(cells, displayValue(row.Power))
 		}
 		rows = append(rows, cells)
 	}
-	states := []int{6}
+	states := []int{stateColumn}
 	if result.PowerRead {
-		states = append(states, 7)
+		states = append(states, stateColumn+1)
 	}
 	text.resourceTable(headings, rows, tableStyle{Kind: "machine", Identity: 0, States: states})
 	return text.writeTo(out)
@@ -105,7 +115,9 @@ func writeMachineList(out io.Writer, command string, result *inventory.ListResul
 func displayMachineList(result *inventory.ListResult) machineListPresentation {
 	rows := make([]machineListRowPresentation, 0, len(result.Machines))
 	for _, row := range result.Machines {
-		rows = append(rows, machineListRowPresentation{machineRowPresentation: displayMachineRow(row), Declared: row.Declared})
+		rows = append(rows, machineListRowPresentation{
+			machineRowPresentation: displayMachineRow(row), Declared: row.Declared, Site: escapeDisplayLine(row.Site),
+		})
 	}
 	return machineListPresentation{
 		Context: escapeDisplayLine(result.Context), Machines: rows, PowerRead: result.PowerRead,

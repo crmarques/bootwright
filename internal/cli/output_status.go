@@ -44,6 +44,7 @@ type statusOwned struct {
 
 type statusMachine struct {
 	Name      string   `json:"name"`
+	Site      string   `json:"site,omitempty"`
 	Declared  *bool    `json:"declared,omitempty"`
 	Lifecycle string   `json:"lifecycle"`
 	Blocking  []string `json:"blocking"`
@@ -325,7 +326,7 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 	}
 	for _, machine := range result.Machines {
 		row := statusMachine{
-			Name: escapeDisplayLine(machine.Name), Lifecycle: escapeDisplayLine(machine.Lifecycle),
+			Name: escapeDisplayLine(machine.Name), Site: escapeDisplayLine(machine.Site), Lifecycle: escapeDisplayLine(machine.Lifecycle),
 			Blocking: displayLines(machine.Blocking),
 		}
 		if !machine.DeclarationUnreadable {
@@ -574,10 +575,10 @@ func writeStatusMachines(text *display, machines []lifecycle.MachineSummary) {
 		if !machine.Declared && !machine.DeclarationUnreadable {
 			name += " (no longer declared)"
 		}
-		rows = append(rows, []string{name, machine.Lifecycle, displayValue(strings.Join(machine.Blocking, ", "))})
+		rows = append(rows, []string{name, displayValue(machine.Site), machine.Lifecycle, displayValue(strings.Join(machine.Blocking, ", "))})
 	}
 	text.section("Machines")
-	text.resourceTable([]string{"Name", "Lifecycle", "Blocking"}, rows, tableStyle{Kind: "machine", Identity: 0, States: []int{1}})
+	text.resourceTable([]string{"Name", "Site", "Lifecycle", "Blocking"}, rows, tableStyle{Kind: "machine", Identity: 0, States: []int{2}})
 }
 
 // writeStatusLifecycle adds what JSON leaves out: the build that registered

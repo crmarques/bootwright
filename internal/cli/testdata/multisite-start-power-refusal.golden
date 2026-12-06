@@ -1,0 +1,6 @@
+  error  lifecycle.start-power
+    cannot start apply: Machine/rhel-04 (the fixture reports running), site dc1:
+    Machine/rhel-01 (the fixture reports running), Machine/rhel-02 (the fixture reports
+    running), site dc2: Machine/rhel-03 (the fixture reports running)
+    Next: prove the named machines powered off or absent and repeat bootwright apply --context
+    lab

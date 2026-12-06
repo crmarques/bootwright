@@ -25,7 +25,7 @@ func Rows(catalog api.Catalog, clusters []string, held map[string][]machine.Held
 		}
 		object, declared := catalog.Find(api.Machine, position.Name)
 		if declared {
-			rows = append(rows, row(object, members, position.Lifecycle))
+			rows = append(rows, row(object, members, position))
 			continue
 		}
 		rows = append(rows, MachineRow{
@@ -45,9 +45,9 @@ func Names(rows []MachineRow) []string {
 	return names
 }
 
-func row(object api.Object, members []string, position string) MachineRow {
+func row(object api.Object, members []string, position machine.ProgressRow) MachineRow {
 	current := MachineRow{
-		Name: object.Name(), Declared: true, OS: "provided", Lifecycle: position,
+		Name: object.Name(), Site: position.Site, Declared: true, OS: "provided", Lifecycle: position.Lifecycle,
 		IPs:      machine.IPAddresses(object),
 		Provider: api.MachineProviderRef(object),
 		Clusters: slices.Clone(members),

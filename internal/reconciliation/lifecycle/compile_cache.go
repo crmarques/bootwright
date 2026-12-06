@@ -29,6 +29,22 @@ func (c *compilations) compile(ctx context.Context, view View) (*compilation.Sta
 	return c.compileSources(ctx, view.Inputs())
 }
 
+func (c *compilations) hasCompiled() bool {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return len(c.states) != 0
+}
+
+func (c *compilations) cached(sources desiredstate.Sources) *compilation.State {
+	key, keyed := compiledKey(sources)
+	if !keyed {
+		return nil
+	}
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return c.states[key]
+}
+
 func compiledKey(sources desiredstate.Sources) (string, bool) {
 	order := make([]string, 0, len(sources.Files)+len(sources.Markers))
 	for _, file := range slices.Concat(sources.Files, sources.Markers) {
