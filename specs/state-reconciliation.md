@@ -2439,6 +2439,16 @@ rejects stays `unknown` (cause `undecodable`)
 `TestARejectedObservationStaysUnknown`,
 `TestEveryCapabilityValidatesItsOwnFixtures`).
 
+**Field coverage.** Each binding's `FieldCoverage` classifies its authored fields. An `observed`
+leaf can be projected. A `proved` leaf names the diagnostic its presence
+check raises if it differs. A scoped proof names the frozen selection that
+picks one list entry. The Anaconda proof covers the address where the pinned
+guest answers. Other addresses and the selector's name stay unobserved.
+An `unobserved` field or whole record names the
+reason it cannot be compared. The schema supplies `inert` fields. The
+composition checks enumerate the kinds each binding claims and pin the rows
+in `cmd/bootwright/testdata/coverage/fields.golden`.
+
 **Contract record.** `Contract()` returns one closed value per binding,
 declared in `internal/reconciliation/capability`: its role (realizes-machine,
 claims-machine, prepares-host, runs-on-host, cluster, service or

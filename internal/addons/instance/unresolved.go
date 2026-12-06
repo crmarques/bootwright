@@ -2,6 +2,7 @@ package instance
 
 import (
 	"encoding/json"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"strconv"
 	"strings"
 
@@ -133,4 +134,6 @@ func failedRead(evidence co.Evidence) (string, bool) {
 	return "", false
 }
 
-func (Capability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (Capability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.ClusterAddonBinding)
+}

@@ -3,6 +3,7 @@ package ceph
 import (
 	"cmp"
 	"encoding/json"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"strconv"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -197,8 +198,14 @@ func signOnSuspendedReading(subject, host string, block reconciliation.Block, da
 	return lifecycle.UnknownCause{Kind: lifecycle.UnknownContradictory, Subject: subject, Host: host, Detail: "its suspension record is inconsistent"}.Unresolved(), true
 }
 
-func (ReplicationCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (ReplicationCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.CephReplication)
+}
 
-func (SMBCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (SMBCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.CephSMBResource)
+}
 
-func (ConsumerCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (ConsumerCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.CephConsumer)
+}

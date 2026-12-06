@@ -83,4 +83,6 @@ func (SignOnCapability) Unresolved(verb reconciliation.Verb, block reconciliatio
 		Remedy: "check the oauth2-proxy daemons with ceph orch ps --daemon_type oauth2-proxy and the identity provider of OIDCProvider " + r.Provider.Name + "; the lineage's one destroy takes the sign-on back with its cluster"}, true
 }
 
-func (SignOnCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (SignOnCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.CephSignOn)
+}

@@ -28,15 +28,16 @@ func (c Capability) FieldCoverage() []lifecycle.FieldCoverage {
 	case api.CephCluster:
 		paths = append(paths, lifecycle.FieldCoverage{Kind: api.CephPool, Path: "spec.clusterRef", Class: lifecycle.CoverageObserved}, lifecycle.FieldCoverage{Kind: api.CephPool, Path: "spec.nativeName", Class: lifecycle.CoverageObserved})
 	default:
-		return nil
+		return lifecycle.AuthoredFieldCoverage(c.kind)
 	}
 	for _, path := range observedPoolPaths {
 		paths = append(paths, lifecycle.FieldCoverage{Kind: api.CephPool, Path: path, Class: lifecycle.CoverageObserved})
 	}
 	if c.kind == api.CephCluster {
 		paths = append(paths, lifecycle.FieldCoverage{Kind: api.CephCluster, Path: "spec.services", Class: lifecycle.CoverageObserved})
+		paths = lifecycle.AuthoredFieldCoverage(api.CephCluster, paths...)
 	}
-	return paths
+	return lifecycle.AuthoredFieldCoverage(api.CephPool, paths...)
 }
 
 func (c Capability) Discovers() []api.Kind {

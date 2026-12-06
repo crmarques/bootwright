@@ -3,6 +3,7 @@ package ceph
 import (
 	"cmp"
 	"encoding/json"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"slices"
 	"strconv"
 
@@ -223,6 +224,10 @@ func (PhysicalRetirementCapability) Unresolved(reconciliation.Verb, reconciliati
 	return lifecycle.Unresolved{}, false
 }
 
-func (HostCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (HostCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.CephCluster)
+}
 
-func (PhysicalRetirementCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (PhysicalRetirementCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.CephCluster)
+}

@@ -331,4 +331,6 @@ func (c fill[R, E]) Hosts(block reconciliation.Block) ([]capability.HostUse, err
 	return []capability.HostUse{{Machine: placement.Machine, Use: capability.Placed}}, nil
 }
 
-func (fill[R, E]) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (c fill[R, E]) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.Kind(c.kind))
+}

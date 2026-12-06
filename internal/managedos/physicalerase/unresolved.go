@@ -2,6 +2,7 @@ package physicalerase
 
 import (
 	"encoding/json"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -126,4 +127,6 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 	return unread.cause(subject, host).Unresolved(), true
 }
 
-func (Capability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (Capability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.Machine)
+}

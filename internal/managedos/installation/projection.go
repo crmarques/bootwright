@@ -15,7 +15,15 @@ const (
 )
 
 func (Capability) FieldCoverage() []lifecycle.FieldCoverage {
-	return []lifecycle.FieldCoverage{{Kind: api.MachineInstallProfile, Path: "spec.os.version", Class: lifecycle.CoverageObserved}}
+	machine := lifecycle.AuthoredFieldCoverage(api.Machine, lifecycle.FieldCoverage{
+		Kind: api.Machine, Path: "spec.network.addresses[].address", Class: lifecycle.CoverageProved,
+		Check: installEvidenceInvalid.Code, SelectedBy: "spec.network.installAddressRef",
+		Reason: "the pinned guest answers at the frozen install IP",
+	})
+	profile := lifecycle.AuthoredFieldCoverage(api.MachineInstallProfile, lifecycle.FieldCoverage{
+		Kind: api.MachineInstallProfile, Path: "spec.os.version", Class: lifecycle.CoverageObserved,
+	})
+	return append(profile, machine...)
 }
 
 func (Capability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]lifecycle.Projection, error) {

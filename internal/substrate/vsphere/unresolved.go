@@ -2,6 +2,7 @@ package vsphere
 
 import (
 	"encoding/json"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -42,4 +43,6 @@ func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliati
 	return cause.Unresolved(), true
 }
 
-func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.Machine, lifecycle.AuthoredFieldCoverage(api.InfraProvider)...)
+}

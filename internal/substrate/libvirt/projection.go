@@ -23,7 +23,7 @@ var (
 )
 
 func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage {
-	return []lifecycle.FieldCoverage{
+	observed := []lifecycle.FieldCoverage{
 		{Kind: api.Machine, Path: "spec.hardware.providerRef", Class: lifecycle.CoverageObserved},
 		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].name", Class: lifecycle.CoverageObserved},
 		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].diskGiB", Class: lifecycle.CoverageObserved},
@@ -31,6 +31,7 @@ func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage {
 		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].dataDisks[].sizeGiB", Class: lifecycle.CoverageObserved},
 		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].dataDisks[].media", Class: lifecycle.CoverageObserved},
 	}
+	return lifecycle.AuthoredFieldCoverage(api.InfraProvider, lifecycle.AuthoredFieldCoverage(api.Machine, observed...)...)
 }
 
 func (MachineCapability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]lifecycle.Projection, error) {

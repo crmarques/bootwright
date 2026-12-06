@@ -645,6 +645,8 @@ type FieldCoverage struct {
 	Class  CoverageClass
 	Reason string
 	Check  string
+	// SelectedBy names the reference that selects the proved entry of a named list.
+	SelectedBy string
 }
 
 type ProjectionHolder struct {

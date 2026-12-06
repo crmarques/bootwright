@@ -532,4 +532,6 @@ func (ImageCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 	return lifecycle.AdditionAnswer{Never: true}
 }
 
-func (ImageCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (ImageCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.CephCluster)
+}

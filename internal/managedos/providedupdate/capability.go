@@ -334,4 +334,6 @@ func (Capability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 	return lifecycle.AdditionAnswer{Never: true}
 }
 
-func (Capability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (Capability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.Machine)
+}

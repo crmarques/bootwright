@@ -2,6 +2,7 @@ package agentinstall
 
 import (
 	"encoding/json"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"slices"
 	"strings"
 
@@ -67,4 +68,6 @@ func bootedSilence(target string, request InstallRequest) lifecycle.Unresolved {
 	}
 }
 
-func (MediaCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (MediaCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.OpenShiftCluster)
+}

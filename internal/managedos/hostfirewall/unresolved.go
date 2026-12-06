@@ -2,6 +2,7 @@ package hostfirewall
 
 import (
 	"encoding/json"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -52,4 +53,6 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 	return cause.Unresolved(), true
 }
 
-func (Capability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (Capability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.Machine)
+}

@@ -2,6 +2,7 @@ package diskdiscovery
 
 import (
 	"encoding/json"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"slices"
 
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
@@ -67,4 +68,6 @@ func (Capability) Unresolved(_ reconciliation.Verb, block reconciliation.Block, 
 	return cause.Unresolved(), true
 }
 
-func (Capability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (Capability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.Machine)
+}

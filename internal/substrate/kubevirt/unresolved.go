@@ -2,6 +2,7 @@ package kubevirt
 
 import (
 	"encoding/json"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -77,6 +78,30 @@ func unansweredRemedy(request MachineRequest) string {
 	return "restore the host cluster's API, or rotate spec.kubevirt.kubeconfigRef of InfraProvider/" + request.Provider + " and continue with --authorize rebind=" + request.KubeconfigRef
 }
 
-func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.Machine, append(kubevirtProviderCoverage(), lifecycle.FieldCoverage{
+		Kind: api.Machine, Path: "spec.hardware.nics[].segmentRef", Class: lifecycle.CoverageUnobserved,
+		Reason: "projector not built: no KubeVirt consumer",
+	})...)
+}
 
-func (HostCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (HostCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return kubevirtProviderCoverage()
+}
+
+func kubevirtProviderCoverage() []lifecycle.FieldCoverage {
+	paths := []string{
+		"spec.kubevirt.machineProfiles[].cpu",
+		"spec.kubevirt.machineProfiles[].memoryMiB",
+		"spec.kubevirt.machineProfiles[].diskGiB",
+		"spec.segments[].kubevirt",
+	}
+	fields := make([]lifecycle.FieldCoverage, 0, len(paths))
+	for _, path := range paths {
+		fields = append(fields, lifecycle.FieldCoverage{
+			Kind: api.InfraProvider, Path: path, Class: lifecycle.CoverageUnobserved,
+			Reason: "projector not built: no KubeVirt consumer",
+		})
+	}
+	return lifecycle.AuthoredFieldCoverage(api.InfraProvider, fields...)
+}

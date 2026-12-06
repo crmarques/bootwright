@@ -371,4 +371,6 @@ func (TreeCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 	return lifecycle.AdditionAnswer{Never: true}
 }
 
-func (TreeCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (TreeCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.MachineInstallProfile)
+}

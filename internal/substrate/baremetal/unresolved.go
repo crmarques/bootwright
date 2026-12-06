@@ -2,6 +2,7 @@ package baremetal
 
 import (
 	"encoding/json"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -28,4 +29,14 @@ func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliati
 	return lifecycle.Drifted(verb, "Machine "+block.Object, lifecycle.PlacedOn(request.Placement), refused)
 }
 
-func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	machine := lifecycle.AuthoredFieldCoverage(api.Machine,
+		lifecycle.FieldCoverage{
+			Kind: api.Machine, Path: "spec.hardware.nics[].macAddress", Class: lifecycle.CoverageProved,
+			Check: baremetalInventoryMismatch.Code, Reason: "the complete MAC address set matches the frozen set",
+		},
+		lifecycle.FieldCoverage{Kind: api.Machine, Path: "spec.hardware.bmc.credentialsRef", Class: lifecycle.CoverageUnobserved, Reason: "the credential reference names a Secret"},
+		lifecycle.FieldCoverage{Kind: api.Machine, Path: "spec.hardware.bmc.address", Class: lifecycle.CoverageUnobserved, Reason: "the read goes through the configured controller address"},
+	)
+	return lifecycle.AuthoredFieldCoverage(api.InfraProvider, machine...)
+}

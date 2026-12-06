@@ -2,6 +2,7 @@ package account
 
 import (
 	"encoding/json"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -11,4 +12,6 @@ func (Capability) Unresolved(reconciliation.Verb, reconciliation.Block, json.Raw
 	return lifecycle.Unresolved{}, false
 }
 
-func (Capability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+func (Capability) FieldCoverage() []lifecycle.FieldCoverage {
+	return lifecycle.AuthoredFieldCoverage(api.Machine)
+}
