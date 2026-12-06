@@ -136,10 +136,12 @@ func eachRunOpensAFileOfItsOwn(t *testing.T, s Subject) {
 	ctx := context.Background()
 	var escaped lifecycle.RunView
 	run(t, s, func(view lifecycle.RunView) {
+		hold := lifecycle.NewRunHold()
+		defer hold.Release()
 		escaped = view
-		first, err := view.OpenRun(ctx)
+		first, err := view.OpenRun(ctx, hold)
 		succeeds(t, err, "opening a run")
-		second, err := view.OpenRun(ctx)
+		second, err := view.OpenRun(ctx, hold)
 		succeeds(t, err, "opening a second run")
 		if first == second {
 			t.Fatalf("two runs opened the same file %q", first)
@@ -147,12 +149,14 @@ func eachRunOpensAFileOfItsOwn(t *testing.T, s Subject) {
 		holds(t, view.Runs(), first, "")
 		runFiles(t, view.Runs(), first, second)
 	})
-	_, err := escaped.OpenRun(ctx)
+	_, err := escaped.OpenRun(ctx, lifecycle.NewRunHold())
 	refuses(t, err, "opening a run after its callback returned")
 	kept := []string{}
 	for range s.KeptRuns {
 		run(t, s, func(view lifecycle.RunView) {
-			name, err := view.OpenRun(ctx)
+			hold := lifecycle.NewRunHold()
+			defer hold.Release()
+			name, err := view.OpenRun(ctx, hold)
 			succeeds(t, err, "opening a later run")
 			kept = append(kept, name)
 		})

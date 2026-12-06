@@ -236,7 +236,9 @@ func TestWithRuntimeRetainsWhatItsAdapterPrinted(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	const file = "run-000001.output"
-	err := h.service.WithRuntime(context.Background(), RuntimeRequest{ContextName: testContextName, RetainOutput: true},
+	hold := NewRunHold()
+	defer hold.Release()
+	err := h.service.WithRuntime(context.Background(), RuntimeRequest{ContextName: testContextName, Retain: hold},
 		func(ctx context.Context, runtime Runtime) error {
 			if !slices.Equal(runtime.Logs, []string{"contexts/" + testContextName + "/runs/" + file}) {
 				t.Fatalf("retained paths = %+v", runtime.Logs)
@@ -274,7 +276,9 @@ func TestWithRuntimeOpensItsRunThroughTheRunView(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	for range 2 {
-		if err := h.service.WithRuntime(context.Background(), RuntimeRequest{ContextName: testContextName, RetainOutput: true},
+		hold := NewRunHold()
+		defer hold.Release()
+		if err := h.service.WithRuntime(context.Background(), RuntimeRequest{ContextName: testContextName, Retain: hold},
 			func(context.Context, Runtime) error { return nil }); err != nil {
 			t.Fatal(err)
 		}
@@ -291,7 +295,9 @@ func TestARunRefusedAdmissionRetainsNothing(t *testing.T) {
 	h := newHarness(t)
 	refusal := errors.New("a native package transaction prevents coherent dependency execution")
 	h.reconfigure(func(c *TestConfig) { c.Guard = refusingGuard{refusal} })
-	err := h.service.WithRuntime(context.Background(), RuntimeRequest{ContextName: testContextName, RetainOutput: true},
+	hold := NewRunHold()
+	defer hold.Release()
+	err := h.service.WithRuntime(context.Background(), RuntimeRequest{ContextName: testContextName, Retain: hold},
 		func(context.Context, Runtime) error {
 			t.Fatal("a run refused admission reached its call")
 			return nil
@@ -354,7 +360,9 @@ func TestARunWhoseOutputCannotBeKeptLeavesNoFile(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			test.arm(h.workspace.runArea, cancel)
-			err := h.service.WithRuntime(ctx, RuntimeRequest{ContextName: testContextName, RetainOutput: true},
+			hold := NewRunHold()
+			defer hold.Release()
+			err := h.service.WithRuntime(ctx, RuntimeRequest{ContextName: testContextName, Retain: hold},
 				func(context.Context, Runtime) error {
 					t.Fatal("a run whose output could not be kept reached its adapter")
 					return nil

@@ -41,7 +41,9 @@ func openRun(t *testing.T, store *Store) string {
 	ctx := context.Background()
 	var opened string
 	if err := store.RunLifecycle(ctx, "example", func(view lifecycle.RunView) error {
-		name, err := view.OpenRun(ctx)
+		hold := lifecycle.NewRunHold()
+		defer hold.Release()
+		name, err := view.OpenRun(ctx, hold)
 		opened = name
 		return err
 	}); err != nil {
@@ -145,7 +147,9 @@ func TestARunInProgressIsNeverRetired(t *testing.T) {
 	root := runsRoot(t, store, "example")
 	var progress string
 	err := store.RunLifecycle(ctx, "example", func(view lifecycle.RunView) error {
-		name, err := view.OpenRun(ctx)
+		hold := lifecycle.NewRunHold()
+		defer hold.Release()
+		name, err := view.OpenRun(ctx, hold)
 		if err != nil {
 			return err
 		}
@@ -238,7 +242,9 @@ func TestBoundedRunNumbersRefuseOnceExhausted(t *testing.T) {
 	root := runsRoot(t, store, "example")
 	plantBoundedRun(t, root, 999999)
 	err := store.RunLifecycle(ctx, "example", func(view lifecycle.RunView) error {
-		_, err := view.OpenRun(ctx)
+		hold := lifecycle.NewRunHold()
+		defer hold.Release()
+		_, err := view.OpenRun(ctx, hold)
 		return err
 	})
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "contextfs.runs-exhausted" || reported[0].Remediation != "remove "+root+", then repeat the command" {
@@ -270,6 +276,8 @@ func TestARunThatCannotOpenLeavesNoFile(t *testing.T) {
 			created, existed := false, false
 			var err error
 			_ = store.RunLifecycle(ctx, "example", func(view lifecycle.RunView) error {
+				hold := lifecycle.NewRunHold()
+				defer hold.Release()
 				store.fail = func(point string) error {
 					switch {
 					case point == string(checkpointCreateFile):
@@ -283,7 +291,7 @@ func TestARunThatCannotOpenLeavesNoFile(t *testing.T) {
 					return nil
 				}
 				defer func() { store.fail = nil }()
-				_, err = view.OpenRun(ctx)
+				_, err = view.OpenRun(ctx, hold)
 				return err
 			})
 			if !errors.Is(err, test.want) || !existed {
@@ -307,6 +315,8 @@ func TestARunWhoseCapabilityClosedWhileItWasOpeningRefusesAndLeavesNoFile(t *tes
 	closed := false
 	var err error
 	_ = store.RunLifecycle(ctx, "example", func(view lifecycle.RunView) error {
+		hold := lifecycle.NewRunHold()
+		defer hold.Release()
 		store.fail = func(point string) error {
 			if point == string(checkpointCreateFile) && !closed {
 				closed = true
@@ -315,7 +325,7 @@ func TestARunWhoseCapabilityClosedWhileItWasOpeningRefusesAndLeavesNoFile(t *tes
 			return nil
 		}
 		defer func() { store.fail = nil }()
-		_, err = view.OpenRun(ctx)
+		_, err = view.OpenRun(ctx, hold)
 		return err
 	})
 	if !closed {
@@ -340,6 +350,8 @@ func TestARunWhoseDirectoryWasSwappedBeforeItsFileIsCreatedRefuses(t *testing.T)
 	swapped, aside := false, root+"-aside"
 	var err error
 	_ = store.RunLifecycle(ctx, "example", func(view lifecycle.RunView) error {
+		hold := lifecycle.NewRunHold()
+		defer hold.Release()
 		store.fail = func(point string) error {
 			if point != string(checkpointCreateFile) || swapped {
 				return nil
@@ -351,7 +363,7 @@ func TestARunWhoseDirectoryWasSwappedBeforeItsFileIsCreatedRefuses(t *testing.T)
 			return os.Mkdir(root, 0700)
 		}
 		defer func() { store.fail = nil }()
-		_, err = view.OpenRun(ctx)
+		_, err = view.OpenRun(ctx, hold)
 		return err
 	})
 	if !swapped {
@@ -364,5 +376,63 @@ func TestARunWhoseDirectoryWasSwappedBeforeItsFileIsCreatedRefuses(t *testing.T)
 		if names := heldNamesOf(t, directory); len(names) != 0 {
 			t.Fatalf("the refused run left %v in %s", names, directory)
 		}
+	}
+}
+
+func TestCompletedRunsRemainUntilTheirResultIsShown(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _ := lifecycleFixture(t)
+	root := runsRoot(t, store, "example")
+	hold := lifecycle.NewRunHold()
+	defer hold.Release()
+	names := make([]string, 0, maxBoundedRuns+2)
+	for range cap(names) {
+		err := store.RunLifecycle(ctx, "example", func(view lifecycle.RunView) error {
+			name, err := view.OpenRun(ctx, hold)
+			if err != nil {
+				return err
+			}
+			names = append(names, name)
+			return view.Runs().Append(ctx, name, []byte("finished\n"))
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	openRun(t, store)
+	for _, name := range names {
+		bytes, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil || string(bytes) != "finished\n" {
+			t.Fatalf("held run %s = %q (%v)", name, bytes, err)
+		}
+	}
+	hold.Release()
+	openRun(t, store)
+	if _, err := os.Stat(filepath.Join(root, names[0])); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("oldest released run still exists (%v)", err)
+	}
+}
+
+func TestAClosedOutputHoldRetiresNoFile(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _ := lifecycleFixture(t)
+	root := runsRoot(t, store, "example")
+	for index := range maxBoundedRuns {
+		plantBoundedRun(t, root, index+1)
+	}
+	before := heldNamesOf(t, root)
+	hold := lifecycle.NewRunHold()
+	hold.Release()
+	err := store.RunLifecycle(ctx, "example", func(view lifecycle.RunView) error {
+		_, err := view.OpenRun(ctx, hold)
+		return err
+	})
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "bounded run output hold has closed" {
+		t.Fatalf("opening with a closed hold = %+v", reported)
+	}
+	if names := heldNamesOf(t, root); !slices.Equal(names, before) {
+		t.Fatalf("opening with a closed hold left %v, want %v", names, before)
 	}
 }

@@ -60,13 +60,13 @@ type boundary struct {
 func (b *boundary) WithRuntime(ctx context.Context, request lifecycle.RuntimeRequest, call func(context.Context, lifecycle.Runtime) error) error {
 	b.entered++
 	b.requested = slices.Clone(request.Secrets)
-	b.retaining = append(b.retaining, request.RetainOutput)
+	b.retaining = append(b.retaining, request.Retain != nil)
 	b.drives = append(b.drives, request.Drives)
 	if err := lifecycle.RefuseHeldDrives(request.ContextName, b.held, request.Drives); err != nil {
 		return err
 	}
 	identity := lifecycle.ContextIdentity{Name: request.ContextName}
-	if !request.RetainOutput {
+	if request.Retain == nil {
 		return call(ctx, lifecycle.Runtime{Context: identity, Material: map[string]secrets.Material{}})
 	}
 	return call(ctx, lifecycle.Runtime{

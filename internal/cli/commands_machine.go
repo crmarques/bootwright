@@ -8,6 +8,7 @@ import (
 	machineaccess "github.com/crmarques/bootwright/internal/machine/access"
 	"github.com/crmarques/bootwright/internal/machine/inventory"
 	"github.com/crmarques/bootwright/internal/machine/power"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 func machineCommands() []commandSpec {
@@ -184,53 +185,51 @@ func (s Services) invokeMachineExec(ctx context.Context, values *requestValues, 
 	return commandResult{session: result}, err
 }
 
-func (s Services) powerRequest(values *requestValues) power.PowerRequest {
-	return power.PowerRequest{
+func invokeMachinePower(ctx context.Context, values *requestValues, run func(context.Context, power.PowerRequest) (*power.Results, error)) (commandResult, error) {
+	request := power.PowerRequest{
+		Hold:             lifecycle.NewRunHold(),
 		ContextName:      values.text("context"),
 		Names:            values.names("name"),
 		Force:            values.optionalBoolean("force"),
 		SkipConfirmation: values.optionalBoolean("yes"),
 	}
+	result, err := invokeResult(ctx, values, request, run)
+	return commandResult{power: result, powerHold: request.Hold}, err
 }
 
 func (s Services) invokeMachineStart(ctx context.Context, values *requestValues, _ []string) (commandResult, error) {
 	if s.MachinePower == nil {
 		return commandResult{}, errMissingService
 	}
-	result, err := invokeResult(ctx, values, s.powerRequest(values), s.MachinePower.Start)
-	return commandResult{power: result}, err
+	return invokeMachinePower(ctx, values, s.MachinePower.Start)
 }
 
 func (s Services) invokeMachineStop(ctx context.Context, values *requestValues, _ []string) (commandResult, error) {
 	if s.MachinePower == nil {
 		return commandResult{}, errMissingService
 	}
-	result, err := invokeResult(ctx, values, s.powerRequest(values), s.MachinePower.Stop)
-	return commandResult{power: result}, err
+	return invokeMachinePower(ctx, values, s.MachinePower.Stop)
 }
 
 func (s Services) invokeMachineRestart(ctx context.Context, values *requestValues, _ []string) (commandResult, error) {
 	if s.MachinePower == nil {
 		return commandResult{}, errMissingService
 	}
-	result, err := invokeResult(ctx, values, s.powerRequest(values), s.MachinePower.Restart)
-	return commandResult{power: result}, err
+	return invokeMachinePower(ctx, values, s.MachinePower.Restart)
 }
 
 func (s Services) invokeMachineEjectMedia(ctx context.Context, values *requestValues, _ []string) (commandResult, error) {
 	if s.MachinePower == nil {
 		return commandResult{}, errMissingService
 	}
-	result, err := invokeResult(ctx, values, s.powerRequest(values), s.MachinePower.EjectMedia)
-	return commandResult{power: result}, err
+	return invokeMachinePower(ctx, values, s.MachinePower.EjectMedia)
 }
 
 func (s Services) invokeMachineRestartBMC(ctx context.Context, values *requestValues, _ []string) (commandResult, error) {
 	if s.MachinePower == nil {
 		return commandResult{}, errMissingService
 	}
-	result, err := invokeResult(ctx, values, s.powerRequest(values), s.MachinePower.RestartBMC)
-	return commandResult{power: result}, err
+	return invokeMachinePower(ctx, values, s.MachinePower.RestartBMC)
 }
 
 func (s Services) invokeMachineMediaStatus(ctx context.Context, values *requestValues, _ []string) (commandResult, error) {

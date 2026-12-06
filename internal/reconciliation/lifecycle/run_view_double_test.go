@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"sync/atomic"
 )
@@ -17,8 +18,7 @@ const journeyKeptRuns = 3
 const JourneyKeptRuns = journeyKeptRuns
 
 // runLedger is what one run area of the journey double opened, oldest first,
-// with the closed flag of the view holding each, so its retention tells a run
-// still in progress from one whose callback returned.
+// with the closed flag of the output hold for each.
 type runLedger struct {
 	opened  []string
 	holders map[string]*atomic.Bool
@@ -54,7 +54,10 @@ func openedRuns(area *memoryArea) []string {
 // run. It first retires the oldest runs no live view holds until fewer than
 // journeyKeptRuns remain, then creates the file numbered one past the highest
 // it ever opened, and one whose creation fails is removed again.
-func (v *testView) OpenRun(ctx context.Context) (string, error) {
+func (v *testView) OpenRun(ctx context.Context, hold *RunHold) (string, error) {
+	if hold == nil {
+		return "", errors.New("bounded run output requires a hold")
+	}
 	held, ok := v.runs.(*heldArea)
 	if !ok {
 		return "", errors.New("a run opens only inside a bounded run")
@@ -62,32 +65,45 @@ func (v *testView) OpenRun(ctx context.Context) (string, error) {
 	if err := held.usable(ctx, true); err != nil {
 		return "", err
 	}
-	area := held.memoryArea
-	area.mutex.Lock()
-	defer area.mutex.Unlock()
-	runLedgers.Lock()
-	defer runLedgers.Unlock()
-	ledger := ledgerOf(area)
-	ledger.retire(area)
-	ledger.next++
-	name := fmt.Sprintf("run-%06d.output", ledger.next)
-	if err := area.admit(ctx, name, true); err != nil {
-		return "", err
-	}
-	if _, exists := area.files[name]; exists {
-		return "", errors.New("the run file exists")
-	}
-	area.files[name] = []byte{}
-	if err := area.landed("open " + name); err != nil {
-		delete(area.files, name)
-		return "", err
-	}
-	ledger.opened = append(ledger.opened, name)
-	ledger.holders[name] = v.closed
-	return name, nil
+	var output string
+	err := hold.Keep(func() (io.Closer, error) {
+		area := held.memoryArea
+		area.mutex.Lock()
+		defer area.mutex.Unlock()
+		runLedgers.Lock()
+		defer runLedgers.Unlock()
+		ledger := ledgerOf(area)
+		ledger.retire(area)
+		ledger.next++
+		name := fmt.Sprintf("run-%06d.output", ledger.next)
+		if err := area.admit(ctx, name, true); err != nil {
+			return nil, err
+		}
+		if _, exists := area.files[name]; exists {
+			return nil, errors.New("the run file exists")
+		}
+		area.files[name] = []byte{}
+		if err := area.landed("open " + name); err != nil {
+			delete(area.files, name)
+			return nil, err
+		}
+		holder := &testRunLock{}
+		ledger.opened = append(ledger.opened, name)
+		ledger.holders[name] = &holder.closed
+		output = name
+		return holder, nil
+	})
+	return output, err
 }
 
-// retire forgets runs already gone, then removes the oldest a closed view held
+type testRunLock struct{ closed atomic.Bool }
+
+func (lock *testRunLock) Close() error {
+	lock.closed.Store(true)
+	return nil
+}
+
+// retire forgets runs already gone, then removes the oldest a closed hold owned
 // until fewer than journeyKeptRuns remain.
 func (l *runLedger) retire(area *memoryArea) {
 	present := []string{}

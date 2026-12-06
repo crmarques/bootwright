@@ -95,9 +95,12 @@ run is neither counted nor removed (`TestABoundedRunKeepsTheNewestRuns`,
 `TestARetiredRunIsRemovedOnlyAsTheStoreLeftIt`,
 `TestBoundedRunsKeepWorkingHoweverManyRan`). It creates its file exclusively
 without following a link, trying the next number at most 16 times when another
-run took one, holds it shared until its callback returns, so no retention
-removes a run in progress (`TestARunInProgressIsNeverRetired`), proves the name
-still names that file, and makes it durable before a result names it. A run
+run took one, proves the name still names that file, and makes it durable.
+The calling command holds a shared lock through the result it presents,
+including every run in a batch. Retention skips these files, so the stored
+runs can exceed the normal bound while a result is outstanding. Each run
+keeps its own byte limit. A later run can retire the files after release
+(`TestARunInProgressIsNeverRetired`, `TestCompletedRunsRemainUntilTheirResultIsShown`). A run
 that cannot hold the file it created removes it
 (`TestARunThatCannotOpenLeavesNoFile`). A directory whose next number would be
 past `999999` refuses `contextfs.runs-exhausted`, naming the `runs/` directory to remove

@@ -113,7 +113,9 @@ func (v *view) Operations() operationstore.Area { return v.workspace.records }
 func (v *view) Logs() operationstore.Area       { return v.workspace.logs }
 func (v *view) Runs() operationstore.Area       { return v.workspace.runs }
 
-func (v *view) OpenRun(context.Context) (string, error) { return "", errUnsupported }
+func (v *view) OpenRun(context.Context, *lifecycle.RunHold) (string, error) {
+	return "", errUnsupported
+}
 
 func (v *view) PublishEvidence(_ context.Context, data []byte) error {
 	if len(data) == 0 {

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine/power"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/logview"
@@ -265,5 +266,80 @@ func TestEveryOutputRefRoundTripsThroughTheLogsCommand(t *testing.T) {
 		if code, _, errOut := runLogs(t, record, args[1:]...); code != 0 || record.request != logview.Select(ref, "lab") {
 			t.Fatalf("%q received %+v (exit %d, %q)", command, record.request, code, errOut)
 		}
+	}
+}
+
+type runHoldPower struct {
+	MachinePowerService
+	output *closedPowerOutput
+	err    error
+	cancel context.CancelCauseFunc
+}
+
+func (s runHoldPower) Start(_ context.Context, request power.PowerRequest) (*power.Results, error) {
+	if request.Hold == nil {
+		return nil, io.ErrClosedPipe
+	}
+	if err := request.Hold.Keep(func() (io.Closer, error) { return s.output, nil }); err != nil {
+		return nil, err
+	}
+	if s.cancel != nil {
+		s.cancel(ErrInterrupted)
+	}
+	return &power.Results{Context: "lab", Verb: power.Start, Machines: []power.Result{{Machine: "node", Power: "on"}}}, s.err
+}
+
+type closedPowerOutput struct{ closed bool }
+
+func (o *closedPowerOutput) Close() error {
+	o.closed = true
+	return nil
+}
+
+type powerResultWriter struct {
+	output *closedPowerOutput
+	wrote  bool
+}
+
+func (w *powerResultWriter) Write(data []byte) (int, error) {
+	if w.output.closed {
+		return 0, io.ErrClosedPipe
+	}
+	w.wrote = true
+	return len(data), nil
+}
+
+func TestPowerOutputStaysHeldThroughResultRendering(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name                  string
+		structured, interrupt bool
+		err                   error
+		exit                  int
+	}{
+		{name: "text"},
+		{name: "json", structured: true},
+		{name: "failed", structured: true, err: diagnostics.NewFailure("machine.power", "synthetic power failure", ""), exit: 1},
+		{name: "interrupt", structured: true, interrupt: true, exit: 130},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancelCause(t.Context())
+			defer cancel(nil)
+			held := &closedPowerOutput{}
+			writer := &powerResultWriter{output: held}
+			service := runHoldPower{output: held, err: test.err}
+			if test.interrupt {
+				service.cancel = cancel
+			}
+			var errOut bytes.Buffer
+			runner := New(Config{Out: writer, ErrOut: &errOut, Services: Services{MachinePower: service}})
+			args := []string{"machine", "start", "--context", "lab", "--name", "node"}
+			if test.structured {
+				args = append(args, "--output", "json")
+			}
+			if code := runner.Run(ctx, args); code != test.exit || !writer.wrote || !held.closed {
+				t.Fatalf("power result exit %d, rendered %t, released %t, stderr %q", code, writer.wrote, held.closed, errOut.String())
+			}
+		})
 	}
 }

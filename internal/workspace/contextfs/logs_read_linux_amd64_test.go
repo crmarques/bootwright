@@ -326,7 +326,9 @@ func TestRunLivenessFollowsItsRunsSharedLock(t *testing.T) {
 	var run string
 	release := holdWhile(t, func(held func()) error {
 		return store.RunLifecycle(ctx, "example", func(view lifecycle.RunView) error {
-			name, err := view.OpenRun(ctx)
+			hold := lifecycle.NewRunHold()
+			defer hold.Release()
+			name, err := view.OpenRun(ctx, hold)
 			if err != nil {
 				return err
 			}

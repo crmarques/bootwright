@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -39,11 +41,15 @@ func (s fleetState) RenderEffective(context.Context, compilation.EffectiveReques
 type lender struct {
 	mu      sync.Mutex
 	entered int
+	holds   []*lifecycle.RunHold
 }
 
 func (l *lender) WithRuntime(ctx context.Context, request lifecycle.RuntimeRequest, call func(context.Context, lifecycle.Runtime) error) error {
 	l.mu.Lock()
 	l.entered++
+	if request.Retain != nil {
+		l.holds = append(l.holds, request.Retain)
+	}
 	run := fmt.Sprintf("run-%06d.output", l.entered)
 	l.mu.Unlock()
 	return call(ctx, lifecycle.Runtime{
@@ -401,5 +407,32 @@ func TestCancelingABatchStopsEveryRun(t *testing.T) {
 		if row.Power != "" || row.LogLocation == "" {
 			t.Fatalf("a canceled row = %+v", row)
 		}
+	}
+}
+
+func TestEveryPowerRunIsKeptByTheCommandsHold(t *testing.T) {
+	t.Parallel()
+	for _, count := range []int{1, 20} {
+		t.Run(fmt.Sprintf("%d-machines", count), func(t *testing.T) {
+			names := make([]string, 0, count)
+			for index := range count {
+				names = append(names, fmt.Sprintf("node-%02d", index+1))
+			}
+			service, runtime, _ := batchService(count, &fleet{}, nil, nil, nil)
+			hold := lifecycle.NewRunHold()
+			defer hold.Release()
+			_, err := service.Start(t.Context(), PowerRequest{ContextName: "lab", Names: names, Hold: hold})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(runtime.holds) != count || slices.ContainsFunc(runtime.holds, func(got *lifecycle.RunHold) bool { return got != hold }) {
+				t.Fatalf("the caller's hold %p did not receive all %d runs: %v", hold, count, runtime.holds)
+			}
+			if err := hold.Keep(func() (io.Closer, error) {
+				return io.NopCloser(strings.NewReader("")), nil
+			}); err != nil {
+				t.Fatalf("power released the caller's hold: %v", err)
+			}
+		})
 	}
 }

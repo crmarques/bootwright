@@ -287,7 +287,12 @@ func (s Service) converge(ctx context.Context, request PowerRequest) (*Results, 
 	if err := s.admitBatch(ctx, name, targets); err != nil {
 		return nil, err
 	}
-	return s.executeAll(ctx, name, request.Verb, targets)
+	hold := request.Hold
+	if hold == nil {
+		hold = lifecycle.NewRunHold()
+		defer hold.Release()
+	}
+	return s.executeAll(ctx, name, request.Verb, targets, hold)
 }
 
 func (s Service) admitBatch(ctx context.Context, contextName string, targets []target) error {
@@ -359,7 +364,7 @@ func batchCommand(contextName string, verb Verb, names []string, force bool) str
 }
 
 // execute runs one Machine; only a lone run names its log location.
-func (s Service) execute(ctx context.Context, name string, resolved target, position, total int, reported *warnings) (*Result, error) {
+func (s Service) execute(ctx context.Context, name string, resolved target, position, total int, reported *warnings, hold *lifecycle.RunHold) (*Result, error) {
 	frozen := resolved.frozen
 	if resolved.removed {
 		removed := &Result{Context: name, Machine: frozen.Identity.Object, Verb: frozen.Verb, Power: machine.PowerOff}
@@ -382,7 +387,7 @@ func (s Service) execute(ctx context.Context, name string, resolved target, posi
 	}
 	references := append(credentialReferences(frozen.Controller), frozen.Placement.SecretReferences()...)
 	var result, retained *Result
-	err = s.runtime.WithRuntime(ctx, lifecycle.RuntimeRequest{ContextName: name, Secrets: references, RetainOutput: true, Drives: resolved.drives}, func(inner context.Context, runtime lifecycle.Runtime) error {
+	err = s.runtime.WithRuntime(ctx, lifecycle.RuntimeRequest{ContextName: name, Secrets: references, Retain: hold, Drives: resolved.drives}, func(inner context.Context, runtime lifecycle.Runtime) error {
 		retained = &Result{Machine: frozen.Identity.Object, LogLocation: runtime.LogLocation, Logs: slices.Clone(runtime.Logs), Run: runtime.Run}
 		if s.reporter != nil && total == 1 {
 			s.reporter.ReportLogLocation(inner, lifecycle.LogLocation{Path: runtime.LogLocation, Context: name, Run: runtime.Run})

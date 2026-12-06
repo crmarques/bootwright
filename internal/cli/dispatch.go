@@ -68,6 +68,7 @@ type commandResult struct {
 	copy         *machineaccess.CopyResult
 	trust        *enrollment.Report
 	power        *power.Results
+	powerHold    *lifecycle.RunHold
 	mediaStatus  *power.MediaStatusResult
 	machineCheck *power.CheckResult
 	diskCheck    *inventory.DiskCheckReport

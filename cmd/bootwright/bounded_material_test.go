@@ -3,12 +3,22 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"path"
 	"reflect"
+	"strings"
 	"testing"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/cli"
+	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
+	"github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/machine/power"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
@@ -92,5 +102,120 @@ func TestBoundedConsumersOfTwoContextsReadTogetherAndLeaveTheKeyringAsTheyFoundI
 	}
 	if after := keyringOf(t, repository, services, "beta"); !reflect.DeepEqual(after, before) {
 		t.Fatalf("three bounded reads moved beta's keyring from %+v to %+v", before, after)
+	}
+}
+
+type boundedPowerFixture struct {
+	repository *contextfs.Store
+	desired    api.Catalog
+}
+
+func (f boundedPowerFixture) RenderEffective(context.Context, compilation.EffectiveRequest) (*compilation.EffectiveResult, error) {
+	return &compilation.EffectiveResult{Effective: f.desired}, nil
+}
+
+func (boundedPowerFixture) Realization(context.Context, string, string) (machine.OwnershipState, bool, error) {
+	return machine.OwnershipState{}, false, nil
+}
+
+func (boundedPowerFixture) ProvedIdentity(context.Context, string, string) (machine.HardwareIdentity, bool, error) {
+	return machine.HardwareIdentity{}, false, nil
+}
+
+func (boundedPowerFixture) ControllerHost(context.Context) (power.HostIdentity, error) {
+	return power.HostIdentity{UUID: "01010101-0101-0101-0101-010101010101", MACs: []string{"02:00:00:01:00:01"}}, nil
+}
+
+func (f boundedPowerFixture) WithRuntime(ctx context.Context, request lifecycle.RuntimeRequest, call func(context.Context, lifecycle.Runtime) error) error {
+	return f.repository.RunLifecycle(ctx, request.ContextName, func(view lifecycle.RunView) error {
+		runtime := lifecycle.Runtime{Context: view.Identity()}
+		if request.Retain == nil {
+			return call(ctx, runtime)
+		}
+		name, err := view.OpenRun(ctx, request.Retain)
+		if err != nil {
+			return err
+		}
+		output := operationstore.OpenRunOutput(ctx, view.Runs(), name)
+		defer func() { _ = output.Close(ctx) }()
+		runtime.Output = output
+		runtime.Run = strings.TrimSuffix(name, ".output")
+		runtime.Logs = []string{path.Join("contexts", request.ContextName, "runs", name)}
+		runtime.LogLocation = view.Runs().Location() + "/" + name
+		return call(ctx, runtime)
+	})
+}
+
+func (boundedPowerFixture) Run(_ context.Context, request lifecycle.RunRequest) (lifecycle.RunResult, error) {
+	var frozen power.Request
+	if err := json.Unmarshal(request.Canonical, &frozen); err != nil {
+		return lifecycle.RunResult{}, err
+	}
+	if _, err := fmt.Fprintln(request.Output, frozen.Identity.Object); err != nil {
+		return lifecycle.RunResult{}, err
+	}
+	data, err := json.Marshal(power.Evidence{
+		Machine: frozen.Identity.Object, Request: request.Digest, Power: "on", Previous: "off", Postcondition: true, Changed: true,
+	})
+	return lifecycle.RunResult{Outcome: "changed", Evidence: data}, err
+}
+
+type beforePowerResult struct {
+	bytes.Buffer
+	before func()
+}
+
+func (w *beforePowerResult) Write(data []byte) (int, error) {
+	if w.before != nil {
+		before := w.before
+		w.before = nil
+		before()
+	}
+	return w.Buffer.Write(data)
+}
+
+func TestAPowerBatchPastTheRunBoundKeepsEveryNamedRun(t *testing.T) {
+	t.Parallel()
+	services, repository, input, _ := contextFixture(t)
+	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
+	field := func(name string, value api.Value) api.FieldValue { return api.FieldValue{Name: name, Value: value} }
+	text := func(name, value string) api.FieldValue { return field(name, api.StringValue(value)) }
+	objects := []api.Object{
+		api.NewObject(api.Environment, "synthetic", api.Value{}, api.MapValue(
+			field("controller", api.MapValue(text("machineRef", "service-host"))))),
+		api.NewObject(api.Machine, "service-host", api.Value{}, api.MapValue(
+			field("access", api.MapValue(field("local", api.MapValue()))))),
+	}
+	names := make([]string, 23)
+	for index := range names {
+		name := fmt.Sprintf("node-%02d", index+1)
+		names[index] = name
+		objects = append(objects, api.NewObject(api.Machine, name, api.Value{}, api.MapValue(
+			field("os", api.MapValue(field("provided", api.MapValue()))),
+			field("hardware", api.MapValue(
+				field("bmc", api.MapValue(text("address", "https://"+name+".example.test/redfish/v1/Systems/1"), text("credentialsRef", "synthetic-bmc"))),
+				field("nics", api.ListValue(api.MapValue(text("name", "eno1"), text("macAddress", fmt.Sprintf("02:00:00:01:01:%02x", index+1))))),
+			)),
+		)))
+	}
+	fixture := boundedPowerFixture{repository: repository, desired: api.NewCatalog(objects)}
+	services.MachinePower = power.New(fixture, fixture, fixture, fixture, fixture, nil, nil, nil, nil)
+	services.Logs = wireLogs(lifecycleDependencies{Logs: repository})
+	args := func(names []string) []string {
+		return []string{"machine", "start", "--context", "alpha", "--name", strings.Join(names, ","), "--output", "json"}
+	}
+	writer := &beforePowerResult{before: func() {
+		contextRun(t, services, 0, args(names[20:])...)
+		for index, name := range names {
+			run := fmt.Sprintf("run-%06d", index+1)
+			logs, _ := contextRun(t, services, 0, "logs", "--context", "alpha", "--run", run)
+			if !strings.Contains(logs, name+"\n") {
+				t.Fatalf("%s output %q does not identify %s", run, logs, name)
+			}
+		}
+	}}
+	var diagnostics bytes.Buffer
+	if code := runServices(t.Context(), args(names[:20]), writer, &diagnostics, services); code != 0 || writer.before != nil {
+		t.Fatalf("batch exit %d, result %q, diagnostics %q", code, writer.String(), diagnostics.String())
 	}
 }

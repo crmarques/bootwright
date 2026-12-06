@@ -3,8 +3,10 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"io"
 	"path"
 	"strings"
+	"sync"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -18,14 +20,54 @@ import (
 
 // RuntimeRequest names the context whose controller runtime a bounded operation
 // runs inside, and the Secret declarations that operation reads.
-// RetainOutput is set by a caller that names its run's output to an operator;
-// one that names none, such as a reading, leaves it unset, and its run keeps
-// nothing and discards what its adapter prints.
+// Retain holds output until the caller finishes presenting it. A reading
+// with no hold discards what its adapter prints.
 type RuntimeRequest struct {
-	ContextName  string
-	Secrets      []string
-	RetainOutput bool
-	Drives       []Drive
+	ContextName string
+	Secrets     []string
+	Retain      *RunHold
+	Drives      []Drive
+}
+
+// RunHold keeps the shared locks on an invocation's retained output files
+// until the invocation's result has been written.
+type RunHold struct {
+	mutex    sync.Mutex
+	files    []io.Closer
+	released bool
+}
+
+func NewRunHold() *RunHold { return &RunHold{} }
+
+var ErrRunHoldClosed = errors.New("bounded run output hold has closed")
+
+// Keep opens an output while the hold is live and retains it until release.
+// The hold owns the newly opened file once open returns it successfully.
+func (h *RunHold) Keep(open func() (io.Closer, error)) error {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	if h.released {
+		return ErrRunHoldClosed
+	}
+	file, err := open()
+	if err != nil {
+		return err
+	}
+	h.files = append(h.files, file)
+	return nil
+}
+
+func (h *RunHold) Release() {
+	if h == nil {
+		return
+	}
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	h.released = true
+	for _, file := range h.files {
+		_ = file.Close()
+	}
+	h.files = nil
 }
 
 type Drive struct {
@@ -110,10 +152,10 @@ func (s Service) WithRuntime(ctx context.Context, request RuntimeRequest, call f
 		// file behind.
 		return s.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
 			runtime := Runtime{Context: view.Identity(), Launch: launch, Material: material}
-			if !request.RetainOutput {
+			if request.Retain == nil {
 				return call(ctx, runtime)
 			}
-			output, logs, directory, run, err := s.retain(ctx, view)
+			output, logs, directory, run, err := s.retain(ctx, view, request.Retain)
 			if err != nil {
 				return err
 			}
@@ -131,9 +173,9 @@ func (s Service) WithRuntime(ctx context.Context, request RuntimeRequest, call f
 // run area numbers, and names it relative to the log root. The run view
 // creates the file, making room among the runs the area keeps, so the path a
 // result names is one an operator can open while the run is still going.
-func (s Service) retain(ctx context.Context, view RunView) (*operationstore.AdapterOutput, []string, string, string, error) {
+func (s Service) retain(ctx context.Context, view RunView, hold *RunHold) (*operationstore.AdapterOutput, []string, string, string, error) {
 	area := view.Runs()
-	target, err := view.OpenRun(ctx)
+	target, err := view.OpenRun(ctx, hold)
 	if err != nil {
 		return nil, nil, "", "", err
 	}

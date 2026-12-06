@@ -607,7 +607,7 @@ Secrets limits additionally bound their trees.
 | Bytes in an installer media name | 250 | `MaxMediaName` in `internal/managedos/media.go` | - | - |
 | Installer media stages at once, live, retained or abandoned | 16 | `maxStagedMedia` in `internal/workspace/contextfs/media_linux_amd64.go` | the `catalog media add` that holds its lock | its own end; the next `catalog media add` or `catalog media delete` removes an abandoned stage, and `catalog media delete` a retained one |
 | [Setup outputs](#log-root) the log root keeps | 8 | `maxSetupRuns` in `internal/workspace/contextfs/setup_runs_linux_amd64.go` | the host | each setup run removes the oldest before it writes |
-| [Bounded runs](cli/output.md#bounded-run-output) one context's runs area keeps | 16 | `maxBoundedRuns` in `internal/workspace/contextfs/runs_linux_amd64.go` | the context | each bounded run removes the oldest before it writes |
+| [Bounded runs](cli/output.md#bounded-run-output) one context's runs area keeps | 16 | `maxBoundedRuns` in `internal/workspace/contextfs/runs_linux_amd64.go` | the context | each bounded run retires unlocked files first and preserves the files held through presentation |
 | Desired selection receipts per context | 4096 | `MaxSelectionReceipts` in `internal/workspace/contexts/selection_history.go` | the context | only `bootwright context delete`, which starts a new history |
 | Bytes per desired selection receipt | 1 KiB | `maxSelectionReceipt` in `internal/workspace/contextfs/selection_history_linux_amd64.go` | - | - |
 | Root lock wait of a mutator | 1 minute | `rootLockWait` in `internal/workspace/contextfs/files_linux_amd64.go` | - | - |

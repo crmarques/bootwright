@@ -5,11 +5,13 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 // PowerRequest is what one invocation asks for, for each of Names.
 type PowerRequest struct {
+	Hold             *lifecycle.RunHold
 	ContextName      string
 	Names            []string
 	Verb             Verb

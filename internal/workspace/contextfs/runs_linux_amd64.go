@@ -5,6 +5,7 @@ package contextfs
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 // maxBoundedRuns is how many bounded runs one context's runs area keeps. Each
@@ -47,41 +49,45 @@ func outputName(prefix string, number int) (string, error) {
 	return prefix + digits + outputSuffix, err
 }
 
-// OpenRun makes room among the newest runs this context's runs area keeps,
-// then creates the next run's file exclusively and holds it until the callback
-// that received this view returns, so no other run's retention removes a run
-// still in progress. A failure leaves no file this call created.
-func (r *lifecycleRun) OpenRun(ctx context.Context) (string, error) {
-	if err := r.runs.available(ctx, true); err != nil {
-		return "", err
+// OpenRun creates the next run's file exclusively and transfers its shared
+// lock to the caller. A failure leaves no file this call created.
+func (r *lifecycleRun) OpenRun(ctx context.Context, hold *lifecycle.RunHold) (string, error) {
+	if hold == nil {
+		return "", state("bounded run output requires a hold")
 	}
-	runs, release, err := r.runs.root(ctx, true)
-	if err != nil {
-		return "", err
+	var output string
+	err := hold.Keep(func() (io.Closer, error) {
+		if err := r.runs.available(ctx, true); err != nil {
+			return nil, err
+		}
+		runs, release, err := r.runs.root(ctx, true)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		name, run, err := r.runs.store.openNextRun(ctx, runs)
+		if err != nil {
+			return nil, err
+		}
+		r.mutex.Lock()
+		defer r.mutex.Unlock()
+		if r.released {
+			discardRun(runs, name, run)
+			return nil, state("bounded lifecycle run capability has closed")
+		}
+		output = name
+		return run, nil
+	})
+	if errors.Is(err, lifecycle.ErrRunHoldClosed) {
+		err = state(err.Error())
 	}
-	defer release()
-	name, run, err := r.runs.store.openNextRun(ctx, runs)
-	if err != nil {
-		return "", err
-	}
-	r.mutex.Lock()
-	defer r.mutex.Unlock()
-	if r.released {
-		discardRun(runs, name, run)
-		return "", state("bounded lifecycle run capability has closed")
-	}
-	r.held = append(r.held, run)
-	return name, nil
+	return output, err
 }
 
 func (r *lifecycleRun) release() {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	r.released = true
-	for _, run := range r.held {
-		run.Close()
-	}
-	r.held = nil
 }
 
 // openNextRun numbers the next run one past the highest the area holds or

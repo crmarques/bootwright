@@ -1785,9 +1785,10 @@ warning; or after two
 polls in which no `apply` or `destroy` holds the context although the operation
 still reads `running`, with the `logs.detached` warning on standard error and
 the command that continues it. An operation that is not current, or was not
-running, when the follow starts ends it after the history. A run or setup
-follow ends when its writer no longer holds the file. Whether a writer holds it
-is a non-blocking lock test released at once: a follow takes no lease, and an
+running, when the follow starts ends it after the history. A bounded run
+follow ends once the command presents its result and releases the output lock.
+A setup follow ends when its writer releases the file. The non-blocking lock
+test releases at once: a follow takes no lease, and an
 install starting at the instant a setup is probed is refused as
 [busy](../contexts.md#storage-locking-and-publication).
 

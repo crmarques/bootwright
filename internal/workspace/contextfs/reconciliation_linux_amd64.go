@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -127,13 +126,11 @@ func retainedReader(root *directory, record contexts.Record, inputs desiredstate
 // lifecycleRun is the view one bounded operation outside the lifecycle holds.
 // It adds the area its adapter output is retained in and nothing else: it
 // publishes no evidence and registers no operation. Its shared context lease
-// excludes lifecycle mutation. held are
-// the run files it opened, each held shared until its callback returns.
+// excludes lifecycle mutation. The caller owns the output file locks.
 type lifecycleRun struct {
 	*lifecycleView
 	runs     *operationArea
 	mutex    sync.Mutex
-	held     []*os.File
 	released bool
 }
 

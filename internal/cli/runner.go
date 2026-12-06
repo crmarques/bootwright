@@ -271,6 +271,7 @@ func (r *Runner) execute(ctx context.Context, command *cobra.Command, path strin
 	services.logOutput = r.config.Out
 	result, err := services.invoke(ctx, path, command.Flags(), command.Flags().Args())
 	defer result.clearSensitive()
+	defer result.powerHold.Release()
 	if finishProgress != nil {
 		finish := finishProgress
 		finishProgress = nil

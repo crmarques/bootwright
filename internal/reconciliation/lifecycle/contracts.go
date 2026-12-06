@@ -70,9 +70,9 @@ type RunView interface {
 	Runs() operationstore.Area
 	// OpenRun makes room among the newest runs, removing the oldest no live run
 	// holds, then creates the next run's file exclusively, numbered past the
-	// highest, and holds it until the callback returns. It returns that file's
-	// path in the area; a failure leaves no file it created.
-	OpenRun(ctx context.Context) (string, error)
+	// highest, and hands its lock to hold. It returns that file's path in
+	// the area. A failure leaves no file it created.
+	OpenRun(ctx context.Context, hold *RunHold) (string, error)
 }
 
 // Transaction adds the publications an operation performs. The context lease
