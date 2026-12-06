@@ -393,12 +393,11 @@ lists any other CSV beside it. Once that CSV is installed, Bootwright
 approves nothing and fails on no plan: every later plan, including those of
 the Subscriptions the operator creates, is the operator's. The package's
 own checks then prove its operands. The evidence lists each InstallPlan
-and CSV of the namespace, as evidence and never as a rule. On this path an
-installed CSV other than the `startingCSV` fails the attempt at once, naming
-both CSVs.
-
-Not yet met: the attempt waits for the `startingCSV` until its budget expires
-when another CSV is installed; tracked as [B1130](milestones/m4.md#b1130).
+and CSV of the namespace, as evidence and never as a rule. An attempt
+refuses a foreign CSV or a retention gap immediately and reports both CSVs
+and the cause. When the approved chain reaches a replacement, the attempt
+waits while that CSV is installing and refuses once it reads `Succeeded`,
+naming the installed and pinned CSVs.
 
 Some operators create another operator's Subscription themselves. A
 package whose configuration fixes that Subscription's spec (the ACM hub's

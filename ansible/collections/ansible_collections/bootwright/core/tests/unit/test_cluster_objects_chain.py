@@ -250,11 +250,18 @@ def test_dependent_chain(object_request, name):
     assert [link["csv"] for link in fact["chain"]] == ["sample.v1", "sample.v2", "sample.v3"]
 
 
-def test_attempt_keeps_its_rules(object_request):
-    cluster = Cluster(object_request, "sample.v3", two_links(), replaces="sample.v2")
-    cluster.program()
-    with pytest.raises(Refused, match="approval proof differs"):
-        Engine(object_request, cluster.read, lambda *args: cluster.writes.append(args), clock=lambda: 0).execute()
+@pytest.mark.parametrize("approval", ["exact", "operatorManaged"])
+@pytest.mark.parametrize("issue", [None, "outside", "duplicate"])
+def test_attempt_refuses_a_replaced_csv_without_waiting(object_request, approval, issue):
+    plans, replaces = broken(issue) if issue else (two_links(), "sample.v2")
+    cluster = Cluster(object_request, "sample.v3", plans, replaces=replaces)
+    cluster.program(approval=approval)
+    worker = Engine(object_request, cluster.read, lambda *args: cluster.writes.append(args), clock=lambda: 0,
+                    sleep=lambda unused: pytest.fail("a replaced CSV waited for installation"))
+    with pytest.raises(Refused, match="installed sample.v3, pinned sample.v1") as caught:
+        worker.execute()
+    if issue == "duplicate":
+        assert "duplicatePlans" in str(caught.value)
     assert not cluster.writes
 
 

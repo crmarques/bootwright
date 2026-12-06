@@ -66,8 +66,8 @@ oc get packagemanifest odf-operator -n openshift-marketplace -o json
 (`status.channels[].name` and `.currentCSV`). Set `startingCSV` to the
 channel's `currentCSV`, its head, read on the day of the run. With an older
 CSV, odf-operator may approve an InstallPlan that also upgrades it to the head;
-the installed CSV then never equals `startingCSV` and the apply fails only when
-`fdf.timeout` expires ([B1130](../../specs/milestones/m4.md#b1130)). The first run therefore needs a
+the apply refuses when that replacement is ready and names the installed and
+pinned CSVs. Read the channel head from a
 cluster to read from, such as a finished [lab-sno](../lab-sno/runbook.md) run
 rendered with `--set openshift.version=4.22.21` (its packagemanifest lists the
 Red Hat catalog), or a cluster that serves the IBM catalog image you chose. Use

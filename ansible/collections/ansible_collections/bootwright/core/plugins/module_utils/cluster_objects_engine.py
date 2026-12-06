@@ -283,6 +283,21 @@ class Engine:
                 raise Refused(model.label(obj) + " differs at " + (differing or "metadata.creationTimestamp"))
             return live
 
+    def pinned_verdict(self, obj, live, csv, installed):
+        """Read the installed CSV against the pinned plan without approving anything."""
+        key = obj["namespace"], obj["name"]
+        self.chains.pop(key, None)
+        self.gaps.pop(key, None)
+        if installed == csv:
+            return "pinned", None, None
+        if not installed:
+            return "advancing", None, None
+        chain = self.chain(obj, live, csv, installed) if model.native(installed, "name") == installed else None
+        if chain:
+            return "reached", chain, None
+        gap = self.gaps.get(key)
+        return ("gap" if gap else "foreign"), None, gap
+
     def subscription(self, step, dependent=False, observe=False):
         expected = step if dependent else step["object"]
         obj = olm_ref("Subscription", expected["namespace"], expected["subscription"]) if dependent else expected
@@ -305,13 +320,23 @@ class Engine:
             managed = not dependent and step["approval"] == "operatorManaged"
             installed = live.get("status", {}).get("installedCSV", "")
             succeeded, last = (False, "pending")
-            chain = self.chain(obj, live, csv, installed) if observe and installed and installed != csv else None
-            gap = self.gaps.get((obj["namespace"], obj["name"])) if observe and not chain else None
-            if installed == csv or chain:
+            verdict, chain, gap = self.pinned_verdict(obj, live, csv, installed)
+            if verdict in ("pinned", "reached"):
                 succeeded, last = self.csv({"namespace": obj["namespace"], "subscription": obj["name"], "csv": installed}, observe)
                 if chain and not succeeded:
-                    self.unknown = True
-                    return
+                    if observe:
+                        self.unknown = True
+                        return
+                    self.pause(model.label(obj) + " replacement CSV is still installing")
+                    continue
+            if not observe and verdict in ("reached", "gap", "foreign"):
+                reason = ""
+                if gap:
+                    reason = "; approved plan history has gap " + gap["cause"]
+                elif verdict == "foreign":
+                    reason = "; installed CSV is outside the pinned plan chain"
+                raise Refused(model.label(obj) + " installed " + model.native(installed, "name")
+                              + ", pinned " + model.native(csv, "name") + reason)
             conditions = [] if succeeded or managed and installed == csv else live.get("status", {}).get("conditions") or []
             failed = next((c for c in conditions if c.get("type") == "ResolutionFailed" and c.get("status") == "True"), None)
             if failed is not None:
