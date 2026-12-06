@@ -24,7 +24,7 @@
                     'require_tpm': bootwright_os_install_request.target.tpm2 | default(false),
                     'firmware': bootwright_os_install_request.target.firmware | default({}),
                     'root_volume': ({'ref': bootwright_os_install_request.target.hardware.rootVolumeRef,
-                        'proof': bootwright_os_install_material.pinnedRootVolumeBase64 | b64decode | from_json}
+                        'proof': bootwright_os_install_values.pinnedRootVolumeBase64 | b64decode | from_json}
                         if bootwright_os_install_request.target.hardware.rootVolumeRef is defined else {})}) }}
 # Published only here, after the substrate proved the target and before the
 # media is inserted, so a replay or an apply that finds the machine installed
@@ -56,7 +56,7 @@
     path: '{{ managedos_install_anaconda_boot_handoff }}'
     content: '{{ bootwright_os_install_digest }}'
   diff: false
-  when: bootwright_os_install_material.guardedRoot | default(false) | bool
+  when: bootwright_os_install_values.guardedRoot | default(false) | bool
 
 - name: Flush the guarded handoff and its directory entries before insertion
   ansible.builtin.command:
@@ -65,7 +65,7 @@
       - -f
       - '{{ managedos_install_anaconda_work }}'
   changed_when: false
-  when: bootwright_os_install_material.guardedRoot | default(false) | bool
+  when: bootwright_os_install_values.guardedRoot | default(false) | bool
 
 - name: Insert the published installer image as virtual media
   ansible.builtin.include_role:

@@ -13,7 +13,7 @@ def render_kickstart(kickstart, material):
     assert task["no_log"] is True and task["diff"] is False
     values = private.scope(
         bootwright_os_install_request={"kickstart": kickstart},
-        bootwright_os_install_material={"marker": "marker", "authorizedKey": "public-key", **material},
+        bootwright_os_install_material={**material}, bootwright_os_install_values={"marker": "marker", "authorizedKey": "public-key"},
         managedos_install_anaconda_certificate="IMAGE-CERTIFICATE",
         managedos_install_anaconda_private_url="https://artifacts.example.test/private/example",
         bootwright_os_install_digest="ab" * 32,

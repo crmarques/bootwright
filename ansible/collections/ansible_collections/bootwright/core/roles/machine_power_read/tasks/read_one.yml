@@ -6,7 +6,9 @@
   vars:
     bootwright_machine_arm: '{{ machine_power_read_target.arm }}'
     bootwright_machine_port: >-
-      {{ machine_power_read_target.machinePort | bootwright.core.machine_port_access(bootwright_machine_power_read_material)
+      {{ machine_power_read_target.machinePort
+         | bootwright.core.machine_port_access(bootwright_machine_power_read_material,
+             values=bootwright_machine_power_read_values | default({}))
          | combine({'media': bootwright_machine_power_read_request.media | default(false)}) }}
 - name: Retain the reading in survey order
   ansible.builtin.set_fact:

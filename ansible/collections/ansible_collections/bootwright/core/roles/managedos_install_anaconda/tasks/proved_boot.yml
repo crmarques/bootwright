@@ -42,7 +42,7 @@
     managedos_install_anaconda_refusal_reason: marker-absent
     managedos_install_anaconda_refusal_detail: booted
   when:
-    - managedos_install_anaconda_marker | default('') != bootwright_os_install_material.marker
+    - managedos_install_anaconda_marker | default('') != bootwright_os_install_values.marker
   no_log: true
 
 - name: Treat the proved machine as installed

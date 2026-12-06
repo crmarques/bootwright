@@ -96,6 +96,10 @@ argument_specs:
             required: true
           controllerCA:
             type: path
+      bootwright_substrate_vsphere_values:
+        type: dict
+        required: true
+        options:
           operation:
             type: str
             required: true

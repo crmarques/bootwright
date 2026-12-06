@@ -197,7 +197,7 @@ INCARNATIONS = {
 def test_a_work_area_another_incarnation_built_is_refused_before_any_effect(tmp_path, built, foreign):
     task = incarnation_refusal()
     scope = media_scope(tmp_path, dict(PUBLISHED), containercluster_media_agent_built=built,
-                        bootwright_cluster_media_material={"incarnation": "64769:4242"})
+                        bootwright_cluster_media_material={}, bootwright_cluster_media_values={"incarnation": "64769:4242"})
     rendering = Templar(loader=LOADER, variables=scope)
     assert rendering.evaluate_conditional(task["when"]) is foreign
     assert task["vars"]["containercluster_media_agent_refusal"] == "media-foreign"
@@ -213,7 +213,7 @@ def test_the_receipt_records_the_incarnation_that_built_the_area():
     receipt = one([task for task in tasks(MEDIA, "build.yml")
                    if str((task.get("ansible.builtin.copy") or {}).get("dest", "")) == "{{ containercluster_media_agent_receipt }}"],
                   "record the receipt")
-    assert "'incarnation': bootwright_cluster_media_material.incarnation" in receipt["ansible.builtin.copy"]["content"]
+    assert "'incarnation': bootwright_cluster_media_values.incarnation" in receipt["ansible.builtin.copy"]["content"]
 
 
 def refuses(tmp_path, observation):

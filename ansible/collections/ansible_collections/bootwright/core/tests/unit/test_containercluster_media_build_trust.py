@@ -78,11 +78,12 @@ def certificate(index):
 def scope(work=WORK, bundles=(), **variables):
     values = dict(LOADER.load_from_file(str(MEDIA / "defaults" / "main.yml"), trusted_as_template=True))
     request = {"workRoot": work, "buildEgress": {"HTTPS_PROXY": "http://proxy.example.test:3128"}, "installConfig": {}}
-    material = {"oc": OC, "installer": "/installer"}
+    material = {}
+    runtime = {"oc": OC, "installer": "/installer"}
     if bundles:
         request["trustBundleRefs"] = ["ca-%d" % index for index in range(len(bundles))]
         material.update(("trustBundle%d" % index, str(path)) for index, path in enumerate(bundles))
-    values.update(bootwright_cluster_media_request=request, bootwright_cluster_media_material=material)
+    values.update(bootwright_cluster_media_request=request, bootwright_cluster_media_material=material, bootwright_cluster_media_values=runtime)
     values.update(variables)
     return values
 
@@ -130,7 +131,7 @@ def test_concurrent_cluster_builds_never_share_the_installers_cache():
     assert render(task("always", REMOVE)["ansible.builtin.file"]["path"], scope()) == WORK + "/.bootwright-build"
 
 
-def test_an_installer_failure_names_its_exit_status_and_native_log():
+def test_an_installer_failure_publishes_its_closed_reason():
     built = task("block", "Build the image this cluster's nodes boot")
     assert built["failed_when"] is False
     refusal = task("block", "Refuse a build the installer failed")
@@ -145,8 +146,8 @@ def test_an_installer_failure_names_its_exit_status_and_native_log():
         return [rendering.evaluate_conditional(condition) for condition in refusal["when"]]
 
     assert refuses(1) == [True, True]
-    message = render(refusal["ansible.builtin.fail"]["msg"], ended(1))
-    assert "exit status 1" in message and WORK + "/.openshift_install.log" in message
+    assert refusal["ansible.builtin.include_tasks"] == "refuse.yml"
+    assert refusal["vars"]["containercluster_media_agent_refusal"] == "build-refused"
     for rc in (0, 124, 137, -9):
         assert False in refuses(rc), rc
 
@@ -216,7 +217,7 @@ def wrapper(tmp_path):
     client = tmp_path / "client"
     client.write_text("#!/bin/sh\nfor argument do printf '%s\\n' \"$argument\"; done\n")
     client.chmod(0o700)
-    content = render(task("block", WRAP)["ansible.builtin.copy"]["content"], scope(bundles=(), bootwright_cluster_media_material={"oc": str(client)}))
+    content = render(task("block", WRAP)["ansible.builtin.copy"]["content"], scope(bundles=(), bootwright_cluster_media_material={}, bootwright_cluster_media_values={"oc": str(client)}))
     script = tmp_path / "oc"
     script.write_text(content)
     script.chmod(0o700)
@@ -298,13 +299,14 @@ def test_a_base_image_read_from_the_release_builds(tmp_path, capsys):
 def test_the_fallback_is_read_after_the_build_and_before_anything_is_published():
     names = [entry["name"] for entry in build()["block"]]
     assert names.index(ROUTED[0]) < names.index(FALLBACK_READ) < names.index(FALLBACK_REFUSAL) < names.index("Find the image the installer produced")
-    refusal = task("block", FALLBACK_REFUSAL)["ansible.builtin.fail"]["msg"]
-    assert "additionalTrustBundleRefs" in refusal and "mirror lacks the release" in refusal
+    refusal = task("block", FALLBACK_REFUSAL)
+    assert refusal["ansible.builtin.include_tasks"] == "refuse.yml"
+    assert refusal["vars"]["containercluster_media_agent_refusal"] == "build-source-unreachable"
 
 
 def test_the_wrapper_runs_the_published_client_by_its_path(tmp_path):
     content = render(task("block", WRAP)["ansible.builtin.copy"]["content"],
-                     scope(bootwright_cluster_media_material={"oc": "/var/lib/bootwright/tools/o c/oc"}))
+                     scope(bootwright_cluster_media_values={"oc": "/var/lib/bootwright/tools/o c/oc"}))
     assert content.splitlines()[0] == "#!/usr/bin/python3 -I"
     assert content.splitlines()[-1] == "raise SystemExit(main('/var/lib/bootwright/tools/o c/oc', [], sys.argv[1:]))"
     copy = task("block", WRAP)["ansible.builtin.copy"]
@@ -355,7 +357,7 @@ def routed(tmp_path, sources, failing=()):
                       "sys.stdout.write('answer\\n')\n"
                       "raise SystemExit(3 if any(argument.startswith(host + '/') for argument in sys.argv[1:] for host in failing) else 0)\n")
     client.chmod(0o700)
-    variables = scope(bootwright_cluster_media_material={"oc": str(client)})
+    variables = scope(bootwright_cluster_media_values={"oc": str(client)})
     variables["bootwright_cluster_media_request"]["installConfig"] = {"imageDigestSources": sources}
     script = tmp_path / "oc"
     script.write_text(render(task("block", WRAP)["ansible.builtin.copy"]["content"], variables))
@@ -483,7 +485,7 @@ def test_the_pinned_oc_through_the_wrapper_never_dials_a_mapped_source_past_a_fa
         subprocess.run([oc] + arguments, capture_output=True, env=environment, timeout=120, check=False)
         unwrapped = sorted({authority for method, authority in seen})
         seen.clear()
-        variables = scope(bootwright_cluster_media_material={"oc": oc})
+        variables = scope(bootwright_cluster_media_values={"oc": oc})
         variables["bootwright_cluster_media_request"]["installConfig"] = {"imageDigestSources": sources}
         script = tmp_path / "oc"
         script.write_text(render(task("block", WRAP)["ansible.builtin.copy"]["content"], variables))

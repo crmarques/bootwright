@@ -112,7 +112,7 @@ def test_root_volume_mismatch_publishes_its_node_without_the_proof(receipt, refu
                 {"name": "physical", "machine": "p", "physical": True, "hardware": {"rootVolumeRef": {}}},
             ],
         },
-        "bootwright_cluster_install_material": {"pinnedRootVolumeBase64Node1": encoded(json.dumps(bound).encode())},
+        "bootwright_cluster_install_material": {}, "bootwright_cluster_install_values": {"pinnedRootVolumeBase64Node1": encoded(json.dumps(bound).encode())},
         "containercluster_install_agent_volume_receipt": {
             "content": encoded(json.dumps(receipt).encode()),
         },

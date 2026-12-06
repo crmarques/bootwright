@@ -11,7 +11,7 @@
     that:
       - bootwright_substrate_kubevirt_machine_request.version == 'machine-kubevirt-v1'
       - bootwright_substrate_kubevirt_machine_digest is match('^[0-9a-f]{64}$(?!\n)')
-      - bootwright_substrate_kubevirt_machine_material.rootReset is match('^op-[0-9a-f]{32}$(?!\n)')
+      - bootwright_substrate_kubevirt_machine_values.rootReset is match('^op-[0-9a-f]{32}$(?!\n)')
     quiet: true
   no_log: true
 
@@ -26,9 +26,9 @@
     kubeconfig: '{{ bootwright_substrate_kubevirt_machine_material.kubeconfig }}'
     scratch: '{{ bootwright_run_scratch }}'
     request: '{{ bootwright_substrate_kubevirt_machine_request }}'
-    removal: '{{ bootwright_substrate_kubevirt_machine_material.rootReset }}'
-    step: '{{ bootwright_substrate_kubevirt_machine_material.rootResetStep }}'
-    pinned: '{{ bootwright_substrate_kubevirt_machine_material.pinned | from_json }}'
+    removal: '{{ bootwright_substrate_kubevirt_machine_values.rootReset }}'
+    step: '{{ bootwright_substrate_kubevirt_machine_values.rootResetStep }}'
+    pinned: '{{ bootwright_substrate_kubevirt_machine_values.pinned | from_json }}'
     seconds: '{{ substrate_kubevirt_machine_seconds }}'
   register: substrate_kubevirt_machine_root
   failed_when: false
@@ -53,6 +53,6 @@
     subject: root-reset
     outcome: "{{ 'changed' if substrate_kubevirt_machine_root.changed else 'unchanged' }}"
     digest: '{{ bootwright_substrate_kubevirt_machine_digest }}'
-    root_reset: '{{ bootwright_substrate_kubevirt_machine_material.rootReset }}/{{ bootwright_substrate_kubevirt_machine_material.rootResetStep }}'
+    root_reset: '{{ bootwright_substrate_kubevirt_machine_values.rootReset }}/{{ bootwright_substrate_kubevirt_machine_values.rootResetStep }}'
     observation: '{{ substrate_kubevirt_machine_root.observation }}'
   no_log: true

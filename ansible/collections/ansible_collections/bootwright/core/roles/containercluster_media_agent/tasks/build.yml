@@ -56,7 +56,7 @@
     - name: Write the install configuration with its bound material
       bootwright.core.private_file:
         content: >-
-          {{ bootwright_cluster_media_request | bootwright.core.installer_config(bootwright_cluster_media_material) }}
+          {{ bootwright_cluster_media_request | bootwright.core.installer_config(bootwright_cluster_media_material, bootwright_cluster_media_values) }}
         path: '{{ containercluster_media_agent_work }}/install-config.yaml'
       changed_when: true
       no_log: true
@@ -66,7 +66,7 @@
     # surrogate-pair escapes, and this filter writes neither.
     - name: Write the agent configuration
       ansible.builtin.copy:
-        content: '{{ bootwright_cluster_media_material.agentConfigBase64 | b64decode | from_json | bootwright.core.to_installer_yaml }}'
+        content: '{{ bootwright_cluster_media_values.agentConfigBase64 | b64decode | from_json | bootwright.core.to_installer_yaml }}'
         dest: '{{ containercluster_media_agent_work }}/agent-config.yaml'
         owner: root
         group: root
@@ -142,7 +142,7 @@
     # other call shape that names a mapped source.
     - name: Write the client wrapper the installer finds as oc
       ansible.builtin.copy:
-        content: '{{ bootwright_cluster_media_request | bootwright.core.oc_route_wrapper(bootwright_cluster_media_material.oc) }}'
+        content: '{{ bootwright_cluster_media_request | bootwright.core.oc_route_wrapper(bootwright_cluster_media_values.oc) }}'
         dest: '{{ containercluster_media_agent_wrapper }}/oc'
         owner: root
         group: root
@@ -318,8 +318,8 @@
   ansible.builtin.copy:
     content: >-
       {{ {'inputs': bootwright_cluster_media_digest,
-          'incarnation': bootwright_cluster_media_material.incarnation,
-          'rootVolumes': bootwright_cluster_media_material.rootVolumesBase64 | b64decode | from_json,
+          'incarnation': bootwright_cluster_media_values.incarnation,
+          'rootVolumes': bootwright_cluster_media_values.rootVolumesBase64 | b64decode | from_json,
           'installer': bootwright_cluster_media_request.release.version,
           'flow': 'cluster-manifests-image' if bootwright_cluster_media_request.diskEncryption is defined else 'image'} | to_json }}
     dest: '{{ containercluster_media_agent_receipt }}'

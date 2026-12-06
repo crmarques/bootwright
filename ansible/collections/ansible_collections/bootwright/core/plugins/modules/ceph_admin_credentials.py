@@ -14,7 +14,7 @@ description:
   - Updates the existing account and retained password only.
 options:
   login:
-    description: The administrator login; it equals the login material value the runner lends.
+    description: The administrator login; it equals the public login value the runner passes.
     type: str
     required: true
     choices:
@@ -33,6 +33,10 @@ options:
     description: Original frozen cluster request.
     type: dict
     required: true
+  values:
+    description: The requested login and recorded cluster incarnation.
+    type: dict
+    default: {}
   material:
     description: Private material paths.
     type: dict
@@ -91,17 +95,16 @@ def main():
         "operation": {"type": "str", "required": True, "choices": ["prepare", "update"]},
         "request": {"type": "dict", "required": True},
         "material": {"type": "dict", "required": True, "no_log": True},
+        "values": {"type": "dict", "default": {}},
         "output": {"type": "path", "no_log": True},
     }, supports_check_mode=False)
     params = module.params
     try:
         material = dict(params["material"])
         update_path = material.pop("update", None)
-        incarnation = material.pop("incarnation")
-        login = material.pop("login")
+        incarnation = params["values"]["incarnation"]
+        login = params["values"]["login"]
         ceph_native.require(login == params["login"], "material")
-        # The login's name is no secret and part of the reasons published, so no_log must not censor it.
-        module.no_log_values.discard(login)
         transport = ceph_transport.Transport(params["request"], material)
         host = next(host for host in params["request"]["hosts"] if host["name"] == params["request"]["bootstrap"])
         if params["login"] == "dashboard":

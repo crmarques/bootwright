@@ -154,3 +154,26 @@ func TestPushedMediaHasNoPublicationOrArtifactDependency(t *testing.T) {
 		}
 	}
 }
+
+func TestInstallExecutableValuesUseTheReviewedPublicKeys(t *testing.T) {
+	found := map[string]bool{}
+	for _, row := range operationTools {
+		for _, executable := range row.executables {
+			found[toolValue(executable)] = true
+		}
+	}
+	for _, arm := range substrate.Arms() {
+		if substrate.DeliveryOf(arm) != substrate.DeliveryPush {
+			continue
+		}
+		provider := api.NewObject(api.InfraProvider, "tool-provider", api.Value{}, api.MapValue(
+			api.FieldValue{Name: string(arm), Value: api.MapValue()},
+		))
+		for _, executable := range substrate.ProviderTools(provider) {
+			found[toolValue(executable)] = true
+		}
+	}
+	if len(found) != 3 || !found["openshiftinstall"] || !found["oc"] || !found["virtctl"] {
+		t.Fatalf("installer executable values = %v, want the reviewed public tool keys", found)
+	}
+}

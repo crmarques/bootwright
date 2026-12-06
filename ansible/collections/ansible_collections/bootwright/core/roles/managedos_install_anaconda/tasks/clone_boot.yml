@@ -41,12 +41,12 @@
         managedos_install_anaconda_cloud_keys: >-
           {{ {'ssh_keys': {managedos_install_anaconda_cloud_key ~ '_private':
                            lookup('ansible.builtin.file', bootwright_os_install_material.hostIdentity, rstrip=false),
-                           managedos_install_anaconda_cloud_key ~ '_public': bootwright_os_install_material.hostKey},
+                           managedos_install_anaconda_cloud_key ~ '_public': bootwright_os_install_values.hostKey},
               'users': [{'name': bootwright_os_install_request.user, 'lock_passwd': true, 'sudo': 'ALL=(ALL) NOPASSWD:ALL',
-                         'ssh_authorized_keys': [bootwright_os_install_material.authorizedKey]}],
+                         'ssh_authorized_keys': [bootwright_os_install_values.authorizedKey]}],
               'write_files': bootwright_os_install_request.cloudInit.userData.write_files
-                       + [{'path': bootwright_os_install_request.markerPath, 'permissions': '0644', 'content': bootwright_os_install_material.marker},
-                          {'path': bootwright_os_install_request.hostKeyPath, 'permissions': '0644', 'content': bootwright_os_install_material.hostKey}]} }}
+                       + [{'path': bootwright_os_install_request.markerPath, 'permissions': '0644', 'content': bootwright_os_install_values.marker},
+                          {'path': bootwright_os_install_request.hostKeyPath, 'permissions': '0644', 'content': bootwright_os_install_values.hostKey}]} }}
       no_log: true
       diff: false
 

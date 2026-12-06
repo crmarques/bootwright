@@ -6,7 +6,7 @@ media or withdraws the work area or any private material, it publishes the
 before-state that names that marker, once per attempt; the network restart,
 the update's reboot and the registration all follow it. A later attempt of
 the same apply is told the installation is proved
-(bootwright_os_install_material.installationProved,
+(bootwright_os_install_values.installationProved,
 internal/managedos/installation), and apply.yml then boots the installed disk
 of a powered-off machine that does not answer and reads its identity, before
 the installer boot, which it skips (Q66, D183).
@@ -46,7 +46,7 @@ def test_the_intent_is_recorded_where_the_marker_is_proved_before_any_withdrawal
         "Register the installed machine with its subscription service after its network converged",
         "Update the installed machine within its release after its registration")]
     assert prove + 1 == recorded and all(recorded < index for index in later)
-    assert tasks[recorded][PROTOCOL] == {"phase": "prepared", "marker": "{{ bootwright_os_install_material.marker }}"}
+    assert tasks[recorded][PROTOCOL] == {"phase": "prepared", "marker": "{{ bootwright_os_install_values.marker }}"}
     assert tasks[recorded]["when"] == "not (managedos_install_anaconda_recovered_handoff | default(false) | bool)"
     assert tasks[recorded]["no_log"] is True
     for name in ("network.yml", "update.yml"):
@@ -81,5 +81,6 @@ def test_fresh_install_proves_observed_marker_before_network_or_prepared():
     verify = tasks.index(named(tasks, "Prove the installed machine answers on the exact key it reported"))
     network = tasks.index(named(tasks, "Converge the installed machine to its declared network"))
     assert read < prove < verify < network
-    check = tasks[prove]["ansible.builtin.assert"]["that"]
-    assert "managedos_install_anaconda_marker == bootwright_os_install_material.marker" in check
+    assert tasks[prove]["ansible.builtin.include_tasks"] == "refuse.yml"
+    assert tasks[prove]["vars"]["managedos_install_anaconda_refusal_reason"] == "marker-absent"
+    assert "managedos_install_anaconda_marker | default('') != bootwright_os_install_values.marker" in tasks[prove]["when"]

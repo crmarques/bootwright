@@ -387,4 +387,4 @@ def test_the_observation_reads_the_root_disk_without_writing_it_and_ends_there()
     ending = next(index for index, task in enumerate(tasks) if "ansible.builtin.meta" in task)
     machine = next(index for index, task in enumerate(tasks) if task.get("bootwright.core.substrate_kubevirt_api", {}).get("operation") == "observe")
     assert tasks[ending]["ansible.builtin.meta"] == "end_host" and ending < machine
-    assert tasks[ending]["when"] == "bootwright_substrate_kubevirt_machine_material.rootReset is defined"
+    assert tasks[ending]["when"] == "bootwright_substrate_kubevirt_machine_values.rootReset is defined"

@@ -15,8 +15,8 @@
 - name: Observe the provider host without changing any of it
   bootwright.core.libvirt_host_inspect:
     routing_presence: >-
-      {{ not (bootwright_substrate_host_material.quiescence | default(false) | bool
-              or bootwright_substrate_host_material.removalObservation | default(false) | bool) }}
+      {{ not (bootwright_substrate_host_values.quiescence | default(false) | bool
+              or bootwright_substrate_host_values.removalObservation | default(false) | bool) }}
     request: '{{ bootwright_substrate_host_request }}'
   register: substrate_libvirt_host_observed
 
@@ -24,8 +24,8 @@
   bootwright.core.substrate_host_protocol:
     phase: completed
     observed: true
-    quiescence: '{{ bootwright_substrate_host_material.quiescence | default(false) | bool }}'
-    machines: '{{ bootwright_substrate_host_material.machines | default("") }}'
+    quiescence: '{{ bootwright_substrate_host_values.quiescence | default(false) | bool }}'
+    machines: '{{ bootwright_substrate_host_values.machines | default("") }}'
     outcome: unchanged
     digest: '{{ bootwright_substrate_host_digest }}'
     observation: '{{ substrate_libvirt_host_observed.observation }}'

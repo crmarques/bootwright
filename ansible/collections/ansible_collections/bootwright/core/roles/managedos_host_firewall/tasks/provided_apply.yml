@@ -8,7 +8,7 @@
 - name: Converge the provided host firewall
   bootwright.core.managedos_host_firewall:
     operation: apply
-    mark: '{{ bootwright_os_firewall_material.mark }}'
+    mark: '{{ bootwright_os_firewall_values.mark }}'
     services: '{{ managedos_host_firewall_services }}'
     ssh_sources: '{{ bootwright_os_firewall_request.sshSources | default([]) }}'
     ssh_address: "{{ bootwright_os_firewall_request.placement.address | default('') }}"

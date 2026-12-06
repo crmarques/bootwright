@@ -1185,7 +1185,11 @@ is raw, private and bounded, and no decision reads it back. Only [`bootwright
 logs`](cli/output.md#reading-and-following-logs) presents it: the text output
 escapes every line with the display escaping, and raw bytes leave only through
 the structured export, base64 when they hold a control byte, or the file itself. Its
-secrecy depends on `no_log`. Every task that receives bound or
+secrecy depends on `no_log`. The runner passes public adapter values
+separately from lent material file paths. Values remain data and the runner
+refuses any value containing lent Secret bytes. The module's result mask
+covers bound and produced material paths. Public selectors, hardware pins and
+lineage identifiers remain available to admitted result fields. Every task that receives bound or
 [produced](secrets.md#produced-material) material sets it, and so does every
 completion, except the completions that read no bound material and whose
 refusal the attempt's retained output carries, the bare-metal proof and

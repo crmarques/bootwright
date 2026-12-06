@@ -669,7 +669,7 @@ def test_marker_refusals_publish_their_reason(file, name, detail):
     for admitted in (True, False):
         guest = Guest({})
         guest.scope["bootwright_os_install_request"]["registration"] = {}
-        guest.scope["bootwright_os_install_material"] = {"marker": SENTINEL}
+        guest.scope["bootwright_os_install_values"] = {"marker": SENTINEL}
         guest.scope["managedos_install_anaconda_update_host_key"] = "fixture-host-key"
         guest.scope["managedos_install_anaconda_host_key"] = "fixture-host-key"
         guest.scope["managedos_install_anaconda_marker"] = SENTINEL

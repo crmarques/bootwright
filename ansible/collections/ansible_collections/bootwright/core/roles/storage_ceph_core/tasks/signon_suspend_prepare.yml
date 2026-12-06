@@ -19,6 +19,7 @@
     operation: suspend_prepare
     digest: '{{ bootwright_ceph_digest }}'
     material: '{{ bootwright_ceph_material }}'
+    values: '{{ bootwright_ceph_values | default({}) }}'
     outputs: '{{ bootwright_ceph_output | default({}) }}'
   register: storage_ceph_core_result
   failed_when: false

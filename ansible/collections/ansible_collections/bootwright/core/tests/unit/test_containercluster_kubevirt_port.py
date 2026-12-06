@@ -58,10 +58,11 @@ def scope(pushed=True, pinned=True):
             "machinePort": {"endpoint": "kubevirt:bootwright-guests/kubevirt-02-6fcb7dda", "mediaVolume": "kubevirt-02-6fcb7dda-media",
                             "pinnedSerialVariable": "pinnedSerialBase64Node1", "pinnedUUIDVariable": "pinnedUUIDBase64Node1",
                             "userVariable": "controllerUserNode1", "verify": True}}
-    material = {"controllerUserNode1": MATERIAL + "bmc-user-kubevirt-02", "virtctl": VIRTCTL,
-                "pinnedUUIDBase64Node1": encoded(CLUSTER_UID), "pinnedSerialBase64Node1": encoded(VM_UID)}
+    material = {"controllerUserNode1": MATERIAL + "bmc-user-kubevirt-02"}
+    runtime = {"virtctl": VIRTCTL, "pinnedUUIDBase64Node1": encoded(CLUSTER_UID), "pinnedSerialBase64Node1": encoded(VM_UID)}
     request = {"deliveryKind": "push", "image": {"path": IMAGE, "url": ""}, "imageIdentity": IDENTITY, "nodes": [node, node]}
     if not pushed:
+        runtime = {}
         node = dict(node, controller=dict(node["controller"], endpoint="http://192.0.2.1:8000/redfish/v1/Systems/1",
                                           virtualMedia={"enableVerification": False, "removeCertificate": False,
                                                         "restoreVerification": False, "trust": "importCertificate"}),
@@ -75,11 +76,12 @@ def scope(pushed=True, pinned=True):
         request = {"deliveryKind": "fetch", "image": {"path": "/srv/private/clusters/sno", "url": "https://192.0.2.1/private/clusters/sno"},
                    "nodes": [node, node]}
     if not pinned:
-        material = {key: value for key, value in material.items() if not key.startswith("pinned")}
+        runtime = {"virtctl": VIRTCTL}
     variables = dict(LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True))
     playbook = LOADER.load_from_file(str(ROLES.parent / "playbooks/containercluster/install_apply.yml"), trusted_as_template=True)
     variables.update(next(play for play in playbook if play["name"] == "Boot node rounds")["vars"])
-    variables.update({"bootwright_cluster_install_material": material, "bootwright_cluster_install_request": request,
+    variables.update({"bootwright_cluster_install_material": material, "bootwright_cluster_install_values": runtime,
+                      "bootwright_cluster_install_request": request,
                       "bootwright_node_index": 1, "bootwright_run_scratch": "/var/tmp/bootwright-scratch-1-1",
                       "bootwright_controller_host": "controller", "hostvars": {"controller": {}}})
     variables.update({"containercluster_install_agent_node": node, "containercluster_install_agent_index": 1})

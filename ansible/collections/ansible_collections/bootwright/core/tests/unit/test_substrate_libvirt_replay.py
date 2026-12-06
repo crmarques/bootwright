@@ -152,17 +152,24 @@ def host_scope(observed, restarts=(), pool_autostart=True):
     return variables
 
 
+def refusal(task, variables):
+    templar = Templar(loader=LOADER, variables=variables)
+    if not templar.evaluate_conditional(task["when"]):
+        return None
+    prefix = "substrate_libvirt_host_refusal"
+    rendered = templar.template(task["vars"])
+    return (rendered[prefix], rendered[prefix + "_resource"], rendered[prefix + "_guests"])
+
+
 def refusals(tasks, variables):
-    """The message of every assertion over the networks to restart that fails, each item in turn."""
+    """The reasons and native observations a network restart can report."""
     refused = []
     for task in tasks:
-        check = task.get("ansible.builtin.assert")
-        if not check or "substrate_libvirt_host_restarted" not in str(task.get("loop")):
+        if task.get("ansible.builtin.include_tasks") != "refuse.yml" or "substrate_libvirt_host_restarted" not in str(task.get("loop")):
             continue
         for item in Templar(loader=LOADER, variables=variables).template(task["loop"]):
-            templar = Templar(loader=LOADER, variables=dict(variables, item=item))
-            if not all(templar.evaluate_conditional(condition) for condition in check["that"]):
-                refused.append(" ".join(str(templar.template(check["fail_msg"])).split()))
+            if result := refusal(task, dict(variables, item=item)):
+                refused.append(result)
     return refused
 
 
@@ -229,38 +236,31 @@ def test_a_drifted_network_whose_machines_are_stopped_is_redefined_and_restarted
 # stops a Machine.
 def test_a_drifted_network_a_machine_still_runs_on_refuses_naming_them():
     refused = host_attempt(network(definition=False), [drifted("Machine rhel-01", "domain workstation")])
-    assert len(refused) == 1
-    assert refused[0].startswith("network %s runs a definition other than the one the request froze" % MANAGED["name"])
-    assert "disconnect Machine rhel-01, domain workstation, which still run on it" in refused[0]
-    assert "bootwright machine stop --context lab --name rhel-01" in refused[0]
-    assert "For domain workstation, stop or detach it on the host." in refused[0]
+    assert refused == [("network-guests-running", MANAGED["name"], ["Machine rhel-01", "domain workstation"])]
 
 
 @pytest.mark.parametrize(("entry", "name"), [
-    ("apply.yml", "Refuse to restart a network a Machine still runs on"),
-    ("apply.yml", "Refuse to reactivate a trunk a Machine still runs on"),
+    ("apply.yml", "Refuse to restart a network nothing proves idle"),
+    ("apply.yml", "Refuse to reactivate a trunk nothing proves idle"),
     ("destroy.yml", "Refuse to remove a network nothing proves idle"),
     ("destroy.yml", "Refuse to remove a trunk nothing proves idle"),
 ])
-def test_a_drifted_network_refusal_names_machine_stop_only_for_this_contexts_machines(entry, name):
+def test_the_guest_refusal_preserves_each_attachments_proved_owner(entry, name):
     task = only(load("substrate_libvirt_host", entry), lambda task: task.get("name") == name, name)
     variables = host_scope(network())
     variables["item"] = {
         "bridge": "virbr-lab", "name": MANAGED["name"],
         "guests": ["Machine rhel-01", "Machine rhel-02", "domain stray"], "guestsAnswered": True,
     }
-    templar = Templar(loader=LOADER, variables=variables)
-    message = " ".join(templar.template(task["ansible.builtin.assert"]["fail_msg"]).split())
-    assert "bootwright machine stop --context lab --name rhel-01" in message
-    assert "bootwright machine stop --context lab --name rhel-02" in message
-    assert "For domain stray, stop or detach it on the host." in message
-    assert "--name stray" not in message
+    reason, resource, guests = refusal(task, variables)
+    assert reason in ("network-guests-running", "trunk-guests-running")
+    assert resource == (MANAGED["name"] if reason == "network-guests-running" else "virbr-lab")
+    assert guests == ["Machine rhel-01", "Machine rhel-02", "domain stray"]
 
 
 def test_a_drifted_network_its_hypervisor_did_not_answer_for_refuses():
     refused = host_attempt(network(definition=False), [drifted(answered=False)])
-    assert len(refused) == 1
-    assert "the hypervisor at qemu:///system did not answer which domains run on it" in refused[0]
+    assert refused == [("guests-unanswered", MANAGED["name"], [])]
 
 
 # A network or pool whose autostart was switched off is gone after the host

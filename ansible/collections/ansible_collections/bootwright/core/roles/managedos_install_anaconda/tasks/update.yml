@@ -14,7 +14,7 @@
     managedos_install_anaconda_refusal_reason: marker-absent
     managedos_install_anaconda_refusal_detail: update
   when:
-    - managedos_install_anaconda_marker | default('') != bootwright_os_install_material.marker
+    - managedos_install_anaconda_marker | default('') != bootwright_os_install_values.marker
   no_log: true
 
 - name: Update the installed machine within its release
@@ -73,7 +73,7 @@
         managedos_install_anaconda_refusal_detail: updated
       when:
         - >-
-          managedos_install_anaconda_marker | default('') != bootwright_os_install_material.marker
+          managedos_install_anaconda_marker | default('') != bootwright_os_install_values.marker
           or managedos_install_anaconda_host_key | default('') != managedos_install_anaconda_update_host_key
       no_log: true
 

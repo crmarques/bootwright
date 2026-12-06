@@ -14,12 +14,12 @@
            '/var/lib/bootwright-hosted/' ~ bootwright_os_install_request.identity.context ~ '/services/')
       - bootwright_os_install_digest is match('^[0-9a-f]{64}$(?!\n)')
       - bootwright_os_install_request.registration is not defined
-        or bootwright_os_install_material.unregister | default('') in ['guest', 'probe', 'skip']
-      - bootwright_os_install_material.unregister | default('') != 'probe'
-        or bootwright_os_install_material.probeSeconds | default(0) | int > 0
-      - bootwright_os_install_material.unregister | default('') != 'probe'
+        or bootwright_os_install_values.unregister | default('') in ['guest', 'probe', 'skip']
+      - bootwright_os_install_values.unregister | default('') != 'probe'
+        or bootwright_os_install_values.probeSeconds | default(0) | int > 0
+      - bootwright_os_install_values.unregister | default('') != 'probe'
         or not (bootwright_os_install_request.target.physical | default(true) | bool)
-      - bootwright_os_install_material.unregister | default('') != 'probe'
+      - bootwright_os_install_values.unregister | default('') != 'probe'
         or bootwright_os_install_request.cloudInit is not defined
     quiet: true
   no_log: true
@@ -47,7 +47,7 @@
 - name: Probe the installed disk of a registering installation for its marker
   when:
     - bootwright_os_install_request.registration is defined
-    - bootwright_os_install_material.unregister | default('') == 'probe'
+    - bootwright_os_install_values.unregister | default('') == 'probe'
   block:
     - name: Report the probe of the installed disk
       bootwright.core.managedos_install_protocol:
@@ -61,7 +61,7 @@
     - name: Fix the deadline the probe's frozen wait sets
       ansible.builtin.set_fact:
         managedos_install_anaconda_probe_deadline: >-
-          {{ ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int) + (bootwright_os_install_material.probeSeconds | int) }}
+          {{ ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int) + (bootwright_os_install_values.probeSeconds | int) }}
       changed_when: false
 
     - name: Prepare private connection files for the probe
@@ -92,7 +92,7 @@
       ansible.builtin.include_tasks: identity.yml
       vars:
         managedos_install_anaconda_identity_retries: >-
-          {{ [1, (bootwright_os_install_material.probeSeconds | int)
+          {{ [1, (bootwright_os_install_values.probeSeconds | int)
                  // (bootwright_os_install_request.budgets.identity.delaySeconds | int)] | max }}
         managedos_install_anaconda_identity_deadline: '{{ managedos_install_anaconda_probe_deadline }}'
       when: not (managedos_install_anaconda_answered | bool)
@@ -101,7 +101,7 @@
       ansible.builtin.set_fact:
         managedos_install_anaconda_probed: >-
           {{ managedos_install_anaconda_answered | bool
-             and managedos_install_anaconda_marker | default('') == bootwright_os_install_material.marker }}
+             and managedos_install_anaconda_marker | default('') == bootwright_os_install_values.marker }}
       changed_when: false
 
     - name: Report the probe of the installed disk completion
@@ -133,7 +133,7 @@
     - managedos_install_anaconda_unregisters | bool
   vars:
     managedos_install_anaconda_ours: >-
-      {{ managedos_install_anaconda_marker | default('') == bootwright_os_install_material.marker }}
+      {{ managedos_install_anaconda_marker | default('') == bootwright_os_install_values.marker }}
   block:
     - name: Report subscription unregistration
       bootwright.core.managedos_install_protocol:

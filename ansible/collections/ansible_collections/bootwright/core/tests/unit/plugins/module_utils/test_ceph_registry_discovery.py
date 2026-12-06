@@ -744,7 +744,7 @@ def test_module_refusal_never_discloses_unbounded_native_error(monkeypatch):
     class FakeModule:
         def __init__(self, **options):
             captured.update(options)
-            self.params = {"operation": "observe", "request": {}, "digest": "", "material": {}}
+            self.params = {"operation": "observe", "request": {}, "digest": "", "material": {}, "values": {}}
 
         def fail_json(self, **options):
             captured["failure"] = options

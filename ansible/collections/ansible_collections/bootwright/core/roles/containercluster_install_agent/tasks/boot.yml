@@ -89,13 +89,15 @@
           vars:
             bootwright_machine_arm: '{{ containercluster_install_agent_node.substrate }}'
             bootwright_machine_port: >-
-              {{ containercluster_install_agent_node.machinePort | bootwright.core.machine_port_access(bootwright_cluster_install_material)
+              {{ containercluster_install_agent_node.machinePort
+                 | bootwright.core.machine_port_access(bootwright_cluster_install_material,
+                     values=bootwright_cluster_install_values | default({}))
                  | combine({'require_tpm': containercluster_install_agent_node.requireTPM | default(false),
                             'firmware': containercluster_install_agent_node.firmware | default({}),
                             'root_disk': ({} if containercluster_install_agent_node.hardware.rootSelector | default('') == 'linuxPreflight'
                                 else containercluster_install_agent_node.hardware.rootDisk | default({})),
                             'root_volume': ({'ref': containercluster_install_agent_node.hardware.rootVolumeRef,
-                                'proof': bootwright_cluster_install_material['pinnedRootVolumeBase64Node' ~ containercluster_install_agent_index]
+                                'proof': bootwright_cluster_install_values['pinnedRootVolumeBase64Node' ~ containercluster_install_agent_index]
                                 | b64decode | from_json} if containercluster_install_agent_node.hardware.rootVolumeRef is defined else {}),
                             'expected': containercluster_install_agent_node.hardware.interfaces | default([]) | map(attribute='macAddress') | list}) }}
         # A fetching node is handed a link of its own; a pushed node is handed
@@ -183,7 +185,7 @@
         - name: Recheck the Linux preflight deadline before media insertion
           ansible.builtin.assert:
             that: >-
-              (bootwright_cluster_install_material['linuxPreflightUntilNode' ~ containercluster_install_agent_index] | default(0) | int)
+              (bootwright_cluster_install_values['linuxPreflightUntilNode' ~ containercluster_install_agent_index] | default(0) | int)
               > ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int)
             fail_msg: >-
               Linux root preflight expired for Machine/{{ containercluster_install_agent_node.machine }} before Agent handoff.
@@ -234,7 +236,7 @@
         - name: Recheck the Linux preflight deadline before selecting the Agent boot
           ansible.builtin.assert:
             that: >-
-              (bootwright_cluster_install_material['linuxPreflightUntilNode' ~ containercluster_install_agent_index] | default(0) | int)
+              (bootwright_cluster_install_values['linuxPreflightUntilNode' ~ containercluster_install_agent_index] | default(0) | int)
               > ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int)
             fail_msg: >-
               Linux root preflight expired for Machine/{{ containercluster_install_agent_node.machine }} before Agent handoff.
@@ -257,9 +259,10 @@
             bootwright_machine_port: >-
               {{ containercluster_install_agent_node.machinePort
                  | bootwright.core.machine_port_access(bootwright_cluster_install_material,
-                     containercluster_install_agent_node.hardware if containercluster_install_agent_node.physical else none)
+                     containercluster_install_agent_node.hardware if containercluster_install_agent_node.physical else none,
+                     values=bootwright_cluster_install_values | default({}))
                  | combine({'installer_powers_off': false})
-                 | combine({'boot_deadline_epoch': bootwright_cluster_install_material['linuxPreflightUntilNode' ~ containercluster_install_agent_index]}
+                 | combine({'boot_deadline_epoch': bootwright_cluster_install_values['linuxPreflightUntilNode' ~ containercluster_install_agent_index]}
                     if containercluster_install_agent_node.hardware.rootSelector | default('') == 'linuxPreflight' else {}) }}
 
       # A step the timeout stopped fails with ansible-core's own message, so the

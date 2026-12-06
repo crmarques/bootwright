@@ -18,7 +18,7 @@
       address: '{{ bootwright_os_install_request.address }}'
       user: '{{ bootwright_os_install_request.user }}'
       file: '{{ bootwright_os_install_material.fleetIdentity }}'
-      key: '{{ bootwright_os_install_material.hostKey | default("") }}'
+      key: '{{ bootwright_os_install_values.hostKey | default("") }}'
       marker_path: '{{ bootwright_os_install_request.markerPath }}'
       host_key_path: '{{ bootwright_os_install_request.hostKeyPath }}'
       work: '{{ managedos_install_anaconda_scratch }}'

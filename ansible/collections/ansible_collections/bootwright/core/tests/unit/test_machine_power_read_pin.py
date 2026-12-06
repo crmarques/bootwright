@@ -33,7 +33,10 @@ def port(target, material, media=False):
     """The port arguments read_one.yml renders for one target."""
     loaded = LOADER.load_from_file(str(ROLES / "machine_power_read" / "tasks" / "read_one.yml"), trusted_as_template=True)
     arguments = loaded[0]["vars"]["bootwright_machine_port"]
-    variables = {"machine_power_read_target": target, "bootwright_machine_power_read_material": material,
+    pins = {key: value for key, value in material.items() if key.startswith("pinned")}
+    files = {key: value for key, value in material.items() if key not in pins}
+    variables = {"machine_power_read_target": target, "bootwright_machine_power_read_material": files,
+                 "bootwright_machine_power_read_values": pins,
                  "bootwright_machine_power_read_request": {"media": media}}
     rendering = Templar(loader=LOADER, variables=variables)
     rendered = rendering.template(arguments)

@@ -517,7 +517,7 @@ func (c InstallCapability) runWithOutputs(ctx context.Context, execution lifecyc
 		if err != nil {
 			return lifecycle.RunResult{}, err
 		}
-		values[strings.ReplaceAll(executable, "-", "")] = path
+		values[toolValue(executable)] = path
 	}
 	for _, tool := range request.PortTools {
 		if !row.portTools {
@@ -527,7 +527,7 @@ func (c InstallCapability) runWithOutputs(ctx context.Context, execution lifecyc
 		if err != nil {
 			return lifecycle.RunResult{}, err
 		}
-		values[portToolValue(tool)] = path
+		values[toolValue(tool.Kind)] = path
 	}
 	refusals := runtimeRefusals(execution.Context, execution.Continuation, request)
 	pins, err := c.pinValues(execution, operation, request)

@@ -32,8 +32,8 @@
 - name: Blank the root disk under the staged destroy's mark
   bootwright.core.libvirt_root_reset:
     request: '{{ bootwright_substrate_machine_request }}'
-    removal: '{{ bootwright_substrate_machine_material.rootReset }}'
-    step: '{{ bootwright_substrate_machine_material.rootResetStep }}'
+    removal: '{{ bootwright_substrate_machine_values.rootReset }}'
+    step: '{{ bootwright_substrate_machine_values.rootResetStep }}'
     reset: true
   register: substrate_libvirt_machine_root
 
@@ -42,7 +42,7 @@
     phase: completed
     outcome: "{{ 'changed' if substrate_libvirt_machine_root.changed else 'unchanged' }}"
     digest: '{{ bootwright_substrate_machine_digest }}'
-    root_reset: '{{ bootwright_substrate_machine_material.rootReset }}/{{ bootwright_substrate_machine_material.rootResetStep }}'
+    root_reset: '{{ bootwright_substrate_machine_values.rootReset }}/{{ bootwright_substrate_machine_values.rootResetStep }}'
     root_size: '{{ bootwright_substrate_machine_request.disks[0].sizeGiB | int }}'
     observation: '{{ substrate_libvirt_machine_root.observation }}'
   no_log: true

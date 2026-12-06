@@ -8,19 +8,19 @@ containercluster_install_agent_area: "{{ ['clusters', bootwright_cluster_install
 # offered for custody go through it, never through the file the installer
 # rewrites in place.
 containercluster_install_agent_kubeconfig: '{{ containercluster_install_agent_work }}/.bootwright-kubeconfig'
-containercluster_install_agent_installer: '{{ bootwright_cluster_install_material.openshiftinstall }}'
-containercluster_install_agent_client: '{{ bootwright_cluster_install_material.oc }}'
+containercluster_install_agent_installer: '{{ bootwright_cluster_install_values.openshiftinstall }}'
+containercluster_install_agent_client: '{{ bootwright_cluster_install_values.oc }}'
 # An observation the capability makes for a removal's resolution, which reads
 # only the media each node presents: the cluster the removal leaves running is
 # not read.
 containercluster_install_agent_observes_removal: >-
-  {{ bootwright_cluster_install_material.observes | default('') == 'removal' }}
+  {{ bootwright_cluster_install_values.observes | default('') == 'removal' }}
 # A removal whose node Machines stay: it ejects only the image this cluster
 # published, which a node's read proved its own, and restores nothing
 # controller-wide, because a kept controller's other media and settings are
 # not this removal's to change.
 containercluster_install_agent_keeps_hosts: >-
-  {{ bootwright_cluster_install_material.keeps | default('') == 'hosts' }}
+  {{ bootwright_cluster_install_values.keeps | default('') == 'hosts' }}
 containercluster_install_agent_node_ejects: >-
   {{ not (containercluster_install_agent_keeps_hosts | bool)
      or (containercluster_install_agent_node_identity | default({})).own | default(false) | bool }}

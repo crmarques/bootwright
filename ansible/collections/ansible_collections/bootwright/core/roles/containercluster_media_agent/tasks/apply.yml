@@ -17,7 +17,7 @@
         == '/var/lib/bootwright-hosted/' ~ bootwright_cluster_media_request.identity.context
            ~ '/clusters/' ~ bootwright_cluster_media_request.identity.cluster
       - bootwright_cluster_media_digest is match('^[0-9a-f]{64}$(?!\n)')
-      - bootwright_cluster_media_material.incarnation | default('') is match('^[0-9]+:[0-9]+:(b[0-9]+[.][0-9]+|g[0-9]+)$(?!\n)')
+      - bootwright_cluster_media_values.incarnation | default('') is match('^[0-9]+:[0-9]+:(b[0-9]+[.][0-9]+|g[0-9]+)$(?!\n)')
     quiet: true
   no_log: true
 
@@ -89,7 +89,7 @@
     that:
       - >-
         (containercluster_media_agent_built.content | b64decode | from_json).rootVolumes | default({})
-        == bootwright_cluster_media_material.rootVolumesBase64 | b64decode | from_json
+        == bootwright_cluster_media_values.rootVolumesBase64 | b64decode | from_json
     fail_msg: The logical root-volume proof changed since this image was built; destroy the cluster media before building it again.
     quiet: true
   when: containercluster_media_agent_built.content is defined

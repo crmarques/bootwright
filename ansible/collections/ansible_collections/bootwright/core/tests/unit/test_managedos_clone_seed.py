@@ -24,8 +24,8 @@ def test_seed_is_checked_before_disk_boot_and_resumed_without_seeding_a_running_
     variables = {"managedos_install_anaconda_port_access": {}, "managedos_install_anaconda_scratch": str(tmp_path),
                  "bootwright_os_install_digest": DIGEST, "bootwright_os_install_request": request,
                  "managedos_install_anaconda_instance_id": INSTANCE,
-                 "bootwright_os_install_material": {"authorizedKey": "fleet-public", "hostKey": "host-public",
-                                                    "marker": "request-marker", "hostIdentity": str(key)}}
+                 "bootwright_os_install_material": {"hostIdentity": str(key)},
+                 "bootwright_os_install_values": {"authorizedKey": "fleet-public", "hostKey": "host-public", "marker": "request-marker"}}
     documents, operations = {}, []
 
     def execute(task, templar):

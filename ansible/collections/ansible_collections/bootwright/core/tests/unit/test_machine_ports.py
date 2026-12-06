@@ -76,7 +76,7 @@ def test_only_a_positive_foreign_marker_names_a_refusal(answered, marker, foreig
     templar = Templar(loader=LOADER, variables={
         "managedos_install_anaconda_answered": answered,
         "managedos_install_anaconda_marker": marker,
-        "bootwright_os_install_material": {"marker": "this-install"},
+        "bootwright_os_install_material": {}, "bootwright_os_install_values": {"marker": "this-install"},
     })
     assert templar.template(trust_as_template(classified["ansible.builtin.set_fact"]["managedos_install_anaconda_foreign"])) is foreign
     assert classified["no_log"] is True

@@ -69,4 +69,4 @@ func portTools(catalog api.Catalog, nodes []nodeProjection) ([]Tool, error) {
 	return tools, nil
 }
 
-func portToolValue(tool Tool) string { return strings.ReplaceAll(tool.Kind, "-", "") }
+func toolValue(kind string) string { return strings.ReplaceAll(kind, "-", "") }

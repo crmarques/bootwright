@@ -30,11 +30,14 @@ options:
     description: Digest of the frozen lifecycle request.
     type: str
     required: true
+  values:
+    description: The public JSON egress route proved by the controller stage.
+    type: dict
+    default: {}
   material:
     description:
       - Protected registry JSON file loan, for apply only.
       - Also carries the registry trust bundle file loan when the request names one.
-      - Apply also carries the non-secret JSON egress route proved by the completed frozen controller stage.
     type: dict
     default: {}
 author:
@@ -48,6 +51,7 @@ EXAMPLES = r"""
     request: '{{ bootwright_ceph_image_request }}'
     digest: '{{ bootwright_ceph_image_digest }}'
     material: '{{ bootwright_ceph_image_material }}'
+    values: '{{ bootwright_ceph_image_values }}'
   no_log: true
 """
 
@@ -85,10 +89,11 @@ def main():
         "request": {"type": "dict", "required": True},
         "digest": {"type": "str", "required": True},
         "material": {"type": "dict", "default": {}, "no_log": True},
+        "values": {"type": "dict", "default": {}},
     }, supports_check_mode=False)
     params = module.params
     try:
-        result = discovery.execute(params["operation"], params["request"], params["digest"], params["material"])
+        result = discovery.execute(params["operation"], params["request"], params["digest"], params["values"] | params["material"])
     except Exception as error:
         reason, detail = discovery.refusal(error)
         failure = {"reason": reason}

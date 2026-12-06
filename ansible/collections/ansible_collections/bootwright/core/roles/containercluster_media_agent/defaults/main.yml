@@ -26,8 +26,8 @@ containercluster_media_agent_built_by: >-
      if containercluster_media_agent_built.content is defined else '' }}
 containercluster_media_agent_foreign: >-
   {{ containercluster_media_agent_built_by | length > 0
-     and containercluster_media_agent_built_by != bootwright_cluster_media_material.incarnation | default('') }}
-containercluster_media_agent_installer: '{{ bootwright_cluster_media_material.installer }}'
+     and containercluster_media_agent_built_by != bootwright_cluster_media_values.incarnation | default('') }}
+containercluster_media_agent_installer: '{{ bootwright_cluster_media_values.installer }}'
 # The installer reads the release payload through `oc`, which it finds by name
 # on its search path, and runs every such read with --insecure=true, which turns
 # off the check of the registry's certificate (pkg/asset/agent/image/releaseextract.go
@@ -53,7 +53,7 @@ containercluster_media_agent_wrapper: '{{ containercluster_media_agent_aids }}/b
 containercluster_media_agent_cache: '{{ containercluster_media_agent_aids }}/cache'
 containercluster_media_agent_environment: >-
   {{ bootwright_cluster_media_request.buildEgress | default({})
-     | combine({'PATH': containercluster_media_agent_wrapper ~ ':' ~ (bootwright_cluster_media_material.oc | dirname) ~ ':/usr/bin:/usr/sbin',
+     | combine({'PATH': containercluster_media_agent_wrapper ~ ':' ~ (bootwright_cluster_media_values.oc | dirname) ~ ':/usr/bin:/usr/sbin',
                 'SSL_CERT_DIR': containercluster_media_agent_lent_trust ~ ':/etc/pki/tls/certs:/etc/ssl/certs',
                 'XDG_CACHE_HOME': containercluster_media_agent_cache}) }}
 # The unguessable directory this attempt publishes in. The token is minted by

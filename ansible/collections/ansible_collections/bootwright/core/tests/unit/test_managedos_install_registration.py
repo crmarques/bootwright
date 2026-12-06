@@ -94,11 +94,8 @@ def scope(registering=True, **extra):
         "bootwright_run_scratch": "/var/tmp/bootwright-scratch-1-1",
         "bootwright_os_install_request": request,
         "bootwright_os_install_digest": DIGEST,
-        "bootwright_os_install_material": {"fleetIdentity": "/run/material/fleet-id",
-                                           "rhsmOrganization": "/run/material/rhsm-organization",
-                                           "rhsmActivationKey": "/run/material/rhsm-activation-key",
-                                           "rhsmSatelliteCA": "/run/material/rhsm-satellite-ca",
-                                           "unregister": "guest"},
+        "bootwright_os_install_material": {"fleetIdentity": "/run/material/fleet-id", "rhsmOrganization": "/run/material/rhsm-organization", "rhsmActivationKey": "/run/material/rhsm-activation-key", "rhsmSatelliteCA": "/run/material/rhsm-satellite-ca"},
+        "bootwright_os_install_values": {"unregister": "guest"},
     })
     values.update(extra)
     return values
@@ -156,20 +153,19 @@ def test_register_runs_after_network_and_before_the_completion_inspection():
 def test_apply_publishes_the_marker_proof_before_registering():
     applied = flattened("apply.yml")
     fips = only(applied, lambda task: FAIL in task and "FIPS mode" in str(task[FAIL].get("msg", "")), "refuse an unproved FIPS mode")
-    proved = only(applied, lambda task: "ansible.builtin.assert" in task
-                  and "managedos_install_anaconda_marker == bootwright_os_install_material.marker" in task["ansible.builtin.assert"]["that"]
-                  and task["when"] == [REGISTERING], "prove the marker before registering")
+    proved = only(applied, lambda task: task.get(INCLUDE) == "refuse.yml"
+                  and task.get("vars", {}).get("managedos_install_anaconda_refusal_detail") == "registration", "refuse a missing marker")
     prepared = only(applied, lambda task: (task.get(PROTOCOL) or {}).get("phase") == "prepared", "publish the marker proof")
     registered = only(applied, included("register.yml"), "register the machine")
     assert prepared < fips < proved and proved + 1 == registered
-    assert applied[prepared][PROTOCOL] == {"phase": "prepared", "marker": "{{ bootwright_os_install_material.marker }}"}
+    assert applied[prepared][PROTOCOL] == {"phase": "prepared", "marker": "{{ bootwright_os_install_values.marker }}"}
     assert applied[prepared]["when"] == ["not (managedos_install_anaconda_recovered_handoff | default(false) | bool)"]
     assert applied[prepared]["no_log"] is True
     assert applied[proved]["no_log"] is True
-    assert holds(applied[proved]["ansible.builtin.assert"]["that"],
-                 managedos_install_anaconda_marker="m", bootwright_os_install_material={"marker": "m"})
-    assert not holds(applied[proved]["ansible.builtin.assert"]["that"],
-                     managedos_install_anaconda_marker="other", bootwright_os_install_material={"marker": "m"})
+    assert not holds(applied[proved]["when"], bootwright_os_install_request={"registration": {}},
+                     managedos_install_anaconda_marker="m", bootwright_os_install_values={"marker": "m"})
+    assert holds(applied[proved]["when"], bootwright_os_install_request={"registration": {}},
+                 managedos_install_anaconda_marker="other", bootwright_os_install_values={"marker": "m"})
     # Recovery records the marker before removing the previous attempt's work.
     # The normal apply records it only when that recovery path did not.
     assert [name for name in task_files() for task in flattened(name)
@@ -333,7 +329,7 @@ def test_registration_observe_only_inspects():
 UNREGISTRATION = "managedos_install_anaconda_unregistration_result"
 UNREGISTERS = "managedos_install_anaconda_unregisters | bool"
 READS_GUEST = "managedos_install_anaconda_reads_guest | bool"
-PROBES = "bootwright_os_install_material.unregister | default('') == 'probe'"
+PROBES = "bootwright_os_install_values.unregister | default('') == 'probe'"
 REMOVAL = "managedos_install_anaconda_observes_removal | bool"
 MARKER = '{"request":"%s"}' % DIGEST
 
@@ -353,7 +349,7 @@ def guest(answered=True, marker=MARKER, host_key="ssh-ed25519 AAAAGUEST", **extr
         "managedos_install_anaconda_answered": answered,
         "managedos_install_anaconda_marker": marker,
         "managedos_install_anaconda_host_key": host_key,
-        "bootwright_os_install_material": {"fleetIdentity": "/run/material/fleet-id", "marker": MARKER, "unregister": "guest"},
+        "bootwright_os_install_material": {"fleetIdentity": "/run/material/fleet-id"}, "bootwright_os_install_values": {"marker": MARKER, "unregister": "guest"},
     })
     values.update(extra)
     return values
@@ -473,7 +469,7 @@ def test_removal_observation_reads_the_guest_only_for_a_registering_request():
     assert not holds(observed[read]["when"], **dict(variables, managedos_install_anaconda_observes_removal=False))
     for other in (guest(answered=False), guest(marker=""), guest(host_key="")):
         assert not holds(observed[read]["when"], **dict(other, managedos_install_anaconda_observes_removal=True))
-    skipped = dict(variables, bootwright_os_install_material=dict(variables["bootwright_os_install_material"], unregister="skip"))
+    skipped = dict(variables, bootwright_os_install_values=dict(variables["bootwright_os_install_values"], unregister="skip"))
     assert not holds(observed[identity]["when"], **skipped) and not holds(observed[read]["when"], **skipped)
 
 
@@ -493,17 +489,17 @@ def destroy_validated(variables):
 # its frozen wait fails its validation before any effect.
 @pytest.mark.parametrize("unregister", ["guest", "probe", "skip", None, "always"], ids=["guest", "probe", "skip", "missing", "unknown"])
 def test_destroy_skips_the_guest_unless_told_to_unregister(unregister):
-    material = {"fleetIdentity": "/run/material/fleet-id", "marker": MARKER}
+    material = {"marker": MARKER}
     if unregister is not None:
         material["unregister"] = unregister
     if unregister == "probe":
         material["probeSeconds"] = "600"
-    variables = dict(guest(), bootwright_os_install_material=material, bootwright_os_install_request=virtual_request())
+    variables = dict(guest(), bootwright_os_install_values=material, bootwright_os_install_request=virtual_request())
     assert destroy_validated(scope(**variables)) is (unregister in ("guest", "probe", "skip"))
     assert destroy_validated(scope(False, bootwright_os_install_material={}))
     if unregister == "probe":
-        assert not destroy_validated(scope(**dict(variables, bootwright_os_install_material=dict(material, probeSeconds="0"))))
-        assert not destroy_validated(scope(**dict(variables, bootwright_os_install_material={"marker": MARKER, "unregister": "probe"})))
+        assert not destroy_validated(scope(**dict(variables, bootwright_os_install_values=dict(material, probeSeconds="0"))))
+        assert not destroy_validated(scope(**dict(variables, bootwright_os_install_material={}, bootwright_os_install_values={"marker": MARKER, "unregister": "probe"})))
     assert render(trust_as_template("{{ managedos_install_anaconda_unregisters }}"), **variables) is (unregister == "guest")
     if unregister not in ("guest", "probe", "skip"):
         return
@@ -538,14 +534,14 @@ def virtual_request(**target):
 # effect, and a probe on any other target is accepted.
 @pytest.mark.parametrize("physical, accepted", [(False, True), (True, False), (None, False)], ids=["virtual", "physical", "unstated"])
 def test_destroy_refuses_a_probe_on_a_physical_target(physical, accepted):
-    material = {"fleetIdentity": "/run/material/fleet-id", "marker": MARKER, "unregister": "probe", "probeSeconds": "600"}
+    material = {"marker": MARKER, "unregister": "probe", "probeSeconds": "600"}
     request = virtual_request(physical=physical)
     if physical is None:
         del request["target"]["physical"]
-    assert destroy_validated(scope(**dict(guest(), bootwright_os_install_material=material, bootwright_os_install_request=request))) is accepted
+    assert destroy_validated(scope(**dict(guest(), bootwright_os_install_values=material, bootwright_os_install_request=request))) is accepted
     for other in ("guest", "skip"):
         told = dict(material, unregister=other)
-        assert destroy_validated(scope(**dict(guest(), bootwright_os_install_material=told, bootwright_os_install_request=request)))
+        assert destroy_validated(scope(**dict(guest(), bootwright_os_install_values=told, bootwright_os_install_request=request)))
 
 
 # A cloud-init guest boots a disk image Bootwright did not install through
@@ -553,10 +549,10 @@ def test_destroy_refuses_a_probe_on_a_physical_target(physical, accepted):
 # cloud-init before any effect; guest and skip are not bound by it.
 @pytest.mark.parametrize("unregister, accepted", [("probe", False), ("guest", True), ("skip", True)])
 def test_destroy_refuses_a_probe_on_a_cloud_init_request(unregister, accepted):
-    material = {"fleetIdentity": "/run/material/fleet-id", "marker": MARKER, "unregister": unregister, "probeSeconds": "600"}
+    material = {"marker": MARKER, "unregister": unregister, "probeSeconds": "600"}
     request = dict(virtual_request(), cloudInit={"seed": "guestinfo"})
-    assert destroy_validated(scope(**dict(guest(), bootwright_os_install_material=material, bootwright_os_install_request=request))) is accepted
-    assert destroy_validated(scope(**dict(guest(), bootwright_os_install_material=material, bootwright_os_install_request=virtual_request())))
+    assert destroy_validated(scope(**dict(guest(), bootwright_os_install_values=material, bootwright_os_install_request=request))) is accepted
+    assert destroy_validated(scope(**dict(guest(), bootwright_os_install_values=material, bootwright_os_install_request=virtual_request())))
 
 
 def probe_tasks():
@@ -588,15 +584,15 @@ def test_destroy_probe_boots_only_the_installed_disk():
     assert tasks.index(probe[-1]) < unregistered
     booted = probe[boot]
     off = {"managedos_install_anaconda_answered": False, "substrate_machine_port_result": {"power": "Off"}}
-    assert holds(booted["when"], **guest(**off, bootwright_os_install_material={"marker": MARKER, "unregister": "probe"}))
+    assert holds(booted["when"], **guest(**off, bootwright_os_install_material={}, bootwright_os_install_values={"marker": MARKER, "unregister": "probe"}))
     for other in ({"managedos_install_anaconda_answered": True, "substrate_machine_port_result": {"power": "Off"}},
                   {"managedos_install_anaconda_answered": False, "substrate_machine_port_result": {"power": "On"}}):
-        assert not holds(booted["when"], **guest(**other, bootwright_os_install_material={"marker": MARKER, "unregister": "probe"}))
+        assert not holds(booted["when"], **guest(**other, bootwright_os_install_material={}, bootwright_os_install_values={"marker": MARKER, "unregister": "probe"}))
     retries = probe[wait]["vars"]["managedos_install_anaconda_identity_retries"]
     budgets = {"identity": {"attempts": 120, "delaySeconds": 30}, "sessions": {}}
     request = dict(scope()["bootwright_os_install_request"], budgets=budgets)
     assert int(render(retries, bootwright_os_install_request=request,
-                      bootwright_os_install_material={"marker": MARKER, "unregister": "probe", "probeSeconds": "600"})) == 20
+                      bootwright_os_install_material={}, bootwright_os_install_values={"marker": MARKER, "unregister": "probe", "probeSeconds": "600"})) == 20
 
 
 # The probe's frozen wait bounds the whole probe as a deadline fixed before its
@@ -610,7 +606,7 @@ def test_destroy_probe_waits_within_the_deadline_its_frozen_wait_fixes():
     assert fixed < reads[0]
     material = {"marker": MARKER, "unregister": "probe", "probeSeconds": "600"}
     now = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
-    deadline = int(render(probe[fixed][FACT]["managedos_install_anaconda_probe_deadline"], bootwright_os_install_material=material))
+    deadline = int(render(probe[fixed][FACT]["managedos_install_anaconda_probe_deadline"], bootwright_os_install_values=material))
     assert now + 600 <= deadline <= now + 605
     waits = probe[reads[-1]]["vars"]
     assert int(render(waits["managedos_install_anaconda_identity_deadline"], managedos_install_anaconda_probe_deadline=deadline)) == deadline
@@ -630,8 +626,8 @@ def test_destroy_probe_waits_within_the_deadline_its_frozen_wait_fixes():
 ], ids=["unanswered", "another", "none", "ours"])
 def test_destroy_probe_without_an_answer_ends_as_skip(answered, marker, reads):
     fact = next(task for task in probe_tasks() if FACT in task and "managedos_install_anaconda_probed" in task[FACT])
-    material = {"fleetIdentity": "/run/material/fleet-id", "marker": MARKER, "unregister": "probe", "probeSeconds": "600"}
-    variables = guest(answered=answered, marker=marker, bootwright_os_install_material=material)
+    material = {"marker": MARKER, "unregister": "probe", "probeSeconds": "600"}
+    variables = guest(answered=answered, marker=marker, bootwright_os_install_values=material)
     probed = render(fact[FACT]["managedos_install_anaconda_probed"], **variables)
     variables["managedos_install_anaconda_probed"] = probed
     assert render(trust_as_template("{{ managedos_install_anaconda_unregisters }}"), **variables) is reads

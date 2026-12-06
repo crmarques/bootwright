@@ -70,12 +70,13 @@ def render(config, pull_secret, trust_bundles=()):
                if task.get("name") == "Write the install configuration with its bound material"]
     assert len(written) == 1, "build.yml has %d tasks writing the install configuration" % len(written)
     request = {"installConfig": config}
-    material = {"pullSecret": str(pull_secret), "sshKey": SSH_KEY}
+    material = {"pullSecret": str(pull_secret)}
     if trust_bundles:
         request["trustBundleRefs"] = ["ca-%d" % index for index in range(len(trust_bundles))]
         material.update(("trustBundle%d" % index, str(path)) for index, path in enumerate(trust_bundles))
     variables = dict(written[0].get("vars") or {})
-    variables.update(bootwright_cluster_media_request=request, bootwright_cluster_media_material=material)
+    variables.update(bootwright_cluster_media_request=request, bootwright_cluster_media_material=material,
+                     bootwright_cluster_media_values={"sshKey": SSH_KEY})
     return Templar(loader=LOADER, variables=variables).template(written[0]["bootwright.core.private_file"]["content"])
 
 
@@ -142,7 +143,7 @@ def composed(tmp_path, mirror=None, credentials=(), proxy=None, bundles=0, regis
     config = dict(install_config("ocp"), additionalTrustBundle="")
     request = {"installConfig": config}
     (tmp_path / "pull-secret").write_text(PULL_SECRET + "\n")
-    material = {"pullSecret": str(tmp_path / "pull-secret"), "sshKey": SSH_KEY}
+    material = {"pullSecret": str(tmp_path / "pull-secret")}
     if mirror:
         request["registryMirror"] = mirror
     if registries:
@@ -162,7 +163,8 @@ def composed(tmp_path, mirror=None, credentials=(), proxy=None, bundles=0, regis
     written = [task for task in role_tasks.flatten([task for task in loaded if isinstance(task, dict)])
                if task.get("name") == "Write the install configuration with its bound material"][0]
     variables = dict(written.get("vars") or {})
-    variables.update(bootwright_cluster_media_request=request, bootwright_cluster_media_material=material)
+    variables.update(bootwright_cluster_media_request=request, bootwright_cluster_media_material=material,
+                     bootwright_cluster_media_values={"sshKey": SSH_KEY})
     return Templar(loader=LOADER, variables=variables).template(written["bootwright.core.private_file"]["content"])
 
 

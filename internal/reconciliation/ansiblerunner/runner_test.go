@@ -148,6 +148,11 @@ func TestVariablesCarryPathsNotMaterial(t *testing.T) {
 	if !strings.Contains(string(encoded), "/job/tls.key") {
 		t.Fatal("the variables do not name the prepared material file")
 	}
+	material := values["bootwright_artifact_server_material"].(map[string]any)
+	public := values["bootwright_artifact_server_values"].(map[string]any)
+	if material["fingerprint"] != nil || public["fingerprint"] != request.MaterialValues["fingerprint"] || len(public) != 1 {
+		t.Fatal("the public fingerprint did not stay outside the material paths")
+	}
 	if values["bootwright_artifact_server_digest"] != strings.Repeat("d", 64) {
 		t.Fatal("the frozen request digest was not passed to the adapter")
 	}

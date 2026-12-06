@@ -60,7 +60,7 @@
     - item.physical | default(false) and item.hardware.rootVolumeRef is defined
     - >-
       ((containercluster_install_agent_volume_receipt.content | b64decode | from_json).rootVolumes[item.name] | default(none))
-      != (bootwright_cluster_install_material['pinnedRootVolumeBase64Node' ~ ansible_loop.index0] | b64decode | from_json)
+      != (bootwright_cluster_install_values['pinnedRootVolumeBase64Node' ~ ansible_loop.index0] | b64decode | from_json)
 
 - name: Report name resolution
   bootwright.core.containercluster_install_protocol:

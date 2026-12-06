@@ -3,8 +3,8 @@
 Go freezes one machinePort object per target: the controller's endpoint, its
 transport verification, the media volume a pushed image is written to, and the
 names of the material variables that hold the controller's account, its trust
-bundle and the identity its Machine's block pinned. The values stay in the
-operation's material and never in the request; this filter is the one place a
+bundle and the identity its Machine's block pinned. The files and pin values
+are passed separately for the operation; this filter is the one place a
 role turns the names into the access a substrate machine port entry point
 takes, so a role adds only its operation's arguments.
 """
@@ -34,6 +34,9 @@ options:
   hardware:
     description: Frozen physical hardware carrying declared interfaces for target proof.
     type: dict
+  values:
+    description: The public hardware pins, by variable name.
+    type: dict
 author:
   - Bootwright contributors (@crmarques)
 """
@@ -58,17 +61,18 @@ def _named(material, port, key):
     return material[name]
 
 
-def machine_port_access(port, material, hardware=None):
+def machine_port_access(port, material, hardware=None, *, values=None):
     if not isinstance(port, dict) or not isinstance(material, dict) or not port.get("userVariable"):
         raise AnsibleFilterError("the machine port names no material to reach its controller with")
+    values = {} if values is None else values
     access = {
         "endpoint": port["endpoint"],
         "verify": port["verify"],
         "user": _named(material, port, "userVariable"),
         "password": _named(material, port, "passwordVariable"),
         "ca": _named(material, port, "caVariable"),
-        "pinned_uuid_base64": material.get(port.get("pinnedUUIDVariable") or "", ""),
-        "pinned_serial_base64": material.get(port.get("pinnedSerialVariable") or "", ""),
+        "pinned_uuid_base64": values.get(port.get("pinnedUUIDVariable") or "", ""),
+        "pinned_serial_base64": values.get(port.get("pinnedSerialVariable") or "", ""),
     }
     if hardware is not None:
         access["prove_macs"] = [interface["macAddress"] for interface in hardware.get("interfaces", [])]

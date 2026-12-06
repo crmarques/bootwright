@@ -110,10 +110,10 @@ def machine_port(suffix):
 def managed_os(tmp_path, pins, hardware):
     """The managed-OS installation of one physical Machine."""
     material = {"controllerUser": str(tmp_path / "bmc-user"), "controllerPassword": str(tmp_path / "bmc-password")}
-    material.update(pins)
     variables = dict(LOADER.load_from_file(str(MANAGED_OS / "defaults" / "main.yml"), trusted_as_template=True))
     variables.update(written(tmp_path, {
         "bootwright_os_install_material": material,
+        "bootwright_os_install_values": pins,
         "bootwright_os_install_request": {"identity": {"object": "metal"}, "target": {
             "controller": {"endpoint": ENDPOINT, "tlsVerify": True}, "hardware": hardware,
             "machinePort": machine_port(""), "physical": True, "substrate": "baremetal"}},
@@ -127,14 +127,16 @@ def cluster(tmp_path, pins, hardware):
     proof that read node 0's shows."""
     material = {
         "controllerUserNode1": str(tmp_path / "bmc-user"), "controllerPasswordNode1": str(tmp_path / "bmc-password"),
+    }
+    values = {
         "pinnedUUIDBase64Node0": encoded("4c4c4544-0042-3510-8052-b4c04f4d4e30"),
         "pinnedSerialBase64Node0": encoded("CZJ2440AB0"),
     }
-    material.update({key + "Node1": value for key, value in pins.items()})
+    values.update({key + "Node1": value for key, value in pins.items()})
     node = {"controller": {"endpoint": ENDPOINT, "tlsVerify": True}, "hardware": hardware, "machine": "metal",
             "machinePort": machine_port("Node1"), "name": "master-1", "physical": True, "substrate": "baremetal"}
     variables = dict(LOADER.load_from_file(str(CLUSTER / "defaults" / "main.yml"), trusted_as_template=True))
-    variables.update(written(tmp_path, {"bootwright_cluster_install_material": material}))
+    variables.update(written(tmp_path, {"bootwright_cluster_install_material": material, "bootwright_cluster_install_values": values}))
     variables.update({"containercluster_install_agent_node": node, "containercluster_install_agent_index": 1})
     variables.update(include(CLUSTER)["vars"])
     return variables
@@ -201,7 +203,7 @@ def test_the_firmware_step_runs_between_two_target_proofs_and_before_the_tpm_che
 def test_a_material_value_is_evaluated_when_it_is_read(tmp_path):
     variables = managed_os(tmp_path, {"raw": TEMPLATE}, DECLARED)
     rendering = Templar(loader=LOADER, variables=variables)
-    assert rendering.evaluate_expression(trust_as_template("bootwright_os_install_material.raw")) == 42
+    assert rendering.evaluate_expression(trust_as_template("bootwright_os_install_values.raw")) == 42
 
 
 COMPARED = {
@@ -324,7 +326,7 @@ def test_guarded_installation_requires_positive_recovery_after_handoff(exists, p
     assertion = next(task for task in loaded(MANAGED_OS / "tasks" / "guard_handoff.yml") if ASSERT in task)
     variables = {
         "managedos_install_anaconda_handoff": {"stat": {"exists": exists}},
-        "bootwright_os_install_material": {"installationProved": proved},
+        "bootwright_os_install_material": {}, "bootwright_os_install_values": {"installationProved": proved},
     }
     rendering = Templar(loader=LOADER, variables=variables)
     assert all(rendering.evaluate_conditional(item) for item in assertion[ASSERT]["that"]) == expected

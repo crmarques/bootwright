@@ -83,7 +83,8 @@ def rendering(tmp_path, current, index=1, material=None):
     written = tmp_path / "request.json"
     handed = dict(material_files(), controllerUserNode2="/run/user-2", controllerPasswordNode2="/run/password-2")
     handed.update(material or {})
-    written.write_text(json.dumps({"bootwright_cluster_install_material": handed}))
+    pins = {key: handed.pop(key) for key in tuple(handed) if key.startswith("pinned")}
+    written.write_text(json.dumps({"bootwright_cluster_install_material": handed, "bootwright_cluster_install_values": pins}))
     variables = dict(LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True))
     # The loader caches by path, and every case writes the same path.
     variables.update(LOADER.load_from_file(str(written), cache="none", trusted_as_template=True))

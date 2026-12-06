@@ -22,11 +22,11 @@ machine_power_ca_data: >-
 machine_power_verdict: >-
   {{ machine_power_identity.observation | default({})
      | bootwright.core.machine_identity_verdict(
-         expected_base64=bootwright_machine_power_material.expectedMACsBase64 | default(''),
-         pinned_uuid_base64=bootwright_machine_power_material.pinnedUUIDBase64 | default(''),
-         pinned_serial_base64=bootwright_machine_power_material.pinnedSerialBase64 | default(''),
-         host_uuid_base64=bootwright_machine_power_material.controllerHostUUIDBase64 | default(''),
-         host_macs_base64=bootwright_machine_power_material.controllerHostMACsBase64 | default('')) }}
+         expected_base64=bootwright_machine_power_values.expectedMACsBase64 | default(''),
+         pinned_uuid_base64=bootwright_machine_power_values.pinnedUUIDBase64 | default(''),
+         pinned_serial_base64=bootwright_machine_power_values.pinnedSerialBase64 | default(''),
+         host_uuid_base64=bootwright_machine_power_values.controllerHostUUIDBase64 | default(''),
+         host_macs_base64=bootwright_machine_power_values.controllerHostMACsBase64 | default('')) }}
 
 # Whether the machine answers as the system this context's current apply
 # proved: each identity the pin records is the one its controller reports now.
@@ -35,8 +35,8 @@ machine_power_answers_as_pinned: '{{ machine_power_verdict.pinned }}'
 # Whether this run reaches a physical machine: the power service hands every
 # such run the controller host's own identity, and no other run any.
 machine_power_physical: >-
-  {{ (bootwright_machine_power_material.controllerHostUUIDBase64 | default('') | length > 0)
-     or (bootwright_machine_power_material.controllerHostMACsBase64 | default('') | length > 0) }}
+  {{ (bootwright_machine_power_values.controllerHostUUIDBase64 | default('') | length > 0)
+     or (bootwright_machine_power_values.controllerHostMACsBase64 | default('') | length > 0) }}
 
 # Whether the machine answers with the controller host's own identity: its
 # reported UUID, other than in letter case or surrounding space, or any of its
@@ -56,10 +56,10 @@ machine_power_media_changed: >-
 
 machine_power_access: >-
   {{ bootwright_machine_power_request.machinePort
-     | bootwright.core.machine_port_access(bootwright_machine_power_material) }}
+     | bootwright.core.machine_port_access(bootwright_machine_power_material, values=bootwright_machine_power_values | default({})) }}
 
 machine_power_check_boot_media: >-
-  {{ bootwright_machine_power_material.lifecyclePower | default(false) | bool and bootwright_machine_power_request.verb == 'start' }}
+  {{ bootwright_machine_power_values.lifecyclePower | default(false) | bool and bootwright_machine_power_request.verb == 'start' }}
 
 machine_power_prove_system: >-
-  {{ machine_power_physical | bool or bootwright_machine_power_material.proveControllerSystem | default(false) | bool }}
+  {{ machine_power_physical | bool or bootwright_machine_power_values.proveControllerSystem | default(false) | bool }}

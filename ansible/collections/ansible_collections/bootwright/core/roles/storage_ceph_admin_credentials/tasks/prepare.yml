@@ -13,10 +13,11 @@
 
 - name: Prove the administrator login
   bootwright.core.ceph_admin_credentials:
-    login: '{{ bootwright_ceph_material.login }}'
+    login: '{{ bootwright_ceph_values.login }}'
     operation: prepare
     request: '{{ bootwright_ceph_request }}'
     material: '{{ bootwright_ceph_material }}'
+    values: '{{ bootwright_ceph_values | default({}) }}'
     output: '{{ bootwright_ceph_output.guard }}'
   register: storage_ceph_admin_credentials_result
   failed_when: false

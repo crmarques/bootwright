@@ -19,6 +19,7 @@
     operation: destroy
     digest: '{{ bootwright_ceph_host_digest }}'
     material: '{{ bootwright_ceph_host_material }}'
+    values: '{{ bootwright_ceph_host_values | default({}) }}'
   register: storage_ceph_host_result
   failed_when: false
   no_log: true

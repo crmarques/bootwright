@@ -74,7 +74,7 @@
       - (prior_handoff | bool) == (running_owned | bool)
       - >-
         (running_owned | bool) or
-        (bootwright_cluster_install_material['linuxPreflightUntilNode' ~ ansible_loop.index0] | default(0) | int)
+        (bootwright_cluster_install_values['linuxPreflightUntilNode' ~ ansible_loop.index0] | default(0) | int)
         > ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int)
     fail_msg: >-
       Machine/{{ item.machine }} has an expired Linux root preflight or an unresolved prior Agent boot.

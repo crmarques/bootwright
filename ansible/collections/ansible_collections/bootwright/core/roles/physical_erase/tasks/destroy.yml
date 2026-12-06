@@ -21,13 +21,13 @@
 # identity, so it never boots the worker or reaches the management controller.
 # It only withdraws what this block's custody left on the execution host.
 - name: Withdraw a retained erase's leftover custody without contacting its management controller
-  when: (bootwright_physical_erase_material.relaxationBase64 | default('')) == ('retain' | b64encode)
+  when: (bootwright_physical_erase_values.relaxationBase64 | default('')) == ('retain' | b64encode)
   block:
     - name: Validate the retained erase's custody material
       ansible.builtin.assert:
         that:
-          - bootwright_physical_erase_material.applyOperation | length > 0
-          - bootwright_physical_erase_material.originalAttempt | length > 0
+          - bootwright_physical_erase_values.applyOperation | length > 0
+          - bootwright_physical_erase_values.originalAttempt | length > 0
         quiet: true
       no_log: true
 
@@ -37,6 +37,7 @@
         request: '{{ bootwright_physical_erase_request }}'
         digest: '{{ bootwright_physical_erase_digest }}'
         material: '{{ bootwright_physical_erase_material }}'
+        values: '{{ bootwright_physical_erase_values | default({}) }}'
       register: physical_erase_withdrawn
       no_log: true
 
@@ -55,12 +56,12 @@
       no_log: true
 
 - name: Erase every declared target offline
-  when: (bootwright_physical_erase_material.relaxationBase64 | default('')) != ('retain' | b64encode)
+  when: (bootwright_physical_erase_values.relaxationBase64 | default('')) != ('retain' | b64encode)
   block:
     - name: Validate the pinned identity of the machine to erase
       ansible.builtin.assert:
         that:
-          - bootwright_physical_erase_material.pinnedUUIDBase64 | default('') | length > 0
+          - bootwright_physical_erase_values.pinnedUUIDBase64 | default('') | length > 0
         quiet: true
       no_log: true
 
@@ -70,6 +71,7 @@
         request: '{{ bootwright_physical_erase_request }}'
         digest: '{{ bootwright_physical_erase_digest }}'
         material: '{{ bootwright_physical_erase_material }}'
+        values: '{{ bootwright_physical_erase_values | default({}) }}'
       register: physical_erase_before
       no_log: true
 
@@ -91,6 +93,7 @@
                 request: '{{ bootwright_physical_erase_request }}'
                 digest: '{{ bootwright_physical_erase_digest }}'
                 material: '{{ bootwright_physical_erase_material }}'
+                values: '{{ bootwright_physical_erase_values | default({}) }}'
               register: physical_erase_prepared
               no_log: true
 
@@ -109,6 +112,7 @@
                 request: '{{ bootwright_physical_erase_request }}'
                 digest: '{{ bootwright_physical_erase_digest }}'
                 material: '{{ bootwright_physical_erase_material }}'
+                values: '{{ bootwright_physical_erase_values | default({}) }}'
               register: physical_erase_receipt
               no_log: true
 
@@ -130,6 +134,7 @@
                 request: '{{ bootwright_physical_erase_request }}'
                 digest: '{{ bootwright_physical_erase_digest }}'
                 material: '{{ bootwright_physical_erase_material }}'
+                values: '{{ bootwright_physical_erase_values | default({}) }}'
               register: physical_erase_acknowledged
               no_log: true
 
@@ -145,6 +150,7 @@
                 request: '{{ bootwright_physical_erase_request }}'
                 digest: '{{ bootwright_physical_erase_digest }}'
                 material: '{{ bootwright_physical_erase_material }}'
+                values: '{{ bootwright_physical_erase_values | default({}) }}'
               register: physical_erase_stopped
               no_log: true
 
@@ -166,6 +172,7 @@
             request: '{{ bootwright_physical_erase_request }}'
             digest: '{{ bootwright_physical_erase_digest }}'
             material: '{{ bootwright_physical_erase_material }}'
+            values: '{{ bootwright_physical_erase_values | default({}) }}'
           register: physical_erase_finished
           no_log: true
 

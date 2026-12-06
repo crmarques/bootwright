@@ -18,6 +18,7 @@
     operation: observe
     request: '{{ bootwright_substrate_vsphere_request }}'
     material: '{{ bootwright_substrate_vsphere_material }}'
+    values: '{{ bootwright_substrate_vsphere_values | default({}) }}'
   register: substrate_vsphere_machine_result
   failed_when: false
   no_log: true

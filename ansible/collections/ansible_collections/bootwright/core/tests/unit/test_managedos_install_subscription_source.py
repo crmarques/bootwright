@@ -189,7 +189,7 @@ def test_the_rendered_kickstart_names_the_digest_of_its_request():
     content = render(rendered["bootwright.core.private_file"]["content"], bootwright_os_install_digest="ab" * 32,
                      bootwright_os_install_request=dict(scope()["bootwright_os_install_request"], kickstart=(
                          "printf '{\"consumer\":\"\",\"request\":\"%s\"}\\n' '@@BOOTWRIGHT_REQUEST_DIGEST@@'\n")),
-                     bootwright_os_install_material=dict(MATERIAL, marker="{}", authorizedKey="ssh-ed25519 AAAA"),
+                     bootwright_os_install_material=dict(MATERIAL), bootwright_os_install_values={"marker": "{}", "authorizedKey": "ssh-ed25519 AAAA"},
                      managedos_install_anaconda_certificate="", managedos_install_anaconda_tree_certificate="")
     assert content == "printf '{\"consumer\":\"\",\"request\":\"%s\"}\\n' '" + "ab" * 32 + "'\n"
 

@@ -66,11 +66,15 @@ argument_specs:
           knownHosts:
             type: str
             required: true
+          treeCA:
+            type: str
+      bootwright_provided_update_values:
+        type: dict
+        required: true
+        options:
           owner:
             type: str
             required: true
-          treeCA:
-            type: str
 
   observe:
     short_description: Read a provided RHEL host's update receipt.

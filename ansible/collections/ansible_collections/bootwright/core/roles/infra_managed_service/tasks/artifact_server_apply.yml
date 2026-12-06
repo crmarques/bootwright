@@ -9,4 +9,5 @@
     bootwright_managed_service_request: '{{ bootwright_artifact_server_request }}'
     bootwright_managed_service_digest: '{{ bootwright_artifact_server_digest }}'
     bootwright_managed_service_material: '{{ bootwright_artifact_server_material }}'
+    bootwright_managed_service_values: '{{ bootwright_artifact_server_values | default({}) }}'
     infra_managed_service_selected: artifact-server-nginx-v1

@@ -19,7 +19,8 @@
     bootwright_machine_port: >-
       {{ containercluster_install_agent_node.machinePort
          | bootwright.core.machine_port_access(bootwright_cluster_install_material,
-             containercluster_install_agent_node.hardware if containercluster_install_agent_node.physical else none)
+             containercluster_install_agent_node.hardware if containercluster_install_agent_node.physical else none,
+             values=bootwright_cluster_install_values | default({}))
          | combine(containercluster_install_agent_port_arguments[containercluster_install_agent_port_operation]) }}
     containercluster_install_agent_port_arguments:
       state_read: >-
@@ -51,7 +52,7 @@
 
     containercluster_install_agent_pushed_insert:
       image_path: '{{ bootwright_cluster_install_request.image.path }}'
-      virtctl: '{{ bootwright_cluster_install_material.virtctl }}'
+      virtctl: '{{ bootwright_cluster_install_values.virtctl }}'
       media_identity: '{{ bootwright_cluster_install_request.imageIdentity }}'
 
 - name: Retain the substrate port answer for this node

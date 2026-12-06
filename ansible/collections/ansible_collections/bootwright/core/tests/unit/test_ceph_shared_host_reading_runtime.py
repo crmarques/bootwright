@@ -39,6 +39,9 @@ def test_a_lent_reading_stays_data_through_the_roles_templating():
 
     text = json.dumps({"version": ceph_core.HOST_READING, "hosts": [{"name": "{{ 7 * 7 }}", "state": {}}]})
     loader = LOADER
-    variables = loader.load(json.dumps(marked({"bootwright_ceph_material": {"hosts": text, "knownHosts": "/run/known"}})))
-    rendered = Templar(loader=loader, variables=variables).template(trust_as_template("{{ bootwright_ceph_material }}"))
-    assert str(rendered["hosts"]) == text
+    variables = loader.load(json.dumps(marked({"bootwright_ceph_material": {"knownHosts": "/run/known"}, "bootwright_ceph_values": {"hosts": text}})))
+    rendering = Templar(loader=loader, variables=variables)
+    files = rendering.template(trust_as_template("{{ bootwright_ceph_material }}"))
+    values = rendering.template(trust_as_template("{{ bootwright_ceph_values }}"))
+    assert files == {"knownHosts": "/run/known"}
+    assert str(values["hosts"]) == text

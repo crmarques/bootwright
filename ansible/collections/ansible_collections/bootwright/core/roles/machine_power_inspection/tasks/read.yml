@@ -31,7 +31,7 @@
   vars:
     machine_power_inspection_access: >-
       {{ bootwright_machine_power_read_request.targets[0].machinePort
-         | bootwright.core.machine_port_access(bootwright_machine_power_read_material) }}
+         | bootwright.core.machine_port_access(bootwright_machine_power_read_material, values=bootwright_machine_power_read_values | default({})) }}
   register: machine_power_inspection_observation
   failed_when: false
   no_log: true

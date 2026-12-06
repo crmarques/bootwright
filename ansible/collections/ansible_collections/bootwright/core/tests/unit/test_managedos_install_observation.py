@@ -54,13 +54,15 @@ def scope(observes, unregister="guest", **registered):
     observes, and for a removal whether it reads the guest, as material values
     when it names them."""
     material = {"controllerUser": "/run/material/bmc-user", "controllerPassword": "/run/material/bmc-password"}
+    values = {}
     if observes is not None:
-        material["observes"] = observes
+        values["observes"] = observes
     if unregister is not None:
-        material["unregister"] = unregister
+        values["unregister"] = unregister
     variables = {
         "bootwright_os_install_digest": DIGEST,
         "bootwright_os_install_material": material,
+        "bootwright_os_install_values": values,
         "bootwright_os_install_request": {"address": "198.51.100.11", "installerArguments": [], "requires": need()},
         "managedos_install_anaconda_observes_removal": defaults()["managedos_install_anaconda_observes_removal"],
         "managedos_install_anaconda_unregisters": defaults()["managedos_install_anaconda_unregisters"],
@@ -126,7 +128,7 @@ def test_a_registering_removal_observation_reads_the_guest_registration_alone():
                       managedos_install_anaconda_answered=True, managedos_install_anaconda_marker=marker,
                       bootwright_os_install_request={"address": "198.51.100.11", "installerArguments": [], "registration": {},
                                                      "requires": need(registration=True)})
-    variables["bootwright_os_install_material"]["marker"] = marker
+    variables["bootwright_os_install_values"]["marker"] = marker
     variables.update(next(task for task in LOADER.load_from_file(str(ROLE / "tasks" / "observe.yml"), trusted_as_template=True)
                           if task.get("name") == "Read the registration a removal takes back")["vars"])
     assert [runs(task, variables) for task in machine_reads()] == [CONTROLLER in task["when"] for task in machine_reads()]
@@ -225,7 +227,7 @@ def test_a_removal_observation_never_reads_an_unanswered_machine_as_released(ans
                       managedos_install_anaconda_controller={"changed": False, "skipped": True},
                       bootwright_os_install_request={"address": "198.51.100.11", "installerArguments": [], "registration": {},
                                                      "requires": need(registration=True)})
-    variables["bootwright_os_install_material"]["marker"] = '{"request":"%s"}' % DIGEST
+    variables["bootwright_os_install_values"]["marker"] = '{"request":"%s"}' % DIGEST
     variables.update(next(task for task in LOADER.load_from_file(str(ROLE / "tasks" / "observe.yml"), trusted_as_template=True)
                           if task.get("name") == "Read the registration a removal takes back")["vars"])
     named = [task for task in tasks() if task.get("name") == "Name a machine holding nothing of this installation"]
@@ -258,7 +260,7 @@ def test_removal_observation_reads_the_guest_only_when_told_to_unregister(unregi
                       managedos_install_anaconda_controller={"changed": False, "skipped": True},
                       bootwright_os_install_request={"address": "198.51.100.11", "installerArguments": [], "registration": {},
                                                      "requires": need(registration=True)})
-    variables["bootwright_os_install_material"]["marker"] = marker
+    variables["bootwright_os_install_values"]["marker"] = marker
     variables.update(next(task for task in LOADER.load_from_file(str(ROLE / "tasks" / "observe.yml"), trusted_as_template=True)
                           if task.get("name") == "Read the registration a removal takes back")["vars"])
     assert validated(variables) is (unregister is not None)

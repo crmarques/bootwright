@@ -363,6 +363,6 @@ def test_only_presence_observation_renders_the_routing_reference(material, prese
     tasks = flattened(yaml.safe_load((ROLE / "tasks" / "observe.yml").read_text()))
     module = "bootwright.core.libvirt_host_inspect"
     index = index_of(tasks, lambda task: module in task, "observes the host")
-    templar = Templar(loader=role_tasks.LOADER, variables={"bootwright_substrate_host_material": material})
+    templar = Templar(loader=role_tasks.LOADER, variables={"bootwright_substrate_host_values": material})
     assert templar.template(trust_as_template(tasks[index][module]["routing_presence"])) is presence
     assert all(task[module]["routing_presence"] is False for task in destroy_tasks() if module in task)

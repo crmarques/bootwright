@@ -15,6 +15,7 @@
     seconds: '{{ storage_ceph_host_pull_seconds if storage_ceph_host_phase.step | default("images") == "images" else omit }}'
     digest: '{{ bootwright_ceph_host_digest }}'
     material: '{{ bootwright_ceph_host_material }}'
+    values: '{{ bootwright_ceph_host_values | default({}) }}'
   register: storage_ceph_host_step
   failed_when: false
   no_log: true

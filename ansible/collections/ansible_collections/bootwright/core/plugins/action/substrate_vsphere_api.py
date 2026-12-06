@@ -14,7 +14,8 @@ READS = ("observe", "pre_boot", "state_read", "seed_read")
 def execute(operation, args, check_mode):
     api.require(not check_mode or operation in READS, "the vCenter mutation cannot run in check mode")
     if operation in BLOCKS:
-        req, materials = args["request"], args["material"]
+        req = args["request"]
+        materials = args.get("values", {}) | args["material"]
         machine.validate_request(req, materials)
         with connect(req["server"], materials["controllerUser"], materials["controllerPassword"],
                      materials.get("controllerCA"), req["tlsVerify"]) as session:

@@ -240,7 +240,7 @@ def erase_run(material, answers):
         return answers.get((modules[0], arguments.get("phase", "")), {"changed": False})
 
     variables = {"bootwright_physical_erase_request": ERASE_REQUEST, "bootwright_physical_erase_digest": "d" * 64,
-                 "bootwright_physical_erase_material": material}
+                 "bootwright_physical_erase_material": {}, "bootwright_physical_erase_values": material}
     interpreter = role_tasks.Interpreter(ROLES / "physical_erase", variables, execute=execute)
     return calls, interpreter
 

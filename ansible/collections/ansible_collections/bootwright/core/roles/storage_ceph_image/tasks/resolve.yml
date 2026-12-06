@@ -19,6 +19,7 @@
     request: '{{ bootwright_ceph_image_request }}'
     digest: '{{ bootwright_ceph_image_digest }}'
     material: '{{ bootwright_ceph_image_material }}'
+    values: '{{ bootwright_ceph_image_values | default({}) }}'
   register: storage_ceph_image_result
   failed_when: false
   no_log: true

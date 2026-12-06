@@ -48,7 +48,7 @@ def failed(module, execute, error, monkeypatch):
         def __init__(self, **options):
             captured["spec"] = options["argument_spec"]
             self.params = {"request": {}, "operation": "apply", "step": "images", "plan_digest": "", "applied": [], "pull": "pull-ceph-image",
-                           "seconds": 4285, "digest": "d" * 64, "material": {}, "outputs": {}}
+                           "seconds": 4285, "digest": "d" * 64, "material": {}, "values": {}, "outputs": {}}
 
         def fail_json(self, **options):
             captured["failure"] = options
@@ -253,7 +253,7 @@ def masked(monkeypatch, capsys, operation, execute, retirement="tiebreaker"):
     """What the real module entry point returns through AnsibleModule's own no_log masking, with retirement material."""
     from ansible.module_utils import basic
     arguments = {"request": {"cluster": "example"}, "operation": operation, "digest": "d" * 64,
-                 "material": {"retirement": retirement, "knownHosts": "/run/bootwright/known-hosts"}, "outputs": {}}
+                 "material": {"knownHosts": "/run/bootwright/known-hosts"}, "values": {"retirement": retirement}, "outputs": {}}
     monkeypatch.setattr(basic, "_ANSIBLE_ARGS", json.dumps({"ANSIBLE_MODULE_ARGS": arguments}).encode())
     monkeypatch.setattr(basic, "_ANSIBLE_PROFILE", "legacy")
     monkeypatch.setattr(ceph_transport, "Transport", lambda *arguments, **keywords: None)

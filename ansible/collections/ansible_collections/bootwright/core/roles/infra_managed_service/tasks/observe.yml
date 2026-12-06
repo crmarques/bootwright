@@ -28,7 +28,7 @@
     authorization: >-
       {{ (lookup('ansible.builtin.file', material.clientUsername, rstrip=false) ~ ':'
           ~ lookup('ansible.builtin.file', material.clientPassword, rstrip=false)) | b64encode }}
-    fingerprint: '{{ material.fingerprint | default("") }}'
+    fingerprint: '{{ infra_managed_service_bound_fingerprint }}'
   vars:
     material: '{{ bootwright_managed_service_material }}'
   register: infra_managed_service_observation_hidden

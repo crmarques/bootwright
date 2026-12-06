@@ -10,6 +10,7 @@
     request: '{{ bootwright_physical_erase_request }}'
     digest: '{{ bootwright_physical_erase_digest }}'
     material: '{{ bootwright_physical_erase_material }}'
+    values: '{{ bootwright_physical_erase_values | default({}) }}'
   register: physical_erase_observed
   no_log: true
 

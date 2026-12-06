@@ -20,7 +20,7 @@ NODE = {'machine': 'sno-01', 'controller': {'virtualMedia': {'restoreVerificatio
 def scope(keeps, identity):
     variables = dict(LOADER.load_from_file(str(ROLE / 'defaults/main.yml'), trusted_as_template=True))
     variables.update({
-        'bootwright_cluster_install_material': {'keeps': 'hosts'} if keeps else {},
+        'bootwright_cluster_install_values': {'keeps': 'hosts'} if keeps else {},
         'containercluster_install_agent_node': NODE,
         'containercluster_install_agent_before': {'observation': {'url': 'https://192.0.2.1/agent.iso'}},
         'containercluster_install_agent_port_result': {'changed': True},
@@ -56,7 +56,7 @@ def restores(keeps):
     include = next(found for found in port if 'ansible.builtin.include_role' in found)
     arguments = include['vars']['containercluster_install_agent_port_arguments']['media_eject']
     variables = scope(keeps, {'own': True})
-    variables['bootwright_cluster_install_material'] = dict(variables['bootwright_cluster_install_material'], artifactCertificate='')
+    variables['bootwright_cluster_install_material'] = {'artifactCertificate': ''}
     templar = Templar(loader=LOADER, variables=variables)
     return templar.template(arguments['restore_verification']), templar.template(arguments['remove_certificate'])
 

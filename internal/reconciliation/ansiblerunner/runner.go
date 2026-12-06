@@ -125,10 +125,9 @@ func phaseInventory(request lifecycle.RunRequest, paths map[string]string) (map[
 	return value, nil
 }
 
-// variables carries the frozen request and the paths its material was written
-// to. Material values themselves never enter this file, and neither does an
-// escalation password: a placement connects as root, or escalates without one. Each
-// number keeps its canonical text, which a float64 rounds above 2^53.
+// variables carries the frozen request, checked public values, and paths to
+// material files. A placement connects as root or escalates without a password.
+// Each number keeps its canonical text, which a float64 rounds above 2^53.
 func variables(request lifecycle.RunRequest, paths map[string]string) (map[string]any, error) {
 	decoder := json.NewDecoder(bytes.NewReader(request.Canonical))
 	decoder.UseNumber()
@@ -142,13 +141,17 @@ func variables(request lifecycle.RunRequest, paths map[string]string) (map[strin
 			material[file.Variable] = path
 		}
 	}
+	// Keep checked public values out of the file map Ansible masks. A
+	// short public value could otherwise redact an unrelated result.
+	values := make(map[string]any, len(request.MaterialValues))
 	for name, value := range request.MaterialValues {
-		material[name] = value
+		values[name] = value
 	}
 	result := map[string]any{
 		request.Variable + "_request":  decoded,
 		request.Variable + "_digest":   request.Digest,
 		request.Variable + "_material": material,
+		request.Variable + "_values":   values,
 	}
 	if len(request.PublicFiles) != 0 {
 		public := make(map[string]any, len(request.PublicFiles))

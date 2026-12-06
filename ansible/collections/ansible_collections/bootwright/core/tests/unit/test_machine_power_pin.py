@@ -3,7 +3,7 @@
 While a physical Machine's apply is the context's current operation, the UUID
 and serial its bare-metal block proved are that Machine's pin
 (specs/substrates.md, Physical machine realization). A power run receives the
-pin base64-encoded in bootwright_machine_power_material, reads the identity
+pin base64-encoded in bootwright_machine_power_values, reads the identity
 its controller reports, and asserts they are the same system before it
 includes either power task file; when they are not, it first names the
 refusal to its runner, which reports it as the power service's own diagnostic.
@@ -84,18 +84,20 @@ def encoded(value):
 def scope(tmp_path, observation=None, pin_uuid=None, pin_serial=None, physical=True, **raw):
     """The run's variables as the runner writes and ansible-core loads them, then one inspection.
     A physical run carries the controller host's identity, as the power service hands every one."""
+    values = {}
     material = {"controllerUser": str(tmp_path / "bmc-user"), "controllerPassword": str(tmp_path / "bmc-password")}
     if physical:
-        material["controllerHostUUIDBase64"] = encoded("00000000-0000-4000-8000-00000000c0de")
+        values["controllerHostUUIDBase64"] = encoded("00000000-0000-4000-8000-00000000c0de")
     if pin_uuid is not None:
-        material["pinnedUUIDBase64"] = encoded(pin_uuid)
+        values["pinnedUUIDBase64"] = encoded(pin_uuid)
     if pin_serial is not None:
-        material["pinnedSerialBase64"] = encoded(pin_serial)
-    material.update(raw)
+        values["pinnedSerialBase64"] = encoded(pin_serial)
+    values.update(raw)
     written = tmp_path / "request.json"
     written.write_text(json.dumps({
         "bootwright_machine_power_digest": "d" * 64,
         "bootwright_machine_power_material": material,
+        "bootwright_machine_power_values": values,
         "bootwright_machine_power_request": {
             "arm": "baremetal",
             "controller": {"credentialsRef": "metal-bmc", "endpoint": ENDPOINT, "tlsVerify": True},
@@ -165,7 +167,7 @@ def test_the_identity_is_read_and_compared_before_any_power_request():
 def test_a_material_value_is_evaluated_when_it_is_read(tmp_path):
     variables = scope(tmp_path, raw=TEMPLATE)
     rendering = Templar(loader=LOADER, variables=variables)
-    assert rendering.evaluate_expression(trust_as_template("bootwright_machine_power_material.raw")) == 42
+    assert rendering.evaluate_expression(trust_as_template("bootwright_machine_power_values.raw")) == 42
 
 
 COMPARED = {

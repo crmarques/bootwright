@@ -192,15 +192,21 @@ argument_specs:
           privateKey:
             type: str
             required: false
-          fingerprint:
-            type: str
-            required: false
           identity:
             type: str
             required: false
           knownHosts:
             type: str
             required: false
+
+      bootwright_artifact_server_values:
+        type: dict
+        required: true
+        options:
+          fingerprint:
+            type: str
+          projection:
+            type: str
 
   artifact_server_observe:
     short_description: Observe one frozen managed artifact server without changing it.

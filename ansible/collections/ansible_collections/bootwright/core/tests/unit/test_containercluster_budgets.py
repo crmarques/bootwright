@@ -948,7 +948,7 @@ def test_compact_retry_boots_only_the_stopped_or_unbooted_nodes():
 def test_linux_preflight_reentry_requires_freshness_or_running_custody(powered, own, marked, seconds, allowed):
     guard = found(INSTALL, "prepare_boot.yml", lambda task: "positive running custody" in task.get("name", ""))
     templar = scope(INSTALL, item={"machine": "metal-01"}, ansible_loop={"index0": 0}, prior_handoff=marked,
-                    bootwright_cluster_install_material={"linuxPreflightUntilNode0": str(now() + seconds)},
+                    bootwright_cluster_install_material={}, bootwright_cluster_install_values={"linuxPreflightUntilNode0": str(now() + seconds)},
                     containercluster_install_agent_state={"powered": ["metal-01"] if powered else [],
                                                           "ownMedia": ["metal-01"] if own else []})
     running_owned = templar.template(guard["vars"]["running_owned"])

@@ -14,7 +14,7 @@
 - name: Prove the console administrator credential
   bootwright.core.containercluster_admin_credentials:
     operation: prepare
-    client: '{{ bootwright_cluster_admin_material.client }}'
+    client: '{{ bootwright_cluster_admin_values.client }}'
     kubeconfig: '{{ bootwright_cluster_admin_material.kubeconfig }}'
     output: "{{ bootwright_cluster_admin_output.guard }}"
   register: containercluster_admin_credentials_result

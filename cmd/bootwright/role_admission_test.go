@@ -215,19 +215,28 @@ func roleRefusals(request lifecycle.RunRequest) []string {
 	for _, problem := range material.refusals(request.Variable+"_material", lentMaterial(request)) {
 		found = append(found, entry+" refuses it: "+problem)
 	}
+	if values, declared := options[request.Variable+"_values"]; declared {
+		if values.Type != "dict" {
+			found = append(found, entry+" does not declare "+request.Variable+"_values as a dict")
+		} else {
+			mapping := make(map[string]any, len(request.MaterialValues))
+			for name, value := range request.MaterialValues {
+				mapping[name] = value
+			}
+			for _, problem := range values.refusals(request.Variable+"_values", mapping) {
+				found = append(found, entry+" refuses it: "+problem)
+			}
+		}
+	}
 	return found
 }
 
-// lentMaterial is the material mapping the runner hands the adapter beside the
-// request, as ansiblerunner's variables builds it: each material file's path
-// and each material value, by the variable the run names it under.
+// lentMaterial maps each bound material file to its path, as the runner
+// hands it to the role beside the request and the public values.
 func lentMaterial(request lifecycle.RunRequest) map[string]any {
 	mapping := map[string]any{}
 	for _, file := range request.Materials {
 		mapping[file.Variable] = "/job/" + file.Name
-	}
-	for name, value := range request.MaterialValues {
-		mapping[name] = value
 	}
 	return mapping
 }

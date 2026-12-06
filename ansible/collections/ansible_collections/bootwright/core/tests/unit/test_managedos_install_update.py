@@ -77,7 +77,7 @@ def scope(updating=True, **extra):
         "bootwright_run_scratch": "/var/tmp/bootwright-scratch-1-1",
         "bootwright_os_install_request": request,
         "bootwright_os_install_digest": DIGEST,
-        "bootwright_os_install_material": {"fleetIdentity": "/run/material/fleet-id", "marker": "m"},
+        "bootwright_os_install_material": {"fleetIdentity": "/run/material/fleet-id"}, "bootwright_os_install_values": {"marker": "m"},
     })
     values.update(extra)
     return values
@@ -135,12 +135,12 @@ def test_a_request_without_an_update_is_not_updating():
 
 def test_the_update_steps_follow_the_record():
     tasks = flattened("update.yml")
-    marker = only(tasks, lambda task: "ansible.builtin.assert" in task and "not updated" in str(task), "prove the marker")
+    marker = only(tasks, lambda task: task.get("vars", {}).get("managedos_install_anaconda_refusal_detail") == "update", "prove the marker")
     applied = only(tasks, included("update_session.yml", managedos_install_anaconda_update_operation="apply"), "apply")
     boot = only(tasks, lambda task: included("guest.yml")(task) and "boot_id" in str(task["vars"]), "read the boot")
     rebooted = only(tasks, included("reboot.yml"), "reboot")
     identity = only(tasks, included("identity.yml"), "read the identity")
-    proved = only(tasks, lambda task: "ansible.builtin.assert" in task and "after the reboot" in str(task), "prove the marker again")
+    proved = only(tasks, lambda task: task.get("vars", {}).get("managedos_install_anaconda_refusal_detail") == "updated", "prove the marker again")
     fips = only(tasks, included("host_security.yml"), "prove FIPS mode again")
     fips_named = only(tasks, lambda task: (task.get(PROTOCOL) or {}).get("reason") == "fips-not-enabled", "name FIPS")
     completed = only(tasks, included("update_session.yml", managedos_install_anaconda_update_operation="complete"), "complete")
@@ -151,10 +151,11 @@ def test_the_update_steps_follow_the_record():
         update = dict(record, state=state, transaction=transaction)
         assert holds(tasks[rebooted]["when"], managedos_install_anaconda_update=update) is reboots, (state, transaction)
         assert holds(tasks[completed]["when"], managedos_install_anaconda_update=update) is completes, (state, transaction)
-    assert holds(tasks[proved]["ansible.builtin.assert"]["that"], managedos_install_anaconda_marker="m",
-                 managedos_install_anaconda_host_key="k", managedos_install_anaconda_update_host_key="k")
-    assert not holds(tasks[proved]["ansible.builtin.assert"]["that"], managedos_install_anaconda_marker="m",
-                     managedos_install_anaconda_host_key="other", managedos_install_anaconda_update_host_key="k")
+    restarted = dict(record, state="upgraded")
+    assert not holds(tasks[proved]["when"], managedos_install_anaconda_update=restarted, managedos_install_anaconda_marker="m",
+                     managedos_install_anaconda_host_key="k", managedos_install_anaconda_update_host_key="k")
+    assert holds(tasks[proved]["when"], managedos_install_anaconda_update=restarted, managedos_install_anaconda_marker="m",
+                 managedos_install_anaconda_host_key="other", managedos_install_anaconda_update_host_key="k")
     snapshot = only(tasks, lambda task: FACT in task and "managedos_install_anaconda_update_boot_before" in task[FACT], "snapshot")
     assert boot < snapshot < rebooted
     assert tasks[rebooted]["vars"]["managedos_install_anaconda_reboot_before"] == "{{ managedos_install_anaconda_update_boot_before }}"

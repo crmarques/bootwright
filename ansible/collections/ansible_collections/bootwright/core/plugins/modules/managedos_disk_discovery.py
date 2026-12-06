@@ -28,6 +28,10 @@ options:
     description: Frozen request digest.
     type: str
     required: true
+  values:
+    description: The recorded discovery binding.
+    type: dict
+    default: {}
   material:
     description: Private invocation paths and durable attempt binding.
     type: dict
@@ -42,6 +46,7 @@ EXAMPLES = r"""
     request: '{{ bootwright_disk_discovery_request }}'
     digest: '{{ bootwright_disk_discovery_digest }}'
     material: '{{ bootwright_disk_discovery_material }}'
+    values: '{{ bootwright_disk_discovery_values }}'
   no_log: true
 """
 RETURN = r"""
@@ -81,10 +86,12 @@ def main():
             "request": {"type": "dict", "required": True},
             "digest": {"type": "str", "required": True},
             "material": {"type": "dict", "required": True, "no_log": True},
+            "values": {"type": "dict", "default": {}},
         },
         supports_check_mode=False,
     )
-    result = runtime.execute(module.params)
+    params = module.params
+    result = runtime.execute(dict(params, material=params["values"] | params["material"]))
     if result.get("failed"):
         module.fail_json(**result)
     module.exit_json(**result)

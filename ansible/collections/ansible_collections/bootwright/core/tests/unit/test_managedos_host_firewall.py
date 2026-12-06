@@ -832,8 +832,8 @@ def variables(**extra):
                "placement": {"connection": "ssh"}, "services": [{"name": RGW}, {"name": NFS}]}
     values = dict(DEFAULTS, bootwright_run_scratch="/var/tmp/bootwright-scratch-1-1", bootwright_os_firewall_request=request,
                   bootwright_os_firewall_digest=DIGEST,
-                  bootwright_os_firewall_material={"fleetIdentity": "/run/material/fleet-id", "hostKey": "ssh-ed25519 AAAA",
-                                                   "mark": MARK, "services": json.dumps(services)})
+                  bootwright_os_firewall_material={"fleetIdentity": "/run/material/fleet-id"},
+                  bootwright_os_firewall_values={"hostKey": "ssh-ed25519 AAAA", "mark": MARK, "services": json.dumps(services)})
     values.update(extra)
     return values
 
@@ -861,8 +861,8 @@ def test_every_entry_point_validates_the_request_before_the_handoff_and_any_scra
         assert not holds(conditions, bootwright_os_firewall_request=request), override
     assert not holds(conditions, bootwright_os_firewall_digest="A" * 64)
     assert not holds(conditions, bootwright_os_firewall_digest="a" * 63)
-    wrong = dict(variables()["bootwright_os_firewall_material"], services=json.dumps([service(NFS)]))
-    assert not holds(conditions, bootwright_os_firewall_material=wrong)
+    wrong = dict(variables()["bootwright_os_firewall_values"], services=json.dumps([service(NFS)]))
+    assert not holds(conditions, bootwright_os_firewall_values=wrong)
 
 
 @pytest.mark.parametrize("name", ["apply.yml", "observe.yml", "destroy.yml"])
@@ -875,9 +875,9 @@ def test_every_entry_point_admits_a_provided_host_whose_only_grant_is_its_ssh_so
                "placement": {"connection": "ssh", "machine": "arbiter-01", "address": "192.0.2.5", "port": 22},
                "services": [], "sshSources": ["192.0.2.0/24"]}
     material = {"mark": MARK, "services": "[]"}
-    assert holds(conditions, bootwright_os_firewall_request=request, bootwright_os_firewall_material=material)
+    assert holds(conditions, bootwright_os_firewall_request=request, bootwright_os_firewall_values=material)
     bare = dict(request, sshSources=[])
-    assert not holds(conditions, bootwright_os_firewall_request=bare, bootwright_os_firewall_material=material)
+    assert not holds(conditions, bootwright_os_firewall_request=bare, bootwright_os_firewall_values=material)
 
 
 def test_the_argument_specification_declares_the_same_request_for_every_entry_point():

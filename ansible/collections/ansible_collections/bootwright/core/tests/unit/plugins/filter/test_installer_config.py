@@ -4,17 +4,21 @@ import json
 
 import pytest
 from ansible.errors import AnsibleFilterError
-from ansible_collections.bootwright.core.plugins.filter.installer_config import installer_config
+from ansible_collections.bootwright.core.plugins.filter.installer_config import installer_config as render_installer_config
 
 REQUEST = {"installConfig": {"metadata": {"name": "ocp"}, "pullSecret": "", "sshKey": ""}}
 
 
 def material(tmp_path, **files):
-    bound = {"sshKey": "ssh-ed25519 AAAA core"}
+    bound = {}
     for key, text in dict({"pullSecret": '{"auths": {}}\n'}, **files).items():
         (tmp_path / key).write_text(text)
         bound[key] = str(tmp_path / key)
     return bound
+
+
+def installer_config(request, files):
+    return render_installer_config(request, files, {"sshKey": "ssh-ed25519 AAAA core"})
 
 
 def test_a_selected_trust_bundle_the_runner_did_not_bind_refuses(tmp_path):

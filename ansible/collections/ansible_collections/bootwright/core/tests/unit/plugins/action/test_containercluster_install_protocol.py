@@ -470,7 +470,7 @@ def defaults():
 def scoped(observes):
     material = {} if observes is None else {"observes": observes}
     return {
-        "bootwright_cluster_install_material": material,
+        "bootwright_cluster_install_values": material,
         "containercluster_install_agent_observes_removal": defaults()["containercluster_install_agent_observes_removal"],
     }
 

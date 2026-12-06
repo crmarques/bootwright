@@ -13,11 +13,11 @@
   vars:
     cluster_objects_program: "{{ bootwright_addon_instance_request.program }}"
     cluster_objects_request: >-
-      {{ bootwright_addon_instance_request | combine({'operation': bootwright_addon_instance_material.operation,
-      'block': bootwright_addon_instance_material.block,
-      'registered': bootwright_addon_instance_material.registered}) }}
-    cluster_objects_oc: "{{ bootwright_addon_instance_material.oc }}"
+      {{ bootwright_addon_instance_request | combine({'operation': bootwright_addon_instance_values.operation,
+      'block': bootwright_addon_instance_values.block,
+      'registered': bootwright_addon_instance_values.registered}) }}
+    cluster_objects_oc: "{{ bootwright_addon_instance_values.oc }}"
     cluster_objects_material: "{{ bootwright_addon_instance_material }}"
-    cluster_objects_evidence: "{{ bootwright_addon_instance_material.evidence | default('{}') | from_json }}"
+    cluster_objects_evidence: "{{ bootwright_addon_instance_values.evidence | default('{}') | from_json }}"
     cluster_objects_digest: "{{ bootwright_addon_instance_digest }}"
     cluster_objects_evidence_version: addon-instance-evidence-v1

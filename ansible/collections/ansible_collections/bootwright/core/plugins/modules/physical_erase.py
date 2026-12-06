@@ -34,6 +34,10 @@ options:
     description: Frozen request digest.
     type: str
     required: true
+  values:
+    description: The removal lineage, admitted hardware pins and public fleet key.
+    type: dict
+    default: {}
   material:
     description: Private invocation paths and original identity.
     type: dict
@@ -48,6 +52,7 @@ EXAMPLES = r"""
     request: '{{ bootwright_physical_erase_request }}'
     digest: '{{ bootwright_physical_erase_digest }}'
     material: '{{ bootwright_physical_erase_material }}'
+    values: '{{ bootwright_physical_erase_values }}'
   no_log: true
 """
 RETURN = r"""
@@ -87,7 +92,6 @@ controller:
 """
 
 import json
-import re
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.bootwright.core.plugins.module_utils import physical_erase_controller as custody
@@ -129,21 +133,6 @@ BUILT = {
 # image build and the read-only observation.
 NAMING_PHASES = EFFECT_PHASES + ("build", "observe")
 UNPREPARED = {"prepared": False, "removed": False}
-# The removal's lineage identifiers travel in the no_log material beside its
-# secrets, and the receipt and evidence repeat them. They are not secret, so
-# they are kept out of the result masking, which would replace them.
-LINEAGE = {
-    "originalAttempt": re.compile(r"op-[0-9a-f]{32}/[a-z0-9-]{1,128}/[1-9][0-9]{0,8}"),
-    "applyOperation": re.compile(r"op-[0-9a-f]{32}"),
-}
-
-
-def unmask_lineage(module):
-    """Discard each lineage identifier from the masked set once it is proved that identifier's shape."""
-    for key, shape in LINEAGE.items():
-        value = module.params["material"].get(key)
-        if isinstance(value, str) and shape.fullmatch(value):
-            module.no_log_values.discard(value)
 
 
 def main():
@@ -153,25 +142,26 @@ def main():
             "request": {"type": "dict", "required": True},
             "digest": {"type": "str", "required": True},
             "material": {"type": "dict", "required": True, "no_log": True},
+            "values": {"type": "dict", "default": {}},
         },
         supports_check_mode=False,
     )
-    unmask_lineage(module)
+    material = module.params["values"] | module.params["material"]
     controller = None
     try:
         phase = module.params["phase"]
         # A retained erase reaches only its custody's withdrawal and its
         # read-only observation; withdrawal serves no other removal.
-        waived = custody.relaxation(module.params["material"]) == custody.RETAIN
+        waived = custody.relaxation(material) == custody.RETAIN
         if (phase == "withdraw") != waived and not (waived and phase == "observe"):
             raise worker.Refusal("relaxation")
         if waived:
             try:
-                controller = custody.Controller(module.params["request"], module.params["digest"], module.params["material"])
+                controller = custody.Controller(module.params["request"], module.params["digest"], material)
             except FileNotFoundError:
                 controller = None
             module.exit_json(**retention(controller, phase, module.params["digest"]))
-        controller = custody.Controller(module.params["request"], module.params["digest"], module.params["material"], create=phase == "prepare")
+        controller = custody.Controller(module.params["request"], module.params["digest"], material, create=phase == "prepare")
         if phase == "prepare":
             module.exit_json(changed=True, **controller.prepare())
         if phase == "build":

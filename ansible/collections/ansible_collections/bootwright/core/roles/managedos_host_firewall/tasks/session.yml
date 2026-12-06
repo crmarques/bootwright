@@ -15,7 +15,7 @@
     state: present
     directory: '{{ managedos_host_firewall_scratch }}'
     address: '{{ bootwright_os_firewall_request.address }}'
-    host_key: '{{ bootwright_os_firewall_material.hostKey }}'
+    host_key: '{{ bootwright_os_firewall_values.hostKey }}'
   register: managedos_host_firewall_session
 
 - name: Run the host firewall worker on the installed machine on that exact key
@@ -28,7 +28,7 @@
     known_hosts: '{{ managedos_host_firewall_session.known_hosts }}'
     host_key_algorithms: '{{ managedos_host_firewall_session.host_key_algorithms }}'
     policy_host_key_algorithms: '{{ managedos_host_firewall_session.policy_host_key_algorithms }}'
-    mark: '{{ bootwright_os_firewall_material.mark }}'
+    mark: '{{ bootwright_os_firewall_values.mark }}'
     services: '{{ managedos_host_firewall_services }}'
     ssh_sources: '{{ bootwright_os_firewall_request.sshSources | default([]) }}'
     timeout: '{{ bootwright_os_firewall_request.budgets.session | int }}'

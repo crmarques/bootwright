@@ -11,7 +11,7 @@
 - name: Recover a guarded installation already answering on its pinned key
   when:
     - managedos_install_anaconda_handoff.stat.exists
-    - not (bootwright_os_install_material.installationProved | default(false) | bool)
+    - not (bootwright_os_install_values.installationProved | default(false) | bool)
   block:
     - name: Read the installed marker before touching the old work area
       ansible.builtin.include_tasks: identity.yml
@@ -20,7 +20,7 @@
       ansible.builtin.set_fact:
         managedos_install_anaconda_recovered_handoff: >-
           {{ (managedos_install_anaconda_answered | bool)
-             and managedos_install_anaconda_marker == bootwright_os_install_material.marker }}
+             and managedos_install_anaconda_marker == bootwright_os_install_values.marker }}
       changed_when: false
       no_log: true
 
@@ -30,7 +30,7 @@
       - >-
         not managedos_install_anaconda_handoff.stat.exists
         or (managedos_install_anaconda_recovered_handoff | default(false) | bool)
-        or (bootwright_os_install_material.installationProved | default(false) | bool)
+        or (bootwright_os_install_values.installationProved | default(false) | bool)
     fail_msg: >-
       A prior attempt handed installer media to Machine {{ bootwright_os_install_request.identity.object }}.
       Its disk may already have changed. Inspect its console and recover the owned installation
@@ -40,6 +40,6 @@
 - name: Make the recovered installed marker durable before clearing the handoff
   bootwright.core.managedos_install_protocol:
     phase: prepared
-    marker: '{{ bootwright_os_install_material.marker }}'
+    marker: '{{ bootwright_os_install_values.marker }}'
   when: managedos_install_anaconda_recovered_handoff | default(false) | bool
   no_log: true

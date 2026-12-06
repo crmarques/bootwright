@@ -29,7 +29,7 @@ infra_managed_service_key_path: >-
   {{ infra_managed_service_tls_dir }}/{{ infra_managed_service_implementation.private_key | default('tls.key') }}
 # The digest of the serving certificate the artifact server's HTTPS listeners
 # must present: Go's own digest of the bound certificate, no secret.
-infra_managed_service_bound_fingerprint: "{{ bootwright_managed_service_material.fingerprint | default('') }}"
+infra_managed_service_bound_fingerprint: "{{ bootwright_managed_service_values.fingerprint | default('') }}"
 infra_managed_service_private_directories: >-
   {{ infra_managed_service_implementation.private_directories | default([])
      + (['tls'] if infra_managed_service_artifact_server and bootwright_managed_service_request.tls is defined else []) }}
@@ -57,4 +57,4 @@ infra_managed_service_protocols: >-
 
 # Only a live comparison asks for settings beyond the ordinary proof.
 infra_managed_service_projecting: >-
-  {{ (bootwright_managed_service_material | default({})).get('projection', '') == '1' }}
+  {{ (bootwright_managed_service_values | default({})).get('projection', '') == '1' }}

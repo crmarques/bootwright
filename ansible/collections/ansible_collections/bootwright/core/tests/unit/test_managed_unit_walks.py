@@ -129,9 +129,9 @@ class Walk:
         if fixed.is_file():
             self.variables.update(role_tasks.load_mapping(fixed))
         self.material = {name: str(material / name) for name in lent}
-        if "certificate" in lent:
-            self.material["fingerprint"] = DIGEST
-        self.variables.update({prefix + "_request": self.request, prefix + "_digest": DIGEST, prefix + "_material": self.material})
+        values = {"fingerprint": DIGEST} if "certificate" in lent else {}
+        self.variables.update({prefix + "_request": self.request, prefix + "_digest": DIGEST,
+                               prefix + "_material": self.material, prefix + "_values": values})
         self.interpreter = role_tasks.Interpreter(ROLES / self.role, self.variables, self.execute)
 
     def run(self):

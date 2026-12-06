@@ -24,7 +24,7 @@ def failed(monkeypatch, error):
     class Module:
         def __init__(self, **options):
             captured["spec"] = options["argument_spec"]
-            self.params = {"operation": "apply", "request": {}, "digest": "", "material": {}}
+            self.params = {"operation": "apply", "request": {}, "digest": "", "material": {}, "values": {}}
 
         def fail_json(self, **values):
             captured["result"] = dict(values, failed=False)

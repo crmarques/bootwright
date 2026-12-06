@@ -21,14 +21,14 @@
     kubeconfig: '{{ bootwright_substrate_kubevirt_machine_material.kubeconfig }}'
     scratch: '{{ bootwright_run_scratch }}'
     request: '{{ bootwright_substrate_kubevirt_machine_request }}'
-    removal: '{{ bootwright_substrate_kubevirt_machine_material.rootReset }}'
-    step: '{{ bootwright_substrate_kubevirt_machine_material.rootResetStep }}'
-    pinned: '{{ bootwright_substrate_kubevirt_machine_material.pinned | from_json }}'
+    removal: '{{ bootwright_substrate_kubevirt_machine_values.rootReset }}'
+    step: '{{ bootwright_substrate_kubevirt_machine_values.rootResetStep }}'
+    pinned: '{{ bootwright_substrate_kubevirt_machine_values.pinned | from_json }}'
     seconds: '{{ substrate_kubevirt_machine_seconds }}'
   register: substrate_kubevirt_machine_root
   failed_when: false
   no_log: true
-  when: bootwright_substrate_kubevirt_machine_material.rootReset is defined
+  when: bootwright_substrate_kubevirt_machine_values.rootReset is defined
 
 - name: Stop at what the host refused of the root disk's reading
   ansible.builtin.assert:
@@ -39,7 +39,7 @@
       VirtualMachine {{ bootwright_substrate_kubevirt_machine_request.namespace }}/{{ bootwright_substrate_kubevirt_machine_request.name }}
       failed: {{ (substrate_kubevirt_machine_root.msg | default('') | string | bootwright.core.printable)[:512] }}
     quiet: true
-  when: bootwright_substrate_kubevirt_machine_material.rootReset is defined
+  when: bootwright_substrate_kubevirt_machine_values.rootReset is defined
 
 - name: Publish the root disk's bounded evidence
   bootwright.core.substrate_kubevirt_protocol:
@@ -48,28 +48,28 @@
     observed: true
     outcome: unchanged
     digest: '{{ bootwright_substrate_kubevirt_machine_digest }}'
-    root_reset: '{{ bootwright_substrate_kubevirt_machine_material.rootReset }}/{{ bootwright_substrate_kubevirt_machine_material.rootResetStep }}'
+    root_reset: '{{ bootwright_substrate_kubevirt_machine_values.rootReset }}/{{ bootwright_substrate_kubevirt_machine_values.rootResetStep }}'
     observation: '{{ substrate_kubevirt_machine_root.observation }}'
   no_log: true
-  when: bootwright_substrate_kubevirt_machine_material.rootReset is defined
+  when: bootwright_substrate_kubevirt_machine_values.rootReset is defined
 
 # A root disk's reading publishes only that evidence, so the machine's own
 # observation does not run.
 - name: End the root disk's reading
   ansible.builtin.meta: end_host
-  when: bootwright_substrate_kubevirt_machine_material.rootReset is defined
+  when: bootwright_substrate_kubevirt_machine_values.rootReset is defined
 
 - name: Run the observe operation through the host cluster's API
   bootwright.core.substrate_kubevirt_api:
     operation: observe
-    power_only: '{{ bootwright_substrate_kubevirt_machine_material.startPower | default(false) | bool }}'
+    power_only: '{{ bootwright_substrate_kubevirt_machine_values.startPower | default(false) | bool }}'
     kubeconfig: '{{ bootwright_substrate_kubevirt_machine_material.kubeconfig }}'
     scratch: '{{ bootwright_run_scratch }}'
     request: '{{ bootwright_substrate_kubevirt_machine_request }}'
-    apply_operation: '{{ bootwright_substrate_kubevirt_machine_material.operation | default("") }}'
-    block: '{{ bootwright_substrate_kubevirt_machine_material.block | default("") }}'
-    registered: '{{ bootwright_substrate_kubevirt_machine_material.registered | default("") }}'
-    pinned: '{{ bootwright_substrate_kubevirt_machine_material.pinned | default("{}") | from_json }}'
+    apply_operation: '{{ bootwright_substrate_kubevirt_machine_values.operation | default("") }}'
+    block: '{{ bootwright_substrate_kubevirt_machine_values.block | default("") }}'
+    registered: '{{ bootwright_substrate_kubevirt_machine_values.registered | default("") }}'
+    pinned: '{{ bootwright_substrate_kubevirt_machine_values.pinned | default("{}") | from_json }}'
     seconds: '{{ substrate_kubevirt_machine_seconds }}'
   register: substrate_kubevirt_machine_result
   failed_when: false

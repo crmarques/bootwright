@@ -128,7 +128,7 @@
     phase: refused
     reason: hardware-mismatch
   when:
-    - bootwright_machine_power_material.expectedMACsBase64 | default('') | length > 0
+    - bootwright_machine_power_values.expectedMACsBase64 | default('') | length > 0
     - not (machine_power_reports_declared | bool)
     - machine_power_verdict.unproved != 'identity'
   no_log: true
@@ -140,7 +140,7 @@
     phase: refused
     reason: identity-unproved
   when:
-    - bootwright_machine_power_material.expectedMACsBase64 | default('') | length > 0
+    - bootwright_machine_power_values.expectedMACsBase64 | default('') | length > 0
     - not (machine_power_reports_declared | bool)
     - machine_power_verdict.unproved == 'identity'
   no_log: true
@@ -165,7 +165,7 @@
       128 printable characters, so nothing proves which system it is and no
       power request was sent. Make that management controller report the
       system's UUID or serial number, or correct spec.hardware.bmc.address.
-  when: bootwright_machine_power_material.expectedMACsBase64 | default('') | length > 0
+  when: bootwright_machine_power_values.expectedMACsBase64 | default('') | length > 0
 
 # The runner is told of the refusal before the run fails, so the operator's
 # diagnostic names the Machine, the refusal and its remedy rather than only the
@@ -176,8 +176,8 @@
     reason: identity-mismatch
   when: >-
     (machine_power_prove_system | bool)
-    and ((bootwright_machine_power_material.pinnedUUIDBase64 | default('') | length > 0)
-    or (bootwright_machine_power_material.pinnedSerialBase64 | default('') | length > 0))
+    and ((bootwright_machine_power_values.pinnedUUIDBase64 | default('') | length > 0)
+    or (bootwright_machine_power_values.pinnedSerialBase64 | default('') | length > 0))
     and not (machine_power_answers_as_pinned | bool)
   no_log: true
 
@@ -199,15 +199,15 @@
       '{{ (machine_power_identity.observation.serial | default('') | string
       | bootwright.core.printable)[:128] }}'. The apply this context holds
       proved the identity as UUID
-      '{{ (bootwright_machine_power_material.pinnedUUIDBase64 | default('') | b64decode
+      '{{ (bootwright_machine_power_values.pinnedUUIDBase64 | default('') | b64decode
       | bootwright.core.printable)[:128] }}' and serial
-      '{{ (bootwright_machine_power_material.pinnedSerialBase64 | default('') | b64decode
+      '{{ (bootwright_machine_power_values.pinnedSerialBase64 | default('') | b64decode
       | bootwright.core.printable)[:128] }}', so no
       power request was sent. See the power refusal diagnostic for the recovery command.
   when: >-
     (machine_power_prove_system | bool)
-    and ((bootwright_machine_power_material.pinnedUUIDBase64 | default('') | length > 0)
-    or (bootwright_machine_power_material.pinnedSerialBase64 | default('') | length > 0))
+    and ((bootwright_machine_power_values.pinnedUUIDBase64 | default('') | length > 0)
+    or (bootwright_machine_power_values.pinnedSerialBase64 | default('') | length > 0))
 
 - name: Prove a lifecycle power request can safely use the installed guest
   ansible.builtin.assert:
@@ -219,7 +219,7 @@
       Machine/{{ bootwright_machine_power_request.identity.object }} did not prove
       a stable power state and an empty media device for a new boot.
     quiet: true
-  when: bootwright_machine_power_material.lifecyclePower | default(false) | bool
+  when: bootwright_machine_power_values.lifecyclePower | default(false) | bool
 
 - name: Stop the machine and poll it to off
   ansible.builtin.include_tasks: stop.yml

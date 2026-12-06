@@ -63,7 +63,7 @@ FIXTURES = {
             "pipe": ("bootwright_fixture_request.names[0]", PIPE),
             "raw": ("bootwright_fixture_request.names[1]", RAW),
             "comment": ("bootwright_fixture_request.nested.comment", "{# x #}"),
-            "material": ("bootwright_fixture_material.fingerprint", "{{ 6*7 }}"),
+            "values": ("bootwright_fixture_values.fingerprint", "{{ 6*7 }}"),
             "replaced": ("bootwright_fixture_request.kickstart | replace('%end', '%fin')", "%packages\n{{ 7*6 }}\n%fin\n"),
             "joined": ("bootwright_fixture_request.names | join(',')", PIPE + "," + RAW),
             "included": ("bootwright_fixture_request.names[0]", PIPE),

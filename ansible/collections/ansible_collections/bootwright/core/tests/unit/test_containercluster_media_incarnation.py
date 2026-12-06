@@ -36,7 +36,7 @@ def position(entries, predicate):
 def scope(receipt, **variables):
     values = dict(LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True))
     values["bootwright_cluster_media_request"] = {"workRoot": "/var/lib/bootwright-hosted/lab/clusters/sno", "image": {"path": ""}}
-    values["bootwright_cluster_media_material"] = {"incarnation": OWN}
+    values["bootwright_cluster_media_values"] = {"incarnation": OWN}
     if receipt is not None:
         encoded = base64.b64encode(json.dumps(receipt).encode()).decode()
         values["containercluster_media_agent_built"] = {"content": encoded}
@@ -59,7 +59,7 @@ def test_only_a_receipt_naming_another_incarnation_is_foreign():
 def test_the_removal_refuses_an_area_another_incarnation_built_before_it_removes_anything():
     entries = tasks("destroy.yml")
     read = position(entries, lambda task: task.get("register") == "containercluster_media_agent_built")
-    refuse = position(entries, lambda task: "ansible.builtin.fail" in task)
+    refuse = position(entries, lambda task: task.get("vars", {}).get("containercluster_media_agent_refusal") == "media-foreign")
     removals = [index for index, task in enumerate(entries) if (task.get("ansible.builtin.file") or {}).get("state") == "absent"
                 or "bootwright.core.containercluster_work_area" in task]
     assert len(removals) == 2 and read < refuse < min(removals)
@@ -67,28 +67,27 @@ def test_the_removal_refuses_an_area_another_incarnation_built_before_it_removes
     assert holds(scope({"incarnation": EARLIER}), entries[refuse]["when"])
     assert not holds(scope({"incarnation": OWN}), entries[refuse]["when"])
     assert not holds(scope(None), entries[refuse]["when"])
-    assert "nothing was removed" in entries[refuse]["ansible.builtin.fail"]["msg"]
-    assert "{{ containercluster_media_agent_work }}" in entries[refuse]["ansible.builtin.fail"]["msg"]
+    assert entries[refuse]["ansible.builtin.include_tasks"] == "refuse.yml"
 
 
 def test_the_hand_over_refuses_naming_an_area_another_incarnation_built():
     entries = tasks("observe.yml")
     read = position(entries, lambda task: task.get("register") == "containercluster_media_agent_built")
-    refuse = position(entries, lambda task: "ansible.builtin.fail" in task)
+    refuse = position(entries, lambda task: task.get("vars", {}).get("containercluster_media_agent_refusal") == "media-foreign")
     copy = position(entries, lambda task: "ansible.builtin.copy" in task)
     assert read < refuse < copy
     output = {"bootwright_cluster_media_output": {"kubeconfig": "/out"}}
     assert holds(scope({"incarnation": EARLIER}, **output), entries[refuse]["when"])
     assert not holds(scope({"incarnation": OWN}, **output), entries[refuse]["when"])
     assert not holds(scope({"incarnation": EARLIER}), entries[refuse]["when"])
-    assert "{{ bootwright_cluster_media_request.workRoot }}" in entries[refuse]["ansible.builtin.fail"]["msg"]
+    assert entries[refuse]["ansible.builtin.include_tasks"] == "refuse.yml"
 
 
 def test_every_entry_point_reads_the_incarnation_in_the_form_the_controller_derives():
     form = "^[0-9]+:[0-9]+:(b[0-9]+[.][0-9]+|g[0-9]+)$(?!\\n)"
     for name in ("apply.yml", "destroy.yml"):
         validation = tasks(name)[0]["ansible.builtin.assert"]["that"]
-        assert "bootwright_cluster_media_material.incarnation | default('') is match('%s')" % form in validation, name
+        assert "bootwright_cluster_media_values.incarnation | default('') is match('%s')" % form in validation, name
     templar = scope(None)
     for value, valid in ((OWN, True), ("64768:1234:g42", True), ("64768:1234", False), ("", False),
                          (OWN + "\\n", False)):

@@ -14,7 +14,7 @@
       - bootwright_os_install_request.network.document is mapping
       - bootwright_os_install_request.registration is not defined
         or not (managedos_install_anaconda_observes_removal | bool)
-        or bootwright_os_install_material.unregister | default('') in ['guest', 'probe', 'skip']
+        or bootwright_os_install_values.unregister | default('') in ['guest', 'probe', 'skip']
     quiet: true
   no_log: true
 
@@ -129,7 +129,7 @@
     - managedos_install_anaconda_reads_guest | bool
   vars:
     managedos_install_anaconda_ours: >-
-      {{ managedos_install_anaconda_marker | default('') == bootwright_os_install_material.marker }}
+      {{ managedos_install_anaconda_marker | default('') == bootwright_os_install_values.marker }}
   block:
     - name: Prepare private connection files for the removal's read
       bootwright.core.lifecycle_scratch:
@@ -144,8 +144,8 @@
       ansible.builtin.set_fact:
         managedos_install_anaconda_probed: >-
           {{ managedos_install_anaconda_answered | bool
-             and managedos_install_anaconda_marker | default('') == bootwright_os_install_material.marker }}
-      when: bootwright_os_install_material.unregister | default('') == 'probe'
+             and managedos_install_anaconda_marker | default('') == bootwright_os_install_values.marker }}
+      when: bootwright_os_install_values.unregister | default('') == 'probe'
       changed_when: false
 
     - name: Read the registration this installation created
@@ -184,15 +184,15 @@
     get_attributes: false
   register: managedos_install_anaconda_observed_handoff
   when:
-    - bootwright_os_install_material.guardedRoot | default(false) | bool
+    - bootwright_os_install_values.guardedRoot | default(false) | bool
     - not (managedos_install_anaconda_observes_removal | bool)
 
 - name: Require the installed marker to settle the guarded handoff
   ansible.builtin.assert:
     that:
       - >-
-        managedos_install_anaconda_marker | default('') == bootwright_os_install_material.marker
-        or bootwright_os_install_material.installationProved | default(false) | bool
+        managedos_install_anaconda_marker | default('') == bootwright_os_install_values.marker
+        or bootwright_os_install_values.installationProved | default(false) | bool
     fail_msg: >-
       A previous attempt handed installer media to Machine {{ bootwright_os_install_request.identity.object }}.
       Its disk may have changed. Inspect its console and recover the owned installation.

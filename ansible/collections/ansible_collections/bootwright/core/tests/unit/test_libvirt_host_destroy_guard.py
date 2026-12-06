@@ -38,6 +38,6 @@ def test_observe_publishes_the_quiescence_form_only_when_asked():
     published = [task["bootwright.core.substrate_host_protocol"] for task in listed
                  if (task.get("bootwright.core.substrate_host_protocol") or {}).get("phase") == "completed"]
     assert len(published) == 1
-    assert published[0]["quiescence"] == "{{ bootwright_substrate_host_material.quiescence | default(false) | bool }}"
-    assert published[0]["machines"] == '{{ bootwright_substrate_host_material.machines | default("") }}'
+    assert published[0]["quiescence"] == "{{ bootwright_substrate_host_values.quiescence | default(false) | bool }}"
+    assert published[0]["machines"] == '{{ bootwright_substrate_host_values.machines | default("") }}'
     assert published[0]["observed"] is True

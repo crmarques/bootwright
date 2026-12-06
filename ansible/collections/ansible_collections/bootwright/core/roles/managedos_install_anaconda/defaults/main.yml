@@ -61,11 +61,11 @@ managedos_install_anaconda_boot_media_unchanged: >-
 # freezes the answer; a later read would see the marker the installer wrote.
 managedos_install_anaconda_installed: >-
   {{ managedos_install_anaconda_answered | default(false)
-     and managedos_install_anaconda_marker | default('') == bootwright_os_install_material.marker }}
+     and managedos_install_anaconda_marker | default('') == bootwright_os_install_values.marker }}
 # An observation the capability makes for a removal's resolution, which reads
 # only the content the removal takes back.
 managedos_install_anaconda_observes_removal: >-
-  {{ bootwright_os_install_material.observes | default('') == 'removal' }}
+  {{ bootwright_os_install_values.observes | default('') == 'removal' }}
 # Whether a registering removal reads and unregisters its Machine's guest. The
 # removal plan froze it from the apply's own records: guest when the apply
 # proved its marker before it registered; probe when a Bootwright-created guest
@@ -73,12 +73,12 @@ managedos_install_anaconda_observes_removal: >-
 # found this installation's marker; skip otherwise, or when the operator
 # unregistered the Machine outside Bootwright. Anything else reads nothing.
 managedos_install_anaconda_unregisters: >-
-  {{ bootwright_os_install_material.unregister | default('') == 'guest'
-     or (bootwright_os_install_material.unregister | default('') == 'probe'
+  {{ bootwright_os_install_values.unregister | default('') == 'guest'
+     or (bootwright_os_install_values.unregister | default('') == 'probe'
          and managedos_install_anaconda_probed | default(false) | bool) }}
 # Whether a registering removal reads its guest's identity at all.
 managedos_install_anaconda_reads_guest: >-
-  {{ bootwright_os_install_material.unregister | default('') in ['guest', 'probe'] }}
+  {{ bootwright_os_install_values.unregister | default('') in ['guest', 'probe'] }}
 # The realized target every substrate-composed task file reads. Each substrate
 # proves its own target and reads its own identity channel; the installation
 # supplies the terms and never learns which substrate answered.
@@ -281,7 +281,7 @@ managedos_install_anaconda_network_show:
   - --json
 managedos_install_anaconda_port_access: >-
   {{ bootwright_os_install_request.target.machinePort | bootwright.core.machine_port_access(bootwright_os_install_material,
-     bootwright_os_install_request.target.hardware | default(none))
+     bootwright_os_install_request.target.hardware | default(none), values=bootwright_os_install_values | default({}))
      | combine({'media_identity': bootwright_os_install_digest} if bootwright_os_install_request.target.machinePort.mediaVolume is defined else {}) }}
 managedos_install_anaconda_reboot_refusal_reason: restart-unanswered
 managedos_install_anaconda_reboot_poweroff_attempts: '{{ bootwright_os_install_request.budgets.reboot.attempts }}'

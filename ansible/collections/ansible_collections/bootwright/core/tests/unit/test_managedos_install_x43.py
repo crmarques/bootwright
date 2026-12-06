@@ -52,7 +52,7 @@ def checked_keys(channel, generated="ssh-ed25519"):
         "bootwright_os_install_request": {"fleetKeyRef": "fleet", "identity": {"object": "rhel-01"}, "target": {
             "channel": channel, "hostKeyRef": "host",
         }},
-        "bootwright_os_install_material": {"fleetKeyType": "ssh-rsa", "hostKeyType": "ssh-ed25519", "generatedHostKeyType": generated},
+        "bootwright_os_install_material": {}, "bootwright_os_install_values": {"fleetKeyType": "ssh-rsa", "hostKeyType": "ssh-ed25519", "generatedHostKeyType": generated},
     })
     return templar.template(tasks[check]["block"][0]["bootwright.core.ssh_key_policy"]["keys"])
 
@@ -201,12 +201,12 @@ def test_a_first_install_reports_changed_and_a_replay_unchanged():
     def outcome(first_answer, network_changed=False):
         material = {"marker": MARKER}
         first = Templar(loader=LOADER, variables=variables(
-            bootwright_os_install_material=material, managedos_install_anaconda_answered=first_answer,
+            bootwright_os_install_values=material, managedos_install_anaconda_answered=first_answer,
             managedos_install_anaconda_marker=MARKER if first_answer else ""))
         was_installed = first.template(trust_as_template(fact))
         # By completion the machine answers with the marker either way.
         after = Templar(loader=LOADER, variables=variables(
-            bootwright_os_install_material=material, managedos_install_anaconda_answered=True,
+            bootwright_os_install_values=material, managedos_install_anaconda_answered=True,
             managedos_install_anaconda_marker=MARKER, managedos_install_anaconda_was_installed=was_installed,
             managedos_install_anaconda_network_result={"changed": network_changed}))
         return after.template(trust_as_template(OUTCOME))

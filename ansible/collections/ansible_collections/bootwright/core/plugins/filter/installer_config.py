@@ -30,6 +30,10 @@ options:
     description: The bound material, each file by its controller path.
     type: dict
     required: true
+  values:
+    description: Public installer values, including the SSH public key.
+    type: dict
+    required: true
 author:
   - Bootwright contributors (@crmarques)
 """
@@ -37,7 +41,7 @@ author:
 EXAMPLES = r"""
 - name: Write the install configuration with its bound material
   bootwright.core.private_file:
-    content: '{{ bootwright_cluster_media_request | bootwright.core.installer_config(bootwright_cluster_media_material) }}'
+    content: '{{ bootwright_cluster_media_request | bootwright.core.installer_config(bootwright_cluster_media_material, bootwright_cluster_media_values) }}'
     path: '{{ work }}/install-config.yaml'
   no_log: true
   diff: false
@@ -77,13 +81,13 @@ def registry_bindings(request, material):
     return bindings
 
 
-def installer_config(request, material):
+def installer_config(request, material, values):
     """The frozen install configuration with every bound value substituted."""
-    if not isinstance(request, dict) or not isinstance(material, dict) or "pullSecret" not in material:
+    if not isinstance(request, dict) or not isinstance(material, dict) or "pullSecret" not in material or not isinstance(values, dict) or not isinstance(values.get("sshKey"), str):
         raise AnsibleFilterError("installer_config: the media request or its material is malformed")
     config = dict(request["installConfig"])
     config["pullSecret"] = merge_registry_credentials(bound(material, "pullSecret").strip(), registry_bindings(request, material))
-    config["sshKey"] = material["sshKey"]
+    config["sshKey"] = values["sshKey"]
     bundles = ["trustBundle%d" % index for index in range(len(request.get("trustBundleRefs") or []))]
     if not set(bundles) <= set(material):
         raise AnsibleFilterError("installer_config: a selected trust bundle is not bound")

@@ -33,9 +33,8 @@ options:
     description: Digest of the frozen lifecycle request.
     type: str
     required: true
-  material:
+  values:
     description:
-      - Runner-owned private material file paths.
       - C(retirement) set to C(tiebreaker) selects a provided stretch tiebreaker's removal on destroy, or its read-only observation on observe.
       - C(retirement) set to C(kept) takes a never-used cluster back from every kept host while it runs on destroy, or reads that teardown on observe.
       - C(skipped), only beside C(retirement) set to C(managers), carries base64 of the sorted JSON list of Machines the destroy plan froze
@@ -47,6 +46,10 @@ options:
       - C(hosts) carries such a host reading, as JSON; a resource observation then replays it in place of its own host state reads.
       - C(signOn) set to C(suspended) observes a suspended sign-on; C(signOnBaseline) carries, as JSON, the before-state a suspension
         recorded before its first effect.
+    type: dict
+    default: {}
+  material:
+    description: Runner-owned private material file paths.
     type: dict
     required: true
   outputs:
@@ -67,6 +70,7 @@ EXAMPLES = r"""
     operation: observe
     digest: '{{ bootwright_ceph_digest }}'
     material: '{{ bootwright_ceph_material }}'
+    values: '{{ bootwright_ceph_values }}'
 """
 
 RETURN = r"""
@@ -92,11 +96,6 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.bootwright.core.plugins.module_utils import native_diagnostics
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_transport
 
-# The closed, non-secret values material may carry beside its paths. AnsibleModule masks every leaf of a no_log option as a
-# substring of each result string, so a selector left masked would censor the refusal names and evidence versions that contain it.
-SELECTORS = frozenset(("tiebreaker", "managers", "unrecorded", "hosts", "suspended"))
-
-
 def main():
     module = AnsibleModule(
         argument_spec={
@@ -104,34 +103,22 @@ def main():
             "operation": {"type": "str", "required": True, "choices": ["apply", "observe", "destroy", "suspend_prepare", "suspend", "resume"]},
             "digest": {"type": "str", "required": True},
             "material": {"type": "dict", "required": True, "no_log": True},
+            "values": {"type": "dict", "default": {}},
             "outputs": {"type": "dict", "default": {}, "no_log": True},
         },
         supports_check_mode=False,
     )
     params = module.params
     try:
-        # The retirement selector is a value beside the material paths, never a path the transport reads.
-        material = dict(params["material"])
-        retirement = material.pop("retirement", None)
-        skipped = material.pop("skipped", None)
-        if isinstance(skipped, str):
-            module.no_log_values.discard(skipped)
-        skipped = ceph_core.skipped_machines(skipped)
-        reading = material.pop("reading", None)
-        shared = ceph_core.shared_hosts(material.pop("hosts", None))
-        # The cluster apply's run deadline in seconds: masked as a material leaf, its number would be censored in every result string.
-        deadline = ceph_core.run_deadline(material.pop("deadline", None))
-        signon = material.pop("signOn", None)
-        recorded = material.pop("signOnBaseline", None)
-        if isinstance(recorded, str):
-            module.no_log_values.discard(recorded)
-        baseline = ceph_core.suspension_baseline(recorded)
-        for selector in (retirement, reading, signon):
-            if selector in SELECTORS:
-                module.no_log_values.discard(selector)
-        if deadline is not None:
-            module.no_log_values.discard(str(deadline))
-        transport = ceph_transport.Transport(params["request"], material)
+        values = params["values"]
+        retirement = values.get("retirement")
+        skipped = ceph_core.skipped_machines(values.get("skipped"))
+        reading = values.get("reading")
+        shared = ceph_core.shared_hosts(values.get("hosts"))
+        deadline = ceph_core.run_deadline(values.get("deadline"))
+        signon = values.get("signOn")
+        baseline = ceph_core.suspension_baseline(values.get("signOnBaseline"))
+        transport = ceph_transport.Transport(params["request"], params["material"])
         result = ceph_core.execute(params["request"], params["operation"], params["digest"], transport, params["outputs"], retirement=retirement,
                                    reading=reading, shared=shared, deadline=deadline, signon=signon, baseline=baseline, skipped=skipped)
     except Exception as error:
