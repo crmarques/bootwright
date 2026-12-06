@@ -279,7 +279,7 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	engineEvidenceRejected = diagnostics.Stop{Code: "engine.evidence-rejected", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
-		Meaning: "a block reported success with evidence its capability does not accept", Remedy: "repeat the operation, which retries the block; report the evidence as a defect if it repeats",
+		Meaning: "a block reported success with evidence its capability does not accept", Remedy: "repeat the operation, which observes or retries the block; report the evidence as a defect if it repeats",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}}}
 	engineResolvedUnperformed = diagnostics.Stop{Code: "engine.resolved-unperformed", Level: diagnostics.LevelResolution, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,

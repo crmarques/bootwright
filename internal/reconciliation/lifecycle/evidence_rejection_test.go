@@ -54,10 +54,40 @@ func recordedAttempts(t *testing.T, h *harness, block string) []operationstore.A
 	return attempts
 }
 
-// A block that reports success with evidence its capability does not accept
-// records the typed-failure row, keeps the bytes it reported, offers custody
-// nothing, and is retried by the next apply with no observation first.
+// A block that produces nothing and reports success with evidence its
+// capability does not accept records the typed-failure row, keeps the bytes
+// it reported, and is retried by the next apply with no observation first.
 func TestARejectedReceiptRecordsUnknownAndFailedAndIsRetried(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "install")
+	rejected := rejecting(h)
+	settled := Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"ok":true}`)}
+	h.capability.outcomes = []Result{settled, settled}
+	_, err := apply(h)
+	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "engine.evidence-rejected" {
+		t.Fatalf("a rejected receipt = %v", err)
+	}
+	attempts := recordedAttempts(t, h, "install")
+	if len(attempts) != 1 || attempts[0].Outcome != reconciliation.OutcomeFailed || attempts[0].Effect != reconciliation.EffectUnknown || string(attempts[0].Evidence) != `{"ok":true}` {
+		t.Fatalf("the rejected attempt recorded %+v", attempts)
+	}
+	if state := blockState(t, h, "install"); state != reconciliation.BlockFailed {
+		t.Fatalf("block %s after a rejected receipt", state)
+	}
+	rejected.Store(false)
+	if _, err := apply(h); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if len(h.capability.observes) != 0 || len(recordedAttempts(t, h, "install")) != 2 || blockState(t, h, "install") != reconciliation.BlockDone {
+		t.Fatalf("the retry observed %v, recorded %+v", h.capability.observes, recordedAttempts(t, h, "install"))
+	}
+}
+
+// A block that produces material and reports success with evidence its
+// capability does not accept records its outcome and effect unknown, offers
+// custody nothing, and the next apply observes it before any retry, so the
+// observation recaptures what a blind retry could not make again.
+func TestARejectedReceiptOfAProducerIsObservedNotRetried(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "install")
 	rejected := rejecting(h)
@@ -67,18 +97,32 @@ func TestARejectedReceiptRecordsUnknownAndFailedAndIsRetried(t *testing.T) {
 		t.Fatalf("a rejected receipt = %v", err)
 	}
 	attempts := recordedAttempts(t, h, "install")
-	if len(attempts) != 1 || attempts[0].Outcome != reconciliation.OutcomeFailed || attempts[0].Effect != reconciliation.EffectUnknown || string(attempts[0].Evidence) != `{"ok":true}` {
+	if len(attempts) != 1 || attempts[0].Outcome != reconciliation.OutcomeUnknown || attempts[0].Effect != reconciliation.EffectUnknown || string(attempts[0].Evidence) != `{"ok":true}` {
 		t.Fatalf("the rejected attempt recorded %+v", attempts)
 	}
-	if state := blockState(t, h, "install"); state != reconciliation.BlockFailed || len(kept(h)) != 0 {
+	if state := blockState(t, h, "install"); state != reconciliation.BlockUnknown || len(kept(h)) != 0 {
 		t.Fatalf("block %s and custody %v after a rejected receipt", state, kept(h))
 	}
 	rejected.Store(false)
+	h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`), Produced: producedKubeconfig()}}
 	if _, err := apply(h); err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	if len(h.capability.observes) != 0 || len(recordedAttempts(t, h, "install")) != 2 || blockState(t, h, "install") != reconciliation.BlockDone || len(kept(h)) != 1 {
-		t.Fatalf("the retry observed %v, recorded %+v, custody %v", h.capability.observes, recordedAttempts(t, h, "install"), kept(h))
+	if len(h.capability.observes) != 1 || len(h.capability.applies) != 1 || blockState(t, h, "install") != reconciliation.BlockDone || len(kept(h)) != 1 {
+		t.Fatalf("the next apply observed %v, applied %v, custody %v", h.capability.observes, h.capability.applies, kept(h))
+	}
+}
+
+// A rejection joins the error its run returned rather than replacing it.
+func TestARejectedReceiptKeepsTheRunError(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "install")
+	rejecting(h)
+	runErr := errors.New("the run also warned")
+	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "install", Kind: "Machine", Object: "install"}}
+	outcome, err := acceptedReceipt(h.capability, block, reconciliation.Apply, reconciliation.OutcomeChanged, &Result{Evidence: json.RawMessage(`{}`)}, runErr)
+	if reported := diagnostics.Of(err); outcome != reconciliation.OutcomeFailed || !errors.Is(err, runErr) || len(reported) == 0 || reported[0].Code != "engine.evidence-rejected" {
+		t.Fatalf("a rejection over a run error reads %s, %v", outcome, err)
 	}
 }
 

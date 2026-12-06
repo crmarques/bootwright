@@ -214,12 +214,24 @@ func acceptedReceipt(capability Capability, block reconciliation.Block, verb rec
 	if !outcome.Settled() {
 		return outcome, runErr
 	}
-	if err := capability.ValidateEvidence(block, verb, result.Evidence); err != nil {
-		ClearProduced(result.Produced)
-		result.Produced = nil
-		return reconciliation.OutcomeFailed, engineEvidenceRejected.Fail("block "+block.ID+" reported "+string(outcome)+" with evidence its capability does not accept: "+rejectedReason(err), "")
+	err := capability.ValidateEvidence(block, verb, result.Evidence)
+	if err == nil {
+		return outcome, runErr
 	}
-	return outcome, runErr
+	rejected := errors.Join(engineEvidenceRejected.Fail("block "+block.ID+" reported "+string(outcome)+" with evidence its capability does not accept: "+rejectedReason(err), ""), runErr)
+	if len(result.Produced) != 0 || producesMaterial(capability, block) {
+		return reconciliation.OutcomeUnknown, rejected
+	}
+	return reconciliation.OutcomeFailed, rejected
+}
+
+func producesMaterial(capability Capability, block reconciliation.Block) bool {
+	provider, ok := capability.(ProducedOutputProvider)
+	if !ok {
+		return false
+	}
+	outputs, err := provider.ProducedOutputs(block)
+	return err != nil || len(outputs) != 0
 }
 
 func acceptedObservation(capability Capability, block reconciliation.Block, verb reconciliation.Verb, observation Observation, err error) Observation {
