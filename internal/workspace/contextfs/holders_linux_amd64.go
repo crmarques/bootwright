@@ -48,6 +48,7 @@ type holderRecord struct {
 }
 
 type heldBy struct {
+	mode    string
 	command string
 	pid     int
 	since   time.Time
@@ -217,7 +218,7 @@ func (s *Store) holdersOf(lock, name string, inode uint64) []heldBy {
 		if err != nil {
 			continue
 		}
-		held = append(held, heldBy{command: record.Command, pid: record.PID, since: since, stopped: state == "T" || state == "t"})
+		held = append(held, heldBy{mode: record.Mode, command: record.Command, pid: record.PID, since: since, stopped: state == "T" || state == "t"})
 	}
 	return held
 }
@@ -240,6 +241,16 @@ func holderText(held []heldBy, unrecorded string) string {
 		named = append(named, text+")")
 	}
 	return "held by " + strings.Join(named, " and ")
+}
+
+func (s *Store) mutationHolders(name string, dir *directory) []contexts.Holder {
+	var holders []contexts.Holder
+	for _, holder := range s.holdersOf(holderLeaseLock, name, dir.Identity.Ino) {
+		if holder.mode == holderExclusive {
+			holders = append(holders, contexts.Holder{Command: holder.command, PID: holder.pid, Since: holder.since, Stopped: holder.stopped})
+		}
+	}
+	return holders
 }
 
 func (s *Store) leaseHolder(name string, dir *directory) string {

@@ -252,9 +252,15 @@ func TestMutatingSeesAnExclusiveLeaseAndNotASharedOne(t *testing.T) {
 	ctx := context.Background()
 	store, _ := lifecycleFixture(t)
 	checkView := func(view lifecycle.View, want bool) error {
-		active, err := view.MutationActive(ctx)
+		active, holders, err := view.MutationLease(ctx)
 		if err == nil && active != want {
 			t.Errorf("lifecycle view mutation = %t, want %t", active, want)
+		}
+		if want && (len(holders) != 1 || holders[0].PID != os.Getpid() || holders[0].Since.IsZero()) {
+			t.Errorf("exclusive context lease reported holders %+v", holders)
+		}
+		if !want && len(holders) != 0 {
+			t.Errorf("no exclusive context lease, but holders = %+v", holders)
 		}
 		return err
 	}

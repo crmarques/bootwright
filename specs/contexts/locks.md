@@ -76,7 +76,9 @@ at once with a retry remedy, except the [lease waits](#lease-waits); SSH session
 Lifecycle admission and `status` use the same lease test as log following.
 `status` tests once while it holds the shared root lock. Acquiring an exclusive
 lease requires the exclusive root lock, so the answer holds at read time.
-A view that already holds the lease answers from its own mode.
+A view that already holds the lease answers from its own mode. Alongside an
+exclusive lease it shows only verified records for that context's exclusive
+holders.
 A `logs --follow` takes no lease,
 and `logs --install` no root lock, so it lists the log `controller/` unlocked:
 whether a writer still holds the operation, run or setup it follows is a
@@ -151,7 +153,9 @@ no root holder waits for it.
 ## Holder records
 
 A command that takes the root lock exclusively, or a context's lease, shared
-or exclusive, records itself as that lock's holder: a strict JSON record of at
+or exclusive, records itself as that lock's holder. Uninstall uses an
+unrecorded root lock and removes idle holder records after state removal
+succeeds. Each holder has a strict JSON record of at
 most 4 KiB naming the lock, its mode, the context, the locked directory's
 inode, the command, its pid, process start time and boot id, and when it took
 the lock. A read's shared root hold records nothing. Records live per boot in

@@ -62,7 +62,7 @@ func (s engine) decideShared(ctx context.Context, name string, verb reconciliati
 }
 
 func checkMutationLease(ctx context.Context, view View) error {
-	active, err := view.MutationActive(ctx)
+	active, _, err := view.MutationLease(ctx)
 	if err == nil && active {
 		return contexts.MutationBusy(view.Identity().Name)
 	}

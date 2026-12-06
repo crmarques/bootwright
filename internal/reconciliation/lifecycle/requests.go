@@ -490,6 +490,7 @@ type ContextPath struct {
 type StatusResult struct {
 	Context         ContextIdentity
 	MutationActive  bool
+	Holders         []contexts.Holder
 	History         *History
 	SetupChecks     []SetupCheck
 	Desired         DesiredSummary

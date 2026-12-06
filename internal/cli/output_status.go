@@ -4,6 +4,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
@@ -13,6 +14,7 @@ type statusResult struct {
 	Context         resultContext          `json:"context"`
 	Verdict         string                 `json:"verdict,omitempty"`
 	MutationActive  bool                   `json:"mutationActive"`
+	Holders         []statusHolder         `json:"holders,omitempty"`
 	SetupChecks     []statusCheck          `json:"setupChecks"`
 	Desired         statusDesired          `json:"desired"`
 	Clusters        []statusCluster        `json:"clusters"`
@@ -29,6 +31,13 @@ type statusResult struct {
 	Capacity        *statusCapacity        `json:"capacity,omitempty"`
 	OutdatedClients []outdatedClient       `json:"outdatedClients,omitempty"`
 	Paths           []statusPath           `json:"paths,omitempty"`
+}
+
+type statusHolder struct {
+	Command string `json:"command"`
+	PID     int    `json:"pid"`
+	Since   string `json:"since"`
+	Stopped bool   `json:"stopped"`
 }
 
 type statusDamage struct {
@@ -236,11 +245,28 @@ func displayFailure(failure *lifecycle.BlockFailure) *statusFailure {
 	return &statusFailure{Diagnostic: escapeDisplayLine(failure.Code), Reason: escapeDisplayLine(failure.Message), Remedy: escapeDisplayLine(failure.Remedy)}
 }
 
+func displayHolders(holders []contexts.Holder) []statusHolder {
+	out := make([]statusHolder, 0, len(holders))
+	for _, holder := range holders {
+		out = append(out, statusHolder{Command: escapeDisplayLine(holderCommand(holder)), PID: holder.PID,
+			Since: holder.Since.UTC().Format(time.RFC3339), Stopped: holder.Stopped})
+	}
+	return out
+}
+
+func holderCommand(holder contexts.Holder) string {
+	if holder.Command == "" {
+		return "bootwright"
+	}
+	return "bootwright " + holder.Command
+}
+
 func displayStatus(result *lifecycle.StatusResult) statusResult {
 	out := statusResult{
 		Context:        resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)},
 		Verdict:        lifecycle.StatusVerdict(result),
 		MutationActive: result.MutationActive,
+		Holders:        displayHolders(result.Holders),
 		SetupChecks:    make([]statusCheck, 0, len(result.SetupChecks)),
 		Desired: statusDesired{
 			Revision: escapeDisplayLine(result.Desired.Revision), Environment: escapeDisplayLine(result.Desired.Environment),
@@ -356,6 +382,13 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 	}
 	text.mutedFields(field{Label: "Mode", Value: displayValue(result.Context.Mode), Tone: "state"})
 	text.mutedFields(field{Label: "Active mutation", Value: mutation, Tone: "state"})
+	for _, holder := range result.Holders {
+		value := holderCommand(holder) + " (pid " + strconv.Itoa(holder.PID) + ", since " + holder.Since.Local().Format("15:04:05")
+		if holder.Stopped {
+			value += ", process stopped"
+		}
+		text.mutedFields(field{Label: "Held by", Value: value + ")"})
+	}
 	writeStatusCause(&text, result)
 	if len(result.NextSteps) != 0 {
 		title := "Next steps"

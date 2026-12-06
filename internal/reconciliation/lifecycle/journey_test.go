@@ -602,8 +602,8 @@ type testView struct {
 func (v *testView) Identity() ContextIdentity {
 	return ContextIdentity{Name: testContextName, Revision: v.workspace.revision, Mode: "ready"}
 }
-func (v *testView) MutationActive(context.Context) (bool, error) {
-	return v.workspace.transacting, nil
+func (v *testView) MutationLease(context.Context) (bool, []contexts.Holder, error) {
+	return v.workspace.transacting, nil, nil
 }
 
 func (v *testView) Inputs() desiredstate.Sources { return v.workspace.inputs }

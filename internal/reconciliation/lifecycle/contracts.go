@@ -46,8 +46,8 @@ type InputCapacity struct {
 // View reads operation facts under the store's shared lock.
 type View interface {
 	Identity() ContextIdentity
-	// MutationActive samples the exclusive lease without waiting.
-	MutationActive(context.Context) (bool, error)
+	// MutationLease samples the exclusive lease without waiting and returns verified holders when recorded.
+	MutationLease(context.Context) (bool, []contexts.Holder, error)
 	Inputs() desiredstate.Sources
 	Revision(context.Context, string) (desiredstate.Sources, error)
 	Controller() prerequisites.StorageView

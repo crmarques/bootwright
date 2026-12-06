@@ -3,6 +3,7 @@ package contexts
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -10,6 +11,14 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
+
+// Holder names a process with a verified context lease record.
+type Holder struct {
+	Command string
+	PID     int
+	Since   time.Time
+	Stopped bool
+}
 
 type Mode string
 

@@ -53,6 +53,7 @@ type uninstallTransaction struct {
 	trees     []uninstallTree
 	leftovers []uninstallLeftover
 	active    bool
+	removed   bool
 }
 
 func (s *Store) stagingPath(root string) (string, error) {
@@ -155,7 +156,9 @@ func (s *Store) Uninstall(ctx context.Context, callback func(prerequisites.Unins
 		for _, file := range held {
 			kernel.UnlockAndClose(file)
 		}
-		s.removeIdleHolders()
+		if tx.removed {
+			s.removeIdleHolders()
+		}
 	}()
 	parents, err := s.uninstallParents(tx, &view, uid, gid, &held)
 	if err != nil {
@@ -252,7 +255,6 @@ func (s *Store) inspectStoreForUninstall(ctx context.Context, tx *uninstallTrans
 		return safeError(err)
 	}
 	*releases = append(*releases, func() { syscall.Flock(int(root.File.Fd()), syscall.LOCK_UN) })
-	*releases = append(*releases, s.recordHolder(holderRootLock, holderExclusive, "", root.Identity.Ino))
 	release, err := s.inspectRootForUninstall(ctx, parent, root, view)
 	*releases = append(*releases, release)
 	if err != nil {
@@ -666,6 +668,7 @@ func (t *uninstallTransaction) RemoveState(ctx context.Context) ([]string, error
 		}
 		removed = append(removed, tree.path)
 	}
+	t.removed = true
 	return removed, nil
 }
 

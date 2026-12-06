@@ -44,7 +44,7 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 	var frozen frozenReopen
 	var desired *api.Catalog
 	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
-		active, err := view.MutationActive(ctx)
+		active, holders, err := view.MutationLease(ctx)
 		if err != nil {
 			return err
 		}
@@ -53,7 +53,7 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 		if err != nil {
 			return err
 		}
-		result.MutationActive = active
+		result.MutationActive, result.Holders = active, holders
 		if active && result.Registration != nil {
 			result.Registration.State = RegistrationRegistering
 		}

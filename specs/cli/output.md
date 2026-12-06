@@ -271,7 +271,8 @@ Context identity is presented by the commands that own it. `context init`,
 `! Context <name>: <Verb> <state>` when it is `fail` (`failed`, `unknown`,
 or `interrupted at read time` for a `running` record no process holds), or
 `: its records contradict` or `: damaged` over an operation that is
-otherwise sound; then its `Mode` and `Active mutation`.
+otherwise sound; then its `Mode` and `Active mutation`, followed by a
+`Held by` line for each verified exclusive holder.
 Every other human result omits
 the context block; the selected context is already addressable through
 `context current`. JSON results keep their `context` field.
@@ -383,7 +384,7 @@ and their output goldens:
 | `secret delete`, `secret generate`, `secret set` | `context`, optional `name`, `changed`, `unchanged`, `changedNames`, `unchangedNames`, `parts` |
 | `secret encryption init`, `secret encryption rotate` | `context`, `implementation`, `activeKey`, `changed`, `retiredKeys`, `reencryptedVersions`, `reencryptedParts` |
 | `secret encryption status` | `initialized`, `implementation`, `activeKey`, `keys`, `items` |
-| `status` | `context`, optional `verdict`, optional `mutationActive`, optional `setupChecks`, optional `desired`, optional `clusters`, optional `storageClusters`, optional `shared`, optional `secrets`, optional `readiness`, optional `nextSteps`, optional `lifecycle`, optional `registration`, optional `handoff`, optional `contradictions`, optional `damaged`, optional `capacity`, optional `outdatedClients`, optional `paths`, optional `selectedRevision`, optional `currentOperation`, optional `coverage`, optional `operations`, optional `desiredSelections`, optional `applyInvocations`, optional `applyInvocationLimit` |
+| `status` | `context`, optional `verdict`, optional `mutationActive`, optional `holders`, optional `setupChecks`, optional `desired`, optional `clusters`, optional `storageClusters`, optional `shared`, optional `secrets`, optional `readiness`, optional `nextSteps`, optional `lifecycle`, optional `registration`, optional `handoff`, optional `contradictions`, optional `damaged`, optional `capacity`, optional `outdatedClients`, optional `paths`, optional `selectedRevision`, optional `currentOperation`, optional `coverage`, optional `operations`, optional `desiredSelections`, optional `applyInvocations`, optional `applyInvocationLimit` |
 | `uninstall` | `outcome`, `packages`, `paths`, `kept`, optional `actions` |
 | `validate` | `counts`, `excludedContainerClusters`, `excludedStorageClusters`, `advisories` |
 | `version` | `version`, `commit`, `source`, `go`, `target`, `dependencyBundle`, `vulnerabilityCheck` |
@@ -1168,6 +1169,7 @@ transactions. Its result orders these fields:
 | `context` | `name`, `mode` of the resolved context. `mode` is the context record's mode, which a lifecycle read admits only as `ready`. |
 | `verdict` | `ok`, `warn` or `fail`, derived from the standing alone: `fail` over a contradiction, an unlistable keyring or a damage, a `failed` or `unknown` operation, or a `running` one no process holds; `warn` over a `paused` one or a `running` one a process holds; `ok` otherwise. Absent from a `--history` result. |
 | `mutationActive` | Boolean. An exclusive context lease was held when sampled, independently of the recorded lifecycle state. A shared lease held by a bounded run does not count. |
+| `holders` | Present when the exclusive lease has verified [holder records](../contexts/locks.md#holder-records). Each member gives `command`, `pid`, `since` as an RFC 3339 UTC time, and `stopped` as a Boolean. |
 | `setupChecks` | `{id, status}` rows derived from stored controller evidence alone, without host probes: `controller-binding`, the identity [controller readiness](../controller.md#results-and-qualification) gives the same prerequisite, then `execution-bundle` (shown to humans as "Controller setup"), a check only `status` reports. `execution-bundle` is `ready` when the setup subtree holds a receipt and no interrupted setup, which is what an apply needs before it claims the host, and `not-ready` otherwise. `controller-binding` is `ready` when that record binds this context, `pending` when it does not and the context holds no operation, because the first apply publishes it, and `not-ready` when it does not while an operation exists. Readiness itself never reports `pending`. |
 | `desired` | `revision`, `environment` and admission `counts` of the selected immutable input. `counts` holds `filesSeen` and `objectsDecoded`, and `desired` is always an object. A selected revision this build no longer compiles keeps only its `revision`, with an empty `environment` and zero `counts`, and the clusters, storage clusters, shared services and declared Secrets it would summarize are empty; `damaged` names it. |
 | `clusters` | Ordered `{name, kind, status}` rows for selected OpenShiftCluster roots, `status` in the realization vocabulary below. |

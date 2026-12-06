@@ -10,9 +10,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 	"github.com/spf13/cobra"
 )
 
@@ -344,6 +346,36 @@ func TestStatusRendersTextAndJSON(t *testing.T) {
 
 // A selection never narrows the plan: every block stays listed, and each
 // pending one says whether this invocation would start it and why not.
+func TestStatusShowsVerifiedLeaseHolders(t *testing.T) {
+	since := time.Date(2026, 12, 1, 12, 3, 7, 0, time.UTC)
+	result := &lifecycle.StatusResult{MutationActive: true, Holders: []contexts.Holder{
+		{Command: "apply", PID: 4211, Since: since, Stopped: true},
+	}}
+
+	var rendered bytes.Buffer
+	if err := writeLifecycleStatus(&rendered, result, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := rendered.String(); !strings.Contains(got, "Held by") ||
+		!strings.Contains(got, "bootwright apply (pid 4211, since "+since.Local().Format("15:04:05")+", process stopped)") {
+		t.Fatalf("status did not show the holder: %s", got)
+	}
+
+	rendered.Reset()
+	if err := writeLifecycleStatus(&rendered, result, true); err != nil {
+		t.Fatal(err)
+	}
+	var envelope struct {
+		Result statusResult `json:"result"`
+	}
+	if err := json.Unmarshal(rendered.Bytes(), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	if want := (statusHolder{Command: "bootwright apply", PID: 4211, Since: "2026-12-01T12:03:07Z", Stopped: true}); !slices.Equal(envelope.Result.Holders, []statusHolder{want}) {
+		t.Fatalf("status holder = %+v, want %+v", envelope.Result.Holders, want)
+	}
+}
+
 func TestPlanResultMarksWhatAStageSelectionWouldStart(t *testing.T) {
 	result := previewResult()
 	result.Stages = []string{"substrates"}

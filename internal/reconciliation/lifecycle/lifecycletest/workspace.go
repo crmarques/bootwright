@@ -85,8 +85,8 @@ func (v *view) Identity() lifecycle.ContextIdentity {
 	return lifecycle.ContextIdentity{Name: ContextName, Revision: Revision, Mode: "ready"}
 }
 
-func (v *view) MutationActive(context.Context) (bool, error) {
-	return v.workspace.transacting, nil
+func (v *view) MutationLease(context.Context) (bool, []contexts.Holder, error) {
+	return v.workspace.transacting, nil, nil
 }
 
 func (v *view) Inputs() desiredstate.Sources { return v.workspace.inputs }

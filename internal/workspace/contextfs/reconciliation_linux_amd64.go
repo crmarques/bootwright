@@ -50,19 +50,23 @@ func (v *lifecycleView) Evidence() []byte                      { return slices.C
 func (v *lifecycleView) Operations() operationstore.Area       { return v.operations }
 func (v *lifecycleView) Logs() operationstore.Area             { return v.logs }
 
-func (v *lifecycleView) MutationActive(ctx context.Context) (bool, error) {
+func (v *lifecycleView) MutationLease(ctx context.Context) (bool, []contexts.Holder, error) {
 	if err := v.operations.available(ctx, false); err != nil {
-		return false, err
+		return false, nil, err
 	}
+	dir := v.operations.context
 	// Flock on a leased descriptor could downgrade or release it.
 	switch v.leaseMode {
 	case syscall.LOCK_EX:
-		return true, nil
+		return true, v.operations.store.mutationHolders(v.identity.Name, dir), nil
 	case syscall.LOCK_SH:
-		return false, nil
+		return false, nil, nil
 	}
-	dir := v.operations.context
-	return probeLock(dir.File, syscall.LOCK_SH, dir.Path)
+	active, err := probeLock(dir.File, syscall.LOCK_SH, dir.Path)
+	if err != nil || !active {
+		return false, nil, err
+	}
+	return true, v.operations.store.mutationHolders(v.identity.Name, dir), nil
 }
 
 func (v *lifecycleView) InputCapacity(ctx context.Context) (lifecycle.InputCapacity, error) {

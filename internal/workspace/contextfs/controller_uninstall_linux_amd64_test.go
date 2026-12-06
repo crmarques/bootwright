@@ -166,6 +166,24 @@ func TestTheNextUninstallFinishesAnInterruptedOne(t *testing.T) {
 // A context or an image is named for the service to refuse; a held staging
 // extraction, a held root lock and a held setup lock each refuse busy rather
 // than wait; and a store another build wrote refuses with its own remedy.
+func TestUninstallInspectionLeavesIdleHoldersAlone(t *testing.T) {
+	t.Parallel()
+	store, _ := installedStore(t)
+	if err := os.MkdirAll(store.holdersPath(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uninstallView(t, store); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(store.holdersPath()); err != nil {
+		t.Fatalf("inspection moved the holder directory: %v", err)
+	}
+	uninstallState(t, store)
+	if _, err := os.Stat(store.holdersPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("uninstall left the holder directory: %v", err)
+	}
+}
+
 func TestAnUninstallInspectionRefusesWhatItMustNotRemove(t *testing.T) {
 	t.Parallel()
 	t.Run("contexts and media", func(t *testing.T) {

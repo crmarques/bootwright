@@ -562,12 +562,17 @@ type leaseHeld struct {
 }
 
 func awaitLease(ctx context.Context, s *Store, name string, try func(context.Context, *leaseHeld) error) error {
+	interruptedAtEntry := ctx.Err() != nil
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), leaseWait(s))
 	defer cancel()
 	waiting, stop := context.WithCancel(bounded)
 	defer stop()
 	defer context.AfterFunc(ctx, stop)()
-	attempt, refused := bounded, error(nil)
+	attempt := waiting
+	if interruptedAtEntry {
+		attempt = bounded
+	}
+	var refused error
 	for delay := rootLockPoll; ; {
 		var held leaseHeld
 		err := try(attempt, &held)

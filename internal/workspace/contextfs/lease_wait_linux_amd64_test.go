@@ -4,6 +4,7 @@ package contextfs
 
 import (
 	"context"
+	"errors"
 	"os"
 	"sync/atomic"
 	"syscall"
@@ -153,6 +154,27 @@ func TestAnInterruptEndsTheLeaseWait(t *testing.T) {
 	}
 	if err := store.AwaitLifecycle(ctx, "example", func(lifecycle.Transaction) error { called++; return nil }); err != nil || called != 1 {
 		t.Fatalf("an interrupted context's single try = %+v, called %d times", diagnostics.Of(err), called)
+	}
+}
+
+func TestAnInterruptCancelsTheFirstLeaseTry(t *testing.T) {
+	t.Parallel()
+	store := &Store{leaseWait: 300 * time.Millisecond}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	entered := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- awaitLease(ctx, store, "example", func(attempt context.Context, _ *leaseHeld) error {
+			close(entered)
+			<-attempt.Done()
+			return attempt.Err()
+		})
+	}()
+	<-entered
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelling the first lease try returned %v", err)
 	}
 }
 
