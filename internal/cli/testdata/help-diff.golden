@@ -4,18 +4,20 @@
       beside applied/<path>, or real/<path> with --observe. Without --observe it reads durable
       records only and contacts no host; with --observe it reads each realized block's target
       through that block's read-only observation. It exits 0 whenever it renders a comparison;
-      with --exit-code it exits 3 instead when any object differs, is unmanaged or is unknown.
-      --color selects terminal colors. --output-dir also writes both sides as trees of files,
-      with notes.txt, so a directory comparison tool can show them side by side. --tool runs a
-      program over each listed file pair, with the desired file first, once the result is
-      written; it needs a terminal and text output and conflicts with --output-dir. Use
-      --update-policy to inspect field support and blockers without contacting a host.
+      with --exit-code it exits 3 instead when any object differs, is unmanaged or is partly
+      observed, and otherwise 5 when any object is unknown. --color selects terminal colors.
+      --output-dir also writes both sides as trees of files, with notes.txt, so a directory
+      comparison tool can show them side by side. --tool runs a program over each listed file
+      pair, with the desired file first, once the result is written; it needs a terminal and
+      text output and conflicts with --output-dir. Use --update-policy to inspect field support
+      and blockers without contacting a host.
 
   Usage
     bootwright diff [flags]
 
   Command flags
-      --exit-code      Exit 3 when any object differs, is unmanaged or is unknown
+      --exit-code      Exit 3 when any object differs, is unmanaged or partial, else 5 when one
+                       is unknown
       --observe        Read each realized block's target through its read-only observation
       --output-dir     Write both sides as files into a directory that does not exist or is
                        empty

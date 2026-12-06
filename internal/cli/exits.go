@@ -1,13 +1,21 @@
 package cli
 
-import "github.com/crmarques/bootwright/internal/diagnostics"
+import (
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+)
 
-const exitRefusedBeforeStart = 4
+const (
+	exitDiffDiffers        = 3
+	exitRefusedBeforeStart = 4
+	exitDiffUnread         = 5
+)
 
 type ending struct {
 	path     string
 	usage    bool
 	executed bool
+	diff     lifecycle.DiffVerdict
 }
 
 func RefusedBeforeStart(path string) bool {
@@ -23,6 +31,12 @@ func BoundaryExit(path string, refusal diagnostics.Diagnostic, code int) int {
 
 func exitFor(e ending) int {
 	switch {
+	case e.diff == lifecycle.DiffDiffers:
+		return exitDiffDiffers
+	case e.diff == lifecycle.DiffUnread:
+		return exitDiffUnread
+	case e.diff != "":
+		return 0
 	case e.usage:
 		return 2
 	case SessionCommand(e.path):

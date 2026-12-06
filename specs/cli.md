@@ -1140,8 +1140,11 @@ prints the stop's meaning and recovery.
 operator chose; `1` once the invocation registered or ran work that failed,
 went unknown, is still running or waits on the operator, and for a
 cancellation, a deadline, an internal failure or an output failure; `2` for
-usage; `4` for a refusal before anything started, a declined confirmation and
-a refused preview included, so nothing changed; `130` for an interrupt. A
+usage; `3` for a `diff --exit-code` that found a difference or drift and `5`
+for one that could not read an object and found no difference
+([observation and exit status](#observation-and-exit-status)); `4` for a
+refusal before anything started, a declined confirmation and a refused preview
+included, so nothing changed; `130` for an interrupt. A
 stop's `certainty` names the worst a firing of its code may leave; the exit
 status names what this firing did, so a `context.busy` before registration
 exits `4` with certainty `possible`. Every other command keeps `1` for a
@@ -1181,11 +1184,15 @@ comparison found, unless `--exit-code` is set, and writes no
 
 `--exit-code` changes nothing about the comparison or what it writes. It makes
 the exit status say whether the comparison found anything: `3` when any object
-is `changed`, `added`, `removed`, `unmanaged` or `unknown`, and `0` when none is, so a script
-can test for drift. Status `3` is not a failure: standard error holds only the
+is `changed`, `added`, `removed` or `unmanaged`, or its real side is
+`partial`; otherwise `5` when any object is `unknown`, since the comparison
+could not read it; and `0` when none is, so a script can tell drift from what
+it could not read. A found difference wins over an unread object. Neither
+status is a failure: standard error holds only the
 [outdated client](#outdated-clients) warnings it holds without the flag,
 the result is the one the command writes without the flag, and a structured
-result carries `ok` `false` and `exitCode` `3` with no other diagnostic.
+result carries `ok` `false` and `exitCode` `3` or `5` with no other
+diagnostic.
 
 ### Comparison header
 
@@ -1260,7 +1267,7 @@ never a difference.
 A partial realization is separate from an encoded field difference: its
 compared fields can be equal while its real state is `partial`. When the
 encoded fields are equal, the object has difference `none`; its partial state
-alone does not make `--exit-code` return `3`.
+still counts as drift for `--exit-code`.
 
 The result closes after a blank line with
 `<d> objects differ: <c> changed, <a> added, <r> removed, <m> unmanaged, <u> unknown; <n> unchanged`,

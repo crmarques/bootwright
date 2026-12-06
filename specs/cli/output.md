@@ -10,7 +10,7 @@ output.
 | Condition | Standard output | Standard error | Exit status |
 | --- | --- | --- | --- |
 | Human success | result or help, LF-terminated | ordered warnings, and the prompt of an interactive confirmation or input | `0` |
-| `diff --exit-code` that found a difference ([exit status](../cli.md#observation-and-exit-status)) | the comparison, as without the flag | only its outdated-client warnings | `3` |
+| `diff --exit-code` that found a difference, or (`5`) only objects it could not read ([exit status](../cli.md#observation-and-exit-status)) | the comparison, as without the flag | only its outdated-client warnings | `3` or `5` |
 | Human operational or validation failure | empty, except a complete negative secret check, controller readiness report, a `diff` comparison followed by a `runtime.tool` failure, or already presented setup plan/progress or lifecycle state | ordered diagnostics, each LF-terminated | `1`, or `4` for an `apply`, `destroy` or `diff` [refused before it started](../cli.md#lifecycle-exit-status) |
 | Human usage failure | empty | usage diagnostic and concise help, LF-terminated | `2` |
 | JSON or YAML success or failure | exactly one document in the selected format followed by one LF | empty | the document's required `exitCode` |
@@ -322,7 +322,7 @@ sessions refuse this representation before dispatch.
 | `schemaVersion` | Exact string `v1alpha1`; changing it is a public output-version change. |
 | `command` | Canonical resolved command path without the executable. |
 | `ok` | `true` if and only if `exitCode` is `0`. |
-| `exitCode` | Exact Bootwright process exit status: `0`, `1`, `2`, or `130`, `4` only for an `apply`, `destroy` or `diff` [refused before it started](../cli.md#lifecycle-exit-status), and `3` only for a `diff --exit-code` that found a difference, whose `result` is the comparison and whose `diagnostics` hold only its `controller.outdated-client` warnings. |
+| `exitCode` | Exact Bootwright process exit status: `0`, `1`, `2`, or `130`, `4` only for an `apply`, `destroy` or `diff` [refused before it started](../cli.md#lifecycle-exit-status), and `3` or `5` only for a `diff --exit-code` that found a difference or only objects it could not read, whose `result` is the comparison and whose `diagnostics` hold only its `controller.outdated-client` warnings. |
 | `result` | Command-specific object, or JSON `null` when no trustworthy result exists. |
 | `diagnostics` | Ordered diagnostic objects; empty when none. |
 | `logs` | Ordered safe paths relative to the [log root](../contexts/log-root.md) for private logs actually created; empty when none. |
