@@ -1609,7 +1609,10 @@ follows a link or overwrites unrelated content.
 or resolution attempt has one separately identified log. Raw callback bytes,
 terminal escapes, environment dumps, command lines containing sensitive values,
 secret values or digests, and content protected by an adapter's `no_log`
-equivalent are forbidden. Truncation and dropped-event counts are explicit.
+equivalent are forbidden. The log marks the first dropped event immediately and any further drops
+when it closes. Each marker counts the events dropped since the previous
+marker of that opening. A reopened log that already reached its byte bound
+keeps its earlier markers.
 
 An `attempt-NNNNNN.output` beside an attempt log retains what that adapter
 process printed on its own standard output and error, raw and unparsed. It

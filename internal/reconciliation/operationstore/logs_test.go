@@ -105,7 +105,7 @@ func TestLogRecordsAreBoundedAndSanitized(t *testing.T) {
 	}
 }
 
-func TestLogTruncationIsExplicit(t *testing.T) {
+func TestATruncatedLogIsMarkedWhenCutNotAtClose(t *testing.T) {
 	ctx := context.Background()
 	store, area := newStore(t)
 	target := OperationLogPath("op-" + strings.Repeat("ab", 16))
@@ -113,20 +113,25 @@ func TestLogTruncationIsExplicit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	log.written = MaxLogBytes
+	log.written = MaxLogBytes - 2*truncationMarkerBytes
+	if err := log.Append(ctx, LogRecord{Event: "dropped"}); err != nil {
+		t.Fatal(err)
+	}
+	first := `{"truncated":true,"dropped":1}` + "\n"
+	if !strings.HasSuffix(string(area.logs.files[target]), first) {
+		t.Fatalf("the live log has no first-drop marker: %s", area.logs.files[target])
+	}
 	for range 3 {
 		if err := log.Append(ctx, LogRecord{Event: "dropped"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if strings.Contains(string(area.logs.files[target]), "dropped") {
-		t.Fatal("a record was written past the log bound")
-	}
 	if err := log.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(area.logs.files[target]), `{"truncated":true,"dropped":3}`) {
-		t.Fatalf("truncation marker missing: %s", area.logs.files[target])
+	final := `{"truncated":true,"dropped":3}` + "\n"
+	if !strings.HasSuffix(string(area.logs.files[target]), first+final) {
+		t.Fatalf("the closed log did not count all four drops: %s", area.logs.files[target])
 	}
 	if err := log.Append(ctx, LogRecord{Event: "after close"}); err == nil {
 		t.Fatal("a closed log accepted a record")
@@ -536,7 +541,7 @@ func TestAReopenedLogKeepsItsBoundAcrossInvocations(t *testing.T) {
 	if err := log.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if written := area.logs.files[target]; len(written) > MaxLogBytes || !strings.HasSuffix(string(written), `"dropped":4}`+"\n") {
+	if written := area.logs.files[target]; len(written) > MaxLogBytes || !strings.HasSuffix(string(written), `{"truncated":true,"dropped":1}`+"\n"+`{"truncated":true,"dropped":3}`+"\n") {
 		t.Fatalf("the reopened log holds %d bytes ending %q, want at most %d with its marker", len(written), written[max(len(written)-40, 0):], MaxLogBytes)
 	}
 }

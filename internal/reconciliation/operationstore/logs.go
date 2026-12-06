@@ -375,10 +375,21 @@ func (l *Log) Append(ctx context.Context, record LogRecord) error {
 	case "group", "tool-log", "tool-progress":
 		limit -= logTailBytes
 	}
-	if l.written+len(line)+truncationMarkerBytes > limit {
+	room := truncationMarkerBytes
+	if l.dropped == 0 {
+		room += truncationMarkerBytes
+	}
+	if l.written+len(line)+room > limit {
 		l.dropped++
+		if l.dropped == 1 {
+			return l.markDropped(ctx, 1)
+		}
 		return nil
 	}
+	return l.appendLine(ctx, line)
+}
+
+func (l *Log) appendLine(ctx context.Context, line []byte) error {
 	if err := l.area.Append(ctx, l.path, line); err != nil {
 		l.failed = err
 		return err
@@ -387,26 +398,33 @@ func (l *Log) Append(ctx context.Context, record LogRecord) error {
 	return nil
 }
 
-// Close makes truncation explicit: a reader must never mistake a bounded log
-// for a complete one. A log whose write already failed gains no marker, since
-// its failure was reported when it happened.
+func (l *Log) markDropped(ctx context.Context, count int) error {
+	line, err := json.Marshal(struct {
+		Truncated bool `json:"truncated"`
+		Dropped   int  `json:"dropped"`
+	}{true, count})
+	if err != nil {
+		return defectError("the private operation log truncation marker could not be encoded")
+	}
+	line = append(line, '\n')
+	if l.written+len(line) > l.limit {
+		// A reopened log can already be full, with its earlier marker intact.
+		return nil
+	}
+	return l.appendLine(ctx, line)
+}
+
+// Close records drops since the first marker. A failed log appends nothing
+// after the failure, which was reported when it happened.
 func (l *Log) Close(ctx context.Context) error {
 	if l == nil || l.closed {
 		return nil
 	}
-	dropped := l.dropped
 	l.closed = true
-	if dropped == 0 || l.failed != nil {
+	if l.dropped <= 1 || l.failed != nil {
 		return nil
 	}
-	line, err := json.Marshal(struct {
-		Truncated bool `json:"truncated"`
-		Dropped   int  `json:"dropped"`
-	}{true, dropped})
-	if err != nil {
-		return defectError("the private operation log truncation marker could not be encoded")
-	}
-	return l.area.Append(ctx, l.path, append(line, '\n'))
+	return l.markDropped(ctx, l.dropped-1)
 }
 
 func attemptLog(target string) bool {
