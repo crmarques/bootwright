@@ -2,6 +2,10 @@ package lifecycle
 
 import (
 	"context"
+	"slices"
+	"strings"
+
+	"github.com/crmarques/bootwright/internal/desiredstate"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -12,6 +16,7 @@ type executionProof struct {
 	refusal error
 	// takesBack says a fresh removal replaces the operation, by the state its block records give.
 	takesBack bool
+	edges     *reconciliation.Plan
 }
 
 func (s Service) otherBuild(operation operationstore.Operation) bool {
@@ -64,12 +69,74 @@ func (s Service) provedExecution(ctx context.Context, view View, operation opera
 		}
 		return executionProof{refusal: err}
 	}
-	if operation.Verb == reconciliation.Destroy {
-		if change, differs := reconciliation.Compare(frozen, fresh).First(); differs {
-			return executionProof{refusal: engineOtherBuild.Fail("this executable would remove block "+change.Block+" differently from its frozen removal", remediationFor(view, operation, false))}
+	if operation.Verb == reconciliation.Apply {
+		fresh = s.freshApply(ctx, view, operation, frozen)
+	}
+	delta := reconciliation.Compare(frozen, fresh)
+	if index := slices.IndexFunc(delta, requestChange); index >= 0 {
+		if operation.Verb == reconciliation.Apply {
+			return executionProof{proved: true}
+		}
+		return executionProof{refusal: engineOtherBuild.Fail("this executable would remove block "+delta[index].Block+" differently from its frozen removal", remediationFor(view, operation, false))}
+	}
+	return s.mergedContinuation(view, operation, frozen, fresh, states)
+}
+
+func requestChange(change reconciliation.BlockChange) bool {
+	return reconciliation.Delta{change}.RequestChanged()
+}
+
+func (s Service) freshApply(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan) reconciliation.Plan {
+	if frozen.Preparation != nil || !s.otherBuild(operation) || inputDrift(view, operation) != "" {
+		return frozen
+	}
+	state, err := s.compile(ctx, view)
+	if err == nil {
+		err = s.refuseUnsupported(state, nil)
+	}
+	if err != nil {
+		return frozen
+	}
+	fresh, _, err := s.serving(command{}).planFrom(ctx, view, state, nil)
+	if err != nil {
+		return frozen
+	}
+	return fresh
+}
+
+func (s Service) mergedContinuation(view View, operation operationstore.Operation, frozen, fresh reconciliation.Plan, states reconciliation.BlockStates) executionProof {
+	admission := admitChange(frozen, changeOwnership{states: states}, fresh, desiredstate.FieldDelta{}, changeContinuation)
+	if len(admission.unclaimed) != 0 {
+		return executionProof{refusal: engineEdgesMoved.Fail(movedEdges(admission.unclaimed[0], states), remediationFor(view, operation, false))}
+	}
+	if len(admission.claims) == 0 {
+		return executionProof{proved: true}
+	}
+	merged, cycle := reconciliation.MergedEdges(frozen, fresh, func(id string) bool { return states.Of(id) == reconciliation.BlockPending })
+	if len(cycle) != 0 {
+		return executionProof{refusal: engineEdgesMoved.Fail("this executable's order, merged with the order the operation froze, makes a cycle: "+strings.Join(cycle, " after "), remediationFor(view, operation, false))}
+	}
+	return executionProof{proved: true, edges: &merged}
+}
+
+func movedEdges(change reconciliation.BlockChange, states reconciliation.BlockStates) string {
+	for _, edge := range change.Edges {
+		switch edge.Kind {
+		case reconciliation.EdgeDependency:
+			for _, id := range edge.Added {
+				if states.Of(id) != reconciliation.BlockDone {
+					return "this executable orders the step " + change.Block + ", which this operation started, after the step " + id + ", which has not completed"
+				}
+			}
+		case reconciliation.EdgeExclusive:
+			if len(edge.Added) != 0 {
+				return "this executable gives the step " + change.Block + ", which this operation started, the exclusive key " + edge.Added[0]
+			}
+		default:
+			return "this executable changes the " + string(edge.Kind) + " edges of the step " + change.Block
 		}
 	}
-	return executionProof{proved: true}
+	return "this executable orders the step " + change.Block + " differently"
 }
 
 func (s Service) canTakeBack(ctx context.Context, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) bool {

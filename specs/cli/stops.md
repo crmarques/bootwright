@@ -179,6 +179,7 @@ decision and its plan before any effect.
 | `engine.outcome-unknown` | resolution | unproved | target | - | fix-then-repeat | a block's outcome is still unknown after an observation, for the reason the message names | do what the reason names, then repeat the command to observe the block again |
 | `engine.log-unmaintained` | block | possible | environment | `storage` | fix-then-repeat | a required private operation log could not be maintained, so the invocation canceled any step in flight and recorded it unknown, and apply and destroy are refused while the log tree is not writable | make the context's private log tree under /var/log/bootwright writable before repeating the operation |
 | `engine.produced-name-invalid` | block | possible | defect | - | none | a block offered produced material under an invalid or repeated name, so custody kept none of it | report the message as a defect |
+| `engine.edges-moved` | operation | none | build | - | registering-build | this executable orders the operation's steps so that, merged with the order it froze, a step it has not started comes before one it started, or the order makes a cycle | continue the operation with the build that registered it |
 
 ### Decisions
 

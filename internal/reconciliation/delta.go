@@ -3,6 +3,7 @@ package reconciliation
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"slices"
 )
 
@@ -199,4 +200,62 @@ func effects(block Block) []byte {
 		return nil
 	}
 	return encoded
+}
+
+func MergedEdges(frozen, fresh Plan, pending func(string) bool) (Plan, []string) {
+	theirs := make(map[string]Block, len(fresh.Blocks))
+	for _, block := range fresh.Blocks {
+		theirs[block.ID] = block
+	}
+	merged := frozen
+	merged.Blocks = make([]Block, 0, len(frozen.Blocks))
+	known := make(map[string]BlockDefinition, len(frozen.Blocks))
+	for _, block := range frozen.Blocks {
+		block = cloneBlock(block)
+		if fresh, found := theirs[block.ID]; found && pending(block.ID) {
+			block.Dependencies = withEdges(block.Dependencies, fresh.Dependencies)
+			block.Exclusive = withEdges(block.Exclusive, fresh.Exclusive)
+		}
+		merged.Blocks = append(merged.Blocks, block)
+		known[block.ID] = block.BlockDefinition
+	}
+	return merged, cycleIn(known)
+}
+
+func withEdges(frozen, fresh []string) []string {
+	added := missingFrom(fresh, frozen)
+	if len(added) == 0 {
+		return frozen
+	}
+	return slices.Sorted(slices.Values(slices.Concat(frozen, added)))
+}
+
+func cycleIn(known map[string]BlockDefinition) []string {
+	remaining := make(map[string]int, len(known))
+	dependents := map[string][]string{}
+	var ready []string
+	for id, definition := range known {
+		for _, dependency := range definition.Dependencies {
+			if _, found := known[dependency]; found {
+				remaining[id]++
+				dependents[dependency] = append(dependents[dependency], id)
+			}
+		}
+		if remaining[id] == 0 {
+			ready = append(ready, id)
+		}
+	}
+	for len(ready) != 0 {
+		id := ready[0]
+		ready = ready[1:]
+		for _, dependent := range dependents[id] {
+			if remaining[dependent]--; remaining[dependent] == 0 {
+				ready = append(ready, dependent)
+			}
+		}
+	}
+	if !slices.ContainsFunc(slices.Collect(maps.Values(remaining)), func(count int) bool { return count > 0 }) {
+		return nil
+	}
+	return cycleOf(known, remaining)
 }

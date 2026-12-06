@@ -99,7 +99,15 @@ type invocation struct {
 	boundary       *logBoundary
 	operation      operationstore.Operation
 	plan           reconciliation.Plan
+	edges          *reconciliation.Plan
 	material       stepMaterial
+}
+
+func (i invocation) ordered() reconciliation.Plan {
+	if i.edges == nil || !slices.EqualFunc(i.edges.Blocks, i.plan.Blocks, func(merged, frozen reconciliation.Block) bool { return merged.ID == frozen.ID }) {
+		return i.plan
+	}
+	return *i.edges
 }
 
 // removalReading reads a block by the block of plan that takes it back, when plan is set.
@@ -172,7 +180,7 @@ func (s engine) newScheduler(work invocation, states reconciliation.BlockStates,
 	return &scheduler{
 		keepGoing: s.command.keepGoing && work.operation.Verb == reconciliation.Destroy,
 		service:   s, invocation: work, selection: selection, bound: s.concurrency(),
-		states: states, readiness: newReadiness(plan, states), running: map[string]bool{}, observed: map[string]bool{}, worked: map[string]bool{},
+		states: states, readiness: newReadiness(work.ordered(), states), running: map[string]bool{}, observed: map[string]bool{}, worked: map[string]bool{},
 		unstarted: map[string]bool{}, causedByObservation: map[string]bool{}, announced: map[string]int{},
 		held: map[string]string{}, leases: s.proofLeases(plan), leasedKeys: map[string]*leaseHold{}, throttled: map[string]int{}, throttle: s.Throttle(), causes: map[string]error{},
 		results: make(chan step, len(plan.Blocks)),

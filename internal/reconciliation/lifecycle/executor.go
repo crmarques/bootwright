@@ -231,7 +231,7 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 	}
 	run := invocation{
 		gates: gates, phases: decided.phases, deferredSource: deferred, tx: tx, store: store, approved: located, boundary: logging,
-		operation: operation, plan: plan, material: material, unregistered: frozenUnregistered(decided.plan), floor: decided.floor(), clusterStarts: removalStarts(operation.Verb),
+		operation: operation, plan: plan, edges: decided.executionProof.edges, material: material, unregistered: frozenUnregistered(decided.plan), floor: decided.floor(), clusterStarts: removalStarts(operation.Verb),
 	}
 	var refusal error
 	if operation.Verb == reconciliation.Apply {

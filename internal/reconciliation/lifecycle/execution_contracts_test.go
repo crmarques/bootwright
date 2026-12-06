@@ -9,7 +9,10 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-func TestContinuationUsesSavedPlanWithoutCallingPlanner(t *testing.T) {
+// A continuation under another build keeps its saved requests and blocks
+// whatever this build's planner answers: a moved request, an extra block or a
+// planner refusal changes neither the frozen plan nor what runs.
+func TestContinuationUsesSavedPlanWhateverThePlannerAnswers(t *testing.T) {
 	t.Parallel()
 	for _, change := range []struct {
 		name  string
@@ -31,7 +34,6 @@ func TestContinuationUsesSavedPlanWithoutCallingPlanner(t *testing.T) {
 			}
 			change.apply(h)
 			h.reconfigure(func(c *TestConfig) { c.Options.Executable.Commit = "1234567" })
-			h.capability.planned = func() { t.Error("continuation called planner") }
 			result, err := apply(h)
 			if err != nil || result.Receipt.Operation != operation.ID {
 				t.Fatalf("continuation = %+v (%v)", result, err)
