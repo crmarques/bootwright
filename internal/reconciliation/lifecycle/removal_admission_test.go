@@ -79,3 +79,30 @@ func TestAnAdditiveApplyWhoseMergedRemovalOutgrowsThePlanLimitIsRefused(t *testi
 		t.Fatalf("the refused additive apply registered %s over %s", head.ID, root.ID)
 	}
 }
+
+func TestOneCommandPlansTheRemovalOfEachDistinctAdmittedPlanOnce(t *testing.T) {
+	t.Parallel()
+	f := newAdditiveFixture(t)
+	f.root(t)
+	f.publish("rev-2", addonBinding("cluster", "nmstate"))
+	served := f.service.serving(command{})
+	decide := func(round int, planned int) {
+		t.Helper()
+		decided, _, err := served.decideShared(context.Background(), testContextName, reconciliation.Apply, reconciliation.Selection{}, nil)
+		if err != nil || decided.predecessor == "" {
+			t.Fatalf("decision %d = %+v (%v), want the additive apply", round, decided, err)
+		}
+		if served.removals.planned != planned {
+			t.Fatalf("after decision %d the command planned %d removals, want %d", round, served.removals.planned, planned)
+		}
+	}
+	decide(1, 1)
+	decide(2, 1)
+	decide(3, 1)
+	f.publish("rev-3", addonBinding("cluster", "nmstate", "metallb"))
+	decide(4, 2)
+	decide(5, 2)
+	if f.service.serving(command{}).removals.planned != 0 {
+		t.Fatal("another command starts with the removals this command planned")
+	}
+}

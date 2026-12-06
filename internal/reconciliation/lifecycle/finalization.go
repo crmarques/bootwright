@@ -137,7 +137,7 @@ func (s engine) finalizeFirst(ctx context.Context, name string, verb reconciliat
 	if err := s.finalize(ctx, name, marked, nil); err != nil {
 		return operationPlan{}, ContextIdentity{}, err
 	}
-	s = engine{Service: s.Service, command: s.command.carrying(marked), invocation: s.invocation}
+	s = engine{Service: s.Service, command: s.command.carrying(marked), invocation: s.invocation, removals: s.removals}
 	decided, identity, err := s.decideShared(ctx, name, verb, selection, scope)
 	if err != nil {
 		return operationPlan{}, ContextIdentity{}, err

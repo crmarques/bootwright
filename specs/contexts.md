@@ -930,13 +930,15 @@ plans 664, 12 of them stop steps, encodes in 9024558 bytes of the plan's
 10 MiB and fits the entries and bytes its apply kept for two removals
 (`TestTheLargestAdmittedTemplatePlansAndFitsItsRemovalInLinearReads`).
 The area reserves that room from the bare inverse of the lineage, but an
-apply, an additive apply and a preparation's addition each plan the removal
-their whole lineage would freeze, as a destroy preview does, and refuse
-`records.plan-too-large` before registration when its encoding reaches the
-plan's byte bound, so no apply is admitted whose removal could not register;
-a removal that cannot be planned is left to the destroy's own refusal
+apply, an additive apply and a preparation's addition each
+plan the removal their whole lineage would freeze, as a destroy preview does,
+and refuse `records.plan-too-large` before registration when its encoding
+reaches the plan's byte bound, so no apply is admitted whose removal could not
+register; a removal that cannot be planned is left to the destroy's own refusal
 (`TestAnApplyWhoseRealRemovalOutgrowsThePlanLimitIsRefused`,
-`TestAnAdditiveApplyWhoseMergedRemovalOutgrowsThePlanLimitIsRefused`).
+`TestAnAdditiveApplyWhoseMergedRemovalOutgrowsThePlanLimitIsRefused`). One
+command plans that removal once for each distinct lineage plan it decides
+(`TestOneCommandPlansTheRemovalOfEachDistinctAdmittedPlanOnce`).
 
 No command prunes the operations a context retains, so a refusal at the
 retained-operation bound names the exits that exist, from what a `destroy`

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/canonicaljson"
@@ -33,17 +34,40 @@ func RecordedRemovalPreview(ctx context.Context, capabilities CapabilityResolver
 	return removalPreview(ctx, planner, applied, removalInputs{relaxations: relaxations, unregistered: unregistered, recorded: planner.recordedShape(records)})
 }
 
-func (s Service) refuseUnfitRemoval(ctx context.Context, applied reconciliation.Plan) error {
+type removalSizes struct {
+	fit     map[string]error
+	planned int
+}
+
+func (s engine) refuseUnfitRemoval(ctx context.Context, applied reconciliation.Plan) error {
 	if len(applied.Blocks) == 0 {
-		return nil
-	}
-	removal, err := s.removalOf(ctx, applied, operationstore.Executable{}, removalInputs{})
-	if err != nil {
 		return nil
 	}
 	limit := s.options.PlanBytes
 	if limit == 0 {
 		limit = operationstore.MaxPlanBytes
+	}
+	if s.removals == nil {
+		return s.unfitRemoval(ctx, applied, limit)
+	}
+	digest, err := applied.Digest()
+	if err != nil {
+		return s.unfitRemoval(ctx, applied, limit)
+	}
+	key := digest + "/" + strconv.Itoa(limit)
+	if refusal, found := s.removals.fit[key]; found {
+		return refusal
+	}
+	refusal := s.unfitRemoval(ctx, applied, limit)
+	s.removals.fit[key] = refusal
+	s.removals.planned++
+	return refusal
+}
+
+func (s Service) unfitRemoval(ctx context.Context, applied reconciliation.Plan, limit int) error {
+	removal, err := s.removalOf(ctx, applied, operationstore.Executable{}, removalInputs{})
+	if err != nil {
+		return nil
 	}
 	encoded, err := canonicaljson.Encode(removal, canonicaljson.Line)
 	if err != nil {
