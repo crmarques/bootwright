@@ -1319,7 +1319,7 @@ power-on before an added block): a failure is recorded `failed` only when none
 of its stops is of certainty `unproved`, and `unknown` otherwise. An attempt
 that reports `changed` or `unchanged` with evidence its capability's own
 validator rejects records `failed` with effect `unknown`, or `unknown` with
-effect `unknown` for a block that produces material, the reported bytes kept,
+effect `unknown` for an apply of a block that produces material, the reported bytes kept,
 and stops `engine.evidence-rejected` joined to any error its run returned
 ([capability contract](#capability-contract)). A
 capability's refused proof of a finished run (its postcondition, its
@@ -2306,9 +2306,9 @@ record. The engine calls it and never reads evidence fields: an attempt that
 settles with evidence it rejects keeps the bytes, captures nothing and stops
 `engine.evidence-rejected`. For a block that produces nothing it records the
 typed-failure row (effect `unknown`, block `failed`), so the next verb retries
-the block without an observation. For a block that produces material (its
-capability names produced outputs for it, or the attempt offered some) it
-records outcome and effect `unknown`, so the next verb observes the block
+the block without an observation. For an apply of a block that produces
+material (its capability names produced outputs for it, or the attempt offered
+some) it records outcome and effect `unknown`, so the next verb observes the block
 first and that observation decides it and recaptures the material, which a
 blind retry of a once-only producer, such as a generated credential, could
 not make again. A resolution whose observation reads completed with evidence it
@@ -2316,6 +2316,7 @@ rejects stays `unknown` (cause `undecodable`)
 (`TestARejectedReceiptRecordsUnknownAndFailedAndIsRetried`,
 `TestARejectedReceiptOfAProducerIsObservedNotRetried`,
 `TestARejectedReceiptKeepsTheRunError`,
+`TestARejectedDestroyReceiptOfAProducerIsRetried`,
 `TestARejectedObservationStaysUnknown`,
 `TestEveryCapabilityValidatesItsOwnFixtures`).
 

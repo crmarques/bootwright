@@ -159,3 +159,27 @@ func TestARejectedObservationStaysUnknown(t *testing.T) {
 		t.Fatalf("block %s and custody %v after an accepted observation", blockState(t, h, "install"), kept(h))
 	}
 }
+
+type producingCapability struct{ Capability }
+
+func (producingCapability) ProducedOutputs(reconciliation.Block) ([]string, error) {
+	return []string{"kubeconfig"}, nil
+}
+
+// Capture stores material only on apply, so a producer's rejected destroy
+// receipt records the typed-failure row and is retried, as any block's is.
+func TestARejectedDestroyReceiptOfAProducerIsRetried(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "install")
+	rejecting(h)
+	producer := producingCapability{h.capability}
+	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "install", Kind: "Machine", Object: "install"}}
+	settled := &Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{}`)}
+	if outcome, _ := acceptedReceipt(producer, block, reconciliation.Apply, reconciliation.OutcomeChanged, settled, nil); outcome != reconciliation.OutcomeUnknown {
+		t.Fatalf("a producer's rejected apply receipt reads %s", outcome)
+	}
+	outcome, err := acceptedReceipt(producer, block, reconciliation.Destroy, reconciliation.OutcomeChanged, settled, nil)
+	if reported := diagnostics.Of(err); outcome != reconciliation.OutcomeFailed || len(reported) == 0 || reported[0].Code != "engine.evidence-rejected" {
+		t.Fatalf("a producer's rejected destroy receipt reads %s, %v", outcome, err)
+	}
+}

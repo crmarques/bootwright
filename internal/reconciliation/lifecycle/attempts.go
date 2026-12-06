@@ -219,7 +219,7 @@ func acceptedReceipt(capability Capability, block reconciliation.Block, verb rec
 		return outcome, runErr
 	}
 	rejected := errors.Join(engineEvidenceRejected.Fail("block "+block.ID+" reported "+string(outcome)+" with evidence its capability does not accept: "+rejectedReason(err), ""), runErr)
-	if len(result.Produced) != 0 || producesMaterial(capability, block) {
+	if verb == reconciliation.Apply && (len(result.Produced) != 0 || producesMaterial(capability, block)) {
 		return reconciliation.OutcomeUnknown, rejected
 	}
 	return reconciliation.OutcomeFailed, rejected
