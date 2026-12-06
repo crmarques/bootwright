@@ -2,7 +2,7 @@
     Selected revision  rev-8c41d07e
     Baseline revision  rev-1b7e55a0
     Verdict            blocked
-    The source comparison proved exactly one Network description replacement.
+    The source comparison proved one replacement under network.description.
     Field update execution is disabled in this build.
     authored replace Network/cluster spec.description (network.description)
     effective replace Network/cluster spec.description (network.description)

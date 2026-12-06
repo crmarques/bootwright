@@ -77,8 +77,13 @@ func (s Service) classifyUpdate(ctx context.Context, selected, frozen desiredsta
 		policy.Reasons = append(policy.Reasons, "build-unproved")
 	}
 	authoredOverflow := policy.compare(ctx, "authored", read.applied.authored, read.desired.authored)
-	if policy.compare(ctx, "effective", read.applied.effective, read.desired.effective) || authoredOverflow {
+	overflow := policy.compare(ctx, "effective", read.applied.effective, read.desired.effective) || authoredOverflow
+	if overflow {
 		policy.Reasons = append(policy.Reasons, "comparison-limit")
+	}
+	if !overflow && ctx.Err() == nil && len(policy.Changes) == 0 && !slices.Contains(policy.Reasons, "effects-unproved") {
+		policy.Reasons = append(policy.Reasons, "no-semantic-change")
+		return policy
 	}
 	if slices.ContainsFunc(policy.Changes, func(change UpdateChange) bool { return change.Rule == "" }) {
 		policy.Reasons = append(policy.Reasons, "unsupported-change")

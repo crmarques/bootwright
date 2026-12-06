@@ -4201,7 +4201,7 @@ apply's frozen input and shows the build's field rules.
 Authored changes and effective changes are shown separately. The classifier
 reports changed schema fields by path and treats unsupported containers as a
 unit when it cannot identify a member safely. A named list names a changed
-member by its key, as in `spec.sites[west].description`. Values from inputs and native
+member by its key (`sites[west]`). Values from inputs and native
 objects stay out of this result. The classifier detects changed source bytes,
 paths and acquisition markers beyond the compiled catalog. A comparison that
 reaches its reporting limit includes a reason and stays blocked.
@@ -4209,8 +4209,8 @@ reaches its reporting limit includes a reason and stays blocked.
 The result sets `sourceProvedRule` for one replacement in both catalogs
 under the `Network.spec.description` or `Environment.spec.sites[].description`
 rule. The proof resolves the same unique site by name in both catalogs and
-both YAML block lists with plain member names. The Network rule also sets
-`descriptionSourceProved`.
+both YAML block lists with plain member names. Changed bytes that change no
+field, with an equal plan, report `no-semantic-change`.
 
 Proof requires a completed ordinary apply, matching build contracts and an
 identical effect plan. Paths, markers and skipped-secret paths match. The

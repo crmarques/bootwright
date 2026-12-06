@@ -104,7 +104,6 @@ func TestDescriptionSourceProofThroughCLI(t *testing.T) {
 		out, stderr := contextRun(t, services, 0, "diff", "--context", "alpha", "--update-policy", "--output", "json")
 		var envelope struct {
 			Result struct {
-				Proved  bool     `json:"descriptionSourceProved"`
 				Rule    string   `json:"sourceProvedRule"`
 				Verdict string   `json:"verdict"`
 				Reasons []string `json:"reasons"`
@@ -114,7 +113,7 @@ func TestDescriptionSourceProofThroughCLI(t *testing.T) {
 			t.Fatal(err)
 		}
 		result := envelope.Result
-		if result.Rule != candidate.rule || result.Proved != (candidate.rule == lifecycle.NetworkDescriptionRule) ||
+		if result.Rule != candidate.rule || strings.Contains(out, "descriptionSourceProved") ||
 			result.Verdict != "blocked" ||
 			!slices.Contains(result.Reasons, "execution-disabled") ||
 			slices.Contains(result.Reasons, "source-change-unproved") == (candidate.rule != "") {

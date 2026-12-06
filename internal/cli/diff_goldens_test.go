@@ -240,6 +240,13 @@ func diffUpdatePolicy() *lifecycle.DiffResult {
 	}}
 }
 
+func diffNoSemanticChange() *lifecycle.DiffResult {
+	result := diffUpdatePolicy()
+	result.UpdatePolicy.Reasons = []string{"execution-disabled", "no-semantic-change"}
+	result.UpdatePolicy.SourceProvedRule, result.UpdatePolicy.Changes = "", []lifecycle.UpdateChange{}
+	return result
+}
+
 func inspectionHistory() *lifecycle.StatusResult {
 	stamp := "2026-11-29T12:00:00Z"
 	return &lifecycle.StatusResult{Context: lifecycle.ContextIdentity{Name: "lab"}, History: &lifecycle.History{
@@ -277,6 +284,7 @@ func diffGoldens() []cliGolden {
 	return []cliGolden{
 		{golden: "cli-diff-update-policy", args: "diff --update-policy", record: func(r *dispatchRecord) { r.result.lifecycleDiff = diffUpdatePolicy() }},
 		{golden: "cli-diff-update-policy-json", args: "diff --update-policy --output json", record: func(r *dispatchRecord) { r.result.lifecycleDiff = diffUpdatePolicy() }},
+		{golden: "cli-diff-update-policy-no-semantic-change", args: "diff --update-policy", record: func(r *dispatchRecord) { r.result.lifecycleDiff = diffNoSemanticChange() }},
 		{golden: "cli-status-history", args: "status --history", record: func(r *dispatchRecord) { r.result.lifecycleStatus = inspectionHistory() }},
 		{golden: "cli-status-history-json", args: "status --history --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = inspectionHistory() }},
 		{golden: "cli-status-history-declared", args: "status --history", record: func(r *dispatchRecord) { r.result.lifecycleStatus = inspectionHistoryDeclared() }},

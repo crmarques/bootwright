@@ -248,3 +248,33 @@ func TestTheUpdatePolicyNamesAListMemberByKey(t *testing.T) {
 		t.Fatalf("the policy names the changes %+v", changes)
 	}
 }
+
+// WP7.2: an edit that changes the input bytes but no field, with an equal
+// plan, reports no-semantic-change and no scope or source reason.
+func TestAReorderOnlyEditReportsNoSemanticChange(t *testing.T) {
+	t.Parallel()
+	const environment = "apiVersion: bootwright.io/v1alpha1\nkind: Environment\nmetadata: {name: lab}\nspec:\n  controller: {machineRef: controller}\n  domains: {base: example.test}\n"
+	const controller = "\n---\napiVersion: bootwright.io/v1alpha1\nkind: Machine\nmetadata: {name: controller}\nspec:\n  os: {provided: {}}\n  access: {local: {}}\n"
+	const east, west = "  - name: east\n    description: Old\n", "  - name: west\n    description: Old\n"
+	for name, candidate := range map[string]string{
+		"reorder": environment + "  sites:\n" + west + east + controller,
+		"comment": environment + "  sites:\n" + east + west + "# a comment\n" + controller,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newDiffHarness(t, "alpha")
+			f.reconfigure(func(c *TestConfig) { c.Compiler = compilation.NewCompiler(yamlstream.Parser{}, nil) })
+			f.workspace.inputs = diffSources(environment + "  sites:\n" + east + west + controller)
+			if _, err := f.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
+				t.Fatalf("apply fixture: %v, diagnostics: %+v", err, diagnostics.Of(err))
+			}
+			f.update("rev-55555555555555555555555555555555", diffSources(candidate))
+			result, err := f.service.Diff(t.Context(), DiffRequest{ContextName: "lab", UpdatePolicy: true})
+			if err != nil {
+				t.Fatalf("diff: %v, diagnostics: %+v", err, diagnostics.Of(err))
+			}
+			if policy := result.UpdatePolicy; policy.Verdict != "blocked" || len(policy.Changes) != 0 || !slices.Equal(policy.Reasons, []string{"execution-disabled", "no-semantic-change"}) {
+				t.Fatalf("the policy reads %+v", policy)
+			}
+		})
+	}
+}

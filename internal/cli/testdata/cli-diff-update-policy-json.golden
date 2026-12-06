@@ -63,8 +63,7 @@
     "reasons": [
       "execution-disabled"
     ],
-    "sourceProvedRule": "network.description",
-    "descriptionSourceProved": true
+    "sourceProvedRule": "network.description"
   },
   "diagnostics": [],
   "logs": []
