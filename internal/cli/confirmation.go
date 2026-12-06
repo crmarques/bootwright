@@ -226,6 +226,12 @@ func lifecycleQuestion(asked confirm.Question) confirmation {
 	if plan.Widening != "" {
 		parts = append(parts, escapeDisplayLine(plan.Widening))
 	}
+	switch {
+	case plan.Remains == 1:
+		parts = append(parts, "1 Machine keeps effects named under Remains")
+	case plan.Remains > 1:
+		parts = append(parts, strconv.Itoa(plan.Remains)+" Machines keep effects named under Remains")
+	}
 	asking.prompt = "Confirm " + action + " for context " + scope + ": " + strings.Join(parts, ", ") + "? [y/N] "
 	return asking
 }

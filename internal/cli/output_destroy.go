@@ -97,3 +97,27 @@ func writeRemainingCleanup(text *display, result *lifecycle.OperationResult) {
 	}
 	text.lines([]string{fmt.Sprintf("%d of %d cleanup steps recorded as complete.", completed, len(result.Blocks))})
 }
+
+const remainsTitle = "Remains after this destroy"
+
+func writeRemains(text *display, remains lifecycle.Remains, title string) {
+	if len(remains) == 0 {
+		return
+	}
+	text.section(title)
+	for _, target := range remains {
+		label := "Machine " + target.Machine
+		if target.Machine == "" {
+			label = target.Place
+		}
+		lines := make([]string, 0, len(target.Lines))
+		for _, line := range target.Lines {
+			shown := line.Object
+			if cluster, found := strings.CutPrefix(line.Location, "cluster/"); found {
+				shown += " on cluster " + cluster
+			}
+			lines = append(lines, escapeDisplayLine(shown+" ("+line.Why+")"))
+		}
+		text.fields(field{Label: escapeDisplayLine(label), Value: strings.Join(lines, "; ")})
+	}
+}

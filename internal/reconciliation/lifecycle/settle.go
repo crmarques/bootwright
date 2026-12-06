@@ -41,6 +41,9 @@ func (s engine) finishSettled(ctx context.Context, name string, decided operatio
 		err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {
 			var err error
 			result.Blocks, err = s.recordedBlockResults(ctx, s.store(view), decided.operation, decided.plan, decided.states, "")
+			if err == nil && decided.operation.Verb == reconciliation.Destroy && decided.verb == reconciliation.Destroy {
+				result.Remains, err = remainsOf(ctx, s.store(view), decided)
+			}
 			return err
 		})
 		if err != nil {

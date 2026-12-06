@@ -116,6 +116,9 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 	if err := s.admitApply(ctx, name, decided); err != nil {
 		return nil, err
 	}
+	if decided.remains, err = s.remainsIn(ctx, name, decided); err != nil {
+		return nil, err
+	}
 	// An authorization refusal names steps the operator has already seen.
 	if err := s.present(ctx, name, decided); err != nil {
 		return nil, err

@@ -58,6 +58,7 @@ type operationPlan struct {
 	running []string
 	takes   []string
 	entry   []reconciliation.Block
+	remains reconciliation.Remains
 	// basis is the durable state this transition was planned from. For a fresh
 	// removal it is the incomplete operation the removal takes the place of,
 	// which is the context's current operation. It is not always source: a

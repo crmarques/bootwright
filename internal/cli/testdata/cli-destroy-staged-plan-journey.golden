@@ -17,10 +17,12 @@
       remove-rhel-01
       keeps the installed system of rhel-01
 
+  Remains after this destroy
+    controller  the installed system of rhel-01 (outlives this context)
+
     Concurrency  4 waves, widest 1 step
     Floor        machines and every stage built on it
     Keeps        artifact-server-lab-artifacts, substrate-host-lab-libvirt
-    Residue      machine-rhel-01: the installed system of rhel-01
     Restore      the next apply restores the 4 steps this takes back over the 2 it keeps, whose
                  frozen values change only once a destroy takes them back
     Requires     --authorize data-loss=0e18b0f946beb832 (step 4)

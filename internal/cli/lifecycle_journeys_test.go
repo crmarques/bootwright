@@ -104,6 +104,23 @@ func journeyApplied() *lifecycletest.Fixture {
 	return f
 }
 
+func journeyRemaining() *lifecycletest.Fixture {
+	blocks := journeyBlocks()
+	for index := range blocks {
+		if blocks[index].ID == journeyMachine {
+			blocks[index].ClusterOwners = []string{"ocp-01"}
+		}
+	}
+	f := lifecycletest.New(blocks,
+		lifecycletest.Declaring(journeyMachine, reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.RootOf("rhel-01"), "the server and everything installed on it", reconciliation.RetainedReleasedMachine)),
+		lifecycletest.Impacting(journeyMachine, "metadata-clear serial:LAB-RHEL-01-D01"),
+		lifecycletest.Declaring(journeyCluster,
+			reconciliation.RetainedEffect(reconciliation.EffectData, "cluster/ocp-01", "the installed cluster ocp-01 on its nodes' disks", reconciliation.RetainedReleasedMachine),
+			reconciliation.RetainedEffect(reconciliation.EffectHostSetting, reconciliation.RootOf("arbiter-01"), "the chrony package and /etc/chrony.conf", reconciliation.RetainedOperatorHost)))
+	journeyApply(f, journeyContext())
+	return f
+}
+
 func journeyStaged() *lifecycletest.Fixture {
 	f := journeyApplied()
 	journeyDestroy(f, lifecycle.DestroyRequest{Command: lifecycle.Command{Floor: string(reconciliation.StageMachines)}})
@@ -187,6 +204,9 @@ func lifecycleJourneys() map[string]journey {
 		},
 		"cli-destroy-done-journey":       func() any { return journeyDestroy(journeyApplied(), lifecycle.DestroyRequest{}) },
 		"cli-destroy-keep-going-journey": func() any { return journeyPartialCleanup() },
+		"cli-destroy-remains-plan": func() any {
+			return journeyPlan(journeyRemaining(), lifecycle.PlanRequest{Verb: reconciliation.Destroy})
+		},
 		"cli-destroy-paused-for-stop-journey": func() any {
 			return journeyDestroy(journeyKeptRunning(), lifecycle.DestroyRequest{})
 		},
@@ -226,6 +246,7 @@ func lifecycleQuestions() map[string]func() confirm.Question {
 		"cli-confirm-destroy-widened": func() confirm.Question {
 			return journeyAsked(journeyUnfinishedStaged(), lifecycle.DestroyRequest{Command: lifecycle.Command{Floor: string(reconciliation.StageSubstrates)}})
 		},
+		"cli-confirm-destroy-remains": func() confirm.Question { return journeyAsked(journeyRemaining(), lifecycle.DestroyRequest{}) },
 		"cli-confirm-destroy-abandon": func() confirm.Question {
 			return journeyAsked(journeyAbandoned(), lifecycle.DestroyRequest{Command: lifecycle.Command{Relaxations: map[string]string{"rhel-01": lifecycle.Abandon}}})
 		},

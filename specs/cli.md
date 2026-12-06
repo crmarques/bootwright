@@ -278,8 +278,9 @@ asked on the terminal its answer is read from
 ([streams](cli/output.md#streams-and-exit-status)). An `apply` or `destroy`
 question names the `Plan digest` its plan prints last (the `plan` member's
 first 12 hex characters), its steps, a staged destroy's floor and kept steps,
-the `data-loss` steps with the Machines and disks they affect, and any
-widening. A service with no confirmer refuses every question
+the `data-loss` steps with the Machines and disks they affect, any
+widening, and for a destroy how many Machines keep effects named under its
+[Remains](state-reconciliation.md#remains-after-this-destroy). A service with no confirmer refuses every question
 (`runtime.internal`), with a remedy to report the build. Only `y` or `yes`, case-insensitive with surrounding
 whitespace ignored, accepts. Read one answer of at most 64 bytes including LF
 without read-ahead. Decline, non-interactive input, cancellation or an I/O
@@ -796,7 +797,10 @@ each step an erase relaxation changes, naming the Machine and the method in the
 step's description, so the relaxation is reviewed in the plan and bound by its
 `data-loss` digest. A step an abandonment leaves in place carries the
 description and impacts its capability gives, which name what stays on the
-host, and consumes no authorization. Then they check the authorizations, then ask the ordinary
+host, and consumes no authorization. A `destroy` plan, and its result once
+done, then name under `Remains after this destroy` what stays on each Machine
+and elsewhere ([Remains](state-reconciliation.md#remains-after-this-destroy));
+a partial or keep-going result names `Remaining cleanup` instead. Then they check the authorizations, then ask the ordinary
 confirmation. A required token not
 supplied, or a supplied one the frozen plan holds no step for, then
 refuses `authorize.missing` or `authorize.unneeded`, naming the consuming steps by their number

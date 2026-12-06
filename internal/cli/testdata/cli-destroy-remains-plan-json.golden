@@ -1,0 +1,180 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "destroy",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "context": {
+      "name": "lab",
+      "mode": "ready"
+    },
+    "verb": "destroy",
+    "steps": [
+      {
+        "id": "addon-logging-ocp-01",
+        "description": "remove ClusterAddonBinding lab.logging",
+        "kind": "ClusterAddonBinding",
+        "object": "lab.logging",
+        "stage": "add-ons",
+        "impacts": [
+          "remove-lab.logging"
+        ],
+        "state": "pending",
+        "selection": "",
+        "waitsOn": "",
+        "after": [],
+        "wave": 1,
+        "consumes": []
+      },
+      {
+        "id": "addon-gitops-ocp-01",
+        "description": "remove ClusterAddonBinding lab.gitops",
+        "kind": "ClusterAddonBinding",
+        "object": "lab.gitops",
+        "stage": "add-ons",
+        "impacts": [
+          "remove-lab.gitops"
+        ],
+        "state": "pending",
+        "selection": "",
+        "waitsOn": "",
+        "after": [
+          1
+        ],
+        "wave": 2,
+        "consumes": []
+      },
+      {
+        "id": "cluster-install-ocp-01",
+        "description": "remove OpenShiftCluster ocp-01",
+        "kind": "OpenShiftCluster",
+        "object": "ocp-01",
+        "stage": "clusters",
+        "impacts": [
+          "remove-ocp-01"
+        ],
+        "state": "pending",
+        "selection": "",
+        "waitsOn": "",
+        "after": [
+          2
+        ],
+        "wave": 3,
+        "consumes": [],
+        "retains": [
+          "the installed cluster ocp-01 on its nodes' disks",
+          "the chrony package and /etc/chrony.conf"
+        ]
+      },
+      {
+        "id": "machine-rhel-01",
+        "description": "remove Machine rhel-01",
+        "kind": "Machine",
+        "object": "rhel-01",
+        "stage": "machines",
+        "impacts": [
+          "remove-rhel-01",
+          "metadata-clear serial:LAB-RHEL-01-D01"
+        ],
+        "state": "pending",
+        "selection": "",
+        "waitsOn": "",
+        "after": [
+          3
+        ],
+        "wave": 4,
+        "consumes": [],
+        "retains": [
+          "the server and everything installed on it"
+        ]
+      },
+      {
+        "id": "substrate-host-lab-libvirt",
+        "description": "remove InfraProvider lab-libvirt",
+        "kind": "InfraProvider",
+        "object": "lab-libvirt",
+        "stage": "substrates",
+        "impacts": [
+          "remove-lab-libvirt"
+        ],
+        "state": "pending",
+        "selection": "",
+        "waitsOn": "",
+        "after": [
+          4
+        ],
+        "wave": 5,
+        "consumes": []
+      },
+      {
+        "id": "artifact-server-lab-artifacts",
+        "description": "remove ArtifactServer lab-artifacts",
+        "kind": "ArtifactServer",
+        "object": "lab-artifacts",
+        "stage": "infrastructure-services",
+        "impacts": [
+          "remove-lab-artifacts"
+        ],
+        "state": "pending",
+        "selection": "",
+        "waitsOn": "",
+        "after": [
+          5
+        ],
+        "wave": 6,
+        "consumes": []
+      }
+    ],
+    "stages": [],
+    "waves": 6,
+    "widest": 1,
+    "bound": 1,
+    "startable": 0,
+    "deferred": 0,
+    "continuation": false,
+    "finalizes": false,
+    "stops": [],
+    "stopsAfterOnline": [],
+    "remains": [
+      {
+        "machine": "arbiter-01",
+        "lines": [
+          {
+            "object": "the chrony package and /etc/chrony.conf",
+            "location": "machine/arbiter-01/root",
+            "why": "your host; Bootwright did not install it"
+          }
+        ]
+      },
+      {
+        "machine": "rhel-01",
+        "lines": [
+          {
+            "object": "the installed cluster ocp-01 on its nodes' disks",
+            "location": "cluster/ocp-01",
+            "why": "released, left as it is"
+          },
+          {
+            "object": "serial:LAB-RHEL-01-D01",
+            "location": "machine/rhel-01/disk/serial:LAB-RHEL-01-D01",
+            "why": "cleared, not sanitized"
+          },
+          {
+            "object": "the server and everything installed on it",
+            "location": "machine/rhel-01/root",
+            "why": "released, left as it is"
+          }
+        ]
+      }
+    ],
+    "plan": "5d21f0c9b1512a7c28efcd512f1c4ac1f7df2270d384a4f927a4093b42b72b9c",
+    "receipt": {
+      "operation": "none",
+      "verb": "plan",
+      "state": "preview",
+      "next": "destroy"
+    }
+  },
+  "diagnostics": [],
+  "logs": []
+}

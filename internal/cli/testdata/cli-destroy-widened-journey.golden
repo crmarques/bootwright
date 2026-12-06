@@ -6,6 +6,9 @@
   Substrates
     [DONE] remove InfraProvider lab-libvirt (changed)
 
+  Remains after this destroy
+    controller  the installed system of rhel-01 (outlives this context)
+
     Logs    /var/log/bootwright/contexts/lab/operations/op-03030303030303030303030303030303
     Follow  bootwright logs --context lab --operation op-03030303030303030303030303030303
 operation: op-03030303030303030303030303030303

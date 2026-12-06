@@ -1,0 +1,44 @@
+  Destroy plan
+    Preview only; no changes have been made.
+
+  Plan
+  Add-ons · 2 blocks
+    ○ 1. remove ClusterAddonBinding lab.logging · pending
+      remove-lab.logging
+    ○ 2. remove ClusterAddonBinding lab.gitops · pending
+      remove-lab.gitops
+
+  Clusters · 1 block
+    ○ 3. remove OpenShiftCluster ocp-01 · pending
+      remove-ocp-01
+      keeps the installed cluster ocp-01 on its nodes' disks
+      keeps the chrony package and /etc/chrony.conf
+
+  Machines · 1 block
+    ○ 4. remove Machine rhel-01 · pending
+      remove-rhel-01
+      metadata-clear serial:LAB-RHEL-01-D01
+      keeps the server and everything installed on it
+
+  Substrates · 1 block
+    ○ 5. remove InfraProvider lab-libvirt · pending
+      remove-lab-libvirt
+
+  Infrastructure · 1 block
+    ○ 6. remove ArtifactServer lab-artifacts · pending
+      remove-lab-artifacts
+
+  Remains after this destroy
+    Machine arbiter-01  the chrony package and /etc/chrony.conf (your host; Bootwright did not
+                        install it)
+    Machine rhel-01  the installed cluster ocp-01 on its nodes' disks on cluster ocp-01
+                     (released, left as it is); serial:LAB-RHEL-01-D01 (cleared, not
+                     sanitized); the server and everything installed on it (released, left as
+                     it is)
+
+    Concurrency  6 waves, widest 1 step
+    Plan digest  5d21f0c9b151
+operation: none
+verb: plan
+state: preview
+next: destroy

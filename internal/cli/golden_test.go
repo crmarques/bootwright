@@ -824,6 +824,9 @@ func cliGoldens() []cliGolden {
 			result.Warnings = []diagnostics.Diagnostic{shadowedRoute()}
 			r.result.lifecycleStatus = result
 		}},
+		{golden: "cli-destroy-remains-plan-json", args: "destroy --dry-run --output json", record: func(r *dispatchRecord) {
+			r.result.lifecyclePlan = journeyPlan(journeyRemaining(), lifecycle.PlanRequest{Verb: "destroy"})
+		}},
 		{golden: "cli-destroy", args: "destroy --yes", record: func(r *dispatchRecord) {
 			r.result.lifecycleOperation = journeyOperation("cli-destroy-done-journey")
 		}},

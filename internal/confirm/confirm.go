@@ -72,6 +72,7 @@ type PlanBinding struct {
 	Widening  string
 	Attended  bool
 	Retained  []string
+	Remains   int
 }
 
 // ServerKey is the server identity a trust-on-first-use question shows.

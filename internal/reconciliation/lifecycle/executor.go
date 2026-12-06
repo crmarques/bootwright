@@ -255,6 +255,7 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 	}
 	logging.close(ctx, log)
 	final, terminal := s.finish(recordingContext(ctx), tx, store, operation, plan, decided.selection, reconciliation.Pause(boundary), logging.faulted(), result)
+	terminal = doneRemains(recordingContext(ctx), store, decided, final, terminal)
 	if result.KeepGoing && len(result.Blocks) != 0 && result.Receipt.State != string(reconciliation.OperationDone) {
 		result.RetiringWithHosts = pendingRetirements(plan, decided.phases, states)
 	}

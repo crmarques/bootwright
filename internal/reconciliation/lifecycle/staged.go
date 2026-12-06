@@ -894,7 +894,7 @@ func (s engine) planBinding(decided operationPlan) (*confirm.PlanBinding, error)
 	if err != nil {
 		return nil, err
 	}
-	binding := &confirm.PlanBinding{Digest: digest, Steps: len(decided.plan.Blocks), Widening: decided.widened()}
+	binding := &confirm.PlanBinding{Digest: digest, Steps: len(decided.plan.Blocks), Widening: decided.widened(), Remains: decided.remains.Machines()}
 	if floor := decided.floor(); decided.verb == reconciliation.Destroy && floor.staged() {
 		binding.Floor, binding.Kept = floor.flags(), len(decided.kept)
 	}
@@ -934,7 +934,7 @@ func (t operationPlan) scope() *StagedScope {
 	if t.verb != reconciliation.Destroy || !floor.staged() {
 		return nil
 	}
-	scope := &StagedScope{Floor: string(floor.stage), Clusters: append([]string{}, floor.clusters...), Removed: []string{}, Kept: append([]string{}, t.kept...), Residue: []string{}, KeptPowerTargets: []string{}}
+	scope := &StagedScope{Floor: string(floor.stage), Clusters: append([]string{}, floor.clusters...), Removed: []string{}, Kept: append([]string{}, t.kept...), KeptPowerTargets: []string{}}
 	stage := t.stage
 	if stage == nil && !t.fresh && staged(t.operation) {
 		stage = t.operation.Stage
@@ -946,11 +946,6 @@ func (t operationPlan) scope() *StagedScope {
 	}
 	for _, block := range t.plan.Blocks {
 		scope.Removed = append(scope.Removed, block.ID)
-		if block.Inverse != nil {
-			for _, kept := range block.Inverse.Kept() {
-				scope.Residue = append(scope.Residue, block.ID+": "+kept)
-			}
-		}
 	}
 	return scope
 }
@@ -973,7 +968,6 @@ type StagedScope struct {
 	Clusters         []string
 	Removed          []string
 	Kept             []string
-	Residue          []string
 	KeptPowerTargets []string
 }
 

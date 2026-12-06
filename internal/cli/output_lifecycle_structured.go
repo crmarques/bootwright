@@ -108,6 +108,7 @@ type planPresentation struct {
 	StopsAfterOnline   []string                `json:"stopsAfterOnline"`
 	AuthorizationSteps []int                   `json:"authorizationSteps,omitempty"`
 	Authorizations     []string                `json:"authorizations,omitempty"`
+	Remains            []remainsPresentation   `json:"remains,omitempty"`
 	Plan               string                  `json:"plan,omitempty"`
 	Receipt            receiptPresentation     `json:"receipt"`
 }
@@ -123,7 +124,7 @@ func displayPlan(result *lifecycle.PlanResult) planPresentation {
 	shown.Later, shown.Blocked, shown.Excluded = result.Later, result.Blocked, result.Excluded
 	shown.AuthorizationSteps = slices.Clone(result.AuthorizationSteps)
 	shown.AddsTo, shown.TakesBack, shown.Scope = escapeDisplayLine(result.AddsTo), displayLines(result.TakesBack), displayScope(result.Scope)
-	shown.Restores, shown.PowersOn = escapeDisplayLine(result.Restores), displayLines(result.PowersOn)
+	shown.Restores, shown.PowersOn, shown.Remains = escapeDisplayLine(result.Restores), displayLines(result.PowersOn), displayRemains(result.Remains)
 	if w := result.Widens; w != nil {
 		shown.Widens = &wideningPresentation{Operation: escapeDisplayLine(w.Operation), From: escapeDisplayLine(w.From), FromClusters: displayLines(w.FromClusters)}
 	}
@@ -145,6 +146,7 @@ type operationPresentation struct {
 	Recovered         string                       `json:"recovered"`
 	Next              string                       `json:"next"`
 	Scope             *scopePresentation           `json:"scope,omitempty"`
+	Remains           []remainsPresentation        `json:"remains,omitempty"`
 	Receipt           receiptPresentation          `json:"receipt"`
 }
 
@@ -155,8 +157,34 @@ type scopePresentation struct {
 	Clusters         []string `json:"clusters"`
 	RemovedSteps     []string `json:"removedSteps"`
 	KeptSteps        []string `json:"keptSteps"`
-	Residue          []string `json:"residue"`
 	KeptPowerTargets []string `json:"keptPowerTargets"`
+}
+
+type remainsPresentation struct {
+	Machine string                    `json:"machine,omitempty"`
+	Place   string                    `json:"place,omitempty"`
+	Lines   []remainsLinePresentation `json:"lines"`
+}
+
+type remainsLinePresentation struct {
+	Object   string `json:"object"`
+	Location string `json:"location"`
+	Why      string `json:"why"`
+}
+
+func displayRemains(remains lifecycle.Remains) []remainsPresentation {
+	if len(remains) == 0 {
+		return nil
+	}
+	shown := make([]remainsPresentation, 0, len(remains))
+	for _, target := range remains {
+		lines := make([]remainsLinePresentation, 0, len(target.Lines))
+		for _, line := range target.Lines {
+			lines = append(lines, remainsLinePresentation{Object: escapeDisplayLine(line.Object), Location: escapeDisplayLine(line.Location), Why: escapeDisplayLine(line.Why)})
+		}
+		shown = append(shown, remainsPresentation{Machine: escapeDisplayLine(target.Machine), Place: escapeDisplayLine(target.Place), Lines: lines})
+	}
+	return shown
 }
 
 type wideningPresentation struct {
@@ -169,7 +197,7 @@ func displayScope(scope *lifecycle.StagedScope) *scopePresentation {
 	if scope == nil {
 		return nil
 	}
-	return &scopePresentation{Floor: escapeDisplayLine(scope.Floor), Clusters: displayLines(scope.Clusters), RemovedSteps: displayLines(scope.Removed), KeptSteps: displayLines(scope.Kept), Residue: displayLines(scope.Residue), KeptPowerTargets: displayLines(scope.KeptPowerTargets)}
+	return &scopePresentation{Floor: escapeDisplayLine(scope.Floor), Clusters: displayLines(scope.Clusters), RemovedSteps: displayLines(scope.Removed), KeptSteps: displayLines(scope.Kept), KeptPowerTargets: displayLines(scope.KeptPowerTargets)}
 }
 
 type operationBlockPresentation struct {
@@ -185,7 +213,7 @@ type operationBlockPresentation struct {
 }
 
 func displayOperation(result *lifecycle.OperationResult) operationPresentation {
-	shown := operationPresentation{KeepGoing: result.KeepGoing, RetiringWithHosts: displayLines(result.RetiringWithHosts), Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Blocks: []operationBlockPresentation{}, Settled: result.Settled, Recovered: escapeDisplayLine(result.Recovered), Next: escapeDisplayLine(result.NextCommand), Scope: displayScope(result.Scope), Receipt: displayReceipt(result.Receipt)}
+	shown := operationPresentation{KeepGoing: result.KeepGoing, RetiringWithHosts: displayLines(result.RetiringWithHosts), Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Blocks: []operationBlockPresentation{}, Settled: result.Settled, Recovered: escapeDisplayLine(result.Recovered), Next: escapeDisplayLine(result.NextCommand), Scope: displayScope(result.Scope), Remains: displayRemains(result.Remains), Receipt: displayReceipt(result.Receipt)}
 	for _, b := range result.Blocks {
 		block := operationBlockPresentation{ID: escapeDisplayLine(b.ID), Description: escapeDisplayLine(b.Description), Stage: escapeDisplayLine(b.Stage), State: escapeDisplayLine(b.State), Outcome: escapeDisplayLine(b.Outcome), Attempts: b.Attempts}
 		if b.Unresolved != nil {

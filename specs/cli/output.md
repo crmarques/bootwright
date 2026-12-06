@@ -331,7 +331,7 @@ and their output goldens:
 
 | Command | Result fields |
 | --- | --- |
-| `apply`, `destroy`, `machine enroll` | optional `keepGoing`, optional `remaining`, optional `retiringWithHosts`, `context`, `verb`, `steps`, optional `blocks`, optional `settled`, optional `recovered`, optional `next`, optional `scope`, `receipt`, optional `checks`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `takesBack`, optional `powersOn`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `plan` |
+| `apply`, `destroy`, `machine enroll` | optional `keepGoing`, optional `remaining`, optional `retiringWithHosts`, `context`, `verb`, `steps`, optional `blocks`, optional `settled`, optional `recovered`, optional `next`, optional `scope`, optional `remains`, `receipt`, optional `checks`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `takesBack`, optional `powersOn`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `plan` |
 | `catalog add-ons info` | `package` |
 | `catalog add-ons list` | `addOns` |
 | `catalog artifact add`, `catalog artifact delete` | `name`, `outcome`, `size`, `sha256` |
@@ -358,7 +358,7 @@ and their output goldens:
 | `machine bmc restart`, `machine media eject`, `machine restart`, `machine start`, `machine stop` | `context`, `verb`, `machines` |
 | `machine check` | `context`, `machine`, `checks` |
 | `machine cp` | `context`, `source`, `machines` |
-| `machine discover` | optional `keepGoing`, optional `checks`, optional `context`, optional `verb`, optional `steps`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `settled`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `takesBack`, optional `powersOn`, optional `scope`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `plan`, optional `receipt`, optional `operation`, optional `inventories`, optional `next` |
+| `machine discover` | optional `keepGoing`, optional `checks`, optional `context`, optional `verb`, optional `steps`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `settled`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `takesBack`, optional `powersOn`, optional `scope`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `remains`, optional `plan`, optional `receipt`, optional `operation`, optional `inventories`, optional `next` |
 | `machine disk-check` | `status`, `expectedBytes`, `wwnMatches`, optional `serialMatches`, `exactMatches`, `disks` |
 | `machine info`, `machine list` | `context`, `machines`, `powerRead` |
 | `machine inventory` | `inventories` |
@@ -423,6 +423,17 @@ the step's impacts as `keeps <retained>`, `leaves with <step>, <step>`,
 as `settled by declaration: runs no adapter, lends nothing`, which the human
 `status --history` also prints under that step
 (`TestTheHistoryNamesAStepSettledByDeclaration`).
+A `destroy` preview, and a `destroy` result whose receipt is `done`, also
+carry `remains`, omitted when empty: the
+[Remains after this destroy](../state-reconciliation.md#remains-after-this-destroy)
+as `[{machine, place, lines: [{object, location, why}]}]`, `machine` set for a
+Machine's section and `place` (`controller`, `provider/<h>`, `external/<ref>`,
+`service/<kind>/<name>`, or `cluster/<c>` when no Machine step owns the
+cluster) otherwise, derived at read time and never stored. A staged destroy's
+`scope` names no residue; its kept effects are under `remains`. The human
+output prints them as the `Remains after this destroy` section, one field per
+Machine and place, each line `<object> (<why>)` with `on cluster <c>` after a
+cluster object's name.
 `blocks` lists
 what an `apply` or `destroy` reached for those blocks: `id`, `description`,
 `stage`, `state`, `outcome`, `attempts`, for an unproved block `unresolved`, and

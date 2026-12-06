@@ -3658,7 +3658,8 @@ set, its own scope with what every staged destroy it `replaces` took back.
   which the preview then chooses, while the restore's own admission would
   admit the selected input; otherwise `status` and the preview name `destroy`
   and only the whole destroy. The plan and operation results carry `scope` (floor, clusters,
-  removed and kept steps, residue, kept power targets), `widens` its `from`
+  removed and kept steps, kept power targets) and `remains` (the
+  [Remains](#remains-after-this-destroy)), `widens` its `from`
   and `fromClusters`, and status carries `stage` with its clusters.
 
 ## Frozen requests and contract guards
@@ -3901,7 +3902,8 @@ reason and the preview prints after it; any other disposition refuses one. A
 claim that names an exit keeps its own reason and exit under `released-machine`
 and `operator-owned-host`, which explain only why the Machine stays, and loses
 them only to `operator-waiver` and `operator-abandonment`. A cluster takes the
-reason all its node Machines share.
+reason all its node Machines share. What a destroy retains is named to the
+operator as the [Remains after this destroy](#remains-after-this-destroy).
 An effect claimed `taken-back-by` on a `service/<kind>/<name>` location is
 taken back by the one other step of the removal of that kind and name that
 takes action and depends on it, which the plan freezes as its block; none
@@ -5702,3 +5704,36 @@ Not yet met: a service, object gateway or NVMe-oF block that a continuation
 runs after its cluster block completed writes no authfile again, so the
 manager's pulls for it on each host present the login that host's
 authorization retained; tracked as [B1735](milestones/m2.md#b1735).
+
+### Remains after this destroy
+
+A destroy's preview, its confirmation, its done result and the
+[context deletion plan](contexts.md#permanent-deletion) after it name what the
+destroy leaves in place under `Remains after this destroy`. The view is
+derived from the frozen inverses of the removal lineage, the destroy's own plan
+after the removals it replaces, a later step of the same identity winning, and
+is never stored: no record, log line or evidence holds it
+(`TestRemainsIsDerivedAndNeverStored`,
+`TestARemovalThatReplacesAnotherNamesWhatBothLeave`). It names every effect
+whose [disposition](#removal-dispositions) is `retained`, never one that is
+`removed`, `leaves-with`, `absent` or `taken-back-by`, grouped by Machine for a
+`machine/<m>/...` location and under every Machine whose Machine step freezes
+the cluster among its cluster owners for `cluster/<c>`, and by place
+otherwise. Each line carries the engine's phrase for its reason, never the
+capability's text: `released-machine` "released, left as it is",
+`operator-owned-host` "your host; Bootwright did not install it",
+`shared-host-software` "shared host software", `set-only-setting` "a setting
+no removal reverts",
+`outlives-context` "outlives this context", `operator-waiver` "kept by
+erase=<m>:retain", `operator-abandonment` "left by abandon=<m>",
+`unproved-owner` and `not-read` each with its own phrase
+(`TestEveryRemainsReasonHasOnePhrase`). A cluster object every node Machine of
+which a staged destroy keeps reads "stays on <c>, which this destroy keeps"
+(`TestAStagedDestroyNamesTheClusterItKeeps`). A Machine step's frozen
+`metadata-clear <target>` impact adds the line "<target> (cleared, not
+sanitized)", and a `root-cleared` coverage the line "root disk (cleared, not
+sanitized)": a metadata clear counts a disk gone only where the plan says so.
+The confirmation adds how many Machines keep effects named under Remains; the
+count is outside the plan digest. A partial or keep-going result names
+`Remaining cleanup` instead. The environment-ha shape pins it
+(`TestTheEnvHaShapeDestroyNamesWhatRemains`).

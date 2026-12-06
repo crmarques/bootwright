@@ -549,6 +549,14 @@ func replacedChain(ctx context.Context, store recordReader, operation operations
 	return chain, nil
 }
 
+func (l lineage) frozenPlans() []reconciliation.Plan {
+	plans := make([]reconciliation.Plan, 0, len(l))
+	for _, member := range l {
+		plans = append(plans, member.plan)
+	}
+	return plans
+}
+
 func (l lineage) kept() map[string]bool {
 	kept := map[string]bool{}
 	for _, holding := range l.ownership().Holdings() {

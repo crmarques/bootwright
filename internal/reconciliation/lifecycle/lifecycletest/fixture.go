@@ -40,6 +40,8 @@ type config struct {
 	leaves   map[string]bool
 	retains  map[string][]string
 	consumes map[string][]string
+	effects  map[string][]reconciliation.LocatedEffect
+	impacts  map[string][]string
 }
 
 type Option func(*config)
@@ -77,6 +79,24 @@ func Retaining(block string, what ...string) Option {
 			c.retains = map[string][]string{}
 		}
 		c.retains[block] = what
+	}
+}
+
+func Declaring(block string, effects ...reconciliation.LocatedEffect) Option {
+	return func(c *config) {
+		if c.effects == nil {
+			c.effects = map[string][]reconciliation.LocatedEffect{}
+		}
+		c.effects[block] = append(c.effects[block], effects...)
+	}
+}
+
+func Impacting(block string, impacts ...string) Option {
+	return func(c *config) {
+		if c.impacts == nil {
+			c.impacts = map[string][]string{}
+		}
+		c.impacts[block] = append(c.impacts[block], impacts...)
 	}
 }
 
@@ -138,7 +158,7 @@ func New(definitions []reconciliation.BlockDefinition, options ...Option) *Fixtu
 			},
 		},
 	}
-	capability := &Capability{definitions: definitions, retains: chosen.retains, consumes: chosen.consumes}
+	capability := &Capability{definitions: definitions, retains: chosen.retains, consumes: chosen.consumes, effects: chosen.effects, impacts: chosen.impacts}
 	var served lifecycle.Capability = capability
 	switch {
 	case chosen.deletes != nil:

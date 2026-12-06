@@ -46,6 +46,7 @@ func (s engine) presentation(ctx context.Context, decided operationPlan) (PlanRe
 		result.External = slices.Clone(decided.binding.external)
 	}
 	result.AddsTo, result.Restores, result.Scope, result.Widens = decided.predecessor, decided.restores, decided.scope(), decided.widening()
+	result.Remains = decided.remains
 	if decided.restores != "" {
 		result.AddsTo = ""
 	}

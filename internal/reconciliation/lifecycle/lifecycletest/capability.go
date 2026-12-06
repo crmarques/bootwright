@@ -25,6 +25,8 @@ type Capability struct {
 	destroys    []string
 	retains     map[string][]string
 	consumes    map[string][]string
+	effects     map[string][]reconciliation.LocatedEffect
+	impacts     map[string][]string
 }
 
 func (c *Capability) Plan(context.Context, lifecycle.PlanInput) (lifecycle.CapabilityPlan, error) {
@@ -60,8 +62,8 @@ func (c *Capability) SecretClasses(block reconciliation.Block) (secrets.Classes,
 func (c *Capability) Removal(_ context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	return lifecycle.Removal{
 		Description: "remove " + block.Kind + " " + block.Object,
-		Impacts:     []string{"remove-" + block.Object},
-		Effects:     retained(c.retains[block.ID]),
+		Impacts:     append([]string{"remove-" + block.Object}, c.impacts[block.ID]...),
+		Effects:     append(retained(c.retains[block.ID]), c.effects[block.ID]...),
 		Consumes:    c.consumes[block.ID],
 		Groups:      []reconciliation.Group{{ID: "remove", Description: "remove it", Machines: []string{block.Object}}},
 		Reads:       true,

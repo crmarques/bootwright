@@ -229,6 +229,7 @@ type PlanResult struct {
 	External           []string
 	Warnings           []diagnostics.Diagnostic
 	Receipt            Receipt
+	Remains            reconciliation.Remains
 }
 
 type MachineOutcome struct {
@@ -307,6 +308,7 @@ type OperationResult struct {
 	Warnings    []diagnostics.Diagnostic
 	Receipt     Receipt
 	Scope       *StagedScope
+	Remains     reconciliation.Remains
 }
 
 // What a settled invocation may have done before it settled. Either performs

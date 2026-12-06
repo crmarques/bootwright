@@ -3,11 +3,13 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle/lifecycletest"
 )
 
 const stoppedJourney = "cli-destroy-paused-for-stop-journey"
@@ -56,5 +58,19 @@ func TestLifecycleConfirmationGoldens(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			matchesTextGolden(t, name, askedConfirmation(t, build()))
 		})
+	}
+}
+
+func TestRemainsWithdrawsNothingFromAPartialResult(t *testing.T) {
+	f := journeyFixture(lifecycletest.Retaining(journeyArtifact, "the artifact cache"))
+	journeyApply(f, journeyContext())
+	f.Fail(journeyCluster, errors.New("the cluster removal was refused"))
+	result := journeyDestroy(f, lifecycle.DestroyRequest{Command: lifecycle.Command{KeepGoing: true}})
+	if result.Receipt.State == "done" || len(result.Remains) != 0 {
+		t.Fatalf("the partial destroy is %s and names the Remains %+v", result.Receipt.State, result.Remains)
+	}
+	rendered := string(renderJourney(t, "cli-destroy-keep-going-journey", result))
+	if !strings.Contains(rendered, "Remaining cleanup") || strings.Contains(rendered, remainsTitle) {
+		t.Fatalf("the partial result renders:\n%s", rendered)
 	}
 }

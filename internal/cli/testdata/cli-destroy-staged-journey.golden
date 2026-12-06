@@ -9,6 +9,9 @@
   Machines
     [DONE] remove Machine rhel-01 (changed)
 
+  Remains after this destroy
+    controller  the installed system of rhel-01 (outlives this context)
+
     Logs    /var/log/bootwright/contexts/lab/operations/op-02020202020202020202020202020202
     Follow  bootwright logs --context lab --operation op-02020202020202020202020202020202
 operation: op-02020202020202020202020202020202

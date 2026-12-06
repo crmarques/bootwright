@@ -292,6 +292,11 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 	if finalizes {
 		guardedFinalization = len(decided.entry) != 0
 	}
+	if !decided.noop && !decided.unclaimed && !guardedFinalization {
+		if decided.remains, err = remainsOf(ctx, s.store(view), decided); err != nil {
+			return nil, operationPlan{}, basis{}, err
+		}
+	}
 	var result PlanResult
 	switch {
 	case finalizes && decided.noop || guardedFinalization:

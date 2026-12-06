@@ -228,9 +228,6 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 		if len(scope.Kept) != 0 {
 			closing = append(closing, field{Label: "Keeps", Value: strings.Join(scope.Kept, ", ")})
 		}
-		if len(scope.Residue) != 0 {
-			closing = append(closing, field{Label: "Residue", Value: strings.Join(scope.Residue, "; ")})
-		}
 		if len(scope.KeptPowerTargets) != 0 {
 			closing = append(closing, field{Label: "Kept power", Value: strings.Join(scope.KeptPowerTargets, "; ")})
 		}
@@ -253,6 +250,7 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 		closing = append(closing, field{Label: "Bootwright starts and stops again", Value: strings.Join(result.StopsAfterOnline, ", ")})
 	}
 	closing = append(closing, planClosing(result)...)
+	writeRemains(text, result.Remains, remainsTitle)
 	if len(closing) != 0 {
 		text.section("")
 		text.fields(closing...)
@@ -432,6 +430,9 @@ func writeLifecycleOperationAs(out io.Writer, result *lifecycle.OperationResult,
 	} else if len(result.Blocks) != 0 {
 		text.section("Result")
 		text.lifecycleOutcomes(result.Blocks)
+	}
+	if result.Receipt.State == "done" {
+		writeRemains(&text, result.Remains, remainsTitle)
 	}
 	closing := logFields(result.LogLocation, logsHint{Context: result.Context.Name, Operation: result.Receipt.Operation, Running: result.Receipt.State == "running"})
 	if result.NextCommand != "" {
