@@ -565,6 +565,7 @@ type Probe struct {
 	LendProduced     func(context.Context, ProducedInput) (secrets.Material, error)
 	Relaxations      map[string][]string
 	Consumers        []SurvivingConsumer
+	Machines         []string
 }
 
 // Execution presents a read-only adapter call without effect-attempt hooks.

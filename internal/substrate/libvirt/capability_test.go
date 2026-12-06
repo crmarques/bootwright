@@ -891,6 +891,27 @@ func TestTheProviderHostProbeExcludesThisContextsMachines(t *testing.T) {
 	}
 }
 
+// The probe names the Machines this removal removes, so only their domains
+// are left out; a leaked Machine's domain reads in use, and a listing with
+// more foreign domains than it carries says so.
+func TestTheProviderHostProbeExcludesOnlyTheRemovedMachines(t *testing.T) {
+	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(t, HostGuests{Request: "digest",
+		NetworkGuests: []GuestListing{{Name: "lab", GuestsAnswered: true, Foreign: []string{"Machine leaked"}}}})}}
+	probe := hostProbe(t)
+	probe.Machines = []string{"node-1", "node-2"}
+	state, err := NewHost(runner).Quiescent(context.Background(), probe)
+	if err != nil || runner.requests[0].MaterialValues["machines"] != "node-1,node-2" {
+		t.Fatalf("the probe ran %+v (%v)", runner.requests, err)
+	}
+	if state.State != lifecycle.Live || state.Reason != "network lab carries the domain of Machine leaked, which this removal does not remove" {
+		t.Fatalf("a leaked Machine's domain = %+v", state)
+	}
+	state, _ = hostQuiescence(t, HostGuests{Request: "digest", NetworkGuests: []GuestListing{{Name: "lab", GuestsAnswered: true, More: true, Foreign: []string{"vm-000"}}}})
+	if state.State != lifecycle.Live || state.Reason != "network lab carries more domains than the probe lists, among them domain vm-000" {
+		t.Fatalf("a crowded network = %+v", state)
+	}
+}
+
 func TestTheProviderHostProbeNamesAnUnansweredListingUnproved(t *testing.T) {
 	state, _ := hostQuiescence(t, HostGuests{Request: "digest", NetworkGuests: []GuestListing{{Name: "lab", GuestsAnswered: false}}})
 	if state.State != lifecycle.Unproved || !state.Unanswered {

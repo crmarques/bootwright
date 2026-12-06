@@ -5141,11 +5141,18 @@ it. A consumer is located on its hosted home's node Machines, else on its own
 hosts, and leaves when every located Machine leaves (deleted, or released and
 realized, and not abandoned). The produced-input and host-bound edges are
 folded into the frozen survivors as
-[quiescence before removal](#quiescence-before-removal) states. A service edge
-is not frozen: a consumer on a kept managed Machine refuses
-`destroy.consumer-survives` for every provider, through a temporary guard a
-fresh destroy that starts a removal runs before registration, in its preview
-too (`TestADestroyRefusesAKeptManagedServiceConsumerWhenItStartsARemoval`); a
+[quiescence before removal](#quiescence-before-removal) states. A consumer
+whose service use or location cannot be read counts as one on a kept managed
+Machine (`TestAnUnreadableServiceUseOrLocationCountsAsSurviving`). A service
+edge is not frozen (`TestAServiceEdgeLeavesTheFrozenRemovalUnchanged`): a
+consumer on a kept managed Machine refuses `destroy.consumer-survives` for
+every provider, through a temporary guard a fresh destroy that starts a
+removal runs before registration, in its preview too
+(`TestADestroyRefusesAKeptManagedServiceConsumerWhenItStartsARemoval`); no
+production binding places a service consumer on a kept managed Machine, so the
+guard refuses only an unreadable consumer until one does. A provided produced-input consumer
+keeps refusing as above
+(`TestAProvidedProducedInputConsumerStillRefuses`); a
 consumer on a provided host or the controller is outside the guarantee, so
 the apply warns of it with `plan.consumer-outlives-destroy`, and the fresh
 destroy's preview and result name it and leave that setting as it is
@@ -5153,8 +5160,10 @@ destroy's preview and result name it and leave that setting as it is
 removal gate hands each managed service the consumers of its edges that
 outlive the removal, and its quiescence answer names them and stays
 quiescent (`TestAManagedServiceQuiescenceNamesItsOutlivingConsumers`). A
-continued or replacing destroy, and a whole destroy over a staged one, run
-neither (`TestTheServiceEdgeGuardSkipsAContinuedDestroy`).
+destroy that continues an earlier removal runs neither
+(`TestTheServiceEdgeGuardSkipsAContinuedDestroy`); since only a destroy that
+starts a new flow from an apply runs them, a replacing destroy and a whole
+destroy over a staged one do not either.
 
 ## Physical disk safety
 

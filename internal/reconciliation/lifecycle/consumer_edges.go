@@ -7,6 +7,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 )
 
 type edgeClass int
@@ -39,23 +40,21 @@ func (s Service) serviceEdges(plan reconciliation.Plan) []consumerEdge {
 			continue
 		}
 		kinds, err := user.UsedServiceKinds(consumer)
-		if err != nil {
-			continue
-		}
-		machines := s.hostsOf(consumer)
-		if _, hosted := capability.(HostedConsumer); hosted {
-			_, machines = s.home(plan, consumer, capability)
-		}
+		machines, located := s.consumerHosts(plan, consumer, capability)
 		kept := slices.DeleteFunc(slices.Clone(machines), func(machine string) bool { return leaves[machine] })
-		if len(kept) == 0 {
+		class, machine := keptManagedEdge, ""
+		switch {
+		case err != nil || !located:
+		case len(kept) == 0:
 			continue
-		}
-		class, machine := providedEdge, kept[0]
-		if index := slices.IndexFunc(kept, func(machine string) bool { return installed[machine] }); index >= 0 {
-			class, machine = keptManagedEdge, kept[index]
+		default:
+			class, machine = providedEdge, kept[0]
+			if index := slices.IndexFunc(kept, func(machine string) bool { return installed[machine] }); index >= 0 {
+				class, machine = keptManagedEdge, kept[index]
+			}
 		}
 		for _, provider := range plan.Blocks {
-			if !slices.Contains(kinds, provider.Kind) || !infrastructureservices.IsService(api.Kind(provider.Kind)) || !slices.Contains(provider.Dependencies, consumer.ID) {
+			if err == nil && !slices.Contains(kinds, provider.Kind) || !infrastructureservices.IsService(api.Kind(provider.Kind)) || !slices.Contains(provider.Dependencies, consumer.ID) {
 				continue
 			}
 			if _, resolves := s.capabilities.Resolve(provider.Kind, provider.Implementation); !resolves {
@@ -65,6 +64,30 @@ func (s Service) serviceEdges(plan reconciliation.Plan) []consumerEdge {
 		}
 	}
 	return edges
+}
+
+func (s Service) consumerHosts(plan reconciliation.Plan, consumer reconciliation.Block, bound Capability) ([]string, bool) {
+	if _, hosted := bound.(HostedConsumer); hosted {
+		_, machines := s.home(plan, consumer, bound)
+		return machines, len(machines) != 0
+	}
+	answering, answers := bound.(Hosts)
+	if !answers || s.recordsNothing(consumer) {
+		return nil, true
+	}
+	uses, err := answering.Hosts(consumer)
+	return capability.Machines(uses), err == nil
+}
+
+func (s Service) removedMachines(plan reconciliation.Plan) []string {
+	var machines []string
+	for _, block := range plan.Blocks {
+		if link, own := s.ownHost(block); own && link.Relation == Realizes {
+			machines = append(machines, link.Machine)
+		}
+	}
+	slices.Sort(machines)
+	return slices.Compact(machines)
 }
 
 func (e consumerEdge) survivor() SurvivingConsumer {

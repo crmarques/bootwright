@@ -2,6 +2,7 @@ package libvirt
 
 import (
 	"context"
+	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -18,7 +19,8 @@ type HostGuests struct {
 type GuestListing struct {
 	Foreign        []string `json:"foreign"`
 	GuestsAnswered bool     `json:"guestsAnswered"`
-	Name           string   `json:"name"`
+	More           bool     `json:"more"`
+	Name          string   `json:"name"`
 }
 
 func decodeHostGuests(data []byte, digest string) (HostGuests, error) {
@@ -48,7 +50,7 @@ func (c HostCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (l
 		Remedy: "restore libvirt on the provider host"}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
 		Implementation: HostImplementation, Operation: "observe", Variable: hostVariable,
-		Canonical: canonical, Placement: request.Placement, Values: map[string]string{"quiescence": "true"},
+		Canonical: canonical, Placement: request.Placement, Values: map[string]string{"quiescence": "true", "machines": strings.Join(probe.Machines, ",")},
 	}))
 	if err != nil {
 		return unproved, ctx.Err()
@@ -64,8 +66,16 @@ func (c HostCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (l
 	}{{"network", guests.NetworkGuests}, {"trunk", guests.Trunks}} {
 		for _, listing := range listed.listings {
 			if len(listing.Foreign) != 0 {
-				return lifecycle.Quiescence{State: lifecycle.Live, Reason: listed.kind + " " + listing.Name + " carries domain " + listing.Foreign[0],
-					Remedy: "stop domain " + listing.Foreign[0] + " or detach it from " + listed.kind + " " + listing.Name + " on the provider host"}, nil
+				domain := "domain " + listing.Foreign[0]
+				if strings.HasPrefix(listing.Foreign[0], "Machine ") {
+					domain = "the domain of " + listing.Foreign[0] + ", which this removal does not remove,"
+				}
+				reason := listed.kind + " " + listing.Name + " carries " + domain
+				if listing.More {
+					reason = listed.kind + " " + listing.Name + " carries more domains than the probe lists, among them " + domain
+				}
+				return lifecycle.Quiescence{State: lifecycle.Live, Reason: strings.TrimSuffix(reason, ","),
+					Remedy: "stop " + domain + " or detach it from " + listed.kind + " " + listing.Name + " on the provider host"}, nil
 			}
 			unanswered = unanswered || !listing.GuestsAnswered
 		}

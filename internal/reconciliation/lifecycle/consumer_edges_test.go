@@ -2,6 +2,8 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -16,16 +18,20 @@ import (
 // bindings do.
 type serviceUsingCapability struct {
 	*consumingTestCapability
-	uses   map[string][]string
-	probed *sync.Map
+	uses    map[string][]string
+	probed  *sync.Map
+	failing map[string]bool
 }
 
 func (c serviceUsingCapability) Quiescent(ctx context.Context, probe Probe) (Quiescence, error) {
-	c.probed.Store(probe.Block.ID, probe.Consumers)
+	c.probed.Store(probe.Block.ID, probe)
 	return c.consumingTestCapability.Quiescent(ctx, probe)
 }
 
 func (c serviceUsingCapability) UsedServiceKinds(block reconciliation.Block) ([]string, error) {
+	if c.failing[block.ID] {
+		return nil, errors.New("unreadable service use")
+	}
 	return c.uses[block.ID], nil
 }
 
@@ -38,7 +44,7 @@ func serviceEdgeHarness(t *testing.T) (*harness, serviceUsingCapability) {
 	machines.releases["node"], c.removes["node"] = false, false
 	c.homes = map[string]reconciliation.ObjectRef{"consumer": {Kind: "ArtifactServer", Object: "cluster"}}
 	c.nodes = map[string][]string{"cluster": {"ocp-01"}}
-	user := serviceUsingCapability{consumingTestCapability: c, uses: map[string][]string{}, probed: &sync.Map{}}
+	user := serviceUsingCapability{consumingTestCapability: c, uses: map[string][]string{}, probed: &sync.Map{}, failing: map[string]bool{}}
 	h.reconfigure(func(cfg *TestConfig) {
 		cfg.Capabilities = keptResolver{
 			{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}:                                       user,
@@ -91,12 +97,20 @@ func TestTheServiceEdgeGuardSkipsAContinuedDestroy(t *testing.T) {
 	if _, err := destroy(h); err == nil {
 		t.Fatal("the seeded removal failure did not fire")
 	}
+	probed, _ := user.probed.Load("storage")
+	if probe, _ := probed.(Probe); !slices.Equal(probe.Machines, []string{"ocp-01", "rhel-01"}) {
+		t.Fatalf("the storage probe names the removed Machines %v", probe.Machines)
+	}
 	ran := len(h.capability.destroys)
 	user.uses["consumer"] = []string{"ArtifactServer"}
 	_, err := destroy(h)
 	if firstCode(err) == "destroy.consumer-survives" || len(h.capability.destroys) == ran {
 		t.Fatalf("the guard refused a continued destroy: %+v", diagnostics.Of(err))
 	}
+}
+
+func consumerRemoval(t *testing.T) reconciliation.Plan {
+	t.Helper()
 	applied, err := reconciliation.NewPlan(reconciliation.Apply, consumerDefinitions())
 	if err != nil {
 		t.Fatal(err)
@@ -105,8 +119,67 @@ func TestTheServiceEdgeGuardSkipsAContinuedDestroy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if survivors := h.service.computePhases(removal).survivors; len(survivors) != 0 {
-		t.Fatalf("a service edge entered the frozen survivor fold: %v", survivors)
+	return removal
+}
+
+// A service edge is never frozen: the removal's phases, its survivors and
+// retirements, are the same with the edge as without it.
+func TestAServiceEdgeLeavesTheFrozenRemovalUnchanged(t *testing.T) {
+	t.Parallel()
+	h, user := serviceEdgeHarness(t)
+	removal := consumerRemoval(t)
+	before := h.service.computePhases(removal)
+	user.uses["consumer"] = []string{"ArtifactServer"}
+	if len(h.service.serviceEdges(removal)) == 0 {
+		t.Fatal("the fixture found no service edge")
+	}
+	if machines := h.service.removedMachines(removal); !slices.Equal(machines, []string{"ocp-01", "rhel-01"}) {
+		t.Fatalf("the removal's realized Machines = %v", machines)
+	}
+	after := h.service.computePhases(removal)
+	if len(after.survivors) != 0 || !maps.Equal(before.retired, after.retired) || !maps.Equal(before.machines, after.machines) {
+		t.Fatalf("a service edge moved the frozen removal: survivors %v, retired %v to %v", after.survivors, before.retired, after.retired)
+	}
+}
+
+// A service use or a consumer location the removal cannot read counts as a
+// consumer that outlives it, as an unreadable produced input does: the guard
+// refuses rather than skipping the edge.
+func TestAnUnreadableServiceUseOrLocationCountsAsSurviving(t *testing.T) {
+	t.Parallel()
+	h, user := serviceEdgeHarness(t)
+	removal := consumerRemoval(t)
+	user.failing["consumer"] = true
+	if err := h.service.serviceEdgeGuardOwedToWP854(removal); firstCode(err) != "destroy.consumer-survives" {
+		t.Fatalf("an unreadable service use = %v", err)
+	}
+	user.failing["consumer"] = false
+	user.uses["consumer"] = []string{"ArtifactServer"}
+	user.homes["consumer"] = reconciliation.ObjectRef{}
+	if err := h.service.serviceEdgeGuardOwedToWP854(removal); firstCode(err) != "destroy.consumer-survives" {
+		t.Fatalf("an unlocated consumer = %v", err)
+	}
+}
+
+// OD40 warns of a provided service consumer, but a produced-input consumer on
+// a provided host keeps refusing until WP8.54 joins the folds.
+func TestAProvidedProducedInputConsumerStillRefuses(t *testing.T) {
+	t.Parallel()
+	h, user := serviceEdgeHarness(t)
+	machines := providedNode{}
+	h.reconfigure(func(cfg *TestConfig) {
+		resolver := cfg.Capabilities.(keptResolver)
+		for binding, capability := range resolver {
+			if binding.Kind == "Machine" {
+				machines.releasingMachine = capability.(releasingMachine)
+				resolver[binding] = machines
+			}
+		}
+	})
+	consumed(user.consumingTestCapability)
+	removal := consumerRemoval(t)
+	if err := survivorRefusal(removal.Blocks, h.service.computePhases(removal).survivors); firstCode(err) != "destroy.consumer-survives" {
+		t.Fatalf("a provided produced-input consumer = %v", err)
 	}
 }
 
@@ -177,8 +250,9 @@ func TestAProvidedServiceConsumerIsNamedAndTheDestroyRuns(t *testing.T) {
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) || !named(result.Warnings) {
 		t.Fatalf("the destroy = %+v (%+v)", result, diagnostics.Of(err))
 	}
-	consumers, _ := user.probed.Load("storage")
-	if found, _ := consumers.([]SurvivingConsumer); len(found) != 1 || found[0].Machine != "ocp-01" || found[0].Consumer.Object != "consumer" {
-		t.Fatalf("the provider's quiescence probe named %+v", consumers)
+	probed, _ := user.probed.Load("storage")
+	probe, _ := probed.(Probe)
+	if found := probe.Consumers; len(found) != 1 || found[0].Machine != "ocp-01" || found[0].Consumer.Object != "consumer" {
+		t.Fatalf("the provider's quiescence probe named %+v", found)
 	}
 }

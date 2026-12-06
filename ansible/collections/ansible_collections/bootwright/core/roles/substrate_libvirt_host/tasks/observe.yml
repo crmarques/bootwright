@@ -22,6 +22,7 @@
     phase: completed
     observed: true
     quiescence: '{{ bootwright_substrate_host_material.quiescence | default(false) | bool }}'
+    machines: '{{ bootwright_substrate_host_material.machines | default("") }}'
     outcome: unchanged
     digest: '{{ bootwright_substrate_host_digest }}'
     observation: '{{ substrate_libvirt_host_observed.observation }}'

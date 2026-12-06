@@ -424,8 +424,8 @@ it. A fresh destroy probes the host under the
 [removal gate](state-reconciliation.md#quiescence-before-removal) before it
 registers: an unrecorded observation publishes, instead of the evidence, each
 owned active network and present trunk with whether the hypervisor answered
-for its guests and only the domains this context does not own (its Machines
-probe themselves). Such a domain refuses `destroy.in-use`, naming it and the
+for its guests and every domain but the removed Machines', which probe
+themselves (a listing past its bound says there are more). Such a domain refuses `destroy.in-use`, naming it and the
 network or trunk, with stopping or detaching it as the remedy; an unanswered
 listing reads unproved. The removal still refuses, before it stops anything,
 while the hypervisor does not answer which domains are plugged into a managed

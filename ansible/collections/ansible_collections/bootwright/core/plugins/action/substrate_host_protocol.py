@@ -416,39 +416,50 @@ def absence(observation, request_digest):
 
 
 FOREIGN = "domain "
+OWN = "Machine "
 
 
-def foreign_guests(entry):
+def foreign_guests(entry, machines):
     """One owned network or trunk as a quiescence probe reads it: its name,
-    whether the hypervisor answered for its guests, and only the domains this
-    context does not own, since each of its own Machines is probed itself."""
+    whether the hypervisor answered for its guests, and the domains this
+    removal does not probe itself. A domain marked as one of this context's
+    Machines is excluded only when `machines`, the Machines the removal
+    removes, names it; a leaked or retired Machine's domain is foreign. At most
+    MAX_CONNECTIONS are listed and `more` says that others were left out."""
     guests = entry.get("guests") or []
-    if not isinstance(guests, list) or len(guests) > MAX_CONNECTIONS or not all(isinstance(guest, str) for guest in guests):
+    if not isinstance(guests, list) or not all(isinstance(guest, str) for guest in guests):
         raise ValueError("guest listing")
+    foreign = sorted([guest[len(FOREIGN):] for guest in guests if guest.startswith(FOREIGN)]
+                     + [guest for guest in guests if guest.startswith(OWN) and guest[len(OWN):] not in machines])
     return {
-        "foreign": sorted(guest[len(FOREIGN):] for guest in guests if guest.startswith(FOREIGN)),
+        "foreign": foreign[:MAX_CONNECTIONS],
         "guestsAnswered": bool(entry.get("guestsAnswered")),
+        "more": len(foreign) > MAX_CONNECTIONS,
         "name": str(entry.get("name", "")),
     }
 
 
-def quiescence(observation, request_digest):
+def quiescence(observation, request_digest, machines):
     """The probe form a quiescence read publishes instead of the evidence.
 
     It is never recorded: the engine decodes it only to decide whether a
-    domain outside this context is plugged into a network or trunk the host
-    owns, before a removal registers. The evidence form keeps the guest
-    listings out (B1291).
+    domain the removal does not probe is plugged into a network or trunk the
+    host owns, before a removal registers. The evidence form keeps the guest
+    listings out (B1291). `machines` is the comma-separated list of the
+    Machines the removal removes.
     """
+    if not isinstance(machines, str):
+        raise ValueError("machine list")
+    removed = {machine for machine in machines.split(",") if machine}
     networks = observation.get("networkGuests") or []
     trunks = [entry for entry in observation.get("trunks") or [] if entry.get("present")]
     if len(networks) > MAX_NETWORKS or len(trunks) > MAX_CONNECTIONS:
         raise ValueError("guest listing")
     return {
-        "networkGuests": [foreign_guests(entry) for entry in networks],
+        "networkGuests": [foreign_guests(entry, removed) for entry in networks],
         "postcondition": False,
         "request": adapter_protocol.request_digest(request_digest),
-        "trunks": [foreign_guests(entry) for entry in trunks],
+        "trunks": [foreign_guests(entry, removed) for entry in trunks],
     }
 
 
@@ -474,7 +485,7 @@ def completion(arguments):
     if arguments.get("quiescence"):
         if not arguments.get("observed"):
             raise ValueError("only an observation probes quiescence")
-        return quiescence(observation, request_digest), [], "not proved"
+        return quiescence(observation, request_digest, arguments.get("machines", "")), [], "not proved"
     if arguments.get("observed"):
         evidence = absence(observation, request_digest)
         if evidence["postcondition"]:
