@@ -122,7 +122,7 @@ type plannedTree struct {
 }
 
 func plannedTrees(input lifecycle.PlanInput, catalog api.Catalog) ([]plannedTree, error) {
-	requests, _, err := plannedRequests(input, nil, false)
+	requests, _, err := plannedRequests(input, nil, nil, false)
 	if err != nil {
 		return nil, err
 	}

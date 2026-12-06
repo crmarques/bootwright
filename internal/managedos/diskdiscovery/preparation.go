@@ -264,7 +264,7 @@ func (c Capability) refinementInventory(ctx context.Context, input lifecycle.Pre
 		if err != nil || input.AppliedEvidence == nil {
 			return nil, discoveryUnconfigured.Fail("disk refinement has no original inventory reader", "")
 		}
-		if _, err := c.Roots(ctx, lifecycle.PlanInput{Context: input.Context, State: input.State, Controller: controller, AppliedEvidence: input.AppliedEvidence}); err != nil {
+		if _, _, err := c.Roots(ctx, lifecycle.PlanInput{Context: input.Context, State: input.State, Controller: controller, AppliedEvidence: input.AppliedEvidence}); err != nil {
 			return nil, err
 		}
 		records, err := input.AppliedEvidence(ctx, installation.Kind, name)

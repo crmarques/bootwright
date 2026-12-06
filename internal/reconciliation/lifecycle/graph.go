@@ -93,7 +93,7 @@ func ancestorsOf(definitions []reconciliation.BlockDefinition, identity string) 
 	return ancestors
 }
 
-func (s Service) freezeTracedGraph(definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope, external func(reconciliation.ObjectRef) bool, roots map[string]bool, trace *graphTrace) (reconciliation.Plan, []reconciliation.ObjectRef, error) {
+func (s Service) freezeTracedGraph(definitions []reconciliation.BlockDefinition, scope *reconciliation.PreparationScope, external func(reconciliation.ObjectRef) bool, roots map[string]bool, shapes []reconciliation.BlockDefinition, trace *graphTrace) (reconciliation.Plan, []reconciliation.ObjectRef, error) {
 	definitions = dependOnEnrollment(definitions)
 	trace.passed(OriginEnrollment, definitions)
 	definitions = dependOnProvidedUpdates(definitions)
@@ -119,6 +119,9 @@ func (s Service) freezeTracedGraph(definitions []reconciliation.BlockDefinition,
 	trace.passed(OriginController, definitions)
 	if roots != nil {
 		definitions = preparedClosure(definitions, roots)
+	}
+	if definitions, err = s.pendingClosure(definitions, shapes); err != nil {
+		return reconciliation.Plan{}, nil, err
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
 	if err != nil {

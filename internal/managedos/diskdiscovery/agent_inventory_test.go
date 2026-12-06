@@ -122,7 +122,7 @@ func TestAnAgentApplyKeepsThePreparedInventoryUnchangedBesideItsPreflight(t *tes
 	if err != nil || len(fresh.Definitions) != 1 || fresh.Definitions[0].ID != DiscoveryBlockID(agentNode) {
 		t.Fatalf("apply without a prepared inventory = %+v (%v)", fresh.Definitions, err)
 	}
-	roots, err := owner.Roots(context.Background(), agentPlanInput(declared, nil, owned))
+	roots, _, err := owner.Roots(context.Background(), agentPlanInput(declared, nil, owned))
 	if err != nil || len(roots) != 0 {
 		t.Fatalf("Agent inventory entered the RHEL root proofs: %v (%v)", roots, err)
 	}

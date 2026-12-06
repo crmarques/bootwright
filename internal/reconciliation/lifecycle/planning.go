@@ -41,7 +41,7 @@ func (s engine) planFromEvidence(ctx context.Context, view View, state *compilat
 			return s.retainPreparedOwnership(ctx, view, definitions, scope)
 		}
 	}
-	planned, binding, err := s.planWith(ctx, view.Identity(), state, scope, evidence, retain)
+	planned, binding, err := s.planWith(ctx, view.Identity(), state, scope, evidence, retain, nil)
 	return planned.Plan, binding, err
 }
 
@@ -50,13 +50,18 @@ type OfflinePlan struct {
 	Definitions  []reconciliation.BlockDefinition
 	Reservations []infrastructureservices.HostReservation
 	Origins      []EdgeOrigin
+	Pending      []reconciliation.BlockDefinition
 }
 
 func PlanOffline(ctx context.Context, capabilities CapabilityResolver, options Options, identity ContextIdentity, state *compilation.State, evidence func(context.Context, string, string) ([]BlockEvidence, error)) (OfflinePlan, error) {
+	return PlanPendingOffline(ctx, capabilities, options, identity, state, evidence, nil)
+}
+
+func PlanPendingOffline(ctx context.Context, capabilities CapabilityResolver, options Options, identity ContextIdentity, state *compilation.State, evidence func(context.Context, string, string) ([]BlockEvidence, error), pendable []string) (OfflinePlan, error) {
 	if evidence == nil {
 		evidence = func(context.Context, string, string) ([]BlockEvidence, error) { return nil, nil }
 	}
-	planned, _, err := Service{capabilities: capabilities, options: options}.serving(command{}).planOffline(ctx, identity, state, evidence)
+	planned, _, err := Service{capabilities: capabilities, options: options}.serving(command{}).planOffline(ctx, identity, state, evidence, pendable)
 	return planned, err
 }
 
@@ -72,18 +77,18 @@ func PlanPreparationOffline(ctx context.Context, capabilities CapabilityResolver
 	if err := planner.refuseUnsupported(state, admitted); err != nil {
 		return OfflinePlan{}, err
 	}
-	planned, _, err := planner.planWith(ctx, identity, state, admitted, evidence, nil)
+	planned, _, err := planner.planWith(ctx, identity, state, admitted, evidence, nil, nil)
 	return planned, err
 }
 
-func (s engine) planOffline(ctx context.Context, identity ContextIdentity, state *compilation.State, evidence func(context.Context, string, string) ([]BlockEvidence, error)) (OfflinePlan, capabilityBinding, error) {
+func (s engine) planOffline(ctx context.Context, identity ContextIdentity, state *compilation.State, evidence func(context.Context, string, string) ([]BlockEvidence, error), pendable []string) (OfflinePlan, capabilityBinding, error) {
 	if err := s.refuseUnsupported(state, nil); err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err
 	}
-	return s.planWith(ctx, identity, state, nil, evidence, nil)
+	return s.planWith(ctx, identity, state, nil, evidence, nil, pendable)
 }
 
-func (s engine) planWith(ctx context.Context, identity ContextIdentity, state *compilation.State, scope *reconciliation.PreparationScope, evidence func(context.Context, string, string) ([]BlockEvidence, error), retain func([]reconciliation.BlockDefinition) ([]reconciliation.BlockDefinition, []string, error)) (OfflinePlan, capabilityBinding, error) {
+func (s engine) planWith(ctx context.Context, identity ContextIdentity, state *compilation.State, scope *reconciliation.PreparationScope, evidence func(context.Context, string, string) ([]BlockEvidence, error), retain func([]reconciliation.BlockDefinition) ([]reconciliation.BlockDefinition, []string, error), pendable []string) (OfflinePlan, capabilityBinding, error) {
 	controller, err := controllerMachine(state)
 	if err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err
@@ -92,11 +97,11 @@ func (s engine) planWith(ctx context.Context, identity ContextIdentity, state *c
 	if len(bindings) == 0 {
 		return OfflinePlan{}, capabilityBinding{}, planCapabilityMissing.Fail("no lifecycle capability is available for the selected state", "")
 	}
-	input := PlanInput{AppliedEvidence: evidence, Verb: reconciliation.Apply, Context: identity, State: state, Controller: controller, Preparation: scope, Derived: NewDerivations()}
+	input := PlanInput{AppliedEvidence: evidence, Verb: reconciliation.Apply, Context: identity, State: state, Controller: controller, Preparation: scope, Derived: NewDerivations(), Pendable: unscoped(scope, pendable)}
 	if err := s.validatePreparationScope(ctx, input); err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err
 	}
-	var definitions []reconciliation.BlockDefinition
+	var definitions, shapes []reconciliation.BlockDefinition
 	var placed []SSHReservation
 	var roots map[string]bool
 	if scope != nil {
@@ -133,6 +138,9 @@ func (s engine) planWith(ctx context.Context, identity ContextIdentity, state *c
 		if definitions, err = admitDefinitions(definitions, state, bound, contribution.Definitions, scope != nil && (!closure || targeted), members, roots, targeted); err != nil {
 			return OfflinePlan{}, capabilityBinding{}, err
 		}
+		if shapes, err = admitPending(&claimed, shapes, state, bound, contribution.Pending, members); err != nil {
+			return OfflinePlan{}, capabilityBinding{}, err
+		}
 		binding.reservations = append(binding.reservations, contribution.Reservations...)
 		contributed = append(contributed, contributedClaims{definitions: contribution.Definitions, reservations: contribution.Reservations, warnings: contribution.Warnings})
 		binding.warnings = append(binding.warnings, contribution.Warnings...)
@@ -166,18 +174,19 @@ func (s engine) planWith(ctx context.Context, identity ContextIdentity, state *c
 	if err := RefuseTemplateDelimiters(identity.Name, definitions); err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err
 	}
-	trace := newGraphTrace(definitions)
-	plan, outside, err := s.freezeTracedGraph(slices.Clone(definitions), scope, ExternalTargets(state.Effective()), roots, trace)
+	graph := append(slices.Clone(definitions), shapes...)
+	trace := newGraphTrace(graph)
+	plan, outside, err := s.freezeTracedGraph(graph, scope, ExternalTargets(state.Effective()), roots, shapes, trace)
 	for _, reference := range outside {
 		binding.external = append(binding.external, reference.Kind+"/"+reference.Object)
 	}
 	if err != nil {
 		return OfflinePlan{Plan: plan}, binding, err
 	}
-	if binding, err = s.bindPlannedClaims(state.Effective(), plan, binding, placed, contributed, roots != nil); err != nil {
+	if binding, err = s.bindPlannedClaims(state.Effective(), plan, binding, placed, contributed, roots != nil || len(shapes) != 0); err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err
 	}
-	return OfflinePlan{Plan: plan, Definitions: definitions, Reservations: slices.Clone(binding.reservations), Origins: trace.of(plan)}, binding, nil
+	return OfflinePlan{Plan: plan, Definitions: definitions, Reservations: slices.Clone(binding.reservations), Origins: trace.of(plan), Pending: shapes}, binding, nil
 }
 
 func (s Service) bindPlannedClaims(catalog api.Catalog, plan reconciliation.Plan, binding capabilityBinding, placed []SSHReservation, contributed []contributedClaims, pruned bool) (capabilityBinding, error) {

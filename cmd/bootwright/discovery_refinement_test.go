@@ -67,7 +67,7 @@ func TestDiscoveryRefinesRenderedDiskPoliciesBeforeInstallation(t *testing.T) {
 	if pending, err := owner.AutomaticPreparation(ctx, input, reconciliation.Selection{}); err != nil || len(pending) != 0 {
 		t.Fatalf("a saved report with stale selectors requested another boot: %v %v", pending, err)
 	}
-	if _, err := owner.Roots(ctx, input); err == nil {
+	if _, _, err := owner.Roots(ctx, input); err == nil {
 		t.Fatal("stale storage claims admitted installation")
 	} else if found := diagnostics.Of(err); len(found) != 1 || found[0].Code != "discovery.root-unprovable" || !strings.Contains(found[0].Remediation, "spec.hardware.dataDisks") {
 		t.Fatalf("stale storage claims: %+v", found)

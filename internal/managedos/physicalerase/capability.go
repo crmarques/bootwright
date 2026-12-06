@@ -62,7 +62,7 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 	if len(selected) == 0 {
 		return plan, nil
 	}
-	installs, requirements, err := installation.ResolvedRequests(ctx, input, c.discoveredRoots)
+	installs, requirements, pending, err := installation.ResolvedRequests(ctx, input, c.discoveredRoots)
 	if err != nil {
 		return plan, err
 	}
@@ -83,9 +83,12 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		if err != nil {
 			return plan, err
 		}
-		request, err := eraseRequest(machine, install)
-		if err != nil {
-			return plan, err
+		waits := slices.Contains(pending, machine.Name())
+		request := EraseRequest{Version: EraseRequestVersion, Install: install, DeadlineSeconds: eraseDeadlineSeconds}
+		if !waits {
+			if request, err = eraseRequest(machine, install); err != nil {
+				return plan, err
+			}
 		}
 		canonical, err := request.Canonical()
 		if err != nil {
@@ -105,6 +108,10 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 			definition.Consumes = []string{reconciliation.AuthorizationDataLoss}
 			definition.Impacts = eraseImpacts(request)
 			definition.Groups = eraseGroups(request)
+		}
+		if waits {
+			plan.Pending = append(plan.Pending, definition)
+			continue
 		}
 		plan.Definitions = append(plan.Definitions, definition)
 		plan.Secrets = append(plan.Secrets, install.SecretReferences()...)

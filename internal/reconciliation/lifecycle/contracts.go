@@ -868,6 +868,7 @@ type PlanInput struct {
 	State           *compilation.State
 	Controller      string
 	Derived         *Derivations
+	Pendable        []string
 }
 
 // CapabilityPlan is what one capability contributes to an operation: its
@@ -882,6 +883,7 @@ type CapabilityPlan struct {
 	SSHReservations []SSHReservation
 	Secrets         []string
 	Warnings        []diagnostics.Diagnostic
+	Pending         []reconciliation.BlockDefinition
 }
 
 // SSHReservation is one block's claim on the SSH host its placement names,

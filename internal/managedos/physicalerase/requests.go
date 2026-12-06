@@ -69,9 +69,11 @@ func DecodeEraseRequest(data []byte) (EraseRequest, error) {
 
 func IsErase(implementation string) bool { return implementation == EraseImplementation }
 
+const eraseDeadlineSeconds = 14400
+
 func eraseRequest(machine api.Object, install installation.Request) (EraseRequest, error) {
 	declared := substrate.EraseTargets(machine)
-	request := EraseRequest{Version: EraseRequestVersion, Install: install, DeadlineSeconds: 14400}
+	request := EraseRequest{Version: EraseRequestVersion, Install: install, DeadlineSeconds: eraseDeadlineSeconds}
 	var err error
 	request.InstallDigest, err = installation.RequestDigestOf(install)
 	if err != nil {

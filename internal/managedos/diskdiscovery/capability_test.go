@@ -129,7 +129,7 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 		bad := owner.WithProtections(func(api.Catalog, api.Object) ([]diskselection.DiskIdentity, error) {
 			return []diskselection.DiskIdentity{{SerialNumber: data.SerialNumber, SizeBytes: 4096}}, nil
 		})
-		_, err := bad.Roots(ctx, input)
+		_, _, err := bad.Roots(ctx, input)
 		reports := diagnostics.Of(err)
 		if len(reports) != 1 || reports[0].Code != discoveryRootUnprovable.Code ||
 			!strings.Contains(reports[0].Message, data.SerialNumber) || !strings.Contains(reports[0].Message, "4096 bytes") ||
@@ -155,7 +155,7 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 			t.Fatalf("valid inventory booted again: %v %v", pending, err)
 		}
 		ambiguous := owner.WithProtections()
-		if _, err := ambiguous.Roots(ctx, input); err == nil {
+		if _, _, err := ambiguous.Roots(ctx, input); err == nil {
 			t.Fatal("ambiguous inventory selected a root")
 		}
 		pending, err = ambiguous.AutomaticPreparation(ctx, input, reconciliation.Selection{})
@@ -183,7 +183,7 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 			}
 		}
 	})
-	proofs, err := owner.Roots(ctx, input)
+	proofs, _, err := owner.Roots(ctx, input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -648,7 +648,7 @@ func TestABMCInventoryFreezesASerialRootTheInstallerReproves(t *testing.T) {
 	wwnClaim := owner.WithProtections(func(api.Catalog, api.Object) ([]diskselection.DiskIdentity, error) {
 		return []diskselection.DiskIdentity{{WWN: "0x5000000000000002"}}, nil
 	})
-	_, err = wwnClaim.Roots(ctx, input)
+	_, _, err = wwnClaim.Roots(ctx, input)
 	if found := diagnostics.Of(err); len(found) != 1 || !strings.Contains(found[0].Message, "inventory to boot") || !strings.Contains(found[0].Remediation, "rootDisk.discover.inventory to boot") {
 		t.Fatalf("a WWN-named claim was decided against a BMC inventory: %v", found)
 	}
