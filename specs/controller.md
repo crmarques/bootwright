@@ -980,6 +980,26 @@ a destroy is declined ([D257](milestones/backlog.md#d257) (1)).
 Not yet met: the tool table pins a standalone `kubectl` that no graph shape
 selects; tracked as [B1783](milestones/m1.md#b1783).
 
+What each client kind is, beside its releases, has one owner: the descriptor
+table `tooltable.Descriptors` in
+`internal/controller/tooltable/descriptors.go`, a Go literal and no format.
+Each descriptor names the kind, the compatibilities a request may name
+(`openshift-install-fips` only `openshift`, `virtctl` only `kubevirt`, the
+generic clients none), the archive (`tar.gz` or `binary`), the members a tool
+area holds, whether the publisher's origin is public (an `okd` compatibility
+always is), and the publisher's location, filename, release repository and
+checksum location. Request admission, source URLs, archives, members, mirror
+paths, origins, checksum locations and the release metadata contacts derive
+from it, byte for byte as before
+(`TestEveryDescriptorDerivesTheDefinitionsTheSwitchesBuilt`). The collection
+keeps its own copy of the vocabulary in `tool_files`, which a collection test
+holds to `testdata/tool_vocabulary.golden`
+(`TestTheCollectionAcceptsTheToolVocabularyGoFreezes`). A tool the collection
+refuses before any acquisition (its identity, release, source, kind,
+compatibility or projection) is named to the runner by that closed reason and
+the tool's source, and refuses `controller.unsupported` naming the kind and
+release, with the remedy "use one Bootwright build; report this as a defect".
+
 A declared release is compared by its leading `MAJOR.MINOR.PATCH`, a
 prerelease suffix ranking below the release it precedes; one below the
 minimum, or one without that triple, refuses at plan while its client is

@@ -1,0 +1,1028 @@
+helm|||4.18.3
+  admitted: <nil>
+  source: https://get.helm.sh/helm-v4.18.3-linux-amd64.tar.gz helm-v4.18.3-linux-amd64.tar.gz <nil>
+  checksum: https://get.helm.sh/helm-v4.18.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{get.helm.sh download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-8abbe235578688684ad4212f761611d4- public: true mirrored: "https://mirror.example.com/helm/4.18.3"
+  definition: {Kind:helm Version:4.18.3 Compatibility: Archive:tar.gz Source:{ID:tool-helm-8abbe235578688684ad4212f761611d4-4.18.3 URL:https://get.helm.sh/helm-v4.18.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/4.18.3/helm}]} <nil>
+  digest: 66ccd36934e31b694fd124486def1bafbedfd45602a9f0f3ed5db0dae8df56e1
+helm|||v1.2.3
+  admitted: <nil>
+  source: https://get.helm.sh/helm-v1.2.3-linux-amd64.tar.gz helm-v1.2.3-linux-amd64.tar.gz <nil>
+  checksum: https://get.helm.sh/helm-v1.2.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{get.helm.sh download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-1457cd9d745a3cef4941dddc6765e436- public: true mirrored: "https://mirror.example.com/helm/v1.2.3"
+  definition: {Kind:helm Version:v1.2.3 Compatibility: Archive:tar.gz Source:{ID:tool-helm-1457cd9d745a3cef4941dddc6765e436-v1.2.3 URL:https://get.helm.sh/helm-v1.2.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/v1.2.3/helm}]} <nil>
+  digest: 5cb398353819e5086902baa2895adef28b6411a27cd5ebd599ebfd6ec616d29a
+helm||https://mirror.example.com/tools/helm|4.18.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/helm/helm-v4.18.3-linux-amd64.tar.gz helm-v4.18.3-linux-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/helm/helm-v4.18.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{mirror.example.com download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-545bbd67b8d9963fbe202f9d32269ba4- public: true mirrored: "https://mirror.example.com/helm/4.18.3"
+  definition: {Kind:helm Version:4.18.3 Compatibility: Archive:tar.gz Source:{ID:tool-helm-545bbd67b8d9963fbe202f9d32269ba4-4.18.3 URL:https://mirror.example.com/tools/helm/helm-v4.18.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/4.18.3/helm}]} <nil>
+  digest: d49d47c6933cee89a75d1d72362ebb3a61f782c00a88aa7b988fbcbdc643054b
+helm||https://mirror.example.com/tools/helm|v1.2.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/helm/helm-v1.2.3-linux-amd64.tar.gz helm-v1.2.3-linux-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/helm/helm-v1.2.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{mirror.example.com download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-26e5c5ba654183a807a235adda688a64- public: true mirrored: "https://mirror.example.com/helm/v1.2.3"
+  definition: {Kind:helm Version:v1.2.3 Compatibility: Archive:tar.gz Source:{ID:tool-helm-26e5c5ba654183a807a235adda688a64-v1.2.3 URL:https://mirror.example.com/tools/helm/helm-v1.2.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/v1.2.3/helm}]} <nil>
+  digest: e074c98fabd6c6de0c2a7e6413a0b2ca6cb0ff1ac6a1abafbc119a05e680a5f3
+helm|openshift||4.18.3
+  admitted: failed with diagnostics
+  source: https://get.helm.sh/helm-v4.18.3-linux-amd64.tar.gz helm-v4.18.3-linux-amd64.tar.gz <nil>
+  checksum: https://get.helm.sh/helm-v4.18.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{get.helm.sh download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-d8200e672642905cdf6fe9279cfb6401- public: true mirrored: "https://mirror.example.com/helm/4.18.3"
+  definition: {Kind:helm Version:4.18.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-helm-d8200e672642905cdf6fe9279cfb6401-4.18.3 URL:https://get.helm.sh/helm-v4.18.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/openshift/4.18.3/helm}]} <nil>
+  digest: 7e0b8b0ed14bea99c67bf66293182dbf3fde7e29aa8f2c7ef56965a048d2111e
+helm|openshift||v1.2.3
+  admitted: failed with diagnostics
+  source: https://get.helm.sh/helm-v1.2.3-linux-amd64.tar.gz helm-v1.2.3-linux-amd64.tar.gz <nil>
+  checksum: https://get.helm.sh/helm-v1.2.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{get.helm.sh download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-8dc7efc448c25ebc540c58ac4309d386- public: true mirrored: "https://mirror.example.com/helm/v1.2.3"
+  definition: {Kind:helm Version:v1.2.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-helm-8dc7efc448c25ebc540c58ac4309d386-v1.2.3 URL:https://get.helm.sh/helm-v1.2.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/openshift/v1.2.3/helm}]} <nil>
+  digest: a995510c805fcc3eed806a8bdf56da11f191e9fab9a93e5c12f9972cdacb9a83
+helm|openshift|https://mirror.example.com/tools/helm|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/helm/helm-v4.18.3-linux-amd64.tar.gz helm-v4.18.3-linux-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/helm/helm-v4.18.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{mirror.example.com download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-587e61e6e19e18f2a72c526735399bc3- public: true mirrored: "https://mirror.example.com/helm/4.18.3"
+  definition: {Kind:helm Version:4.18.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-helm-587e61e6e19e18f2a72c526735399bc3-4.18.3 URL:https://mirror.example.com/tools/helm/helm-v4.18.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/openshift/4.18.3/helm}]} <nil>
+  digest: 14a108a8867b96697b5292d08fd362912f3777f2cb7678ee8cfdfcea14160d03
+helm|openshift|https://mirror.example.com/tools/helm|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/helm/helm-v1.2.3-linux-amd64.tar.gz helm-v1.2.3-linux-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/helm/helm-v1.2.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{mirror.example.com download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-c1897872364cd3acc2473f3855e52038- public: true mirrored: "https://mirror.example.com/helm/v1.2.3"
+  definition: {Kind:helm Version:v1.2.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-helm-c1897872364cd3acc2473f3855e52038-v1.2.3 URL:https://mirror.example.com/tools/helm/helm-v1.2.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/openshift/v1.2.3/helm}]} <nil>
+  digest: 933526464613768660e5ce055df518f96a419cd22eb47d1a8538abf1a7782bb9
+helm|okd||4.18.3
+  admitted: failed with diagnostics
+  source: https://get.helm.sh/helm-v4.18.3-linux-amd64.tar.gz helm-v4.18.3-linux-amd64.tar.gz <nil>
+  checksum: https://get.helm.sh/helm-v4.18.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{get.helm.sh download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-bb8363e8383cd6de8b28d0e3f74be55e- public: true mirrored: "https://mirror.example.com/helm/4.18.3"
+  definition: {Kind:helm Version:4.18.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-helm-bb8363e8383cd6de8b28d0e3f74be55e-4.18.3 URL:https://get.helm.sh/helm-v4.18.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/okd/4.18.3/helm}]} <nil>
+  digest: c0c5b23a2623cc741755d1cdbd6640e27e70060d80cfee3a90c8370df236c22d
+helm|okd||v1.2.3
+  admitted: failed with diagnostics
+  source: https://get.helm.sh/helm-v1.2.3-linux-amd64.tar.gz helm-v1.2.3-linux-amd64.tar.gz <nil>
+  checksum: https://get.helm.sh/helm-v1.2.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{get.helm.sh download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-6bcea31a3da50012348f7aef6040e9da- public: true mirrored: "https://mirror.example.com/helm/v1.2.3"
+  definition: {Kind:helm Version:v1.2.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-helm-6bcea31a3da50012348f7aef6040e9da-v1.2.3 URL:https://get.helm.sh/helm-v1.2.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/okd/v1.2.3/helm}]} <nil>
+  digest: d21c3e7e0a4b345b3e4fd8d947529df9cfa148b2fcc5cf8d6f4253241c38218e
+helm|okd|https://mirror.example.com/tools/helm|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/helm/helm-v4.18.3-linux-amd64.tar.gz helm-v4.18.3-linux-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/helm/helm-v4.18.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{mirror.example.com download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-fa3d13810cbc4385fc650339f1b5e5d8- public: true mirrored: "https://mirror.example.com/helm/4.18.3"
+  definition: {Kind:helm Version:4.18.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-helm-fa3d13810cbc4385fc650339f1b5e5d8-4.18.3 URL:https://mirror.example.com/tools/helm/helm-v4.18.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/okd/4.18.3/helm}]} <nil>
+  digest: ec71b521e51257994e1de4ebc95a2ac454cb9d1a3d438ec1e404f7a15b215579
+helm|okd|https://mirror.example.com/tools/helm|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/helm/helm-v1.2.3-linux-amd64.tar.gz helm-v1.2.3-linux-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/helm/helm-v1.2.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{mirror.example.com download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-442ce909962ded38b478eccbf06ee845- public: true mirrored: "https://mirror.example.com/helm/v1.2.3"
+  definition: {Kind:helm Version:v1.2.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-helm-442ce909962ded38b478eccbf06ee845-v1.2.3 URL:https://mirror.example.com/tools/helm/helm-v1.2.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/okd/v1.2.3/helm}]} <nil>
+  digest: 92b86364960b9eb7518effbef9e94aea85d24f0a26af9e1357faa17235f2c84c
+helm|kubevirt||4.18.3
+  admitted: failed with diagnostics
+  source: https://get.helm.sh/helm-v4.18.3-linux-amd64.tar.gz helm-v4.18.3-linux-amd64.tar.gz <nil>
+  checksum: https://get.helm.sh/helm-v4.18.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{get.helm.sh download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-a373f32d180501f1a4db3803c63d30b2- public: true mirrored: "https://mirror.example.com/helm/4.18.3"
+  definition: {Kind:helm Version:4.18.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-helm-a373f32d180501f1a4db3803c63d30b2-4.18.3 URL:https://get.helm.sh/helm-v4.18.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/kubevirt/4.18.3/helm}]} <nil>
+  digest: ea40479ac0759b4393ea6a0955c3145d664bedb42257196d87ca27eef5db03bd
+helm|kubevirt||v1.2.3
+  admitted: failed with diagnostics
+  source: https://get.helm.sh/helm-v1.2.3-linux-amd64.tar.gz helm-v1.2.3-linux-amd64.tar.gz <nil>
+  checksum: https://get.helm.sh/helm-v1.2.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{get.helm.sh download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-b9b7778b4c87029aeca87677db049144- public: true mirrored: "https://mirror.example.com/helm/v1.2.3"
+  definition: {Kind:helm Version:v1.2.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-helm-b9b7778b4c87029aeca87677db049144-v1.2.3 URL:https://get.helm.sh/helm-v1.2.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/kubevirt/v1.2.3/helm}]} <nil>
+  digest: e9c3b85a3cd7db4cd61f885c4c3de7cac038edb2b1225adef7bbe1af85f43962
+helm|kubevirt|https://mirror.example.com/tools/helm|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/helm/helm-v4.18.3-linux-amd64.tar.gz helm-v4.18.3-linux-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/helm/helm-v4.18.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{mirror.example.com download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-e3428014ccb457806bb1bbbf39c8b8db- public: true mirrored: "https://mirror.example.com/helm/4.18.3"
+  definition: {Kind:helm Version:4.18.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-helm-e3428014ccb457806bb1bbbf39c8b8db-4.18.3 URL:https://mirror.example.com/tools/helm/helm-v4.18.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/kubevirt/4.18.3/helm}]} <nil>
+  digest: 879f40a38d92d8c9a8f56d5ce67644624a75be874d070c38ea1b88221ad416ad
+helm|kubevirt|https://mirror.example.com/tools/helm|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/helm/helm-v1.2.3-linux-amd64.tar.gz helm-v1.2.3-linux-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/helm/helm-v1.2.3-linux-amd64.tar.gz.sha256sum <nil>
+  contacts: [{mirror.example.com download} {get.helm.sh release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-helm-c46cdeb6a5e26d39b5519a22465320f5- public: true mirrored: "https://mirror.example.com/helm/v1.2.3"
+  definition: {Kind:helm Version:v1.2.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-helm-c46cdeb6a5e26d39b5519a22465320f5-v1.2.3 URL:https://mirror.example.com/tools/helm/helm-v1.2.3-linux-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:linux-amd64/helm Path:tools/helm/kubevirt/v1.2.3/helm}]} <nil>
+  digest: 70348ae66b0544d4ab5dcc4522e80a2bc92597823f48ca1533687372fb9183a3
+govc|||4.18.3
+  admitted: <nil>
+  source: https://github.com/vmware/govmomi/releases/download/v4.18.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v4.18.3/checksums.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-fe0b32aa3cf8e69d78a7edd14211fe75- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:4.18.3 Compatibility: Archive:tar.gz Source:{ID:tool-govc-fe0b32aa3cf8e69d78a7edd14211fe75-4.18.3 URL:https://github.com/vmware/govmomi/releases/download/v4.18.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/4.18.3/govc}]} <nil>
+  digest: e3e3516d6ced0eb4743749eb9385922acae2c4c92684d9feb26b56708f6ab94b
+govc|||v1.2.3
+  admitted: <nil>
+  source: https://github.com/vmware/govmomi/releases/download/v1.2.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v1.2.3/checksums.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-0cb256ee2a767f7d01a47cc6fc6038f5- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:v1.2.3 Compatibility: Archive:tar.gz Source:{ID:tool-govc-0cb256ee2a767f7d01a47cc6fc6038f5-v1.2.3 URL:https://github.com/vmware/govmomi/releases/download/v1.2.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/v1.2.3/govc}]} <nil>
+  digest: 4b4fdf9bc7403e6b7d5cdd56c2d40bcd34f818bba66e991d3a0a9de3640f8cac
+govc||https://mirror.example.com/tools/govc|4.18.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/govc/4.18.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v4.18.3/checksums.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-ef5d5d605a7c79b3c6434e1417c660bd- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:4.18.3 Compatibility: Archive:tar.gz Source:{ID:tool-govc-ef5d5d605a7c79b3c6434e1417c660bd-4.18.3 URL:https://mirror.example.com/tools/govc/4.18.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/4.18.3/govc}]} <nil>
+  digest: c61843fcb1ac7a7bd0e4d0ce72eadfd5cbc980e2103c45d0b0f5ec0a5d770286
+govc||https://mirror.example.com/tools/govc|v1.2.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/govc/v1.2.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v1.2.3/checksums.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-d28a410505619ee77bd3e692767a7c12- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:v1.2.3 Compatibility: Archive:tar.gz Source:{ID:tool-govc-d28a410505619ee77bd3e692767a7c12-v1.2.3 URL:https://mirror.example.com/tools/govc/v1.2.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/v1.2.3/govc}]} <nil>
+  digest: 324c4ff50e74ac6f05932bab2e334b4c5a271ed40720c05ffb8037726d50e643
+govc|openshift||4.18.3
+  admitted: failed with diagnostics
+  source: https://github.com/vmware/govmomi/releases/download/v4.18.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v4.18.3/checksums.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-ba7cf5eb8576125d886484cf0907a044- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:4.18.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-govc-ba7cf5eb8576125d886484cf0907a044-4.18.3 URL:https://github.com/vmware/govmomi/releases/download/v4.18.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/openshift/4.18.3/govc}]} <nil>
+  digest: 31ac18d8f527643d8eafc7ae82b8d994bc35a48a0f975951df06b0a0bb70ee52
+govc|openshift||v1.2.3
+  admitted: failed with diagnostics
+  source: https://github.com/vmware/govmomi/releases/download/v1.2.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v1.2.3/checksums.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-02f208b4b561806f03ced38976cb8835- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:v1.2.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-govc-02f208b4b561806f03ced38976cb8835-v1.2.3 URL:https://github.com/vmware/govmomi/releases/download/v1.2.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/openshift/v1.2.3/govc}]} <nil>
+  digest: 4067f047699d5f19d2c3070bfcb5f211cf288c1cfc14086b69c081f9c5f5b14e
+govc|openshift|https://mirror.example.com/tools/govc|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/govc/4.18.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v4.18.3/checksums.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-ed8c3408b2424838ab238f759026bc58- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:4.18.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-govc-ed8c3408b2424838ab238f759026bc58-4.18.3 URL:https://mirror.example.com/tools/govc/4.18.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/openshift/4.18.3/govc}]} <nil>
+  digest: 29ce1c5a75beb9c26933bc1d61837a228f19f23cb7ade3fc088f32aad57e564b
+govc|openshift|https://mirror.example.com/tools/govc|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/govc/v1.2.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v1.2.3/checksums.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-1b301bce4c01620a99274a7d51256d8e- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:v1.2.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-govc-1b301bce4c01620a99274a7d51256d8e-v1.2.3 URL:https://mirror.example.com/tools/govc/v1.2.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/openshift/v1.2.3/govc}]} <nil>
+  digest: 888c3e110378f99d58c40e0c378a436fc9fb1614bd699f1d173af143eeaea0d9
+govc|okd||4.18.3
+  admitted: failed with diagnostics
+  source: https://github.com/vmware/govmomi/releases/download/v4.18.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v4.18.3/checksums.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-e681a4a7661f49b53d2b7077ee3d9ab8- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:4.18.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-govc-e681a4a7661f49b53d2b7077ee3d9ab8-4.18.3 URL:https://github.com/vmware/govmomi/releases/download/v4.18.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/okd/4.18.3/govc}]} <nil>
+  digest: 5cb795b5fcd6a78673ff34b3b11670a7f8848b0684ef7b74bae4252682c6301f
+govc|okd||v1.2.3
+  admitted: failed with diagnostics
+  source: https://github.com/vmware/govmomi/releases/download/v1.2.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v1.2.3/checksums.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-e33b0a15fad9c9e8c390265c3b8aae96- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:v1.2.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-govc-e33b0a15fad9c9e8c390265c3b8aae96-v1.2.3 URL:https://github.com/vmware/govmomi/releases/download/v1.2.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/okd/v1.2.3/govc}]} <nil>
+  digest: 7c9f8338b10aa135a9bfea71dfe67f421b85da8131af72aead54874d24a69f40
+govc|okd|https://mirror.example.com/tools/govc|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/govc/4.18.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v4.18.3/checksums.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-cde0fec4391eb1b57d635b0efc0b96f5- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:4.18.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-govc-cde0fec4391eb1b57d635b0efc0b96f5-4.18.3 URL:https://mirror.example.com/tools/govc/4.18.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/okd/4.18.3/govc}]} <nil>
+  digest: 0da7d1110abbf730ffa364ee0b0b0dd44209064970562483764f07cc25f052be
+govc|okd|https://mirror.example.com/tools/govc|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/govc/v1.2.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v1.2.3/checksums.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-3a9abeada3d618ed3c051f4efd140b55- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:v1.2.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-govc-3a9abeada3d618ed3c051f4efd140b55-v1.2.3 URL:https://mirror.example.com/tools/govc/v1.2.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/okd/v1.2.3/govc}]} <nil>
+  digest: dcc95c8394829351c5f05230b0d2be9bcd5c161e169ceba6d172a964eb66dbc2
+govc|kubevirt||4.18.3
+  admitted: failed with diagnostics
+  source: https://github.com/vmware/govmomi/releases/download/v4.18.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v4.18.3/checksums.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-39ee0380c2f964a7b045af664da0770b- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:4.18.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-govc-39ee0380c2f964a7b045af664da0770b-4.18.3 URL:https://github.com/vmware/govmomi/releases/download/v4.18.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/kubevirt/4.18.3/govc}]} <nil>
+  digest: 6b70603951521025ffd5079da358a06c71b30b62d1fb9096e96d8ee122bab8d4
+govc|kubevirt||v1.2.3
+  admitted: failed with diagnostics
+  source: https://github.com/vmware/govmomi/releases/download/v1.2.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v1.2.3/checksums.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-cf91f8d12ec8a2a40232bdcd88a9e36f- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:v1.2.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-govc-cf91f8d12ec8a2a40232bdcd88a9e36f-v1.2.3 URL:https://github.com/vmware/govmomi/releases/download/v1.2.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/kubevirt/v1.2.3/govc}]} <nil>
+  digest: 0e6f4003fc88e112e09c748de444521ae3eadb7c7432d6899c9adf9a51c388b3
+govc|kubevirt|https://mirror.example.com/tools/govc|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/govc/4.18.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v4.18.3/checksums.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-ef8a8051b4a3a5864a168da4ee44f719- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:4.18.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-govc-ef8a8051b4a3a5864a168da4ee44f719-4.18.3 URL:https://mirror.example.com/tools/govc/4.18.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/kubevirt/4.18.3/govc}]} <nil>
+  digest: 8470fb5c180ac2fefb9e979eeb0a531794bd00fa471249f6e4bffb580af64bf1
+govc|kubevirt|https://mirror.example.com/tools/govc|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/govc/v1.2.3/govc_Linux_x86_64.tar.gz govc_Linux_x86_64.tar.gz <nil>
+  checksum: https://github.com/vmware/govmomi/releases/download/v1.2.3/checksums.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-govc-49fe3b6d7903cea140a58d229453ef78- public: true mirrored: "https://mirror.example.com/govc"
+  definition: {Kind:govc Version:v1.2.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-govc-49fe3b6d7903cea140a58d229453ef78-v1.2.3 URL:https://mirror.example.com/tools/govc/v1.2.3/govc_Linux_x86_64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:govc Path:tools/govc/kubevirt/v1.2.3/govc}]} <nil>
+  digest: baef73eb441d3d91f77fa2be9a0d241d7e2a4bd53a70b6092b8da850ecbc1f50
+kubectl|||4.18.3
+  admitted: <nil>
+  source: https://dl.k8s.io/release/v4.18.3/bin/linux/amd64/kubectl kubectl <nil>
+  checksum: https://dl.k8s.io/release/v4.18.3/bin/linux/amd64/kubectl.sha256 <nil>
+  contacts: [{dl.k8s.io download} {cdn.dl.k8s.io download redirect} {dl.k8s.io release metadata}] <nil>
+  prefix: tool-kubectl-9ed8c857c6af25a980829bcfbbbf5e76- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:4.18.3 Compatibility: Archive:binary Source:{ID:tool-kubectl-9ed8c857c6af25a980829bcfbbbf5e76-4.18.3 URL:https://dl.k8s.io/release/v4.18.3/bin/linux/amd64/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/4.18.3/kubectl}]} <nil>
+  digest: d4e90cdd7bbce0cbe5eb4f3a15a38c6a77eb6b63e1b50b2c1c2660b5cd2de253
+kubectl|||v1.2.3
+  admitted: <nil>
+  source: https://dl.k8s.io/release/v1.2.3/bin/linux/amd64/kubectl kubectl <nil>
+  checksum: https://dl.k8s.io/release/v1.2.3/bin/linux/amd64/kubectl.sha256 <nil>
+  contacts: [{dl.k8s.io download} {cdn.dl.k8s.io download redirect} {dl.k8s.io release metadata}] <nil>
+  prefix: tool-kubectl-278bb93d851f137b8d9d067a4f9c23f4- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:v1.2.3 Compatibility: Archive:binary Source:{ID:tool-kubectl-278bb93d851f137b8d9d067a4f9c23f4-v1.2.3 URL:https://dl.k8s.io/release/v1.2.3/bin/linux/amd64/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/v1.2.3/kubectl}]} <nil>
+  digest: 6f7407ee8124b4069bdcae8df8c3c2acdd93b58694567085067debe3469a0ffb
+kubectl||https://mirror.example.com/tools/kubectl|4.18.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/kubectl/4.18.3/kubectl kubectl <nil>
+  checksum: https://mirror.example.com/tools/kubectl/4.18.3/kubectl.sha256 <nil>
+  contacts: [{mirror.example.com download} {dl.k8s.io release metadata} {cdn.dl.k8s.io download redirect}] <nil>
+  prefix: tool-kubectl-450209078755e899a143fedbe8bede04- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:4.18.3 Compatibility: Archive:binary Source:{ID:tool-kubectl-450209078755e899a143fedbe8bede04-4.18.3 URL:https://mirror.example.com/tools/kubectl/4.18.3/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/4.18.3/kubectl}]} <nil>
+  digest: 310d3a7288f2000fcf454fbdc387f80f1e719b7cb7a117b44bb80311b9ae7653
+kubectl||https://mirror.example.com/tools/kubectl|v1.2.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/kubectl/v1.2.3/kubectl kubectl <nil>
+  checksum: https://mirror.example.com/tools/kubectl/v1.2.3/kubectl.sha256 <nil>
+  contacts: [{mirror.example.com download} {dl.k8s.io release metadata} {cdn.dl.k8s.io download redirect}] <nil>
+  prefix: tool-kubectl-cbfee10e1bbedc606c9b81b8c905e44f- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:v1.2.3 Compatibility: Archive:binary Source:{ID:tool-kubectl-cbfee10e1bbedc606c9b81b8c905e44f-v1.2.3 URL:https://mirror.example.com/tools/kubectl/v1.2.3/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/v1.2.3/kubectl}]} <nil>
+  digest: c52ee6615609aa546ebca9bfc6dbe8f1c980347e38f870f70c7a11d8acc91d52
+kubectl|openshift||4.18.3
+  admitted: failed with diagnostics
+  source: https://dl.k8s.io/release/v4.18.3/bin/linux/amd64/kubectl kubectl <nil>
+  checksum: https://dl.k8s.io/release/v4.18.3/bin/linux/amd64/kubectl.sha256 <nil>
+  contacts: [{dl.k8s.io download} {cdn.dl.k8s.io download redirect} {dl.k8s.io release metadata}] <nil>
+  prefix: tool-kubectl-9aff8dafc043b3f76e217666c1039fe5- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:4.18.3 Compatibility:openshift Archive:binary Source:{ID:tool-kubectl-9aff8dafc043b3f76e217666c1039fe5-4.18.3 URL:https://dl.k8s.io/release/v4.18.3/bin/linux/amd64/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/openshift/4.18.3/kubectl}]} <nil>
+  digest: 6bee235939129778ca7cc118508d5e0aed58f6c2924d4b145a1204b7388f8043
+kubectl|openshift||v1.2.3
+  admitted: failed with diagnostics
+  source: https://dl.k8s.io/release/v1.2.3/bin/linux/amd64/kubectl kubectl <nil>
+  checksum: https://dl.k8s.io/release/v1.2.3/bin/linux/amd64/kubectl.sha256 <nil>
+  contacts: [{dl.k8s.io download} {cdn.dl.k8s.io download redirect} {dl.k8s.io release metadata}] <nil>
+  prefix: tool-kubectl-62ea7cb0b522b3b41551873b4d1bc6ff- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:v1.2.3 Compatibility:openshift Archive:binary Source:{ID:tool-kubectl-62ea7cb0b522b3b41551873b4d1bc6ff-v1.2.3 URL:https://dl.k8s.io/release/v1.2.3/bin/linux/amd64/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/openshift/v1.2.3/kubectl}]} <nil>
+  digest: b5a51c5038241e185a415a775e34a1628c7787911bc290c0ce50dbd209741910
+kubectl|openshift|https://mirror.example.com/tools/kubectl|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/kubectl/4.18.3/kubectl kubectl <nil>
+  checksum: https://mirror.example.com/tools/kubectl/4.18.3/kubectl.sha256 <nil>
+  contacts: [{mirror.example.com download} {dl.k8s.io release metadata} {cdn.dl.k8s.io download redirect}] <nil>
+  prefix: tool-kubectl-9b8645e9678eaf7724fde409ab0dca94- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:4.18.3 Compatibility:openshift Archive:binary Source:{ID:tool-kubectl-9b8645e9678eaf7724fde409ab0dca94-4.18.3 URL:https://mirror.example.com/tools/kubectl/4.18.3/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/openshift/4.18.3/kubectl}]} <nil>
+  digest: 86f40b296f970d59114deb44ef583fb768130350ac14cf711b5ae1de937e1415
+kubectl|openshift|https://mirror.example.com/tools/kubectl|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/kubectl/v1.2.3/kubectl kubectl <nil>
+  checksum: https://mirror.example.com/tools/kubectl/v1.2.3/kubectl.sha256 <nil>
+  contacts: [{mirror.example.com download} {dl.k8s.io release metadata} {cdn.dl.k8s.io download redirect}] <nil>
+  prefix: tool-kubectl-10328c6dedb9e7597b72905d0baaf454- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:v1.2.3 Compatibility:openshift Archive:binary Source:{ID:tool-kubectl-10328c6dedb9e7597b72905d0baaf454-v1.2.3 URL:https://mirror.example.com/tools/kubectl/v1.2.3/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/openshift/v1.2.3/kubectl}]} <nil>
+  digest: ed13d6879c7620947cb3c7a7abd26b320ec2010452561f1a9fb7d880211aad68
+kubectl|okd||4.18.3
+  admitted: failed with diagnostics
+  source: https://dl.k8s.io/release/v4.18.3/bin/linux/amd64/kubectl kubectl <nil>
+  checksum: https://dl.k8s.io/release/v4.18.3/bin/linux/amd64/kubectl.sha256 <nil>
+  contacts: [{dl.k8s.io download} {cdn.dl.k8s.io download redirect} {dl.k8s.io release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-kubectl-1c8fe9a6e7974d410a18faa9cebd9dac- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:4.18.3 Compatibility:okd Archive:binary Source:{ID:tool-kubectl-1c8fe9a6e7974d410a18faa9cebd9dac-4.18.3 URL:https://dl.k8s.io/release/v4.18.3/bin/linux/amd64/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/okd/4.18.3/kubectl}]} <nil>
+  digest: 3c2f45b2f75f64222abbbce62e0b90d48464411bdcfd0b3016870fdce88765eb
+kubectl|okd||v1.2.3
+  admitted: failed with diagnostics
+  source: https://dl.k8s.io/release/v1.2.3/bin/linux/amd64/kubectl kubectl <nil>
+  checksum: https://dl.k8s.io/release/v1.2.3/bin/linux/amd64/kubectl.sha256 <nil>
+  contacts: [{dl.k8s.io download} {cdn.dl.k8s.io download redirect} {dl.k8s.io release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-kubectl-1dc59782382ae2d999d0e3278783250f- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:v1.2.3 Compatibility:okd Archive:binary Source:{ID:tool-kubectl-1dc59782382ae2d999d0e3278783250f-v1.2.3 URL:https://dl.k8s.io/release/v1.2.3/bin/linux/amd64/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/okd/v1.2.3/kubectl}]} <nil>
+  digest: 0d7074f3cce73817048825269aa7e1c6be41ccbd59456123f23cfbb0b3e68966
+kubectl|okd|https://mirror.example.com/tools/kubectl|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/kubectl/4.18.3/kubectl kubectl <nil>
+  checksum: https://mirror.example.com/tools/kubectl/4.18.3/kubectl.sha256 <nil>
+  contacts: [{mirror.example.com download} {dl.k8s.io release metadata} {cdn.dl.k8s.io download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-kubectl-0defca25fac97c91169878ae0dc389cf- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:4.18.3 Compatibility:okd Archive:binary Source:{ID:tool-kubectl-0defca25fac97c91169878ae0dc389cf-4.18.3 URL:https://mirror.example.com/tools/kubectl/4.18.3/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/okd/4.18.3/kubectl}]} <nil>
+  digest: ce8a9a262e2b807c1a75eb54a56ba04f66a1e5c6895eaead48e5f563165b82e3
+kubectl|okd|https://mirror.example.com/tools/kubectl|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/kubectl/v1.2.3/kubectl kubectl <nil>
+  checksum: https://mirror.example.com/tools/kubectl/v1.2.3/kubectl.sha256 <nil>
+  contacts: [{mirror.example.com download} {dl.k8s.io release metadata} {cdn.dl.k8s.io download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-kubectl-77b338d8124097feea8ce3fc2051319e- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:v1.2.3 Compatibility:okd Archive:binary Source:{ID:tool-kubectl-77b338d8124097feea8ce3fc2051319e-v1.2.3 URL:https://mirror.example.com/tools/kubectl/v1.2.3/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/okd/v1.2.3/kubectl}]} <nil>
+  digest: 0e72410b58e8f5ddddcff9e4ccbdc0deb6ccae460a8f9b58ed2bb6aa309b9fea
+kubectl|kubevirt||4.18.3
+  admitted: failed with diagnostics
+  source: https://dl.k8s.io/release/v4.18.3/bin/linux/amd64/kubectl kubectl <nil>
+  checksum: https://dl.k8s.io/release/v4.18.3/bin/linux/amd64/kubectl.sha256 <nil>
+  contacts: [{dl.k8s.io download} {cdn.dl.k8s.io download redirect} {dl.k8s.io release metadata}] <nil>
+  prefix: tool-kubectl-1d185676cbadd2ec23ef90851cbe0143- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:4.18.3 Compatibility:kubevirt Archive:binary Source:{ID:tool-kubectl-1d185676cbadd2ec23ef90851cbe0143-4.18.3 URL:https://dl.k8s.io/release/v4.18.3/bin/linux/amd64/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/kubevirt/4.18.3/kubectl}]} <nil>
+  digest: 9e6adc0828812456898c6a18ddb535e7aecbedad964788c444816ab4ee188a81
+kubectl|kubevirt||v1.2.3
+  admitted: failed with diagnostics
+  source: https://dl.k8s.io/release/v1.2.3/bin/linux/amd64/kubectl kubectl <nil>
+  checksum: https://dl.k8s.io/release/v1.2.3/bin/linux/amd64/kubectl.sha256 <nil>
+  contacts: [{dl.k8s.io download} {cdn.dl.k8s.io download redirect} {dl.k8s.io release metadata}] <nil>
+  prefix: tool-kubectl-e47e21907dd09b860d19413de1c17f0b- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:v1.2.3 Compatibility:kubevirt Archive:binary Source:{ID:tool-kubectl-e47e21907dd09b860d19413de1c17f0b-v1.2.3 URL:https://dl.k8s.io/release/v1.2.3/bin/linux/amd64/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/kubevirt/v1.2.3/kubectl}]} <nil>
+  digest: 9bfdae4b5ffcee74882919942584b6cdad9165e2f6637f6c9e88bb381bb038ad
+kubectl|kubevirt|https://mirror.example.com/tools/kubectl|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/kubectl/4.18.3/kubectl kubectl <nil>
+  checksum: https://mirror.example.com/tools/kubectl/4.18.3/kubectl.sha256 <nil>
+  contacts: [{mirror.example.com download} {dl.k8s.io release metadata} {cdn.dl.k8s.io download redirect}] <nil>
+  prefix: tool-kubectl-a45b80c6055d3661b5e228f632dc90f3- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:4.18.3 Compatibility:kubevirt Archive:binary Source:{ID:tool-kubectl-a45b80c6055d3661b5e228f632dc90f3-4.18.3 URL:https://mirror.example.com/tools/kubectl/4.18.3/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/kubevirt/4.18.3/kubectl}]} <nil>
+  digest: 6d1597b0699600a05e3ebab09b72213d43a9984dc4070bccc48a6718684bcd11
+kubectl|kubevirt|https://mirror.example.com/tools/kubectl|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/kubectl/v1.2.3/kubectl kubectl <nil>
+  checksum: https://mirror.example.com/tools/kubectl/v1.2.3/kubectl.sha256 <nil>
+  contacts: [{mirror.example.com download} {dl.k8s.io release metadata} {cdn.dl.k8s.io download redirect}] <nil>
+  prefix: tool-kubectl-7b8ac1c50dc89b3a81f6bf3bf6e96924- public: true mirrored: "https://mirror.example.com/kubectl"
+  definition: {Kind:kubectl Version:v1.2.3 Compatibility:kubevirt Archive:binary Source:{ID:tool-kubectl-7b8ac1c50dc89b3a81f6bf3bf6e96924-v1.2.3 URL:https://mirror.example.com/tools/kubectl/v1.2.3/kubectl SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:kubectl Path:tools/kubectl/kubevirt/v1.2.3/kubectl}]} <nil>
+  digest: 115cbfc98d36ce87cd08628e95306c6ddff3a49e6cb807dbd57a5c172ddecfdc
+virtctl|||4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-virtctl-3fe27731bba89a27a92e6d75907ca44f- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+virtctl|||v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-virtctl-052b5f1089790609a66f480a4d1c06bc- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+virtctl||https://mirror.example.com/tools/virtctl|4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-virtctl-592dd61605babb263c751838b490f711- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+virtctl||https://mirror.example.com/tools/virtctl|v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-virtctl-cf92f413905f455fb709d63cab191ee7- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+virtctl|openshift||4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-virtctl-744b3d84903d77934d7b42bd796f3b74- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+virtctl|openshift||v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-virtctl-3a79846567dce454d447e368a770cb3b- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+virtctl|openshift|https://mirror.example.com/tools/virtctl|4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-virtctl-f4b5eedea990cca8f202ca547199ae54- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+virtctl|openshift|https://mirror.example.com/tools/virtctl|v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-virtctl-b734ab38b75f40c2418fe965d386d5f1- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+virtctl|okd||4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-virtctl-e2cc03a248ea88ba49f21851ec7a7264- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+virtctl|okd||v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-virtctl-e6f9fa874d7cecc016d22f98375c82be- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+virtctl|okd|https://mirror.example.com/tools/virtctl|4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-virtctl-7ddb37d72561bf5f1443976c1a07c88c- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+virtctl|okd|https://mirror.example.com/tools/virtctl|v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-virtctl-67e9cd681aded30b0889ff7139101595- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+virtctl|kubevirt||4.18.3
+  admitted: <nil>
+  source: https://github.com/kubevirt/kubevirt/releases/download/v4.18.3/virtctl-v4.18.3-linux-amd64 virtctl-v4.18.3-linux-amd64 <nil>
+  checksum:  failed with diagnostics
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-virtctl-4c980be1b724a35db69e4b03ab5fb20d- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind:virtctl Version:4.18.3 Compatibility:kubevirt Archive:binary Source:{ID:tool-virtctl-4c980be1b724a35db69e4b03ab5fb20d-4.18.3 URL:https://github.com/kubevirt/kubevirt/releases/download/v4.18.3/virtctl-v4.18.3-linux-amd64 SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:virtctl Path:tools/virtctl/kubevirt/4.18.3/virtctl}]} <nil>
+  digest: d6185ffe4851249aba5c80bb0d269b51cc9c757b9773cd5c300a3105c77215bb
+virtctl|kubevirt||v1.2.3
+  admitted: <nil>
+  source: https://github.com/kubevirt/kubevirt/releases/download/v1.2.3/virtctl-v1.2.3-linux-amd64 virtctl-v1.2.3-linux-amd64 <nil>
+  checksum:  failed with diagnostics
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-virtctl-cf539f8a4d6cd304c6d634c456b9c2d6- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind:virtctl Version:v1.2.3 Compatibility:kubevirt Archive:binary Source:{ID:tool-virtctl-cf539f8a4d6cd304c6d634c456b9c2d6-v1.2.3 URL:https://github.com/kubevirt/kubevirt/releases/download/v1.2.3/virtctl-v1.2.3-linux-amd64 SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:virtctl Path:tools/virtctl/kubevirt/v1.2.3/virtctl}]} <nil>
+  digest: a51e62ca99eb3fa19c2393157ac4394a720bd5aca3421d5b64fbe67b18457c36
+virtctl|kubevirt|https://mirror.example.com/tools/virtctl|4.18.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/virtctl/4.18.3/virtctl-v4.18.3-linux-amd64 virtctl-v4.18.3-linux-amd64 <nil>
+  checksum:  failed with diagnostics
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-virtctl-0a75f890d55044168093742a0b7e927e- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind:virtctl Version:4.18.3 Compatibility:kubevirt Archive:binary Source:{ID:tool-virtctl-0a75f890d55044168093742a0b7e927e-4.18.3 URL:https://mirror.example.com/tools/virtctl/4.18.3/virtctl-v4.18.3-linux-amd64 SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:virtctl Path:tools/virtctl/kubevirt/4.18.3/virtctl}]} <nil>
+  digest: 891b11220c0280c0006a97b9439d7cadfb83e639ee362984f5a8c7f8646f37ae
+virtctl|kubevirt|https://mirror.example.com/tools/virtctl|v1.2.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/virtctl/v1.2.3/virtctl-v1.2.3-linux-amd64 virtctl-v1.2.3-linux-amd64 <nil>
+  checksum:  failed with diagnostics
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-virtctl-4d002bffd2f91bc62ca16e6f42c87608- public: true mirrored: "https://mirror.example.com/virtctl"
+  definition: {Kind:virtctl Version:v1.2.3 Compatibility:kubevirt Archive:binary Source:{ID:tool-virtctl-4d002bffd2f91bc62ca16e6f42c87608-v1.2.3 URL:https://mirror.example.com/tools/virtctl/v1.2.3/virtctl-v1.2.3-linux-amd64 SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:virtctl Path:tools/virtctl/kubevirt/v1.2.3/virtctl}]} <nil>
+  digest: 6fdfd73f243da88a04d3b63b8132da402effbaa27ef0506355d451046be28508
+openshift-clients|||4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-client-linux-4.18.3.tar.gz openshift-client-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-clients-ed3ca3fa337c4089278b8122d43f61e6- public: false mirrored: ""
+  definition: {Kind:openshift-clients Version:4.18.3 Compatibility: Archive:tar.gz Source:{ID:tool-openshift-clients-ed3ca3fa337c4089278b8122d43f61e6-4.18.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-client-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/4.18.3/oc} {Member:kubectl Path:tools/openshift-clients/4.18.3/kubectl}]} <nil>
+  digest: 82d46e7ff71ade0f1fcee5226ff7e1b28f8d7a94df508fe62bab0b5b267b2bc6
+openshift-clients|||v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-client-linux-v1.2.3.tar.gz openshift-client-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-clients-ffb8eced42fdc2b1a3a3bac3d3f361a9- public: false mirrored: ""
+  definition: {Kind:openshift-clients Version:v1.2.3 Compatibility: Archive:tar.gz Source:{ID:tool-openshift-clients-ffb8eced42fdc2b1a3a3bac3d3f361a9-v1.2.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-client-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/v1.2.3/oc} {Member:kubectl Path:tools/openshift-clients/v1.2.3/kubectl}]} <nil>
+  digest: 22af64b2b3a445729b205d3d0b241a085bb51d6dfa1d33f583a5d0460c6c3543
+openshift-clients||https://mirror.example.com/tools/openshift-clients|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-clients/4.18.3/openshift-client-linux-4.18.3.tar.gz openshift-client-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-clients/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-clients-12076b8005db4456807507b23af08825- public: false mirrored: ""
+  definition: {Kind:openshift-clients Version:4.18.3 Compatibility: Archive:tar.gz Source:{ID:tool-openshift-clients-12076b8005db4456807507b23af08825-4.18.3 URL:https://mirror.example.com/tools/openshift-clients/4.18.3/openshift-client-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/4.18.3/oc} {Member:kubectl Path:tools/openshift-clients/4.18.3/kubectl}]} <nil>
+  digest: 21b6c2fba70ec97e1487ed357f9055b9aacaa28f927d1f2a20e7016e8b7d1565
+openshift-clients||https://mirror.example.com/tools/openshift-clients|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-clients/v1.2.3/openshift-client-linux-v1.2.3.tar.gz openshift-client-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-clients/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-clients-ca137abce8997c5cce54b79738364f86- public: false mirrored: ""
+  definition: {Kind:openshift-clients Version:v1.2.3 Compatibility: Archive:tar.gz Source:{ID:tool-openshift-clients-ca137abce8997c5cce54b79738364f86-v1.2.3 URL:https://mirror.example.com/tools/openshift-clients/v1.2.3/openshift-client-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/v1.2.3/oc} {Member:kubectl Path:tools/openshift-clients/v1.2.3/kubectl}]} <nil>
+  digest: 55e699bd049fc0ad0e85fcb04d016f36cb0c41218c570b08ac2a40c17b9a2ad4
+openshift-clients|openshift||4.18.3
+  admitted: <nil>
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-client-linux-4.18.3.tar.gz openshift-client-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-clients-f5d9136849eb5028aef5408aa330712c- public: false mirrored: ""
+  definition: {Kind:openshift-clients Version:4.18.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-openshift-clients-f5d9136849eb5028aef5408aa330712c-4.18.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-client-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/openshift/4.18.3/oc} {Member:kubectl Path:tools/openshift-clients/openshift/4.18.3/kubectl}]} <nil>
+  digest: 119a7f3a201b14f2f12b1d408ba60e23d891eac33b1da079fae5ed5485532f47
+openshift-clients|openshift||v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-client-linux-v1.2.3.tar.gz openshift-client-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-clients-1ee2e9995778df0d0c11775947bb1c0a- public: false mirrored: ""
+  definition: {Kind:openshift-clients Version:v1.2.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-openshift-clients-1ee2e9995778df0d0c11775947bb1c0a-v1.2.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-client-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/openshift/v1.2.3/oc} {Member:kubectl Path:tools/openshift-clients/openshift/v1.2.3/kubectl}]} <nil>
+  digest: 5beae85523e139f3655c5b35b6451471b84c9496f19d67e29c70d74125618c76
+openshift-clients|openshift|https://mirror.example.com/tools/openshift-clients|4.18.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/openshift-clients/4.18.3/openshift-client-linux-4.18.3.tar.gz openshift-client-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-clients/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-clients-9060993c91e7e9703a6d80a090524ab3- public: false mirrored: ""
+  definition: {Kind:openshift-clients Version:4.18.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-openshift-clients-9060993c91e7e9703a6d80a090524ab3-4.18.3 URL:https://mirror.example.com/tools/openshift-clients/4.18.3/openshift-client-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/openshift/4.18.3/oc} {Member:kubectl Path:tools/openshift-clients/openshift/4.18.3/kubectl}]} <nil>
+  digest: d348ecc1d108a28216c822361b5fab8c10b87de6777ec703fa4697c160d09283
+openshift-clients|openshift|https://mirror.example.com/tools/openshift-clients|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-clients/v1.2.3/openshift-client-linux-v1.2.3.tar.gz openshift-client-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-clients/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-clients-af4259a865c273c210f16a728bb009b9- public: false mirrored: ""
+  definition: {Kind:openshift-clients Version:v1.2.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-openshift-clients-af4259a865c273c210f16a728bb009b9-v1.2.3 URL:https://mirror.example.com/tools/openshift-clients/v1.2.3/openshift-client-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/openshift/v1.2.3/oc} {Member:kubectl Path:tools/openshift-clients/openshift/v1.2.3/kubectl}]} <nil>
+  digest: 4c62784753c4660daec144ec7b925f725101de8820e8309dfd470133356c9eaf
+openshift-clients|okd||4.18.3
+  admitted: <nil>
+  source: https://github.com/okd-project/okd/releases/download/4.18.3/openshift-client-linux-4.18.3.tar.gz openshift-client-linux-4.18.3.tar.gz <nil>
+  checksum: https://github.com/okd-project/okd/releases/download/4.18.3/sha256sum.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-openshift-clients-aab9fa84cc1173eb5ee6bc60c708719f- public: true mirrored: "https://mirror.example.com/openshift-clients"
+  definition: {Kind:openshift-clients Version:4.18.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-openshift-clients-aab9fa84cc1173eb5ee6bc60c708719f-4.18.3 URL:https://github.com/okd-project/okd/releases/download/4.18.3/openshift-client-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/okd/4.18.3/oc} {Member:kubectl Path:tools/openshift-clients/okd/4.18.3/kubectl}]} <nil>
+  digest: 8635734151465fa0026ab9d00042b1ac57ab514c7a8ae4802f6abbd3e72fc0f3
+openshift-clients|okd||v1.2.3
+  admitted: failed with diagnostics
+  source: https://github.com/okd-project/okd/releases/download/v1.2.3/openshift-client-linux-v1.2.3.tar.gz openshift-client-linux-v1.2.3.tar.gz <nil>
+  checksum: https://github.com/okd-project/okd/releases/download/v1.2.3/sha256sum.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-openshift-clients-294ad2a4bd29cac6fa31a88dbd413af3- public: true mirrored: "https://mirror.example.com/openshift-clients"
+  definition: {Kind:openshift-clients Version:v1.2.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-openshift-clients-294ad2a4bd29cac6fa31a88dbd413af3-v1.2.3 URL:https://github.com/okd-project/okd/releases/download/v1.2.3/openshift-client-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/okd/v1.2.3/oc} {Member:kubectl Path:tools/openshift-clients/okd/v1.2.3/kubectl}]} <nil>
+  digest: a064e431603b6c45565b0926d2420b782834a7ac34eb96f2552e71645da2b678
+openshift-clients|okd|https://mirror.example.com/tools/openshift-clients|4.18.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/openshift-clients/4.18.3/openshift-client-linux-4.18.3.tar.gz openshift-client-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-clients/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-openshift-clients-172d7f3a2d6199d766d57478177591c9- public: true mirrored: "https://mirror.example.com/openshift-clients"
+  definition: {Kind:openshift-clients Version:4.18.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-openshift-clients-172d7f3a2d6199d766d57478177591c9-4.18.3 URL:https://mirror.example.com/tools/openshift-clients/4.18.3/openshift-client-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/okd/4.18.3/oc} {Member:kubectl Path:tools/openshift-clients/okd/4.18.3/kubectl}]} <nil>
+  digest: 5e3e4109ca6c4f4f175b1f6bee4aae3baceaa8fc313339f9435b1b8d9b53ebaa
+openshift-clients|okd|https://mirror.example.com/tools/openshift-clients|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-clients/v1.2.3/openshift-client-linux-v1.2.3.tar.gz openshift-client-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-clients/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-openshift-clients-5ebabfc814ba9bb277d7a4cfea3d0595- public: true mirrored: "https://mirror.example.com/openshift-clients"
+  definition: {Kind:openshift-clients Version:v1.2.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-openshift-clients-5ebabfc814ba9bb277d7a4cfea3d0595-v1.2.3 URL:https://mirror.example.com/tools/openshift-clients/v1.2.3/openshift-client-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/okd/v1.2.3/oc} {Member:kubectl Path:tools/openshift-clients/okd/v1.2.3/kubectl}]} <nil>
+  digest: 347cfcabb49533cf1cda36963e557dcf616012877dd6af840b0febf90cdf14e3
+openshift-clients|kubevirt||4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-client-linux-4.18.3.tar.gz openshift-client-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-clients-e86d9fd55c5076280dbed75699603486- public: false mirrored: ""
+  definition: {Kind:openshift-clients Version:4.18.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-openshift-clients-e86d9fd55c5076280dbed75699603486-4.18.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-client-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/kubevirt/4.18.3/oc} {Member:kubectl Path:tools/openshift-clients/kubevirt/4.18.3/kubectl}]} <nil>
+  digest: 8462dcea4befceaaa00ae78ad05511a887903bde466fa9cbe35a6872f9221052
+openshift-clients|kubevirt||v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-client-linux-v1.2.3.tar.gz openshift-client-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-clients-35e4e14d53bb0aa452183744980814b8- public: false mirrored: ""
+  definition: {Kind:openshift-clients Version:v1.2.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-openshift-clients-35e4e14d53bb0aa452183744980814b8-v1.2.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-client-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/kubevirt/v1.2.3/oc} {Member:kubectl Path:tools/openshift-clients/kubevirt/v1.2.3/kubectl}]} <nil>
+  digest: de3109a77f49e976395112674060f4f2e86c289c32b6b6ac6721171c232d71cf
+openshift-clients|kubevirt|https://mirror.example.com/tools/openshift-clients|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-clients/4.18.3/openshift-client-linux-4.18.3.tar.gz openshift-client-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-clients/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-clients-ef00984cdacf358706b36820c320b130- public: false mirrored: ""
+  definition: {Kind:openshift-clients Version:4.18.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-openshift-clients-ef00984cdacf358706b36820c320b130-4.18.3 URL:https://mirror.example.com/tools/openshift-clients/4.18.3/openshift-client-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/kubevirt/4.18.3/oc} {Member:kubectl Path:tools/openshift-clients/kubevirt/4.18.3/kubectl}]} <nil>
+  digest: 7b6371ff5e39f889a3595233e6d36e0fe2e8e17b672e9de0245ac6ebbbbffa02
+openshift-clients|kubevirt|https://mirror.example.com/tools/openshift-clients|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-clients/v1.2.3/openshift-client-linux-v1.2.3.tar.gz openshift-client-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-clients/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-clients-779e3c0e77548914014c9f52f42f786e- public: false mirrored: ""
+  definition: {Kind:openshift-clients Version:v1.2.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-openshift-clients-779e3c0e77548914014c9f52f42f786e-v1.2.3 URL:https://mirror.example.com/tools/openshift-clients/v1.2.3/openshift-client-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:oc Path:tools/openshift-clients/kubevirt/v1.2.3/oc} {Member:kubectl Path:tools/openshift-clients/kubevirt/v1.2.3/kubectl}]} <nil>
+  digest: ebe295d38441027e9702f0ce1745b04ba08639b4935829a6f6b99a668daf8ed8
+openshift-install|||4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-install-linux-4.18.3.tar.gz openshift-install-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-facab9b5ebbed0aff7726b1fed3193f5- public: false mirrored: ""
+  definition: {Kind:openshift-install Version:4.18.3 Compatibility: Archive:tar.gz Source:{ID:tool-openshift-install-facab9b5ebbed0aff7726b1fed3193f5-4.18.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-install-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/4.18.3/openshift-install}]} <nil>
+  digest: fa22af8bc676b43339bb5324572974ba917df0397ca21ca90cc83a438ec6c4db
+openshift-install|||v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-install-linux-v1.2.3.tar.gz openshift-install-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-3ba348dff3686693c66c2770df51edc8- public: false mirrored: ""
+  definition: {Kind:openshift-install Version:v1.2.3 Compatibility: Archive:tar.gz Source:{ID:tool-openshift-install-3ba348dff3686693c66c2770df51edc8-v1.2.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-install-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/v1.2.3/openshift-install}]} <nil>
+  digest: c22ddefbcb49e52281bb4807c194ef4678eac9cdf9927d501a40624710531944
+openshift-install||https://mirror.example.com/tools/openshift-install|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install/4.18.3/openshift-install-linux-4.18.3.tar.gz openshift-install-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-79298ba153c60b6696727a120d068aa8- public: false mirrored: ""
+  definition: {Kind:openshift-install Version:4.18.3 Compatibility: Archive:tar.gz Source:{ID:tool-openshift-install-79298ba153c60b6696727a120d068aa8-4.18.3 URL:https://mirror.example.com/tools/openshift-install/4.18.3/openshift-install-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/4.18.3/openshift-install}]} <nil>
+  digest: 7399710194706dfe5fd216b95fe2a8b6e7012330596682f64a17fd4b471d4354
+openshift-install||https://mirror.example.com/tools/openshift-install|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install/v1.2.3/openshift-install-linux-v1.2.3.tar.gz openshift-install-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-37ac0b7989df5524aa8c26d1167cc142- public: false mirrored: ""
+  definition: {Kind:openshift-install Version:v1.2.3 Compatibility: Archive:tar.gz Source:{ID:tool-openshift-install-37ac0b7989df5524aa8c26d1167cc142-v1.2.3 URL:https://mirror.example.com/tools/openshift-install/v1.2.3/openshift-install-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/v1.2.3/openshift-install}]} <nil>
+  digest: 2359d04d8a45acb8ef81ea4bb8657f633492bd91e64448f91766e47e13f14161
+openshift-install|openshift||4.18.3
+  admitted: <nil>
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-install-linux-4.18.3.tar.gz openshift-install-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-08e1f0815aaa42a369b8fa871fc8d89b- public: false mirrored: ""
+  definition: {Kind:openshift-install Version:4.18.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-openshift-install-08e1f0815aaa42a369b8fa871fc8d89b-4.18.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-install-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/openshift/4.18.3/openshift-install}]} <nil>
+  digest: 2b0a935992ebc10462cbbb35b7c99b3beeb3280e93fe88b4acc469f81a8d07e7
+openshift-install|openshift||v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-install-linux-v1.2.3.tar.gz openshift-install-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-74f0df32ad97015cb35f35d47ade84d3- public: false mirrored: ""
+  definition: {Kind:openshift-install Version:v1.2.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-openshift-install-74f0df32ad97015cb35f35d47ade84d3-v1.2.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-install-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/openshift/v1.2.3/openshift-install}]} <nil>
+  digest: a622b51be8debedef941c97e01e361989179797c160a4769ba5bc9f31901afba
+openshift-install|openshift|https://mirror.example.com/tools/openshift-install|4.18.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/openshift-install/4.18.3/openshift-install-linux-4.18.3.tar.gz openshift-install-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-85de3d83ac22b75eeb03901d9eaad376- public: false mirrored: ""
+  definition: {Kind:openshift-install Version:4.18.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-openshift-install-85de3d83ac22b75eeb03901d9eaad376-4.18.3 URL:https://mirror.example.com/tools/openshift-install/4.18.3/openshift-install-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/openshift/4.18.3/openshift-install}]} <nil>
+  digest: ea1be0486ff09943ba137021638a1eee1abd05230db81319bf61911c2ff27684
+openshift-install|openshift|https://mirror.example.com/tools/openshift-install|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install/v1.2.3/openshift-install-linux-v1.2.3.tar.gz openshift-install-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-ff80100c400bdb141cb43b95230ddc5b- public: false mirrored: ""
+  definition: {Kind:openshift-install Version:v1.2.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-openshift-install-ff80100c400bdb141cb43b95230ddc5b-v1.2.3 URL:https://mirror.example.com/tools/openshift-install/v1.2.3/openshift-install-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/openshift/v1.2.3/openshift-install}]} <nil>
+  digest: 3e556578a0e3bec3ccbfac52ccaa82a68ed57102851ad2e0028e079c676390de
+openshift-install|okd||4.18.3
+  admitted: <nil>
+  source: https://github.com/okd-project/okd/releases/download/4.18.3/openshift-install-linux-4.18.3.tar.gz openshift-install-linux-4.18.3.tar.gz <nil>
+  checksum: https://github.com/okd-project/okd/releases/download/4.18.3/sha256sum.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-openshift-install-31c627e4515ac2b0488fb11c25e4818b- public: true mirrored: "https://mirror.example.com/openshift-install"
+  definition: {Kind:openshift-install Version:4.18.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-openshift-install-31c627e4515ac2b0488fb11c25e4818b-4.18.3 URL:https://github.com/okd-project/okd/releases/download/4.18.3/openshift-install-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/okd/4.18.3/openshift-install}]} <nil>
+  digest: 3c84157739a44c0a8c720c5c0404449ebb1fdc7883d31200d65dabb181029461
+openshift-install|okd||v1.2.3
+  admitted: failed with diagnostics
+  source: https://github.com/okd-project/okd/releases/download/v1.2.3/openshift-install-linux-v1.2.3.tar.gz openshift-install-linux-v1.2.3.tar.gz <nil>
+  checksum: https://github.com/okd-project/okd/releases/download/v1.2.3/sha256sum.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-openshift-install-a29b28a50bc60d4bf5c66f0815f9ad77- public: true mirrored: "https://mirror.example.com/openshift-install"
+  definition: {Kind:openshift-install Version:v1.2.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-openshift-install-a29b28a50bc60d4bf5c66f0815f9ad77-v1.2.3 URL:https://github.com/okd-project/okd/releases/download/v1.2.3/openshift-install-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/okd/v1.2.3/openshift-install}]} <nil>
+  digest: 4dc06779e6f80f3d5a99f378cf6c65e63ddda8e441e0a9b47cdc0450f219bac9
+openshift-install|okd|https://mirror.example.com/tools/openshift-install|4.18.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/openshift-install/4.18.3/openshift-install-linux-4.18.3.tar.gz openshift-install-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-openshift-install-b529df22271ad7437850795941fa9297- public: true mirrored: "https://mirror.example.com/openshift-install"
+  definition: {Kind:openshift-install Version:4.18.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-openshift-install-b529df22271ad7437850795941fa9297-4.18.3 URL:https://mirror.example.com/tools/openshift-install/4.18.3/openshift-install-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/okd/4.18.3/openshift-install}]} <nil>
+  digest: 5ffeaaa841c76b876ce6f93a7cfc5cc42f9a5c2b9285cbe4d7c2c3ba08f8cf02
+openshift-install|okd|https://mirror.example.com/tools/openshift-install|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install/v1.2.3/openshift-install-linux-v1.2.3.tar.gz openshift-install-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-openshift-install-796f8e16a4849fda529e58f3c3809a0e- public: true mirrored: "https://mirror.example.com/openshift-install"
+  definition: {Kind:openshift-install Version:v1.2.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-openshift-install-796f8e16a4849fda529e58f3c3809a0e-v1.2.3 URL:https://mirror.example.com/tools/openshift-install/v1.2.3/openshift-install-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/okd/v1.2.3/openshift-install}]} <nil>
+  digest: dd1a50977bdb3171dba14ea3d6e0715dba16f88c7e00bcd5db29d67aeee7c2dc
+openshift-install|kubevirt||4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-install-linux-4.18.3.tar.gz openshift-install-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-740bc0f5ce94d79d708d8071bcdfc526- public: false mirrored: ""
+  definition: {Kind:openshift-install Version:4.18.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-openshift-install-740bc0f5ce94d79d708d8071bcdfc526-4.18.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-install-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/kubevirt/4.18.3/openshift-install}]} <nil>
+  digest: 6e8dfbe42333bde1a5d6a200f654fb14ccb41c7e8b67bff24e0b2f8a6b95aa98
+openshift-install|kubevirt||v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-install-linux-v1.2.3.tar.gz openshift-install-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-2fb88e00f4200a0dd6d69ea465f3b0fb- public: false mirrored: ""
+  definition: {Kind:openshift-install Version:v1.2.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-openshift-install-2fb88e00f4200a0dd6d69ea465f3b0fb-v1.2.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-install-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/kubevirt/v1.2.3/openshift-install}]} <nil>
+  digest: d120d3e84864c25b7341354f0a70464fee7a8bbf9233fc53821dcd1a26376e79
+openshift-install|kubevirt|https://mirror.example.com/tools/openshift-install|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install/4.18.3/openshift-install-linux-4.18.3.tar.gz openshift-install-linux-4.18.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-5c99bf398bce39dbeb3e8078c0b32c45- public: false mirrored: ""
+  definition: {Kind:openshift-install Version:4.18.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-openshift-install-5c99bf398bce39dbeb3e8078c0b32c45-4.18.3 URL:https://mirror.example.com/tools/openshift-install/4.18.3/openshift-install-linux-4.18.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/kubevirt/4.18.3/openshift-install}]} <nil>
+  digest: 4211f7ac67604a817991944faf3c591cefab2f4e37c4a344a6f405e9d21c0506
+openshift-install|kubevirt|https://mirror.example.com/tools/openshift-install|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install/v1.2.3/openshift-install-linux-v1.2.3.tar.gz openshift-install-linux-v1.2.3.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-635de0b6ef4146c8f95cd46f150e0303- public: false mirrored: ""
+  definition: {Kind:openshift-install Version:v1.2.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-openshift-install-635de0b6ef4146c8f95cd46f150e0303-v1.2.3 URL:https://mirror.example.com/tools/openshift-install/v1.2.3/openshift-install-linux-v1.2.3.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install Path:tools/openshift-install/kubevirt/v1.2.3/openshift-install}]} <nil>
+  digest: 067a46a90f857f5e2a12ea50e26092f1f5019d8397bb237f8ce25fc29a12bc03
+openshift-install-fips|||4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-ea960932f5a2afb8a1f1618e57d9eec4- public: false mirrored: ""
+  definition: {Kind:openshift-install-fips Version:4.18.3 Compatibility: Archive:tar.gz Source:{ID:tool-openshift-install-fips-ea960932f5a2afb8a1f1618e57d9eec4-4.18.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/4.18.3/openshift-install-fips}]} <nil>
+  digest: 3a2ca29db54aa70173ba26beec2dad7fc662263bdf4fe2a09268eae45822b042
+openshift-install-fips|||v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-680afa42cfb95faf0c27968dadeccfc7- public: false mirrored: ""
+  definition: {Kind:openshift-install-fips Version:v1.2.3 Compatibility: Archive:tar.gz Source:{ID:tool-openshift-install-fips-680afa42cfb95faf0c27968dadeccfc7-v1.2.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/v1.2.3/openshift-install-fips}]} <nil>
+  digest: 29431bc702eec4b52debb31ec1b98e42a53a4418c5201a3efde793550879226a
+openshift-install-fips||https://mirror.example.com/tools/openshift-install-fips|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install-fips/4.18.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install-fips/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-3898b00e25a86ea7b300efc7070886ab- public: false mirrored: ""
+  definition: {Kind:openshift-install-fips Version:4.18.3 Compatibility: Archive:tar.gz Source:{ID:tool-openshift-install-fips-3898b00e25a86ea7b300efc7070886ab-4.18.3 URL:https://mirror.example.com/tools/openshift-install-fips/4.18.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/4.18.3/openshift-install-fips}]} <nil>
+  digest: 3a70aab9fb8f3b0522bc603ce31180590008f387d4d3025b41f9d34c8010891f
+openshift-install-fips||https://mirror.example.com/tools/openshift-install-fips|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install-fips/v1.2.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install-fips/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-cc32f25d901bf50eb481dc0365f583a3- public: false mirrored: ""
+  definition: {Kind:openshift-install-fips Version:v1.2.3 Compatibility: Archive:tar.gz Source:{ID:tool-openshift-install-fips-cc32f25d901bf50eb481dc0365f583a3-v1.2.3 URL:https://mirror.example.com/tools/openshift-install-fips/v1.2.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/v1.2.3/openshift-install-fips}]} <nil>
+  digest: ad8af8efe2b4e03cd24c819822d1d3e0570e8c2b1b763f204caf92a522ac22bd
+openshift-install-fips|openshift||4.18.3
+  admitted: <nil>
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-87782bb3aafb8852d043bb5256ca94ed- public: false mirrored: ""
+  definition: {Kind:openshift-install-fips Version:4.18.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-openshift-install-fips-87782bb3aafb8852d043bb5256ca94ed-4.18.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/openshift/4.18.3/openshift-install-fips}]} <nil>
+  digest: e17b24cf66c42dbcaecd5ca7ecf188f67f0362a0e87234e695e5d339722c80c2
+openshift-install-fips|openshift||v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-1d56d0091578c5fbde700cb64808aacc- public: false mirrored: ""
+  definition: {Kind:openshift-install-fips Version:v1.2.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-openshift-install-fips-1d56d0091578c5fbde700cb64808aacc-v1.2.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/openshift/v1.2.3/openshift-install-fips}]} <nil>
+  digest: e3bccde923d22686ecb325955afe7c43e2edcef59e55641490e801f356412669
+openshift-install-fips|openshift|https://mirror.example.com/tools/openshift-install-fips|4.18.3
+  admitted: <nil>
+  source: https://mirror.example.com/tools/openshift-install-fips/4.18.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install-fips/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-53741bd8b6c35798857462ec5160e275- public: false mirrored: ""
+  definition: {Kind:openshift-install-fips Version:4.18.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-openshift-install-fips-53741bd8b6c35798857462ec5160e275-4.18.3 URL:https://mirror.example.com/tools/openshift-install-fips/4.18.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/openshift/4.18.3/openshift-install-fips}]} <nil>
+  digest: 1cb18a3ce5878e130308772709c2c1e2b7fb36b8dd5f7dbaca719439bf243a2d
+openshift-install-fips|openshift|https://mirror.example.com/tools/openshift-install-fips|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install-fips/v1.2.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install-fips/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-eeb9235c421c983db239a910fb71b3b1- public: false mirrored: ""
+  definition: {Kind:openshift-install-fips Version:v1.2.3 Compatibility:openshift Archive:tar.gz Source:{ID:tool-openshift-install-fips-eeb9235c421c983db239a910fb71b3b1-v1.2.3 URL:https://mirror.example.com/tools/openshift-install-fips/v1.2.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/openshift/v1.2.3/openshift-install-fips}]} <nil>
+  digest: c3ad20c680f57e517484a7779ddf0a8cb9ccbe4832af45da398da8422a408691
+openshift-install-fips|okd||4.18.3
+  admitted: failed with diagnostics
+  source: https://github.com/okd-project/okd/releases/download/4.18.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://github.com/okd-project/okd/releases/download/4.18.3/sha256sum.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-7f502d64d38722b798970b751c6743fe- public: true mirrored: "https://mirror.example.com/openshift-install-fips"
+  definition: {Kind:openshift-install-fips Version:4.18.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-openshift-install-fips-7f502d64d38722b798970b751c6743fe-4.18.3 URL:https://github.com/okd-project/okd/releases/download/4.18.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/okd/4.18.3/openshift-install-fips}]} <nil>
+  digest: 9ac572fb92fdac624b971dab33a3153c8b69a0c4006fd15811ef42562fcf216e
+openshift-install-fips|okd||v1.2.3
+  admitted: failed with diagnostics
+  source: https://github.com/okd-project/okd/releases/download/v1.2.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://github.com/okd-project/okd/releases/download/v1.2.3/sha256sum.txt <nil>
+  contacts: [{github.com download} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {github.com release metadata} {api.github.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-aa5678bcc57f7edf049c9f2c5f531d59- public: true mirrored: "https://mirror.example.com/openshift-install-fips"
+  definition: {Kind:openshift-install-fips Version:v1.2.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-openshift-install-fips-aa5678bcc57f7edf049c9f2c5f531d59-v1.2.3 URL:https://github.com/okd-project/okd/releases/download/v1.2.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/okd/v1.2.3/openshift-install-fips}]} <nil>
+  digest: 5272353c04117c32530a62963adf41973e359e9cc03e416da84c61b15893f6ca
+openshift-install-fips|okd|https://mirror.example.com/tools/openshift-install-fips|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install-fips/4.18.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install-fips/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-3b47f7da931c7d187d1fe2222d7f71f1- public: true mirrored: "https://mirror.example.com/openshift-install-fips"
+  definition: {Kind:openshift-install-fips Version:4.18.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-openshift-install-fips-3b47f7da931c7d187d1fe2222d7f71f1-4.18.3 URL:https://mirror.example.com/tools/openshift-install-fips/4.18.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/okd/4.18.3/openshift-install-fips}]} <nil>
+  digest: d35eb7c27ea7495caa8212b27c6fe0476bfe22cb6a7702ea78d5f5a65ab3d234
+openshift-install-fips|okd|https://mirror.example.com/tools/openshift-install-fips|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install-fips/v1.2.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install-fips/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {github.com release metadata} {objects.githubusercontent.com download redirect} {release-assets.githubusercontent.com download redirect} {api.github.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-39c5231d449cc32621dd62dda12dd1dc- public: true mirrored: "https://mirror.example.com/openshift-install-fips"
+  definition: {Kind:openshift-install-fips Version:v1.2.3 Compatibility:okd Archive:tar.gz Source:{ID:tool-openshift-install-fips-39c5231d449cc32621dd62dda12dd1dc-v1.2.3 URL:https://mirror.example.com/tools/openshift-install-fips/v1.2.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/okd/v1.2.3/openshift-install-fips}]} <nil>
+  digest: fd5b18c3d3a0bbbcd90dd264faf82ecea4507f07ac1862eadac518fd3baf764e
+openshift-install-fips|kubevirt||4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-bb591790b208c39946a78d14803a86fc- public: false mirrored: ""
+  definition: {Kind:openshift-install-fips Version:4.18.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-openshift-install-fips-bb591790b208c39946a78d14803a86fc-4.18.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.18.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/kubevirt/4.18.3/openshift-install-fips}]} <nil>
+  digest: a7acc8624afb72cd5c848126e4d7b501b68e5f5319ab2ba9737618ad5294dfbb
+openshift-install-fips|kubevirt||v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.openshift.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-73dec4eea5db3aa8e24a1ed68e058678- public: false mirrored: ""
+  definition: {Kind:openshift-install-fips Version:v1.2.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-openshift-install-fips-73dec4eea5db3aa8e24a1ed68e058678-v1.2.3 URL:https://mirror.openshift.com/pub/openshift-v4/clients/ocp/v1.2.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/kubevirt/v1.2.3/openshift-install-fips}]} <nil>
+  digest: 00bffec7cb9b578ab7b7ef25ff4a006e730dae150b41679e7ee67c59f15d7974
+openshift-install-fips|kubevirt|https://mirror.example.com/tools/openshift-install-fips|4.18.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install-fips/4.18.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install-fips/4.18.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-d8414a77de6d0d116cf28f613694b347- public: false mirrored: ""
+  definition: {Kind:openshift-install-fips Version:4.18.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-openshift-install-fips-d8414a77de6d0d116cf28f613694b347-4.18.3 URL:https://mirror.example.com/tools/openshift-install-fips/4.18.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/kubevirt/4.18.3/openshift-install-fips}]} <nil>
+  digest: 7fb757de05038bb0dbab019a269af6122609657c3fd83222f53f70dd2a779a73
+openshift-install-fips|kubevirt|https://mirror.example.com/tools/openshift-install-fips|v1.2.3
+  admitted: failed with diagnostics
+  source: https://mirror.example.com/tools/openshift-install-fips/v1.2.3/openshift-install-rhel9-amd64.tar.gz openshift-install-rhel9-amd64.tar.gz <nil>
+  checksum: https://mirror.example.com/tools/openshift-install-fips/v1.2.3/sha256sum.txt <nil>
+  contacts: [{mirror.example.com download} {mirror.openshift.com release metadata}] <nil>
+  prefix: tool-openshift-install-fips-defb68368d538e86058175aa7fc1fcbe- public: false mirrored: ""
+  definition: {Kind:openshift-install-fips Version:v1.2.3 Compatibility:kubevirt Archive:tar.gz Source:{ID:tool-openshift-install-fips-defb68368d538e86058175aa7fc1fcbe-v1.2.3 URL:https://mirror.example.com/tools/openshift-install-fips/v1.2.3/openshift-install-rhel9-amd64.tar.gz SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa Bytes:10} Files:[{Member:openshift-install-fips Path:tools/openshift-install-fips/kubevirt/v1.2.3/openshift-install-fips}]} <nil>
+  digest: ec57d76e2e41560772fbdb0b98ec56854a0163222fb171b8dffb2fb2e88ae074
+oc|||4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-cead0d6ed1257af81ccd126e6f8df33d- public: false mirrored: ""
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|||v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-7d8baea839b99e78e27c4408190de17d- public: false mirrored: ""
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc||https://mirror.example.com/tools/oc|4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-674d2d30a9a476ce15cc9b6c075dbfec- public: false mirrored: ""
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc||https://mirror.example.com/tools/oc|v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-65d3c9f272eeb90cf67096cda705b6e1- public: false mirrored: ""
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|openshift||4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-09ba894ff26804701b588beb301c3391- public: false mirrored: ""
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|openshift||v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-5409d6c571638fd261af1431335b6302- public: false mirrored: ""
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|openshift|https://mirror.example.com/tools/oc|4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-7c4af6552a572efc5280bc97c47c9caf- public: false mirrored: ""
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|openshift|https://mirror.example.com/tools/oc|v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-965c1b54c647d479958bd501439ada90- public: false mirrored: ""
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|okd||4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-16ab2d06a15fbde20367a29c64e29119- public: true mirrored: "https://mirror.example.com/oc"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|okd||v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-657bb7c037ea3d2b29e01f5ae088f9de- public: true mirrored: "https://mirror.example.com/oc"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|okd|https://mirror.example.com/tools/oc|4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-141f00c5f079fdd933c6edfed6e1c052- public: true mirrored: "https://mirror.example.com/oc"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|okd|https://mirror.example.com/tools/oc|v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-2ffcc7df5f65aaca2277499bf34d4196- public: true mirrored: "https://mirror.example.com/oc"
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|kubevirt||4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-9f6a3606dae7088dbf79b9e70a192747- public: false mirrored: ""
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|kubevirt||v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-39f932da29a95a07ade3bea9c1633b79- public: false mirrored: ""
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|kubevirt|https://mirror.example.com/tools/oc|4.18.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-7c83a9beb683bd5b09e0945173461b70- public: false mirrored: ""
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+oc|kubevirt|https://mirror.example.com/tools/oc|v1.2.3
+  admitted: failed with diagnostics
+  source:   failed with diagnostics
+  checksum:  failed with diagnostics
+  contacts: [] failed with diagnostics
+  prefix: tool-oc-cd7c628122099dab414190f5a0de29ab- public: false mirrored: ""
+  definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
+  digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
+publisher helm: https://get.helm.sh/helm-v3.17.0-linux-amd64.tar.gz <nil> pinned-compatibility ""
+publisher govc: https://github.com/vmware/govmomi/releases/download/v0.47.0/govc_Linux_x86_64.tar.gz <nil> pinned-compatibility ""
+publisher kubectl: https://dl.k8s.io/release/v1.32.0/bin/linux/amd64/kubectl <nil> pinned-compatibility ""
+publisher virtctl: https://github.com/kubevirt/kubevirt/releases/download/v1.5.0/virtctl-v1.5.0-linux-amd64 <nil> pinned-compatibility "kubevirt"

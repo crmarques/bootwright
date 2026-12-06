@@ -243,3 +243,17 @@ func TestOneContinueAuthorizesEveryToolOfTheRequest(t *testing.T) {
 		})
 	}
 }
+
+// A tool the collection's vocabulary refuses before anything is acquired or
+// authorized names its kind, release and closed reason as controller.unsupported,
+// a defect of the build, rather than the generic install remedy.
+func TestAToolOutsideTheVocabularyNamesItsReasonAndSource(t *testing.T) {
+	sha := strings.Repeat("d", 64)
+	helm := prerequisites.ToolDefinition{Kind: "helm", Version: "3.17.3", Source: prerequisites.DependencySource{ID: "tool-helm", URL: "https://get.example.test/helm.tar.gz", SHA256: sha, Bytes: 1}}
+	script := `printf '{"phase":"loaded"}\n' >&3; read -r reply <&4; printf '{"phase":"refused","reason":"tool-projection","source":"tool-helm"}\n' >&3; exit 2`
+	_, found := scriptedRun(t, script, func(request *capabilityRequest) { request.Tools = []prerequisites.ToolDefinition{helm} })
+	if len(found) != 1 || found[0].Code != "controller.unsupported" || found[0].Remediation != "use one Bootwright build; report this as a defect" ||
+		found[0].Message != "the collection refused the helm 3.17.3 client this build froze: its definition names another archive or members than its kind publishes" {
+		t.Fatalf("the vocabulary refusal reported %+v", found)
+	}
+}

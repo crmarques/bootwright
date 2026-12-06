@@ -143,21 +143,12 @@ func toolRequests(requests []evidence.ToolRequest) ([]evidence.ToolRequest, erro
 				return nil, bundleFailure("a pinned tool request names no lowercase SHA-256 or a size outside its bound")
 			}
 		}
-		switch request.Kind {
-		case "helm", "govc", "kubectl":
-			if request.Compatibility != "" {
-				return nil, bundleFailure("generic tool request has unqualified compatibility metadata")
-			}
-		case "openshift-clients", "openshift-install", "openshift-install-fips":
-			if !api.ValidLexical(api.LexicalClusterRelease, request.Version) || request.Compatibility != "openshift" && request.Compatibility != "okd" || request.Kind == "openshift-install-fips" && request.Compatibility != "openshift" {
-				return nil, bundleFailure("installer and client tools require the exact target distribution release")
-			}
-		case "virtctl":
-			if request.Compatibility != "kubevirt" {
-				return nil, bundleFailure("virtctl requires the upstream KubeVirt publisher")
-			}
-		default:
+		descriptor, known := tooltable.DescriptorOf(request.Kind)
+		if !known {
 			return nil, bundleFailure("target native tool is outside the supported dependency vocabulary")
+		}
+		if !descriptor.Admits(request.Compatibility) || descriptor.ClusterRelease && !api.ValidLexical(api.LexicalClusterRelease, request.Version) {
+			return nil, bundleFailure(descriptor.Refusal)
 		}
 	}
 	slices.SortFunc(requests, evidence.CompareToolRequests)
@@ -183,38 +174,17 @@ func toolSourcePrefix(request evidence.ToolRequest) string {
 }
 
 func sourceURL(request evidence.ToolRequest, version string) (string, string, error) {
-	base, filename := "", ""
-	switch request.Kind {
-	case "helm":
-		base, filename = "https://get.helm.sh", "helm-"+withV(version)+"-linux-amd64.tar.gz"
-	case "govc":
-		base, filename = "https://github.com/vmware/govmomi/releases/download/"+withV(version), "govc_Linux_x86_64.tar.gz"
-	case "kubectl":
-		base, filename = "https://dl.k8s.io/release/"+withV(version)+"/bin/linux/amd64", "kubectl"
-	case "virtctl":
-		if request.Compatibility != "kubevirt" {
-			return "", "", bundleFailure("virtctl source must identify the upstream KubeVirt publisher")
-		}
-		base, filename = "https://github.com/kubevirt/kubevirt/releases/download/"+withV(version), "virtctl-"+withV(version)+"-linux-amd64"
-	case "openshift-clients", "openshift-install", "openshift-install-fips":
-		name := "openshift-install"
-		if request.Kind == "openshift-clients" {
-			name = "openshift-client"
-		}
-		filename = name + "-linux-" + version + ".tar.gz"
-		if request.Kind == "openshift-install-fips" {
-			filename = "openshift-install-rhel9-amd64.tar.gz"
-		}
-		base = "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/" + version
-		if request.Compatibility == "okd" {
-			base = "https://github.com/okd-project/okd/releases/download/" + version
-		}
-	default:
+	descriptor, known := tooltable.DescriptorOf(request.Kind)
+	if !known {
 		return "", "", bundleFailure("tool source has no qualified publisher")
 	}
+	if request.Kind == "virtctl" && !descriptor.Admits(request.Compatibility) {
+		return "", "", bundleFailure("virtctl source must identify the upstream KubeVirt publisher")
+	}
+	base, filename := descriptor.Publisher(request.Compatibility, version)
 	if request.Mirror != "" {
 		base = strings.TrimSuffix(request.Mirror, "/")
-		if request.Kind != "helm" {
+		if descriptor.MirrorVersioned {
 			base += "/" + version
 		}
 	}
@@ -249,11 +219,8 @@ func toolDefinition(request evidence.ToolRequest, version string, source prerequ
 	if source.ID != toolSourcePrefix(request)+version || !approvedURL || decodeErr != nil || len(digest) != sha256.Size || hex.EncodeToString(digest) != source.SHA256 || source.Bytes <= 0 || source.Bytes > maxToolSourceBytes {
 		return prerequisites.ToolDefinition{}, bundleFailure("tool source does not match its frozen publisher identity and bounds")
 	}
-	definition := prerequisites.ToolDefinition{Kind: request.Kind, Version: version, Compatibility: request.Compatibility, Source: source, Archive: "tar.gz", Files: prerequisites.ToolFiles(request)}
-	if request.Kind == "virtctl" || request.Kind == "kubectl" {
-		definition.Archive = "binary"
-	}
-	return definition, nil
+	descriptor, _ := tooltable.DescriptorOf(request.Kind)
+	return prerequisites.ToolDefinition{Kind: request.Kind, Version: version, Compatibility: request.Compatibility, Source: source, Archive: descriptor.Archive, Files: prerequisites.ToolFiles(request)}, nil
 }
 
 type githubToolRelease struct {
@@ -342,18 +309,10 @@ func (c *ToolCatalog) resolveVersion(ctx context.Context, request evidence.ToolR
 	version := request.Version
 	var release githubToolRelease
 	var err error
-	repository := ""
-	switch request.Kind {
-	case "helm":
-		repository = "helm/helm"
-	case "govc":
-		repository = "vmware/govmomi"
-	case "virtctl":
-		repository = "kubevirt/kubevirt"
-	case "openshift-clients", "openshift-install", "openshift-install-fips":
-		if request.Compatibility == "okd" {
-			repository = okdPrimaryRepository
-		}
+	descriptor, _ := tooltable.DescriptorOf(request.Kind)
+	repository := descriptor.Repository
+	if descriptor.ClusterRelease && request.Compatibility == "okd" {
+		repository = okdPrimaryRepository
 	}
 	if repository != "" {
 		tag := version
@@ -375,19 +334,18 @@ func (c *ToolCatalog) resolveVersion(ctx context.Context, request evidence.ToolR
 	return version, release, repository, nil
 }
 
+func publisherChecksumURL(kind, version, publisher string) (string, error) {
+	descriptor, _ := tooltable.DescriptorOf(kind)
+	if checksum, stated := descriptor.ChecksumURL(version, publisher); stated {
+		return checksum, nil
+	}
+	return "", bundleFailure("virtctl release lacks authenticated publisher SHA-256 metadata")
+}
+
 func (c *ToolCatalog) publisherChecksum(ctx context.Context, kind, version, publisher, filename string, egress prerequisites.SetupEgress) (string, error) {
-	checksumURL := ""
-	switch kind {
-	case "helm":
-		checksumURL = publisher + ".sha256sum"
-	case "kubectl":
-		checksumURL = publisher + ".sha256"
-	case "openshift-clients", "openshift-install", "openshift-install-fips":
-		checksumURL = publisher[:strings.LastIndex(publisher, "/")+1] + "sha256sum.txt"
-	case "govc":
-		checksumURL = "https://github.com/vmware/govmomi/releases/download/" + withV(version) + "/checksums.txt"
-	default:
-		return "", bundleFailure("virtctl release lacks authenticated publisher SHA-256 metadata")
+	checksumURL, err := publisherChecksumURL(kind, version, publisher)
+	if err != nil {
+		return "", err
 	}
 	metadata, err := c.metadata(ctx, http.MethodGet, checksumURL, maxToolMetadataBytes, egress)
 	if err != nil {
@@ -421,8 +379,8 @@ func toolChecksum(data []byte, filename string) (string, error) {
 
 func PublisherURL(pin tooltable.Pin) (string, error) {
 	request := evidence.ToolRequest{Kind: pin.Kind, Version: withV(pin.Default.Version)}
-	if pin.Kind == "virtctl" {
-		request.Compatibility = "kubevirt"
+	if descriptor, known := tooltable.DescriptorOf(pin.Kind); known {
+		request.Compatibility = descriptor.Compatibilities[0]
 	}
 	url, _, err := sourceURL(request, request.Version)
 	return url, err
@@ -449,7 +407,7 @@ func Contacts(request evidence.ToolRequest) ([]Contact, error) {
 			return nil, err
 		}
 		locations = append(locations, [2]string{publisher, "release metadata"})
-		if request.Kind == "helm" || request.Kind == "govc" || request.Kind == "virtctl" || request.Compatibility == "okd" {
+		if descriptor, _ := tooltable.DescriptorOf(request.Kind); descriptor.Repository != "" || request.Compatibility == "okd" {
 			locations = append(locations, [2]string{"https://api.github.com/", "release metadata"})
 		}
 	}

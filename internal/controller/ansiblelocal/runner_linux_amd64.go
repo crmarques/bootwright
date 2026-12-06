@@ -267,6 +267,15 @@ func (run *protocolRun) Judge(ctx context.Context, record adapterprotocol.Record
 			run.refused = run.refused || valid
 			break
 		}
+		if tool := slices.IndexFunc(request.Tools, func(tool prerequisites.ToolDefinition) bool { return tool.Source.ID == record.Source }); record.Source != "" && tool >= 0 {
+			if failure, named := prerequisites.VocabularyRefusal(record.Reason, request.Tools[tool]); named {
+				valid = valid && run.loaded
+				if valid {
+					verdict.Failure = failure
+				}
+				break
+			}
+		}
 		host, area, acquiring := run.refusedSource(record.Source)
 		valid = valid && run.loaded && acquiring
 		if valid {

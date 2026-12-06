@@ -36,11 +36,8 @@ func ProviderTool(catalog api.Catalog, kind string) (evidence.ToolRequest, error
 // PublicOrigin says whether a client is served from a host any account
 // publishes on, which a declared artifact mirror replaces.
 func PublicOrigin(request evidence.ToolRequest) bool {
-	switch request.Kind {
-	case "helm", "govc", "kubectl", "virtctl":
-		return true
-	}
-	return request.Compatibility == "okd"
+	descriptor, _ := DescriptorOf(request.Kind)
+	return descriptor.PublicOrigin || request.Compatibility == "okd"
 }
 
 func ArtifactMirror(catalog api.Catalog) (string, string) {
@@ -55,7 +52,7 @@ func Mirrored(catalog api.Catalog, request evidence.ToolRequest) evidence.ToolRe
 		return request
 	}
 	request.Mirror = base + "/" + request.Kind
-	if request.Kind == "helm" {
+	if descriptor, _ := DescriptorOf(request.Kind); !descriptor.MirrorVersioned {
 		request.Mirror += "/" + request.Version
 	}
 	return request
@@ -85,11 +82,8 @@ func Pinned(request evidence.ToolRequest) (evidence.ToolRequest, error) {
 	if err != nil {
 		return evidence.ToolRequest{}, err
 	}
-	compatibility := ""
-	if request.Kind == "virtctl" {
-		compatibility = "kubevirt"
-	}
-	if found && request.Compatibility == compatibility && strings.TrimPrefix(request.Version, "v") == pin.Default.Version {
+	descriptor, known := DescriptorOf(request.Kind)
+	if found && known && request.Compatibility == descriptor.Compatibilities[0] && strings.TrimPrefix(request.Version, "v") == pin.Default.Version {
 		request.SHA256, request.Bytes = pin.Default.SHA256, pin.Default.Bytes
 	}
 	return request, nil

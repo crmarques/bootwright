@@ -80,6 +80,25 @@ class AcquisitionRefused(Refused):
         self.detail = detail
 
 
+class VocabularyRefused(Refused):
+    """tool_files refused a tool outside the vocabulary Go froze. Go admits
+    only the same vocabulary, so the refusal names its closed reason and the
+    tool's source to the runner as a build defect, never its text."""
+
+    REASONS = {
+        "tool identity": "tool-identity",
+        "tool version": "tool-version",
+        "tool source identity": "tool-source",
+        "tool vocabulary": "tool-vocabulary",
+        "tool compatibility": "tool-compatibility",
+        "tool projection": "tool-projection",
+    }
+
+    def __init__(self, message):
+        super().__init__(message)
+        self.reason = self.REASONS[message]
+
+
 # Each refusal this module raises that names an acquisition class.
 REFUSAL_CLASSES = {
     "acquisition deadline": "timeout",
@@ -1047,13 +1066,13 @@ def tool_files(tool):
         "archive",
         "files",
     }:
-        raise Refused("tool identity")
+        raise VocabularyRefused("tool identity")
     kind, version, compatibility = tool["kind"], tool["version"], tool["compatibility"]
     if (
         not isinstance(version, str)
         or re.fullmatch(r"[0-9v][A-Za-z0-9._+-]{0,95}", version) is None
     ):
-        raise Refused("tool version")
+        raise VocabularyRefused("tool version")
     source_identity(tool["source"], allow_port=True)
     if (
         re.fullmatch(
@@ -1062,7 +1081,7 @@ def tool_files(tool):
         )
         is None
     ):
-        raise Refused("tool source identity")
+        raise VocabularyRefused("tool source identity")
     members = {
         "helm": ["linux-amd64/helm"],
         "govc": ["govc"],
@@ -1073,7 +1092,7 @@ def tool_files(tool):
         "virtctl": ["virtctl"],
     }.get(kind)
     if members is None or not isinstance(compatibility, str):
-        raise Refused("tool vocabulary")
+        raise VocabularyRefused("tool vocabulary")
     allowed = (
         ("openshift",)
         if kind == "openshift-install-fips"
@@ -1082,7 +1101,7 @@ def tool_files(tool):
         else ("kubevirt",) if kind == "virtctl" else ("",)
     )
     if compatibility not in allowed:
-        raise Refused("tool compatibility")
+        raise VocabularyRefused("tool compatibility")
     archive = "binary" if kind in ("kubectl", "virtctl") else "tar.gz"
     prefix = "/".join(part for part in ("tools", kind, compatibility, version) if part)
     files = [
@@ -1090,7 +1109,7 @@ def tool_files(tool):
         for member in members
     ]
     if tool["archive"] != archive or tool["files"] != files:
-        raise Refused("tool projection")
+        raise VocabularyRefused("tool projection")
     return files
 
 
