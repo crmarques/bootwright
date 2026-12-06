@@ -47,7 +47,6 @@ func contextDependencies() []contextEdge {
 		{"containercluster", "reconciliation", "capabilities implement the lifecycle capability port (Lifecycle ports)"},
 		{"containercluster", "secrets", "cluster access and install material resolve through Secrets' custody and references"},
 		{"containercluster", "substrate", "installation reads substrate facts and the capacity projection of the guests it needs"},
-		{"controller", "addons", "tool selection reads which selected add-ons provide kubevirt through Add-ons' published binding expansion, provides and package instances (Context prerequisites, specs/controller.md)"},
 		{"controller", "containercluster", "context prerequisite selection reads the cluster kind's published facts (containercluster.FactsOf; Context prerequisites, specs/controller.md)"},
 		{"controller", "desiredstate", "the controller stage reads the compiled catalog and its selection values"},
 		{"controller", "infrastructureservices", "selection reads the published mirror, service and Proxy facts (ManagedMirrors, ImageMirrorHost, HostsManagedService, ProxyFactsOf) and proves the route in the proxy grammar Infrastructure services owns (Egress and local effects, specs/controller.md)"},

@@ -4,8 +4,6 @@ import (
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/addons"
-	addonpackages "github.com/crmarques/bootwright/internal/addons/packages"
 	"github.com/crmarques/bootwright/internal/containercluster"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/tooltable"
@@ -15,22 +13,18 @@ import (
 // SelectTools consumes only the selected effective graph. The artifact mirror
 // changes acquisition, never target version or compatibility requirements.
 func SelectTools(catalog api.Catalog) ([]evidence.ToolRequest, error) {
-	return SelectToolsWithRegistry(catalog, addonpackages.Builtin())
-}
-
-func SelectToolsWithRegistry(catalog api.Catalog, registry addons.Registry) ([]evidence.ToolRequest, error) {
-	return selectTools(catalog, registry, nil)
+	return selectTools(catalog, nil)
 }
 
 // SelectToolsWithConsumers also names the effective objects that require each
 // exact tool request, in canonical order.
 func SelectToolsWithConsumers(catalog api.Catalog) ([]evidence.ToolRequest, map[evidence.ToolRequest][]string, error) {
 	consumers := map[evidence.ToolRequest][]string{}
-	requests, err := selectTools(catalog, addonpackages.Builtin(), consumers)
+	requests, err := selectTools(catalog, consumers)
 	return requests, consumers, err
 }
 
-func selectTools(catalog api.Catalog, registry addons.Registry, consumers map[evidence.ToolRequest][]string) ([]evidence.ToolRequest, error) {
+func selectTools(catalog api.Catalog, consumers map[evidence.ToolRequest][]string) ([]evidence.ToolRequest, error) {
 	environments := catalog.OfKind(api.Environment)
 	if len(environments) != 1 {
 		return nil, selectionFailure(api.Object{}, "api.invariant", "", "tool selection requires exactly one effective Environment")
@@ -60,27 +54,6 @@ func selectTools(catalog api.Catalog, registry addons.Registry, consumers map[ev
 				version = versions[tool.Kind]
 			}
 			require(evidence.ToolRequest{Kind: tool.Kind, Version: version, Compatibility: tool.Compatibility}, string(cluster.Kind())+"/"+cluster.Name())
-		}
-	}
-	for _, binding := range catalog.OfKind(api.ClusterAddonBinding) {
-		selected, issues := addons.ExpandBinding(binding, catalog)
-		if len(issues) != 0 {
-			return nil, selectionFailure(binding, "api.reference", "$.spec.addonRefs", "target tool selection requires fully resolved add-on bindings")
-		}
-		for _, addon := range selected {
-			if !addons.Provides(addon, "kubevirt") {
-				continue
-			}
-			require(virtctl, "ClusterAddonBinding/"+binding.Name())
-		}
-	}
-	instances, issues := addons.Instances(catalog, registry)
-	if len(issues) > 0 {
-		return nil, selectionFailure(api.Object{}, "api.reference", "$.spec.packages", "target tool selection requires fully resolved package capabilities")
-	}
-	for _, instance := range instances {
-		if slices.Contains(instance.Package.Provides, "kubevirt") {
-			require(virtctl, "ClusterAddonBinding/"+instance.Instance.Binding)
 		}
 	}
 	providers := map[string]bool{}

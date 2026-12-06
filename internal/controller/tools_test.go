@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/addons"
@@ -147,20 +146,33 @@ func TestVSphereUsesTheControllerPythonRuntime(t *testing.T) {
 	}
 }
 
-func TestVirtualizationProfileRequestsTheDefaultUpstreamClientIndependentlyOfCSV(t *testing.T) {
-	objects := append(selectionObjects(),
-		api.NewObject(api.OpenShiftCluster, "cluster", api.Value{}, api.MapValue().WithPath(api.StringValue("openshift"), "distribution", "type").WithPath(api.StringValue("4.20.8"), "distribution", "release", "version")),
-		api.NewObject(api.ClusterAddon, "virtualization", api.Value{}, api.MapValue().With("provides", api.StringList("kubevirt")).WithPath(api.StringValue("kubevirt-hyperconverged-operator.v4.20.2"), "olm", "subscription", "startingCSV")),
-		api.NewObject(api.ClusterAddonProfile, "platform", api.Value{}, api.MapValue().With("addonRefs", api.StringList("virtualization"))),
-		api.NewObject(api.ClusterAddonBinding, "binding", api.Value{}, api.MapValue().With("clusterRef", api.StringValue("cluster")).With("profileRefs", api.StringList("platform"))),
-	)
-	tools, err := controller.SelectTools(api.NewCatalog(objects))
-	if err != nil {
-		t.Fatal(err)
+// No add-on step runs virtctl, so a bound add-on or package providing kubevirt
+// selects none; only a KubeVirt provider arm's Machines do (B1154).
+func TestAKubeVirtAddOnWithoutAKubeVirtMachineSelectsNoVirtctl(t *testing.T) {
+	cluster := api.NewObject(api.OpenShiftCluster, "cluster", api.Value{}, api.MapValue().WithPath(api.StringValue("openshift"), "distribution", "type").WithPath(api.StringValue("4.20.8"), "distribution", "release", "version"))
+	virtualization := api.NewObject(api.ClusterAddon, "virtualization", api.Value{}, api.MapValue().With("provides", api.StringList("kubevirt")).WithPath(api.StringValue("kubevirt-hyperconverged-operator.v4.20.2"), "olm", "subscription", "startingCSV"))
+	manifest := api.NewObject(api.ClusterAddon, "virtualization", api.Value{}, api.MapValue().With("provides", api.StringList("kubevirt")).With("manifestSet", api.MapValue()))
+	binding := func(spec api.Value) api.Object {
+		return api.NewObject(api.ClusterAddonBinding, "binding", api.Value{}, spec.With("clusterRef", api.StringValue("cluster")))
 	}
-	index := slices.IndexFunc(tools, func(tool evidence.ToolRequest) bool { return tool.Kind == "virtctl" })
-	if index < 0 || tools[index] != defaultTool(t, "virtctl") {
-		t.Fatal("virtualization did not request the default upstream client", tools)
+	for name, objects := range map[string][]api.Object{
+		"by profile":           {cluster, virtualization, api.NewObject(api.ClusterAddonProfile, "platform", api.Value{}, api.MapValue().With("addonRefs", api.StringList("virtualization"))), binding(api.MapValue().With("profileRefs", api.StringList("platform")))},
+		"by addonRefs":         {cluster, manifest, binding(api.MapValue().With("addonRefs", api.StringList("virtualization")))},
+		"the built-in package": {cluster, binding(api.MapValue().WithPath(api.MapValue(), "packages", "kubevirt"))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tools, consumers, err := controller.SelectToolsWithConsumers(api.NewCatalog(append(selectionObjects(), objects...)))
+			if err != nil || slices.ContainsFunc(tools, func(tool evidence.ToolRequest) bool { return tool.Kind == "virtctl" }) {
+				t.Fatalf("an add-on with no KubeVirt Machine selected %+v %v", tools, err)
+			}
+			for tool, names := range consumers {
+				for _, consumer := range names {
+					if !strings.HasPrefix(consumer, "OpenShiftCluster/") {
+						t.Fatalf("%s is selected by %s, which runs no client", tool.Kind, consumer)
+					}
+				}
+			}
+		})
 	}
 }
 
@@ -174,14 +186,6 @@ func TestKubeVirtRequirementNeedsNoVendorCSVOrClusterObservation(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(tools, []evidence.ToolRequest{defaultTool(t, "virtctl")}) {
 			t.Fatal(access, tools, err)
 		}
-	}
-	objects := append(selectionObjects(),
-		api.NewObject(api.ClusterAddon, "virtualization", api.Value{}, api.MapValue().With("provides", api.StringList("kubevirt")).With("manifestSet", api.MapValue())),
-		api.NewObject(api.ClusterAddonBinding, "binding", api.Value{}, api.MapValue().With("clusterRef", api.StringValue("cluster")).With("addonRefs", api.StringList("virtualization"))),
-	)
-	tools, err := controller.SelectTools(api.NewCatalog(objects))
-	if err != nil || len(tools) != 1 || tools[0] != defaultTool(t, "virtctl") {
-		t.Fatal("selected manifest add-on omitted its client", tools, err)
 	}
 }
 
@@ -293,21 +297,6 @@ func TestTargetToolsUseTheClusterReleaseGrammar(t *testing.T) {
 	}
 }
 
-func TestTargetToolsReadPackageCapabilityFromInstanceSelection(t *testing.T) {
-	registry, err := addons.NewRegistry([]addons.Package{{Name: "fixture", Summary: "fixture package", Provides: []string{"kubevirt"}, Budget: time.Minute, Render: func(addons.Instance) (addons.Rendered, error) { return addons.Rendered{}, nil }}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	objects := selectionObjects()
-	objects = append(objects, api.NewObject(api.ClusterAddonBinding, "binding", api.Value{}, api.MapValue().With("clusterRef", api.StringValue("cluster")).WithPath(api.MapValue(), "packages", "fixture")))
-	tools, err := controller.SelectToolsWithRegistry(api.NewCatalog(objects), registry)
-	if err != nil || !slices.ContainsFunc(tools, func(tool evidence.ToolRequest) bool {
-		return tool.Kind == "virtctl" && tool.Compatibility == "kubevirt"
-	}) {
-		t.Fatalf("package tools: %+v %v", tools, err)
-	}
-}
-
 func TestFIPSAndOrdinaryClustersKeepDistinctInstallerTools(t *testing.T) {
 	objects := selectionObjects()
 	for _, fips := range []bool{false, true} {
@@ -327,7 +316,7 @@ func TestFIPSAndOrdinaryClustersKeepDistinctInstallerTools(t *testing.T) {
 	}
 }
 
-func TestAnAuthoredKubeVirtProviderRequestsVirtctlOnce(t *testing.T) {
+func TestAnAuthoredKubeVirtProviderAddOnRequestsNoVirtctl(t *testing.T) {
 	crd := api.MapValue().With("resourceExists", api.MapValue().With("apiVersion", api.StringValue("apiextensions.k8s.io/v1")).With("kind", api.StringValue("CustomResourceDefinition")).With("name", api.StringValue("widgets.example.test")))
 	resource := api.MapValue().With("apiVersion", api.StringValue("example.test/v1")).With("kind", api.StringValue("Widget")).With("metadata", api.MapValue().With("name", api.StringValue("widget")).With("namespace", api.StringValue("provider-ns")))
 	spec := api.MapValue().With("provides", api.StringList("kubevirt")).WithPath(api.MapValue(), "olm", "operatorGroup").WithPath(api.StringValue("provider-ns"), "olm", "namespace", "name").
@@ -339,14 +328,14 @@ func TestAnAuthoredKubeVirtProviderRequestsVirtctlOnce(t *testing.T) {
 	if instances, issues := addons.Instances(catalog, addons.Registry{}); len(issues) != 0 || len(instances) != 1 {
 		t.Fatalf("%+v %+v", instances, issues)
 	}
-	tools, err := controller.SelectToolsWithRegistry(catalog, addons.Registry{})
+	tools, err := controller.SelectTools(catalog)
 	count := 0
 	for _, tool := range tools {
 		if tool.Kind == "virtctl" {
 			count++
 		}
 	}
-	if err != nil || count != 1 {
+	if err != nil || count != 0 {
 		t.Fatalf("virtctl requested %d times: %+v %v", count, tools, err)
 	}
 }

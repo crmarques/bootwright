@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/containercluster"
+	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 )
 
@@ -52,6 +55,30 @@ func TestEveryExampleAcquisitionListMatchesItsGolden(t *testing.T) {
 	for _, path := range goldens {
 		if name := strings.TrimSuffix(filepath.Base(path), ".golden"); !slices.Contains(examples, name) {
 			t.Errorf("%s pins missing example %s; delete the golden with its example", path, name)
+		}
+	}
+}
+
+// A client is selected only by the object whose step runs it: a KubeVirt
+// provider arm's Machines or a container cluster's install (B1154).
+func TestEveryToolConsumerIsAStepOwningObject(t *testing.T) {
+	t.Parallel()
+	for name := range exampleDirectories(t) {
+		if name == refusedExample {
+			continue
+		}
+		state, _ := compileAcceptance(t, exampleDirectory(t, name))
+		_, consumers, err := controller.SelectToolsWithConsumers(state.Effective())
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for tool, objects := range consumers {
+			for _, object := range objects {
+				kind, _, _ := strings.Cut(object, "/")
+				if _, found := containercluster.FactsOf(api.Kind(kind)); !found && kind != string(api.InfraProvider) {
+					t.Errorf("%s: %s is selected by %s, whose step runs no client", name, tool.Kind, object)
+				}
+			}
 		}
 	}
 }
