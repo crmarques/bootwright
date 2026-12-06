@@ -247,8 +247,10 @@ func TestACarriedAddedSetDropsWhatIsGone(t *testing.T) {
 	}
 }
 
-// An added set past its bound refuses with a remedy that empties it.
-func TestTheAddedSetBoundNamesARemedy(t *testing.T) {
+// An added set past its bound is recorded as none, with the overflow flag, and
+// setup goes on; the flag stays once set, so a later install records no
+// partial set.
+func TestTheAddedSetPastItsBoundIsRecordedAsOverflowAndStaysSo(t *testing.T) {
 	f := newSetupFixture(t)
 	f.prepared()
 	f.python.ready = false
@@ -259,10 +261,47 @@ func TestTheAddedSetBoundNamesARemedy(t *testing.T) {
 		added = append(added, InstalledPackage{NEVRA: provider(name), InstallTime: 1750000000})
 	}
 	f.store.view.State.Receipt.Added = MergeAdded(added)
-	_, err := f.service.Setup(context.Background(), SetupRequest{})
-	reported := diagnostics.Of(err)
-	if len(reported) != 1 || !strings.Contains(reported[0].Message, "more than 1024 packages") || !strings.Contains(reported[0].Remediation, "run bootwright uninstall") {
-		t.Fatalf("bound refusal = %#v", reported)
+	report, err := f.service.Setup(context.Background(), SetupRequest{})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	receipt := f.store.view.State.Receipt
+	if receipt == nil || !receipt.AddedOverflow || receipt.Added == nil || len(receipt.Added) != 0 {
+		t.Fatalf("receipt = %+v", receipt)
+	}
+	if !slices.ContainsFunc(report.Warnings, func(item diagnostics.Diagnostic) bool {
+		return item.Code == AddedOverflowCode && item.Severity == "warning"
+	}) {
+		t.Fatalf("warnings = %#v", report.Warnings)
+	}
+	f.python.ready = false
+	f.packages.present["openssh-clients"] = false
+	if _, err := f.service.Setup(context.Background(), SetupRequest{}); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if receipt = f.store.view.State.Receipt; !receipt.AddedOverflow || len(receipt.Added) != 0 {
+		t.Fatalf("a later install recorded a partial set: %+v", receipt)
+	}
+}
+
+func TestAPendingIntentPastTheAddedBoundKeepsNoPartialSet(t *testing.T) {
+	added := []InstalledPackage{}
+	for index := range MaxAddedPackages + 1 {
+		added = append(added, InstalledPackage{NEVRA: provider(fmt.Sprintf("package%04d", index)), InstallTime: 1750000000})
+	}
+	pending := &PendingSetup{Transaction: &PendingTransaction{}}
+	closeTransaction(pending, added)
+	if !pending.AddedOverflow || pending.Added == nil || len(pending.Added) != 0 || pending.Transaction != nil {
+		t.Fatalf("pending = %+v", pending)
+	}
+	closeTransaction(pending, added[:1])
+	if !pending.AddedOverflow || len(pending.Added) != 0 {
+		t.Fatalf("a later transaction recorded a partial set: %+v", pending)
+	}
+	within := &PendingSetup{}
+	closeTransaction(within, added[:2])
+	if within.AddedOverflow || len(within.Added) != 2 {
+		t.Fatalf("a set within the bound = %+v", within)
 	}
 }
 

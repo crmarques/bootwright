@@ -255,7 +255,9 @@ NEVRA, its repository and `installedBy`, a setup run ID or
 `present before bootwright`, and `added`, the
 [packages its install transactions added](../controller.md#host-packages),
 each `{nevra, installTime}`, sorted by NEVRA and at most 1024, which alone
-decides what uninstall removes; `pending.added` holds the set of a package
+decides what uninstall removes; past 1024 the set is empty and the optional
+`addedOverflow` member, true, is present on the receipt and on the pending
+intent, and uninstall then removes no package; `pending.added` holds the set of a package
 step that completed before the receipt. `pending.transaction`,
 `{start, held}`, is written before dnf runs: the transaction's start in Unix
 seconds and the sorted, distinct `name.arch` of every package held before it,

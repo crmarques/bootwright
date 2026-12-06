@@ -305,6 +305,28 @@ func TestAnUninstallWithKeepPackagesTouchesNoPackage(t *testing.T) {
 	}
 }
 
+// A record whose added set overflowed names no package, so uninstall removes
+// none, with or without --keep-packages, and says why.
+func TestAnUninstallOfAnOverflowedAddedSetKeepsEveryPackageAndSaysWhy(t *testing.T) {
+	view := installReceipt()
+	view.Setup.State.Receipt.Added, view.Setup.State.Receipt.AddedOverflow = []InstalledPackage{}, true
+	for _, keep := range []bool{false, true} {
+		f := &uninstallFixture{views: []UninstallView{view}, installed: []string{"openssh-clients", "podman"}}
+		result, err := f.service().Uninstall(t.Context(), UninstallRequest{KeepPackages: keep})
+		if err != nil {
+			t.Fatalf("the uninstall failed: %#v", diagnostics.Of(err))
+		}
+		if len(result.Packages) != 0 || len(f.removed) != 0 || f.plan == nil || f.plan.Preview != nil {
+			t.Fatalf("keep=%v: events = %q, result %+v", keep, f.events, result)
+		}
+		if !slices.ContainsFunc(result.Kept, func(line string) bool {
+			return strings.Contains(line, "every host package: the install record cannot hold the set of packages Bootwright added")
+		}) {
+			t.Fatalf("keep=%v: kept = %q", keep, result.Kept)
+		}
+	}
+}
+
 const unrecognizedFormat = "content this build does not recognize"
 
 // A declined or unanswerable confirmation, and a host that moved between the

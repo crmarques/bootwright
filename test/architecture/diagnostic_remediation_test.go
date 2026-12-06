@@ -9,7 +9,7 @@ import (
 
 var warningOnlyDiagnosticCodes = []string{
 	"api.deferred", "api.unrealized", "api.unverified", "access.exit", "access.unproved", "context.orphaned",
-	"controller.loader-preload", "controller.runtime-retention", "controller.untested-release",
+	"controller.added-set-overflow", "controller.loader-preload", "controller.runtime-retention", "controller.untested-release",
 	"input.secrets-directory", "substrate.lend-not-revoked",
 }
 

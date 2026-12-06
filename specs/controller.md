@@ -360,18 +360,16 @@ forward every earlier install's set beside this one's, keeping only the
 members a fresh listing still reports with the recorded install time, so a
 package removed, or removed and installed again, drops out
 (`TestACarriedAddedSetDropsWhatIsGone`). The set holds at most 1024 packages;
-past it the install refuses `controller.install` with the remedy of running
-`uninstall --keep-packages`, which leaves every host package and
-works while a pending intent remains, then `install` again
-(`TestTheAddedSetBoundNamesARemedy`). That remedy needs a host that holds no
-context, because uninstall refuses a registry that names one
-([uninstall refusals](#the-uninstall-flow)).
+past it setup goes on and records an empty set with the `addedOverflow` flag
+on the pending intent and the receipt, reports the informational
+`controller.added-set-overflow` line, and never records a partial set again,
+because the flag stays once set and every later install carries it. Uninstall
+then removes no package, with or without `--keep-packages`, and its plan and
+result say the install record could not hold the set, so it keeps every host
+package (`TestTheAddedSetPastItsBoundIsRecordedAsOverflowAndStaysSo`,
+`TestAnUninstallOfAnOverflowedAddedSetKeepsEveryPackageAndSaysWhy`).
 A package another tool installs in its own rpm transaction during the dnf
 transaction therefore refuses the install rather than counting as added. The set is never read from dnf's output.
-
-Not yet met: a host that holds a context and carries an added set past the
-bound has no exit short of destroying every environment and deleting every
-context; tracked as [B1780](milestones/m1.md#b1780).
 
 `rpm` and `dnf` get a clean environment, `LC_ALL=C` and
 `PATH=/usr/sbin:/usr/bin`, stdin from `/dev/null`, a bounded run time and
