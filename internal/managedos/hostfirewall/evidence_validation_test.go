@@ -36,13 +36,13 @@ func TestTheFirewallValidatesItsOwnEvidence(t *testing.T) {
 		t.Fatalf("apply = %+v, %v", result, diagnostics.Of(err))
 	}
 	keep("apply", block, reconciliation.Apply, result.Evidence)
-	for _, state := range []string{"complete", "written", "absent", "drifted"} {
-		observation, err := New(&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: mustJSON(t, firewallServiceEvidence(t, block, state))}}).Observe(ctx, firewallExecution(t, block))
-		if err != nil || observation.Effect == reconciliation.EffectUnknown {
-			t.Fatalf("%s observation = %+v, %v", state, observation, err)
-		}
-		keep("observe "+state, block, reconciliation.Apply, observation.Evidence)
+	completeObservation := firewallServiceEvidence(t, block, "complete")
+	completeObservation.Postcondition = true
+	observed, err := New(&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: mustJSON(t, completeObservation)}}).Observe(ctx, firewallExecution(t, block))
+	if err != nil || observed.Effect != reconciliation.EffectCompleted {
+		t.Fatalf("complete observation = %+v, %v", observed, err)
 	}
+	keep("observe complete", block, reconciliation.Apply, observed.Evidence)
 
 	removing := firewallExecution(t, block)
 	removing.PowerMachine = func(context.Context, string, bool) error { return nil }
@@ -69,7 +69,6 @@ func TestTheFirewallValidatesItsOwnEvidence(t *testing.T) {
 	if err != nil || stopped.Effect != reconciliation.EffectPartial {
 		t.Fatalf("stopped observation = %+v, %v", stopped, err)
 	}
-	keep("stopped observation", block, reconciliation.Destroy, stopped.Evidence)
 
 	retiring := firewallExecution(t, block)
 	retiring.RetiredWithHosts = true
@@ -167,4 +166,72 @@ func preparationFirewallBlock(t *testing.T) reconciliation.Block {
 		t.Fatalf("definitions = %+v", plan.Definitions)
 	}
 	return reconciliation.Block{BlockDefinition: plan.Definitions[0], RequestDigest: strings.Repeat("1", 64)}
+}
+
+func TestTheFirewallValidatorRefusesFormsNoSettledOutcomeWrites(t *testing.T) {
+	block := firewallBlock(t)
+	direct := directFirewallBlock(t, block)
+	sourced := block
+	request, err := DecodeFirewallRequest(block.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.SSHSources = []string{"192.0.2.0/24"}
+	if sourced.Request, err = request.Canonical(); err != nil {
+		t.Fatal(err)
+	}
+	proved := func(base reconciliation.Block, state string, edit func(*FirewallEvidence)) json.RawMessage {
+		evidence := firewallServiceEvidence(t, base, state)
+		evidence.Postcondition = true
+		if edit != nil {
+			edit(&evidence)
+		}
+		return mustJSON(t, evidence)
+	}
+	policy := func(value string) func(*FirewallEvidence) {
+		return func(e *FirewallEvidence) { e.SSHPolicy = value }
+	}
+	removed := func(base reconciliation.Block, edit func(*FirewallEvidence)) json.RawMessage {
+		evidence := firewallServiceEvidence(t, base, "absent")
+		evidence.Absent, evidence.Postcondition = true, true
+		if edit != nil {
+			edit(&evidence)
+		}
+		return mustJSON(t, evidence)
+	}
+	capability := New(nil)
+	for _, test := range []writtenEvidence{
+		{"an apply with its services absent", block, reconciliation.Apply, proved(block, "absent", nil)},
+		{"an apply with its services written but not held", block, reconciliation.Apply, proved(block, "written", nil)},
+		{"an apply with a foreign service", block, reconciliation.Apply, proved(block, "foreign", nil)},
+		{"an apply that proved no postcondition", block, reconciliation.Apply, proved(block, "complete", func(e *FirewallEvidence) { e.Postcondition = false })},
+		{"an apply that is not ready", block, reconciliation.Apply, proved(block, "complete", func(e *FirewallEvidence) { e.Ready = false })},
+		{"an apply that reports itself removed", block, reconciliation.Apply, proved(block, "complete", func(e *FirewallEvidence) { e.Absent = true })},
+		{"an apply that answers for no service", block, reconciliation.Apply, proved(block, "complete", func(e *FirewallEvidence) { e.Services = []FirewallServiceEvidence{} })},
+		{"an apply with an SSH policy it froze none of", block, reconciliation.Apply, proved(block, "complete", policy("ready"))},
+		{"an apply with a drifted SSH policy", sourced, reconciliation.Apply, proved(sourced, "complete", policy("drifted"))},
+		{"an apply with an absent SSH policy", sourced, reconciliation.Apply, proved(sourced, "complete", policy("absent"))},
+		{"an apply with a foreign SSH policy", sourced, reconciliation.Apply, proved(sourced, "complete", policy("foreign"))},
+		{"an apply with no SSH policy it froze", sourced, reconciliation.Apply, proved(sourced, "complete", nil)},
+		{"a removal that left its services owned", direct, reconciliation.Destroy, proved(direct, "complete", func(e *FirewallEvidence) { e.Absent = true })},
+		{"a removal that left a SSH policy ready", sourced, reconciliation.Destroy, removed(sourced, policy("ready"))},
+		{"a receipt that never proved its removal", block, reconciliation.Destroy, removed(block, func(e *FirewallEvidence) { e.Postcondition = false })},
+		{"a receipt of an apply", block, reconciliation.Destroy, proved(block, "complete", nil)},
+		{"a stopped machine of a managed firewall", block, reconciliation.Destroy, mustJSON(t, stoppedRemoval{firewallMachine, block.RequestDigest, true})},
+	} {
+		if got := diagnostics.Of(capability.ValidateEvidence(test.block, test.verb, test.data)); len(got) != 1 || got[0].Code != firewallEvidenceMismatch.Code {
+			t.Errorf("%s: validation = %+v, want %s", test.name, got, firewallEvidenceMismatch.Code)
+		}
+	}
+	for _, test := range []writtenEvidence{
+		{"a proved apply", block, reconciliation.Apply, proved(block, "complete", nil)},
+		{"a proved apply with its SSH policy", sourced, reconciliation.Apply, proved(sourced, "complete", policy("ready"))},
+		{"a removal receipt", block, reconciliation.Destroy, removed(block, nil)},
+		{"a removal with its SSH policy absent", sourced, reconciliation.Destroy, removed(sourced, policy("absent"))},
+		{"a direct removal observation", direct, reconciliation.Destroy, removed(direct, func(e *FirewallEvidence) { e.Absent, e.Postcondition = false, false })},
+	} {
+		if err := capability.ValidateEvidence(test.block, test.verb, test.data); err != nil {
+			t.Errorf("%s refused: %v", test.name, diagnostics.Of(err))
+		}
+	}
 }

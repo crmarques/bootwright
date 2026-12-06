@@ -447,26 +447,42 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 		}
 		return nil
 	}
-	if verb == reconciliation.Destroy && !request.Direct {
-		if stopped, err := reconciliation.DecodeEvidence[stoppedRemoval](data, installation.MaxEvidenceBytes, "host firewall"); err == nil {
-			if stopped.Machine != request.Identity.Object || stopped.Request != block.RequestDigest || !stopped.StoppedOrAbsent {
-				return mismatch
-			}
-			return nil
-		}
-	}
 	evidence, err := reconciliation.DecodeEvidence[FirewallEvidence](data, installation.MaxEvidenceBytes, "host firewall")
 	if err != nil || evidence.Request != block.RequestDigest || evidence.Version != FirewallEvidenceVersion ||
 		evidence.Retired && (verb != reconciliation.Destroy || !evidence.Absent || !evidence.Postcondition) ||
-		!slices.Contains([]string{"", "ready", firewallAbsent, "drifted", "foreign"}, evidence.SSHPolicy) {
+		!settledFirewall(evidence, request, verb) {
 		return mismatch
 	}
-	for _, service := range evidence.Services {
-		if !slices.Contains([]string{firewallOwned, firewallAbsent, "foreign"}, service.State) {
-			return mismatch
+	return nil
+}
+
+func settledFirewall(evidence FirewallEvidence, request FirewallRequest, verb reconciliation.Verb) bool {
+	removal := verb == reconciliation.Destroy
+	policy := ""
+	switch {
+	case evidence.Retired:
+	case len(request.SSHSources) != 0 && removal:
+		policy = firewallAbsent
+	case len(request.SSHSources) != 0:
+		policy = "ready"
+	}
+	if evidence.SSHPolicy != policy || len(evidence.Services) != len(request.Services) {
+		return false
+	}
+	if removal && !request.Direct && !(evidence.Absent && evidence.Postcondition) ||
+		!removal && !(evidence.Ready && !evidence.Absent && evidence.Postcondition) {
+		return false
+	}
+	for index, service := range evidence.Services {
+		if service.Name != request.Services[index].Name {
+			return false
+		}
+		if removal && (service.State != firewallAbsent || len(service.Memberships) != 0) ||
+			!removal && (service.State != firewallOwned || !service.Covered || len(service.Memberships) == 0) {
+			return false
 		}
 	}
-	return nil
+	return true
 }
 
 func firewallEffect(evidence FirewallEvidence, request FirewallRequest, digests map[string]string, removal bool) reconciliation.EffectState {
