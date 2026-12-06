@@ -158,3 +158,55 @@ func PlanScopedOffline(ctx context.Context, capabilities CapabilityResolver, opt
 	}
 	return planned, binding.warnings, err
 }
+
+func (s engine) unreadFleet(ctx context.Context, view View, decided operationPlan, targets []string) (map[string]bool, error) {
+	unread := map[string]bool{}
+	chain, err := startOwners(ctx, s.store(view), decided)
+	if err != nil {
+		return nil, err
+	}
+	states := chain.states()
+	for _, definition := range chain.definitions() {
+		if link, own := s.ownHost(reconciliation.Block{BlockDefinition: definition}); own && link.Relation == Realizes && states.Of(definition.ID) != reconciliation.BlockPending {
+			unread[link.Machine] = true
+		}
+	}
+	state, err := s.compile(ctx, view)
+	if err != nil {
+		return nil, err
+	}
+	pendable, err := s.pendable(ctx, view, state, decided.selection, false, chain.definitions())
+	for _, machine := range pendable {
+		unread[machine] = unread[machine] || !slices.Contains(targets, machine)
+	}
+	return unread, err
+}
+
+func (s engine) preparedClusters(ctx context.Context, view View, decided operationPlan) (map[string][]string, error) {
+	if !automaticPreparation(decided) {
+		return nil, nil
+	}
+	state, err := s.compile(ctx, view)
+	if err != nil {
+		return nil, err
+	}
+	return clusterMachineOwners(state.Effective()), nil
+}
+
+func scopedInstall(name string, decided operationPlan, blocked []string, clusters map[string][]string) string {
+	if !automaticPreparation(decided) || len(blocked) == 0 || slices.ContainsFunc(blocked, func(machine string) bool { return !slices.Contains(decided.removed().Preparation.Targets, machine) }) {
+		return ""
+	}
+	var installable []string
+	for _, owners := range clusters {
+		installable = append(installable, owners...)
+	}
+	for _, machine := range blocked {
+		installable = slices.DeleteFunc(installable, func(cluster string) bool { return slices.Contains(clusters[machine], cluster) })
+	}
+	slices.Sort(installable)
+	if installable = slices.Compact(installable); len(installable) == 0 {
+		return ""
+	}
+	return "install what does not wait for Machine/" + strings.Join(blocked, ", Machine/") + " now with " + contextCommand(name, string(reconciliation.Apply), "--clusters", strings.Join(installable, ","))
+}

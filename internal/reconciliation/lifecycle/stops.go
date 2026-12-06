@@ -57,7 +57,7 @@ var (
 	startPowerRefused = diagnostics.Stop{Code: "lifecycle.start-power", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a new apply or destroy could not prove every managed machine powered off or absent, or a step an apply adds could not start a kept machine it needs running", Remedy: "stop or start the named machines as the message says, or restore access to their power state, and repeat the command; for a machine that can never answer again, the orphan-acknowledged context deletion",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitRun, Verb: "apply"}}}
 	destroyInUse = diagnostics.Stop{Code: "destroy.in-use", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning:  "a removal would take back state that is still in use, that it could not prove idle, or that its capability refuses by design, so it takes back nothing at that boundary",

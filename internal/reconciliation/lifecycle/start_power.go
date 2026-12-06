@@ -173,7 +173,11 @@ func (s engine) startTargets(ctx context.Context, view View, decided operationPl
 
 func (s engine) startProof(ctx context.Context, view View, decided operationPlan, before basis, targets []startTarget) func(View) error {
 	identity := view.Identity()
+	clusters, err := s.preparedClusters(ctx, view, decided)
 	return func(current View) error {
+		if err != nil {
+			return err
+		}
 		refuse := func(latest basis) error { return s.contextChanged(decided, before, latest) }
 		if _, _, _, err := s.verifyBasis(ctx, s.store(current), before, refuse); err != nil {
 			return err
@@ -186,7 +190,7 @@ func (s engine) startProof(ctx context.Context, view View, decided operationPlan
 			return err
 		}
 		return s.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
-			return s.proveStartPower(ctx, identity.Name, decided, targets, launch)
+			return s.proveStartPower(ctx, identity.Name, decided, targets, launch, clusters)
 		})
 	}
 }
@@ -197,7 +201,7 @@ type startReading struct {
 	err   error
 }
 
-func (s engine) proveStartPower(ctx context.Context, name string, decided operationPlan, targets []startTarget, launch prerequisites.PythonLaunch) error {
+func (s engine) proveStartPower(ctx context.Context, name string, decided operationPlan, targets []startTarget, launch prerequisites.PythonLaunch, clusters map[string][]string) error {
 	if s.options.BeginInvocation != nil {
 		var release func()
 		ctx, release = s.options.BeginInvocation(ctx)
@@ -260,7 +264,7 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 		}
 		s.report(ctx, event)
 	}
-	var blocked, remedies []string
+	var blocked, remedies, machines []string
 	unproved := false
 	for i, reading := range readings {
 		q := reading.power
@@ -268,6 +272,7 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 			continue
 		}
 		blocked = append(blocked, "Machine/"+targets[i].probe.Block.Object+" ("+q.Reason+")")
+		machines = append(machines, targets[i].probe.Block.Object)
 		if q.State == Live && q.Stop != "" {
 			remedies = append(remedies, q.Stop)
 		}
@@ -280,6 +285,9 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 		remedies = append(remedies, "prove the named machines powered off or absent and repeat "+s.startPowerRepeat(name, decided))
 		if unproved {
 			remedies = append(remedies, unprovedPowerExit(name))
+		}
+		if scoped := scopedInstall(name, decided, machines, clusters); scoped != "" {
+			remedies = append(remedies, scoped)
 		}
 		return startPowerRefused.Fail("cannot start "+string(decided.verb)+": "+strings.Join(blocked, ", "), strings.Join(remedies, "; "))
 	}
@@ -438,7 +446,11 @@ func (s engine) entryTargets(ctx context.Context, view View, decided operationPl
 	}
 	// Automatic discovery's frozen plan can select fewer machines than its installation admits.
 	fleet, err := s.fleetBlocks(ctx, view, func(_ CapabilityBinding, bound Capability) bool { _, reads := bound.(MachineStartPower); return reads })
-	return slices.DeleteFunc(fleet, func(block reconciliation.Block) bool { return !s.realizes(block) }), err
+	if err != nil {
+		return nil, err
+	}
+	unread, err := s.unreadFleet(ctx, view, decided, prep.Targets)
+	return slices.DeleteFunc(fleet, func(block reconciliation.Block) bool { return !s.realizes(block) || unread[block.Object] }), err
 }
 
 func automaticPreparation(decided operationPlan) bool {

@@ -4725,8 +4725,13 @@ and names the next command. That command makes its own entry proof. A settled ve
 The decision computes the entry set once, and admission, the plan's
 `Stop before running` field and an interrupted bookkeeping's guard all read
 it (`TestThePreviewStopsTheEntrySetAdmissionReads`). Automatic preparation
-proves off every Machine of the managed fleet, and its immediately following
-installation shares that check. An explicit `machine discover` proves off the
+proves off the managed Machines its following installation (which shares
+that check) can realize: none pending outside a scoped selection, none whose
+realizing step the lineage started. When it cannot prove off only its own
+targets, the refusal also names `apply --clusters` of each cluster none of
+them is a node of
+(`TestAnAutomaticPreparationReadsOnlyTheMachinesItsInstallationCanRealize`,
+`TestAnUnreadablePreparationTargetNamesTheScopedInstall`). An explicit `machine discover` proves off the
 Machines it names before it registers, refusing a running one with
 `lifecycle.start-power` and leaving no record; the refusal names the same
 `machine discover --name` command
