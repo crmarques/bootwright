@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -148,5 +149,80 @@ func TestARestoringApplyRefusesAnEditNoStepCarriesOut(t *testing.T) {
 	}
 	if after, _ := durableOperation(t, h); after.ID != before.ID {
 		t.Fatalf("the refused restore registered %s", after.ID)
+	}
+}
+
+// Review of WP7.3 (N1): a kept step whose fresh plan makes it wait for a step
+// the staged destroy took back refuses apply.kept-block-changed with the
+// staged remedy before anything registers, not a damaged lineage.
+func TestARestoringApplyRefusesAKeptStepThatWouldWaitForATakenBackOne(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{
+		stagedDefinition("alpha", reconciliation.StageInfrastructureServices),
+		stagedDefinition("bravo", reconciliation.StageInfrastructureServices),
+		stagedDefinition("charlie", reconciliation.StageClusters),
+	})
+	completeApply(t, h)
+	stagedDestroy(t, h, reconciliation.StageClusters)
+	h.capability.definitions[1].Dependencies = []string{"charlie"}
+	before, _ := durableOperation(t, h)
+	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+	reported := refusedAs(t, err, applyKeptBlockChanged, "kept the step bravo", "would order it differently")
+	if !strings.Contains(reported.Remediation, "destroy --dry-run") {
+		t.Fatalf("the remedy reads %q", reported.Remediation)
+	}
+	if after, _ := durableOperation(t, h); after.ID != before.ID {
+		t.Fatalf("the refused restore registered %s", after.ID)
+	}
+}
+
+// restoredUnder completes an apply of h, takes back its clusters stage, then
+// selects an input whose objects differ, which changeDefinitions plans.
+func restoredUnder(t *testing.T, h *harness, before, after []api.Object, changeDefinitions func([]reconciliation.BlockDefinition) []reconciliation.BlockDefinition) error {
+	t.Helper()
+	compiler := sourcesCompiler{states: map[string]*compilation.State{}, errs: map[string]error{}}
+	compiler.states[digestOf(h.workspace.inputs)] = diffState(before...)
+	h.reconfigure(func(c *TestConfig) { c.Compiler = compiler })
+	completeApply(t, h)
+	stagedDestroy(t, h, reconciliation.StageClusters)
+	sources := diffSources("kind: Environment\n# edited\n")
+	compiler.states[digestOf(sources)] = diffState(after...)
+	h.update("rev-edited", sources)
+	h.capability.definitions = changeDefinitions(h.capability.definitions)
+	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+	return err
+}
+
+// Review of WP7.3 (N2, D-A3-N2): a partial restore whose input drops an
+// object the staged destroy took back is admitted: the dropped step carries
+// its own drop.
+func TestAPartialRestoreThatDropsATakenBackObjectIsAdmitted(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, append(chainedDefinitions(), stagedDefinition("delta", reconciliation.StageClusters, "bravo")))
+	err := restoredUnder(t, h, []api.Object{providerOf("idp", "https://one.example.test"), providerOf("other", "https://other.example.test")},
+		[]api.Object{providerOf("idp", "https://one.example.test")},
+		func(definitions []reconciliation.BlockDefinition) []reconciliation.BlockDefinition {
+			return slices.DeleteFunc(definitions, func(block reconciliation.BlockDefinition) bool { return block.ID == "delta" })
+		})
+	if err != nil {
+		t.Fatalf("the partial restore refused: %+v", diagnostics.Of(err))
+	}
+	if !slices.Contains(h.capability.applies, "charlie") || len(slices.DeleteFunc(slices.Clone(h.capability.applies), func(id string) bool { return id != "delta" })) != 1 {
+		t.Fatalf("the restore ran %v", h.capability.applies)
+	}
+}
+
+// Review of WP7.3 (M2): an edit whose only effect on the plan is a fresh edge
+// of a re-created step is carried out by that step.
+func TestAnEditCarriedOnlyByAReCreatedStepsEdgesIsAdmitted(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	err := restoredUnder(t, h, []api.Object{providerOf("idp", "https://one.example.test")}, []api.Object{providerOf("idp", "https://two.example.test")},
+		func(definitions []reconciliation.BlockDefinition) []reconciliation.BlockDefinition {
+			definitions[2].Dependencies = []string{"alpha", "bravo"}
+			return definitions
+		})
+	if err != nil {
+		t.Fatalf("the restore refused: %+v", diagnostics.Of(err))
 	}
 }

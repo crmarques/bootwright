@@ -264,7 +264,8 @@ context owns, and registers only the steps the context does not own, each
 edge into an owned step frozen as a `prerequisite`.
 
 - **Admission.** Any selected input is admitted while every owned step is in
-  the fresh plan and compares the same; otherwise `apply.kept-block-changed`
+  the fresh plan and compares the same, or moved only edges the keep-frozen
+  claim admits; otherwise `apply.kept-block-changed`
   names the first and the floor whose staged destroy takes it back, or the
   whole destroy when none does, as for a DNS record, the controller's client
   selection or a mirror copy a cluster's values reach. Added steps freeze the
@@ -389,9 +390,12 @@ An unclaimed difference refuses with the flow's stop, unchanged:
 stays for a reshape the judge did not admit. An input whose bytes changed but
 that declares the same objects refuses `apply.input-changed` with the
 take-back remedy of any other change. A restoring apply whose selected input changes objects
-against the revision its lineage froze, while no re-created step's request
-differs from the one it froze, refuses `apply.kept-block-changed` with the
-remedy to revert the edit or take back the whole context
+against the revision its lineage froze, while no step the staged destroy
+took back is planned differently (its request, its edges, or no more,
+which carries the drop of its own object), refuses
+`apply.kept-block-changed` with the remedy to revert the edit or take back
+the whole context, and `context update` warns `input.changes-kept` naming
+the edit
 ([B2086](milestones/m1.md#b2086)), the [change route](project.md#design-priorities-and-non-goals).
 A continuation, of either verb, under another build compares its frozen plan
 with the plan this build makes of the same input: for an apply, the selected

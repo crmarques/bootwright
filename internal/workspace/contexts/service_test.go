@@ -1656,6 +1656,12 @@ func TestChangedInputOverACompletedApplyWarnsBeforeThePrompt(t *testing.T) {
 		Message:     "context example rests trimmed by the staged destroy op-2, and this input declares steps no staged destroy took back: echo; the restoring apply refuses them, since it re-creates only what one took back",
 		Remediation: addedChange.Remedy,
 	}
+	uncarriedChange := contexts.KeptInputChange{Removal: "op-2", Uncarried: "changes OIDCProvider/idp (spec.issuerURL)", Remedy: "revert the edit, or take back the whole context"}
+	uncarried := diagnostics.Diagnostic{
+		Severity: "warning", Code: "input.changes-kept", Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb, Certainty: diagnostics.CertaintyNone,
+		Message:     "context example rests trimmed by the staged destroy op-2, and this input changes OIDCProvider/idp (spec.issuerURL), which no step the restoring apply re-creates carries out, so the restoring apply refuses it",
+		Remediation: uncarriedChange.Remedy,
+	}
 	uncheckedChange := contexts.KeptInputChange{Removal: "op-2", Unchecked: "the host plan broke"}
 	unchecked := diagnostics.Diagnostic{
 		Severity: "warning", Code: "input.restore-unchecked", Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryRepeat, Certainty: diagnostics.CertaintyNone,
@@ -1672,6 +1678,7 @@ func TestChangedInputOverACompletedApplyWarnsBeforeThePrompt(t *testing.T) {
 		"trimmed with nothing to restore":   {evidence: trimmed, kept: emptyChange, want: []diagnostics.Diagnostic{empty}},
 		"trimmed with a new step":           {evidence: trimmed, kept: addedChange, want: []diagnostics.Diagnostic{added}},
 		"trimmed with no comparison":        {evidence: trimmed, kept: uncheckedChange, want: []diagnostics.Diagnostic{unchecked}},
+		"trimmed with an uncarried edit":    {evidence: trimmed, kept: uncarriedChange, want: []diagnostics.Diagnostic{uncarried}},
 		"pristine":                          {evidence: pristineEvidence},
 		"pristine with an addition":         {evidence: pristineEvidence, addsTo: "op-1"},
 		"applied":                           {evidence: applied, want: []diagnostics.Diagnostic{destroy}},

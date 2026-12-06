@@ -143,6 +143,8 @@ func keptInputWarning(name string, kept KeptInputChange) diagnostics.Diagnostic 
 			"review the restore with bootwright apply --dry-run --context "+name)
 	case kept.Empty:
 		return warning(contextInputChangesKept, trimmed+"this input declares nothing it took back, so the restoring apply refuses it: there is nothing to restore", kept.Remedy)
+	case kept.Uncarried != "":
+		return warning(contextInputChangesKept, trimmed+"this input "+kept.Uncarried+", which no step the restoring apply re-creates carries out, so the restoring apply refuses it", kept.Remedy)
 	case len(kept.Added) != 0:
 		return warning(contextInputChangesKept, trimmed+"this input declares steps no staged destroy took back: "+strings.Join(kept.Added, ", ")+
 			"; the restoring apply refuses them, since it re-creates only what one took back", kept.Remedy)

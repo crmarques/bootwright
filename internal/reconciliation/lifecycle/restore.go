@@ -94,20 +94,20 @@ func (planned restorePlan) change(restorable []string) changeAdmission {
 	return admitChange(planned.live, changeOwnership{states: planned.chain.states(), restorable: restorable}, planned.judged, desiredstate.FieldDelta{}, changeRestoring)
 }
 
-func (planned restorePlan) uncarried() bool {
+func (planned restorePlan) uncarried() (bool, error) {
 	if planned.fields.Empty() {
-		return false
+		return false, nil
 	}
 	full, err := planned.chain.applies().plan()
 	if err != nil {
-		return false
+		return false, err
 	}
 	for _, change := range reconciliation.Compare(full, planned.judged) {
-		if _, kept := planned.live.Block(change.Block); !kept && (change.Change == reconciliation.Added || change.Change == reconciliation.Changed && change.Request) {
-			return false
+		if _, kept := planned.live.Block(change.Block); !kept && change.Change != reconciliation.Same {
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
 
 func (d decider) restorePreparation(ctx context.Context, view View) (*reconciliation.PreparationScope, error) {
@@ -135,10 +135,15 @@ func (d decider) admitRestore(name string, removal operationstore.Operation, pla
 		return KeptChange{Removal: removal.ID, Unchecked: firstMessage(planned.unplanned)}, planned.unplanned
 	}
 	restorable := append(slices.Clone(removal.Stage.TakenBack), planned.chain.unstarted()...)
-	if changed, remedy := d.planner.keptChanges(name, planned.live, planned.judged); len(changed) != 0 && slices.ContainsFunc(planned.change(restorable).unclaimed, func(change reconciliation.BlockChange) bool { return change.Change != reconciliation.Added }) {
+	changed := slices.DeleteFunc(slices.Clone(planned.change(restorable).unclaimed), func(change reconciliation.BlockChange) bool { return change.Change == reconciliation.Added })
+	if len(changed) != 0 {
+		remedy := d.planner.keptChanges(name, planned.live, changed)
 		why := "would freeze it differently"
-		if changed[0].Change == reconciliation.Removed {
+		switch {
+		case changed[0].Change == reconciliation.Removed:
 			why = "plans it no more"
+		case !changed[0].Request:
+			why = "would order it differently"
 		}
 		kept := KeptChange{Removal: removal.ID, Remedy: remedy}
 		for _, change := range changed {
@@ -167,10 +172,16 @@ func (d decider) admitRestore(name string, removal operationstore.Operation, pla
 			", or import an input that declares again what it took back (" + strings.Join(removal.Stage.TakenBack, ", ") + ") and apply"
 		return KeptChange{Removal: removal.ID, Empty: true, Remedy: remedy}, applyRestoreEmpty.Fail(
 			"the selected input declares nothing the staged destroy "+removal.ID+" took back, so there is nothing to restore", remedy)
-	case planned.uncarried():
+	}
+	uncarried, err := planned.uncarried()
+	if err != nil {
+		return KeptChange{Removal: removal.ID, Unchecked: firstMessage(err)}, err
+	}
+	if uncarried {
+		edit := strings.TrimPrefix(describeChanges(objectChanges(planned.fields), planned.fields.Overflow), "it ")
 		remedy := "revert the edit, or take back the whole context with " + contextCommand(name, "destroy --dry-run") + " and " + contextCommand(name, string(reconciliation.Destroy)) + ", then apply again"
-		return KeptChange{Removal: removal.ID, Remedy: remedy}, applyKeptBlockChanged.Fail(
-			"the selected input "+describeChanges(objectChanges(planned.fields), planned.fields.Overflow)+", and no step the restore re-creates carries it out", remedy)
+		return KeptChange{Removal: removal.ID, Uncarried: edit, Remedy: remedy}, applyKeptBlockChanged.Fail(
+			"the selected input "+edit+", and no step the restore re-creates carries it out", remedy)
 	}
 	return KeptChange{}, nil
 }
@@ -238,15 +249,10 @@ func (s Service) addedSecrets(added reconciliation.Plan, binding capabilityBindi
 	return binding, nil
 }
 
-func (s Service) keptChanges(name string, live, fresh reconciliation.Plan) ([]reconciliation.BlockChange, string) {
-	var changed []reconciliation.BlockChange
+func (s Service) keptChanges(name string, live reconciliation.Plan, changed []reconciliation.BlockChange) string {
 	var floor reconciliation.Stage
 	whole := false
-	for _, change := range reconciliation.Compare(live, fresh) {
-		if change.Change != reconciliation.Removed && (change.Change != reconciliation.Changed || !change.Request) {
-			continue
-		}
-		changed = append(changed, change)
+	for _, change := range changed {
 		block, _ := live.Block(change.Block)
 		lower := s.widened(live, stagedFloor{stage: block.Stage}).stage
 		switch {
@@ -257,9 +263,9 @@ func (s Service) keptChanges(name string, live, fresh reconciliation.Plan) ([]re
 		}
 	}
 	if whole || floor == "" {
-		return changed, "take back the whole context with " + contextCommand(name, "destroy --dry-run") + ", then apply again"
+		return "take back the whole context with " + contextCommand(name, "destroy --dry-run") + ", then apply again"
 	}
-	return changed, "take it back with " + contextCommand(name, "destroy --dry-run", "--from-stage", string(floor)) + ", then apply again"
+	return "take it back with " + contextCommand(name, "destroy --dry-run", "--from-stage", string(floor)) + ", then apply again"
 }
 
 type KeptChange struct {
@@ -267,6 +273,7 @@ type KeptChange struct {
 	Steps     []string
 	Added     []string
 	Empty     bool
+	Uncarried string
 	Remedy    string
 	Unchecked string
 }
