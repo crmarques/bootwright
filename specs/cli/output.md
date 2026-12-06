@@ -1774,10 +1774,12 @@ an attempt or resolution log's `opened` reads `started`, detail `attempt N` or
 `attempt N resolution M`; a `group` event's detail starts with its group; a
 truncation marker reads `truncated`, `N records dropped`; a line that is no
 log record reads `unreadable`, `a line of <path> is not a log record`; both
-print time `-`. Everything else prints as recorded. The operation log is merged with
-every attempt and resolution log by time; ties go to the operation log, then
-blocks in frozen plan order (by name when no plan survives), attempt,
-resolution and line. A missing attempt log adds nothing; a missing operation
+print time `-`. Everything else prints as recorded. Log records carry UTC RFC 3339 stamps cut to milliseconds. A zero fraction
+is omitted. The reader accepts canonical UTC stamps, including earlier
+whole-second stamps. The merge compares each file's next event by parsed time.
+Ties go to the operation log, then blocks in frozen plan order (by name when
+no plan survives), attempt and resolution. Lines in one file keep their
+written order. A missing attempt log adds nothing; a missing operation
 log refuses `logs.not-found`.
 
 **Following.** `--follow` pins the operation it resolved and never follows

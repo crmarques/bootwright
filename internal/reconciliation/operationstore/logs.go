@@ -301,13 +301,32 @@ func AdapterOutputPath(logPath string) (string, error) {
 	return trimmed + ".output", nil
 }
 
+func (s *Store) logNow() (string, error) {
+	if s.clock == nil {
+		return "", defectError("private log timestamps require an injected clock")
+	}
+	value := s.clock().UTC().Truncate(time.Millisecond).Format(time.RFC3339Nano)
+	if !validLogTime(value) {
+		return "", defectError("the private log timestamp is invalid")
+	}
+	return value, nil
+}
+
+func validLogTime(value string) bool {
+	if len(value) == 0 || len(value) > maxTimestamp {
+		return false
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, value)
+	return err == nil && parsed.UTC().Format(time.RFC3339Nano) == value
+}
+
 // OpenLog establishes the logging boundary before its effect or observation
 // runs. A failure here is a durable operation fault, not a warning.
 func (s *Store) OpenLog(ctx context.Context, target string) (*Log, error) {
 	if err := s.logs.EnsureDirectory(ctx, path.Dir(target)); err != nil {
 		return nil, err
 	}
-	log := &Log{area: s.logs, stamp: s.now, path: target, limit: MaxLogBytes}
+	log := &Log{area: s.logs, stamp: s.logNow, path: target, limit: MaxLogBytes}
 	if attemptLog(target) {
 		log.limit = AttemptLogBytes
 	}
@@ -478,7 +497,7 @@ func DecodeLogLine(line []byte) (LogLine, bool) {
 		return LogLine{Truncated: true, Dropped: marker.Dropped}, true
 	}
 	var record LogRecord
-	if canonicaljson.DecodeClosed(line, &record) != nil || record.Event == "" || validateTimestamps(record.Time) != nil {
+	if canonicaljson.DecodeClosed(line, &record) != nil || record.Event == "" || !validLogTime(record.Time) {
 		return LogLine{}, false
 	}
 	for _, field := range []string{record.Event, record.Block, record.Group, record.Detail} {

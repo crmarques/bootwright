@@ -473,3 +473,23 @@ func TestConflictingSelectionsAreUsageRefusals(t *testing.T) {
 		t.Errorf("a raw follow = %v, want a usage refusal", err)
 	}
 }
+
+func TestShowMergesMixedTimestampsWithoutReorderingOneFile(t *testing.T) {
+	f := newFixture(t, "dns")
+	f.log("operation.jsonl", record("09:00:00.5", "message", "", "after the whole second"))
+	f.log("blocks/dns/attempt-000001.jsonl",
+		record("09:00:00", "message", "", "whole second"),
+		record("09:00:05", "message", "", "before clock correction"),
+		record("09:00:03", "message", "", "after clock correction"))
+	result, err := f.service(nil).Show(f.ctx, Selection{Context: "lab"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var details []string
+	for _, event := range result.Events {
+		details = append(details, event.Detail)
+	}
+	if want := []string{"whole second", "after the whole second", "before clock correction", "after clock correction"}; !slices.Equal(details, want) {
+		t.Fatalf("event order = %v, want %v", details, want)
+	}
+}

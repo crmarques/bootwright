@@ -688,3 +688,39 @@ func TestDecodeLogLineAcceptsOnlyARecordOrTheTruncationMarker(t *testing.T) {
 		}
 	}
 }
+
+func TestLogLinesCarryMillisecondsAndOldLinesStillDecode(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, area := newStore(t)
+	stamp := time.Date(2026, time.November, 8, 9, 0, 0, 123456789, time.UTC)
+	store.clock = func() time.Time { return stamp }
+	target := OperationLogPath("op-" + strings.Repeat("ab", 16))
+	log, err := store.OpenLog(ctx, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close(ctx)
+	line, valid := DecodeLogLine(area.logs.files[target])
+	if !valid || line.Record.Time != "2026-11-08T09:00:00.123Z" {
+		t.Fatalf("log time = %q (%t)", line.Record.Time, valid)
+	}
+	for _, example := range []struct {
+		stamp string
+		valid bool
+	}{
+		{"2026-11-08T09:00:00Z", true},
+		{"2026-11-08T09:00:00.5Z", true},
+		{"2026-11-08T09:00:00.1230Z", false},
+		{"2026-11-08T09:00:00+01:00", false},
+		{"2026-11-08T09:00:00z", false},
+	} {
+		_, valid := DecodeLogLine([]byte(`{"time":"` + example.stamp + `","event":"opened"}`))
+		if valid != example.valid {
+			t.Errorf("%q valid = %t, want %t", example.stamp, valid, example.valid)
+		}
+	}
+	if time, err := store.now(); err != nil || time != "2026-11-08T09:00:00Z" {
+		t.Fatalf("operation record time = %q (%v)", time, err)
+	}
+}

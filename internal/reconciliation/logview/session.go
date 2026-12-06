@@ -2,10 +2,12 @@ package logview
 
 import (
 	"bytes"
+	"container/heap"
 	"context"
 	"path"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -21,8 +23,7 @@ type tracked struct {
 	offset     int64
 	pending    []byte
 	cut        bool
-	lastTime   string
-	lines      int
+	lastTime   time.Time
 }
 
 func (t *tracked) read() ([][]byte, error) {
@@ -90,10 +91,8 @@ func (t *tracked) flush() [][]byte {
 
 type keyedEvent struct {
 	event Event
-	time  string
-	order int
+	time  time.Time
 	file  *tracked
-	line  int
 }
 
 type session struct {
@@ -347,7 +346,6 @@ func (s *session) open(ctx context.Context, view View, block string, first, foll
 }
 
 func (s *session) event(file *tracked, line []byte) keyedEvent {
-	file.lines++
 	event := Event{Block: file.block, Attempt: file.attempt, Resolution: file.resolution}
 	decoded, valid := operationstore.DecodeLogLine(line)
 	switch {
@@ -361,7 +359,7 @@ func (s *session) event(file *tracked, line []byte) keyedEvent {
 	default:
 		record := decoded.Record
 		event.Time, event.Event, event.Group, event.Detail = record.Time, record.Event, record.Group, record.Detail
-		file.lastTime = record.Time
+		file.lastTime, _ = time.Parse(time.RFC3339Nano, record.Time)
 		if event.Block == "" {
 			event.Block = record.Block
 		}
@@ -375,7 +373,7 @@ func (s *session) event(file *tracked, line []byte) keyedEvent {
 			}
 		}
 	}
-	return keyedEvent{event: event, time: file.lastTime, order: file.order, file: file, line: file.lines}
+	return keyedEvent{event: event, time: file.lastTime, file: file}
 }
 
 func (s *session) shown(event Event, file *tracked) bool {
@@ -390,38 +388,65 @@ func (s *session) jsonl() []*tracked {
 	return files
 }
 
+// logStreams compares the next event of each file. Taking only the first
+// event keeps time corrections from reordering lines within their own file.
+type logStreams [][]keyedEvent
+
+func (streams logStreams) Len() int      { return len(streams) }
+func (streams logStreams) Swap(i, j int) { streams[i], streams[j] = streams[j], streams[i] }
+func (streams logStreams) Less(i, j int) bool {
+	x, y := streams[i][0], streams[j][0]
+	if order := x.time.Compare(y.time); order != 0 {
+		return order < 0
+	}
+	if x.file.order != y.file.order {
+		return x.file.order < y.file.order
+	}
+	if x.file.attempt != y.file.attempt {
+		return x.file.attempt < y.file.attempt
+	}
+	return x.file.resolution < y.file.resolution
+}
+func (streams *logStreams) Push(value any) {
+	*streams = append(*streams, value.([]keyedEvent))
+}
+func (streams *logStreams) Pop() any {
+	last := len(*streams) - 1
+	removed := (*streams)[last]
+	(*streams)[last] = nil
+	*streams = (*streams)[:last]
+	return removed
+}
+
 func (s *session) history() ([]Event, error) {
-	var keyed []keyedEvent
+	var streams logStreams
+	total := 0
 	for _, file := range s.jsonl() {
 		lines, err := file.read()
 		if err != nil {
 			return nil, err
 		}
+		keyed := make([]keyedEvent, 0, len(lines))
 		for _, line := range lines {
 			if entry := s.event(file, line); s.shown(entry.event, file) {
 				keyed = append(keyed, entry)
 			}
 		}
-	}
-	slices.SortStableFunc(keyed, func(x, y keyedEvent) int {
-		switch {
-		case x.time != y.time:
-			if x.time < y.time {
-				return -1
-			}
-			return 1
-		case x.order != y.order:
-			return x.order - y.order
-		case x.file.attempt != y.file.attempt:
-			return x.file.attempt - y.file.attempt
-		case x.file.resolution != y.file.resolution:
-			return x.file.resolution - y.file.resolution
+		if len(keyed) != 0 {
+			streams = append(streams, keyed)
+			total += len(keyed)
 		}
-		return x.line - y.line
-	})
-	events := make([]Event, 0, len(keyed))
-	for _, entry := range keyed {
-		events = append(events, entry.event)
+	}
+	heap.Init(&streams)
+	events := make([]Event, 0, total)
+	for len(streams) != 0 {
+		events = append(events, streams[0][0].event)
+		if len(streams[0]) == 1 {
+			heap.Pop(&streams)
+		} else {
+			streams[0] = streams[0][1:]
+			heap.Fix(&streams, 0)
+		}
 	}
 	return events, nil
 }
