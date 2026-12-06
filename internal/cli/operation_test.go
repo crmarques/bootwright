@@ -239,8 +239,8 @@ func TestAnInterruptedRegisteredOperationKeepsItsResultAndReceipt(t *testing.T) 
 			code, out, errOut := interrupted(result, path)
 			verb := strings.ToUpper(path[:1]) + path[1:]
 			want := "  ! " + verb + " running\n\n  Result\n" +
-				"    [DONE] serve artifacts for lab-artifacts\n" +
-				"    [PENDING] resolve names for lab-dns\n\n" +
+				"    [DONE] 1. serve artifacts for lab-artifacts\n" +
+				"    [PENDING] 2. resolve names for lab-dns\n\n" +
 				"    Logs    /var/log/bootwright/contexts/lab/operations/op-abc\n" +
 				"    Follow  bootwright logs --context lab --follow\n" +
 				"    Next    " + next + "\n" +

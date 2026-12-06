@@ -1455,6 +1455,12 @@ func TestEveryAvailableCommandHasAGolden(t *testing.T) {
 			t.Errorf("%q is exempt as a session but is no longer an available command", path)
 		}
 	}
+	for _, name := range executedStepJourneys {
+		written[name+"-json"] = true
+	}
+	for _, journey := range statusOwnedObjectJourneys() {
+		written[journey.name], written[journey.name+"-json"] = true, true
+	}
 	files, err := filepath.Glob(filepath.Join("testdata", "cli-*.golden"))
 	if err != nil {
 		t.Fatal(err)

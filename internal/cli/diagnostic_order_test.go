@@ -44,13 +44,17 @@ func TestDiagnosticSortOrder(t *testing.T) {
 			}
 		})
 	}
-	t.Run("severity and remediation preserve stable ties", func(t *testing.T) {
+	t.Run("severity then remediation resolve ties", func(t *testing.T) {
 		a, b := base(), base()
-		a.Severity, a.Remediation = "warning", "z"
-		b.Remediation = "a"
+		a.Severity, a.Remediation = "warning", "a"
+		b.Remediation = "z"
 		input := []diagnostic{a, b}
-		if got := displayDiagnostics(input); !reflect.DeepEqual(got, input) {
-			t.Fatalf("stable tie changed: %#v", got)
+		if got := displayDiagnostics(input); !reflect.DeepEqual(got, []diagnostic{b, a}) {
+			t.Fatalf("severity did not break the tie: %#v", got)
+		}
+		a.Severity = b.Severity
+		if got := displayDiagnostics([]diagnostic{b, a}); !reflect.DeepEqual(got, []diagnostic{a, b}) {
+			t.Fatalf("remediation did not break the tie: %#v", got)
 		}
 	})
 }

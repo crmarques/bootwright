@@ -81,8 +81,10 @@ func TestRemainsWithdrawsNothingFromAPartialResult(t *testing.T) {
 	}
 }
 
+var executedStepJourneys = []string{"cli-apply-done-journey", "cli-apply-failed-journey", "cli-destroy-done-journey"}
+
 func TestExecutedStepStatesMatchTheirBlockStates(t *testing.T) {
-	for _, name := range []string{"cli-apply-done-journey", "cli-apply-failed-journey", "cli-destroy-done-journey"} {
+	for _, name := range executedStepJourneys {
 		t.Run(name, func(t *testing.T) {
 			result := journeyOperation(name)
 			if len(result.Steps) == 0 || len(result.Steps) != len(result.Blocks) {
@@ -338,14 +340,16 @@ func TestOwnershipStatusAndInventoryAgreeOverGeneratedLineages(t *testing.T) {
 	}
 }
 
-func TestStatusOwnedObjectJourneys(t *testing.T) {
-	tests := []struct {
-		name               string
-		prepare            func() *lifecycletest.Fixture
-		kind, nameOfObject string
-		life               reconciliation.Life
-		declared           bool
-	}{
+type statusOwnedObjectJourney struct {
+	name               string
+	prepare            func() *lifecycletest.Fixture
+	kind, nameOfObject string
+	life               reconciliation.Life
+	declared           bool
+}
+
+func statusOwnedObjectJourneys() []statusOwnedObjectJourney {
+	return []statusOwnedObjectJourney{
 		{"cli-status-trimmed-journey", func() *lifecycletest.Fixture {
 			return journeyDeclaredInventory(journeyStaged())
 		}, "ArtifactServer", "lab-artifacts", reconciliation.LifeRealized, true},
@@ -367,7 +371,10 @@ func TestStatusOwnedObjectJourneys(t *testing.T) {
 			return f
 		}, "OpenShiftCluster", "ocp-01", reconciliation.LifeRealized, false},
 	}
-	for _, test := range tests {
+}
+
+func TestStatusOwnedObjectJourneys(t *testing.T) {
+	for _, test := range statusOwnedObjectJourneys() {
 		t.Run(test.name, func(t *testing.T) {
 			status := journeyStatus(test.prepare())
 			object := lifecycle.OwnedObjectSummary{Kind: test.kind, Name: test.nameOfObject, Life: test.life, Declared: test.declared}

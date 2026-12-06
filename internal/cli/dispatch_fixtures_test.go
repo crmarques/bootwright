@@ -421,6 +421,7 @@ func dispatchFlags() *pflag.FlagSet {
 	flags.Bool("raw", false, "")
 	flags.Bool("referenced-secret", false, "")
 	flags.Bool("follow", false, "")
+	flags.Bool("failed", false, "")
 	flags.Bool("value-stdin", false, "")
 	flags.StringArray("file", []string{"inputs"}, "")
 	flags.StringArray("authorize", []string{"data-loss", "erase=srv-01:retain,erase=srv-02:metadataClear"}, "")

@@ -100,7 +100,7 @@ func TestPlanNestsEachImpactUnderTheStepThatCausesIt(t *testing.T) {
 	if err := writeLifecyclePlan(&out, result); err != nil {
 		t.Fatal(err)
 	}
-	want := "Plan\n  Infrastructure · 2 blocks\n" +
+	want := "Plan\n  Infrastructure · 2 steps\n" +
 		"    ○ 1. serve artifacts for lab on controller · pending\n" +
 		"      open-listener 192.0.2.1:8443\n" +
 		"      create-path /var/lib/artifacts\n" +
@@ -171,7 +171,7 @@ func TestOperationResultTextEscapesOnce(t *testing.T) {
 		t.Fatalf("operation text escaped a value twice: %q", out.String())
 	}
 	for _, want := range []string{
-		"  ! Apply " + shown("state") + "\n", "    [DONE] " + shown("description") + "\n",
+		"  ! Apply " + shown("state") + "\n", "    [DONE] 1. " + shown("description") + "\n",
 		"  Logs  " + shown("location") + "\n", "\nstate: " + shown("state") + "\n",
 	} {
 		if !strings.Contains(out.String(), want) {
@@ -417,7 +417,7 @@ func TestPlanResultMarksTheBlockTheNextApplyResolvesFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"    ○ 1. install rhel-01 · unknown · resolve\n",
+		"    ! 1. install rhel-01 · unknown · resolve\n",
 		"    ○ 2. install rhel-02 · pending · deferred: waits on os-install-rhel-01\n",
 		"  Starts  1 ready, 1 later, 0 blocked, 0 outside scope\n",
 	} {
@@ -446,9 +446,9 @@ func TestPlanResultMarksEveryBlockTheNextApplyRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"    ○ 1. prepare Ceph host rhel-01 · failed · retry\n",
-		"    ○ 2. prepare Ceph host rhel-02 · failed · retry\n",
-		"    ○ 3. prepare Ceph host rhel-03 · failed · retry\n",
+		"    ! 1. prepare Ceph host rhel-01 · failed · retry\n",
+		"    ! 2. prepare Ceph host rhel-02 · failed · retry\n",
+		"    ! 3. prepare Ceph host rhel-03 · failed · retry\n",
 		"    ○ 4. trust the Ceph registry · pending · start\n",
 		"    ○ 5. bootstrap Ceph · pending · deferred: waits on ceph-host-rhel-01\n",
 		"  Starts  4 ready, 1 later, 0 blocked, 0 outside scope\n",
@@ -999,7 +999,7 @@ func TestPlanMarksTheStepsAnAuthorizationAcknowledges(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"    ○ 1. realize the machine rhel-01 · done · data-loss\n",
+		"    ✓ 1. realize the machine rhel-01 · done · data-loss\n",
 		"    ○ 2. serve artifacts for lab · pending · start\n",
 		"    ○ 3. install metal-01 · pending · not selected · data-loss · [after 2]\n",
 	} {
@@ -1032,7 +1032,7 @@ func TestLifecyclePlanPresenterWritesBeforeConfirmationAndStopsOnFailure(t *test
 	if err := NewLifecyclePlanPresenter(&out).PresentLifecyclePlan(context.Background(), *result); err != nil {
 		t.Fatal(err)
 	}
-	want := "  Apply plan\n\n  Plan\n  Infrastructure · 1 block\n" +
+	want := "  Apply plan\n\n  Plan\n  Infrastructure · 1 step\n" +
 		"    ○ 1. serve artifacts for lab on controller · pending · data-loss\n" +
 		"      open-listener 192.0.2.1:8443\n\n" +
 		"    Concurrency  1 wave, widest 1 step\n" +

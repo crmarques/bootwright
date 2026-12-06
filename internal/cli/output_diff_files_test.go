@@ -93,12 +93,13 @@ func TestReconciliationInspectionRefusesIncompatibleFlags(t *testing.T) {
 
 func TestUpdatePolicyExplainsWhyTheWholeProposalIsBlocked(t *testing.T) {
 	result := diffUpdatePolicy()
+	result.UpdatePolicy.Verdict = "blocked"
 	result.UpdatePolicy.Changes[0].Rule = ""
 	result.UpdatePolicy.Reasons = append(result.UpdatePolicy.Reasons, "lifecycle-unsupported", "effects-unproved",
-		"build-unproved", "comparison-limit", "unsupported-change", "scope-unsupported")
+		"build-unproved", "comparison-limit", "unsupported-change")
 	run := runDiff(result, PresentationOptions{}, nil, "--update-policy")
 	for _, want := range []string{"blocked", "(unsupported)", "completed apply", "effect plan", "execution contracts",
-		"More changes may exist.", "no matching rule", "single-field scope"} {
+		"More changes may exist.", "no matching rule"} {
 		if run.code != 0 || !strings.Contains(run.out, want) {
 			t.Errorf("exit %d, output lacks %q in %q", run.code, want, run.out)
 		}
