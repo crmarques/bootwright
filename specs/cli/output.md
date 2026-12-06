@@ -1563,14 +1563,14 @@ added; an existing code keeps its meaning.
 
 Diagnostics are sorted by:
 
-1. normalized source path;
-2. document index;
-3. line;
-4. column;
-5. code;
-6. object `apiVersion`, `kind`, and name;
-7. field path; and
-8. message.
+1. Normalized source path.
+2. Document index, line, and column.
+3. Code.
+4. Object `apiVersion`, kind, and name.
+5. Field path.
+6. Message.
+7. Severity and remediation.
+8. Cause, recovery, and certainty.
 
 Within a sort key, unavailable values sort first. Unsourced diagnostics follow
 sourced ones in the same remaining order. An `apply` or `destroy` that

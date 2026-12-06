@@ -1,6 +1,7 @@
 package diagnostics
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 )
@@ -99,13 +100,13 @@ func Compare(a, b Diagnostic) int {
 		if c := compare(a.Source.Path, b.Source.Path); c != 0 {
 			return c
 		}
-		if c := a.Source.Document - b.Source.Document; c != 0 {
+		if c := cmp.Compare(a.Source.Document, b.Source.Document); c != 0 {
 			return c
 		}
-		if c := a.Source.Line - b.Source.Line; c != 0 {
+		if c := cmp.Compare(a.Source.Line, b.Source.Line); c != 0 {
 			return c
 		}
-		if c := a.Source.Column - b.Source.Column; c != 0 {
+		if c := cmp.Compare(a.Source.Column, b.Source.Column); c != 0 {
 			return c
 		}
 	}
@@ -132,7 +133,25 @@ func Compare(a, b Diagnostic) int {
 	if c := compare(a.Field, b.Field); c != 0 {
 		return c
 	}
-	return compare(a.Message, b.Message)
+	for _, pair := range [][2]string{
+		{a.Message, b.Message}, {a.Severity, b.Severity}, {a.Remediation, b.Remediation},
+		{string(a.Cause), string(b.Cause)}, {string(a.Recovery), string(b.Recovery)}, {string(a.Certainty), string(b.Certainty)},
+	} {
+		if c := compare(pair[0], pair[1]); c != 0 {
+			return c
+		}
+	}
+	return slices.CompareFunc(a.Exits, b.Exits, compareExit)
+}
+
+func compareExit(a, b Exit) int {
+	if c := cmp.Compare(a.Kind, b.Kind); c != 0 {
+		return c
+	}
+	if c := compare(a.Verb, b.Verb); c != 0 {
+		return c
+	}
+	return slices.Compare(a.Args, b.Args)
 }
 
 func compare(a, b string) int {

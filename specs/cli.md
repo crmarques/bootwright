@@ -1136,9 +1136,10 @@ names that deletion as its exit too.
 An `apply` or `destroy` that registered its operation and then failed ends its
 receipt with a fifth line, `stop: <code>`, when its first error diagnostic is a
 [stop](cli/stops.md) of the catalog the executable composes, and the structured
-receipt carries it as `stop`; any other result writes no such line. A script
-reads the first four lines as before, and `bootwright explain --code <code>`
-prints the stop's meaning and recovery.
+receipt carries it as `stop`. A failed apply or destroy keeps the engine's
+diagnostic order, so the first error names the first cause. A script reads the
+first four receipt lines as before. `bootwright explain --code <code>` prints
+the stop's meaning and recovery.
 
 ### Lifecycle exit status
 
