@@ -67,7 +67,11 @@ whose only exit repeats the same command has a cause that moves by itself
 (concurrency, interrupt, deadline, environment or target), so no exit set
 returns to the same stop (`TestEveryStopExitIsAdmitted`). A raise site replaces
 an engine stop's declared Remedy only when the stop is a variable row
-(`TestOnlyAVariableStopTakesARaiseSiteRemedy`). The
+(`TestOnlyAVariableStopTakesARaiseSiteRemedy`), and a variable row whose remedy
+names another exit raises it with that exit. A raised diagnostic carries its
+exits, never in its JSON; `status` offers a refused verb's exit from them
+alone, never from the remedy's words: `delete-context` as the deletion the
+context guard admits, and no step for the others. The
 [accepted terminals](../state-reconciliation.md#accepted-terminals) and
 [defect stops](../state-reconciliation.md#defect-stops) tables list every
 `abandon-context` and `none` row.

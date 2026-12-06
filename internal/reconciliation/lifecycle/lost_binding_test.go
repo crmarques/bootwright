@@ -408,7 +408,7 @@ func TestALostBindingLeavesARemovalWhoseBlocksAreAllDoneToItsDestroy(t *testing.
 				t.Fatal("the destroy ran or observed a block, or presented a plan")
 			}
 			if status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName}); err != nil ||
-				len(status.Contradictions) != 0 || len(status.NextSteps) != 0 {
+				len(status.Contradictions) != 0 || !slices.Equal(status.NextSteps, []string{"bootwright apply --dry-run --context lab", "bootwright apply --context lab"}) {
 				t.Fatalf("status after the destroy = %+v (%v)", status, err)
 			}
 			if repeated, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName}); err != nil || !repeated.Settled || repeated.Recovered != "" {

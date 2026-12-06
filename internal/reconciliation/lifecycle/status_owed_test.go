@@ -55,7 +55,7 @@ func TestStatusNamesAnOwedFinalization(t *testing.T) {
 				t.Fatalf("the own verb over an owed finalization = %+v (%v), %d effects", finished, err, len(h.capability.calls)-calls)
 			}
 			after, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
-			if err != nil || after.Lifecycle.Finalization != "" || len(after.NextSteps) != 0 {
+			if err != nil || after.Lifecycle.Finalization != "" || len(after.NextSteps) != 0 && after.Lifecycle.Verb != "destroy" || after.Lifecycle.Verb == "destroy" && after.Lifecycle.Next != "apply" {
 				t.Fatalf("after the finalization status reads %q with steps %q (%v)", after.Lifecycle.Finalization, after.NextSteps, err)
 			}
 		})

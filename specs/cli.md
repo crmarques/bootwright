@@ -920,6 +920,8 @@ the steps `status` offers name the command the token maps to:
 | `apply`, `continue-apply` | `bootwright apply --context <name>`, with the selection of the invocation that left the operation failed, unknown or running |
 | `destroy`, `continue-destroy` | `bootwright destroy --context <name>`, with `--from-stage <floor>` when the operation froze one ([staged destroy](state-reconciliation.md#staged-destroy)) |
 | `resolve` | the operation's own verb: `bootwright apply --context <name>` or `bootwright destroy --context <name>` |
+| `install` | `bootwright install` (status only, where the controller setup gates the step) |
+| `delete-context` | `bootwright context delete --name <name> --purge`, with `--allow-orphans` unless the evidence reads pristine (status only) |
 | `none` | no step |
 
 The labels, order, enum values, escaping, and final LF are stable. Every lifecycle preview
@@ -946,6 +948,10 @@ proved gone once the whole run settles. A
 failed attempt's adapter diagnostic names its block and the
 `blocks/<block-id>/attempt-NNNNNN.output` file to read in the operation's
 [log directory](cli/output.md#private-operation-logs).
+
+`status`'s `lifecycle.next` is the token of the first step it offers, so it
+always names the command `nextSteps` lists first, and `none` when it offers
+none; an executed verb's receipt keeps the rule below.
 
 `next` names what the operation's own records call for, by one rule the
 receipt, lifecycle preview and `status` share over the operation the result reports, for a preview
@@ -985,18 +991,6 @@ apply, since its presented plan names them.
 While a mutation holds the lease, these recorded next steps are for after
 the mutation ends. See [recovery](#recovering-an-interrupted-lifecycle-operation).
 
-Over a selected revision this build no longer compiles, `status` still reads
-the operation and derives its steps by the same rule, leaving out every step
-that compiles the input (an `apply` and a preparation), which would refuse with
-the compiler's diagnostics; idle, it offers the input update
-`context update --name <name> --input-dir <dir>` in place of `apply --dry-run`
-and `apply`, and otherwise keeps the idle steps (the `destroy` that releases an
-unregistered apply's reservations, which the update would refuse, or the
-deletion), and the damage's exit names the first of them. Over operation
-records status reads past as damaged, every verb refuses as those records do,
-so the one step is the deletion the damage names, and a revision's damage
-names that deletion as its exit too.
-
 `status` considers, in order, the current operation's verb (`apply --dry-run` and
 `apply` when idle), `destroy` over an incomplete apply, `install`,
 and `context delete --name <name> --purge`. A candidate verb is
@@ -1024,7 +1018,8 @@ by running its verb over the records and holds the steps to exactly them):
   `bootwright destroy --context <name>`, which releases it;
 - over an apply that has not completed, its continuation, which only
   [finalizes](state-reconciliation.md#lifecycle-unit) an apply whose blocks are
-  all `done`, a `failed` one included, unless a lost block record refuses it
+  all `done`, a `failed` one included, unless a lost block record refuses it,
+  which offers the deletion that refusal's exit names in its place,
   or its re-proof refuses on what `status` reads,
   and `bootwright destroy --context <name>`, unless `status` names a
   contradiction of the apply's
@@ -1042,8 +1037,9 @@ by running its verb over the records and holds the steps to exactly them):
   same blocks ([dependency safety](state-reconciliation.md#dependency-safety-during-recovery)),
   or when the controller state records no binding for the context; the
   destroy that supersedes an incomplete apply stays
-  offered, and over a running, paused or unknown removal the deletion that
-  refusal names is offered where it names one, and otherwise no step. `status`
+  offered, and the deletion is offered where that refusal's typed exits name
+  `delete-context` (an unbound context whose operation no removal supersedes),
+  and otherwise no step. `status`
   probes no host, so a binding recorded for another host is left to the
   continuation's own refusal;
 - over either incomplete operation, `install` in place of a
@@ -1059,6 +1055,9 @@ by running its verb over the records and holds the steps to exactly them):
   refuses the selected input;
 - over a completed operation whose finalization is owed and whose blocks are
   all `done`, its own verb alone, which finalizes it without effects;
+- over a completed whole destroy, what `status` offers beside no operation
+  (`apply --dry-run` and `apply`, the readiness remedies before them, or
+  `install` or the deletion where those gate the apply);
 - over another completed operation, nothing, except over a completed destroy holding
   a block that is not `done`, which both verbs refuse: there the deletion of
   the context, as beside unindexed records, which abandons what the operation
@@ -1103,6 +1102,20 @@ it stopped in, so taking them back is as legitimate a way forward as
 continuing. A completed apply is the exception, for the reason above. These are
 next steps only; the receipt's `next` still names what the operation's own
 records call for.
+
+### Status over damaged records
+
+Over a selected revision this build no longer compiles, `status` still reads
+the operation and derives its steps by the same rule, leaving out every step
+that compiles the input (an `apply` and a preparation), which would refuse with
+the compiler's diagnostics; idle, it offers the input update
+`context update --name <name> --input-dir <dir>` in place of `apply --dry-run`
+and `apply`, and otherwise keeps the idle steps (the `destroy` that releases an
+unregistered apply's reservations, which the update would refuse, or the
+deletion), and the damage's exit names the first of them. Over operation
+records status reads past as damaged, every verb refuses as those records do,
+so the one step is the deletion the damage names, and a revision's damage
+names that deletion as its exit too.
 
 ### The receipt's stop
 

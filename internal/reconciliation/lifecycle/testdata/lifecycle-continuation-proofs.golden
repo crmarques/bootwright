@@ -3,7 +3,7 @@
     "operation": "operation-1",
     "verb": "apply",
     "state": "failed",
-    "next": "continue-apply",
+    "next": "install",
     "blocks": [
       "alpha (failed, 1 attempts)"
     ],
@@ -16,7 +16,7 @@
     "operation": "operation-2",
     "verb": "destroy",
     "state": "unknown",
-    "next": "resolve",
+    "next": "install",
     "blocks": [
       "alpha (unknown, 1 attempts)"
     ],

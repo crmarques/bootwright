@@ -4,7 +4,7 @@
       "operation": "operation-1",
       "verb": "apply",
       "state": "failed",
-      "next": "continue-apply",
+      "next": "none",
       "blocks": [
         "alpha (failed, 1 attempts)"
       ],
@@ -37,7 +37,7 @@
       "operation": "operation-1",
       "verb": "apply",
       "state": "failed",
-      "next": "continue-apply",
+      "next": "destroy",
       "blocks": [
         "alpha (failed, 1 attempts)"
       ],
@@ -76,7 +76,7 @@
       "operation": "operation-2",
       "verb": "destroy",
       "state": "unknown",
-      "next": "resolve",
+      "next": "delete-context",
       "blocks": [
         "alpha (unknown, 1 attempts)"
       ],

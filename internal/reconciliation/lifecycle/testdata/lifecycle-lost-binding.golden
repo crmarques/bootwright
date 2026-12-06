@@ -4,7 +4,7 @@
       "operation": "operation-1",
       "verb": "apply",
       "state": "done",
-      "next": "none",
+      "next": "delete-context",
       "blocks": [
         "alpha (done, 1 attempts)",
         "bravo (done, 1 attempts)",
@@ -39,7 +39,7 @@
       "operation": "operation-1",
       "verb": "apply",
       "state": "failed",
-      "next": "continue-apply",
+      "next": "delete-context",
       "blocks": [
         "alpha (done, 1 attempts)",
         "bravo (done, 1 attempts)",
@@ -158,7 +158,7 @@
       "operation": "operation-1",
       "verb": "apply",
       "state": "failed",
-      "next": "continue-apply",
+      "next": "delete-context",
       "blocks": [
         "alpha (done, 1 attempts)",
         "bravo (done, 1 attempts)",
@@ -193,7 +193,7 @@
       "operation": "operation-1",
       "verb": "apply",
       "state": "failed",
-      "next": "continue-apply",
+      "next": "delete-context",
       "blocks": [
         "alpha (done, 1 attempts)",
         "bravo (done, 1 attempts)",
@@ -227,7 +227,7 @@
       "operation": "operation-2",
       "verb": "destroy",
       "state": "failed",
-      "next": "destroy",
+      "next": "delete-context",
       "blocks": [
         "charlie (done, 1 attempts)",
         "bravo (failed, 1 attempts)",
@@ -337,7 +337,7 @@
       "operation": "operation-2",
       "verb": "destroy",
       "state": "unknown",
-      "next": "resolve",
+      "next": "delete-context",
       "blocks": [
         "charlie (unknown, 1 attempts)",
         "bravo (pending, 0 attempts)",

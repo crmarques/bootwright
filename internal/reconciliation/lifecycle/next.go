@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -63,4 +64,28 @@ func invokedSelection(ctx context.Context, store OperationStore, operation opera
 
 func (s engine) statusNext(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) string {
 	return s.nextCommand(view.Identity().Name, operation, frozen, states, invokedSelection(ctx, store, operation))
+}
+
+func stepToken(name string, verb reconciliation.Verb, steps []string, recorded string) string {
+	for _, step := range steps {
+		switch {
+		case step == setupStep:
+			return "install"
+		case strings.HasPrefix(step, "bootwright context delete "):
+			return "delete-context"
+		}
+		for _, candidate := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
+			if fields := strings.Fields(step); len(fields) < 2 || fields[1] != string(candidate) {
+				continue
+			}
+			if recorded == "continue-"+string(candidate) || recorded == string(candidate) || recorded == "resolve" && verb == candidate {
+				return recorded
+			}
+			return string(candidate)
+		}
+	}
+	if len(steps) != 0 {
+		return recorded
+	}
+	return "none"
 }

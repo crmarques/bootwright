@@ -123,3 +123,37 @@ func TestTheNextCommandIsOneMapOverEveryJourney(t *testing.T) {
 		})
 	}
 }
+
+func TestACompletedDestroyReadsIdle(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	completeRemoval(t, h)
+	status, err := h.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
+	want := []string{"bootwright apply --dry-run --context lab", "bootwright apply --context lab"}
+	if err != nil || !slices.Equal(status.NextSteps, want) || status.Lifecycle == nil || status.Lifecycle.Next != "apply" {
+		t.Fatalf("a completed destroy offers %+v (next %+v), want %q: %v", status.NextSteps, status.Lifecycle, want, err)
+	}
+}
+
+func TestStatusNextTokenIsTheFirstStepsToken(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newPlannedHarness(t, chainedDefinitions())
+	completeRemoval(t, h)
+	lose(h, currentOperation(t, h)+"/blocks/bravo/")
+	status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+	if err != nil || len(status.NextSteps) == 0 || !strings.HasPrefix(status.NextSteps[0], "bootwright context delete ") || status.Lifecycle.Next != "delete-context" {
+		t.Fatalf("a completed destroy holding a block not done offers %+v, next %q: %v", status.NextSteps, status.Lifecycle.Next, err)
+	}
+}
+
+func TestContradictionsOverAnApplyOfferTheDeletion(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	applyChained(t, h, map[string]Result{"charlie": {Outcome: reconciliation.OutcomeFailed}})
+	rewriteState(t, h, currentOperation(t, h)+"/blocks/bravo/state.json", string(reconciliation.BlockFailed))
+	status, err := h.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
+	if err != nil || len(status.Contradictions) == 0 || !slices.ContainsFunc(status.NextSteps, func(step string) bool { return strings.HasPrefix(step, "bootwright context delete --name lab --purge") }) {
+		t.Fatalf("contradictions %q offer %q: %v", status.Contradictions, status.NextSteps, err)
+	}
+}

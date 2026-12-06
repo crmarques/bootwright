@@ -4,7 +4,7 @@
       "operation": "operation-1",
       "verb": "destroy",
       "state": "done",
-      "next": "none",
+      "next": "delete-context",
       "blocks": [
         "alpha (done, 1 attempts)",
         "bravo (pending, 0 attempts)"
@@ -37,7 +37,7 @@
       "operation": "operation-1",
       "verb": "destroy",
       "state": "done",
-      "next": "none",
+      "next": "delete-context",
       "blocks": [
         "alpha (done, 1 attempts)",
         "bravo (pending, 0 attempts)"
@@ -70,7 +70,7 @@
       "operation": "operation-1",
       "verb": "destroy",
       "state": "done",
-      "next": "none",
+      "next": "delete-context",
       "blocks": [
         "alpha (done, 1 attempts)",
         "bravo (pending, 0 attempts)"

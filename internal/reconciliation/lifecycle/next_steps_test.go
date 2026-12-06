@@ -64,7 +64,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 				completeRemoval(t, h)
 				lose(h, path.Join(currentOperation(t, h), "blocks", "bravo")+"/")
 			},
-			steps: []string{"bootwright context delete --name lab --purge"}, next: "none",
+			steps: []string{"bootwright context delete --name lab --purge"}, next: "delete-context",
 		},
 		{
 			name: "a lost block record",
@@ -73,7 +73,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 				applyChained(t, h, failed)
 				lose(h, path.Join(currentOperation(t, h), "blocks", "charlie", "state.json"))
 			},
-			steps: []string{}, next: "continue-apply",
+			steps: []string{abandonContext}, next: "delete-context",
 		},
 		{
 			name: "a dependency not done beside a dependent that started",
@@ -82,7 +82,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 				applyChained(t, h, failed)
 				rewriteState(t, h, path.Join(currentOperation(t, h), "blocks", "bravo", "state.json"), string(reconciliation.BlockFailed))
 			},
-			steps: []string{"bootwright apply --context lab"}, next: "continue-apply",
+			steps: []string{"bootwright apply --context lab", abandonContext}, next: "continue-apply",
 		},
 		{
 			name: "a failed apply that started nothing",
@@ -91,7 +91,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 				applyChained(t, h, map[string]Result{"alpha": {Outcome: reconciliation.OutcomeFailed}})
 				lose(h, path.Join(currentOperation(t, h), "blocks", "alpha")+"/")
 			},
-			steps: []string{"bootwright apply --context lab"}, next: "continue-apply",
+			steps: []string{"bootwright apply --context lab", abandonContext}, next: "continue-apply",
 		},
 		{
 			name: "a running destroy with a lost block record",
@@ -102,7 +102,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 				leaveExecutorDead(t, h, "bravo")
 				lose(h, path.Join(removal, "blocks", "charlie", "state.json"))
 			},
-			steps: []string{abandonContext}, next: "resolve",
+			steps: []string{abandonContext}, next: "delete-context",
 		},
 		{
 			name: "a failed destroy",
@@ -140,7 +140,7 @@ func TestStatusOffersOnlyTheVerbsTheRecordsAllow(t *testing.T) {
 				rewriteState(t, h, path.Join(removal, "blocks", "bravo", "state.json"), string(reconciliation.BlockUnknown))
 				lose(h, path.Join(removal, "blocks", "charlie", "state.json"))
 			},
-			steps: []string{abandonContext}, next: "resolve",
+			steps: []string{abandonContext}, next: "delete-context",
 		},
 	} {
 		t.Run(row.name, func(t *testing.T) {

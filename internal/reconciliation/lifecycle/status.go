@@ -77,6 +77,9 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 	if desired != nil {
 		s.nameReadiness(ctx, name, result, *desired)
 	}
+	if result.Lifecycle != nil {
+		result.Lifecycle.Next = stepToken(name, reconciliation.Verb(result.Lifecycle.Verb), result.NextSteps, result.Lifecycle.Next)
+	}
 	return result, nil
 }
 
@@ -526,6 +529,9 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 			}
 			return trimmedSteps(view.Identity().Name, next), nil
 		}
+		if !unfinished && operation.Verb == reconciliation.Destroy {
+			return s.idleOffer(ctx, view, store, nil), nil
+		}
 		if !unfinished {
 			return steps, nil
 		}
@@ -548,7 +554,7 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 			return s.ledgerSteps(ctx, view), nil
 		}
 		steps = append(steps, s.continuation(ctx, view, store, operation, frozen, states, next)...)
-	} else if operation.Verb == reconciliation.Destroy {
+	} else {
 		command, _ := deletionCommand(view)
 		steps = append(steps, command)
 	}
@@ -562,6 +568,9 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 		if !slices.Contains(steps, removal) {
 			steps = append(steps, removal)
 		}
+	}
+	if command, _ := deletionCommand(view); operation.Verb == reconciliation.Apply && len(contradicted) != 0 && !slices.Contains(steps, command) {
+		steps = append(steps, command)
 	}
 	return steps, nil
 }
@@ -668,7 +677,7 @@ func (s engine) continuation(ctx context.Context, view View, store OperationStor
 	if !slices.ContainsFunc(view.Controller().State.Bindings, func(item prerequisites.ControllerBinding) bool {
 		return item.Context == view.Identity().Name
 	}) {
-		return refusalExit(view, engineControllerUnbound.Fail("this context is not bound to a controller host", s.unboundExit(view, operation, supersedable(operation, frozen, states))))
+		return refusalExit(view, engineControllerUnbound.FailWith("this context is not bound to a controller host", s.unboundExit(view, operation, supersedable(operation, frozen, states)), unboundExits(supersedable(operation, frozen, states))))
 	}
 	located, err := s.locateRuntime(ctx, false)
 	if err != nil {
@@ -680,17 +689,13 @@ func (s engine) continuation(ctx context.Context, view View, store OperationStor
 	return []string{command}
 }
 
-// refusalExit is the step status offers in place of a refused continuation:
-// the context's deletion when the refusal's remedy names it, and otherwise
-// none, because every other remedy names no command status runs.
 func refusalExit(view View, refusal error) []string {
 	var failed *diagnostics.Failure
 	if !errors.As(refusal, &failed) {
 		return nil
 	}
-	exit := deletionExit(view)
 	for _, diagnostic := range failed.Diagnostics {
-		if strings.Contains(diagnostic.Remediation, exit) {
+		if slices.ContainsFunc(diagnostic.Exits, func(exit diagnostics.Exit) bool { return exit.Kind == diagnostics.ExitDeleteContext }) {
 			command, _ := deletionCommand(view)
 			return []string{command}
 		}

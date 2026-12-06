@@ -9,6 +9,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
@@ -162,7 +163,7 @@ func (s engine) verifyContinuation(ctx context.Context, view View, operation ope
 	if err != nil {
 		return err
 	}
-	if err := verifyHostBinding(view.Controller(), view.Identity(), host, s.unboundExit(view, operation, proof.takesBack), false); err != nil {
+	if err := verifyHostBinding(view.Controller(), view.Identity(), host, s.unboundExit(view, operation, proof.takesBack), unboundExits(proof.takesBack), false); err != nil {
 		return err
 	}
 	if err := s.prerequisitesRefusal(ctx, view, operation); err != nil {
@@ -182,7 +183,7 @@ func (s Service) verifyRemovalHost(ctx context.Context, view View) error {
 	if err != nil {
 		return err
 	}
-	return verifyHostBinding(view.Controller(), view.Identity(), host, "", true)
+	return verifyHostBinding(view.Controller(), view.Identity(), host, "", nil, true)
 }
 
 func (s Service) recordedRefusal(view View, operation operationstore.Operation, proof executionProof) error {
@@ -232,7 +233,7 @@ func (s Service) closureRefusal(ctx context.Context, view View, operation operat
 // runs on and that its setup completed, before any local effect. unbound is
 // the remedy when the controller state records no binding for the context,
 // and admitUnbound admits that context instead, once the host is proved.
-func verifyHostBinding(view prerequisites.StorageView, identity ContextIdentity, host evidence.InstalledHostIdentity, unbound string, admitUnbound bool) error {
+func verifyHostBinding(view prerequisites.StorageView, identity ContextIdentity, host evidence.InstalledHostIdentity, unbound string, exits []diagnostics.Exit, admitUnbound bool) error {
 	if !view.Exists || !view.Prepared {
 		return engineControllerUnprepared.Fail("this host has no completed controller setup", "")
 	}
@@ -240,7 +241,10 @@ func verifyHostBinding(view prerequisites.StorageView, identity ContextIdentity,
 		if admitUnbound {
 			return nil
 		}
-		return engineControllerUnbound.Fail("this context is not bound to a controller host", unbound)
+		if exits == nil {
+			exits = engineControllerUnbound.Exits
+		}
+		return engineControllerUnbound.FailWith("this context is not bound to a controller host", unbound, exits)
 	}
 	digest, err := host.PrivateDigest()
 	if err != nil {
