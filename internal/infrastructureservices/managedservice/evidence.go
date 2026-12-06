@@ -39,6 +39,10 @@ func DecodeEvidence(data []byte) (Evidence, error) {
 	return decodeEvidence[Evidence](noun, data)
 }
 
+func DecodeKindEvidence[E any](noun string, data []byte) (E, error) {
+	return decodeEvidence[E](noun, data)
+}
+
 func decodeEvidence[E any](noun string, data []byte) (E, error) {
 	return reconciliation.DecodeEvidence[E](data, maxEvidenceBytes, noun)
 }

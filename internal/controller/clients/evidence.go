@@ -73,6 +73,29 @@ func (e Evidence) encode() (json.RawMessage, error) {
 	return data, nil
 }
 
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := DecodeRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	evidence, err := reconciliation.DecodeEvidence[Evidence](data, maxEvidenceBytes, "controller prerequisites")
+	if err != nil {
+		return err
+	}
+	retained := verb == reconciliation.Destroy
+	switch {
+	case evidence.Request != block.RequestDigest:
+		return refuse("controller.state", "the controller prerequisites evidence names another request", "use a compatible executable")
+	case evidence.Retained != retained || evidence.Libvirt != request.LibvirtClient:
+		return refuse("controller.state", "the controller prerequisites evidence is not the "+string(verb)+" form its block proves", "use a compatible executable")
+	case retained && (evidence.Area != "" || len(evidence.Packages) != 0 || len(evidence.Tools) != 0):
+		return refuse("controller.state", "the controller prerequisites removal evidence names a closure its removal retains", "use a compatible executable")
+	case !retained && evidence.Area == "":
+		return refuse("controller.state", "the controller prerequisites evidence names no client area", "use a compatible executable")
+	}
+	return nil
+}
+
 func (Capability) ProvedClients(block reconciliation.Block, proved lifecycle.BlockEvidence) []lifecycle.ProvedClient {
 	if proved.State != reconciliation.BlockDone {
 		return nil
