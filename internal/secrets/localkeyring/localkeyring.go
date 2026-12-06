@@ -331,25 +331,41 @@ func areaFailure(ctx context.Context, code, message string, err error) error {
 	if err != nil && ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if areaReported(err) {
+	if reported := areaReported(err); reported != nil {
 		return err
 	}
 	return secretstore.Failure(code, message)
 }
 
-func areaReported(err error) bool {
+func areaReported(err error) *diagnostics.Failure {
 	var failure *diagnostics.Failure
-	return errors.As(err, &failure) && len(failure.Diagnostics) == 1 && (failure.Diagnostics[0].Code == "secret.store" || strings.HasPrefix(failure.Diagnostics[0].Code, "secret.store."))
+	if errors.As(err, &failure) && len(failure.Diagnostics) == 1 {
+		code := failure.Diagnostics[0].Code
+		if code == "secret.store" || strings.HasPrefix(code, "secret.store.") {
+			return failure
+		}
+	}
+	return nil
 }
 
 func cleanupIncomplete(ctx context.Context, contextName string, err error) error {
 	if err != nil && ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if areaReported(err) {
+	remedy := "complete it with " + secrets.Command(contextName, "encryption init")
+	if reported := areaReported(err); reported != nil {
+		if reported.Diagnostics[0].Code == "secret.store.conflict" {
+			failure := *reported
+			failure.Diagnostics = diagnostics.Of(err)
+			failure.Diagnostics[0].Certainty = diagnostics.CertaintyOwed
+			if failure.Diagnostics[0].Remediation == "" {
+				failure.Diagnostics[0].Remediation = remedy
+			}
+			return &failure
+		}
 		return err
 	}
-	return diagnostics.NewFailureWithRemediation("secret.store.conflict", "secret cleanup is incomplete", "", "complete it with "+secrets.Command(contextName, "encryption init"))
+	return secretstore.OutcomeFailure("store.conflict", "secret cleanup is incomplete", remedy, secretstore.Committed)
 }
 
 // publicationFailure names, for a publication that may have happened, the
@@ -363,13 +379,14 @@ func publicationFailure(ctx context.Context, contextName string, outcome secrets
 	}
 	remedy := "inspect with " + secrets.Command(contextName, "encryption status") + " and " + secrets.Command(contextName, "check") +
 		" before retrying; " + secrets.Command(contextName, "encryption init") + " completes an interrupted cleanup"
-	if outcome == secretstore.Uncertain {
-		return diagnostics.NewFailureWithRemediation("secret.store.conflict", "secret publication has uncertain durability; inspect before retrying", "", remedy)
+	message := "secret publication outcome is unknown; inspect before retrying"
+	switch outcome {
+	case secretstore.Uncertain:
+		message = "secret publication has uncertain durability; inspect before retrying"
+	case secretstore.Committed:
+		message = "secret publication committed but did not finish successfully; inspect before retrying"
 	}
-	if outcome == secretstore.Committed {
-		return diagnostics.NewFailureWithRemediation("secret.store.conflict", "secret publication committed but did not finish successfully; inspect before retrying", "", remedy)
-	}
-	return diagnostics.NewFailureWithRemediation("secret.store.conflict", "secret publication outcome is unknown; inspect before retrying", "", remedy)
+	return secretstore.OutcomeFailure("store.conflict", message, remedy, outcome)
 }
 
 func entryNames(ctx context.Context, area secretstore.Area, directory string) (map[string]bool, error) {

@@ -1996,7 +1996,8 @@ four before contacting the endpoint:
 | The observed key is not the expected one | `trust.identity`, recording nothing | verify the fingerprint independently |
 | The Secret holds another key, an old endpoint or invalid material, and `--replace` is absent | `trust.identity` | verify the key, then repeat with `--replace <machine>` |
 | An unattended addition or replacement has neither `--expect` nor `--host-public-key-file` | `trust.identity` | repeat with one |
-| The Secret's version changed, or a live effect holds it, before confirmation or at publication | `secret.store.conflict`, writing nothing | repeat the command |
+| The Secret's version changed before confirmation or at publication | `secret.store.conflict`, writing nothing | review the current version and repeat the command |
+| A live effect holds the Secret before confirmation or at publication | `secret.held`, writing nothing | run `bootwright destroy --context <context>` to release the binding, then repeat the command |
 
 `TestReferencedEnrollmentRejectsMissingOrAmbiguousSelections`,
 `TestReferencedEnrollmentRefusesAnOpaqueSecretUsedByAnotherConsumer`,

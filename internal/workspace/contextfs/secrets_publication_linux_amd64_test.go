@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/localkeyring"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
@@ -111,6 +112,13 @@ func TestSecretEveryPublicationEffectIsAtomic(t *testing.T) {
 			store.fail = nil
 			if !fired || err == nil {
 				t.Fatal("publication failure was not observed")
+			}
+			if point == string(checkpointAfterSecretRename) {
+				reported := diagnostics.Of(err)
+				if len(reported) != 1 || reported[0].Code != "secret.store.conflict" ||
+					reported[0].Certainty != diagnostics.CertaintyUnproved {
+					t.Fatalf("refusal after a rename = %+v, want an unproved secret publication", reported)
+				}
 			}
 			value := readTestSecret(t, store, token)
 			if value != "original-canary" && value != "replacement-canary" {

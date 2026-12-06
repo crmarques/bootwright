@@ -43,10 +43,10 @@ func TestHostPinPublicationRechecksCurrentVersionAndEffectHolds(t *testing.T) {
 	}
 	access.session.snapshot.Bindings = []secretstore.Binding{{ID: "bind", Versions: []string{id}}}
 	reader.holds.Bindings = []Hold{{Binding: "bind", Operation: "apply", Secrets: []string{"pin"}}}
-	if err := svc.CheckHostPinWrite(ctx, current); !hostPinConflict(err) {
+	if err := svc.CheckHostPinWrite(ctx, current); !heldSecret(diagnostics.Of(err), "pin") {
 		t.Fatalf("held preview = %v", err)
 	}
-	if _, err := svc.StoreHostPin(ctx, current, "held overwrite"); !hostPinConflict(err) {
+	if _, err := svc.StoreHostPin(ctx, current, "held overwrite"); !heldSecret(diagnostics.Of(err), "pin") {
 		t.Fatalf("held publication = %v", err)
 	}
 	if access.session.writes != 1 {
@@ -56,5 +56,5 @@ func TestHostPinPublicationRechecksCurrentVersionAndEffectHolds(t *testing.T) {
 
 func hostPinConflict(err error) bool {
 	found := diagnostics.Of(err)
-	return len(found) == 1 && found[0].Code == "secret.store.conflict"
+	return len(found) == 1 && found[0].Code == "secret.store.conflict" && found[0].Certainty == diagnostics.CertaintyNone
 }

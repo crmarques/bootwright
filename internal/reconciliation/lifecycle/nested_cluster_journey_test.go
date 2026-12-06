@@ -22,6 +22,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/material"
+	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 	"github.com/crmarques/bootwright/internal/substrate/baremetal"
 	"github.com/crmarques/bootwright/internal/substrate/kubevirt"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
@@ -827,6 +828,33 @@ func TestAFailedHostedStopNamesItsMachineAndTheAttemptThatLoggedIt(t *testing.T)
 	}
 	if removal := host.calls[entry:]; firstInverse(removal) < len(removal) {
 		t.Fatalf("an inverse ran after the failed stop: %v", removal)
+	}
+}
+
+func TestAHostedStopWhoseKeyringReadIsRefusedRecordsFailure(t *testing.T) {
+	t.Parallel()
+	addon := reconciliation.BlockDefinition{ID: "addon-child", Description: "install an add-on on the child", Stage: reconciliation.StageAddOns,
+		Kind: "ClusterAddonBinding", Object: childAddon, Requires: []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "kubevirt"}},
+		Implementation: nestedHostAddon, ContentDigest: strings.Repeat("4", 64), Request: json.RawMessage(`{"package":"extra"}`)}
+	journey, host, domains := nestedClusterJourney(t, false, addon)
+	machine := kubevirtNodes[0]
+	appliedNestedWithRunning(t, journey, host, domains, machine)
+	refusal := secretstore.Failure("store.conflict", "secret context changed before the keyring read")
+	journey.WithMachineDriver(func(_ context.Context, _ lifecycle.Execution, proof lifecycle.BlockEvidence, on bool) error {
+		if proof.Object == machine && !on {
+			return refusal
+		}
+		return domains.power(proof.Object, on)
+	})
+	entry := len(host.calls)
+	holdNestedSecrets(journey)
+	result, err := journey.Service.Destroy(t.Context(), nestedDestroy)
+	if reported := diagnostics.Of(err); result == nil || result.Receipt.State != "failed" ||
+		len(reported) == 0 || reported[0].Code != "secret.store.conflict" || reported[0].Certainty != diagnostics.CertaintyNone {
+		t.Fatalf("the stop refusal = %+v, diagnostics = %+v", result, reported)
+	}
+	if removal := host.calls[entry:]; firstInverse(removal) < len(removal) {
+		t.Fatalf("an inverse ran after the refused keyring read: %v", removal)
 	}
 }
 

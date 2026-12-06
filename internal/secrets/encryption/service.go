@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/crmarques/bootwright/internal/confirm"
-	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
@@ -133,8 +132,8 @@ func (s Service) Rotate(ctx context.Context, request EncryptionRotateRequest) (*
 			return err
 		}
 		if !request.SkipConfirmation && snapshot.ActiveKey != seenKey {
-			return diagnostics.NewFailureWithRemediation("secret.store.conflict", "the secret encryption key of context "+name+" changed while its rotation was being confirmed; nothing was rotated", "",
-				"review it with bootwright secret encryption status --context "+name+", then repeat bootwright secret encryption rotate --context "+name)
+			return secretstore.OutcomeFailure("store.conflict", "the secret encryption key of context "+name+" changed while its rotation was being confirmed; nothing was rotated",
+				"review it with bootwright secret encryption status --context "+name+", then repeat bootwright secret encryption rotate --context "+name, secretstore.NotCommitted)
 		}
 		active, err := session.Rotate(ctx)
 		if err != nil {

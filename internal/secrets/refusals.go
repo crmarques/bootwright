@@ -151,7 +151,11 @@ func refusal(code, message, contextName, name, remedy string) diagnostics.Diagno
 	if remedy == "" {
 		remedy = Command(contextName, "check")
 	}
-	return diagnostics.Diagnostic{Severity: "error", Code: code, Message: message, Object: secretObject(name), Remediation: remedy}
+	result := diagnostics.Diagnostic{Severity: "error", Code: code, Message: message, Object: secretObject(name), Remediation: remedy}
+	if code == "secret.store.conflict" || code == "secret.held" {
+		result.Certainty = diagnostics.CertaintyNone
+	}
+	return result
 }
 
 func secretObject(name string) *diagnostics.ObjectIdentity {

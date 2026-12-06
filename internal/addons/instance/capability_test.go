@@ -17,6 +17,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
+	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
 func fixturePackage() addons.Package {
@@ -146,6 +147,18 @@ func TestApplyObserveAndRetirement(t *testing.T) {
 	removal, err := capability.Removal(context.Background(), execution.Block)
 	if err != nil || len(removal.Impacts) != 0 || !strings.Contains(removal.Description, "leave with the cluster's nodes") {
 		t.Fatalf("%+v %v", removal, err)
+	}
+}
+func TestAnAddOnWhoseKeyringReadIsRefusedRecordsFailure(t *testing.T) {
+	execution := fixtureExecution(t, fixtureRequest(t))
+	refusal := secretstore.Failure("store.conflict", "secret context changed before the keyring read")
+	execution.LendProduced = func(context.Context, lifecycle.ProducedInput) (secrets.Material, error) {
+		return secrets.Material{}, refusal
+	}
+	runner := &scriptedRunner{}
+	result, err := New(runner, fixtureRegistry(t), nil).Apply(t.Context(), execution)
+	if result.Outcome != reconciliation.OutcomeFailed || err != refusal || len(runner.calls) != 0 {
+		t.Fatalf("refused apply = %+v, error = %v, with %d adapter runs", result, err, len(runner.calls))
 	}
 }
 func TestObservationProofsAndRecordedReceipt(t *testing.T) {

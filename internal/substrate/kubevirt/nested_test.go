@@ -14,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
+	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -401,6 +402,27 @@ func TestAFailedHostedRunRevokesItsToken(t *testing.T) {
 	}
 	if !slices.Equal(runner.operations(), []string{"lend", "observe", "revoke"}) {
 		t.Fatalf("runs %v", runner.operations())
+	}
+}
+
+func TestAHostedProofWhoseKeyringReadIsRefusedRecordsFailure(t *testing.T) {
+	requests, err := HostRequests(nestedCatalog(), "controller", testContext)
+	if err != nil || len(requests) != 1 {
+		t.Fatalf("hosted provider requests = %v, error = %v", requests, err)
+	}
+	refusal := secretstore.Failure("store.conflict", "secret context changed before the keyring read")
+	reads := 0
+	execution := lifecycle.Execution{
+		Block: nestedBlock(t, requests[0]),
+		LendProduced: func(context.Context, lifecycle.ProducedInput) (secrets.Material, error) {
+			reads++
+			return secrets.Material{}, refusal
+		},
+	}
+	runner := &lendingRunner{}
+	result, err := NewHost(runner, hosting).Apply(t.Context(), execution)
+	if result.Outcome != reconciliation.OutcomeFailed || err != refusal || reads != 1 || len(runner.runs) != 0 {
+		t.Fatalf("refused proof = %+v, error = %v, with %d reads and runs %v", result, err, reads, runner.operations())
 	}
 }
 

@@ -147,7 +147,7 @@ func TestACredentialVersionOverTheRealKeyringIsCurrentPinnedAndHeldInEveryWindow
 			refusesAsHeld := func(window string) {
 				t.Helper()
 				held, _ := reopenedVersion(t, current)
-				if stderr := test.replace(t, services); !strings.Contains(stderr, "secret.store.conflict") || !strings.Contains(stderr, "is held by the apply "+applied) {
+				if stderr := test.replace(t, services); !strings.Contains(stderr, "secret.held") || !strings.Contains(stderr, "is held by the apply "+applied) {
 					t.Fatalf("%s over the version %s refused with\n%s", window, held, stderr)
 				}
 				if test.bulk != nil {

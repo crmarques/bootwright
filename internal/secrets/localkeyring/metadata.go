@@ -4,7 +4,6 @@ import (
 	"io"
 	"slices"
 
-	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
@@ -76,7 +75,8 @@ func cleanupFailure(contextName string, err error) error {
 	if err == nil {
 		return nil
 	}
-	return diagnostics.NewFailureWithRemediation("secret.store.conflict", "secret metadata committed; cleanup is incomplete", "", "complete it with "+secrets.Command(contextName, "encryption init"))
+	return secretstore.OutcomeFailure("store.conflict", "secret metadata committed; cleanup is incomplete",
+		"complete it with "+secrets.Command(contextName, "encryption init"), secretstore.Committed)
 }
 
 func decodeMetadataPayload(payload []byte, wrapped *metadataEnvelope) error {

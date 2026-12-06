@@ -327,8 +327,11 @@ func TestEachConfirmationNamesItsObjectAndContextAndKeepsItsConsumersCode(t *tes
 				}
 				want := []diagnostics.Diagnostic{{Severity: "error", Code: tc.code, Message: tc.label + " confirmation " + answer.reason,
 					Object: tc.identity, Remediation: tc.remedy}}
-				if tc.code == commandUnconfirmed.Code {
+				switch tc.code {
+				case commandUnconfirmed.Code:
 					want[0].Cause, want[0].Recovery, want[0].Certainty = commandUnconfirmed.Cause, commandUnconfirmed.Recovery, commandUnconfirmed.Certainty
+				case "secret.store.conflict":
+					want[0].Certainty = diagnostics.CertaintyNone
 				}
 				if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, want) {
 					t.Fatalf("refusal = %+v, want %+v", reported, want)

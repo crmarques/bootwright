@@ -1583,7 +1583,8 @@ the test can follow, or the test fails.
 | `secret.store.uninitialized` | The configured secret store is not initialized. |
 | `secret.store.implementation` | The secret store implementation is unconfigured, unavailable or incompatible. |
 | `secret.store.key-unavailable` | The secret store key or unlock session is unavailable. |
-| `secret.store.conflict` | Secret storage changed during the operation, a confirmation was declined or could not be asked, held effect material refuses the change, the context is not ready, or a publication or its cleanup did not finish; the message states whether anything committed ([results and failures](../secrets.md#results-and-failures)). |
+| `secret.held` | A binding holds this Secret as effect material or an apply still registering may name the binding. The remedy names the destroy that releases the binding. |
+| `secret.store.conflict` | Secret storage changed, a confirmation was declined or could not be asked, the context is not ready, or publication or cleanup failed. The [certainty and message](../secrets.md#results-and-failures) describe the outcome. |
 | `secret.store.corrupt` | Stored secret state is invalid, incomplete or not attributable. |
 | `secret.store.crypto` | Secret encryption randomness or key material is unusable. |
 | `secret.store.limit` | A secret material, input, metadata or recovery bound was exceeded. |

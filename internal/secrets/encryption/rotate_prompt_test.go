@@ -87,7 +87,7 @@ func TestARotationWhoseKeyChangedDuringItsPromptRotatesNothing(t *testing.T) {
 	service, access, confirmer := rotationPromptFixture()
 	confirmer.duringAsk = func() { access.session.snapshot.ActiveKey = "another-key" }
 	_, err := service.Rotate(context.Background(), EncryptionRotateRequest{ContextName: "fixture"})
-	want := []diagnostics.Diagnostic{{Severity: "error", Code: "secret.store.conflict",
+	want := []diagnostics.Diagnostic{{Severity: "error", Code: "secret.store.conflict", Certainty: diagnostics.CertaintyNone,
 		Message:     "the secret encryption key of context fixture changed while its rotation was being confirmed; nothing was rotated",
 		Remediation: "review it with bootwright secret encryption status --context fixture, then repeat bootwright secret encryption rotate --context fixture"}}
 	if reported := diagnostics.Of(err); !reflect.DeepEqual(reported, want) {

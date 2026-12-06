@@ -43,24 +43,25 @@ func TestPublicationFailurePreservesOnlyPrecommitTypedFailures(t *testing.T) {
 	limit := secretstore.Failure("store.limit", "bounded secret storage is full")
 	const inspect = "inspect with bootwright secret encryption status --context fixture and bootwright secret check --context fixture before retrying; bootwright secret encryption init --context fixture completes an interrupted cleanup"
 	for _, test := range []struct {
-		name    string
-		outcome secretstore.Outcome
-		cause   error
-		code    string
-		message string
-		remedy  string
+		name      string
+		outcome   secretstore.Outcome
+		cause     error
+		code      string
+		message   string
+		remedy    string
+		certainty diagnostics.Certainty
 	}{
-		{"precommit limit", secretstore.NotCommitted, limit, "secret.store.limit", "bounded secret storage is full", ""},
-		{"precommit raw", secretstore.NotCommitted, errors.New("synthetic-error-canary"), "secret.store.conflict", "was not committed", ""},
-		{"uncertain limit", secretstore.Uncertain, limit, "secret.store.conflict", "uncertain durability", inspect},
-		{"committed error", secretstore.Committed, limit, "secret.store.conflict", "committed but did not finish", inspect},
-		{"unknown outcome", secretstore.Outcome("invalid"), limit, "secret.store.conflict", "outcome is unknown", inspect},
+		{"precommit limit", secretstore.NotCommitted, limit, "secret.store.limit", "bounded secret storage is full", "", diagnostics.CertaintyNone},
+		{"precommit raw", secretstore.NotCommitted, errors.New("synthetic-error-canary"), "secret.store.conflict", "was not committed", "", diagnostics.CertaintyNone},
+		{"uncertain limit", secretstore.Uncertain, limit, "secret.store.conflict", "uncertain durability", inspect, diagnostics.CertaintyUnproved},
+		{"committed error", secretstore.Committed, limit, "secret.store.conflict", "committed but did not finish", inspect, diagnostics.CertaintyOwed},
+		{"unknown outcome", secretstore.Outcome("invalid"), limit, "secret.store.conflict", "outcome is unknown", inspect, diagnostics.CertaintyUnproved},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := publicationFailure(context.Background(), "fixture", test.outcome, test.cause)
 			diagnostics := diagnostics.Of(err)
-			if failureCode(err) != test.code || len(diagnostics) != 1 || !strings.Contains(diagnostics[0].Message, test.message) || strings.Contains(diagnostics[0].Message, "canary") || diagnostics[0].Remediation != test.remedy {
-				t.Fatalf("publication failure: %+v, want remedy %q", diagnostics, test.remedy)
+			if failureCode(err) != test.code || len(diagnostics) != 1 || !strings.Contains(diagnostics[0].Message, test.message) || strings.Contains(diagnostics[0].Message, "canary") || diagnostics[0].Remediation != test.remedy || diagnostics[0].Certainty != test.certainty {
+				t.Fatalf("publication failure: %+v, want certainty %q and remedy %q", diagnostics, test.certainty, test.remedy)
 			}
 		})
 	}
@@ -74,5 +75,31 @@ func TestPublicationFailurePreservesOnlyPrecommitTypedFailures(t *testing.T) {
 	}
 	if err := publicationFailure(ctx, "fixture", secretstore.Uncertain, context.Canceled); errors.Is(err, context.Canceled) || failureCode(err) != "secret.store.conflict" {
 		t.Fatalf("uncertain cancellation concealed the publication outcome: %v", err)
+	}
+}
+
+func TestSecretCleanupRefusalsCarryOwedCertainty(t *testing.T) {
+	ctx := context.Background()
+	raw := errors.New("synthetic storage refusal")
+	conflict := secretstore.Failure("store.conflict", "secret artifact changed during cleanup")
+	const remedy = "complete it with bootwright secret encryption init --context fixture"
+	for _, test := range []struct {
+		name string
+		err  error
+	}{
+		{"clean up prior metadata", cleanupIncomplete(ctx, "fixture", raw)},
+		{"typed area conflict", cleanupIncomplete(ctx, "fixture", conflict)},
+		{"cleanup after commit", cleanupFailure("fixture", raw)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reported := diagnostics.Of(test.err)
+			if len(reported) != 1 || reported[0].Code != "secret.store.conflict" ||
+				reported[0].Certainty != diagnostics.CertaintyOwed || reported[0].Remediation != remedy {
+				t.Fatalf("cleanup failure = %+v, want owed with remedy %q", reported, remedy)
+			}
+		})
+	}
+	if reported := diagnostics.Of(conflict); reported[0].Certainty != diagnostics.CertaintyNone {
+		t.Fatalf("cleanup changed the original area failure: %+v", reported)
 	}
 }

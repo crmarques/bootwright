@@ -276,7 +276,11 @@ func (c *Confirmation) confirm(ctx context.Context, asked confirmation) error {
 		if asked.stop.Code != "" {
 			return asked.stop.Fail(message, remedy)
 		}
-		return &diagnostics.Failure{Diagnostics: []diagnostics.Diagnostic{{Severity: "error", Code: asked.code, Message: message, Object: asked.object, Remediation: remedy}}}
+		diagnostic := diagnostics.Diagnostic{Severity: "error", Code: asked.code, Message: message, Object: asked.object, Remediation: remedy}
+		if asked.code == "secret.store.conflict" {
+			diagnostic.Certainty = diagnostics.CertaintyNone
+		}
+		return &diagnostics.Failure{Diagnostics: []diagnostics.Diagnostic{diagnostic}}
 	}
 	if ctx.Err() != nil {
 		return refuse(canceled)

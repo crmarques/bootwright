@@ -553,3 +553,27 @@ func TestABoundedConsumerCancelledWhileReadingRunsNothing(t *testing.T) {
 		t.Fatalf("the consumer read %v, issued %d bindings and released %v", reads, h.binder.issued, h.binder.released)
 	}
 }
+
+type refusedCurrentRead struct {
+	*testBinder
+	err error
+}
+
+func (b refusedCurrentRead) ReadCurrent(context.Context, custody.ReadCurrentRequest) ([]secretstore.BoundMaterial, error) {
+	return nil, b.err
+}
+
+func TestABoundedRuntimeRefusedByTheKeyringRunsNothing(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	refusal := secretstore.Failure("store.conflict", "secret context changed before the keyring read")
+	h.reconfigure(func(c *TestConfig) { c.Binder = refusedCurrentRead{testBinder: h.binder, err: refusal} })
+	err := h.service.WithRuntime(t.Context(), RuntimeRequest{ContextName: testContextName, Secrets: []string{"artifact-server-tls"}},
+		func(context.Context, Runtime) error {
+			t.Fatal("a bounded run entered the callback after a refused keyring read")
+			return nil
+		})
+	if got := diagnostics.Of(err); len(got) != 1 || got[0].Certainty != diagnostics.CertaintyNone || h.binder.issued != 0 {
+		t.Fatalf("the refused keyring read ended with %+v and issued %d bindings", got, h.binder.issued)
+	}
+}

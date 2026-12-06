@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
+	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
 // token stands in for the minted ServiceAccount kubeconfig; no output,
@@ -286,6 +288,21 @@ func TestAHostedPowerRunWaitsOnItsLend(t *testing.T) {
 	if found := diagnostics.Of(err); len(found) != 1 || found[0].Code != "machine.power" || !strings.Contains(found[0].Message, "OpenShiftCluster/host") ||
 		len(confirmer.asked) != 0 || len(runner.runs) != 0 {
 		t.Fatalf("an unbound hostLender refused %+v after asking %q", found, confirmer.asked)
+	}
+}
+
+func TestABoundedHostedPowerKeyringRefusalSettlesAsFailed(t *testing.T) {
+	refusal := secretstore.Failure("store.conflict", "secret context changed before the keyring read")
+	runner, reporter := &hostedAdapter{}, &announced{}
+	service := hostedService(&boundary{}, runner, &hostLender{err: refusal})
+	service.reporter = reporter
+	_, err := service.Stop(t.Context(), PowerRequest{ContextName: "lab", Names: []string{"node-0"}, SkipConfirmation: true})
+	var statuses []string
+	for _, event := range reporter.events {
+		statuses = append(statuses, event.Status)
+	}
+	if err != refusal || len(runner.runs) != 0 || !slices.Equal(statuses, []string{"running", "failed"}) {
+		t.Fatalf("the refused keyring read ended with %v, progress %v, and %d runs", err, statuses, len(runner.runs))
 	}
 }
 

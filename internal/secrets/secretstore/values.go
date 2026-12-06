@@ -147,7 +147,23 @@ type BoundMaterial struct {
 	Material secrets.Material
 }
 
-func Failure(code, message string) error { return diagnostics.NewFailure("secret."+code, message, "") }
+func Failure(code, message string) error {
+	return OutcomeFailure(code, message, "", NotCommitted)
+}
+
+// OutcomeFailure reports the certainty the store can prove about a mutation.
+func OutcomeFailure(code, message, remedy string, outcome Outcome) error {
+	certainty := diagnostics.CertaintyUnproved
+	switch outcome {
+	case NotCommitted:
+		certainty = diagnostics.CertaintyNone
+	case Committed:
+		certainty = diagnostics.CertaintyOwed
+	}
+	return &diagnostics.Failure{Diagnostics: []diagnostics.Diagnostic{{
+		Severity: "error", Code: "secret." + code, Message: message, Remediation: remedy, Certainty: certainty,
+	}}}
+}
 
 // Unlisted refuses a keyring whose listing failed without naming why.
 func Unlisted() error {

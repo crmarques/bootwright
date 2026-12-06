@@ -62,6 +62,12 @@ func currentOf(access *serviceAccess, name string) string {
 	return version.ID
 }
 
+func heldSecret(reported []diagnostics.Diagnostic, name string) bool {
+	return len(reported) == 1 && reported[0].Code == "secret.held" && reported[0].Certainty == diagnostics.CertaintyNone &&
+		reported[0].Object != nil && reported[0].Object.Kind == "Secret" && reported[0].Object.Name == name &&
+		strings.Contains(reported[0].Remediation, "bootwright destroy --context fixture")
+}
+
 // A live binding's effect material is never renewed: a named renewal refuses
 // naming the Secret, the operation and destroy, and writes nothing; an unnamed
 // one renews the access credential beside it and reports the effect material
@@ -72,8 +78,8 @@ func TestRenewRefusesALiveEffectMaterialBinding(t *testing.T) {
 	writes := access.session.writes
 	_, err := service.Generate(context.Background(), GenerateRequest{Name: "passphrase", Renew: true, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
-	if len(reported) != 1 || reported[0].Code != "secret.store.conflict" || !strings.Contains(reported[0].Message, "Secret passphrase is held by the apply op-1 (done) as effect material, and no command reveals a version other than the current one") ||
-		!strings.Contains(reported[0].Remediation, "bootwright destroy --context fixture") || access.session.writes != writes || currentOf(access, "passphrase") != passphrase {
+	if !heldSecret(reported, "passphrase") || !strings.Contains(reported[0].Message, "Secret passphrase is held by the apply op-1 (done) as effect material, and no command reveals a version other than the current one") ||
+		access.session.writes != writes || currentOf(access, "passphrase") != passphrase {
 		t.Fatalf("a named renewal of held effect material reported %#v and wrote %d", reported, access.session.writes-writes)
 	}
 	calls := confirmer.calls
@@ -86,7 +92,7 @@ func TestRenewRefusesALiveEffectMaterialBinding(t *testing.T) {
 	for _, yes := range []bool{true, false} {
 		calls, writes := confirmer.calls, access.session.writes
 		_, err = service.Set(context.Background(), SetRequest{Name: "recovery", Input: secrets.Input{ValueFile: "second"}, SkipConfirmation: yes})
-		if reported := diagnostics.Of(err); len(reported) != 1 || !strings.Contains(reported[0].Message, "Secret recovery is held by the apply op-1 (done) as effect material, and no command reveals a version other than the current one") ||
+		if reported := diagnostics.Of(err); !heldSecret(reported, "recovery") || !strings.Contains(reported[0].Message, "Secret recovery is held by the apply op-1 (done) as effect material, and no command reveals a version other than the current one") ||
 			access.session.writes != writes || confirmer.calls != calls || currentOf(access, "recovery") != recovery {
 			t.Fatalf("a set over held effect material (--yes %v) reported %#v", yes, reported)
 		}
@@ -103,8 +109,8 @@ func TestDeleteRefusesALiveEffectMaterialBinding(t *testing.T) {
 			current, writes, calls := currentOf(access, name), access.session.writes, confirmer.calls
 			_, err := service.Delete(context.Background(), DeleteRequest{Name: name, SkipConfirmation: yes})
 			reported := diagnostics.Of(err)
-			if len(reported) != 1 || reported[0].Code != "secret.store.conflict" || !strings.Contains(reported[0].Message, "Secret "+name+" is held by the apply op-1 (done) as effect material, and no command reveals a version other than the current one") ||
-				!strings.Contains(reported[0].Remediation, "bootwright destroy --context fixture") || access.session.writes != writes || confirmer.calls != calls || currentOf(access, name) != current {
+			if !heldSecret(reported, name) || !strings.Contains(reported[0].Message, "Secret "+name+" is held by the apply op-1 (done) as effect material, and no command reveals a version other than the current one") ||
+				access.session.writes != writes || confirmer.calls != calls || currentOf(access, name) != current {
 				t.Fatalf("a delete of held %s (--yes %v) reported %#v, wrote %d, asked %d", name, yes, reported, access.session.writes-writes, confirmer.calls-calls)
 			}
 		}

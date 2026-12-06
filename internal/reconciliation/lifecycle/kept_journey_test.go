@@ -402,27 +402,41 @@ func TestAProvedKubeconfigIsNotKeptAgainBeforeTheWorkAreaIsRemoved(t *testing.T)
 }
 
 // Custody that refuses the kept copy stops the media removal before it
-// deletes anything: the block records a failed removal and the copy stays in
-// the work area, never in neither place.
+// deletes anything. The block records the certainty of the custody
+// publication and the copy stays in the work area.
 func TestARefusedKeepLeavesTheWorkAreaInPlace(t *testing.T) {
 	t.Parallel()
-	journey, host := keptJourney(t)
-	journey.FailPublication(secretstore.Failure("store.conflict", "secret publication was not committed"))
-	result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
-	if got := diagnostics.Of(err); result == nil || result.Receipt.State != "failed" || len(got) == 0 || got[0].Code != "secret.store.conflict" {
-		t.Fatalf("the removal = %+v, %+v (%v), want custody's refusal", result, got, err)
-	}
-	if calls := host.took(); !slices.Equal(calls, []string{"install:observe", "install:observe-removal", "install:destroy", "media:keep"}) {
-		t.Fatalf("the removal ran %v, want no deletion after the refused keep", calls)
-	}
-	if work, kept := host.holds(); !work || kept != adminAccess || len(journey.Kept()) != 0 {
-		t.Fatalf("the work area is %t keeping %q and custody keeps %v", work, kept, journey.Kept())
-	}
-	media := agentinstall.MediaBlockID(installedCluster)
-	if !slices.ContainsFunc(result.Blocks, func(block lifecycle.BlockResult) bool {
-		return block.ID == media && block.State == string(reconciliation.BlockFailed)
-	}) {
-		t.Fatalf("blocks = %+v, want %s failed", result.Blocks, media)
+	for _, test := range []struct {
+		name      string
+		outcome   secretstore.Outcome
+		state     reconciliation.BlockState
+		certainty diagnostics.Certainty
+	}{
+		{"before commit", secretstore.NotCommitted, reconciliation.BlockFailed, diagnostics.CertaintyNone},
+		{"after rename", secretstore.Uncertain, reconciliation.BlockUnknown, diagnostics.CertaintyUnproved},
+		{"no outcome", "", reconciliation.BlockUnknown, diagnostics.CertaintyUnproved},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			journey, host := keptJourney(t)
+			journey.FailPublication(secretstore.OutcomeFailure("store.conflict", "secret publication refused", "", test.outcome))
+			result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
+			if got := diagnostics.Of(err); result == nil || result.Receipt.State != string(test.state) ||
+				len(got) == 0 || got[0].Code != "secret.store.conflict" || got[0].Certainty != test.certainty {
+				t.Fatalf("the removal = %+v, %+v (%v), want custody's %s refusal", result, got, err, test.certainty)
+			}
+			if calls := host.took(); !slices.Equal(calls, []string{"install:observe", "install:observe-removal", "install:destroy", "media:keep"}) {
+				t.Fatalf("the removal ran %v, want no deletion after the refused keep", calls)
+			}
+			if work, kept := host.holds(); !work || kept != adminAccess || len(journey.Kept()) != 0 {
+				t.Fatalf("the work area is %t keeping %q and custody keeps %v", work, kept, journey.Kept())
+			}
+			media := agentinstall.MediaBlockID(installedCluster)
+			if !slices.ContainsFunc(result.Blocks, func(block lifecycle.BlockResult) bool {
+				return block.ID == media && block.State == string(test.state)
+			}) {
+				t.Fatalf("blocks = %+v, want %s %s", result.Blocks, media, test.state)
+			}
+		})
 	}
 }
 

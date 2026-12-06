@@ -565,7 +565,7 @@ no command reveals a version other than the current one
 ([D160](milestones/backlog.md#d160)) and the
 current one is then the only copy the operator can read. `secret generate --renew` or
 a stale regeneration naming the Secret, a `secret set` replacement and a
-`secret delete` of it refuse with `secret.store.conflict` and write nothing,
+`secret delete` of it refuse with `secret.held` and write nothing,
 before any prompt or input read and again under the lease. The administrator credential update is the
 one writer of a held Secret: inside one lease it writes a new current version in
 one store session, rebinds to it in a second and then names the new binding in
@@ -959,18 +959,16 @@ envelope/exit/cancellation rules apply. Every refusal about a declared or named
 Secret carries the object `Secret/<name>`, for a valid name, and a remedy; a
 remedy that names a command binds it to the context with `--context`. A
 [confirmed replacement](#confirmed-replacement) owns the refusal of a prompt
-declined or no terminal can answer. A `secret.store.conflict` refusal states
-its outcome in its message alone: nothing was written after a version changed
-meanwhile, a declined or unanswerable prompt, held effect material, a context
-that is not ready (`requireActive`) or a publication that did not commit;
-durability is uncertain after a publication whose rename was not proved
-durable, and unknown when the publication reports no outcome; the change
-committed when a publication or its cleanup failed after the rename; and any
-other incomplete cleanup names `secret encryption init` as what completes it
-(`publicationFailure`, `cleanupFailure`, `cleanupIncomplete`).
+declined or no terminal can answer. The [diagnostic certainty](cli/stops.md#stop-vocabulary)
+of a `secret.store.conflict` refusal describes the publication outcome.
 
-Not yet met: no structured member of a `secret.store.conflict` refusal carries
-its outcome; tracked as [B1771](milestones/m1.md#b1771).
+| Certainty | Secret store situation |
+| --- | --- |
+| `none` | A concurrent change, a declined or unanswerable prompt, a context that is not ready, or a publication refused before it committed. A declined prompt keeps the consumer's code. |
+| `owed` | Completion or cleanup remains after a committed publication. The outstanding work can come from an earlier publication and block the requested change before it writes. Incomplete cleanup names `secret encryption init`. |
+| `unproved` | The rename was observed but its durability was unproved, or the store did not report its publication outcome. The message distinguishes uncertain durability from an unknown outcome, and the remedy calls for inspection before retrying. |
+
+Held effect material refuses with `secret.held` and certainty `none`.
 
 A missing
 or stale Secret's remedy is by its source: `secret generate --name <name>` for
