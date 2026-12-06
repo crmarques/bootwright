@@ -106,3 +106,17 @@ func TestFieldDeltaOverflowIsNeverSilent(t *testing.T) {
 		t.Fatalf("a delta at its limit reports %d objects, overflow %t", len(exact.Objects), exact.Overflow)
 	}
 }
+
+// Review of WP7.2 step 1 (minor1): a change inside a mapping the schema
+// replaces whole (Atomic) is one replace of that mapping, as the schema
+// applies it, never a change of one of its members.
+func TestFieldDeltaReplacesAnAtomicMappingWhole(t *testing.T) {
+	walk := deltaWalk{delta: FieldDelta{Limit: DeltaLimit}, object: &ObjectDelta{}}
+	shape := &api.Shape{Type: api.Mapping, Open: true, Atomic: true, Element: &api.Shape{Type: api.String}}
+	before := api.MapValue().With("rack", api.StringValue("r1")).With("row", api.StringValue("a"))
+	after := api.MapValue().With("rack", api.StringValue("r2")).With("row", api.StringValue("a")).With("zone", api.StringValue("z"))
+	walk.fields([]string{"spec", "attributes"}, NamedListMember{}, before, after, shape)
+	if len(walk.object.Fields) != 1 || walk.object.Fields[0].Action != DeltaReplace || walk.object.Fields[0].String() != "spec.attributes" {
+		t.Fatalf("the atomic mapping delta is %+v, want one replace of spec.attributes", walk.object.Fields)
+	}
+}
