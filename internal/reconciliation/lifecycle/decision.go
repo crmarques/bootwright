@@ -436,8 +436,13 @@ func (d decider) changedInput(ctx context.Context, view View, operation operatio
 	if !ok {
 		return applyInputChanged.Fail(message, remedy)
 	}
+	if named == sameObjects {
+		return applyInputChanged.Fail(message+": "+named, revertRemedy(name))
+	}
 	return applyInputChanged.Fail(message+": "+named, remedy+"; "+contextCommand(name, "diff")+" shows each change")
 }
+
+const sameObjects = "its bytes changed, but it declares the same objects"
 
 func (d decider) namedChange(ctx context.Context, view View, operation operationstore.Operation) (string, bool) {
 	sources, err := view.Revision(ctx, operation.Revision)
@@ -457,7 +462,7 @@ func (d decider) namedChange(ctx context.Context, view View, operation operation
 	}
 	delta := desiredstate.Delta(before.Effective(), after.Effective())
 	if delta.Empty() {
-		return "its bytes changed, but it declares the same objects", true
+		return sameObjects, true
 	}
 	return describeChanges(objectChanges(delta), delta.Overflow), true
 }

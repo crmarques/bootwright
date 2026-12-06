@@ -313,6 +313,7 @@ Recovery cells are shown by `explain` alone.
 | `storage.not-ready` | block | none | target | - | none | a warning: a read-only Ceph observation completed with checks that kept the block from ready | resolve the checks the message names through the Ceph cluster |
 | `substrate.shadowed-route` | block | none | target | - | none | a warning: a libvirt host apply admitted a main-table route broader than a managed network's | narrow the route the message names on the libvirt host |
 | `controller.outdated-client` | operation | none | build | - | other-verb | a warning: an apply's controller stage proved a client below this build's minimum, which a settling apply and a removal keep running | take the apply back with destroy and apply again to install this build's default client, or keep the build that applied it |
+| `apply.edges-kept-frozen` | operation | none | build | - | other-verb | a warning: this executable orders a started step of the lineage differently, and the step keeps the edges its apply froze | none needed; to take the new order, take the step back with destroy and apply again |
 
 ## Machine power stops
 

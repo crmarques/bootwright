@@ -96,7 +96,7 @@ func TestABytesOnlyEditStillRefusesAndSaysSo(t *testing.T) {
 	t.Parallel()
 	f := appliedOver(t, diffState(pool("a", "3")))
 	f.publish("rev-2", "kind: Environment\n# a comment\n", diffState(pool("a", "3")))
-	applyRefusedWith(t, f, changedMessage+": its bytes changed, but it declares the same objects", namedRemedy)
+	applyRefusedWith(t, f, changedMessage+": its bytes changed, but it declares the same objects", revertRemedy("lab"))
 }
 
 func TestRestoredBytesUnderANewRevisionStillRefuseAndSaySo(t *testing.T) {
@@ -243,13 +243,13 @@ func TestAnAdditiveOverOverflowingChangesRefusesNotAnAddition(t *testing.T) {
 	binding := string(api.ClusterAddonBinding)
 	claimed := []AddedObject{{Kind: binding, Name: "b"}, {Kind: binding, Name: "b", Paths: [][]string{{"spec", "packages"}, {"spec", "packages", "gitops"}, {"spec", "packages", "acm"}}}}
 	added := desiredstate.ObjectDelta{Kind: api.ClusterAddonBinding, Name: "b", Action: desiredstate.DeltaAdd}
-	if !claimsEvery(desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}}, claimed) {
+	if unclaimedField(desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}}, claimed) != "" {
 		t.Fatal("an added binding is no addition")
 	}
-	if claimsEvery(desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}, Overflow: true}, claimed) {
+	if unclaimedField(desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}, Overflow: true}, claimed) == "" {
 		t.Fatal("a delta past its limit admitted an addition")
 	}
-	if claimsEvery(desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}}, nil) {
+	if unclaimedField(desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}}, nil) == "" {
 		t.Fatal("an added binding no block claims is an addition")
 	}
 	field := func(action desiredstate.DeltaAction, path ...string) desiredstate.FieldChange {
@@ -268,8 +268,8 @@ func TestAnAdditiveOverOverflowingChangesRefusesNotAnAddition(t *testing.T) {
 		{nil, false},
 	} {
 		replaced := desiredstate.ObjectDelta{Kind: api.ClusterAddonBinding, Name: "b", Action: desiredstate.DeltaReplace, Fields: check.fields}
-		if got := claimsEvery(desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{replaced}}, claimed); got != check.adds {
-			t.Errorf("claimsEvery(%+v) = %t", check.fields, got)
+		if got := unclaimedField(desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{replaced}}, claimed) == ""; got != check.adds {
+			t.Errorf("unclaimedField(%+v) claims all: %t", check.fields, got)
 		}
 	}
 }

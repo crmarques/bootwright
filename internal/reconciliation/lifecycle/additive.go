@@ -22,6 +22,7 @@ type additiveAdmission struct {
 	secrets         []string
 	controller      string
 	external        []string
+	warnings        []diagnostics.Diagnostic
 }
 
 func onlyAdds(delta desiredstate.FieldDelta) bool {
@@ -61,34 +62,6 @@ func (d decider) additionClaims(fresh reconciliation.Plan, delta reconciliation.
 		claimed = append(claimed, answer.Objects...)
 	}
 	return claimed
-}
-
-func claimsEvery(delta desiredstate.FieldDelta, claimed []AddedObject) bool {
-	if !onlyAdds(delta) {
-		return false
-	}
-	claims := func(object desiredstate.ObjectDelta, path []string) bool {
-		return slices.ContainsFunc(claimed, func(claim AddedObject) bool {
-			if claim.Kind != string(object.Kind) || claim.Name != object.Name {
-				return false
-			}
-			if path == nil {
-				return claim.Paths == nil
-			}
-			return slices.ContainsFunc(claim.Paths, func(claimed []string) bool { return slices.Equal(claimed, path) })
-		})
-	}
-	for _, object := range delta.Objects {
-		if object.Action == desiredstate.DeltaAdd && !claims(object, nil) {
-			return false
-		}
-		for _, field := range object.Fields {
-			if !claims(object, field.Path) {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 type notAnAddition struct{ error }
@@ -135,7 +108,10 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 		return nil, nil
 	}
 	fields := desiredstate.Delta(before.Effective(), after.Effective())
-	if len(fields.Objects) == 0 || !onlyAdds(fields) {
+	if len(fields.Objects) == 0 {
+		return nil, nil
+	}
+	if !onlyAdds(fields) {
 		return nil, nil
 	}
 	unfinished, err := unfinishedOver(ctx, store, operation, frozen, states)
@@ -163,12 +139,14 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 		return nil, err
 	}
 	delta := reconciliation.Compare(held, fresh)
-	if !claimsEvery(fields, append(d.additionClaims(fresh, delta), secretsClaimed(addedSecrets(fields))...)) {
+	owned := changeOwnership{states: chain.states(), claimed: append(d.additionClaims(fresh, delta), secretsClaimed(addedSecrets(fields))...)}
+	change := admitChange(held, owned, fresh, fields, changeAdditive)
+	if change.field != "" {
 		return nil, nil
 	}
-	if first, differs := delta.First(); differs && first.Change != reconciliation.Added {
+	if len(change.unclaimed) != 0 {
 		return nil, refusal(applyNotAnAddition.Fail(
-			"this executable would freeze the block "+first.Block+" differently from the plan this apply froze, so the input is no addition to it",
+			"this executable would freeze the block "+change.unclaimed[0].Block+" differently from the plan this apply froze, so the input is no addition to it",
 			d.changeRemedy(view)+"; "+contextCommand(view.Identity().Name, "diff")+" shows each change"))
 	}
 	if delta.Count(reconciliation.Added) == 0 {
@@ -181,7 +159,7 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 	if err != nil {
 		return nil, err
 	}
-	admission.controller, admission.external = planned.controller, planned.external
+	admission.controller, admission.external, admission.warnings = planned.controller, planned.external, change.warnings()
 	if err := d.refuseUnnamedSecrets(view, chain, admission, addedSecrets(fields)); err != nil {
 		return nil, err
 	}
@@ -348,6 +326,7 @@ func (d decider) additiveTransition(view View, operation operationstore.Operatio
 	if admission.preparedBinding != nil {
 		binding = *admission.preparedBinding
 	}
+	binding.warnings = append(slices.Clone(binding.warnings), admission.warnings...)
 	return operationPlan{
 		fresh: true, verb: reconciliation.Apply, plan: admission.plan, selection: selection,
 		reserveAddition: admission.preparedBinding != nil,

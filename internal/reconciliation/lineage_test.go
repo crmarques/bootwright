@@ -243,8 +243,8 @@ func TestAdditiveRefusesWhatWouldRewriteTheLineage(t *testing.T) {
 	}{
 		"a changed request": {edit(func(d *BlockDefinition) { d.Request = json.RawMessage(`{"name":"cluster","x":1}`) }),
 			"lifecycle block cluster would be frozen differently from the plan it was frozen in", "records.lineage-reshaped"},
-		"a changed dependency set": {edit(func(d *BlockDefinition) { d.Dependencies = nil }),
-			"lifecycle block cluster would be frozen differently from the plan it was frozen in", "records.lineage-reshaped"},
+		"a dependency on an added block": {append(edit(func(d *BlockDefinition) { d.Dependencies = []string{"extra", "net"} }), definition("extra")),
+			"lifecycle block cluster would wait for a block the lineage does not hold: extra", "records.lineage-reshaped"},
 		"a dropped block": {[]BlockDefinition{definition("net"), definition("instance", "net")},
 			"lifecycle block cluster would be frozen differently from the plan it was frozen in", "records.lineage-reshaped"},
 		"nothing added": {[]BlockDefinition{definition("net"), definition("cluster", "net")},
@@ -256,6 +256,9 @@ func TestAdditiveRefusesWhatWouldRewriteTheLineage(t *testing.T) {
 				t.Fatalf("adding read as %+v", reported)
 			}
 		})
+	}
+	if _, err := Additive(planOf(t, edit(func(d *BlockDefinition) { d.Dependencies = nil })...), root); err != nil {
+		t.Fatalf("a held block whose edges alone moved does not keep its frozen edges: %v", diagnostics.Of(err))
 	}
 	same := edit(func(d *BlockDefinition) { d.Description = "described anew" })
 	if _, err := Additive(planOf(t, same...), root); err != nil {

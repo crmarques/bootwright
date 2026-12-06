@@ -479,8 +479,21 @@ var admittedApply = map[string][]string{
 // machine declares to a fresh apply, a continuation or finalization of the
 // same apply, a settle, an add, a restore, or a refusal, each in its own rows.
 // A new scenario edits this test, the row and the code together.
+var claimScenarios = map[changeClaim][]string{claimAdd: {"add"}, claimRecreate: {"restore"}, claimKeepFrozen: {"add", "restore"}, claimMergedEdges: {"continue"}}
+
 func TestApplyAdmitsOnlyItsFiveScenarios(t *testing.T) {
 	t.Parallel()
+	for _, claim := range changeClaims {
+		scenarios, found := claimScenarios[claim]
+		if !found {
+			t.Errorf("admitChange's claim %s maps to no apply scenario", claim)
+		}
+		for _, scenario := range scenarios {
+			if _, admitted := admittedApply[scenario]; !admitted || scenario == "refuse" {
+				t.Errorf("admitChange's claim %s maps to %q, which is no apply scenario", claim, scenario)
+			}
+		}
+	}
 	for row, known := range stateMachineRows() {
 		for name, test := range known.cases {
 			kind := test.apply

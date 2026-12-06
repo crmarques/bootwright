@@ -21,7 +21,7 @@ const lifecycleDirectory = "../../internal/reconciliation/lifecycle"
 func lifecycleFileClasses() map[string]string {
 	return map[string]string{
 		"admin_credential_run.go": "executor", "admin_credentials.go": "executor", "sign_on.go": "executor", "admin_password.go": "reader",
-		"additive.go": "planner", "apply_scope.go": "planner", "authorization.go": "planner", "authorization_grammar.go": "planner", "erase_relaxation.go": "planner", "erase_relaxation_grammar.go": "planner", "claims.go": "planner", "commands.go": "planner", "compile_cache.go": "planner",
+		"additive.go": "planner", "admit_change.go": "planner", "apply_scope.go": "planner", "authorization.go": "planner", "authorization_grammar.go": "planner", "erase_relaxation.go": "planner", "erase_relaxation_grammar.go": "planner", "claims.go": "planner", "commands.go": "planner", "compile_cache.go": "planner",
 		"contradictions.go": "planner", "decision.go": "planner", "graph.go": "planner", "lineage.go": "planner", "lineage_removal.go": "planner",
 		"operation_plan.go": "planner", "other_build.go": "planner", "planning.go": "planner", "presentation.go": "planner",
 		"block_facts.go": "planner", "refusals_template.go": "planner", "removal_inverse.go": "planner", "removal_dispositions.go": "planner", "removal_order.go": "planner", "removal_phases.go": "planner", "kept_modes.go": "planner", "host_needs.go": "planner", "removal_plan.go": "planner", "removal_recorded.go": "planner", "reservations.go": "planner", "reservations_plan.go": "planner", "secret_references.go": "planner",

@@ -2,6 +2,7 @@ package reconciliation
 
 import (
 	"slices"
+	"strings"
 )
 
 func Lineage(plans ...Plan) (Plan, error) {
@@ -40,12 +41,17 @@ func additive(fresh, lineage Plan) (Plan, error) {
 	if fresh.Verb != Apply {
 		return Plan{}, planError("only an apply plan can be added")
 	}
-	if first, differs := Compare(lineage, fresh).First(); differs && first.Change != Added {
-		return Plan{}, recordsLineageReshaped.Fail("lifecycle block "+first.Block+" would be frozen differently from the plan it was frozen in", "")
-	}
 	held := map[string]bool{}
 	for _, block := range lineage.Blocks {
 		held[block.ID] = true
+	}
+	for _, change := range Compare(lineage, fresh) {
+		if change.Change == Removed || change.Change == Changed && change.Request {
+			return Plan{}, recordsLineageReshaped.Fail("lifecycle block "+change.Block+" would be frozen differently from the plan it was frozen in", "")
+		}
+		if waits := change.WaitsFor(); slices.ContainsFunc(waits, func(id string) bool { return !held[id] }) {
+			return Plan{}, recordsLineageReshaped.Fail("lifecycle block "+change.Block+" would wait for a block the lineage does not hold: "+strings.Join(waits, ", "), "")
+		}
 	}
 	var definitions []BlockDefinition
 	for _, block := range fresh.Blocks {

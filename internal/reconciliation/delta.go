@@ -95,6 +95,16 @@ func (d Delta) Count(change Change) int {
 	return count
 }
 
+func (c BlockChange) WaitsFor() []string {
+	var waits []string
+	for _, edge := range c.Edges {
+		if edge.Kind == EdgeDependency || edge.Kind == EdgePrerequisite {
+			waits = append(waits, edge.Added...)
+		}
+	}
+	return waits
+}
+
 func (d Delta) RequestChanged() bool {
 	return slices.ContainsFunc(d, func(entry BlockChange) bool {
 		return entry.Change == Added || entry.Change == Removed || entry.Change == Changed && entry.Request

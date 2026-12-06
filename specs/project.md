@@ -189,12 +189,13 @@ realized: take it back with `destroy --from-stage` at the stage that holds it, o
 with the whole `destroy`, edit the input, and apply again; the
 [restoring apply](state-reconciliation.md#restoring-apply) re-creates what the
 staged destroy took back from the edited input
-([D298](milestones/backlog.md#d298)). The direction adds two rules, which the
-[lifecycle unit](state-reconciliation.md#lifecycle-unit) and the restoring
-apply record as unmet with the items that build them: an edit that changes
-only fields no step reads is to settle with no step once fields declare their
-class, and the restoring apply is to refuse an edit that no step carries out,
-naming this route. The direction for the identity that proves an object is
+([D298](milestones/backlog.md#d298)). One judge,
+[change after apply](state-reconciliation.md#change-after-apply), admits or
+refuses every input change, and the restoring apply refuses an edit that no
+step carries out, naming this route. The direction adds one rule, which the
+[lifecycle unit](state-reconciliation.md#lifecycle-unit) records as unmet
+with the item that builds it: an edit that changes only fields no step reads
+is to settle with no step once fields declare their class. The direction for the identity that proves an object is
 this context's own is a random `ownershipId` minted at context init and bound
 into every ownership proof; the [context identity](contexts.md#identity-and-selection)
 records it as unmet with its item, and an edit of fields no step reads does not

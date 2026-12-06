@@ -30,6 +30,7 @@ type planningCapability struct {
 	admitFault error
 	planned    func()
 	providers  map[string]string
+	rewire     map[string][]string
 }
 
 func (c *planningCapability) Plan(ctx context.Context, input PlanInput) (CapabilityPlan, error) {
@@ -63,6 +64,11 @@ func (c *planningCapability) Plan(ctx context.Context, input PlanInput) (Capabil
 			c.providers = map[string]string{}
 		}
 		c.providers["signon-"+object.Name()] = object.Spec().Get("oidcProviderRef").Text()
+	}
+	for index, definition := range definitions {
+		if dependencies, found := c.rewire[definition.ID]; found {
+			definitions[index].Dependencies = dependencies
+		}
 	}
 	plan.Definitions = definitions
 	if slices.Contains(members, c.reserves) {

@@ -33,6 +33,7 @@ type restorePlan struct {
 	judged      reconciliation.Plan
 	binding     capabilityBinding
 	unplanned   error
+	fields      desiredstate.FieldDelta
 }
 
 func (d decider) planRestore(ctx context.Context, view View, store recordReader, removal operationstore.Operation) (restorePlan, error) {
@@ -64,6 +65,9 @@ func (d decider) planRestore(ctx context.Context, view View, store recordReader,
 		planned.fresh, planned.binding, err = d.planner.planFrom(ctx, view, state, scope)
 	}
 	planned.judged = planned.fresh
+	if err == nil {
+		planned.fields = d.restoredFields(ctx, view, head, state)
+	}
 	if err == nil && scope != nil {
 		taken := func(ctx context.Context, store recordReader, _ lineageMember) ([]lineageMember, error) {
 			return sourceLineage(ctx, store, removal.Source)
@@ -72,6 +76,38 @@ func (d decider) planRestore(ctx context.Context, view View, store recordReader,
 	}
 	planned.unplanned = err
 	return planned, nil
+}
+
+func (d decider) restoredFields(ctx context.Context, view View, head operationstore.Operation, after *compilation.State) desiredstate.FieldDelta {
+	sources, err := view.Revision(ctx, head.Revision)
+	if err != nil || digestOf(sources) != head.InputDigest || after == nil {
+		return desiredstate.FieldDelta{}
+	}
+	before, err := d.sources.compileSources(ctx, sources)
+	if err != nil {
+		return desiredstate.FieldDelta{}
+	}
+	return desiredstate.Delta(before.Effective(), after.Effective())
+}
+
+func (planned restorePlan) change(restorable []string) changeAdmission {
+	return admitChange(planned.live, changeOwnership{states: planned.chain.states(), restorable: restorable}, planned.judged, desiredstate.FieldDelta{}, changeRestoring)
+}
+
+func (planned restorePlan) uncarried() bool {
+	if planned.fields.Empty() {
+		return false
+	}
+	full, err := planned.chain.applies().plan()
+	if err != nil {
+		return false
+	}
+	for _, change := range reconciliation.Compare(full, planned.judged) {
+		if _, kept := planned.live.Block(change.Block); !kept && (change.Change == reconciliation.Added || change.Change == reconciliation.Changed && change.Request) {
+			return false
+		}
+	}
+	return true
 }
 
 func (d decider) restorePreparation(ctx context.Context, view View) (*reconciliation.PreparationScope, error) {
@@ -98,7 +134,8 @@ func (d decider) admitRestore(name string, removal operationstore.Operation, pla
 	if planned.unplanned != nil {
 		return KeptChange{Removal: removal.ID, Unchecked: firstMessage(planned.unplanned)}, planned.unplanned
 	}
-	if changed, remedy := d.planner.keptChanges(name, planned.live, planned.judged); len(changed) != 0 {
+	restorable := append(slices.Clone(removal.Stage.TakenBack), planned.chain.unstarted()...)
+	if changed, remedy := d.planner.keptChanges(name, planned.live, planned.judged); len(changed) != 0 && slices.ContainsFunc(planned.change(restorable).unclaimed, func(change reconciliation.BlockChange) bool { return change.Change != reconciliation.Added }) {
 		why := "would freeze it differently"
 		if changed[0].Change == reconciliation.Removed {
 			why = "plans it no more"
@@ -109,7 +146,6 @@ func (d decider) admitRestore(name string, removal operationstore.Operation, pla
 		}
 		return kept, applyKeptBlockChanged.Fail("the staged destroy "+removal.ID+" kept the step "+changed[0].Block+", and this executable "+why+" from the selected input", remedy)
 	}
-	restorable := append(slices.Clone(removal.Stage.TakenBack), planned.chain.unstarted()...)
 	var added, unknown []string
 	for _, block := range slices.Concat(planned.judged.Blocks, planned.fresh.Blocks) {
 		if _, held := planned.live.Block(block.ID); held || slices.Contains(added, block.ID) {
@@ -131,6 +167,10 @@ func (d decider) admitRestore(name string, removal operationstore.Operation, pla
 			", or import an input that declares again what it took back (" + strings.Join(removal.Stage.TakenBack, ", ") + ") and apply"
 		return KeptChange{Removal: removal.ID, Empty: true, Remedy: remedy}, applyRestoreEmpty.Fail(
 			"the selected input declares nothing the staged destroy "+removal.ID+" took back, so there is nothing to restore", remedy)
+	case planned.uncarried():
+		remedy := "revert the edit, or take back the whole context with " + contextCommand(name, "destroy --dry-run") + " and " + contextCommand(name, string(reconciliation.Destroy)) + ", then apply again"
+		return KeptChange{Removal: removal.ID, Remedy: remedy}, applyKeptBlockChanged.Fail(
+			"the selected input "+describeChanges(objectChanges(planned.fields), planned.fields.Overflow)+", and no step the restore re-creates carries it out", remedy)
 	}
 	return KeptChange{}, nil
 }
@@ -169,6 +209,7 @@ func (d decider) restoring(ctx context.Context, view View, store decisionRecords
 	if err != nil {
 		return operationPlan{}, err
 	}
+	binding.warnings = append(slices.Clone(binding.warnings), planned.change(append(slices.Clone(removal.Stage.TakenBack), chain.unstarted()...)).warnings()...)
 	return operationPlan{
 		fresh: true, verb: reconciliation.Apply, plan: added, selection: selection, binding: binding,
 		predecessor: head.ID, restores: removal.ID, running: keptRunning(removal.Stage), lineagePlan: merged, presents: chain.presenting().narrowed(live.Blocks),
@@ -202,7 +243,7 @@ func (s Service) keptChanges(name string, live, fresh reconciliation.Plan) ([]re
 	var floor reconciliation.Stage
 	whole := false
 	for _, change := range reconciliation.Compare(live, fresh) {
-		if change.Change != reconciliation.Removed && change.Change != reconciliation.Changed {
+		if change.Change != reconciliation.Removed && (change.Change != reconciliation.Changed || !change.Request) {
 			continue
 		}
 		changed = append(changed, change)

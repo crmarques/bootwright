@@ -320,11 +320,8 @@ edge into an owned step frozen as a `prerequisite`.
   `input.restore-unchecked`, with the cause, when that admission could not
   plan the input.
 
-Not yet met: a restoring apply admits an edit that changes no step's request,
-such as one of a field no step reads, and freezes it as its input though no
-step carries it out, where it is to refuse that edit and name the
-[change route](project.md#design-priorities-and-non-goals); tracked as
-[B2086](milestones/m1.md#b2086).
+An edit no re-created step carries out, such as one of a field no step reads,
+refuses: see [change after apply](#change-after-apply).
 
 ### Adding an apply scenario
 
@@ -363,6 +360,39 @@ default:
   decision may appear; a new scenario edits it, its [state machine](#state-machine)
   row, the row's `stateMachineRows` case and the code in one commit, and
   `TestTransitionTablesMatchSpec` holds the row and the code together.
+
+## Change after apply
+
+One judge, `admitChange` (`internal/reconciliation/lifecycle/admit_change.go`),
+decides every input change the additive, restoring and post-preparation
+applies meet. It compares the lineage's plan with the fresh plan, as
+[`Compare`](#adding-an-apply-scenario) separates a request change from an edge
+change, and gives each difference one claim of its flow:
+
+- **add**: a block new to the lineage, in an additive or post-preparation
+  apply; in an additive apply every added object and every added field must
+  also be claimed by the addition answer of an added block's capability
+  (`AdditionAnswerer`), and an added Secret by an added block that names it;
+- **recreate**: a block a staged destroy took back, or no member started, in
+  a restoring apply;
+- **keep-frozen**: a started lineage step whose edges alone moved, in a new
+  registration of any of the three: the step keeps the edges its apply froze
+  and the apply warns `apply.edges-kept-frozen`, unless a new edge makes it
+  wait for a step the lineage does not hold, which is unclaimed;
+- **merged-edges**: an edge-only change of an unstarted step in a
+  continuation.
+
+An unclaimed difference refuses with the flow's stop, unchanged:
+`apply.not-an-addition`, `apply.input-changed`, `apply.kept-block-changed`,
+`apply.restore-adds-new` or `prepare.refused`; `records.lineage-reshaped`
+stays for a reshape the judge did not admit. An input whose bytes changed but
+that declares the same objects refuses `apply.input-changed` with the remedy
+to revert the edit. A restoring apply whose selected input changes objects
+against the revision its lineage froze, while no re-created step's request
+differs from the one it froze, refuses `apply.kept-block-changed` with the
+remedy to revert the edit or take back the whole context
+([B2086](milestones/m1.md#b2086)), the [change route](project.md#design-priorities-and-non-goals).
+The claims, the warning and the overlay are computed and never stored.
 
 ## Context mutation evidence
 

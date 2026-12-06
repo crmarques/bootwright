@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -309,11 +310,11 @@ func (d decider) preparationAddition(ctx context.Context, view View, store recor
 	if err != nil {
 		return nil, err
 	}
-	delta := reconciliation.Compare(owned, fresh)
-	if first, changed := delta.First(); changed && first.Change != reconciliation.Added {
-		return nil, refusal(prepareRefused.Fail(fmt.Sprintf("preparation transition would change owned block %s", first.Block), d.changeRemedy(view)))
+	change := admitChange(owned, changeOwnership{states: chain.states()}, fresh, desiredstate.FieldDelta{}, changePrepared)
+	if len(change.unclaimed) != 0 {
+		return nil, refusal(prepareRefused.Fail(fmt.Sprintf("preparation transition would change owned block %s", change.unclaimed[0].Block), d.changeRemedy(view)))
 	}
-	if delta.Count(reconciliation.Added) == 0 {
+	if !change.claimsAny(claimAdd) {
 		return nil, nil
 	}
 	scope := frozen.Preparation
@@ -338,7 +339,7 @@ func (d decider) preparationAddition(ctx context.Context, view View, store recor
 	if err != nil {
 		return nil, err
 	}
-	admission := &additiveAdmission{plan: added, merged: merged, secrets: binding.secrets, controller: binding.controller, preparedBinding: &binding}
+	admission := &additiveAdmission{plan: added, merged: merged, secrets: binding.secrets, controller: binding.controller, preparedBinding: &binding, warnings: change.warnings()}
 	if operation.Restores != "" {
 		if err := d.completedRestore(ctx, view, store, operation, chain, owned, added); err != nil {
 			return nil, refusal(err)

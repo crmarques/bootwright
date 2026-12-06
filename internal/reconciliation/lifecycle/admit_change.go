@@ -1,0 +1,159 @@
+package lifecycle
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+)
+
+type changeFlow string
+
+const (
+	changeAdditive     changeFlow = "additive"
+	changeRestoring    changeFlow = "restoring"
+	changePrepared     changeFlow = "prepared"
+	changeContinuation changeFlow = "continuation"
+)
+
+type changeClaim string
+
+const (
+	claimAdd         changeClaim = "add"
+	claimRecreate    changeClaim = "recreate"
+	claimKeepFrozen  changeClaim = "keep-frozen"
+	claimMergedEdges changeClaim = "merged-edges"
+)
+
+var changeClaims = []changeClaim{claimAdd, claimRecreate, claimKeepFrozen, claimMergedEdges}
+
+type changeOwnership struct {
+	states     reconciliation.BlockStates
+	restorable []string
+	claimed    []AddedObject
+}
+
+func (o changeOwnership) started(block string) bool {
+	return o.states.Of(block) != reconciliation.BlockPending
+}
+
+type changeAdmission struct {
+	claims    map[string]changeClaim
+	frozen    []reconciliation.BlockChange
+	unclaimed []reconciliation.BlockChange
+	field     string
+}
+
+func (a changeAdmission) claimsAny(claim changeClaim) bool {
+	for _, held := range a.claims {
+		if held == claim {
+			return true
+		}
+	}
+	return false
+}
+
+func admitChange(lineage reconciliation.Plan, owned changeOwnership, fresh reconciliation.Plan, fields desiredstate.FieldDelta, flow changeFlow) changeAdmission {
+	admission := changeAdmission{claims: map[string]changeClaim{}}
+	for _, change := range reconciliation.Compare(lineage, fresh) {
+		if change.Change == reconciliation.Same {
+			continue
+		}
+		claim, claimed := claimFor(change, owned, flow)
+		if !claimed {
+			admission.unclaimed = append(admission.unclaimed, change)
+			continue
+		}
+		admission.claims[change.Block] = claim
+		if claim == claimKeepFrozen {
+			admission.frozen = append(admission.frozen, change)
+		}
+	}
+	if flow == changeAdditive {
+		admission.field = unclaimedField(fields, owned.claimed)
+	}
+	return admission
+}
+
+func claimFor(change reconciliation.BlockChange, owned changeOwnership, flow changeFlow) (changeClaim, bool) {
+	switch {
+	case change.Change == reconciliation.Added && (flow == changeAdditive || flow == changePrepared):
+		return claimAdd, true
+	case change.Change == reconciliation.Added && flow == changeRestoring && slices.Contains(owned.restorable, change.Block):
+		return claimRecreate, true
+	case change.Change != reconciliation.Changed || change.Request:
+		return "", false
+	case flow == changeContinuation && !owned.started(change.Block):
+		return claimMergedEdges, true
+	case flow != changeContinuation && owned.started(change.Block) && !slices.ContainsFunc(change.WaitsFor(), func(id string) bool { return !owned.started(id) }):
+		return claimKeepFrozen, true
+	}
+	return "", false
+}
+
+func unclaimedField(delta desiredstate.FieldDelta, claimed []AddedObject) string {
+	if delta.Overflow {
+		return "the change list past its bound"
+	}
+	claims := func(object desiredstate.ObjectDelta, path []string) bool {
+		return slices.ContainsFunc(claimed, func(claim AddedObject) bool {
+			if claim.Kind != string(object.Kind) || claim.Name != object.Name {
+				return false
+			}
+			if path == nil {
+				return claim.Paths == nil
+			}
+			return slices.ContainsFunc(claim.Paths, func(claimed []string) bool { return slices.Equal(claimed, path) })
+		})
+	}
+	for _, object := range delta.Objects {
+		switch object.Action {
+		case desiredstate.DeltaAdd:
+			if !claims(object, nil) {
+				return object.Identity()
+			}
+		case desiredstate.DeltaReplace:
+			if len(object.Fields) == 0 {
+				return object.Identity()
+			}
+			for _, field := range object.Fields {
+				if field.Action != desiredstate.DeltaAdd || !claims(object, field.Path) {
+					return object.Identity() + " " + field.String()
+				}
+			}
+		default:
+			return object.Identity()
+		}
+	}
+	return ""
+}
+
+func (a changeAdmission) warnings() []diagnostics.Diagnostic {
+	var warnings []diagnostics.Diagnostic
+	for _, change := range a.frozen {
+		var moved []string
+		for _, edge := range change.Edges {
+			for _, id := range edge.Added {
+				moved = append(moved, string(edge.Kind)+" "+id+" added")
+			}
+			for _, id := range edge.Removed {
+				moved = append(moved, string(edge.Kind)+" "+id+" removed")
+			}
+		}
+		why := "its edges reorder"
+		if len(moved) != 0 {
+			why = strings.Join(moved, ", ")
+		}
+		warnings = append(warnings, warned(applyEdgesKeptFrozen,
+			"this executable orders the started step "+change.Block+" differently ("+why+"); it keeps the edges its apply froze",
+			"none needed: the step is not run again; to take the new order, take the step back with destroy and apply again"))
+	}
+	return warnings
+}
+
+func revertRemedy(name string) string {
+	return "revert the edit so the selected input declares what this apply froze, then run " + contextCommand(name, string(reconciliation.Apply)) +
+		"; " + contextCommand(name, "diff") + " shows each change"
+}
