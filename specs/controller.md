@@ -87,11 +87,12 @@ host's OpenSSL and crypto-policy and the runtime carries no OpenSSL of its own
 `install --check` and the controller checks of `apply --dry-run` report the
 kernel's FIPS mode as the informational `fips-mode` check, with that statement
 when it is enabled. With no selected FIPS cluster, values of 0 and 1 and an
-absent flag leave readiness, the plan and the next command unchanged; a
-selected FIPS cluster requires the flag to be 1
-([adapter boundary](openshift-clusters.md#adapter-boundary)). An unreadable or invalid flag refuses with
-`controller.unsupported`, which [B414](milestones/backlog.md#b414) would report
-as not verified instead. Bootwright claims no FIPS compliance; a
+absent flag leave readiness, the plan and the next command unchanged, and so
+does an unreadable or invalid flag, which the check reports as `not verified`
+with Bootwright's own bounded reason and never the flag's text; a selected FIPS
+cluster requires the flag to be 1 and refuses an unreadable or invalid one with
+`controller.unsupported`
+([adapter boundary](openshift-clusters.md#adapter-boundary)). Bootwright claims no FIPS compliance; a
 FIPS-qualified runtime is parked as [B331](milestones/backlog.md#b331).
 
 ## The runtime lock

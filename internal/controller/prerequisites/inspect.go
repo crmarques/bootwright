@@ -342,17 +342,39 @@ func (s Service) settleHost(ctx context.Context, current *inspection, settle fun
 	if !reports {
 		return nil
 	}
-	enabled, err := inspector.FIPSMode(ctx)
-	if err != nil {
-		settle(unverified("fips-mode", "the host's FIPS mode", HostScope))
+	check := informational("fips-mode", "the host's FIPS mode", func() (string, error) {
+		enabled, err := inspector.FIPSMode(ctx)
+		if err != nil || !enabled {
+			return "disabled", err
+		}
+		return fipsEnabled, nil
+	})
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	mode := "disabled"
-	if enabled {
-		mode = fipsEnabled
-	}
-	settle(Check{ID: "fips-mode", Required: mode, Observed: mode, Status: "ready", Scope: HostScope})
+	settle(check)
 	return nil
+}
+
+const informationalReasonBound = 200
+
+func informational(id, required string, read func() (string, error)) Check {
+	observed, err := read()
+	if err != nil {
+		return Check{ID: id, Required: required, Observed: "not verified: " + unreadReason(err), Status: "ready", Scope: HostScope}
+	}
+	return Check{ID: id, Required: observed, Observed: observed, Status: "ready", Scope: HostScope}
+}
+
+func unreadReason(err error) string {
+	reason := "the value could not be read"
+	if found := diagnostics.Of(err); len(found) == 1 && found[0].Message != "" {
+		reason = found[0].Message
+	}
+	if runes := []rune(reason); len(runes) > informationalReasonBound {
+		reason = string(runes[:informationalReasonBound])
+	}
+	return reason
 }
 
 // fipsEnabled is informational (D108 as D152.3 amends it).

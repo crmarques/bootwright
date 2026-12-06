@@ -493,9 +493,9 @@ Bootwright's own executable stays outside the host's FIPS-validated modules,
 so running it on a FIPS-mode controller claims no FIPS compliance
 ([security](../specs/security.md#the-controller-hosts-attacker-model)).
 `install --check`, like `install`, reports the kernel's FIPS mode as its
-`FIPS mode` check with that statement; the check never changes readiness,
-except that a FIPS flag that cannot be read as 0 or 1 refuses `install` and
-`install --check` with `controller.unsupported`.
+`FIPS mode` check with that statement; the check never changes readiness. A
+FIPS flag that cannot be read as 0 or 1 reads `not verified` there, unless the
+graph selects a FIPS cluster, which refuses it with `controller.unsupported`.
 
 Under the FIPS crypto policy (`update-crypto-policies --show` prints `FIPS`),
 OpenSSH accepts no Ed25519 key. Declare `remoteMachinesAccessKey` and every SSH
