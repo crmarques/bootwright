@@ -544,7 +544,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	planConsumerOutlivesDestroy, destroyAbandonUnsafe, destroyMachinesLeftRunning, storageHealth, storageNotReady, substrateShadowedRoute, controllerOutdatedClient,
 	engineSignOnUnapplied, engineSignOnClusterUnknown, engineSignOnExternal, engineSignOnAbsent, engineSignOnSuspensionDamaged, engineSignOnMoved}
 
-var relayedWarnings = []string{storageHealth.Code, storageNotReady.Code, substrateShadowedRoute.Code, "substrate.lend-not-revoked"}
+var relayedWarnings = []string{storageHealth.Code, storageNotReady.Code, substrateShadowedRoute.Code, "substrate.lend-not-revoked", OutputRedactedWarning}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }
 

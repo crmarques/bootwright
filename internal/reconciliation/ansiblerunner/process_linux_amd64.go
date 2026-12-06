@@ -385,15 +385,34 @@ func (r Runner) execute(ctx context.Context, job, scratch string, lock *os.File,
 	// completes is as readable afterwards as one that failed, and it dies with
 	// this invocation: its supervisor ends the whole tree it owns on the
 	// parent-death signal: no local process outlives cancellation (specs/security.md, Process boundary).
+	output := request.Output
+	redacted := newRedactor(output, request.Material)
+	if redacted != nil {
+		output = redacted
+	}
 	ending := adapterprotocol.Run(ctx, adapterprotocol.Invocation{
 		Program: request.Launch.Program, Arguments: request.Launch.Arguments, Environment: request.Launch.Environment,
 		Automation: automation.path, AutomationLock: automation.lock, Playbook: playbook,
 		Inventory: filepath.Join(job, inventoryName), Variables: filepath.Join(job, requestName),
 		LocalTemp: filepath.Join(job, localTemp), RemoteTemp: adapterprotocol.RemoteTempFor(remoteAccount(request.Placement)), Scratch: scratch,
-		Forks: request.Parallelism, Lifecycle: true, Lock: lock, Output: request.Output, StopOnBreach: true,
+		Forks: request.Parallelism, Lifecycle: true, Lock: lock, Output: output, StopOnBreach: true,
 		Admission: adapterprotocol.Lifecycle, Command: r.command,
 	}, judge)
+	if redacted != nil {
+		_ = redacted.Close()
+		if redacted.reported != "" {
+			reportRedaction(context.WithoutCancel(ctx), request, redacted.reported)
+		}
+	}
 	return judge.result(ctx, ending)
+}
+
+func reportRedaction(ctx context.Context, request lifecycle.RunRequest, message string) {
+	if !request.Unrecorded && request.Warn != nil {
+		request.Warn(ctx, []operationstore.Warning{{Code: lifecycle.OutputRedactedWarning, Message: message}})
+	} else if request.Log != nil {
+		_ = request.Log(ctx, operationstore.LogRecord{Event: lifecycle.OutputRedactedWarning, Block: request.Block, Detail: message})
+	}
 }
 
 // runDeadline is how long one run may take: the deadline its request states,

@@ -1184,8 +1184,14 @@ attempt's and bounded run's [retained output](cli/output.md#private-operation-lo
 is raw, private and bounded, and no decision reads it back. Only [`bootwright
 logs`](cli/output.md#reading-and-following-logs) presents it: the text output
 escapes every line with the display escaping, and raw bytes leave only through
-the structured export, base64 when they hold a control byte, or the file itself. Its
-secrecy depends on `no_log`. The runner passes public adapter values
+the structured export, base64 when they hold a control byte, or the file itself.
+Tasks that handle material use `no_log` at the source. Before retaining new
+lifecycle adapter output, the runner matches exact lent value, password and
+private-key parts of at least eight bytes, including across writes. The runner
+reports the first match as `runner.output-redacted` through an attempt warning
+or an available private event log. Redaction labels omit the Secret name
+when printing it would reproduce lent material. This filtering applies to
+bytes newly written to the adapter output stream. The runner passes public adapter values
 separately from lent material file paths. Values remain data and the runner
 refuses any value containing lent Secret bytes. The module's result mask
 covers bound and produced material paths. Public selectors, hardware pins and

@@ -147,9 +147,9 @@ func validOutputNumber(value, prefix string) bool {
 // AdapterOutput retains what one adapter process printed on its own standard
 // output and error, raw and unparsed. It is troubleshooting material only:
 // nothing reads it back, and neither a full buffer nor a failed write ever
-// changes the outcome the operation records. The adapter marks every task that
-// touches bound material no_log, so its own output carries none; that masking,
-// not a cutoff here, is what keeps material out of a retained run.
+// changes the outcome the operation records. Tasks touching bound material
+// use no_log. The lifecycle runner filters lent material before this writer
+// receives it.
 type AdapterOutput struct {
 	// ctx is held because io.Writer has none and the writes arrive on the
 	// adapter process's own goroutine. Close takes the live one instead.

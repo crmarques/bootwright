@@ -1607,6 +1607,7 @@ the test can follow, or the test fails.
 | `controller.loader-preload` | Informational: `/etc/ld.so.preload` is not empty, so it loads libraries into every process, root dnf runs included; setup continues. Never a refusal. |
 | `controller.runtime-retention` | Informational: after a setup, a controller runtime a running command holds was kept ("kept: 3 runtimes (1 in use)"), or older runtimes and wheels could not all be removed; the next setup retries. Never a refusal and never changes the setup's outcome. |
 | `controller.unknown` | A local controller prerequisite action has an unresolved effect outcome. |
+| `runner.output-redacted` | The lifecycle runner removed lent Secret material from retained adapter output. A run reports the first match by Secret name as an attempt warning or an event in its available private log. |
 | `substrate.lend-not-revoked` | A warning a block's attempt, a power command or a power or media reading reports when the return of a KubeVirt host access it was lent could not delete the per-lend Secret its token is bound to; it names the host cluster, the Secret and the lifetime that still bounds the token, and a later lend sweeps the Secret once that lifetime has passed ([lent KubeVirt access revocation](../substrates.md#lent-kubevirt-access-revocation)). Never a refusal, and it changes no block's state. |
 | `trust.identity` | SSH identity is missing, changed, contradictory, or not authorized. |
 | `access.denied` | Delegated session admission could not prove a matching grant or the required access boundary. |
@@ -1688,8 +1689,12 @@ a complete result: the structured events say which groups settled, never what
 the adapter did inside them, so a run that succeeded is as worth reading as one
 that failed. Keeping material out of a retained run is the adapter's own
 obligation, discharged where the material is used under the
-[`no_log` rule](../security.md#logs-output-and-diagnostics), so the adapter's
-output never carries it. The file is appended to while the run produces it,
+[`no_log` rule](../security.md#logs-output-and-diagnostics). The lifecycle runner
+substitutes `[redacted:<secret>/<part>]` for matched lent material in newly
+retained output. It uses an anonymous marker when the label could reproduce lent
+material, including with adjacent output, and ends retention if a marker cannot
+safely follow. When a write ends with a possible partial match, the runner holds that
+suffix until the next bytes resolve it or the run ends. The file is appended to while the run produces it,
 within a bounded delay, so a run that wedges is readable before it ends rather
 than only once it stops. That
 requires the adapter process to be launched so that it does not withhold its own
