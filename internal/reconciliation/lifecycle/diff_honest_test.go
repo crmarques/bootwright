@@ -3,9 +3,12 @@ package lifecycle
 import (
 	"errors"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
@@ -86,5 +89,25 @@ func TestARecordsOnlyDiffRechecksItsBasisOnce(t *testing.T) {
 	f.apply(t)
 	if result := f.diff(t); len(result.Warnings) != 0 {
 		t.Fatalf("a settled context warns %+v", result.Warnings)
+	}
+}
+
+// Review of WP7.2 step 4 (minor3): drift past the comparison's bound keeps
+// real.drift a list of paths and says it is cut short apart.
+func TestDriftPastTheBoundStaysAListOfPaths(t *testing.T) {
+	t.Parallel()
+	var ours, theirs []api.FieldValue
+	for index := range desiredstate.DeltaLimit + 10 {
+		name := "f" + strconv.Itoa(index)
+		ours, theirs = append(ours, api.FieldValue{Name: name, Value: api.StringValue("a")}), append(theirs, api.FieldValue{Name: name, Value: api.StringValue("b")})
+	}
+	paths, overflow := drift(api.NewObject(api.Network, "n", api.Value{}, api.MapValue(ours...)), api.NewObject(api.Network, "n", api.Value{}, api.MapValue(theirs...)))
+	if !overflow || len(paths) == 0 {
+		t.Fatalf("drift = %d paths, overflow %v", len(paths), overflow)
+	}
+	for _, path := range paths {
+		if strings.Contains(path, " ") {
+			t.Fatalf("drift holds %q, which is no path", path)
+		}
 	}
 }

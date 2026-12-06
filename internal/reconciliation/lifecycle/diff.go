@@ -513,7 +513,10 @@ func joinObjects(read diffRead) []ObjectDiff {
 		object.Real.Object = patchHolder(object.Real.Object, read.patches[key])
 		applied, declared := read.applied.authored.Find(identity.kind, identity.name)
 		if declared && object.Real.Source == sideObserved && object.Real.Object != nil {
-			object.Real.Drift = drift(*canonicalObject(applied), *object.Real.Object)
+			var overflow bool
+			if object.Real.Drift, overflow = drift(*canonicalObject(applied), *object.Real.Object); overflow {
+				object.Real.Notes = append(object.Real.Notes, "drift names the first paths only: more moved than the comparison names")
+			}
 		}
 		object.Real.Discovered = !declared && (object.Real.State == sidePresent || object.Real.State == sidePartial)
 		objects = append(objects, object)
@@ -521,7 +524,7 @@ func joinObjects(read diffRead) []ObjectDiff {
 	return objects
 }
 
-func drift(applied, real api.Object) []string {
+func drift(applied, real api.Object) ([]string, bool) {
 	delta := desiredstate.Delta(api.NewCatalog([]api.Object{applied}), api.NewCatalog([]api.Object{real}))
 	var paths []string
 	for _, object := range delta.Objects {
@@ -529,10 +532,7 @@ func drift(applied, real api.Object) []string {
 			paths = append(paths, field.String())
 		}
 	}
-	if delta.Overflow {
-		paths = append(paths, "and more than the comparison names")
-	}
-	return paths
+	return paths, delta.Overflow
 }
 
 func settledDiff(read diffRead, reread func() (diffRead, error), moved func(basis) (bool, error)) (diffRead, error) {
