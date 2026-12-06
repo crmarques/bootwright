@@ -51,6 +51,10 @@ func (w renamedWorkspace) RunLifecycle(ctx context.Context, name string, callbac
 	})
 }
 
+func (w renamedWorkspace) AwaitLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
+	return w.MutateLifecycle(ctx, name, callback)
+}
+
 func (w renamedWorkspace) MutateLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
 	if err := w.admits(name); err != nil {
 		return err

@@ -18,7 +18,7 @@ the owning section below.
 | Machine BMC restart | [machine bmc restart](cli/machine-bmc-restart.md) |
 | Command behavior and journeys | [cli](cli.md); flags: [commands](cli/commands.md); streams, JSON, diagnostics: [output](cli/output.md), [stops](cli/stops.md); cluster access: [access](cli/cluster-access.md), [administrator credentials](cli/cluster-admin-credentials.md), [sign-on suspension](cli/cluster-sign-on.md) |
 | Host prerequisites, install and uninstall, the controller stage | [controller](controller.md) |
-| Contexts, frozen input, storage, locking, deletion | [contexts](contexts.md); [controller record](contexts/controller-record.md); [log root](contexts/log-root.md) |
+| Contexts, input, locks, deletion | [contexts](contexts.md); [controller](contexts/controller-record.md), [logs](contexts/log-root.md), [locks](contexts/locks.md) |
 | Secret custody, bindings and reveal | [secrets](secrets.md) |
 | Apply, destroy, continuation, ownership, mutation safety, GitOps readiness | [state reconciliation](state-reconciliation.md) |
 | Managed services, host reservations, publication | [infrastructure services](infrastructure-services.md) |

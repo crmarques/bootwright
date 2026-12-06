@@ -290,7 +290,7 @@ func (s Service) restoreEvidence(ctx context.Context, name string, record *regis
 	if !record.raised {
 		return nil
 	}
-	return s.workspace.MutateLifecycle(ctx, name, func(tx Transaction) error {
+	return s.workspace.AwaitLifecycle(ctx, name, func(tx Transaction) error {
 		store := s.store(tx)
 		claimed, err := store.Claimed(ctx)
 		if err != nil || record.newer(claimed) {

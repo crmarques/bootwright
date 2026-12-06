@@ -81,6 +81,7 @@ func eachEntryPointRefusesAContextItDoesNotHold(t *testing.T, s Subject) {
 			"ReadLifecycle":   s.Workspace.ReadLifecycle(ctx, name, func(lifecycle.View) error { called = true; return nil }),
 			"RunLifecycle":    s.Workspace.RunLifecycle(ctx, name, func(lifecycle.RunView) error { called = true; return nil }),
 			"MutateLifecycle": s.Workspace.MutateLifecycle(ctx, name, func(lifecycle.Transaction) error { called = true; return nil }),
+			"AwaitLifecycle":  s.Workspace.AwaitLifecycle(ctx, name, func(lifecycle.Transaction) error { called = true; return nil }),
 		} {
 			if err == nil {
 				t.Fatalf("%s of context %q succeeded", call, name)
@@ -98,6 +99,7 @@ func eachEntryPointRefusesAMissingCallback(t *testing.T, s Subject) {
 		"ReadLifecycle":   s.Workspace.ReadLifecycle(ctx, s.Context, nil),
 		"RunLifecycle":    s.Workspace.RunLifecycle(ctx, s.Context, nil),
 		"MutateLifecycle": s.Workspace.MutateLifecycle(ctx, s.Context, nil),
+		"AwaitLifecycle":  s.Workspace.AwaitLifecycle(ctx, s.Context, nil),
 	} {
 		if err == nil {
 			t.Fatalf("%s without a callback succeeded", call)

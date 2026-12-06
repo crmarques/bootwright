@@ -349,7 +349,11 @@ func (s *Store) readOperationIndex(ctx context.Context, dir *directory, name str
 
 // MutateLifecycle snapshots under the root lock, then holds only its context lease during effects.
 func (s *Store) MutateLifecycle(ctx context.Context, name string, callback func(lifecycle.Transaction) error) error {
-	return s.mutateLifecycle(ctx, name, nil, callback)
+	return s.mutateLifecycle(ctx, name, nil, callback, nil)
+}
+
+func (s *Store) AwaitLifecycle(ctx context.Context, name string, callback func(lifecycle.Transaction) error) error {
+	return awaitLease(ctx, s, func(held *bool) error { return s.mutateLifecycle(ctx, name, nil, callback, held) })
 }
 
 // AdmitLifecycle holds the context lease through inspection, collection and mutation.
@@ -357,10 +361,10 @@ func (s *Store) AdmitLifecycle(ctx context.Context, name string, admit func(life
 	if admit == nil {
 		return state("lifecycle admission callback is missing")
 	}
-	return s.mutateLifecycle(ctx, name, admit, callback)
+	return s.mutateLifecycle(ctx, name, admit, callback, nil)
 }
 
-func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lifecycle.View) error, callback func(lifecycle.Transaction) error) error {
+func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lifecycle.View) error, callback func(lifecycle.Transaction) error, held *bool) error {
 	if callback == nil {
 		return state("lifecycle mutation callback is missing")
 	}
@@ -384,6 +388,9 @@ func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lif
 		if err != nil {
 			var busy *kernel.BusyError
 			if errors.As(err, &busy) {
+				if held != nil {
+					*held = true
+				}
 				return &kernel.BusyError{Failure: contexts.MutationBusy(record.Name)}
 			}
 			return err

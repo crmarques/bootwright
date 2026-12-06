@@ -107,6 +107,7 @@ var killPointRegistry = map[string]string{
 	"contextfs/lifecycle_lock_linux_amd64.go:leasedLifecycle.SealClientArea":              contextCheckpoints,
 	"contextfs/reconciliation_linux_amd64.go:Store.AdmitLifecycle":                        "owed: no checkpoint scenario takes its lease through the admission check",
 	"contextfs/reconciliation_linux_amd64.go:Store.MutateLifecycle":                       contextCheckpoints,
+	"contextfs/reconciliation_linux_amd64.go:Store.AwaitLifecycle":                        contextCheckpoints,
 	"contextfs/reconciliation_linux_amd64.go:Store.mutateLifecycle":                       contextCheckpoints,
 	"contextfs/reconciliation_linux_amd64.go:leasedLifecycle.admit":                       contextCheckpoints,
 	"contextfs/reconciliation_linux_amd64.go:lifecycleTransaction.Bind":                   `^publish binding#`,

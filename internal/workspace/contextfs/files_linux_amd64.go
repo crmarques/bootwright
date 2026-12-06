@@ -26,6 +26,7 @@ const (
 	rootLockPoll             = 10 * time.Millisecond
 	maxRootLockPoll          = 250 * time.Millisecond
 	rootLockWait             = time.Minute
+	leaseLockWait            = 2 * time.Minute
 )
 
 // storeErrno finds the kernel's answer inside a store failure. Only the errno
@@ -523,4 +524,36 @@ func awaitRoot(ctx context.Context, s *Store, dir *directory, how int) error {
 		return err
 	}
 	return nil
+}
+
+func leaseWait(s *Store) time.Duration {
+	if s != nil && s.leaseWait > 0 {
+		return s.leaseWait
+	}
+	return leaseLockWait
+}
+
+func awaitLease(ctx context.Context, s *Store, try func(held *bool) error) error {
+	bounded, cancel := context.WithTimeout(ctx, leaseWait(s))
+	defer cancel()
+	for delay := rootLockPoll; ; delay = min(2*delay, maxRootLockPoll) {
+		held := false
+		err := try(&held)
+		if !held {
+			return err
+		}
+		if s.leasePoll != nil {
+			s.leasePoll()
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-bounded.Done():
+			timer.Stop()
+			if canceled := ctx.Err(); canceled != nil {
+				return canceled
+			}
+			return err
+		case <-timer.C:
+		}
+	}
 }

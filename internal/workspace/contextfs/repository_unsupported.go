@@ -112,6 +112,10 @@ func (*Store) MutateLifecycle(ctx context.Context, _ string, _ func(lifecycle.Tr
 	return unsupported(ctx)
 }
 
+func (*Store) AwaitLifecycle(ctx context.Context, _ string, _ func(lifecycle.Transaction) error) error {
+	return unsupported(ctx)
+}
+
 func (*Store) ReadLogs(ctx context.Context, _ string, _ func(logview.View) error) error {
 	return unsupported(ctx)
 }

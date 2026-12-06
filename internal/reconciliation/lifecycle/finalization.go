@@ -252,7 +252,7 @@ func (s engine) completeRemoval(ctx context.Context, name string, completion rem
 			return err
 		}
 	}
-	return s.workspace.MutateLifecycle(ctx, name, func(tx Transaction) error {
+	return s.workspace.AwaitLifecycle(ctx, name, func(tx Transaction) error {
 		store := s.store(tx)
 		changed := func(current basis) error {
 			return s.contextChanged(operationPlan{verb: reconciliation.Destroy}, completion.basis, current)

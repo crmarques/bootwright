@@ -778,6 +778,7 @@ type walkEngine struct {
 	services     cli.Services
 	secretTypes  map[string]string
 	attended     func(confirm.Confirmer) lifecycle.Service
+	serve        func(lifecycle.Workspace) lifecycle.Service
 }
 
 func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, roots []string) *walkEngine {
@@ -833,7 +834,10 @@ func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, root
 		operator.Confirmer = confirmer
 		return lifecycle.New(repository, compiler, custody.binder, testLifecycleHost{}, automationDigest{}, testLifecycleGuard{}, capabilities, operator)
 	}
-	return &walkEngine{t: t, name: name, runner: runner, repository: repository, root: root, service: service, capabilities: capabilities, services: services, secretTypes: walkSecretTypes(t, sources), attended: attended}
+	serve := func(workspace lifecycle.Workspace) lifecycle.Service {
+		return lifecycle.New(workspace, compiler, custody.binder, testLifecycleHost{}, automationDigest{}, testLifecycleGuard{}, capabilities, options)
+	}
+	return &walkEngine{t: t, name: name, runner: runner, repository: repository, root: root, service: service, capabilities: capabilities, services: services, secretTypes: walkSecretTypes(t, sources), attended: attended, serve: serve}
 }
 
 // walkInputRoots are the directories a corpus input is read from: its own

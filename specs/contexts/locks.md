@@ -1,0 +1,121 @@
+# Locks and waits
+
+Workspace owns the advisory locks that order every command on the state root:
+which lock each command and phase takes, how long it waits and what it refuses.
+The [store](../contexts.md#storage-locking-and-publication) owns what those
+locks guard.
+
+## Locks and classes
+
+Two advisory locks guard the store:
+
+- the host-wide **root lock** on the verified, never-replaced root inode,
+  shared for a read and exclusive for any command that may publish; and
+- a context's **lease**, exclusive for mutation and shared for a bounded run,
+  acquired on that context's directory while the root lock is held.
+
+A media stage's own lock marks a live [acquisition](../contexts.md#media-acquisition) or the
+add adopting a retained stage, and guards only that stage and the record
+retained beside it.
+
+| Class | Root lock | Lease | What it may do |
+| --- | --- | --- | --- |
+| read | shared | none | Publish and repair nothing. |
+| short publication | exclusive | none | Publish one record; every other command that may publish is one. |
+| leased publication | exclusive | held | Publish a context's state. |
+| lease-holding effect | none between short root transactions | exclusive | Execute a lifecycle effect. |
+| bounded run | shared during admission, none during effects | shared | Excludes lifecycle mutation of its context. |
+| unlocked acquisition | none | none | Copy, hash, read or prompt between holds. |
+| setup lock | none | none, or the caller's | Prepare the controller runtime under [`controller/install/lock`](controller-record.md#the-setup-subtree), which the controller stage and a launch's rebuild also take. |
+
+A lease, a bundle lease and a media stage's lock are acquired only while the
+root lock is held, and never wait while it is held; a lease holder later waits
+for the root lock in short transactions, and a transaction after effects
+[waits for a lease](#lease-waits) only between whole tries, holding no lock. `uninstall` alone takes the setup lock under the root
+lock, without waiting.
+
+| Command or phase | Class |
+| --- | --- |
+| `context list` and `current`, `status`, `diff`; `apply --dry-run`; the reads that precede `apply` and `destroy`; SSH-trust and input reads | read |
+| `logs`, at each operation poll and as it opens a run's output; `secret check`, `list` and `show`; `secret encryption status` | read |
+| the state-root admission of an elevated `install --dry-run` and `install --check`; `catalog media list`, with each image `--checksums` opens | read |
+| the admission a `catalog media add` or `catalog media delete` without `--yes` reviews, and the plan a `context update` or `context delete` without `--yes` presents, before its confirmation; the store check a `secret set` from standard input makes before it reads | read |
+| `context use`; a `context update` that imports no input | short publication |
+| `catalog media delete`; the admission and publication of `catalog media add` | short publication |
+| the SSH trust that `machine trust` or a confirmed first use records | short publication |
+| the registry transaction in which `install` creates a missing setup subtree | short publication |
+| `context init`; a `context update` that imports input; `context delete` of a ready context | leased publication |
+| `secret set` (from standard input, only to write what it read), `generate` and `delete`; `secret encryption init` and `rotate` | leased publication |
+| the Secret binding `apply` and `destroy` take before they execute; their short shared-state publications | leased publication |
+| the execution of `apply` and `destroy`, between short root transactions | lease-holding effect |
+| [bounded runs](../cli/output.md#bounded-run-output), including Machine power and `diff --observe` | bounded run |
+| the [acquisition](../contexts.md#media-acquisition) of `catalog media add` between its holds: its copy or download, or its re-read of a stage it adopts, its digest verification, and the record it retains beside a stage whose publication met another's lock | unlocked acquisition |
+| the full read of each image by `catalog media list --checksums`, through the descriptor its shared hold opened | unlocked acquisition |
+| the confirmation prompt of `catalog media add`, `catalog media delete`, `context update` and `context delete` | unlocked acquisition |
+| the [read of standard input](../secrets.md#acquisition-and-commands) by `secret set --value-stdin` or `--password-stdin`, including its terminal prompt | unlocked acquisition |
+| every other part of `install` | setup lock |
+
+A read holds its lock until all stored input or secret-session files have been
+consumed, and a mutator holds its locks until it finishes, except that
+lifecycle effects and bounded runs release the root lock after admission
+while retaining their context lease;
+`catalog media add` releases the root lock while it acquires,
+`catalog media list --checksums` releases its shared hold before it reads any image
+in full, neither `catalog media add`, `catalog media delete`, `context update` nor
+`context delete` holds one while it prompts, and a `secret set` from
+standard input holds none while it reads, then takes the exclusive root lock
+and the lease to write and re-proves its
+[replacement decision](../secrets.md#acquisition-and-commands) there. Every
+mutator except `uninstall` waits, unlocked, while anything holds
+the root lock, shared or exclusive, up to the root lock wait or cancellation,
+then refuses `context.busy`; uninstall, a read command taking its shared hold and
+a lease refuse at once with a retry remedy, except the
+[lease waits](#lease-waits); SSH session admission
+(`HoldSessionAdmission`) takes its shared hold with the mutators' wait; no lock or lease is ever taken over.
+Lifecycle admission and `status` use the same lease test as log following.
+A `logs --follow` takes no lease,
+and `logs --install` no root lock, so it lists the log `controller/` unlocked:
+whether a writer still holds the operation, run or setup it follows is a
+non-blocking lock test released at once. That probe of the setup lock is a
+shared test, and `install` takes the setup lock without waiting, so
+an install that starts at the instant of a probe is refused as busy with
+`context.busy` and repeats at once. A lease is held
+only once its stage collection, layout verification and reservation check
+succeed; a lease that refuses is released at once. `install`
+[selects no context](../controller.md#the-setup-flow), so it
+takes no lease and collects no stage in a context's `state/` subtree. Its
+reads take no root lock beyond that admission, and its run holds none exclusively: it opens
+one exclusive registry transaction only to create the root, `controller/` and its
+setup subtree when missing, then holds only `controller/install/lock`
+([controller](../controller.md#host-identity-and-shared-prerequisites)).
+Revalidate target, identity and evidence under those locks. Read-only
+operations perform no repair, initialization or publication.
+
+## Lease waits
+
+The transactions an `apply` or `destroy` opens after its effects released its
+execution lease wait for a lease another command holds, up to the lease wait
+(`leaseLockWait` in `internal/workspace/contextfs/files_linux_amd64.go`): the
+one that closes an apply's [invocation receipt](../state-reconciliation.md#invocation-ledger),
+the one that gives back what a completed removal owned, and the one that
+restores the evidence a registration that provably failed raised. Such a
+transaction is `AwaitLifecycle` on the lifecycle workspace port.
+
+A lease refused at once before the transaction's callback ran is the only
+refusal it tries again. It then returns, releasing the root lock, sleeps with
+the root lock wait's backoff and runs the whole transaction again, so each try
+re-proves the root, the registry, the context's identity and the basis it
+publishes against; no root holder ever waits for a lease. A callback that ran
+is never repeated, whatever it returned. Past the bound it refuses
+`context.busy`.
+
+An interrupted apply closes its receipt `canceled` without waiting, so an
+interrupt never adds the lease wait to the command's end. Every other
+transaction is its own verb's main one and refuses a held lease at once; the
+claim reclaim after a settled destroy keeps that refusal too, because it
+refuses nothing and leaves the claim for the next one.
+
+A bounded run, Machine power or `diff --observe`, that takes the lease in the
+gap and holds it past the lease wait still leaves the receipt
+outcome-unrecorded: the receipt is not published inside the execution
+transaction, because it also closes refusals that happen outside it.

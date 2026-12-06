@@ -472,6 +472,10 @@ func (w *testWorkspace) RunLifecycle(ctx context.Context, name string, callback 
 	return callback(view)
 }
 
+func (w *testWorkspace) AwaitLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
+	return w.MutateLifecycle(ctx, name, callback)
+}
+
 func (w *testWorkspace) MutateLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
 	if err := w.admit(name, callback != nil); err != nil {
 		return err

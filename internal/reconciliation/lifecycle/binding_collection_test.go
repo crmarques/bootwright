@@ -18,6 +18,10 @@ type loweredThen struct {
 	then     func()
 }
 
+func (w *loweredThen) AwaitLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
+	return w.MutateLifecycle(ctx, name, callback)
+}
+
 func (w *loweredThen) MutateLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
 	raised := !bytes.Equal(w.evidence, w.pristine)
 	err := w.testWorkspace.MutateLifecycle(ctx, name, callback)
