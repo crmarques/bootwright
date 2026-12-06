@@ -130,7 +130,7 @@ func TestADestroyOfAPhysicalCompactConsumerReachesThePowerProof(t *testing.T) {
 	}
 	services := assembleServices(deps)
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
-	if _, stderr := contextRun(t, services, 1, "apply", "--dry-run", "--context", "alpha"); strings.Contains(stderr, "plan.consumer-outlives-destroy") || !strings.Contains(stderr, "engine.controller-unprepared") {
+	if _, stderr := contextRun(t, services, 4, "apply", "--dry-run", "--context", "alpha"); strings.Contains(stderr, "plan.consumer-outlives-destroy") || !strings.Contains(stderr, "engine.controller-unprepared") {
 		t.Fatalf("the apply plan warns %q", stderr)
 	}
 	appliedDone(t, repository, applied)
@@ -144,11 +144,11 @@ func TestADestroyOfAPhysicalCompactConsumerReachesThePowerProof(t *testing.T) {
 		t.Fatal(diagnostics.Of(err))
 	}
 	before := stateFingerprint(t, root)
-	_, stderr := contextRun(t, services, 1, "destroy", "--context", "alpha", "--authorize", reviewedDataLoss(t, services, "alpha", 1), "--yes")
+	_, stderr := contextRun(t, services, 4, "destroy", "--context", "alpha", "--authorize", reviewedDataLoss(t, services, "alpha", 4), "--yes")
 	if strings.Contains(stderr, "destroy.consumer-survives") || !strings.Contains(stderr, "lifecycle.start-power") || !strings.Contains(humanContent(stderr), humanContent("Machine/compact-01")) {
 		t.Fatalf("the destroy did not reach the bare-metal node's power proof:\n%s", stderr)
 	}
-	_, stderr = contextRun(t, services, 1, "destroy", "--context", "alpha", "--from-stage", "clusters", "--authorize", reviewedDataLoss(t, services, "alpha", 1), "--yes")
+	_, stderr = contextRun(t, services, 4, "destroy", "--context", "alpha", "--from-stage", "clusters", "--authorize", reviewedDataLoss(t, services, "alpha", 4), "--yes")
 	if !strings.Contains(stderr, "destroy.stage-keeps-host") {
 		t.Fatalf("the staged destroy that keeps the nodes did not refuse:\n%s", stderr)
 	}

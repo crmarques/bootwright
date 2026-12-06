@@ -918,7 +918,7 @@ func cliGoldens() []cliGolden {
 				"    Next: continue it with bootwright apply --context lab\n",
 		},
 		{
-			args: "apply --yes --stage machines", code: 1, record: func(r *dispatchRecord) { r.err = unauthorized },
+			args: "apply --yes --stage machines", code: 4, record: func(r *dispatchRecord) { r.err = unauthorized },
 			stderr: "  error  authorize.missing\n" +
 				"    this plan has data-loss consequences that are not authorized: step 3 (install the operating\n" +
 				"    system of metal-01)\n" +

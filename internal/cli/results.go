@@ -79,7 +79,7 @@ func (r *Runner) writeExecutedLifecycle(path string, result commandResult, diagn
 	stopped.Receipt.Stop = r.stopOf(diagnostics)
 	result.lifecycleOperation = &stopped
 	if structuredFormat(presentationFor(r.config.Out).Format) {
-		return true, writeStructuredOperation(r.config.Out, path, result.lifecycleOperation, diagnostics, 1)
+		return true, writeStructuredOperation(r.config.Out, path, result.lifecycleOperation, diagnostics, exitFor(ending{path: path, executed: true}))
 	}
 	if err := writeLifecycleOperationAs(r.config.Out, result.lifecycleOperation, true); err != nil {
 		return true, err

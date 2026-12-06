@@ -318,7 +318,7 @@ func (r *Runner) execute(ctx context.Context, command *cobra.Command, path strin
 	}
 	usage := diagnostics.IsUsage(err)
 	if reported := diagnostics.Of(err); len(reported) != 0 {
-		return r.writeServiceDiagnostics(command, path, result, reported, usage, logs)
+		return r.writeServiceDiagnostics(command, path, result, reported, usage, false, logs)
 	}
 	if err == nil {
 		r.resultStatus = 0
@@ -328,7 +328,7 @@ func (r *Runner) execute(ctx context.Context, command *cobra.Command, path strin
 			return r.failure(command, path, failure.code, failure.message, failure.exitCode, selectedJSON(command))
 		}
 		if reported := diagnostics.Of(presentErr); len(reported) != 0 {
-			return r.writeServiceDiagnostics(command, path, result, reported, false, logs)
+			return r.writeServiceDiagnostics(command, path, result, reported, false, true, logs)
 		}
 		if presentErr != nil {
 			return 1
@@ -340,20 +340,15 @@ func (r *Runner) execute(ctx context.Context, command *cobra.Command, path strin
 	return r.failureNaming(command, path, "runtime.internal", "application service returned an unsupported result", refused, selectedJSON(command), logs)
 }
 
-func (r *Runner) writeServiceDiagnostics(command *cobra.Command, path string, result commandResult, reported []diagnostic, usage bool, logs []string) int {
+func (r *Runner) writeServiceDiagnostics(command *cobra.Command, path string, result commandResult, reported []diagnostic, usage, presented bool, logs []string) int {
 	reported = remediatedFor(command, reported, result.contextName())
 	spec := specFor(path)
 	if failed := spec.render.failed; failed != nil {
 		if handled, _ := failed(r, renderCall{command: command, path: path, result: result}, reported); handled {
-			return 1
+			return exitFor(ending{path: path, executed: result.lifecycleOperation != nil})
 		}
 	}
-	// A service's refusal of how it was invoked, such as a flag set the
-	// declared Secret type does not take, is a usage failure.
-	exitCode := refusalStatus(path)
-	if usage {
-		exitCode = 2
-	}
+	exitCode := exitFor(ending{path: path, usage: usage, executed: presented || slices.ContainsFunc(reported, func(d diagnostic) bool { return d.Code == "runtime.internal" })})
 	if spec.controllerReport && selectedStructured(command) && validControllerReport(result.controller) {
 		if writeStructuredController(r.config.Out, path, result.controller, boolValue(command.Flags(), "check"), reported, exitCode) != nil {
 			return 1
@@ -385,15 +380,8 @@ func remediatedFor(command *cobra.Command, reported []diagnostic, resolved strin
 	return remediated
 }
 
-// refusalStatus is the status of a refusal of path. An SSH session's status is
-// the remote command's, 0 to 254, so every refusal Bootwright reports before
-// the session opens exits 255, the SSH client's own failure status. A usage
-// refusal and an interrupt keep theirs.
 func refusalStatus(path string) int {
-	if SessionCommand(path) {
-		return 255
-	}
-	return 1
+	return exitFor(ending{path: path, executed: true})
 }
 
 func selectedJSON(command *cobra.Command) bool {

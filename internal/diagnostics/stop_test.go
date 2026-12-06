@@ -13,7 +13,7 @@ func TestAStopFiresWithItsClassesAndRemedy(t *testing.T) {
 		Meaning: "the run reached its deadline", Remedy: "repeat the operation"}
 	reported := Of(stop.Fail("the run of block a reached its deadline", ""))
 	data, err := json.Marshal(reported)
-	want := `[{"severity":"error","code":"runner.deadline","message":"the run of block a reached its deadline","remediation":"repeat the operation","cause":"deadline","recovery":"repeat"}]`
+	want := `[{"severity":"error","code":"runner.deadline","message":"the run of block a reached its deadline","remediation":"repeat the operation","cause":"deadline","recovery":"repeat","certainty":"unproved"}]`
 	if err != nil || string(data) != want {
 		t.Fatalf("a stop fires as %s (%v)", data, err)
 	}

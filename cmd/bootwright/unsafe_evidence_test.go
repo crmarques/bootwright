@@ -63,7 +63,7 @@ func TestUnsafeEvidenceIsRefusedNamingItsContextEntryAndExit(t *testing.T) {
 				{"apply", "--context", "alpha", "--yes"},
 				{"destroy", "--context", "alpha", "--yes"},
 			} {
-				_, stderr := contextRun(t, services, 1, args...)
+				_, stderr := contextRun(t, services, refusalStatus(args[0]), args...)
 				if !strings.HasPrefix(humanContent(stderr), humanContent(prefix)) || !strings.HasSuffix(humanContent(stderr), humanContent(suffix)) || strings.Contains(stderr, root) {
 					t.Fatalf("%v refused with %q", args, stderr)
 				}

@@ -168,7 +168,7 @@ func renderLifecycle() commandRenderer {
 			}
 			if selectedStructured(c.command) {
 				plan := c.result.lifecyclePlan
-				return true, writeStructuredResult(r.config.Out, c.path, displayPlan(plan), append(slices.Clone(plan.Warnings), reported...), nil, 1)
+				return true, writeStructuredResult(r.config.Out, c.path, displayPlan(plan), append(slices.Clone(plan.Warnings), reported...), nil, exitFor(ending{path: c.path}))
 			}
 			if _, err := plan.human(r, c); err != nil {
 				return true, err

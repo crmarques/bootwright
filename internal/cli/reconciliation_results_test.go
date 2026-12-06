@@ -554,7 +554,7 @@ func TestRefusedOperationPresentsOnlyItsDiagnostic(t *testing.T) {
 	record := &dispatchRecord{err: failure}
 	var out, errOut bytes.Buffer
 	code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(context.Background(), []string{"apply", "--stage", "substrates", "--yes"})
-	if code != 1 || out.String() != "" {
+	if code != 4 || out.String() != "" {
 		t.Fatalf("refusal code=%d stdout=%q", code, out.String())
 	}
 	if errOut.String() != "  error  logs.not-found\n    no block carries the selected stage\n    Next: run bootwright status --context <context> to see the operation records that remain\n" {

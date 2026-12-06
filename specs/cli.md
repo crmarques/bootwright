@@ -383,8 +383,10 @@ execute; and the sudoers policy refusing to set the forwarded
 variables points to the `SETENV` tag on the sudoers rule that runs Bootwright,
 or running as root. Any other held line keeps the remedy to authenticate to sudo
 or run as root. A report the supervisor writes replaces the held
-lines and exits `130` after an interrupt and `1` otherwise, as
-[streams and exit status](cli/output.md#streams-and-exit-status) requires;
+lines and exits `130` after an interrupt, `4` for an `apply`, `destroy` or
+`diff` whose child never started, and `1` otherwise, as
+[streams and exit status](cli/output.md#streams-and-exit-status) requires (an
+interactive sudo refusal keeps sudo's `1`);
 every other ending forwards a human invocation's held lines and exits with the
 child's status, never `0` when sudo could not be waited for. A child that
 ends after the supervisor relayed an interrupt to it chose that status, so it
@@ -766,7 +768,7 @@ create no log, and consume no authorization. Previews include available read-onl
 as the effectful command. It shows the order of cleanup, names previous
 failures as retry history and identifies the proofs deferred to execution.
 The dependencies show what would remain if a retry fails again. A failed
-global check identifies the refusal and exits `1`. A successful preview
+global check identifies the refusal and exits `4`. A successful preview
 exits `0` and execution makes its own proofs. `--keep-going` uses the
 [removal admission policy](state-reconciliation.md#keep-going-removal)
 and leaves the existing confirmation and token requirements in force. A
@@ -1130,6 +1132,20 @@ receipt with a fifth line, `stop: <code>`, when its first error diagnostic is a
 receipt carries it as `stop`; any other result writes no such line. A script
 reads the first four lines as before, and `bootwright explain --code <code>`
 prints the stop's meaning and recovery.
+
+### Lifecycle exit status
+
+`apply`, `destroy` and `diff` number their ending by one function
+(`exitFor`): `0` for a done, settled or previewed result and a pause the
+operator chose; `1` once the invocation registered or ran work that failed,
+went unknown, is still running or waits on the operator, and for a
+cancellation, a deadline, an internal failure or an output failure; `2` for
+usage; `4` for a refusal before anything started, a declined confirmation and
+a refused preview included, so nothing changed; `130` for an interrupt. A
+stop's `certainty` names the worst a firing of its code may leave; the exit
+status names what this firing did, so a `context.busy` before registration
+exits `4` with certainty `possible`. Every other command keeps `1` for a
+refusal and an SSH session `255`.
 
 ## Desired and realized state comparison
 

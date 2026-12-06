@@ -25,6 +25,7 @@ type commandSpec struct {
 	implemented      bool
 	privileged       bool
 	session          bool
+	refusalExit      bool
 	example          string
 	contextFree      bool
 	contextHelp      string
