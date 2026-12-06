@@ -305,6 +305,9 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	result.Clusters = realizedClusters(result.Clusters, realized)
 	result.StorageClusters = realizedStorage(result.StorageClusters, realized)
 	result.Shared = realizedServices(result.Shared, realized)
+	if selected != nil && !damaged {
+		addOwnedStatusRows(result, *selected, read)
+	}
 	if slices.ContainsFunc(result.Damaged, func(damage contexts.Damage) bool { return damage.Scope == contexts.OperationRecordDamage }) {
 		return result, selected, nil
 	}
@@ -816,7 +819,38 @@ func refusedServices(services []ServiceSummary, refused []string) []ServiceSumma
 	return services
 }
 
+func addOwnedStatusRows(result *StatusResult, selected api.Catalog, read inventoryRead) {
+	for _, object := range read.inventory {
+		life := object.HeldLife()
+		if life == reconciliation.LifeAbsent {
+			continue
+		}
+		kind := api.Kind(object.Kind)
+		_, declared := selected.Find(kind, object.Object)
+		result.Owned = append(result.Owned, OwnedObjectSummary{
+			Kind: object.Kind, Name: object.Object, Life: life, Declared: declared,
+		})
+		if declared {
+			continue
+		}
+		category, _ := api.CategoryOf(kind)
+		cluster := ClusterSummary{
+			Kind: object.Kind, Name: object.Object, Status: read.objects[object.Kind+"/"+object.Object], Undeclared: true,
+		}
+		switch category {
+		case api.ContainerClusterCategory:
+			result.Clusters = append(result.Clusters, cluster)
+		case api.StorageClusterCategory:
+			result.StorageClusters = append(result.StorageClusters, cluster)
+		}
+	}
+	byName := func(a, b ClusterSummary) int { return strings.Compare(a.Name, b.Name) }
+	slices.SortStableFunc(result.Clusters, byName)
+	slices.SortStableFunc(result.StorageClusters, byName)
+}
+
 type inventoryRead struct {
+	inventory []reconciliation.OwnedObject
 	objects   map[string]RealizationStatus
 	retained  map[string]bool
 	abandoned map[string][]string
@@ -827,7 +861,7 @@ func readInventory(ctx context.Context, store recordReader, operation operations
 	if err != nil {
 		return inventoryRead{}, err
 	}
-	read := inventoryRead{objects: make(map[string]RealizationStatus, len(inventory))}
+	read := inventoryRead{inventory: inventory, objects: make(map[string]RealizationStatus, len(inventory))}
 	for _, object := range inventory {
 		identity := object.Kind + "/" + object.Object
 		read.objects[identity] = inventoryRealization(object, operation)

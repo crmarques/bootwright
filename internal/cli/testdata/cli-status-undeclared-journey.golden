@@ -1,0 +1,65 @@
+  ✓ Context lab
+
+      Mode  ready
+      Active mutation  no
+
+  Lifecycle
+    Operation  op-01010101010101010101010101010101
+    Verb       apply
+    State      done
+
+  Infrastructure
+    [DONE] 1. serve artifacts for lab-artifacts on controller (changed)
+  Substrates
+    [DONE] 2. realize the libvirt host of lab-libvirt on controller (changed)
+  Machines
+    [DONE] 3. realize the virtual machine rhel-01 and its emulated BMC (changed)
+  Clusters
+    [DONE] 4. install the cluster ocp-01 (changed)
+  Add-ons
+    [DONE] 5. install the add-on gitops on ocp-01 (changed)
+    [DONE] 6. install the add-on logging on ocp-01 (changed)
+
+      Registered by  devel (abcdef1)
+      Logs           /var/log/bootwright/contexts/lab/operations/op-01010101010101010101010101010101
+      Follow         bootwright logs --context lab --operation op-01010101010101010101010101010101
+
+  Handoff
+    ready
+
+  Setup
+  [OK]   Controller binding
+  [OK]   Controller setup
+
+  Desired
+      Revision         rev-0123456789abcdef0123456789abcdef
+      Environment      lab
+      Files seen       0
+      Objects decoded  0
+
+  Clusters
+  State   Cluster
+  [OK]    OpenShiftCluster/ocp-01 (no longer declared)
+
+  Owned objects
+  Life       Object
+  realized   ArtifactServer/lab-artifacts (no longer declared)
+  realized   ClusterAddonBinding/lab.gitops (no longer declared)
+  realized   ClusterAddonBinding/lab.logging (no longer declared)
+  realized   InfraProvider/lab-libvirt (no longer declared)
+  realized   Machine/rhel-01 (no longer declared)
+  realized   OpenShiftCluster/ocp-01 (no longer declared)
+
+  Secrets
+    Declared  0
+    Bindings  1
+
+  Capacity
+    Apply invocations         1 of 256
+    Invocation receipts       1 of 4096
+    Invocation history bytes  192 of 2097152
+    Desired selections        1 of 4096
+    Input revisions           1 of 4096
+    Retained operations       1 of 1024
+    Operation area entries    24 of 11256
+    Operation area bytes      7768 of 142606336

@@ -20,6 +20,7 @@ type statusResult struct {
 	Clusters        []statusCluster        `json:"clusters"`
 	StorageClusters []statusStorageCluster `json:"storageClusters"`
 	Shared          []statusService        `json:"shared"`
+	Owned           []statusOwned          `json:"owned,omitempty"`
 	Secrets         statusSecrets          `json:"secrets"`
 	Readiness       []statusReadiness      `json:"readiness"`
 	NextSteps       []string               `json:"nextSteps"`
@@ -31,6 +32,13 @@ type statusResult struct {
 	Capacity        *statusCapacity        `json:"capacity,omitempty"`
 	OutdatedClients []outdatedClient       `json:"outdatedClients,omitempty"`
 	Paths           []statusPath           `json:"paths,omitempty"`
+}
+
+type statusOwned struct {
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	Life     string `json:"life"`
+	Declared bool   `json:"declared"`
 }
 
 type statusHolder struct {
@@ -102,16 +110,18 @@ type statusDesired struct {
 }
 
 type statusCluster struct {
-	Name   string `json:"name"`
-	Kind   string `json:"kind"`
-	Status string `json:"status"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	Status     string `json:"status"`
+	Undeclared bool   `json:"undeclared,omitempty"`
 }
 
 type statusStorageCluster struct {
-	Name      string           `json:"name"`
-	Kind      string           `json:"kind"`
-	Status    string           `json:"status"`
-	Resources []statusResource `json:"resources"`
+	Name       string           `json:"name"`
+	Kind       string           `json:"kind"`
+	Status     string           `json:"status"`
+	Undeclared bool             `json:"undeclared,omitempty"`
+	Resources  []statusResource `json:"resources"`
 }
 
 type statusResource struct {
@@ -295,6 +305,12 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 			Machine: escapeDisplayLine(service.Machine), Status: escapeDisplayLine(string(service.Status)),
 		})
 	}
+	for _, owned := range result.Owned {
+		out.Owned = append(out.Owned, statusOwned{
+			Kind: escapeDisplayLine(owned.Kind), Name: escapeDisplayLine(owned.Name),
+			Life: escapeDisplayLine(string(owned.Life)), Declared: owned.Declared,
+		})
+	}
 	if summary := result.Lifecycle; summary != nil {
 		blocks := make([]statusBlock, 0, len(summary.Blocks))
 		for _, block := range summary.Blocks {
@@ -349,7 +365,7 @@ func displayStatusClusters(clusters []lifecycle.ClusterSummary) []statusCluster 
 	out := make([]statusCluster, 0, len(clusters))
 	for _, cluster := range clusters {
 		out = append(out, statusCluster{
-			Name: escapeDisplayLine(cluster.Name), Kind: escapeDisplayLine(cluster.Kind), Status: escapeDisplayLine(string(cluster.Status)),
+			Name: escapeDisplayLine(cluster.Name), Kind: escapeDisplayLine(cluster.Kind), Status: escapeDisplayLine(string(cluster.Status)), Undeclared: cluster.Undeclared,
 		})
 	}
 	return out
@@ -363,7 +379,7 @@ func displayStatusStorageClusters(clusters []lifecycle.ClusterSummary) []statusS
 			resources = append(resources, statusResource{Kind: escapeDisplayLine(r.Kind), Name: escapeDisplayLine(r.Name), Status: escapeDisplayLine(string(r.Status))})
 		}
 		out = append(out, statusStorageCluster{
-			Name: escapeDisplayLine(cluster.Name), Kind: escapeDisplayLine(cluster.Kind), Status: escapeDisplayLine(string(cluster.Status)), Resources: resources,
+			Name: escapeDisplayLine(cluster.Name), Kind: escapeDisplayLine(cluster.Kind), Status: escapeDisplayLine(string(cluster.Status)), Undeclared: cluster.Undeclared, Resources: resources,
 		})
 	}
 	return out
@@ -415,6 +431,7 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 	writeStatusClusters(&text, "Storage clusters", result.StorageClusters)
 	writeStatusResources(&text, result.StorageClusters)
 	writeStatusShared(&text, result.Shared)
+	writeStatusOwned(&text, result.Owned)
 	text.section("Secrets")
 	text.fields(
 		field{Label: "Declared", Value: strconv.Itoa(result.Secrets.Declared)},
@@ -473,9 +490,29 @@ func writeStatusClusters(text *display, title string, clusters []lifecycle.Clust
 	text.section(title)
 	rows := make([][]string, 0, len(clusters))
 	for _, cluster := range clusters {
-		rows = append(rows, []string{serviceStatusToken(cluster.Status), cluster.Kind + "/" + cluster.Name})
+		name := cluster.Kind + "/" + cluster.Name
+		if cluster.Undeclared {
+			name += " (no longer declared)"
+		}
+		rows = append(rows, []string{serviceStatusToken(cluster.Status), name})
 	}
 	text.resourceTable([]string{"State", "Cluster"}, rows, tableStyle{Kind: "cluster", Identity: 1, States: []int{0}})
+}
+
+func writeStatusOwned(text *display, objects []lifecycle.OwnedObjectSummary) {
+	if len(objects) == 0 {
+		return
+	}
+	text.section("Owned objects")
+	rows := make([][]string, 0, len(objects))
+	for _, object := range objects {
+		name := object.Kind + "/" + object.Name
+		if !object.Declared {
+			name += " (no longer declared)"
+		}
+		rows = append(rows, []string{string(object.Life), name})
+	}
+	text.resourceTable([]string{"Life", "Object"}, rows, tableStyle{Kind: "owned object", Identity: 1, States: []int{0}})
 }
 
 func writeStatusResources(text *display, clusters []lifecycle.ClusterSummary) {

@@ -676,7 +676,7 @@ func TestStatusTextEscapesOnce(t *testing.T) {
 		"  [UNKNOWN]   " + shown("rkind") + "/" + shown("rname") + "   " + shown("sname") + "\n",
 		"  Operation  " + shown("operation") + "\n", "  Verb       " + shown("verb") + "\n",
 		"  State      " + shown("opstate") + "\n",
-		"    [FAIL] " + shown("description") + "\n",
+		"    [FAIL] 1. " + shown("description") + "\n",
 		"  Registered by  " + shown("build") + "\n", "  Logs           " + shown("location") + "\n",
 		"Contradictions\n    " + shown("contradiction") + "\n",
 		"Unresolved " + shown("block") + "\n    Reason  " + shown("reason") + "\n    Remedy  " + shown("remedy") + "\n",

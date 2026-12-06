@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -231,7 +232,7 @@ func lifecycleJourneys() map[string]journey {
 		"cli-destroy-widened-journey": func() any {
 			return journeyDestroy(journeyUnfinishedStaged(), lifecycle.DestroyRequest{Command: lifecycle.Command{Floor: string(reconciliation.StageSubstrates)}})
 		},
-		"cli-status-trimmed-journey": func() any { return journeyStatus(journeyStaged()) },
+		"cli-status-trimmed-journey": func() any { return journeyStatus(journeyDeclaredInventory(journeyStaged())) },
 		"cli-apply-restoring-plan-journey": func() any {
 			return journeyPlan(journeyStaged(), lifecycle.PlanRequest{Verb: reconciliation.Apply})
 		},
@@ -240,6 +241,16 @@ func lifecycleJourneys() map[string]journey {
 			return journeyPlan(journeySettling(), lifecycle.PlanRequest{Verb: reconciliation.Apply})
 		},
 	}
+}
+
+func journeyDeclaredInventory(f *lifecycletest.Fixture) *lifecycletest.Fixture {
+	f.Declare(
+		api.NewObject(api.ArtifactServer, "lab-artifacts", api.Value{}, api.MapValue()),
+		api.NewObject(api.InfraProvider, "lab-libvirt", api.Value{}, api.MapValue()),
+		api.NewObject(api.Machine, "rhel-01", api.Value{}, api.MapValue()),
+		api.NewObject(api.OpenShiftCluster, "ocp-01", api.Value{}, api.MapValue()),
+	)
+	return f
 }
 
 func journeyAbandoned() *lifecycletest.Fixture {

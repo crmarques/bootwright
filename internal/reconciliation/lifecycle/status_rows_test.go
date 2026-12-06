@@ -578,6 +578,9 @@ func TestUntouchedReplacementKeepsRetainedResidueVisible(t *testing.T) {
 	if len(index) != 1 {
 		t.Fatalf("retained fixture inventory = %+v", index)
 	}
+	if life := index[0].HeldLife(); life != reconciliation.LifeRetained {
+		t.Fatalf("untouched replacement inventory life = %s, want retained", life)
+	}
 	operation := operationstore.Operation{ID: "replacement", Verb: reconciliation.Destroy}
 	realization := inventoryRealization(index[0], operation)
 	read := diffRead{operation: operation, owning: operationstore.Operation{ID: "apply"},
@@ -593,5 +596,41 @@ func TestUntouchedReplacementKeepsRetainedResidueVisible(t *testing.T) {
 	if side := recordedSide(read, "ArtifactServer/shared"); side.State != sideUnknown ||
 		!strings.Contains(side.Reason, "completed removal steps first") || strings.Contains(side.Reason, "has removed") {
 		t.Fatalf("a retained step must not read as removed: %+v", side)
+	}
+}
+
+func TestOwnedStatusListsAStartedObjectWithAnAbsentSibling(t *testing.T) {
+	first, second := clusterBlock("first", reconciliation.StageClusters, "host"), clusterBlock("second", reconciliation.StageClusters, "first")
+	plan := reconciliation.Plan{Verb: reconciliation.Apply, Blocks: []reconciliation.Block{
+		{BlockDefinition: first}, {BlockDefinition: second},
+	}}
+	for _, test := range []struct {
+		name   string
+		states reconciliation.BlockStates
+		want   bool
+	}{
+		{"both pending", nil, false},
+		{"one completed", reconciliation.BlockStates{"first": reconciliation.BlockDone}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			inventory := reconciliation.Fold(reconciliation.Member{Operation: "apply", Plan: plan, States: test.states}).Inventory()
+			if len(inventory) != 1 || inventory[0].Life != reconciliation.LifeAbsent {
+				t.Fatalf("the absent sibling should decide the raw state: %+v", inventory)
+			}
+			status := &StatusResult{}
+			addOwnedStatusRows(status, api.Catalog{}, inventoryRead{
+				inventory: inventory, objects: map[string]RealizationStatus{"OpenShiftCluster/sno": RealizationPending},
+			})
+			if !test.want {
+				if len(status.Owned) != 0 || len(status.Clusters) != 0 {
+					t.Fatalf("unstarted object is listed: %+v", status)
+				}
+				return
+			}
+			if len(status.Owned) != 1 || status.Owned[0].Life != reconciliation.LifeUnproved || status.Owned[0].Declared ||
+				len(status.Clusters) != 1 || !status.Clusters[0].Undeclared {
+				t.Fatalf("status omitted or misstated the surviving effect: %+v", status)
+			}
+		})
 	}
 }

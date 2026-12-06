@@ -1,0 +1,161 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "status",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "kind": "ContextStatus",
+    "context": {
+      "name": "lab",
+      "mode": "ready"
+    },
+    "verdict": "ok",
+    "mutationActive": false,
+    "setupChecks": [
+      {
+        "id": "controller-binding",
+        "status": "ready"
+      },
+      {
+        "id": "execution-bundle",
+        "status": "ready"
+      }
+    ],
+    "desired": {
+      "revision": "rev-0123456789abcdef0123456789abcdef",
+      "environment": "lab",
+      "counts": {
+        "filesSeen": 0,
+        "objectsDecoded": 0
+      }
+    },
+    "clusters": [
+      {
+        "name": "ocp-01",
+        "kind": "OpenShiftCluster",
+        "status": "unsupported"
+      }
+    ],
+    "storageClusters": [],
+    "shared": [],
+    "owned": [
+      {
+        "kind": "Machine",
+        "name": "rhel-01",
+        "life": "abandoned",
+        "declared": true
+      }
+    ],
+    "secrets": {
+      "declared": 0,
+      "bindings": 0
+    },
+    "readiness": [],
+    "nextSteps": [
+      "bootwright apply --dry-run --context lab",
+      "bootwright apply --context lab"
+    ],
+    "lifecycle": {
+      "operation": "op-02020202020202020202020202020202",
+      "verb": "destroy",
+      "state": "done",
+      "next": "apply",
+      "anotherBuild": false,
+      "blocks": [
+        {
+          "id": "machine-rhel-01",
+          "description": "leave rhel-01 in place",
+          "stage": "machines",
+          "state": "done",
+          "outcome": "abandoned",
+          "attempts": 1
+        },
+        {
+          "id": "substrate-host-lab-libvirt",
+          "description": "remove InfraProvider lab-libvirt",
+          "stage": "substrates",
+          "state": "done",
+          "outcome": "changed",
+          "attempts": 1
+        },
+        {
+          "id": "artifact-server-lab-artifacts",
+          "description": "remove ArtifactServer lab-artifacts",
+          "stage": "infrastructure-services",
+          "state": "done",
+          "outcome": "changed",
+          "attempts": 1
+        }
+      ],
+      "logs": [
+        "contexts/lab/operations/op-02020202020202020202020202020202/operation.jsonl",
+        "contexts/lab/operations/op-02020202020202020202020202020202/blocks/machine-rhel-01/attempt-000001.jsonl",
+        "contexts/lab/operations/op-02020202020202020202020202020202/blocks/substrate-host-lab-libvirt/attempt-000001.jsonl",
+        "contexts/lab/operations/op-02020202020202020202020202020202/blocks/artifact-server-lab-artifacts/attempt-000001.jsonl"
+      ],
+      "live": []
+    },
+    "handoff": {
+      "ready": false,
+      "reasons": [
+        "the latest operation is a destroy"
+      ]
+    },
+    "contradictions": [],
+    "capacity": {
+      "limits": [
+        {
+          "resource": "applyInvocations",
+          "unit": "count",
+          "used": 1,
+          "limit": 256
+        },
+        {
+          "resource": "invocationReceipts",
+          "unit": "count",
+          "used": 1,
+          "limit": 4096
+        },
+        {
+          "resource": "invocationBytes",
+          "unit": "bytes",
+          "used": 192,
+          "limit": 2097152
+        },
+        {
+          "resource": "selections",
+          "unit": "count",
+          "used": 1,
+          "limit": 4096
+        },
+        {
+          "resource": "revisions",
+          "unit": "count",
+          "used": 1,
+          "limit": 4096
+        },
+        {
+          "resource": "operations",
+          "unit": "count",
+          "used": 2,
+          "limit": 1024
+        },
+        {
+          "resource": "operationEntries",
+          "unit": "count",
+          "used": 28,
+          "limit": 11256
+        },
+        {
+          "resource": "operationBytes",
+          "unit": "bytes",
+          "used": 10666,
+          "limit": 142606336
+        }
+      ],
+      "warnings": []
+    }
+  },
+  "diagnostics": [],
+  "logs": []
+}

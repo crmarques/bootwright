@@ -1285,9 +1285,8 @@ rules a row cannot hold.
 | unreadable evidence: missing, corrupt or unsupported, or an operation index the store cannot read | none | none by default; with `--allow-orphans` as above, its objects unlisted | `context.unsafe-delete` without `--allow-orphans` | `status`, then `--purge --allow-orphans` |
 | an entry the walk cannot verify as the context's own | none | none | `context.state`, with or without `--allow-orphans` | remove it, or unmount a mount point, beneath the state root, then repeat |
 
-Not yet met: `status` lists only the objects the selected input declares, so it
-omits an object the owning apply realized that the input no longer declares;
-tracked as [B578](milestones/backlog.md#b578).
+[Status](cli/output.md#status-results) lists the owned inventory and marks
+objects that the selected input no longer declares.
 
 A default `--purge` after a completed destroy reads pristine evidence and
 abandons nothing, but the destroy may have left effects in place: released

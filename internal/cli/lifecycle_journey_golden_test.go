@@ -337,3 +337,56 @@ func TestOwnershipStatusAndInventoryAgreeOverGeneratedLineages(t *testing.T) {
 		})
 	}
 }
+
+func TestStatusOwnedObjectJourneys(t *testing.T) {
+	tests := []struct {
+		name               string
+		prepare            func() *lifecycletest.Fixture
+		kind, nameOfObject string
+		life               reconciliation.Life
+		declared           bool
+	}{
+		{"cli-status-trimmed-journey", func() *lifecycletest.Fixture {
+			return journeyDeclaredInventory(journeyStaged())
+		}, "ArtifactServer", "lab-artifacts", reconciliation.LifeRealized, true},
+		{"cli-status-retained-journey", func() *lifecycletest.Fixture {
+			f := journeyFixture(lifecycletest.Retaining(journeyMachine, "the installed system"))
+			journeyApply(f, journeyContext())
+			journeyDestroy(f, lifecycle.DestroyRequest{})
+			return journeyDeclaredInventory(f)
+		}, "Machine", "rhel-01", reconciliation.LifeRetained, true},
+		{"cli-status-abandoned-journey", func() *lifecycletest.Fixture {
+			f := journeyAbandoned()
+			journeyAsked(f, lifecycle.DestroyRequest{Command: lifecycle.Command{Relaxations: map[string]string{"rhel-01": lifecycle.Abandon}}})
+			return journeyDeclaredInventory(f)
+		}, "Machine", "rhel-01", reconciliation.LifeAbandoned, true},
+		{"cli-status-undeclared-journey", func() *lifecycletest.Fixture {
+			f := journeyDeclaredInventory(journeyFixture())
+			journeyApply(f, journeyContext())
+			f.Declare()
+			return f
+		}, "OpenShiftCluster", "ocp-01", reconciliation.LifeRealized, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			status := journeyStatus(test.prepare())
+			object := lifecycle.OwnedObjectSummary{Kind: test.kind, Name: test.nameOfObject, Life: test.life, Declared: test.declared}
+			if !slices.Contains(status.Owned, object) {
+				t.Fatalf("owned objects = %+v, want %+v", status.Owned, object)
+			}
+			if !test.declared && !slices.ContainsFunc(status.Clusters, func(row lifecycle.ClusterSummary) bool {
+				return row.Kind == test.kind && row.Name == test.nameOfObject && row.Undeclared && row.Status == lifecycle.RealizationDone
+			}) {
+				t.Fatalf("no longer declared cluster missing from %+v", status.Clusters)
+			}
+			if test.name != "cli-status-trimmed-journey" {
+				matchesTextGolden(t, test.name, renderJourney(t, test.name, status))
+			}
+			var encoded bytes.Buffer
+			if err := writeLifecycleStatus(&encoded, status, true); err != nil {
+				t.Fatal(err)
+			}
+			matchesGolden(t, test.name+"-json", encoded.Bytes(), true)
+		})
+	}
+}

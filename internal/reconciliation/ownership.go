@@ -237,6 +237,23 @@ type OwnedObject struct {
 	PreviousRemoval BlockState
 	Retained        bool
 	Abandoned       []string
+	hasHeldStep     bool
+}
+
+// HeldLife describes the effects attributed to the object for inventory
+// listings. The deciding step can be absent while a sibling holds effects.
+// An untouched replacement preserves residue left by its prior removal.
+func (o OwnedObject) HeldLife() Life {
+	switch {
+	case len(o.Abandoned) != 0:
+		return LifeAbandoned
+	case o.Retained && o.PreviousRemoval == BlockDone && o.CurrentRemoval.Started == "":
+		return LifeRetained
+	case o.Life == LifeAbsent && o.hasHeldStep:
+		return LifeUnproved
+	default:
+		return o.Life
+	}
 }
 
 // ObjectRemoval records the least settled started step and whether the
@@ -290,6 +307,7 @@ func (o Ownership) Inventory() []OwnedObject {
 			rows[key] = row
 		}
 		row.object.Blocks = append(row.object.Blocks, block.ID)
+		row.object.hasHeldStep = row.object.hasHeldStep || holding.Life != LifeAbsent
 		if holding.Life == LifeAbandoned {
 			row.object.Abandoned = append(row.object.Abandoned, block.ID)
 		}

@@ -739,3 +739,22 @@ func TestInventoryKeepsTheNearestStartedRemovalForTheLiveIncarnation(t *testing.
 		})
 	}
 }
+
+func TestInventoryListingKeepsAnAbandonmentBesideCarriedRetention(t *testing.T) {
+	first, second := definition("first"), definition("second")
+	first.Object, second.Object = "shared", "shared"
+	apply := planOf(t, first, second)
+	removed := slices.Clone(apply.Blocks)
+	removed[0].Inverse = &Inverse{Effects: []LocatedEffect{
+		RetainedEffect(EffectData, "host", "retained material", "kept by request"),
+	}}
+	done := BlockStates{"first": BlockDone, "second": BlockDone}
+	inventory := Fold(
+		Member{Operation: "apply", Plan: apply, States: done},
+		Member{Operation: "remove", Plan: Plan{Verb: Destroy, Blocks: removed}, States: done, Effects: map[string]EffectState{"second": EffectNoEffect}},
+		Member{Operation: "replacement", Plan: Plan{Verb: Destroy}, TakenBack: []string{"first", "second"}},
+	).Inventory()
+	if len(inventory) != 1 || !inventory[0].Retained || inventory[0].HeldLife() != LifeAbandoned {
+		t.Fatalf("replacement hid the abandonment beside a retained effect: %+v", inventory)
+	}
+}

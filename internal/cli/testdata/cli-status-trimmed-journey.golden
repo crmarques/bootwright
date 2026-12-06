@@ -41,6 +41,16 @@
       Files seen       0
       Objects decoded  0
 
+  Clusters
+  State       Cluster
+  [PENDING]   OpenShiftCluster/ocp-01
+
+  Owned objects
+  Life       Object
+  realized   ArtifactServer/lab-artifacts
+  realized   InfraProvider/lab-libvirt
+  retained   Machine/rhel-01
+
   Secrets
     Declared  0
     Bindings  1

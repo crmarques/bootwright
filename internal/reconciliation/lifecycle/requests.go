@@ -401,10 +401,11 @@ const (
 )
 
 type ClusterSummary struct {
-	Name      string
-	Kind      string
-	Status    RealizationStatus
-	Resources []ResourceSummary
+	Name       string
+	Kind       string
+	Status     RealizationStatus
+	Resources  []ResourceSummary
+	Undeclared bool
 }
 
 type ResourceSummary struct {
@@ -494,6 +495,12 @@ type ContextPath struct {
 	Present bool
 }
 
+type OwnedObjectSummary struct {
+	Kind, Name string
+	Life       reconciliation.Life
+	Declared   bool
+}
+
 type StatusResult struct {
 	Context         ContextIdentity
 	MutationActive  bool
@@ -504,6 +511,7 @@ type StatusResult struct {
 	Clusters        []ClusterSummary
 	StorageClusters []ClusterSummary
 	Shared          []ServiceSummary
+	Owned           []OwnedObjectSummary
 	Secrets         SecretSummary
 	Readiness       []ReadinessGap
 	NextSteps       []string

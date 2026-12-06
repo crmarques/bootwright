@@ -107,11 +107,9 @@ Each rule becomes a test the reviving slice names.
    named slice and a decision promote it.
 9. **Realized but undeclared objects stay visible.** A changed input over a
    completed apply can leave realized objects no longer declared. `diff`
-   lists them; `status` builds its rows from the compiled catalog only
-   (`internal/reconciliation/lifecycle/status.go`) until
-   [B578](../milestones/backlog.md#b578) builds them from the union of
-   declared and realized objects. A scenario never assumes the catalog lists
-   everything it owns.
+   lists them. [Status](../cli/output.md#status-results) combines declared
+   cluster roots with the owned inventory and marks objects absent from the
+   selected input.
 
 ## What not to do
 
