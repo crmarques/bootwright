@@ -323,6 +323,9 @@ func (r *walkRunner) respond(request lifecycle.RunRequest) (lifecycle.RunResult,
 	}
 	execution := lifecycle.Execution{ApplyOperation: r.apply, Operation: r.entropy.operation(), Context: request.Context, Block: crossed, Material: request.Material}
 	execution.ApplyProved = r.applyProved(block)
+	if result, probed := hostGuests(request); probed {
+		return result, nil
+	}
 	var evidence json.RawMessage
 	switch retirement := request.MaterialValues["retirement"]; {
 	case retirement == "tiebreaker":

@@ -420,12 +420,18 @@ same-named pool targeting another directory is foreign and refuses, naming it,
 on apply and on destroy before any effect.
 
 The networks and pool this block owns are out of use only when the host shows
-it, under the
-[removal gate](state-reconciliation.md#quiescence-before-removal): before it
-stops anything, the removal refuses while the hypervisor does not answer which
-domains are plugged into a managed network or its bridge, or answers one that
-is not shut off, naming the network and each such domain as the apply's restart
-refusal does.
+it. A fresh destroy probes the host under the
+[removal gate](state-reconciliation.md#quiescence-before-removal) before it
+registers: an unrecorded observation publishes, instead of the evidence, each
+owned active network and present trunk with whether the hypervisor answered
+for its guests and every domain but the removed Machines', which probe
+themselves (a listing past its bound says there are more). Such a domain refuses `destroy.in-use`, naming it and the
+network or trunk, with stopping or detaching it as the remedy; an unanswered
+listing reads unproved. The removal still refuses, before it stops anything,
+while the hypervisor does not answer which domains are plugged into a managed
+network or its bridge, or answers one that is not shut off, naming the
+network and each such domain as the apply's restart refusal does: that guards
+a domain started after the probe.
 
 **Reservations.** `bridge:<name>` for every managed Network, because a
 bridge name is host-global; `prefix:<masked prefix>` for every managed
@@ -1538,11 +1544,12 @@ erasure belongs to the separately selected
 which orders its verified receipt and cleanup before this claim is released.
 The claim block itself never writes a disk or turns retention into erase proof.
 
-**Quiescence.** The removal takes back only a claim, which nothing reads, so
-this block is always quiescent under the
-[removal gate](state-reconciliation.md#quiescence-before-removal) and says so;
-that gate proves the Machine's stop through its power reading instead, and
-states what a running retained host leaves unproved.
+**Quiescence.** The removal takes back only a claim, but the
+[removal gate](state-reconciliation.md#quiescence-before-removal) still proves
+the Machine stopped: its probe is the same BMC power reader
+as the entry check, over the BMC material lent to the quiescence probe, so
+`Off` is quiescent, `On` is in use with its `machine stop` command, and a
+BMC that does not prove the machine's identity and power is unproved.
 The running operating system is not this block's to stop: a removal that leaves
 the machine untouched interrupts nothing, and the installation that would
 change it has its own gate below. No effect of this block can be left half

@@ -419,6 +419,12 @@ func (p *progressPresenter) fields(values ...field) {
 // A heading owns its block: the steps under the previous one keep the rows
 // they last wrote and are not redrawn again, so a new heading opens a block of
 // its own rather than one carrying rows from above it.
+func (p *progressPresenter) opened(heading string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.heading == heading || p.pendingHeading == heading
+}
+
 func (p *progressPresenter) openHeading(heading string) {
 	if heading == "" || p.heading == heading {
 		return

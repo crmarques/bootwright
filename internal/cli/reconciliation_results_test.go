@@ -1027,3 +1027,25 @@ func TestLifecyclePlanPresenterWritesBeforeConfirmationAndStopsOnFailure(t *test
 		})
 	}
 }
+
+// A check the run makes after its first effect, such as a readiness re-proof
+// before a dependent step starts, stays under Progress: the transcript opens
+// each heading once.
+func TestACheckAfterTheFirstEffectStaysUnderProgress(t *testing.T) {
+	var out bytes.Buffer
+	presenter := NewLifecycleProgressPresenter(&out, nil)
+	ctx := context.Background()
+	presenter.ReportProgress(ctx, lifecycle.ProgressEvent{Phase: lifecycle.CheckPhase, Block: "check-server", Description: "check the server", Status: "ok"})
+	presenter.ReportProgress(ctx, lifecycle.ProgressEvent{Block: "server", Description: "serve artifacts", Status: "done", Position: 1, Total: 2})
+	presenter.ReportProgress(ctx, lifecycle.ProgressEvent{Phase: lifecycle.CheckPhase, Block: "readiness-server", Description: "prove ArtifactServer server still serves", Status: "ok"})
+	presenter.ReportProgress(ctx, lifecycle.ProgressEvent{Block: "install", Description: "install the tree", Status: "done", Position: 2, Total: 2})
+	want := "  Checks\n" +
+		"  [OK]       check the server\n" +
+		"\n  Progress\n" +
+		"  [DONE]     [1/2] serve artifacts\n" +
+		"  [OK]       prove ArtifactServer server still serves\n" +
+		"  [DONE]     [2/2] install the tree\n"
+	if out.String() != want {
+		t.Fatalf("progress = %q, want %q", out.String(), want)
+	}
+}

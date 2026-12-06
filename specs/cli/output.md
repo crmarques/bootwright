@@ -504,7 +504,9 @@ effect a destroy of the context would refuse over
 ([quiescence before removal](../state-reconciliation.md#quiescence-before-removal)),
 in `diagnostics` and on standard error before the plan; an unmet
 [removal prerequisite](../state-reconciliation.md#removal-prerequisites)
-refuses the preview instead.
+refuses the preview instead. A fresh destroy's preview and its result carry the
+same warning for each provided host that keeps using a managed service the
+destroy removes ([consumer edges](../state-reconciliation.md#consumer-edges)).
 
 Both read-only install modes use the envelope's `command` value `install`.
 When setup inspection yields a result, the preview reports `planned` when

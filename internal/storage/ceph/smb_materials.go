@@ -12,11 +12,11 @@ import (
 const maxSMBSecret = 1024
 
 func smbSecretValue(e lifecycle.Execution, object string, b SMBBinding) error {
-	value, bound := e.Material[b.SecretRef].Part(secrets.ValuePart)
-	defer clear(value)
-	if !bound {
-		return cephUnconfigured.Fail("a required Ceph credential component is not bound", "")
+	value, err := lifecycle.BoundPart(e, b.SecretRef, secrets.ValuePart)
+	if err != nil {
+		return err
 	}
+	defer clear(value)
 	if len(value) == 0 || len(value) > maxSMBSecret || !utf8.Valid(value) || bytes.ContainsAny(value, "\x00\r\n") {
 		return cephSecretInvalid.Fail("the Secret "+b.SecretRef+" that CephSMBResource "+object+" binds at "+b.Path+" is not one line of 1 to 1024 bytes of UTF-8 text",
 			"store the password in Secret "+b.SecretRef+" as one line of 1 to 1024 bytes with bootwright secret set, then apply again")

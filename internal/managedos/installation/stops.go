@@ -48,7 +48,7 @@ var (
 		Meaning: "an image or package tree no longer has the size and digest the operation froze, so nothing was published", Remedy: "take the context back with bootwright destroy --context <context> and import the image again"}
 	installArtifactServerNotApplied = diagnostics.Stop{Code: "install.artifact-server-not-applied", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "the artifact server that serves the package tree is not applied on this host, so nothing was published", Remedy: "apply the artifact server, then repeat this apply"}
+		Meaning: "the artifact server that serves the package tree is not applied on this host, so nothing was published", Remedy: "apply the artifact server when its step is not done, or restore its directories by hand as root when it is done, then repeat this apply"}
 	installGuestPolicyUnmet = diagnostics.Stop{Code: "install.guest-policy-unmet", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "the installed machine lacks the root encryption or FIPS mode its installation set only at install time", Remedy: "take the context back with bootwright destroy --context <context>, then apply again"}

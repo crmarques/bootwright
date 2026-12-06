@@ -61,7 +61,7 @@ func contractAddonRow() contractRow {
 	for _, ref := range refs {
 		objects = append(objects, co.ObjectObservation{Ref: ref, Ownership: co.Absent})
 	}
-	return contractRow{kind: instance.Kind, implementation: instance.Implementation, example: "addon-fixture", retirementOnly: true, retains: true, presence: contractAddonPresence, absence: map[string]any{"version": "addon-instance-evidence-v1", "retired": true}, noEffect: map[string]any{"version": "addon-instance-evidence-v1", "observations": objects, "checks": []co.CheckResult{{Index: 0}}, "olm": []co.OLMFacts{{Namespace: "fixture", Subscription: "fixture"}}}, drift: map[string]any{"olm": []co.OLMFacts{{Namespace: "fixture", Subscription: "fixture", InstalledCSV: "unexpected.v2.0.0"}}}}
+	return contractRow{quiescenceDerivedBy: "add-on objects retire with their cluster (specs/add-ons.md#retirement)", kind: instance.Kind, implementation: instance.Implementation, example: "addon-fixture", retirementOnly: true, retains: true, presence: contractAddonPresence, absence: map[string]any{"version": "addon-instance-evidence-v1", "retired": true}, noEffect: map[string]any{"version": "addon-instance-evidence-v1", "observations": objects, "checks": []co.CheckResult{{Index: 0}}, "olm": []co.OLMFacts{{Namespace: "fixture", Subscription: "fixture"}}}, drift: map[string]any{"olm": []co.OLMFacts{{Namespace: "fixture", Subscription: "fixture", InstalledCSV: "unexpected.v2.0.0"}}}}
 }
 func contractAddonState(state *compilation.State) *compilation.State {
 	catalog := state.Effective()

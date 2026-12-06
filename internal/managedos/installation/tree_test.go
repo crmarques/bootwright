@@ -143,7 +143,7 @@ func TestATreeApplyNamesItsRefusalsWithTheirRemedy(t *testing.T) {
 		"artifact-server-not-applied": {
 			"the artifact server that serves the package tree at " + request.Publication.Path +
 				" is not applied on this host: its private directories or its content root are missing, or the content root is not a root-owned directory only root may change, so nothing was published",
-			"apply the artifact server with bootwright apply --context lab-b --stage infrastructure-services, then repeat this apply",
+			"when the artifact server's step is not done, apply it with bootwright apply --context lab-b --stage infrastructure-services; when it is done, its directories or content root were removed after it applied, so restore them by hand on the host as root; then repeat this apply",
 		},
 	} {
 		t.Run(reason, func(t *testing.T) {

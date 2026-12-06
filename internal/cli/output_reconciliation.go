@@ -111,8 +111,12 @@ func (p *LifecycleProgressPresenter) ReportProgress(ctx context.Context, event l
 	if detail == "" {
 		detail = event.Group
 	}
+	heading := lifecyclePhaseHeading(event.Phase)
+	if heading == "Checks" && p.progress.opened("Progress") {
+		heading = "Progress"
+	}
 	p.progress.report(ctx, progressEvent{
-		Key: event.Block, Heading: lifecyclePhaseHeading(event.Phase), Label: label, Identity: identity, Detail: detail, Status: event.Status,
+		Key: event.Block, Heading: heading, Label: label, Identity: identity, Detail: detail, Status: event.Status,
 		Position: event.Position, Total: event.Total, Nested: event.Group != "",
 		Completed: event.Completed, Declared: event.Declared, Measure: p.meters.text(p.progress.clock.now(), event),
 	})
@@ -120,9 +124,9 @@ func (p *LifecycleProgressPresenter) ReportProgress(ctx context.Context, event l
 
 // lifecyclePhaseHeading separates what an operation proves before it registers
 // from what it then does. A check settles under its own heading while no
-// operation and no log exist, so Progress opens on the first effect and holds
-// effects alone: one row per block, all of them after the Logs field that says
-// where to follow them.
+// operation and no log exist, so Progress opens on the first effect, after the
+// Logs field that says where to follow the work; a check the run makes once
+// Progress is open, such as a readiness re-proof, stays under Progress.
 func lifecyclePhaseHeading(phase string) string {
 	if phase == lifecycle.CheckPhase {
 		return "Checks"

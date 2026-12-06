@@ -21,6 +21,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/ansiblerunner"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 )
 
@@ -52,15 +53,21 @@ type composedLab struct {
 	rows     map[string]contractRow
 	mutex    sync.Mutex
 	requests map[string]lifecycle.RunRequest
+	lent     map[string]map[string]secrets.Material
 	present  map[string]bool
 	acts     map[string]ledgeredAct
 	// stopped stands in for the operator's machine stop a destroy requires:
 	// every present Machine then reports its domain shut off.
 	stopped bool
+	// foreign names the domains outside this context the provider host's
+	// quiescence probe finds plugged into its network.
+	foreign []string
 }
 
 // composedRunner records each run's request for its adapter before the real
-// runner starts it.
+// runner starts it. An observation lends no material files, so it reads the
+// copy of the material its block's last mutation was lent, as a readiness
+// re-proof observes a done server whose attempt cleared its own.
 type composedRunner struct {
 	runner ansiblerunner.Runner
 	lab    *composedLab
@@ -68,7 +75,17 @@ type composedRunner struct {
 
 func (r composedRunner) Run(ctx context.Context, request lifecycle.RunRequest) (lifecycle.RunResult, error) {
 	r.lab.mutex.Lock()
-	r.lab.requests[request.Block] = request
+	if result, probed := hostGuests(request, r.lab.foreign...); probed {
+		r.lab.mutex.Unlock()
+		return result, nil
+	}
+	recorded := request
+	if request.Operation == "observe" {
+		recorded.Material = r.lab.lent[request.Block]
+	} else {
+		r.lab.lent[request.Block] = copiedMaterial(request.Material)
+	}
+	r.lab.requests[request.Block] = recorded
 	r.lab.mutex.Unlock()
 	return r.runner.Run(ctx, request)
 }
@@ -136,9 +153,21 @@ func (s sharedAutomation) StageForAdmission(ctx context.Context, _ string) (prer
 	return s.Stage(ctx)
 }
 
+func copiedMaterial(material map[string]secrets.Material) map[string]secrets.Material {
+	copied := make(map[string]secrets.Material, len(material))
+	for name, held := range material {
+		parts := map[secrets.Part][]byte{}
+		for _, part := range held.Parts() {
+			parts[part], _ = held.Part(part)
+		}
+		copied[name] = secrets.NewMaterial(parts)
+	}
+	return copied
+}
+
 func newComposedLab(t *testing.T, automation sharedAutomation) *composedLab {
 	t.Helper()
-	lab := &composedLab{t: t, rows: map[string]contractRow{}, requests: map[string]lifecycle.RunRequest{}, present: map[string]bool{}, acts: map[string]ledgeredAct{}}
+	lab := &composedLab{t: t, rows: map[string]contractRow{}, requests: map[string]lifecycle.RunRequest{}, lent: map[string]map[string]secrets.Material{}, present: map[string]bool{}, acts: map[string]ledgeredAct{}}
 	for _, row := range contractRows() {
 		if _, seen := lab.rows[row.implementation]; !seen {
 			lab.rows[row.implementation] = row
@@ -559,5 +588,105 @@ func TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner(t *testing.
 			}
 		}
 	})
+	t.Run("a stopped artifact server refuses the tree that borrows it", func(t *testing.T) {
+		t.Parallel()
+		lab := newComposedLab(t, automation)
+		_, _, _, tree := lab.groups()
+		lab.script("apply", 0, nil, map[string]ledgeredAct{tree: {Fail: true}})
+		if _, err := lab.service.Apply(bounded(t), lifecycle.ApplyRequest{ContextName: composedExample, SkipConfirmation: true, Command: lifecycle.Command{Parallelism: 16}}); err == nil {
+			t.Fatal("an apply whose tree publication failed succeeded")
+		}
+		var server reconciliation.Block
+		for _, id := range lab.blocks[tree].Dependencies {
+			if lab.blocks[id].Implementation == "artifact-server-nginx-v1" {
+				server = lab.blocks[id]
+			}
+		}
+		if server.ID == "" || !lab.isPresent(server.ID) {
+			t.Fatalf("the tree publication %s borrows no present artifact server: %v", tree, lab.blocks[tree].Dependencies)
+		}
+		failed := len(lab.adapters.marks(t))
+		lab.setPresent(server.ID, false)
+		lab.script("apply", 0, nil, nil)
+		_, err := lab.service.Apply(bounded(t), lifecycle.ApplyRequest{ContextName: composedExample, SkipConfirmation: true, Command: lifecycle.Command{Parallelism: 16}})
+		refused := false
+		for _, reported := range diagnostics.Of(err) {
+			refused = refused || reported.Code == "apply.serving-unready" && strings.Contains(reported.Message, "ArtifactServer/"+server.Object) && strings.Contains(reported.Message, tree)
+		}
+		if !refused {
+			t.Fatalf("a continuation over a stopped artifact server = %+v", diagnostics.Of(err))
+		}
+		if marks := lab.adapters.marks(t)[failed:]; position(marks, "start", tree, "apply") >= 0 {
+			t.Fatalf("the tree publication started over a stopped artifact server:\n%v", marks)
+		}
+	})
 	t.Cleanup(func() { t.Logf("wall time %s", time.Since(began)) })
+}
+
+// A domain this context does not own, plugged into a network its provider
+// host owns, refuses a fresh destroy before it registers: the host's probe
+// names the network, the domain and the remedy, no adapter runs a removal
+// and no guest is deleted. Once the domain is gone the same destroy
+// completes.
+func TestAForeignDomainOnAnOwnedNetworkRefusesBeforeRegistration(t *testing.T) {
+	t.Parallel()
+	lab := newComposedLab(t, newSharedAutomation(t))
+	services, machines, installs, tree := lab.groups()
+	lab.script("apply", 0, nil, nil)
+	result, err := lab.service.Apply(bounded(t), lifecycle.ApplyRequest{ContextName: composedExample, SkipConfirmation: true, Command: lifecycle.Command{Parallelism: 16}})
+	if err != nil {
+		t.Fatalf("the apply failed: %+v", diagnostics.Of(err))
+	}
+	requireDone(t, result, lab.plan)
+	applied := len(lab.adapters.marks(t))
+	operations := func() int {
+		status, err := lab.service.Status(bounded(t), lifecycle.StatusRequest{ContextName: composedExample, History: true})
+		if err != nil || status.History == nil {
+			t.Fatalf("status failed: %+v", diagnostics.Of(err))
+		}
+		return len(status.History.Operations)
+	}
+	registered := operations()
+	lab.script("destroy", 0, nil, nil)
+	lab.mutex.Lock()
+	lab.stopped, lab.foreign = true, []string{"hand-made"}
+	lab.mutex.Unlock()
+	reviewed, err := lab.service.Plan(bounded(t), lifecycle.PlanRequest{ContextName: composedExample, Verb: reconciliation.Destroy, Command: lifecycle.Command{Parallelism: 16}})
+	if err != nil {
+		t.Fatalf("the destroy preview failed: %+v", diagnostics.Of(err))
+	}
+	destroy := lifecycle.DestroyRequest{ContextName: composedExample, SkipConfirmation: true, Command: lifecycle.Command{Parallelism: 16}, Authorizations: reviewed.Authorizations}
+	_, err = lab.service.Destroy(bounded(t), destroy)
+	refused := false
+	for _, reported := range diagnostics.Of(err) {
+		refused = refused || reported.Code == "destroy.in-use" && strings.Contains(reported.Message, "network lab carries domain hand-made") &&
+			strings.Contains(reported.Remediation, "stop domain hand-made or detach it from network lab on the provider host")
+	}
+	if !refused {
+		t.Fatalf("a destroy over a foreign domain = %+v", diagnostics.Of(err))
+	}
+	if marks := lab.adapters.marks(t)[applied:]; slices.ContainsFunc(marks, func(mark ledgerMark) bool { return mark.Operation == "destroy" }) {
+		t.Fatalf("a refused destroy ran a removal:\n%v", marks)
+	}
+	for _, id := range machines {
+		if !lab.isPresent(id) {
+			t.Errorf("a refused destroy deleted %s", id)
+		}
+	}
+	if after := operations(); after != registered {
+		t.Fatalf("a refused destroy registered an operation: %d operations, then %d", registered, after)
+	}
+	lab.mutex.Lock()
+	lab.foreign = nil
+	lab.mutex.Unlock()
+	inverse, err := lab.plan.Inverse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err = lab.service.Destroy(bounded(t), destroy)
+	if err != nil {
+		t.Fatalf("the destroy once the domain left failed: %+v", diagnostics.Of(err))
+	}
+	requireDone(t, result, inverse)
+	requireEnded(t, lab.adapters.marks(t)[applied:], "destroy", slices.Concat(services, machines, installs, []string{tree})...)
 }

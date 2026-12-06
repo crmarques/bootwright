@@ -911,6 +911,10 @@ func (c Capability) WithDiscoveredRoots(roots DiscoveredRoots) Capability {
 	return c
 }
 
+func (Capability) UsedServiceKinds(reconciliation.Block) ([]string, error) {
+	return []string{"DNSServer", "NTPServer"}, nil
+}
+
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Boot}}, nil
 }

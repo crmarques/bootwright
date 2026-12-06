@@ -532,6 +532,7 @@ func (f Facts) Machines(relation HostRelation) []string {
 type SurvivingConsumer struct {
 	Consumer reconciliation.ObjectRef
 	Provider reconciliation.ObjectRef
+	Machine  string
 }
 
 // Removal describes inverse effects and authorization, deliberately excluding
@@ -564,6 +565,8 @@ type Probe struct {
 	RetiredWithHosts bool
 	LendProduced     func(context.Context, ProducedInput) (secrets.Material, error)
 	Relaxations      map[string][]string
+	Consumers        []SurvivingConsumer
+	Machines         []string
 }
 
 // Execution presents a read-only adapter call without effect-attempt hooks.
@@ -1095,6 +1098,10 @@ type SignOnSuspender interface {
 
 type ProducedInputConsumer interface {
 	ProducedInputs(reconciliation.Block) ([]ProducedInput, error)
+}
+
+type ServiceConsumer interface {
+	UsedServiceKinds(reconciliation.Block) ([]string, error)
 }
 
 type ProducedOutputProvider interface {

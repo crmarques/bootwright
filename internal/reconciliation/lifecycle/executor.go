@@ -232,6 +232,7 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 	run := invocation{
 		gates: gates, phases: decided.phases, deferredSource: deferred, tx: tx, store: store, approved: located, boundary: logging,
 		operation: operation, plan: plan, edges: decided.executionProof.edges, material: material, unregistered: frozenUnregistered(decided.plan), floor: decided.floor(), clusterStarts: removalStarts(operation.Verb),
+		readiness: applyReadiness(operation.Verb),
 	}
 	var refusal error
 	if operation.Verb == reconciliation.Apply {
@@ -245,6 +246,7 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 			s.options.Progress.ReportLogLocation(ctx, LogLocation{Path: result.LogLocation, Context: result.Context.Name, Operation: operation.ID})
 		}
 		boundary, result.Warnings, cause = s.converge(work, run, decided.phases, states, decided.selection)
+		result.Warnings = append(result.Warnings, s.startedRemovalWarnings(decided)...)
 	} else {
 		for _, state := range states {
 			if state == reconciliation.BlockRunning {

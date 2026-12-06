@@ -44,9 +44,14 @@ func (d Definition) passwordFile(execution lifecycle.Execution, request Request)
 	if d.PasswordFile == nil {
 		return execution, serviceUnconfigured.Fail("the managed service capability derives no password file", "")
 	}
-	bound := execution.Material[request.CredentialsRef]
-	username, _ := bound.Part(secrets.UsernamePart)
-	password, _ := bound.Part(secrets.PasswordPart)
+	username, err := lifecycle.BoundPart(execution, request.CredentialsRef, secrets.UsernamePart)
+	if err != nil {
+		return execution, err
+	}
+	password, err := lifecycle.BoundPart(execution, request.CredentialsRef, secrets.PasswordPart)
+	if err != nil {
+		return execution, err
+	}
 	defer clear(password)
 	file, err := d.PasswordFile(username, password)
 	if err != nil {

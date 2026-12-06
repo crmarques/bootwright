@@ -48,7 +48,7 @@ var (
 		Meaning: "a record the adapter wrote broke the result protocol's shape", Remedy: observeAndRepeat}
 	runnerProtocolInvalid = diagnostics.Stop{Code: "runner.protocol-invalid", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,
-		Meaning: "the adapter wrote a record where the result protocol does not admit it", Remedy: observeAndRepeat}
+		Meaning: "the adapter wrote a record where the result protocol does not admit it, such as a changed completion of a first apply attempt that published no preparation it must publish", Remedy: observeAndRepeat}
 	runnerAuthorizationUncertain = diagnostics.Stop{Code: "runner.authorization-uncertain", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseEnvironment, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the runner could not tell whether the adapter received its authorization", Remedy: observeAndRepeat}
@@ -96,7 +96,7 @@ var (
 		Meaning: "a file the adapter was to produce is not the private regular file the run expects", Remedy: readAndRepeat}
 	runnerPreparationUnrecorded = diagnostics.Stop{Code: "runner.preparation-unrecorded", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
-		Meaning: "the before-state the adapter reported could not be recorded before its effect", Remedy: observeAndRepeat}
+		Meaning: "the preparation the adapter reported could not be recorded before its effect", Remedy: observeAndRepeat}
 	runnerBindingUnavailable = diagnostics.Stop{Code: "runner.binding-unavailable", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "a bound Secret the run lends is not available to the attempt or lacks the part it needs, so no adapter ran", Remedy: "repeat the operation, which reopens its Secret bindings"}

@@ -541,13 +541,6 @@ func (HostCapability) Unsupported(state *compilation.State) []lifecycle.Refusal 
 	return Refusals(state.Effective())
 }
 
-// Quiescent is derived rather than probed. The networks and pool this block
-// owns are used by the Machines of its own context, and the same removal probes
-// every one of them, so a provider host whose Machines are down is idle too.
-func (HostCapability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {
-	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "its machines are probed in this removal"}, nil
-}
-
 func (MachineCapability) Coverage(reconciliation.Block) string { return reconciliation.CoverageDeleted }
 
 func (MachineCapability) DeletesMachine(reconciliation.Block) bool { return true }

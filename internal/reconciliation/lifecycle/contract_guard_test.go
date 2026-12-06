@@ -201,3 +201,74 @@ func TestTheGuardTiesTheRealizingRoleToItsFamily(t *testing.T) {
 		}
 	}
 }
+
+type servingContract struct {
+	Capability
+	role capability.Role
+}
+
+func (s servingContract) Contract() capability.Contract {
+	contract := capability.Contract{Role: s.role, EntryPower: capability.EntryRunning, ServesDependants: true}
+	for _, face := range ContractFaces() {
+		if face.Has(s) {
+			contract.Faces = append(contract.Faces, face.Face)
+		}
+	}
+	return contract
+}
+
+type servingRecord struct{ *recordOnly }
+
+func (s servingRecord) Contract() capability.Contract {
+	contract := capability.Contract{Role: capability.Service, EntryPower: capability.EntryRunning, ServesDependants: true}
+	for _, face := range ContractFaces() {
+		if face.Has(s) {
+			contract.Faces = append(contract.Faces, face.Face)
+		}
+	}
+	return contract
+}
+
+func TestTheContractGuardRefusesAServingBindingWithNothingLive(t *testing.T) {
+	t.Parallel()
+	binding := CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-v1"}
+	if err := CheckContract(binding, servingContract{&testCapability{}, capability.RunsOnHost}); err != nil {
+		t.Fatalf("a runs-on-host binding that serves dependants = %+v", diagnostics.Of(err))
+	}
+	for name, bound := range map[string]Capability{
+		"with the record-proves face": servingRecord{&recordOnly{testCapability: &testCapability{}}},
+		"claiming a Machine":          servingContract{&testCapability{}, capability.ClaimsMachine},
+	} {
+		reported := diagnostics.Of(CheckContract(binding, bound))
+		if len(reported) != 1 || reported[0].Code != "engine.wiring-missing" || !strings.Contains(reported[0].Message, "serves dependants only from a live service") {
+			t.Errorf("a serving binding %s: the guard returned %+v", name, reported)
+		}
+	}
+}
+
+type receiptCarrier struct {
+	Capability
+	preparation string
+}
+
+func (r receiptCarrier) Contract() capability.Contract {
+	contract := capability.Contract{Role: capability.RunsOnHost, EntryPower: capability.EntryRunning, CarriesRemovalPreparation: true, Preparation: r.preparation}
+	for _, face := range ContractFaces() {
+		if face.Has(r) {
+			contract.Faces = append(contract.Faces, face.Face)
+		}
+	}
+	return contract
+}
+
+func TestTheContractGuardRefusesAReceiptReaderThatStatesNoPreparation(t *testing.T) {
+	t.Parallel()
+	binding := CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-v1"}
+	if err := CheckContract(binding, receiptCarrier{&testCapability{}, "it records its receipt first (specs/state-reconciliation.md#operation-records)"}); err != nil {
+		t.Fatalf("a receipt reader that states its preparation = %+v", diagnostics.Of(err))
+	}
+	reported := diagnostics.Of(CheckContract(binding, receiptCarrier{Capability: &testCapability{}}))
+	if len(reported) != 1 || reported[0].Code != "engine.wiring-missing" || !strings.Contains(reported[0].Message, "reads its removal receipts only where it states why it publishes them") {
+		t.Errorf("a receipt reader with no preparation: the guard returned %+v", reported)
+	}
+}

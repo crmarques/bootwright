@@ -279,8 +279,8 @@ func treeRefusals(contextName string, request TreeRequest) map[string]error {
 		"artifact-server-not-applied": failOn(installArtifactServerNotApplied, profile,
 			"the artifact server that serves the package tree at "+request.Publication.Path+
 				" is not applied on this host: its private directories or its content root are missing, or the content root is not a root-owned directory only root may change, so nothing was published",
-			"apply the artifact server with bootwright apply --context "+contextName+
-				" --stage infrastructure-services, then repeat this apply"),
+			"when the artifact server's step is not done, apply it with bootwright apply --context "+contextName+
+				" --stage infrastructure-services; when it is done, its directories or content root were removed after it applied, so restore them by hand on the host as root; then repeat this apply"),
 	}
 }
 func (c TreeCapability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {

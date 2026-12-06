@@ -116,6 +116,13 @@ func Refusal(code, message, contextName, name, remedy string) error {
 	return &diagnostics.Failure{Diagnostics: []diagnostics.Diagnostic{refusal("secret."+code, message, contextName, name, remedy)}}
 }
 
+func UnboundRefusal(contextName, name string, part Part, remedy string) error {
+	if part == "" {
+		return Refusal("store", "the Secret "+name+" this operation bound is not available to this attempt", contextName, name, remedy)
+	}
+	return Refusal("part", "the Secret "+name+" this operation bound carries no "+string(part)+" part", contextName, name, remedy)
+}
+
 // UsageRefusal is a Refusal of how the command was invoked.
 func UsageRefusal(code, message, contextName, name, remedy string) error {
 	return &diagnostics.Failure{Diagnostics: []diagnostics.Diagnostic{refusal("secret."+code, message, contextName, name, remedy)}, Usage: true}

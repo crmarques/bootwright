@@ -222,8 +222,9 @@ The engine reopens a step's binding whole but hands a block's Go code only what
 the block's capability declares for the kind of read: an attempt of any
 operation, a start check, a binding proof, a quiescence probe, a start power
 proof, a kept power read, a registered power transition, a diff observation, a
-root reset, a sign-on suspension or resumption and an administrator credential
-update. A block is lent the Secrets its `SecretReferences` names, a
+root reset, a sign-on suspension or resumption, an administrator credential
+update and a readiness re-proof, which lends a serving step its own
+declaration. A block is lent the Secrets its `SecretReferences` names, a
 Secret it classes a trust anchor without its private key or password, and a
 root reset only the Secrets the reset names. The plan-time host-key qualifier
 is lent only the value of the known_hosts Secret its claim names. A run's files

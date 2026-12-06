@@ -7,5 +7,6 @@ func (MediaCapability) Contract() capability.Contract {
 }
 
 func (InstallCapability) Contract() capability.Contract {
-	return capability.Contract{Role: capability.Cluster, Faces: []capability.Face{capability.ProducedIdentity}, EntryPower: capability.EntryOff}
+	return capability.Contract{Role: capability.Cluster, Faces: []capability.Face{capability.ProducedIdentity}, EntryPower: capability.EntryOff,
+		Preparation: "its apply records that it boots its nodes from the image before any node is handed it, which the work area alone cannot prove (specs/state-reconciliation.md#operation-records)"}
 }

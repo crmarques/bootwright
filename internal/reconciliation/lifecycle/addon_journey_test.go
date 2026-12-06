@@ -253,7 +253,7 @@ func TestAddonInstanceEngineContinuesLostOutcomeAndSettledApplyContactsNothing(t
 		}
 	})
 }
-func TestAddonInstanceUnknownRetiresWithoutReachingUnreachableAPI(t *testing.T) {
+func TestAddonInstanceUnknownRetiresAfterAFailedApplyObservation(t *testing.T) {
 	t.Parallel()
 	eachAddon(t, func(t *testing.T, subject addonSubject) {
 		journey, adapter, _ := addonJourney(t, subject, true)
@@ -265,8 +265,8 @@ func TestAddonInstanceUnknownRetiresWithoutReachingUnreachableAPI(t *testing.T) 
 		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
 			t.Fatal(diagnostics.Of(err))
 		}
-		if !slices.Equal(adapter.calls, []string{"apply"}) {
-			t.Fatal("unknown retirement observed API", adapter.calls)
+		if !slices.Equal(adapter.calls, []string{"apply", "observe"}) {
+			t.Fatal("unknown retirement did not read its apply observation first", adapter.calls)
 		}
 	})
 }
@@ -311,7 +311,7 @@ func TestAddonInstanceContinuesWithReceiptsFromPartialFailure(t *testing.T) {
 	})
 }
 
-func TestAddonInstanceRefusesAForeignObjectAndRetiresWithoutReachingIt(t *testing.T) {
+func TestAddonInstanceRefusesAForeignObjectAndRetiresAfterAFailedApplyObservation(t *testing.T) {
 	t.Parallel()
 	eachAddon(t, func(t *testing.T, subject addonSubject) {
 		journey, adapter, block := addonJourney(t, subject, false)
@@ -328,7 +328,7 @@ func TestAddonInstanceRefusesAForeignObjectAndRetiresWithoutReachingIt(t *testin
 		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
 			t.Fatal(diagnostics.Of(err))
 		}
-		if !slices.Equal(adapter.calls, []string{"apply"}) {
+		if !slices.Equal(adapter.calls, []string{"apply", "observe"}) {
 			t.Fatal(adapter.calls)
 		}
 	})

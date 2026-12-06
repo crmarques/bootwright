@@ -235,12 +235,27 @@ func (s StageSelection) Names() []string {
 	return names
 }
 
-// Ready lists the blocks an operation may work on next: pending blocks whose
-// every dependency is durably done, in frozen plan order.
+// StartRefusal names the block's own state, or the first frozen dependency not done; zero admits.
+type StartRefusal struct {
+	State   BlockState
+	WaitsOn string
+}
+
+func AdmitStart(plan Plan, states BlockStates, block Block) StartRefusal {
+	if state := states.Of(block.ID); state != BlockPending && state != BlockFailed {
+		return StartRefusal{State: state}
+	}
+	if waits := waitingOn(plan, states, block); waits != "" {
+		return StartRefusal{State: states.Of(waits), WaitsOn: waits}
+	}
+	return StartRefusal{}
+}
+
+// Ready lists the pending blocks AdmitStart admits, in frozen plan order.
 func Ready(plan Plan, states BlockStates) []Block {
 	ready := make([]Block, 0, len(plan.Blocks))
 	for _, block := range plan.Blocks {
-		if states.Of(block.ID) != BlockPending || waitingOn(plan, states, block) != "" {
+		if states.Of(block.ID) != BlockPending || AdmitStart(plan, states, block) != (StartRefusal{}) {
 			continue
 		}
 		ready = append(ready, cloneBlock(block))

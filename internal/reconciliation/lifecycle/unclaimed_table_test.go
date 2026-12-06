@@ -70,6 +70,11 @@ func TestUnclaimedObjectTableMatchesTheEngine(t *testing.T) {
 	playbook := func(name string, enabled bool) api.Object {
 		return api.NewObject(api.CustomPlaybook, name, api.Value{}, api.MapValue(api.FieldValue{Name: "enabled", Value: api.BoolValue(enabled)}))
 	}
+	providedStep := func(name, step string) api.Object {
+		return api.NewObject(api.Machine, name, api.Value{}, api.MapValue(api.FieldValue{Name: "os", Value: api.MapValue(
+			api.FieldValue{Name: "provided", Value: api.MapValue(api.FieldValue{Name: step, Value: api.MapValue()})})}))
+	}
+	updated, registered := providedStep("updated", "updates"), providedStep("registered", "subscription")
 	storage := api.NewObject(api.CephCluster, "ceph", api.Value{}, api.MapValue())
 	proxy := managed(api.Proxy, "lab-proxy", "managed")
 	bare := machine("bare", false)
@@ -80,8 +85,10 @@ func TestUnclaimedObjectTableMatchesTheEngine(t *testing.T) {
 			nil, proxy, nil},
 		"An unclaimed managed LoadBalancer": {api.NewCatalog([]api.Object{managed(api.LoadBalancer, "edge", "managed"), managed(api.LoadBalancer, "outer", "external")}),
 			nil, managed(api.LoadBalancer, "edge", "managed"), nil},
-		"A Machine to install with no capability": {api.NewCatalog([]api.Object{bare, machine("ready", true)}), nil, bare, nil},
-		"An enabled CustomPlaybook":               {api.NewCatalog([]api.Object{tune, playbook("idle", false)}), nil, tune, nil},
+		"A Machine to install with no capability":              {api.NewCatalog([]api.Object{bare, machine("ready", true)}), nil, bare, nil},
+		"An enabled CustomPlaybook":                            {api.NewCatalog([]api.Object{tune, playbook("idle", false)}), nil, tune, nil},
+		"A provided Machine's update with no capability":       {api.NewCatalog([]api.Object{updated, machine("ready", true)}), nil, updated, nil},
+		"A provided Machine's registration with no capability": {api.NewCatalog([]api.Object{registered}), nil, registered, nil},
 		"An unclaimed object of a claimed kind": {api.NewCatalog([]api.Object{storage}), []string{string(api.CephCluster)}, storage,
 			func(api.Object) bool { return false }},
 	}
@@ -89,7 +96,24 @@ func TestUnclaimedObjectTableMatchesTheEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, row := range specTable(t, strings.Split(string(data), "\n"), "<!-- unclaimed objects -->", "Refusal", "Path", "Reason", "Remedy") {
+	rows := specTable(t, strings.Split(string(data), "\n"), "<!-- unclaimed objects -->", "Refusal", "Path", "Reason", "Remedy")
+	var reasons []string
+	for _, row := range rows {
+		reasons = append(reasons, specCode(t, row[2]))
+	}
+	probes := []api.Object{bare, updated, registered, managed(api.LoadBalancer, "edge", "managed")}
+	for _, kind := range []api.Kind{api.Proxy, api.DNSServer, api.NTPServer, api.Registry, api.ArtifactServer} {
+		probes = append(probes, managed(kind, "service", "managed"))
+	}
+	for _, object := range probes {
+		for _, predicate := range []func(api.Object) (string, bool){managedos.EffectBearing, infrastructureservices.EffectBearing} {
+			reason, bears := predicate(object)
+			if bears && !slices.Contains(reasons, reason) && !slices.Contains(reasons, strings.ReplaceAll(reason, string(object.Kind()), "<kind>")) {
+				t.Errorf("the engine refuses %s with %q, which no table row names", object.Identity(), reason)
+			}
+		}
+	}
+	for _, row := range rows {
 		name := row[0]
 		test, found := cases[name]
 		if !found {

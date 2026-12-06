@@ -386,15 +386,35 @@ func TestAnObservationCarriesTheOutcomeAndEvidenceItsProofPublished(t *testing.T
 	}
 }
 
-// The removal takes back a claim nothing reads and leaves the machine running
-// exactly as it was, so it can never interrupt anything.
-func TestARemovalHereInterruptsNothing(t *testing.T) {
-	quiescence, err := NewMachine(nil).Quiescent(context.Background(), lifecycle.Probe{})
-	if err != nil || !quiescence.Settled() {
-		t.Fatalf("quiescence = %+v, err = %v", quiescence, err)
+// A removal proves the machine stopped through the start power reader, over
+// the BMC material the quiescence probe lends: on reads live with the machine
+// stop command, off reads quiescent, and an unconfigured adapter refuses.
+func TestABareMetalQuiescenceReadsItsPowerThroughLentBMCMaterial(t *testing.T) {
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, planOf(t, reconciliation.Apply).Definitions)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if quiescence.Stop != "" {
-		t.Fatal("nothing has to be stopped for a removal that retains the machine")
+	request := fixtureRequest(t)
+	lent := map[string]secrets.Material{request.Controller.CredentialsRef: secrets.NewMaterial(map[secrets.Part][]byte{secrets.UsernamePart: []byte("u"), secrets.PasswordPart: []byte("p")})}
+	probe := lifecycle.Probe{Context: "lab", Block: plan.Blocks[0], Material: lent}
+	evidence := Evidence{Postcondition: true, Addresses: request.Addresses(), UUID: "uuid-1", Serial: "s1", Power: "On", Request: probe.Block.RequestDigest}
+	runner := &scriptedRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(t, evidence)}}
+	state, err := NewMachine(runner).Quiescent(context.Background(), probe)
+	if err != nil || state.State != lifecycle.Live || state.Stop != "bootwright machine stop --context lab --name "+request.Identity.Object {
+		t.Fatalf("a powered-on machine = %+v, %v", state, err)
+	}
+	run := runner.requests[0]
+	if !run.ReadOnly || !run.Unrecorded || run.Operation != "observe" || len(run.Material) != 1 || run.Material[request.Controller.CredentialsRef].Parts() == nil ||
+		!slices.ContainsFunc(run.Materials, func(file lifecycle.MaterialFile) bool { return file.Secret == request.Controller.CredentialsRef }) {
+		t.Fatalf("the probe ran %+v", run)
+	}
+	evidence.Power = "Off"
+	runner.result.Evidence = encode(t, evidence)
+	if state, err = NewMachine(runner).Quiescent(context.Background(), probe); err != nil || state.State != lifecycle.Quiescent {
+		t.Fatalf("a powered-off machine = %+v, %v", state, err)
+	}
+	if _, err := NewMachine(nil).Quiescent(context.Background(), probe); err == nil {
+		t.Fatal("an unconfigured adapter answered without reading power")
 	}
 }
 

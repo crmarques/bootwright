@@ -12,7 +12,6 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
-	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 func (s Service) startReach(ctx context.Context, bound Capability, execution Execution, current string) error {
@@ -83,26 +82,11 @@ func (s Service) machinePower(run invocation, execution Execution) func(context.
 }
 
 func (s Service) drivePredecessor(ctx context.Context, run invocation, execution Execution, proof BlockEvidence) error {
-	if run.material.routes(proof.Block.ID) {
-		return s.driveMachine(ctx, run.material, execution, proof, true)
-	}
-	owner, err := run.store.ReadOperation(ctx, proof.Operation)
+	material, release, err := s.servingMaterial(ctx, run, execution.Context, proof)
 	if err != nil {
 		return err
 	}
-	binding := ownBinding(owner)
-	if binding == "" {
-		return engineRecordsDamaged.Fail("the Machine's apply holds no binding for its management credential", "")
-	}
-	chain, err := appliedLineage(ctx, run.store, run.operation)
-	if err != nil {
-		return err
-	}
-	material := stepMaterial{opened: map[string]map[string]secrets.Material{}, base: chain.rebound(binding), capabilities: s.capabilities}
-	defer material.clear()
-	if _, err := s.reopenEach(ctx, execution.Context, []string{material.base}, material); err != nil {
-		return err
-	}
+	defer release()
 	return s.driveMachine(ctx, material, execution, proof, true)
 }
 

@@ -733,6 +733,8 @@ marker installs unless its apply recorded the before-state of
 bytes stay private; the diagnostic names the refused installation and the
 declaration-correction path, whose destroy plan names any erase.
 
+The tree's DVD is proved just before its extraction.
+
 ### Inverse
 
 Destroy removes the published image, the private subtree when one was
@@ -3217,7 +3219,9 @@ not answer, of the record, the file, `chronyd`'s state or `NTPSynchronized`,
 reads `unknown`, an unknown effect
 ([resolution outcomes](state-reconciliation.md#resolution-outcomes)), and the
 `time-unavailable` remedy restores it by hand. Destroy retains the configuration,
-which names the declared servers; the block's removal has no host effect.
+which names the declared servers; the block's removal has no host effect. A
+destroy that removes a managed `NTPServer` this Machine still uses names it
+under the [consumer-edge rule](state-reconciliation.md#consumer-edges).
 
 The storage preflight reports its `host.time` probe on such a Machine as
 pending, not failed, because the machines stage synchronizes the clock before
@@ -3269,7 +3273,8 @@ atomic rename publishes the tree. The extractor starts under the elevated
 process's private creation mask, so an explicit `chmod --recursive
 u=rwX,g=rX,o=` of the staged tree follows the extraction and precedes its label
 and rename, leaving the files only root and the group-root serving workers can
-read ([security](security.md#filesystem-and-artifact-safety)). A complete matching tree is reused.
+read ([security](security.md#filesystem-and-artifact-safety)). A complete matching tree is reused without
+reading the DVD.
 Incomplete staging or a tree without a complete marker is this owner's
 partial effect and is cleared before extraction. A different nonempty source
 identity is drift and stays unknown during apply resolution. Consumers read
@@ -3282,10 +3287,11 @@ twice more, five seconds apart, and any status but 200 or 206, a certificate
 failure or the last attempt's failure fails the block with its cause.
 
 An apply refuses, before it extracts or changes anything, through a named
-refusal for its `MachineInstallProfile`: `media-changed-tree` when the DVD is
-no longer a regular file of the frozen size and SHA-256, whose remedy is the
-[media store's](#media-store); `tree-source-drift` when a tree at the
-path names another source identity, whose remedy takes the context back,
+refusal for its `MachineInstallProfile`: `media-changed-tree` when the tree is
+incomplete and the DVD is no longer a regular file of the frozen size and SHA-256,
+whose remedy is the
+[media store's](#media-store); `tree-source-drift`, checked before the DVD
+is read, when a tree at the path names another source identity, whose remedy takes the context back,
 which withdraws that tree, then applies; and `artifact-server-not-applied`
 when the artifact server's private directories, `services/artifact-server`
 beneath the context's hosted directory, or its content root are missing, or

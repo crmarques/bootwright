@@ -110,6 +110,7 @@ binding Machine os-install-anaconda-v1 os-install
   RemovalUnregisterer
   SecretClassifier
   SecretReferencer
+  ServiceConsumer
   SharedClaimer
   UnsupportedReporter
   bindingProver
@@ -137,6 +138,7 @@ binding Machine os-provided-time-v1 os-provided-time
   Hosts
   SecretClassifier
   SecretReferencer
+  ServiceConsumer
   bindingProver
 binding Machine os-host-firewall-v1 os-host-firewall
   AdditionAnswerer
@@ -181,6 +183,7 @@ binding OpenShiftCluster cluster-install-agent-v1 cluster-install
   Projector
   SecretClassifier
   SecretReferencer
+  ServiceConsumer
   UnsupportedReporter
   bindingProver
 binding CephCluster storage-ceph-core-v1 storage-core
@@ -488,6 +491,7 @@ binding Proxy proxy-squid-v1 managed-service
   SecretReferencer
   UnsupportedReporter
   bindingProver
+  serves-dependants=true
 binding DNSServer dns-server-dnsmasq-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
@@ -496,6 +500,7 @@ binding DNSServer dns-server-dnsmasq-v1 managed-service
   SecretReferencer
   UnsupportedReporter
   bindingProver
+  serves-dependants=true
 binding NTPServer ntp-server-chrony-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
@@ -504,6 +509,7 @@ binding NTPServer ntp-server-chrony-v1 managed-service
   SecretReferencer
   UnsupportedReporter
   bindingProver
+  serves-dependants=true
 binding Registry registry-distribution-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
@@ -512,6 +518,7 @@ binding Registry registry-distribution-v1 managed-service
   SecretReferencer
   UnsupportedReporter
   bindingProver
+  serves-dependants=true
 binding ArtifactServer artifact-server-nginx-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
@@ -520,6 +527,7 @@ binding ArtifactServer artifact-server-nginx-v1 managed-service
   SecretReferencer
   UnsupportedReporter
   bindingProver
+  serves-dependants=true
 binding ArtifactServer mirror-files-v1 mirror-fill
   AdditionAnswerer
   ControllerPrecursor

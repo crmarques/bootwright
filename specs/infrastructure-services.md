@@ -343,6 +343,10 @@ remedy points to the retained run output, which lists every socket found
 (`TestAForeignListenerRefusalNamesTheSocketAndTheRemedy`,
 `TestAForeignListenerRemedyOffersOnlyWhatValidationAdmits`).
 
+Every managed service declares that it serves dependants: its apply
+observation is the [borrowed-readiness](state-reconciliation.md#dependency-safety-during-recovery)
+re-proof an apply runs before a step that borrows a done service starts, the
+Registry's lent its own client credential.
 Dependency readiness never establishes service ownership, and
 [controller setup](controller.md#host-identity-and-shared-prerequisites)
 reserves nothing.
@@ -546,10 +550,12 @@ resolution remains unknown only when its observation cannot be made, cannot be
 read as this request's own, or contradicts itself: absence evidence that still
 reports part of the service, or presence evidence that names none of it.
 
-**Quiescence.** A managed service's quiescence follows the Machines under the
-[removal gate](state-reconciliation.md#quiescence-before-removal); its own
+**Quiescence.** A managed service's quiescence follows the
+[consumer-edge rule](state-reconciliation.md#consumer-edges): its answer names
+each declared consumer that outlives the removal and never refuses on it, since
+a consumer on a kept managed Machine has already refused the destroy. Its own
 listener is never observed for use, because refusing on it would refuse a
-removal whose Machines are already stopped.
+removal whose consumers are already gone.
 
 ### Consumer publication
 

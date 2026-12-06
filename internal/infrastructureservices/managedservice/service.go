@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -456,13 +457,21 @@ func (s Service[R, E]) SecretClasses(block reconciliation.Block) (secrets.Classe
 	return classes.Add(secrets.EffectMaterial, frame.TLSSecret).Add(secrets.EffectMaterial, frame.CredentialsRef), nil
 }
 
-// Quiescent is derived rather than probed. What consumes a managed service is
-// the Machines and installations of this same context, and a removal probes
-// every one of them, so a service whose consumers are all idle is idle too.
-// Refusing on the service's own listener would instead refuse a removal whose
-// consumers are already gone.
-func (Service[R, E]) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {
-	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "its consumers are probed in this removal"}, nil
+// Quiescent is derived by the consumer-edge rule
+// (specs/state-reconciliation.md, Consumer edges): the engine names each
+// declared consumer that outlives this removal, and a kept managed one has
+// already refused the destroy, so the answer only names what stays outside the
+// removal's guarantee. It never refuses on the service's own listener, which
+// would refuse a removal whose consumers are already gone.
+func (Service[R, E]) Quiescent(_ context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
+	if len(probe.Consumers) == 0 {
+		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "no declared consumer outlives this removal"}, nil
+	}
+	named := make([]string, 0, len(probe.Consumers))
+	for _, consumer := range probe.Consumers {
+		named = append(named, consumer.Consumer.Kind+"/"+consumer.Consumer.Object+" on Machine/"+consumer.Machine)
+	}
+	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: strings.Join(named, ", ") + " keeps using it, outside this removal's guarantee"}, nil
 }
 
 func (s Service[R, E]) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {

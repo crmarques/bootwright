@@ -140,7 +140,7 @@ func TestClusterNetworkContinuesLostOutcomeAndSettledApplyIsOffline(t *testing.T
 		t.Fatal("retirement contacted cluster", adapter.calls)
 	}
 }
-func TestClusterNetworkUnknownRetiresWithoutAPI(t *testing.T) {
+func TestClusterNetworkUnknownRetiresAfterAFailedApplyObservation(t *testing.T) {
 	t.Parallel()
 	journey, adapter, _ := networkJourney(t)
 	adapter.lost = true
@@ -151,7 +151,7 @@ func TestClusterNetworkUnknownRetiresWithoutAPI(t *testing.T) {
 	if _, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	if !slices.Equal(adapter.calls, []string{"apply"}) {
+	if !slices.Equal(adapter.calls, []string{"apply", "observe"}) {
 		t.Fatal(adapter.calls)
 	}
 }

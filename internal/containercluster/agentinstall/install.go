@@ -727,6 +727,10 @@ func (c InstallCapability) ProducedIdentity(_ reconciliation.Block, name string,
 	return kubeconfigIdentity(value)
 }
 
+func (InstallCapability) UsedServiceKinds(reconciliation.Block) ([]string, error) {
+	return []string{"DNSServer", "NTPServer", "Proxy"}, nil
+}
+
 func (InstallCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	request, err := DecodeInstallRequest(block.Request)
 	if err != nil {

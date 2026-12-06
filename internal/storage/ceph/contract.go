@@ -6,7 +6,8 @@ import (
 )
 
 func (Capability) Contract() capability.Contract {
-	return capability.Contract{Role: capability.Cluster, Faces: []capability.Face{capability.Relax}, RetirementNeed: reconciliation.NeedHostReleased, CarriesRemovalPreparation: true, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning}
+	return capability.Contract{Role: capability.Cluster, Faces: []capability.Face{capability.Relax}, RetirementNeed: reconciliation.NeedHostReleased, CarriesRemovalPreparation: true, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning,
+		Preparation: "its manager retirement records the managers it stopped before it powers their hosts off, which no later read can prove (specs/state-reconciliation.md#operation-records)"}
 }
 
 func (ImageCapability) Contract() capability.Contract {
@@ -20,7 +21,8 @@ func (ConsumerCapability) Contract() capability.Contract {
 
 func (HostCapability) Contract() capability.Contract {
 	return capability.Contract{Role: capability.RunsOnHost, RetirementNeed: reconciliation.NeedHostReleased, CarriesRemovalPreparation: true,
-		KeptHosts: capability.Identity{Implementation: KeptHostImplementation, ContentDigest: KeptHostContentDigest()}, EntryPower: capability.EntryRunning}
+		KeptHosts: capability.Identity{Implementation: KeptHostImplementation, ContentDigest: KeptHostContentDigest()}, EntryPower: capability.EntryRunning,
+		Preparation: "its removal from a retained host records its receipt before it powers the host off, which no later read can prove (specs/state-reconciliation.md#operation-records)"}
 }
 
 func (PhysicalRetirementCapability) Contract() capability.Contract {

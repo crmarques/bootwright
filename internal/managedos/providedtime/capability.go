@@ -255,6 +255,10 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 	return nil
 }
 
+func (Capability) UsedServiceKinds(reconciliation.Block) ([]string, error) {
+	return []string{string(api.NTPServer)}, nil
+}
+
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
 }

@@ -203,11 +203,10 @@ func (MachineCapability) ValidateEvidence(block reconciliation.Block, verb recon
 	return ValidatePresence(evidence, request, block.RequestDigest)
 }
 
-// Quiescent is derived rather than probed. The removal takes back a claim,
-// which nothing reads, and leaves the machine and whatever runs on it exactly
-// as they are, so there is nothing a removal here could interrupt.
-func (MachineCapability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {
-	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "its removal retains the machine"}, nil
+// Quiescent reads the machine's power through the same management controller
+// reader as the start power proof, so a removal proves the machine stopped.
+func (c MachineCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
+	return c.StartPower(ctx, probe)
 }
 
 func (c MachineCapability) prepare(ctx context.Context, execution lifecycle.Execution) (Request, error) {

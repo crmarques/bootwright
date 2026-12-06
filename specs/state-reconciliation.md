@@ -856,12 +856,13 @@ restate the request: the request an attempt or resolution acted on is its
 block's in `plan.json`, which the operation's plan digest names and nothing
 replaces. A running attempt may additionally publish one bounded `preparation`
 object, recorded durably while the attempt is still running and before it is
-permitted to change the host. An apply attempt's preparation is the
-before-state its capability observed. A destroy attempt's preparation is the
-removal receipt its capability validates (`Execution.PrepareRemoval`, held by
-`TestRemovalReceiptIsDurableBeforeContinuationAndReadOnlyOnResolution`). It is
-written once and never replaced, so a later recovery can tell an attempt that
-was authorized to change the host from one that never reached that point. A
+permitted to change the host: its capability's durable authorization to act
+on the host, as [attempt preparations](#attempt-preparations) rules: through
+`Execution.Prepare`, or as a removal receipt through
+`Execution.PrepareRemoval` (held by
+`TestRemovalReceiptIsDurableBeforeContinuationAndReadOnlyOnResolution`). It is written once and never
+replaced, so a later recovery can tell an attempt that was authorized to
+change the host from one that never reached that point. A
 lifecycle attempt publishes it through the acknowledged `prepared` record of
 [the adapter result protocol](architecture.md#the-adapter-result-protocol): its
 capability validates it, the runner records it, and only then is the adapter
@@ -1515,7 +1516,12 @@ so it captures nothing (`removalResolution`). A positive absence of effect
 needs a check that reads its target and a step that takes back everything it
 froze. A target neither observation resolves stays `unknown`, and the removal
 refuses, registering nothing. A continuation of the apply still resolves by
-the apply's check alone.
+the apply's check alone. A step that retires offline with its cluster's hosts,
+such as an add-on instance or the cluster networking, is no exception: its
+apply observation runs first as well, and one that cannot read the cluster
+falls to the removal's check
+(`TestAFreshDestroyReadsAnOfflineRetirementsApplyObservationFirst`,
+`TestNoResolutionReadsRetiresOffline`).
 
 | Removal's check proves, after an apply observation that did not prove completion | Frozen basis | Apply effect state | Block |
 | --- | --- | --- | --- |
@@ -1813,7 +1819,13 @@ entry custody holds.
 An `attempt` starts once every dependency is `done` and the block's stage is
 selected; a `retry` is a new attempt of a failed block the selection admits,
 started under the same rules, so independent failed blocks are retried
-together (D144). Either records `running` before its first side effect and
+together (D144). The one place the engine starts an attempt, behind the
+[declared retry boundary](#declared-retry-boundary), reads the records of the
+block and of its frozen dependencies and refuses `engine.dependency-unsettled`
+unless the block is `pending` or `failed`, every frozen dependency is `done`
+and no source of it was deferred; the scheduler admits by the same predicate
+(`TestAStartWithAnUnsettledDependencyIsRefused`,
+`TestReadyAndTheSchedulerAgreeWithAdmitStart`). Either records `running` before its first side effect and
 then its [attempt outcome](#attempt-outcomes). An `observe` step is a
 resolution and records its [resolution outcome](#resolution-outcomes);
 unproved blocks are observed before any other step starts. A resolution is not
@@ -1823,8 +1835,9 @@ retried by the same invocation as any failed block is, so its dependents can
 start there too (D146). Its progress row then stays running into that retry,
 and is settled `failed` if the invocation stops before the retry starts.
 
-An attempt that cannot start, because this executable lacks its implementation
-or the store refuses to allocate its number and record `running`, performs no
+An attempt that cannot start, because this executable lacks its implementation,
+its start guard refuses it (`engine.dependency-unsettled`, which keeps its own
+diagnostic) or the store refuses to allocate its number and record `running`, performs no
 effect and records no outcome. The log-fault flag is unchanged. The invocation
 re-reads the block's record and holds what it reads: the state it had,
 `pending` or the `failed` it was retrying, or `running` when the start's final
@@ -2161,8 +2174,10 @@ retries a block at most once, and once a block it worked fails, it starts no
 further first attempt, although the failed blocks still waiting are retried.
 A failed block outside the selection is never retried, and when no failed
 block's stage is selected the operation refuses `apply.stage-excludes-retry` before any
-effect, naming the stage of the first. That refusal is decided once, before the
-invocation works any block. After it, which first attempts start depends on
+effect, naming the stage of the first. That refusal is decided over the block
+states once no block is unproved: before any work, or after this invocation's
+resolutions, which end the apply with the same refusal, their outcomes recorded
+and no other block started. After it, which first attempts start depends on
 what has settled: once a worked block fails, none start. A selection that admits no startable block also refuses
 `apply.stage-empty` before registration, naming a stage that would unblock work.
 
@@ -2336,6 +2351,29 @@ setup has not completed, or whose runtime for the running build is not
 prepared, refuses every verb that runs a block or registers, naming
 `run bootwright install`, and `status` offers it in their place.
 
+**Borrowed readiness.** Before an apply attempt starts, the engine re-proves
+each done step it borrows from (its frozen dependencies and lineage
+prerequisites) whose binding declares that it serves dependants, once per
+serving step per invocation, through that step's apply observation lent its
+own binding, the one its apply bound. A serving step done in the same
+invocation is proved by its attempt. An observation that answers anything but
+completion, or that its runner or target fails, refuses
+`apply.serving-unready`, naming the borrowing step, the serving object, the
+Machine it runs on and what the observation read, with a remedy that repeats
+the invocation's own stage and selection flags; a record the re-proof cannot
+read, a binding it cannot reopen, an undeclared lend and a cancellation stop
+with their own codes and remedies instead. Either way the refusal records nothing
+and starts no step that borrows it, and the serving step's records are left
+as they were. Nothing is repaired (B106 stays parked), no destroy, resolution
+or abandonment re-proves, and the dry run shows no row for it, as it binds no
+credential. A server that stops after its re-proof fails its dependant as
+before, so the re-proof is a detection aid, not a promise
+(`TestADoneServingStepThatStoppedRefusesItsDependentBeforeAnyEffect`,
+`TestOneReadinessRunPerServingBlockPerInvocation`,
+`TestAServingStepDoneInThisInvocationIsNotReproved`,
+`TestAPredecessorServingStepIsReprovedWithItsOwnBinding`,
+`TestAReproofThatCannotReadReturnsItsOwnCause`).
+
 ## Capability contract
 
 A capability is one binding of an API kind and implementation. Beside the
@@ -2375,8 +2413,10 @@ declared in `internal/reconciliation/capability`: its role (realizes-machine,
 claims-machine, prepares-host, runs-on-host, cluster, service or
 input-carrier), its constants (retirement need, entry power, probes
 quiescence, carries removal preparation, decided at run, retires offline,
-kept-hosts and root-reset contracts, the no-material-rule reason and the
-records-no-unknown declaration, each with its spec section) and the faces it
+kept-hosts and root-reset contracts, the no-material-rule reason, the
+records-no-unknown declaration, serves dependants and the
+[preparation](#operation-records) reason, each with its spec section) and the
+faces it
 has (start power, root reset, deletion, release, relax, abandon, controller
 independence, record proves, produced identity, carries). A per-block
 judgment stays a port method; the record only names its face. The record is
@@ -2389,8 +2429,10 @@ any other role has one of them, when relax or abandon sits outside a
 host-bound role, when carries and the input-carrier role and its carried
 kinds disagree, when a carried kind is not an API kind, when its entry power
 is not `off` or `running`, when it decides its removal at run without the
-recorded-removal methods, or when it probes quiescence without realizing a
-Machine. A kind no domain bears an effect for is carried by an input-carrier
+recorded-removal methods, when it probes quiescence without realizing a
+Machine, or when it serves dependants outside the runs-on-host and service
+roles or with the record-proves face, or when it carries removal preparation
+without the reason it publishes one. A kind no domain bears an effect for is carried by an input-carrier
 binding or declares why it bears none.
 
 A binding's role follows what its effect lives on, and
@@ -2452,7 +2494,7 @@ link its role gives, and the guard keeps realizes-machine to the
 | Removal phase | `RemovalPrerequisites` | Through the port's facts, a removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
 | Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online; its record answer, `admitted` or `refused`, is read only where its kept mode asks and only narrows it. | staged destroy |
 | Removal settlement | `RecordedRemoval`, `RemovalLoci`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
-| Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow and the [produced material](#produced-material-custody) it reads. | custody and attempts |
+| Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `ServiceConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow, the [produced material](#produced-material-custody) it reads and the [service kinds](#consumer-edges) it keeps using. | custody and attempts |
 | Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `ProofLessor`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
 | Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AdditionAnswerer`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
 | Inspection | `Projector`, `Discoverer`, `Carrier` | A binding projects the fields it observes and carries objects it realizes without a block. | diff and status |
@@ -2622,8 +2664,11 @@ claims a `ClusterAddonBinding` and reports what it cannot realize as
 
 The engine's own refusals, of objects nothing claims or refuses, are the rows
 below, and `TestUnclaimedObjectTableMatchesTheEngine` holds
-`Unrealizable` to them. An external service and a Machine whose operating
-system is provided are inputs, never refused. Whether an
+`Unrealizable` to them. An external service is an input, never refused. A
+Machine whose operating system is provided is an input except for each
+provided step it declares, `updates` or `subscription`, which bears an effect
+a capability must claim; its hostname and time steps are selected only for a
+claimed Machine, so they bear none of their own. Whether an
 object bears an effect is its domain's predicate, which composition hands the
 engine, so it names no domain kind or field. Each
 reason and remedy is the diagnostic's message and remediation, in which
@@ -2637,6 +2682,8 @@ reason and remedy is the diagnostic's message and remediation, in which
 | An unclaimed managed service | a `management: managed` Proxy, DNSServer, NTPServer, Registry or ArtifactServer of a kind no capability claims | `no capability of this executable manages the <kind> kind` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
 | An unclaimed managed LoadBalancer | a `management: managed` LoadBalancer, which no capability claims | `no capability of this executable manages the <kind> kind` | `declare spec.management: external, without machineRef, implementation or image, on <object> to use a <kind> the operator runs, or remove it from the selected Environment` |
 | A Machine to install with no capability | a Machine with `spec.os.install` or `spec.os.clusterInstalled`, its kind unbound | `no capability of this executable realizes a Machine whose operating system is not provided` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
+| A provided Machine's update with no capability | a Machine with `spec.os.provided.updates`, no capability claiming it | `no capability of this executable realizes the Machine's provided OS update` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
+| A provided Machine's registration with no capability | a Machine with `spec.os.provided.subscription`, no capability claiming it | `no capability of this executable realizes the Machine's provided registration` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
 | An enabled CustomPlaybook | a CustomPlaybook with `spec.enabled: true`, its kind unbound | `no capability of this executable runs an enabled CustomPlaybook` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
 | An unclaimed object of a claimed kind | an effect-bearing object of a bound kind none claims | `no implementation of this executable claims <object>` | `remove <object> from the selected Environment, or use an example within the supported shape such as examples/machines/lab-rhel` |
 
@@ -2753,7 +2800,9 @@ The engine's own entry checks run at their own points:
 power reading binds no Secret, a libvirt guest on the controller's own host,
 and shows `deferred`, naming every other Machine, which the apply proves
 before its first effect), the removal [gates](#gates),
-including start access on every destroy invocation, and the [operation-area
+including start access on every destroy invocation, the
+[borrowed-readiness](#dependency-safety-during-recovery) re-proof before each
+borrowing apply attempt (no dry-run row), and the [operation-area
 admission](contexts.md#operation-area-admission) before each durable write.
 
 ## Attempts and unknown outcomes
@@ -2804,6 +2853,30 @@ but `observe`, a `lend`, and the read-only operations composition admits
 preparation. An invocation no operation record names, a quiescence probe
 or a comparison, may take over no produced material: the runner refuses one
 whose request declares an output.
+
+### Attempt preparations
+
+Rule: a capability publishes an attempt's
+[preparation](#operation-records) exactly when its attempt's effect cannot be
+decided later by its own `Observe` or `ObserveRemoval`, such as an erase, a
+power-off before a removal or an inventory bound to its attempt, or when a
+later proof reads it; otherwise it publishes none. Its contract states that
+reason (`Contract().Preparation`), and the composition guard refuses a binding
+that reads its removal receipts without it. The first apply attempt whose
+adapter run carries a preparation hook publishes it before a `changed`
+completion; the runner judges such a completion without it invalid
+(`runner.protocol-invalid`), so the attempt is `unknown` and observed before
+any retry.
+
+Exceptions: an `unchanged` completion, a retry after a recorded preparation
+and a removal's run stay valid, since a converged retry and the physical
+erase's withdrawal of a retained erase publish none. Disk discovery publishes
+through `Execution.Prepare` before its run starts.
+
+Held by: `TestAChangedCompletionWithoutAPreparationIsInvalid`,
+`TestRunForRequiresAFirstApplyAttemptsPreparation`,
+`TestEveryPreparationPublisherDeclaresIt`,
+`TestTheContractGuardRefusesAReceiptReaderThatStatesNoPreparation`.
 
 ### Converging an effect
 
@@ -3163,13 +3236,17 @@ stands in for, those it reopens leniently, those its record names and those a
 completed removal gives back; the bind, the lost-binding refusals, the rebind
 and the release all read it (`TestBindingLedgerDerivesEveryBindingSetOnce`).
 
-An attempt that cannot read a bound Secret or the part it needs, in the Ansible
-runner, a managed-OS installation or an agent installation, refuses naming the
+Every reader of bound Secret material, in the Ansible runner or in Go, that
+cannot read the Secret or the part it needs refuses naming the
 exact command that repeats its operation and so reopens its bindings: the
 continuation the lifecycle handed the attempt, with `--context` and every
 `--authorize` token its frozen plan consumes, or, when the attempt carries
 none, `bootwright status --context <name>` and the command it names
-(`TestABindingRefusalNamesTheCommandThatReopensIt`). A fresh removal that
+(`TestABindingRefusalNamesTheCommandThatReopensIt`). A Go reader reads it
+through `lifecycle.BoundMaterial` or `lifecycle.BoundPart`, which refuse so, or
+names that remedy itself; a controller client's mirror trust anchor its apply
+never bound is refused with the take-back instead
+(`TestEveryGoReaderOfBoundMaterialNamesTheReopen`). A fresh removal that
 cannot prove what its effects left behind names, after each effect's own
 diagnostic, `bootwright destroy --context <name>` with the removal plan's
 `--authorize` tokens.
@@ -3478,7 +3555,7 @@ remedy.
 | Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors, effects, basis and unread, phase, the frozen order and its inverted edges, replay safety and relaxed parts | [`destroy.inverse-moved`](cli/stops.md#decisions) |
 | Kept contracts | at the decision of a continuation, preview included, and at each attempt before its effect | the kept-hosts and root-reset contract fingerprints against the operation's recorded contracts | [`engine.other-build`](cli/stops.md#decisions) |
 | Binding reopen | after confirmation, before the exclusive lock; the preview only checks the listing | each Secret binding the removal presents ([bindings of a removal](#bindings-of-a-removal)) | [`engine.binding-lost`](cli/stops.md#decisions) |
-| Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview | the survivors each removal phase froze | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
+| Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview; the [service-edge guard](#consumer-edges) only when a fresh destroy starts a removal, preview included, a temporary guard | the survivors each removal phase froze; the declared service edges of the removal plan | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
 | Kept power targets | every invocation of a staged destroy, under the exclusive lock, before the proofs below ([Kept power targets](#staged-destroy)) | `stage.keptPower` and each Machine's power through its holder's records | [`destroy.in-use`](cli/stops.md#execution-and-removal), [`destroy.kept-host-stopped`](cli/stops.md#staged-destroy-decisions) |
 | Re-proof under the lock | under the exclusive lock, before the proofs below; a continuation at its registration ([re-proof under the lock](#re-proof-under-the-lock)) | the index, the operation, the frozen plan digest and block states | [`engine.plan-moved`](cli/stops.md#decisions) |
 | Unproved-effects proof | under the exclusive lock, before registration, for a fresh destroy or a widening, and for a continuation whose record defers source proofs ([resolving an unknown outcome](#resolving-an-unknown-outcome), [keep-going removal](#keep-going-removal)) | each unproved block of the lineage, observed read-only | [`destroy.unproved-effects`](cli/stops.md#execution-and-removal) |
@@ -3802,6 +3879,11 @@ on every decode: a managed service's or an artifact server's content root and
 unit must be what its identity and kind derive, and its identity must name the
 block read and, where one runs it, the executing context, or the decode refuses
 `service.request-invalid`.
+
+A step's identity is its content digest; the request version selects only the
+decoder, so content derived differently under a fixed version is a changed step
+for every comparison
+(`TestAnOverrideAddedInterfaceReachesTheAgentConfig` pins one such derivation).
 
 A step whose removal runs an effect on kept Machines that its block contract
 does not cover names that effect's contract: a teardown on hosts that stay
@@ -4908,13 +4990,20 @@ their stop proof, and its inverse and removal observation record retirement
 from its request without contacting the hosts, as its image and host blocks'
 local destroy runs do, except a physical cluster with a retained root or
 provided tiebreaker, whose [retirement](ceph.md#manager-retirement) starts them.
+The refusal holds for any host-bound provider whose output a surviving
+consumer reads, whether or not it retires with its hosts
+(`TestANonRetiringHostBoundProviderRefusesASurvivingConsumer`), and
+[consumer edges](#consumer-edges) extend it to a declared service use.
 
-Bootwright removes and replaces only what is out of use. A Machine capability
-that probes quiescence (libvirt, KubeVirt and vSphere) proves its targets
-stopped from native state; a silent or unreadable target is unproved and
-refuses. A bare-metal Machine's capability answers quiescent without a probe,
-because its removal releases only a claim, and its stop is proved by the power
-reading at entry and, in a destroy over a destroy, by its stop step. Beyond
+Bootwright removes and replaces only what is out of use. Every quiescence
+answer is read by a probe or derived by a stated rule: a Machine capability
+(libvirt, KubeVirt, vSphere and bare metal, which reads power through its
+management controller as at entry) and the libvirt provider host probe; any
+other capability names the rule its own spec gives, and a managed service
+follows [consumer edges](#consumer-edges)
+(`TestEveryQuiescenceProbesOrNamesItsDerivation`). A probing Machine
+capability proves its targets stopped from native state; a silent or
+unreadable target is unproved and refuses. Beyond
 the entry reading, a fresh removal proves every affected Machine that probes
 quiescence stopped before registration, except a Machine the plan lists under
 `Bootwright starts and stops again`, a Machine whose proof follows a pre-stop
@@ -4936,12 +5025,11 @@ not `destroy.in-use`
 (`TestARemovalGateRefusedOnlyByOneCapabilityStopReportsThatStop`). Each Machine inverse revalidates its target
 just before removing it.
 
-Not yet met: a managed service, the artifact server or an installation
-derives its quiescence from its consumers' stop proofs. The [entry power
-check](#power-before-a-new-apply-or-destroy) reads every managed target Machine
-off once, a retained bare-metal one too, whose capability still answers
-quiescent; a provided host, which that check leaves available, proves no stop, so a destroy removes a service such a host still
-uses; tracked as [B571](milestones/backlog.md#b571).
+Not yet met: a provided host proves no stop, so a destroy removes a service
+such a host still uses; it is [named, not frozen](#consumer-edges), so a continued destroy
+does not repeat it and a whole destroy over a trimmed context does not check
+it, and a consumer in another context is not seen; tracked as
+[B571](milestones/backlog.md#b571).
 
 #### Online and pre-stop removal order
 
@@ -5168,7 +5256,7 @@ unknown, has a witness as below, so an installed host a narrowed destroy
 keeps holds the step to its own removal and is never a survivor
 (`TestAHostTheLineageRealizesNeverSurvives`). A host the plan deletes, or
 whose Machine it releases, leaves with it, by the rule a consumer's nodes
-follow below, and is never a survivor either. A provided host survives the
+follow in [consumer edges](#consumer-edges), and is never a survivor either. A provided host survives the
 destroy and needs no witness
 (`TestAnInstalledOrUnreportedHostNeedsAWitness`).
 
@@ -5236,6 +5324,43 @@ step the replacement takes over stays ordered behind every step it followed
 through a done one, so under an unchanged coverage it leaves with its host
 again (`TestAnUnchangedReplacementRetiresTheReopenedStepWithItsHostAgain`). A
 continuation of the same removal runs nothing a done step already settled.
+
+### Consumer edges
+
+A block that owns no Machine is out of use only when each consumer edge leads
+to a consumer the same removal deletes or releases off. An edge is a produced
+input, a host-bound host, or a declared service use: a binding that answers
+`lifecycle.ServiceConsumer` names the service kinds whose frozen dependencies
+it keeps using at run time (provided time: `NTPServer`; an installation:
+`DNSServer`, `NTPServer`; a cluster installation: `DNSServer`, `NTPServer`,
+`Proxy`), and each such managed service its block depends on has an edge to
+it. A consumer is located on its hosted home's node Machines, else on its own
+hosts, and leaves when every located Machine leaves (deleted, or released and
+realized, and not abandoned). The produced-input and host-bound edges are
+folded into the frozen survivors as
+[quiescence before removal](#quiescence-before-removal) states. A consumer
+whose service use or location cannot be read counts as one on a kept managed
+Machine (`TestAnUnreadableServiceUseOrLocationCountsAsSurviving`). A service
+edge is not frozen (`TestAServiceEdgeLeavesTheFrozenRemovalUnchanged`): a
+consumer on a kept managed Machine refuses `destroy.consumer-survives` for
+every provider, through a temporary guard a fresh destroy that starts a
+removal runs before registration, in its preview too
+(`TestADestroyRefusesAKeptManagedServiceConsumerWhenItStartsARemoval`); no
+production binding places a service consumer on a kept managed Machine, so the
+guard refuses only an unreadable consumer until one does. A provided produced-input consumer
+keeps refusing as above
+(`TestAProvidedProducedInputConsumerStillRefuses`); a
+consumer on a provided host or the controller is outside the guarantee, so
+the apply warns of it with `plan.consumer-outlives-destroy`, and the fresh
+destroy's preview and result name it and leave that setting as it is
+(`TestAProvidedHostConsumerOfAManagedNTPServerIsWarnedAndNamed`). The
+removal gate hands each managed service the consumers of its edges that
+outlive the removal, and its quiescence answer names them and stays
+quiescent (`TestAManagedServiceQuiescenceNamesItsOutlivingConsumers`). A
+destroy that continues an earlier removal runs neither
+(`TestTheServiceEdgeGuardSkipsAContinuedDestroy`); since only a destroy that
+starts a new flow from an apply runs them, a replacing destroy and a whole
+destroy over a staged one do not either.
 
 ## Physical disk safety
 

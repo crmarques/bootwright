@@ -51,7 +51,7 @@ type contractDoubleEvidence struct {
 }
 
 func contractDoubleRow() contractRow {
-	return contractRow{
+	return contractRow{quiescenceDerivedBy: "the double derives a settled answer (specs/state-reconciliation.md#quiescence-before-removal)",
 		kind: string(api.Machine), implementation: contractDoubleImplementation, example: "lab-rhel",
 		synthetic: "a synthetic double has no collection role",
 		presence: func(*testing.T, lifecycle.Execution) map[string]any {
