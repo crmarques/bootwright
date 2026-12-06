@@ -801,12 +801,14 @@ func TestEnrollmentWithdrawalRecordsRemovedOrAbsent(t *testing.T) {
 }
 
 func TestAFoundReadyAccountStillRunsTheStrictApply(t *testing.T) {
-	capability, execution, _, _ := enrollmentFixture(t, "ready", "report bootwright-enrollment-refused keys foreign")
+	capability, execution, ssh, _ := enrollmentFixture(t, "ready", "report bootwright-enrollment-refused keys foreign")
 	ctx, release := BeginInvocation(t.Context())
 	defer release()
 	result, err := capability.Apply(ctx, execution)
-	if err == nil || result.Outcome != reconciliation.OutcomeUnknown {
-		t.Fatalf("outcome=%s err=%v", result.Outcome, err)
+	found := diagnostics.Of(err)
+	if err == nil || result.Outcome != reconciliation.OutcomeUnknown || len(ssh.received) != 2 || !slices.Contains(ssh.received[1].command, "apply") ||
+		len(found) == 0 || !strings.Contains(found[0].Message, "has authorized keys for") || !strings.Contains(found[0].Message, "that Bootwright did not write") {
+		t.Fatalf("outcome=%s connections=%d err=%+v", result.Outcome, len(ssh.received), found)
 	}
 }
 
