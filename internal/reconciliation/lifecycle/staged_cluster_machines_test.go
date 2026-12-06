@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -164,6 +165,49 @@ func TestAKeptPhysicalNodeRefusalNamesTheClustersOwnTakeBack(t *testing.T) {
 	want := "; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context lab --from-stage machines --clusters edge (5 steps, impact release: releases Machine/node-1, releases Machine/node-2)"
 	if reported := diagnostics.Of(err); firstCode(err) != destroyStageKeepsHost.Code || !strings.HasSuffix(reported[0].Remediation, want) {
 		t.Fatalf("destroy --from-stage clusters --clusters edge returned %v", reported)
+	}
+}
+
+// WP7.4: the exit search's take-back is a typed staged-destroy exit on the
+// diagnostic, after the stop's declared exits, and its rendering is the
+// command the remedy has always named.
+func TestStageKeepsHostStillNamesItsExitSearchCommand(t *testing.T) {
+	t.Parallel()
+	cluster := physicalClusterHarness(t, false)
+	completeApply(t, cluster.h)
+	_, err := clusterDestroy(cluster.h, reconciliation.StageClusters, "edge")
+	reported := diagnostics.Of(err)
+	if firstCode(err) != destroyStageKeepsHost.Code {
+		t.Fatalf("destroy --from-stage clusters --clusters edge returned %v", reported)
+	}
+	exits := reported[0].Exits
+	found := diagnostics.Exit{Kind: diagnostics.ExitStagedDestroy, Args: []string{"--from-stage", "machines", "--clusters", "edge"}}
+	if len(exits) != len(destroyStageKeepsHost.Exits)+1 || !reflect.DeepEqual(exits[:len(destroyStageKeepsHost.Exits)], destroyStageKeepsHost.Exits) || !reflect.DeepEqual(exits[len(exits)-1], found) {
+		t.Fatalf("the refusal carries the exits %+v", exits)
+	}
+	command := renderExit(testContextName, found)
+	if command != "bootwright destroy --dry-run --context lab --from-stage machines --clusters edge" || !strings.Contains(reported[0].Remediation, "is "+command+" (5 steps") {
+		t.Fatalf("the staged exit renders %q in %q", command, reported[0].Remediation)
+	}
+}
+
+// WP7.4: renderExit renders the staged-destroy and change-input arms and
+// leaves every other kind to its stop's catalog remedy.
+func TestRenderExitRendersOnlyItsTwoArms(t *testing.T) {
+	t.Parallel()
+	for _, check := range []struct {
+		exit diagnostics.Exit
+		want string
+	}{
+		{diagnostics.Exit{Kind: diagnostics.ExitStagedDestroy, Args: []string{"--from-stage", "clusters", "--clusters", "a,b"}}, "bootwright destroy --dry-run --context lab --from-stage clusters --clusters a,b"},
+		{diagnostics.Exit{Kind: diagnostics.ExitChangeInput, Args: []string{inputEdit(inputRemove, "Network/lab"), inputEdit(inputRevert, "Machine/node-1 spec.sites[west]"), inputEdit(inputRestore, "ClusterAddon/gitops")}},
+			"remove Network/lab from the input, revert Machine/node-1 spec.sites[west], restore ClusterAddon/gitops to the input"},
+		{diagnostics.Exit{Kind: diagnostics.ExitDestroy}, ""},
+		{diagnostics.Exit{Kind: diagnostics.ExitRun, Verb: "apply"}, ""},
+	} {
+		if got := renderExit(testContextName, check.exit); got != check.want {
+			t.Errorf("renderExit(%+v) = %q, want %q", check.exit, got, check.want)
+		}
 	}
 }
 

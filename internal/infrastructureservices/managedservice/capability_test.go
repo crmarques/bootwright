@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -890,7 +891,7 @@ func TestAnObservationReturnsTheRunnersFailure(t *testing.T) {
 		"observe": capability.Observe, "observe removal": capability.ObserveRemoval,
 	} {
 		observation, err := observe(context.Background(), call)
-		if !slices.Equal(diagnostics.Of(err), diagnostics.Of(failed)) || observation.Effect != reconciliation.EffectUnknown {
+		if !reflect.DeepEqual(diagnostics.Of(err), diagnostics.Of(failed)) || observation.Effect != reconciliation.EffectUnknown {
 			t.Fatalf("%s = %+v (%v), want unknown with the runner's failure", name, observation, diagnostics.Of(err))
 		}
 	}

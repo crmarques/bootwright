@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -300,7 +301,7 @@ func TestALostFrozenBindingRefusesEveryContinuationAndRemovalBeforeAnyEffect(t *
 						before.require(t, h)
 						if attempt == 1 {
 							first = reported[0]
-						} else if reported[0] != first {
+						} else if !reflect.DeepEqual(reported[0], first) {
 							t.Fatalf("attempt %d refused %+v, the first %+v", attempt, reported[0], first)
 						}
 						reached := 0

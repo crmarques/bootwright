@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -125,7 +126,7 @@ func TestStatusPathsOnlyWhenAsked(t *testing.T) {
 	if !slices.Equal(asked.Paths, source.paths) || !slices.Equal(source.asked, []string{"lab"}) {
 		t.Fatalf("paths = %+v after asking %q", asked.Paths, source.asked)
 	}
-	if !slices.ContainsFunc(asked.Warnings, func(d diagnostics.Diagnostic) bool { return d == source.warnings[0] }) || slices.ContainsFunc(plain.Warnings, func(d diagnostics.Diagnostic) bool { return d.Code == "context.state" }) {
+	if !slices.ContainsFunc(asked.Warnings, func(d diagnostics.Diagnostic) bool { return reflect.DeepEqual(d, source.warnings[0]) }) || slices.ContainsFunc(plain.Warnings, func(d diagnostics.Diagnostic) bool { return d.Code == "context.state" }) {
 		t.Fatalf("warnings = %+v, want the paths source's warning only when asked", asked.Warnings)
 	}
 	source.err = errors.New("the host answered no")

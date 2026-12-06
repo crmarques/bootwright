@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -95,7 +96,7 @@ func TestAnApplyOverARefusedRemovalNamesTheRefusalsExit(t *testing.T) {
 				diagnostics.Of(engineOtherVerbIncomplete.Fail("an incomplete destroy must be continued before another operation", refusal[0].Remediation))[0],
 				refusal[0],
 			}
-			if got := diagnostics.Of(err); !slices.Equal(got, want) {
+			if got := diagnostics.Of(err); !reflect.DeepEqual(got, want) {
 				t.Fatalf("the apply reported %+v, want %+v", got, want)
 			}
 			before.require(t, h)
@@ -106,7 +107,7 @@ func TestAnApplyOverARefusedRemovalNamesTheRefusalsExit(t *testing.T) {
 		unknownRemoval(t, h)
 		_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 		want := diagnostics.Of(engineOtherVerbIncomplete.Fail("an incomplete destroy must be continued before another operation", "continue it with bootwright destroy --context lab"))
-		if got := diagnostics.Of(err); !slices.Equal(got, want) {
+		if got := diagnostics.Of(err); !reflect.DeepEqual(got, want) {
 			t.Fatalf("the apply reported %+v, want %+v", got, want)
 		}
 	})

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -413,7 +414,7 @@ func TestElevationRefusesBeforeSudoWhenTheExecutableOrSudoIsUnverified(t *testin
 			var stdout, stderr bytes.Buffer
 			outcome := test.elevator(elevator).Run(context.Background(), Invocation{Arguments: []string{"status"}, Output: &stdout, Error: &stderr})
 			want := diagnostics.Diagnostic{Severity: "error", Code: "runtime.privilege", Message: test.message}
-			if outcome.ExitCode != 1 || outcome.Diagnostic == nil || *outcome.Diagnostic != want {
+			if outcome.ExitCode != 1 || outcome.Diagnostic == nil || !reflect.DeepEqual(*outcome.Diagnostic, want) {
 				t.Fatalf("outcome = %+v", outcome)
 			}
 			if stdout.Len() != 0 || stderr.Len() != 0 {

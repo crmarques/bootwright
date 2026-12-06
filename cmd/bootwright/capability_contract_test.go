@@ -1940,7 +1940,7 @@ func contractObservationFailures(row contractRow, block reconciliation.Block, ca
 	for _, operation := range contractObservationOperations(row, capability, block) {
 		runner.script(lifecycle.RunResult{}, failed)
 		_, observation, err := contractCall(capability, operation, execution)
-		if !slices.Equal(diagnostics.Of(err), diagnostics.Of(failed)) || observation.Effect != reconciliation.EffectUnknown {
+		if !reflect.DeepEqual(diagnostics.Of(err), diagnostics.Of(failed)) || observation.Effect != reconciliation.EffectUnknown {
 			findings.record(row, "observe-returns-runner-failure", fmt.Sprintf("%s: %s after a runner failure returned %q (%v)", block.ID, operation, observation.Effect, diagnostics.Of(err)))
 		}
 	}

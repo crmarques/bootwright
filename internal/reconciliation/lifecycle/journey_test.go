@@ -2344,11 +2344,11 @@ func TestUnsupportedObjectsRefuseBeforeRegistration(t *testing.T) {
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	want := []diagnostics.Diagnostic{
 		{
-			Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Message: "the install profile selects spec.subscription", Field: "$.spec.os.install.profileRef", Remediation: "correct Machine/guest",
+			Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Exits: planObjectUnsupported.Exits, Message: "the install profile selects spec.subscription", Field: "$.spec.os.install.profileRef", Remediation: "correct Machine/guest",
 			Object: &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: "Machine", Name: "guest"},
 		},
 		{
-			Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Message: cluster.Reason, Remediation: cluster.Remediation,
+			Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Exits: planObjectUnsupported.Exits, Message: cluster.Reason, Remediation: cluster.Remediation,
 			Object: &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: "OpenShiftCluster", Name: "sno"},
 		},
 	}
@@ -2368,7 +2368,7 @@ func TestAnUnclaimedObjectRefusesNamingItsReasonAndRemedy(t *testing.T) {
 	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: withEnabledPlaybook()} })
 	_, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: "lab"})
 	want := []diagnostics.Diagnostic{{
-		Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Message: "no capability of this executable runs an enabled CustomPlaybook",
+		Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Exits: planObjectUnsupported.Exits, Message: "no capability of this executable runs an enabled CustomPlaybook",
 		Remediation: "remove CustomPlaybook/tune from the selected Environment, or use an example within the supported shape such as " + supportedExample,
 		Object:      &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: "CustomPlaybook", Name: "tune"},
 	}}
@@ -5008,14 +5008,14 @@ func TestUnclaimedKindsRefuseBeforeRegistration(t *testing.T) {
 	// realizes, and the remedy of leaving it out.
 	unclaimed := func(kind, name, reason string) diagnostics.Diagnostic {
 		return diagnostics.Diagnostic{
-			Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Message: reason,
+			Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Exits: planObjectUnsupported.Exits, Message: reason,
 			Remediation: "remove " + kind + "/" + name + " from the selected Environment, or use an example within the supported shape such as " + supportedExample,
 			Object:      &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: kind, Name: name},
 		}
 	}
 	want := []diagnostics.Diagnostic{
 		unclaimed("CephCluster", "ceph", "no capability of this executable realizes the CephCluster kind"),
-		{Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Message: "no capability of this executable manages the LoadBalancer kind",
+		{Severity: "error", Code: "plan.object-unsupported", Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryChangeInput, Certainty: diagnostics.CertaintyNone, Exits: planObjectUnsupported.Exits, Message: "no capability of this executable manages the LoadBalancer kind",
 			Remediation: "declare spec.management: external, without machineRef, implementation or image, on LoadBalancer/lab-balancer to use a LoadBalancer the operator runs, or remove it from the selected Environment",
 			Object:      &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: "LoadBalancer", Name: "lab-balancer"}},
 		unclaimed("Machine", "bare", "no capability of this executable realizes a Machine whose operating system is not provided"),

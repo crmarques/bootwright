@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -210,7 +211,7 @@ func requireRefusal(t *testing.T, journey *lifecycle.CapabilityJourney, adapter 
 		{Severity: "error", Code: "destroy.unproved-effects", Message: "this removal cannot prove what these effects left behind, so it registered nothing: " + lostMachine,
 			Remediation: "do what the diagnostic of each reports, then repeat bootwright destroy --context lab --authorize data-loss=<digest apply|destroy --dry-run prints>"},
 	}
-	if got := withoutObjects(diagnostics.Of(err)); !slices.Equal(got, want) {
+	if got := withoutObjects(diagnostics.Of(err)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("the refusal reported %+v, want %+v", got, want)
 	}
 	if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "observe", "observe"}) {
@@ -370,7 +371,7 @@ func TestADriftedLibvirtMachineWhoseApplyIsUnknownIsRemovedByItsDestroy(t *testi
 func withoutObjects(reported []diagnostics.Diagnostic) []diagnostics.Diagnostic {
 	for index := range reported {
 		reported[index].Object = nil
-		reported[index].Certainty, reported[index].Cause, reported[index].Recovery = "", "", ""
+		reported[index].Certainty, reported[index].Cause, reported[index].Recovery, reported[index].Exits = "", "", "", nil
 	}
 	return reported
 }

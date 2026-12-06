@@ -98,11 +98,11 @@ func TestOnlyAVariableStopTakesARaiseSiteRemedy(t *testing.T) {
 	for _, file := range parsed {
 		ast.Inspect(file, func(node ast.Node) bool {
 			call, ok := node.(*ast.CallExpr)
-			if !ok || len(call.Args) != 2 {
+			if !ok || len(call.Args) < 2 {
 				return true
 			}
 			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || selector.Sel.Name != "Fail" {
+			if !ok || (selector.Sel.Name != "Fail" || len(call.Args) != 2) && (selector.Sel.Name != "FailWith" || len(call.Args) != 3) {
 				return true
 			}
 			receiver, ok := selector.X.(*ast.Ident)

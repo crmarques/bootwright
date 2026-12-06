@@ -24,6 +24,7 @@ const (
 type Exit struct {
 	Kind ExitKind
 	Verb string
+	Args []string
 }
 
 var exitRecoveries = map[ExitKind]Recovery{

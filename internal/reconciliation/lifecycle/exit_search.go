@@ -28,8 +28,16 @@ type takeBackExit struct {
 	impacts []string
 }
 
+func (e takeBackExit) exit() diagnostics.Exit {
+	return stagedDestroyExit(e.seed)
+}
+
+func stagedDestroyExit(floor stagedFloor) diagnostics.Exit {
+	return diagnostics.Exit{Kind: diagnostics.ExitStagedDestroy, Args: floor.flags()}
+}
+
 func (e takeBackExit) command(name string) string {
-	text := contextCommand(name, "destroy --dry-run", e.seed.flags()...) + " (" + strconv.Itoa(len(e.scope)) + " steps, impact " + e.impact.String()
+	text := renderExit(name, e.exit()) + " (" + strconv.Itoa(len(e.scope)) + " steps, impact " + e.impact.String()
 	if shown := e.impacts[:min(len(e.impacts), 3)]; len(shown) != 0 {
 		text += ": " + strings.Join(shown, ", ")
 		if more := len(e.impacts) - len(shown); more != 0 {
@@ -44,14 +52,14 @@ func (s engine) exitFrom(ctx context.Context, name string, refused stagedFloor, 
 	if len(reported) != 1 || reported[0].Code != destroyStageKeepsHost.Code {
 		return err
 	}
-	exit := s.exitRemedy(ctx, name, refused, held)
-	if exit == "" {
+	text, found := s.exitRemedy(ctx, name, refused, held)
+	if len(found) == 0 {
 		return err
 	}
-	return destroyStageKeepsHost.Fail(reported[0].Message, reported[0].Remediation+"; "+exit)
+	return destroyStageKeepsHost.FailWith(reported[0].Message, reported[0].Remediation+"; "+text, append(slices.Clone(reported[0].Exits), found...))
 }
 
-func (s engine) exitRemedy(ctx context.Context, name string, refused stagedFloor, held liveState) string {
+func (s engine) exitRemedy(ctx context.Context, name string, refused stagedFloor, held liveState) (string, []diagnostics.Exit) {
 	live := held.scope.owned
 	var seeded []string
 	for _, block := range live.Blocks {
@@ -79,12 +87,47 @@ func (s engine) exitRemedy(ctx context.Context, name string, refused stagedFloor
 	slices.SortStableFunc(covering, exitOrder)
 	slices.SortStableFunc(before, exitOrder)
 	if len(covering) != 0 {
-		return "the least harmful take-back admitted over these records is " + covering[0].command(name)
+		return "the least harmful take-back admitted over these records is " + covering[0].command(name), []diagnostics.Exit{covering[0].exit()}
 	}
 	if len(before) != 0 {
-		return "or take back in two steps: first " + before[0].command(name) + ", then " + contextCommand(name, "destroy --dry-run", refused.flags()...)
+		then := stagedDestroyExit(refused)
+		return "or take back in two steps: first " + before[0].command(name) + ", then " + renderExit(name, then), []diagnostics.Exit{before[0].exit(), then}
+	}
+	return "", nil
+}
+
+func renderExit(name string, exit diagnostics.Exit) string {
+	switch exit.Kind {
+	case diagnostics.ExitStagedDestroy:
+		return contextCommand(name, "destroy --dry-run", exit.Args...)
+	case diagnostics.ExitChangeInput:
+		edits := make([]string, 0, len(exit.Args))
+		for _, arg := range exit.Args {
+			action, target, _ := strings.Cut(arg, " ")
+			switch action {
+			case inputRemove:
+				edits = append(edits, "remove "+target+" from the input")
+			case inputRestore:
+				edits = append(edits, "restore "+target+" to the input")
+			case inputRevert:
+				edits = append(edits, "revert "+target)
+			default:
+				edits = append(edits, arg)
+			}
+		}
+		return strings.Join(edits, ", ")
 	}
 	return ""
+}
+
+const (
+	inputRemove  = "remove"
+	inputRestore = "restore"
+	inputRevert  = "revert"
+)
+
+func inputEdit(action, target string) string {
+	return action + " " + target
 }
 
 func takeBackSeeds(live reconciliation.Plan, refused stagedFloor, seeded []string) []stagedFloor {

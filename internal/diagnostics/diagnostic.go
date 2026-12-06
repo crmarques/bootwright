@@ -29,6 +29,7 @@ type Diagnostic struct {
 	Cause       Cause           `json:"cause,omitempty"`
 	Recovery    Recovery        `json:"recovery,omitempty"`
 	Certainty   Certainty       `json:"-"`
+	Exits       []Exit          `json:"-"`
 }
 
 // Failure carries a refusal's diagnostics. Usage marks a refusal of how the
@@ -76,6 +77,7 @@ func Of(err error) []Diagnostic {
 				object := *out[i].Object
 				out[i].Object = &object
 			}
+			out[i].Exits = slices.Clone(out[i].Exits)
 		}
 		return out
 	}

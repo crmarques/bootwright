@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -69,7 +70,7 @@ func TestPrivilegeDiagnosticPreservesTheOutputContract(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.Command != "render effective" || result.ExitCode != 1 || result.OK || len(result.Diagnostics) != 1 || result.Diagnostics[0] != refusal || errOut.Len() != 0 {
+	if result.Command != "render effective" || result.ExitCode != 1 || result.OK || len(result.Diagnostics) != 1 || !reflect.DeepEqual(result.Diagnostics[0], refusal) || errOut.Len() != 0 {
 		t.Fatalf("envelope %+v stderr %q", result, errOut.String())
 	}
 	out.Reset()

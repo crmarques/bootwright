@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -83,7 +84,7 @@ func TestStatusAndDiffReportAClientTheCompletedApplyProvedBelowTheMinimum(t *tes
 		warning.Remediation != "run bootwright destroy --context "+testContextName+" and then bootwright apply --context "+testContextName+" to install this build's default helm, or keep the build that applied it" {
 		t.Fatalf("warning %+v", warning)
 	}
-	if diff.Warnings[0] != warning {
+	if !reflect.DeepEqual(diff.Warnings[0], warning) {
 		t.Fatalf("diff warns %+v, status %+v", diff.Warnings[0], warning)
 	}
 }

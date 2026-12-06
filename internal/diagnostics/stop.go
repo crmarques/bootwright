@@ -92,10 +92,14 @@ type Stop struct {
 }
 
 func (s Stop) Fail(message, remediation string) error {
+	return s.FailWith(message, remediation, s.Exits)
+}
+
+func (s Stop) FailWith(message, remediation string, exits []Exit) error {
 	if remediation == "" {
 		remediation = s.Remedy
 	}
-	return &Failure{Confinement: s.Confinement, RetryBoundary: s.RetryBoundary != "", Diagnostics: []Diagnostic{{Severity: "error", Code: s.Code, Message: message, Remediation: remediation, Cause: s.Cause, Recovery: s.Recovery, Certainty: s.Certainty}}}
+	return &Failure{Confinement: s.Confinement, RetryBoundary: s.RetryBoundary != "", Diagnostics: []Diagnostic{{Severity: "error", Code: s.Code, Message: message, Remediation: remediation, Cause: s.Cause, Recovery: s.Recovery, Certainty: s.Certainty, Exits: slices.Clone(exits)}}}
 }
 
 func Unproved(err error) bool {

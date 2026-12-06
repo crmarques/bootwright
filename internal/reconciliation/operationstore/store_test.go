@@ -326,7 +326,7 @@ func TestAReplacingRemovalNamesWhatItReplaces(t *testing.T) {
 			}
 			operation, frozen := arrange()
 			err := registerFixture(store, ctx, operation, frozen)
-			if !slices.Equal(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle operation replacement is invalid"))) {
+			if !reflect.DeepEqual(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle operation replacement is invalid"))) {
 				t.Fatalf("a removal replacing %s registered: %v", name, diagnostics.Of(err))
 			}
 		})
@@ -1173,7 +1173,7 @@ func TestAResolutionRecordCarriesABoundedObservationFailureOnly(t *testing.T) {
 			state = reconciliation.BlockDone
 		}
 		err := store.CompleteResolution(ctx, operation.ID, "alpha", 1, 1, reconciliation.OutcomeUnknown, refused.effect, state, nil, &failure)
-		if !slices.Equal(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle attempt failure is invalid"))) {
+		if !reflect.DeepEqual(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle attempt failure is invalid"))) {
 			t.Fatalf("%s: completion = %v", name, diagnostics.Of(err))
 		}
 	}
@@ -1216,7 +1216,7 @@ func TestAnAttemptThatDidNotCompleteKeepsItsCause(t *testing.T) {
 		effect, state, _ := reconciliation.AttemptTransition(outcome)
 		err := store.CompleteAttemptWithFailure(ctx, operation.ID, "alpha", number+1, outcome, effect, state, nil, &cause)
 		if outcome.Settled() {
-			if !slices.Equal(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle attempt failure is invalid"))) {
+			if !reflect.DeepEqual(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle attempt failure is invalid"))) {
 				t.Fatalf("a settled attempt with a cause = %v", diagnostics.Of(err))
 			}
 			if err := store.CompleteAttempt(ctx, operation.ID, "alpha", number+1, reconciliation.OutcomeFailed, reconciliation.EffectUnknown, reconciliation.BlockFailed, nil); err != nil {

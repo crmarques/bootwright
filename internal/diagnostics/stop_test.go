@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -62,5 +63,29 @@ func TestOnlyAStopWhoseEveryExitDeletesTheContextIsTerminal(t *testing.T) {
 		if check.stop.Terminal() != check.terminal {
 			t.Errorf("%s: terminal %t", check.name, check.stop.Terminal())
 		}
+	}
+}
+
+// A raised stop carries its declared exits, or the exits its raise site found
+// with their arguments, on the diagnostic, and never serializes them.
+func TestARaisedStopCarriesItsExitsOnTheDiagnostic(t *testing.T) {
+	stop := Stop{Code: "test.exits", Recovery: RecoveryFixThenRepeat, Exits: []Exit{{Kind: ExitFixTarget}, {Kind: ExitRepeat}}}
+	declared := Of(stop.Fail("x", ""))
+	if len(declared) != 1 || len(declared[0].Exits) != 2 || declared[0].Exits[0].Kind != ExitFixTarget || declared[0].Exits[1].Kind != ExitRepeat {
+		t.Fatalf("a raised stop carries %+v", declared)
+	}
+	found := []Exit{{Kind: ExitFixTarget}, {Kind: ExitStagedDestroy, Args: []string{"--from-stage", "machines"}}}
+	err := stop.FailWith("x", "", found)
+	found[1].Kind = ExitDestroy
+	instance := Of(err)
+	if len(instance[0].Exits) != 2 || instance[0].Exits[1].Kind != ExitStagedDestroy || !slices.Equal(instance[0].Exits[1].Args, []string{"--from-stage", "machines"}) {
+		t.Fatalf("a raise site's exits arrive as %+v", instance[0].Exits)
+	}
+	instance[0].Exits[0].Kind = ExitDefect
+	if again := Of(err); again[0].Exits[0].Kind != ExitFixTarget {
+		t.Fatalf("a reader changed the raised exits: %+v", again[0].Exits)
+	}
+	if data, err := json.Marshal(instance); err != nil || string(data) != `[{"severity":"error","code":"test.exits","message":"x","recovery":"fix-then-repeat"}]` {
+		t.Fatalf("the exits serialize as %s (%v)", data, err)
 	}
 }

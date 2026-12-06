@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -507,7 +508,7 @@ func TestAnUnreadableExecutablePathNamesTheLocalCopyRemedy(t *testing.T) {
 		Executable: func() (string, error) { return verifiedExecutable(path) },
 		Sudo:       func() (string, error) { reached = true; return "/usr/bin/sudo", nil },
 	}.Run(context.Background(), Invocation{Arguments: []string{"status"}, Output: io.Discard, Error: io.Discard})
-	if reached || outcome.ExitCode != 1 || outcome.Diagnostic == nil || *outcome.Diagnostic != reported[0] {
+	if reached || outcome.ExitCode != 1 || outcome.Diagnostic == nil || !reflect.DeepEqual(*outcome.Diagnostic, reported[0]) {
 		t.Fatalf("the elevation reported %#v (sudo reached: %t), want %#v", outcome.Diagnostic, reached, reported[0])
 	}
 }
@@ -547,7 +548,7 @@ func assertReplaceableExecutable(t *testing.T, err error, path, reason string) {
 		Executable: func() (string, error) { return "", err },
 		Sudo:       func() (string, error) { reached = true; return "/usr/bin/sudo", nil },
 	}.Run(context.Background(), Invocation{Arguments: []string{"status"}, Output: io.Discard, Error: io.Discard})
-	if reached || outcome.ExitCode != 1 || outcome.Diagnostic == nil || *outcome.Diagnostic != reported[0] {
+	if reached || outcome.ExitCode != 1 || outcome.Diagnostic == nil || !reflect.DeepEqual(*outcome.Diagnostic, reported[0]) {
 		t.Fatalf("the elevation reported %#v (sudo reached: %t), want %#v", outcome.Diagnostic, reached, reported[0])
 	}
 }

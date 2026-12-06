@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -28,7 +29,10 @@ func described(err error) string {
 		return ""
 	}
 	if found := diagnostics.Of(err); len(found) != 0 {
-		return fmt.Sprintf("%+v", found)
+		for index := range found {
+			found[index].Exits = nil
+		}
+		return strings.ReplaceAll(fmt.Sprintf("%+v", found), " Exits:[]", "")
 	}
 	return err.Error()
 }

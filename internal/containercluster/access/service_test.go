@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -242,7 +243,7 @@ func TestTheTargetDoesNotDependOnDeclarationOrder(t *testing.T) {
 		for _, name := range []string{"sno", "okd", "ceph", "missing"} {
 			forward, forwardErr := New(&effectiveState{objects: objects}, custody(), locate, current("lab")).Kubeconfig(context.Background(), KubeconfigRequest{Name: name})
 			reordered, reorderedErr := New(&effectiveState{objects: order}, custody(), locate, current("lab")).Kubeconfig(context.Background(), KubeconfigRequest{Name: name})
-			if (forward == nil) != (reordered == nil) || !slices.Equal(diagnostics.Of(forwardErr), diagnostics.Of(reorderedErr)) {
+			if (forward == nil) != (reordered == nil) || !reflect.DeepEqual(diagnostics.Of(forwardErr), diagnostics.Of(reorderedErr)) {
 				t.Fatalf("%s resolved differently after reordering: %v and %v", name, forwardErr, reorderedErr)
 			}
 			if forward != nil {

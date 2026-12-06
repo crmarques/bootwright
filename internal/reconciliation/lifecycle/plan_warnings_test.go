@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -21,7 +22,7 @@ func TestACapabilitysPlanWarningsAreShownAndNeverStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(preview.Warnings, func(d diagnostics.Diagnostic) bool { return d == row }) {
+	if !slices.ContainsFunc(preview.Warnings, func(d diagnostics.Diagnostic) bool { return reflect.DeepEqual(d, row) }) {
 		t.Fatalf("the preview shows %+v", preview.Warnings)
 	}
 	frozen, err := json.Marshal(frozenPlan(t, h, completeApply(t, h)))

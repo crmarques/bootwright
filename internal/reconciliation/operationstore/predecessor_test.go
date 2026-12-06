@@ -153,11 +153,11 @@ func TestAPredecessorIsAnotherApplyOperationsIdentity(t *testing.T) {
 				t.Fatal(err)
 			}
 			operation, frozen := arrange()
-			if err := validateOperation(operation); !slices.Equal(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle operation predecessor is invalid"))) {
+			if err := validateOperation(operation); !reflect.DeepEqual(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle operation predecessor is invalid"))) {
 				t.Fatalf("an operation with %s validated: %v", name, diagnostics.Of(err))
 			}
 			err := registerFixture(store, ctx, operation, frozen)
-			if !slices.Equal(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle operation predecessor is invalid"))) {
+			if !reflect.DeepEqual(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle operation predecessor is invalid"))) {
 				t.Fatalf("an operation with %s registered: %v", name, diagnostics.Of(err))
 			}
 		})
@@ -172,7 +172,7 @@ func TestPrerequisitesRefuseBesideARecordThatNamesNoPredecessor(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := registerFixture(store, ctx, additiveOperation(t, added, ""), added); !slices.Equal(diagnostics.Of(err), diagnostics.Of(want)) {
+	if err := registerFixture(store, ctx, additiveOperation(t, added, ""), added); !reflect.DeepEqual(diagnostics.Of(err), diagnostics.Of(want)) {
 		t.Fatalf("registering prerequisites without a predecessor: %v", diagnostics.Of(err))
 	}
 
@@ -190,7 +190,7 @@ func TestPrerequisitesRefuseBesideARecordThatNamesNoPredecessor(t *testing.T) {
 	}
 	record := string(area.files[path.Join(operation.ID, "operation.json")])
 	area.files[path.Join(operation.ID, "operation.json")] = []byte(strings.Replace(record, `"predecessor":"`+applied.ID+`",`, "", 1))
-	if _, err := New(area, area.logs, fixedClock()).ReadPlan(ctx, operation.ID); !slices.Equal(diagnostics.Of(err), diagnostics.Of(want)) {
+	if _, err := New(area, area.logs, fixedClock()).ReadPlan(ctx, operation.ID); !reflect.DeepEqual(diagnostics.Of(err), diagnostics.Of(want)) {
 		t.Fatalf("reading prerequisites beside a record without a predecessor: %v", diagnostics.Of(err))
 	}
 }
