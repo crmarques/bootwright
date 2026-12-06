@@ -79,47 +79,47 @@ type planCheckPresentation struct {
 }
 
 type planPresentation struct {
-	KeepGoing          bool                    `json:"keepGoing,omitempty"`
-	Checks             []planCheckPresentation `json:"checks,omitempty"`
-	Context            resultContext           `json:"context"`
-	Verb               string                  `json:"verb"`
-	Steps              []planStepPresentation  `json:"steps"`
-	Stages             []string                `json:"stages"`
-	Clusters           []string                `json:"clusters,omitempty"`
-	Machines           []string                `json:"machines,omitempty"`
-	Until              string                  `json:"until,omitempty"`
-	Waves              int                     `json:"waves"`
-	Widest             int                     `json:"widest"`
-	Bound              int                     `json:"bound"`
-	Startable          int                     `json:"startable"`
-	Later              int                     `json:"later,omitempty"`
-	Blocked            int                     `json:"blocked,omitempty"`
-	Excluded           int                     `json:"excluded,omitempty"`
-	Deferred           int                     `json:"deferred"`
-	Continuation       bool                    `json:"continuation"`
-	Settled            bool                    `json:"settled,omitempty"`
-	Finalizes          bool                    `json:"finalizes"`
-	AddsTo             string                  `json:"addsTo,omitempty"`
-	Restores           string                  `json:"restores,omitempty"`
-	Releases           []string                `json:"releases,omitempty"`
-	TakesBack          []string                `json:"takesBack,omitempty"`
-	PowersOn           []string                `json:"powersOn,omitempty"`
-	Scope              *scopePresentation      `json:"scope,omitempty"`
-	Widens             *wideningPresentation   `json:"widens,omitempty"`
-	AnotherBuild       *planBuildPresentation  `json:"anotherBuild,omitempty"`
-	Stops              []string                `json:"stops"`
-	StopsAfterOnline   []string                `json:"stopsAfterOnline"`
-	AuthorizationSteps []int                   `json:"authorizationSteps,omitempty"`
-	Authorizations     []string                `json:"authorizations,omitempty"`
-	Remains            []remainsPresentation   `json:"remains,omitempty"`
-	Plan               string                  `json:"plan,omitempty"`
-	Receipt            receiptPresentation     `json:"receipt"`
+	KeepGoing           bool                    `json:"keepGoing,omitempty"`
+	Checks              []planCheckPresentation `json:"checks,omitempty"`
+	Context             resultContext           `json:"context"`
+	Verb                string                  `json:"verb"`
+	Steps               []planStepPresentation  `json:"steps"`
+	Stages              []string                `json:"stages"`
+	Clusters            []string                `json:"clusters,omitempty"`
+	Machines            []string                `json:"machines,omitempty"`
+	Until               string                  `json:"until,omitempty"`
+	Waves               int                     `json:"waves"`
+	Widest              int                     `json:"widest"`
+	Bound               int                     `json:"bound"`
+	Startable           int                     `json:"startable"`
+	Later               int                     `json:"later,omitempty"`
+	Blocked             int                     `json:"blocked,omitempty"`
+	Excluded            int                     `json:"excluded,omitempty"`
+	Deferred            int                     `json:"deferred"`
+	Continuation        bool                    `json:"continuation"`
+	Settled             bool                    `json:"settled,omitempty"`
+	Finalizes           bool                    `json:"finalizes"`
+	AddsTo              string                  `json:"addsTo,omitempty"`
+	Restores            string                  `json:"restores,omitempty"`
+	Releases            []string                `json:"releases,omitempty"`
+	TakesBack           []string                `json:"takesBack,omitempty"`
+	PowersOn            []string                `json:"powersOn,omitempty"`
+	Scope               *scopePresentation      `json:"scope,omitempty"`
+	Widens              *wideningPresentation   `json:"widens,omitempty"`
+	AnotherBuild        *planBuildPresentation  `json:"anotherBuild,omitempty"`
+	PowerOff            []string                `json:"powerOff"`
+	PowerOffAfterOnline []string                `json:"powerOffAfterOnline"`
+	AuthorizationSteps  []int                   `json:"authorizationSteps,omitempty"`
+	Authorizations      []string                `json:"authorizations,omitempty"`
+	Remains             []remainsPresentation   `json:"remains,omitempty"`
+	Plan                string                  `json:"plan,omitempty"`
+	Receipt             receiptPresentation     `json:"receipt"`
 }
 
 func (planPresentation) resultKind() string { return "LifecyclePlan" }
 
 func displayPlan(result *lifecycle.PlanResult) planPresentation {
-	shown := planPresentation{KeepGoing: result.KeepGoing, Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Stages: displayLines(result.Stages), Until: escapeDisplayLine(result.Until), Waves: result.Waves, Widest: result.Widest, Bound: result.Bound, Startable: result.Startable, Deferred: result.Deferred, Continuation: result.Continuation, Finalizes: result.Finalizes, Settled: result.Settled, Stops: displayLines(result.Stops), StopsAfterOnline: displayLines(result.StopsAfterOnline), Authorizations: displayLines(result.Authorizations), Plan: escapeDisplayLine(result.Plan), Receipt: displayReceipt(result.Receipt)}
+	shown := planPresentation{KeepGoing: result.KeepGoing, Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Stages: displayLines(result.Stages), Until: escapeDisplayLine(result.Until), Waves: result.Waves, Widest: result.Widest, Bound: result.Bound, Startable: result.Startable, Deferred: result.Deferred, Continuation: result.Continuation, Finalizes: result.Finalizes, Settled: result.Settled, PowerOff: displayLines(result.PowerOff), PowerOffAfterOnline: displayLines(result.PowerOffAfterOnline), Authorizations: displayLines(result.Authorizations), Plan: escapeDisplayLine(result.Plan), Receipt: displayReceipt(result.Receipt)}
 	for _, check := range result.Checks {
 		shown.Checks = append(shown.Checks, planCheckPresentation{ID: escapeDisplayLine(check.ID), Status: escapeDisplayLine(check.Status), Summary: escapeDisplayLine(check.Summary), Remedy: escapeDisplayLine(check.Remedy)})
 	}
@@ -148,7 +148,7 @@ type operationPresentation struct {
 	Blocks            []operationBlockPresentation `json:"blocks"`
 	Settled           bool                         `json:"settled"`
 	Recovered         string                       `json:"recovered"`
-	Next              string                       `json:"next"`
+	NextCommand       string                       `json:"nextCommand"`
 	RemainingSteps    *remainingStepsPresentation  `json:"remainingSteps,omitempty"`
 	Scope             *scopePresentation           `json:"scope,omitempty"`
 	Remains           []remainsPresentation        `json:"remains,omitempty"`
@@ -223,7 +223,7 @@ type operationBlockPresentation struct {
 }
 
 func displayOperation(result *lifecycle.OperationResult) operationPresentation {
-	shown := operationPresentation{KeepGoing: result.KeepGoing, RetiringWithHosts: displayLines(result.RetiringWithHosts), Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Blocks: []operationBlockPresentation{}, Settled: result.Settled, Recovered: escapeDisplayLine(result.Recovered), Next: escapeDisplayLine(result.NextCommand), RemainingSteps: displayRemaining(result.Remaining), Scope: displayScope(result.Scope), Remains: displayRemains(result.Remains), Receipt: displayReceipt(result.Receipt)}
+	shown := operationPresentation{KeepGoing: result.KeepGoing, RetiringWithHosts: displayLines(result.RetiringWithHosts), Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Blocks: []operationBlockPresentation{}, Settled: result.Settled, Recovered: escapeDisplayLine(result.Recovered), NextCommand: escapeDisplayLine(result.NextCommand), RemainingSteps: displayRemaining(result.Remaining), Scope: displayScope(result.Scope), Remains: displayRemains(result.Remains), Receipt: displayReceipt(result.Receipt)}
 	for _, b := range result.Blocks {
 		block := operationBlockPresentation{ID: escapeDisplayLine(b.ID), Description: escapeDisplayLine(b.Description), Stage: escapeDisplayLine(b.Stage), State: escapeDisplayLine(b.State), Outcome: escapeDisplayLine(b.Outcome), Attempts: b.Attempts}
 		if b.Unresolved != nil {

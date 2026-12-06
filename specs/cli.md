@@ -811,7 +811,7 @@ refuses `authorize.missing` or `authorize.unneeded`, naming the consuming steps 
 in that plan and their description and the exact command that passes, before
 the ordinary confirmation and before registration. A new apply or destroy requires its managed Machines stopped or absent
 under the [initial power check](state-reconciliation.md#power-before-a-new-apply-or-destroy).
-The plan names Machines under `Stop before running`; that gate and the resolution of every effect the
+The plan names Machines under `Power off before running`; that gate and the resolution of every effect the
 removal takes back need the exclusive lock, so they follow the prompt and
 still refuse before registration. The
 [finalization](state-reconciliation.md#lifecycle-unit) of an interrupted

@@ -11,7 +11,7 @@
       clusters; a lower --from-stage widens it, which its preview and confirmation name; once
       it ends, a destroy without --from-stage removes the whole context. Once registered,
       destroy starts Machines for required guest cleanup and stops them again; Bootwright
-      starts and stops again lists them. Stop them first all the same. Repeating an unfinished
+      powers on and off again lists them. Stop them first all the same. Repeating an unfinished
       destroy continues its work. Use --keep-going to continue independent steps after a
       recorded failure its stop declares confined to its target (only an erase that finds its
       Machine running, and a host firewall removal that finds a foreign service or an inactive

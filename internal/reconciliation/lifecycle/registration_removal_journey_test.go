@@ -234,8 +234,8 @@ func TestRegisteredInstallationUnregistersBeforeItsMachineStops(t *testing.T) {
 	t.Run("registered", func(t *testing.T) {
 		journey, runner, machines := installationJourney(t, "request-lab-rhel-registered.golden")
 		preview, err := journey.Service.Plan(context.Background(), lifecycle.PlanRequest{Verb: reconciliation.Destroy, ContextName: lifecycle.JourneyContext})
-		if err != nil || !slices.Equal(preview.Stops, []string{"rhel-01"}) || !slices.Equal(preview.StopsAfterOnline, []string{"rhel-01"}) {
-			t.Fatalf("the registered preview stops %v first and %v after (%v)", preview.Stops, preview.StopsAfterOnline, err)
+		if err != nil || !slices.Equal(preview.PowerOff, []string{"rhel-01"}) || !slices.Equal(preview.PowerOffAfterOnline, []string{"rhel-01"}) {
+			t.Fatalf("the registered preview stops %v first and %v after (%v)", preview.PowerOff, preview.PowerOffAfterOnline, err)
 		}
 		_, err = journey.Service.Destroy(context.Background(), destroy)
 		reported := diagnostics.Of(err)
@@ -258,8 +258,8 @@ func TestRegisteredInstallationUnregistersBeforeItsMachineStops(t *testing.T) {
 	t.Run("not registered", func(t *testing.T) {
 		journey, runner, machines := installationJourney(t, "request-lab-rhel.golden")
 		preview, err := journey.Service.Plan(context.Background(), lifecycle.PlanRequest{Verb: reconciliation.Destroy, ContextName: lifecycle.JourneyContext})
-		if err != nil || !slices.Equal(preview.Stops, []string{"rhel-01"}) || len(preview.StopsAfterOnline) != 0 {
-			t.Fatalf("the preview stops %v first and %v after (%v)", preview.Stops, preview.StopsAfterOnline, err)
+		if err != nil || !slices.Equal(preview.PowerOff, []string{"rhel-01"}) || len(preview.PowerOffAfterOnline) != 0 {
+			t.Fatalf("the preview stops %v first and %v after (%v)", preview.PowerOff, preview.PowerOffAfterOnline, err)
 		}
 		_, err = journey.Service.Destroy(context.Background(), destroy)
 		if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "lifecycle.start-power" || !strings.Contains(reported[0].Remediation, stop) {

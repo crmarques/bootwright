@@ -37,7 +37,7 @@ func TestStartPowerAndQuiescenceSkipOnlyTheAbandonedMachine(t *testing.T) {
 	completeApply(t, h)
 	command := Command{Relaxations: abandoning("node-b")}
 	removal, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName, Command: command})
-	if err != nil || !slices.Equal(removal.Stops, []string{"node-a"}) {
+	if err != nil || !slices.Equal(removal.PowerOff, []string{"node-a"}) {
 		t.Fatalf("the abandoning destroy preview = %+v, %v", removal, diagnostics.Of(err))
 	}
 	first.readings = nil

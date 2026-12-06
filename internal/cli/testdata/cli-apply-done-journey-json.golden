@@ -158,7 +158,7 @@
     ],
     "settled": false,
     "recovered": "",
-    "next": "",
+    "nextCommand": "",
     "receipt": {
       "operation": "op-01010101010101010101010101010101",
       "verb": "apply",

@@ -175,7 +175,7 @@
     ],
     "settled": false,
     "recovered": "",
-    "next": "",
+    "nextCommand": "",
     "remains": [
       {
         "place": "controller",

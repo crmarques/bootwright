@@ -54,8 +54,8 @@
       "op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a",
       "op-0a4b8c2d6e1f3a5b7c9d0e2f4a6b8c1d"
     ],
-    "stops": [],
-    "stopsAfterOnline": [],
+    "powerOff": [],
+    "powerOffAfterOnline": [],
     "receipt": {
       "operation": "op-0a4b8c2d6e1f3a5b7c9d0e2f4a6b8c1d",
       "verb": "plan",

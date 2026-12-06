@@ -1741,7 +1741,7 @@ removal finds custody holding it and keeps nothing more; a crash before the
 publication leaves it in the work area alone. An observation or publication
 that fails records the removal attempt `failed` before its inverse ran, so the
 copy is never in neither place. This holds whatever the nodes' power state, so
-a destroy that waited on its `Stop before running` Machines loses nothing. An unproved
+a destroy that waited on its `Power off before running` Machines loses nothing. An unproved
 copy never replaces an entry custody holds, a proved capture of the same entry
 clears the mark, and the entry is withdrawn as every entry is. No record, log,
 evidence or adapter output carries
@@ -4898,7 +4898,7 @@ and names the next command. That command makes its own entry proof. A settled ve
 #### Entry set
 
 The decision computes the entry set once, and admission, the plan's
-`Stop before running` field and an interrupted bookkeeping's guard all read
+`Power off before running` field and an interrupted bookkeeping's guard all read
 it (`TestThePreviewStopsTheEntrySetAdmissionReads`). Automatic preparation
 proves off the managed Machines its following installation (which shares
 that check) can realize: none pending outside a scoped selection, and none
@@ -5020,7 +5020,7 @@ as when the removal keeps a node, it refuses before registration, before any qui
 would answer, naming the consumer and what it consumes. The apply's `--dry-run` preview
 warns of each such consumer with `plan.consumer-outlives-destroy`, from the
 decision taken over the apply's inverse. It is not an
-online effect, its Machines are `Stop before running`, its quiescence derives from
+online effect, its Machines are `Power off before running`, its quiescence derives from
 their stop proof, and its inverse and removal observation record retirement
 from its request without contacting the hosts, as its image and host blocks'
 local destroy runs do, except a physical cluster with a retained root or
@@ -5041,7 +5041,7 @@ capability proves its targets stopped from native state; a silent or
 unreadable target is unproved and refuses. Beyond
 the entry reading, a fresh removal proves every affected Machine that probes
 quiescence stopped before registration, except a Machine the plan lists under
-`Bootwright starts and stops again`, a Machine whose proof follows a pre-stop
+`Bootwright powers on and off again`, a Machine whose proof follows a pre-stop
 block, and a contained hosted Machine, all below; a destroy over a destroy proves every managed target
 stopped at its stop step before the first effect that needs it. It reports
 `destroy.in-use` with the stop commands of the targets read
@@ -5072,8 +5072,8 @@ A block is online when it does not retire and row d of its
 [power column](#removal-power-column) states `on` for a Machine: its effects
 are removed while those Machines remain reachable. Only Machine blocks whose inverse dependency closure contains
 such an effect defer the initial stop proof. The plan lists them under
-`Bootwright starts and stops again`; like every managed Machine, they are also
-`Stop before running`, because entry proves them off first. The
+`Bootwright powers on and off again`; like every managed Machine, they are also
+`Power off before running`, because entry proves them off first. The
 engine durably completes every required online effect before probing all
 remaining deferred Machines. A deferred Machine still running is stopped
 gracefully through its identified power path and proved stopped; an unproved
@@ -5145,7 +5145,7 @@ and its own published content and that no other block's inverse or retirement
 reads, such as an installation's unregistration from its subscription service.
 Machine blocks whose inverse dependency closure contains such a block, and
 that no online effect already defers, skip the initial stop proof and are
-listed under `Bootwright starts and stops again`. The removal plan freezes
+listed under `Bootwright powers on and off again`. The removal plan freezes
 that order as edges: a pre-stop block waits on no step, each step that waited
 on one waits on what it waited on instead, and every other step without
 another wait waits on every pre-stop block, its original edges kept in

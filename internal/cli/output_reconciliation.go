@@ -249,15 +249,15 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 	if len(result.External) != 0 {
 		closing = append(closing, field{Label: "External", Value: strings.Join(displayLines(result.External), ", ") + ", run outside this context; no step waits for them"})
 	}
-	if len(result.Stops) != 0 {
-		label := "Stop before running"
+	if len(result.PowerOff) != 0 {
+		label := "Power off before running"
 		if selected {
-			label = "Stop before running (fleet)"
+			label = "Power off before running (fleet)"
 		}
-		closing = append(closing, field{Label: label, Value: strings.Join(result.Stops, ", ")})
+		closing = append(closing, field{Label: label, Value: strings.Join(result.PowerOff, ", ")})
 	}
-	if len(result.StopsAfterOnline) != 0 {
-		closing = append(closing, field{Label: "Bootwright starts and stops again", Value: strings.Join(result.StopsAfterOnline, ", ")})
+	if len(result.PowerOffAfterOnline) != 0 {
+		closing = append(closing, field{Label: "Bootwright powers on and off again", Value: strings.Join(result.PowerOffAfterOnline, ", ")})
 	}
 	closing = append(closing, planClosing(result)...)
 	writeRemains(text, result.Remains, remainsTitle)

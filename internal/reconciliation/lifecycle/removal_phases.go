@@ -550,7 +550,7 @@ func compareSurvivors(a, b SurvivingConsumer) int {
 	return cmp.Or(strings.Compare(a.Consumer.Kind, b.Consumer.Kind), strings.Compare(a.Consumer.Object, b.Consumer.Object), strings.Compare(a.Provider.Kind, b.Provider.Kind), strings.Compare(a.Provider.Object, b.Provider.Object))
 }
 
-func stopsAfterOnline(plan reconciliation.Plan, phases removalPhases, states reconciliation.BlockStates) []string {
+func powerOffAfterOnline(plan reconciliation.Plan, phases removalPhases, states reconciliation.BlockStates) []string {
 	var names []string
 	for _, block := range plan.Blocks {
 		if (phases.machines[block.ID] || phases.preStopMachines[block.ID]) && states.Of(block.ID) != reconciliation.BlockDone && !slices.Contains(names, block.Object) {

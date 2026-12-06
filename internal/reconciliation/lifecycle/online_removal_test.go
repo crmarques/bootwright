@@ -67,7 +67,7 @@ func TestOnlineRemovalPausesBeforeMachinesAndContinuesAfterOperatorStop(t *testi
 		"machine": {State: Live, Reason: "its domain is running", Stop: "bootwright machine stop --context lab --name machine"},
 	}
 	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
-	if err != nil || slices.Contains(preview.Stops, "machine") || !slices.Equal(preview.StopsAfterOnline, []string{"machine"}) {
+	if err != nil || slices.Contains(preview.PowerOff, "machine") || !slices.Equal(preview.PowerOffAfterOnline, []string{"machine"}) {
 		t.Fatalf("online removal preview = %+v (%v)", preview, err)
 	}
 	result, err := destroy(h)
@@ -87,7 +87,7 @@ func TestOnlineRemovalPausesBeforeMachinesAndContinuesAfterOperatorStop(t *testi
 	}
 	paused := result.Receipt.Operation
 	preview, err = h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
-	if err != nil || !preview.Continuation || !slices.Equal(preview.StopsAfterOnline, []string{"machine"}) {
+	if err != nil || !preview.Continuation || !slices.Equal(preview.PowerOffAfterOnline, []string{"machine"}) {
 		t.Fatalf("paused preview = %+v (%v)", preview, err)
 	}
 	h.capability.quiescence["machine"] = Quiescence{State: Quiescent}
@@ -317,7 +317,7 @@ func TestHostBoundEffectRetiresWithItsHostsWhichStopFirst(t *testing.T) {
 	stop := "bootwright machine stop --context lab --name rhel-01"
 	h.capability.quiescence = map[string]Quiescence{"machine": {State: Live, Reason: "its domain is running", Stop: stop}}
 	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
-	if err != nil || !slices.Contains(preview.Stops, "rhel-01") || len(preview.StopsAfterOnline) != 0 {
+	if err != nil || !slices.Contains(preview.PowerOff, "rhel-01") || len(preview.PowerOffAfterOnline) != 0 {
 		t.Fatalf("retiring preview = %+v (%v)", preview, err)
 	}
 	_, err = destroy(h)

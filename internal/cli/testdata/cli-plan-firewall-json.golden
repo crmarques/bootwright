@@ -39,8 +39,8 @@
     "deferred": 0,
     "continuation": false,
     "finalizes": false,
-    "stops": [],
-    "stopsAfterOnline": [],
+    "powerOff": [],
+    "powerOffAfterOnline": [],
     "receipt": {
       "operation": "none",
       "verb": "plan",

@@ -62,9 +62,9 @@ func (s engine) presentation(ctx context.Context, decided operationPlan) (PlanRe
 	}
 	// Ordinary removal keeps its pre-registration gate. An online removal's
 	// later Machine boundary is re-proved on each continuation that needs it.
-	result.Stops = s.stopsBeforeRunning(decided)
+	result.PowerOff = s.stopsBeforeRunning(decided)
 	if decided.verb == reconciliation.Destroy {
-		result.StopsAfterOnline = stopsAfterOnline(decided.plan, decided.phases, decided.states)
+		result.PowerOffAfterOnline = powerOffAfterOnline(decided.plan, decided.phases, decided.states)
 		s.nameStartAccounts(ctx, decided, result.Steps)
 	}
 	if result.Continuation && !result.Finalizes && decided.operation.ID != "" && s.otherBuild(decided.operation) && decided.executionProof.proved {

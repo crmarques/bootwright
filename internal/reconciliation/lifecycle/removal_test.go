@@ -424,17 +424,17 @@ func TestADestroyPlanNamesTheMachinesToStop(t *testing.T) {
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	if len(h.presenter.presented) != 1 || len(h.presenter.presented[0].Stops) != 0 {
+	if len(h.presenter.presented) != 1 || len(h.presenter.presented[0].PowerOff) != 0 {
 		t.Fatalf("an apply's plan named Machines to stop: %+v", h.presenter.presented)
 	}
 	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: "lab"})
-	if err != nil || preview.Verb != string(reconciliation.Destroy) || !slices.Equal(preview.Stops, []string{"rhel-01"}) {
+	if err != nil || preview.Verb != string(reconciliation.Destroy) || !slices.Equal(preview.PowerOff, []string{"rhel-01"}) {
 		t.Fatalf("destroy preview = %+v (%v), want rhel-01 to stop first", preview, err)
 	}
 	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatalf("destroy: %v", err)
 	}
-	if presented := h.presenter.presented[len(h.presenter.presented)-1]; presented.Verb != "destroy" || !slices.Equal(presented.Stops, []string{"rhel-01"}) {
+	if presented := h.presenter.presented[len(h.presenter.presented)-1]; presented.Verb != "destroy" || !slices.Equal(presented.PowerOff, []string{"rhel-01"}) {
 		t.Fatalf("destroy presented %+v, want rhel-01 to stop first", presented)
 	}
 }

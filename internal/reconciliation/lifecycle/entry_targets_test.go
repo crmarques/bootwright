@@ -38,7 +38,7 @@ func TestExplicitDiscoveryRefusesARunningTargetBeforeRegistration(t *testing.T) 
 	h, machine := discoveryEntryHarness(t)
 	request := PrepareRequest{ContextName: testContextName, Kind: "example-inventory", Targets: []string{"node-a"}, SkipConfirmation: true}
 	preview, err := h.service.PlanPreparation(ctx, request)
-	if err != nil || preview == nil || !slices.Equal(preview.Stops, []string{"node-a"}) {
+	if err != nil || preview == nil || !slices.Equal(preview.PowerOff, []string{"node-a"}) {
 		t.Fatalf("the discovery preview = %+v, %v", preview, diagnostics.Of(err))
 	}
 	mutations, files := h.workspace.mutations, maps.Clone(h.workspace.area.files)
@@ -85,26 +85,26 @@ func TestThePreviewStopsTheEntrySetAdmissionReads(t *testing.T) {
 		return slices.Compact(slices.Sorted(slices.Values(names)))
 	}
 	preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
-	if err != nil || !slices.Equal(preview.Stops, []string{"node-a", "node-b", "node-c"}) {
+	if err != nil || !slices.Equal(preview.PowerOff, []string{"node-a", "node-b", "node-c"}) {
 		t.Fatalf("the apply preview = %+v, %v", preview, diagnostics.Of(err))
 	}
 	admitted()
 	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	if got := admitted(); !slices.Equal(got, preview.Stops) {
-		t.Fatalf("the apply admission read %v, its preview stops %v", got, preview.Stops)
+	if got := admitted(); !slices.Equal(got, preview.PowerOff) {
+		t.Fatalf("the apply admission read %v, its preview stops %v", got, preview.PowerOff)
 	}
 	removal, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
-	if err != nil || !slices.Equal(removal.Stops, []string{"node-a", "node-b", "node-c"}) {
+	if err != nil || !slices.Equal(removal.PowerOff, []string{"node-a", "node-b", "node-c"}) {
 		t.Fatalf("the destroy preview = %+v, %v", removal, diagnostics.Of(err))
 	}
 	admitted()
 	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	if got := admitted(); !slices.Equal(got, removal.Stops) {
-		t.Fatalf("the destroy admission read %v, its preview stops %v", got, removal.Stops)
+	if got := admitted(); !slices.Equal(got, removal.PowerOff) {
+		t.Fatalf("the destroy admission read %v, its preview stops %v", got, removal.PowerOff)
 	}
 }
 
@@ -211,8 +211,8 @@ func TestAnAutomaticPreparationPreviewStopsTheFleetItsAdmissionReads(t *testing.
 		t.Fatal(diagnostics.Of(err))
 	}
 	read := slices.Compact(slices.Sorted(slices.Values(fleet.readings)))
-	if !slices.Equal(read, []string{"node-a", "node-b"}) || !slices.Equal(preview.Stops, read) {
-		t.Fatalf("admission read %v, its preview stops %v", read, preview.Stops)
+	if !slices.Equal(read, []string{"node-a", "node-b"}) || !slices.Equal(preview.PowerOff, read) {
+		t.Fatalf("admission read %v, its preview stops %v", read, preview.PowerOff)
 	}
 }
 

@@ -256,7 +256,11 @@ terminal and releases its echo hold. Other work can still report progress, and
 the presenter draws the updated rows after the prompt ends.
 
 Progress failures never change an effect, outcome or receipt. Cancellation
-stops reporting. On the first interrupt of a text apply or destroy, a notice
+stops reporting.
+
+#### First interrupt
+
+On the first interrupt of a text apply or destroy, a notice
 counts the observed running steps when available and explains what a second
 interrupt does.
 Timers and terminal
@@ -347,8 +351,8 @@ pin nested shapes.
 
 | Command | Result kind | Required members | Optional members |
 | --- | --- | --- | --- |
-| `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `stops`, `stopsAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `scope`, `widens`, `anotherBuild`, `authorizationSteps`, `authorizations`, `remains`, `plan` |
-| `apply`, `destroy`, `machine enroll` | `LifecycleOperation` | `context`, `verb`, `steps`, `blocks`, `settled`, `recovered`, `next`, `receipt` | `keepGoing`, `remaining`, `retiringWithHosts`, `remainingSteps`, `scope`, `remains` |
+| `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `powerOff`, `powerOffAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `scope`, `widens`, `anotherBuild`, `authorizationSteps`, `authorizations`, `remains`, `plan` |
+| `apply`, `destroy`, `machine enroll` | `LifecycleOperation` | `context`, `verb`, `steps`, `blocks`, `settled`, `recovered`, `nextCommand`, `receipt` | `keepGoing`, `remaining`, `retiringWithHosts`, `remainingSteps`, `scope`, `remains` |
 | `catalog add-ons info` | `AddOnInfo` | `package` |  |
 | `catalog add-ons list` | `AddOns` | `addOns` |  |
 | `catalog artifact add`, `catalog artifact delete` | `ArtifactMutation` | `name`, `outcome`, `size`, `sha256` |  |
@@ -511,15 +515,15 @@ only completes its finalization; `addsTo` names the apply an
 restores, `releases` the taken-back steps it drops for good, `widens` the `operation` and `from` floor of the unfinished staged destroy a
 `destroy` [widens](../state-reconciliation.md#staged-destroy), and `takesBack` lists, oldest first, the applies a `destroy` takes back when that
 apply has predecessors, and `powersOn` the kept Machines an apply over a
-lineage starts for its steps, each omitted otherwise; `stops` and `stopsAfterOnline` name the
-Machines of `Stop before running` and `Bootwright starts and stops again`; `anotherBuild` carries
+lineage starts for its steps, each omitted otherwise; `powerOff` and `powerOffAfterOnline` name the
+Machines of `Power off before running` and `Bootwright powers on and off again`; `anotherBuild` carries
 `registeredBy` and the `steps` places this build runs; `authorizations`, present
 when the plan consumes one, lists each required token bound to the digest of
 its steps, as `data-loss=<digest>`; `plan` is the digest of the plan shown,
 whose first 12 hex characters close the human plan as `Plan digest` and are
 the digest its [confirmation](../cli.md#ordinary-confirmation) names; `settled` says the result
-performed no work and `recovered` names what it first completed; and `next` is
-the command of the `Next` field.
+performed no work and `recovered` names what it first completed; and `nextCommand` holds
+the command shown in the `Next` row.
 
 YAML mode encodes the same tagged CLI-owned envelope and result DTO, using
 JSON field names and preserving integer values, array order, explicit nulls and
@@ -604,6 +608,15 @@ stable nullable field. Counts are non-negative integers. Paths are safe,
 normalized paths in the command's declared path domain. Objects and arrays use
 the same canonical ordering as human output. No command switches a successful
 field between array, object, scalar, and `null`.
+
+| Members | Meaning |
+| --- | --- |
+| `nextCommand` | Complete command to run, as shown in the operation's Next row. |
+| `receipt.next`, `lifecycle.next` | Lifecycle transition token. |
+| `selectedRevision`, `frozenRevision`, `baselineRevision` | Desired selection, revision pinned to the operation, and comparison baseline respectively. |
+| `state`, `outcome`, `status` | Durable lifecycle state, attempt or resolution outcome, and a check or realization status respectively. |
+| `powerOff`, `powerOffAfterOnline` | Machines to power off at entry or after online work. |
+| `receipt.stop` | Diagnostic code for a catalogued stop. |
 
 JSON uses no insignificant whitespace, does not HTML-escape strings, and ends
 with one LF. A JSON-mode failure never emits a partial success document followed
@@ -1123,10 +1136,10 @@ operation; steps 2, 3 run under this build`, `step 2 runs under this build` for
 one, and `another build registered this operation` first when no executable is
 recorded. Steps that are done or not selected are left out, and a fresh plan, a
 finalization, a continuation under the registering build and a continuation
-with no step left to run under this build carry no such field. A new apply, destroy or `machine discover` plan adds a `Stop before running`
+with no step left to run under this build carry no such field. A new apply, destroy or `machine discover` plan adds a `Power off before running`
 field naming exactly the managed Machines its admission checks on entry, as
-`Stop before running  rhel-01, rhel-02`. A scoped apply labels it
-`Stop before running (fleet)`.
+`Power off before running  rhel-01, rhel-02`. A scoped apply labels it
+`Power off before running (fleet)`.
 A fresh or additive apply whose blocks require an
 [external target](../state-reconciliation.md#unrealized-targets) closes with an
 `External` field naming each, as `External  DNSServer/site-dns, run outside this
@@ -1169,7 +1182,7 @@ token and names the block description and its outcome; its
 [presentation groups](#multi-machine-presentation) are never result rows. A
 preview and a refusal have no progress, result rows or log reference.
 
-A removal with online cleanup also names `Bootwright starts and stops again`:
+A removal with online cleanup also names `Bootwright powers on and off again`:
 Machines that must read off at entry, that the registered removal starts for
 its online cleanup and stops again at a
 [stop step](../state-reconciliation.md#stop-steps) of the plan before it

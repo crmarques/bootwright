@@ -282,7 +282,7 @@ func TestARestoreReadsThePowerOfOnlyTheMachinesItRealizes(t *testing.T) {
 		t.Fatalf("the fresh apply read %d Machines", len(read))
 	}
 	stagedDestroy(t, h, reconciliation.StageMachines)
-	if preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName}); err != nil || !slices.Equal(preview.Stops, []string{"made"}) {
+	if preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName}); err != nil || !slices.Equal(preview.PowerOff, []string{"made"}) {
 		t.Fatalf("the restore's preview names the Machines %v to stop first (%v)", preview, err)
 	}
 	read, machine.on["kept"], machine.on["made"] = nil, true, true

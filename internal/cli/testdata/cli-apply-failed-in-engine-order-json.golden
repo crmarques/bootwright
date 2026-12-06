@@ -167,7 +167,7 @@
     ],
     "settled": false,
     "recovered": "",
-    "next": "bootwright apply --context lab",
+    "nextCommand": "bootwright apply --context lab",
     "receipt": {
       "operation": "op-01010101010101010101010101010101",
       "verb": "apply",

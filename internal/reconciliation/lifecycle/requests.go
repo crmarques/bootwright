@@ -222,19 +222,19 @@ type PlanResult struct {
 	Finalizes bool
 	// AnotherBuild is set on a continuation proved against current execution contracts.
 	AnotherBuild *AnotherBuild
-	// Stops names, in plan order, the Machines a fresh destroy proves stopped
+	// PowerOff names, in plan order, the Machines a fresh destroy proves stopped
 	// before it registers, so the plan says what to stop before it is
 	// confirmed.
-	Stops []string
-	// StopsAfterOnline names Machines whose stop proof follows durable online cleanup:
+	PowerOff []string
+	// PowerOffAfterOnline names Machines whose stop proof follows durable online cleanup:
 	// online service removal or a pre-stop inverse. They must remain reachable until then.
-	StopsAfterOnline   []string
-	Authorizations     []string
-	AuthorizationSteps []int
-	External           []string
-	Warnings           []diagnostics.Diagnostic
-	Receipt            Receipt
-	Remains            reconciliation.Remains
+	PowerOffAfterOnline []string
+	Authorizations      []string
+	AuthorizationSteps  []int
+	External            []string
+	Warnings            []diagnostics.Diagnostic
+	Receipt             Receipt
+	Remains             reconciliation.Remains
 }
 
 type MachineOutcome struct {

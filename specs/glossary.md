@@ -97,6 +97,8 @@ its modifier wherever two of its senses can meet; elsewhere context decides. A n
   certainty and its recovery ([stop catalog](cli/stops.md)).
   A worker's reason and detail are not a stop's Cause
   ([adapter-run stops](cli/stops.md#stop-vocabulary)).
+- **Power off**: turn off a Machine. A plan names the Machines that need
+  this transition under `Power off before running`.
 - **Segment** and **Network**: a segment is one provider network a NIC is
   cabled to, an `InfraProvider` `segments[]` entry or a managed `Network` of
   that provider, carrying its Networks untagged or tagged with an MTU capacity

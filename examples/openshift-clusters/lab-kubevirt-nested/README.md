@@ -35,7 +35,7 @@ no accepted run.
   power operations use a token minted from the host's custodied access.
   Destroy proves the host Machines off and the child by containment, starts
   the host Machines to remove the child through the host, then stops them
-  again (`Bootwright starts and stops again`) and removes the host.
+  again (`Bootwright powers on and off again`) and removes the host.
 - Replace `example-channel` and the `*.v0.0.0` CSVs in `add-ons/binding.yaml`
   with what the selected release's catalog serves; passing validation does not
   prove those versions exist. All names and addresses are fixtures.
