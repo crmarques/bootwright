@@ -3,7 +3,6 @@ package logview
 import (
 	"context"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -40,7 +39,7 @@ func (s Service) Show(ctx context.Context, selection Selection) (*Result, error)
 	if err != nil {
 		return nil, err
 	}
-	return &Result{Context: name, Operation: session.operation, Verb: session.verb, State: string(session.state), Events: events}, nil
+	return &Result{Context: name, Operation: session.operation, Verb: session.verb, State: string(session.state), Events: events, Warnings: session.warnings}, nil
 }
 
 func (s Service) showRaw(ctx context.Context, name string, selection Selection) (*Result, error) {
@@ -53,21 +52,21 @@ func (s Service) showRaw(ctx context.Context, name string, selection Selection) 
 		if err := session.resolve(ctx, view, store, false); err != nil {
 			return err
 		}
-		operation, err := store.ReadOperation(ctx, session.operation)
-		if err != nil {
+		if err := session.requireBlock(); err != nil {
 			return err
 		}
-		session.state = operation.State
-		if !session.planned {
-			if session.blocks, err = blockDirectories(ctx, view, session.operation); err != nil {
-				return err
+		if len(session.warnings) == 0 {
+			if _, err := store.Block(ctx, session.operation, selection.Block); err != nil {
+				if err := session.recordsUnavailable(ctx, view, false, err); err != nil {
+					return err
+				}
+				if err := session.requireBlock(); err != nil {
+					return err
+				}
 			}
 		}
-		if !slices.Contains(session.blocks, selection.Block) {
-			return notFound("operation "+session.operation+" of context "+name+" froze no block "+selection.Block,
-				"run bootwright status --context "+name+" to see the operation's blocks")
-		}
 		found := false
+		var err error
 		if selection.Attempt == 0 {
 			if chosen, found, err = store.LatestOutput(ctx, session.operation, selection.Block, 0); err != nil {
 				return err
@@ -114,7 +113,7 @@ func (s Service) showRaw(ctx context.Context, name string, selection Selection) 
 	if raw.Truncated, err = cutShort(log, path.Base(chosen.Path)); err != nil {
 		return nil, err
 	}
-	result := &Result{Context: name, Operation: session.operation, Verb: session.verb, State: string(session.state), Raw: raw}
+	result := &Result{Context: name, Operation: session.operation, Verb: session.verb, State: string(session.state), Raw: raw, Warnings: session.warnings}
 	if raw.Truncated {
 		result.Warnings = append(result.Warnings, diagnostics.Diagnostic{Severity: "warning", Code: logsTruncated.Code,
 			Message: "the retained output " + raw.Path + " was cut short at its bound; what the adapter printed after it is not retained"})

@@ -3463,10 +3463,9 @@ that is not a row here is a defect.
 
 ### Defect stops
 
-A stop whose Recovery is `none` has no Bootwright command that recovers it:
-the operator reports a defect of Bootwright, or acts outside Bootwright as its
-remedy names. It is never an accepted terminal. The table is generated and
-held the same way.
+A stop with Recovery `none` has no recovery command. Its remedy names an
+external action or a Bootwright defect to report. It is never an accepted
+terminal.
 
 | Stop | What stopped |
 | --- | --- |
@@ -3506,6 +3505,7 @@ held the same way.
 | `lend.undeclared` | a capability reads bound material its block does not declare for that read, so the engine lends it nothing |
 | `libvirt.request-invalid` | a plan reached the libvirt capability without compiled state, or a request it composed breaks its shape or its bounds, so no adapter ran |
 | `libvirt.unconfigured` | a libvirt capability runs without its adapter |
+| `logs.records-unreadable` | a warning: a record of the operation could not be read, so its logs are shown without the block order, verb or state the records give |
 | `logs.truncated` | a warning: an attempt's retained output was cut short at its bound, so it holds less than the adapter printed |
 | `mirror.planning-input-missing` | the mirror capability was built without an input its plan reads, so it planned nothing |
 | `mirror.unconfigured` | the mirror capability runs without an adapter or helper it needs, so no adapter ran |

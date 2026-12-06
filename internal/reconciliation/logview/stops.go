@@ -16,6 +16,10 @@ var (
 	logsTruncated = diagnostics.Stop{Code: "logs.truncated", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBound, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning: an attempt's retained output was cut short at its bound, so it holds less than the adapter printed", Remedy: "read the block's events with bootwright logs, which no bound cuts short"}
+	logsRecordsUnreadable = diagnostics.Stop{Code: "logs.records-unreadable", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryNone,
+		Meaning: "a warning: a record of the operation could not be read, so its logs are shown without the block order, verb or state the records give",
+		Remedy:  "run bootwright status --context <context> to see the refusal of the record"}
 	logsWiringMissing = diagnostics.Stop{Code: "logs.wiring-missing", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the log reader was wired without a part the reading needs, so nothing was read", Remedy: "repeat the command; a repeated failure is a Bootwright defect to report"}
@@ -24,6 +28,6 @@ var (
 		Meaning: "the reading names no context and none is selected", Remedy: "select one with bootwright context use --name <context>, or name it with --context <context>"}
 )
 
-var stops = []diagnostics.Stop{logsNotFound, logsDetached, logsTruncated, logsWiringMissing, logsNoContextSelected}
+var stops = []diagnostics.Stop{logsNotFound, logsDetached, logsTruncated, logsRecordsUnreadable, logsWiringMissing, logsNoContextSelected}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

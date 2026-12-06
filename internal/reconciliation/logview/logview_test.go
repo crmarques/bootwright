@@ -515,3 +515,55 @@ func TestDefaultLogLinesPrintADateLine(t *testing.T) {
 		t.Fatalf("full log lines = %q", full)
 	}
 }
+
+func TestLogsReadsAnOperationWhoseRecordsDoNotDecode(t *testing.T) {
+	for _, test := range []struct {
+		name, record string
+		damaged      func(*fixture) error
+	}{
+		{"operation", "operation.json", func(f *fixture) error {
+			_, err := f.store.ReadOperation(f.ctx, operationID)
+			return err
+		}},
+		{"plan", "plan.json", func(f *fixture) error {
+			_, err := f.store.ReadPlan(f.ctx, operationID)
+			return err
+		}},
+		{"block", "blocks/dns/state.json", func(f *fixture) error {
+			_, err := f.store.Block(f.ctx, operationID, "dns")
+			return err
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newFixture(t, "dns")
+			f.start("dns")
+			f.log("operation.jsonl", record("09:00:00", "opened", "", ""))
+			f.log("blocks/dns/attempt-000001.jsonl", record("09:00:01", "message", "", "second"))
+			f.log("blocks/auxiliary/attempt-000001.jsonl", record("09:00:01", "message", "", "first by name"))
+			f.write("blocks/dns/attempt-000001.output", "retained bytes\n")
+			f.ws.records.files[operationID+"/"+test.record] = []byte(`{"broken":`)
+			code := codes(test.damaged(f))
+			if len(code) != 1 {
+				t.Fatalf("damaged fixture reports %v", code)
+			}
+			service := f.service(nil)
+			show, err := service.Show(f.ctx, Selection{Context: "lab"})
+			if err != nil || len(show.Events) != 3 || show.Events[1].Block != "auxiliary" || show.Events[2].Block != "dns" {
+				t.Fatalf("damaged event read = %+v (%v)", show, err)
+			}
+			raw, err := service.Show(f.ctx, Selection{Context: "lab", Block: "dns", Raw: true})
+			if err != nil || string(raw.Raw.Content) != "retained bytes\n" {
+				t.Fatalf("damaged raw read = %+v (%v)", raw, err)
+			}
+			for _, result := range []*Result{show, raw} {
+				if result.Verb != "-" || result.State != "-" || len(result.Warnings) != 1 ||
+					result.Warnings[0].Code != "logs.records-unreadable" || !strings.Contains(result.Warnings[0].Message, code[0]) {
+					t.Fatalf("degraded metadata = %+v", result)
+				}
+			}
+			if _, err := service.Follow(f.ctx, Selection{Context: "lab"}, &recorder{}); !slices.Equal(codes(err), code) {
+				t.Fatalf("follow = %v, want %v", codes(err), code)
+			}
+		})
+	}
+}

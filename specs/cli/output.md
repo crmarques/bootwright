@@ -1809,7 +1809,15 @@ test releases at once: a follow takes no lease, and an
 install starting at the instant a setup is probed is refused as
 [busy](../contexts.md#storage-locking-and-publication).
 
-**Native tool logs.** Installer image construction and milestone waits record
+When an operation, plan or block record cannot be read, event and raw
+output readings use retained block directories in name order. They show
+`-` for verb and state and include `logs.records-unreadable` with the
+original record diagnostic. A follow requires the records to decide when
+to end, so it returns the original diagnostic.
+
+### Native tool logs
+
+Installer image construction and milestone waits record
 the controller path of the OpenShift installer's `.openshift_install.log` before
 the native command. Ceph cluster apply and destroy name the bootstrap
 Machine and the default host-wide `/var/log/ceph/cephadm.log` location.

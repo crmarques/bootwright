@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -113,6 +114,7 @@ type session struct {
 	state     reconciliation.OperationState
 	current   bool
 	mutating  bool
+	warnings  []diagnostics.Diagnostic
 	tools     map[string]*toolTail
 }
 
@@ -156,23 +158,28 @@ func (s *session) poll(ctx context.Context, first, follow bool) error {
 				return err
 			}
 		}
-		operation, err := store.ReadOperation(ctx, s.operation)
-		if err != nil {
-			return err
+		if !first {
+			if err := s.readOperation(ctx, view, store, follow); err != nil {
+				return err
+			}
+		}
+		if len(s.warnings) != 0 {
+			return s.openWithoutRecords(ctx, view, first)
 		}
 		index, err := store.Index(ctx)
 		if err != nil {
 			return err
 		}
-		s.state, s.current = operation.State, index.Current == s.operation
-		if !s.planned {
+		s.current = index.Current == s.operation
+		if !first && !s.planned {
 			if s.blocks, err = blockDirectories(ctx, view, s.operation); err != nil {
 				return err
 			}
 		}
-		if first && s.selection.Block != "" && !slices.Contains(s.blocks, s.selection.Block) {
-			return notFound("operation "+s.operation+" of context "+s.name+" froze no block "+s.selection.Block,
-				"run bootwright status --context "+s.name+" to see the operation's blocks")
+		if first {
+			if err := s.requireBlock(); err != nil {
+				return err
+			}
 		}
 		capturedTools := false
 		for _, block := range s.selected() {
@@ -181,7 +188,10 @@ func (s *session) poll(ctx context.Context, first, follow bool) error {
 			}
 			record, err := store.Block(ctx, s.operation, block)
 			if err != nil {
-				return err
+				if err := s.recordsUnavailable(ctx, view, follow, err); err != nil {
+					return err
+				}
+				return s.openWithoutRecords(ctx, view, first)
 			}
 			s.records[block] = record
 			if err := s.open(ctx, view, block, first, follow); err != nil {
@@ -229,29 +239,24 @@ func (s *session) resolve(ctx context.Context, view View, store OperationStore, 
 	if len(entries) == 0 {
 		return notFound("context "+s.name+" has no operation "+s.operation, "run bootwright status --context "+s.name+" to see the current operation")
 	}
-	operation, err := store.ReadOperation(ctx, s.operation)
-	if err != nil {
+	s.reference = view.Logs().Reference()
+	if err := s.readOperation(ctx, view, store, follow); err != nil {
 		return err
 	}
-	s.verb, s.reference = string(operation.Verb), view.Logs().Reference()
-	if slices.ContainsFunc(entries, func(entry operationstore.Entry) bool { return entry.Name == "plan.json" && !entry.Directory }) {
+	if len(s.warnings) == 0 && slices.ContainsFunc(entries, func(entry operationstore.Entry) bool { return entry.Name == "plan.json" && !entry.Directory }) {
 		plan, err := store.ReadPlan(ctx, s.operation)
 		if err != nil {
+			if err := s.recordsUnavailable(ctx, view, follow, err); err != nil {
+				return err
+			}
+		} else {
+			s.readPlan(plan, follow)
+		}
+	}
+	if !s.planned && len(s.warnings) == 0 {
+		if s.blocks, err = blockDirectories(ctx, view, s.operation); err != nil {
 			return err
 		}
-		for _, block := range plan.Blocks {
-			s.blocks = append(s.blocks, block.ID)
-			if follow && s.verb == string(reconciliation.Apply) && s.service.options.ToolLog != nil &&
-				(s.selection.Block == "" || s.selection.Block == block.ID) {
-				if source, ok := s.service.options.ToolLog(s.name, block); ok {
-					if s.tools == nil {
-						s.tools = make(map[string]*toolTail)
-					}
-					s.tools[block.ID] = &toolTail{source: source}
-				}
-			}
-		}
-		s.planned = true
 	}
 	log, found, err := view.Open(ctx, operationstore.OperationLogPath(s.operation))
 	if err != nil {
@@ -262,6 +267,77 @@ func (s *session) resolve(ctx context.Context, view View, store OperationStore, 
 			"the log root keeps fewer than "+strconv.Itoa(operationstore.MaxOperationLogs)+" operations' logs, the newest first, within "+strconv.Itoa(operationstore.RetainedLogBytes>>20)+" MiB; run bootwright status --context "+s.name+" for its durable records")
 	}
 	s.log = &tracked{file: log, path: operationstore.OperationLogPath(s.operation)}
+	return nil
+}
+
+func (s *session) readOperation(ctx context.Context, view View, store OperationStore, follow bool) error {
+	operation, err := store.ReadOperation(ctx, s.operation)
+	if err != nil {
+		return s.recordsUnavailable(ctx, view, follow, err)
+	}
+	s.verb, s.state = string(operation.Verb), operation.State
+	return nil
+}
+
+func (s *session) readPlan(plan reconciliation.Plan, follow bool) {
+	for _, block := range plan.Blocks {
+		s.blocks = append(s.blocks, block.ID)
+		if follow && s.verb == string(reconciliation.Apply) && s.service.options.ToolLog != nil &&
+			(s.selection.Block == "" || s.selection.Block == block.ID) {
+			if source, ok := s.service.options.ToolLog(s.name, block); ok {
+				if s.tools == nil {
+					s.tools = make(map[string]*toolTail)
+				}
+				s.tools[block.ID] = &toolTail{source: source}
+			}
+		}
+	}
+	s.planned = true
+}
+
+func (s *session) recordsUnavailable(ctx context.Context, view View, follow bool, cause error) error {
+	if follow || !operationstore.RecordUnreadable(cause) {
+		return cause
+	}
+	blocks, err := blockDirectories(ctx, view, s.operation)
+	if err != nil {
+		return err
+	}
+	reported := diagnostics.Of(cause)[0]
+	warning := diagnostics.Of(logsRecordsUnreadable.Fail(
+		"the records of operation "+s.operation+" could not be read ("+reported.Code+"): "+reported.Message,
+		"run bootwright status --context "+s.name+" to see the refusal of the record"))[0]
+	warning.Severity = "warning"
+	s.warnings = []diagnostics.Diagnostic{warning}
+	s.verb, s.state, s.planned, s.blocks = noValue, reconciliation.OperationState(noValue), false, blocks
+	return nil
+}
+
+func (s *session) requireBlock() error {
+	block := s.selection.Block
+	if block == "" || slices.Contains(s.blocks, block) {
+		return nil
+	}
+	description := " froze no block "
+	if len(s.warnings) != 0 {
+		description = " has no retained log for block "
+	}
+	return notFound("operation "+s.operation+" of context "+s.name+description+block,
+		"run bootwright status --context "+s.name+" to see the operation's blocks")
+}
+
+func (s *session) openWithoutRecords(ctx context.Context, view View, first bool) error {
+	if err := s.requireBlock(); err != nil {
+		return err
+	}
+	for _, block := range s.selected() {
+		for _, file := range s.files[block] {
+			file.order = s.order(block)
+		}
+		if err := s.open(ctx, view, block, first, false); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -276,6 +352,7 @@ func blockDirectories(ctx context.Context, view View, operation string) ([]strin
 			blocks = append(blocks, entry.Name)
 		}
 	}
+	slices.Sort(blocks)
 	return blocks, nil
 }
 

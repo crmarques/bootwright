@@ -312,3 +312,25 @@ func TestFollowShowsBothInstallerLocationsAndProgressWithAdapterOutput(t *testin
 		})
 	}
 }
+
+func TestPlanlessFollowDiscoversLaterLogDirectories(t *testing.T) {
+	f := newFixture(t, "dns", "web")
+	f.start("dns")
+	f.start("web")
+	f.log("operation.jsonl", record("09:00:00", "opened", "", ""))
+	f.log("blocks/dns/attempt-000001.jsonl", record("09:00:01", "opened", "", ""))
+	delete(f.ws.records.files, operationID+"/plan.json")
+	pause, _ := scripted(func() {
+		f.log("blocks/web/attempt-000001.jsonl", record("09:00:02", "message", "", "web activity appeared"))
+		f.write("blocks/web/attempt-000001.output", "web bytes\n")
+		f.settle(reconciliation.OperationDone)
+	})
+	sink := &recorder{}
+	if _, err := f.service(pause).Follow(f.ctx, Selection{Context: "lab"}, sink); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(sink.lines, "[web] web bytes") ||
+		!slices.ContainsFunc(sink.lines, func(line string) bool { return strings.Contains(line, "web activity appeared") }) {
+		t.Fatalf("planless follow missed later logs: %q", sink.lines)
+	}
+}

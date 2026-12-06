@@ -45,3 +45,19 @@ var stops = []diagnostics.Stop{operationsRecordInvalid, operationsDefect, operat
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }
 
 func HistoryMoved() error { return operationsHistoryMoved.Fail("", "") }
+
+// RecordUnreadable identifies an operation, plan or block record whose
+// contents the current executable cannot read.
+func RecordUnreadable(err error) bool {
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 {
+		return false
+	}
+	switch reported[0].Code {
+	case operationsRecordInvalid.Code, operationsRecordMissing.Code, operationsPlanMismatch.Code,
+		operationsRecordUnsupported.Code, operationsPlanOtherBuild.Code:
+		return true
+	default:
+		return false
+	}
+}
