@@ -17,6 +17,9 @@ func (s engine) startsFlow(decided operationPlan) bool {
 	if !decided.fresh || decided.verb == reconciliation.Destroy && decided.basis.record.Verb == reconciliation.Destroy {
 		return false
 	}
+	if decided.verb == reconciliation.Apply && decided.predecessor != "" && decided.restores == "" && len(decided.plan.Blocks) == 0 {
+		return false
+	}
 	return s.command.completedPreparation == "" || decided.predecessor != s.command.completedPreparation
 }
 

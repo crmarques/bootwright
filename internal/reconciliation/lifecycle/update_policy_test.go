@@ -12,15 +12,15 @@ func TestUpdateRulesAreTheInertDeclarations(t *testing.T) {
 	want := []UpdateRule{{
 		ID: "environment.site-description", Revision: 1, Kind: api.Environment,
 		Path:   []string{"spec", "sites", desiredstate.NamedMemberSegment, "description"},
-		Action: "replace", Scope: "completed-apply", memberKey: "name",
+		Action: "inert", Scope: "completed-apply",
 	}, {
 		ID: NetworkDescriptionRule, Revision: 1, Kind: api.Network,
-		Path: []string{"spec", "description"}, Action: "replace", Scope: "completed-apply",
+		Path: []string{"spec", "description"}, Action: "inert", Scope: "completed-apply",
 	}}
 	rules := updateRules()
 	if !slices.EqualFunc(rules, want, func(a, b UpdateRule) bool {
 		return a.ID == b.ID && a.Revision == b.Revision && a.Kind == b.Kind && slices.Equal(a.Path, b.Path) &&
-			a.Action == b.Action && a.Scope == b.Scope && a.memberKey == b.memberKey
+			a.Action == b.Action && a.Scope == b.Scope
 	}) {
 		t.Fatalf("the update rules are %+v, want %+v", rules, want)
 	}

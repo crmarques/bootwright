@@ -456,11 +456,11 @@ func wireLifecycle(deps lifecycleDependencies, controller controllerDependencies
 	if deps.Workspace == nil || deps.Host == nil || deps.Guard == nil {
 		return lifecycle.Service{}
 	}
-	capabilities, options := lifecycleComposition(deps, controller, compiler, binder)
+	capabilities, options := lifecycleComposition(deps, controller, binder)
 	return lifecycle.New(deps.Workspace, compiler, binder, deps.Host, automationDigest{}, deps.Guard, capabilities, options)
 }
 
-func lifecycleComposition(deps lifecycleDependencies, controller controllerDependencies, compiler compilation.Compiler, binder *custody.Service) (lifecycle.CapabilityResolver, lifecycle.Options) {
+func lifecycleComposition(deps lifecycleDependencies, controller controllerDependencies, binder *custody.Service) (lifecycle.CapabilityResolver, lifecycle.Options) {
 	clock := systemClock{}
 	runner := ansiblerunner.New(operationPlaybook(), controller.Stager).AdmitReadOnly(readOnlyOperations()...)
 	bindings := buildCapabilitiesWith(clock, controller, runner, lifecycleMedia(deps), deps.Enrollment)
@@ -474,7 +474,6 @@ func lifecycleComposition(deps lifecycleDependencies, controller controllerDepen
 		capabilities = deps.Capabilities
 	}
 	options := lifecycleOptions(deps, clock, runner)
-	options.ProveUpdateScalar = compiler.ProvePlainScalarReplacement
 	options.Preparations = append(discoveryPreparations(capabilities), enrollmentPreparations(capabilities)...)
 	options.Admissions = lifecycleAdmissions(controller, deps.Capacity, deps.ControllerCheck)
 	options.HostKeys = deps.HostKeys

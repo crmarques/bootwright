@@ -106,7 +106,7 @@ func servicePlan(t *testing.T, name string) (reconciliation.Plan, lifecycle.Cont
 	_, _, deps := productionSourcesWiring(t, name, name, exampleDirectory(t, name))
 	compiler := wireCompiler()
 	secrets := wireSecrets(deps, compiler)
-	capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, compiler, secrets.binder)
+	capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, secrets.binder)
 	var frozen reconciliation.Plan
 	options.Admissions = []lifecycle.Admission{{ID: "plan-capture", Point: lifecycle.AdmitInvocation, Check: planCapture{plan: &frozen}}}
 	service := lifecycle.New(deps.Lifecycle.Workspace, compiler, secrets.binder, deps.Lifecycle.Host, automationDigest{}, deps.Lifecycle.Guard, capabilities, options)

@@ -8,7 +8,6 @@ import (
 
 	"github.com/crmarques/bootwright/internal/availability"
 	"github.com/crmarques/bootwright/internal/confirm"
-	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -29,8 +28,7 @@ type ExecutionContract struct {
 }
 
 type Options struct {
-	ProveUpdateScalar func(context.Context, desiredstate.SourceFile, desiredstate.SourceFile, desiredstate.ScalarReplacement) bool
-	DriveMachine      func(context.Context, Execution, BlockEvidence, bool) error
+	DriveMachine func(context.Context, Execution, BlockEvidence, bool) error
 	// Pause waits between readings; nil waits on a timer.
 	Pause           func(context.Context, time.Duration) error
 	PasswordMatches func([]byte, []byte) bool

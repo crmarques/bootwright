@@ -250,11 +250,16 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if err != nil {
 		return nil, nil, err
 	}
-	held, err := s.handoffHeld(ctx, view, store, operation, plan, states)
+	handoffPlan, handoffStates, handoffErr := appliedView(ctx, store, operation, plan, states)
+	if err = s.tolerated(ctx, view, operation, result, handoffErr); err != nil {
+		return nil, nil, err
+	}
+	held, err := s.handoffHeld(ctx, view, store, operation, plan, handoffPlan, handoffStates)
 	if err != nil {
 		return nil, nil, err
 	}
-	result.Handoff = handoff(view.Identity().Name, operation, plan, states, inputDrift(view, operation), held)
+	held.unreadable = handoffErr != nil
+	result.Handoff = handoff(view.Identity().Name, operation, handoffPlan, handoffStates, inputDrift(view, operation), held)
 	if result.Contradictions, err = recordContradictions(ctx, store, operation, plan, states, attempts); err != nil {
 		return nil, nil, err
 	}
@@ -423,10 +428,14 @@ func bindingsHeld(ctx context.Context, view View, store recordReader, operation 
 			return 0, err
 		}
 	}
+	if operation.Verb == reconciliation.Apply && operation.Predecessor != "" {
+		held, err := lineageBindings(ctx, store, operation.ID)
+		return len(held), err
+	}
 	return len(operation.Bindings), nil
 }
 
-func (s engine) handoffHeld(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (handoffHeld, error) {
+func (s engine) handoffHeld(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen, applied reconciliation.Plan, states reconciliation.BlockStates) (handoffHeld, error) {
 	var held handoffHeld
 	owed, err := finalizationOwed(ctx, view, store, operation)
 	if err != nil {
@@ -438,7 +447,7 @@ func (s engine) handoffHeld(ctx context.Context, view View, store OperationStore
 	if operation.Verb != reconciliation.Apply || operation.State != reconciliation.OperationDone {
 		return held, nil
 	}
-	held.signOns, err = signOnStates(ctx, store, s.capabilities, operation, frozen, states)
+	held.signOns, err = signOnStates(ctx, store, s.capabilities, operation, applied, states)
 	return held, err
 }
 

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -22,13 +23,14 @@ type changeClaim string
 
 const (
 	claimAdd         changeClaim = "add"
+	claimInert       changeClaim = "inert"
 	claimRecreate    changeClaim = "recreate"
 	claimKeepFrozen  changeClaim = "keep-frozen"
 	claimMergedEdges changeClaim = "merged-edges"
 	claimTakenBack   changeClaim = "taken-back"
 )
 
-var changeClaims = []changeClaim{claimAdd, claimRecreate, claimKeepFrozen, claimMergedEdges, claimTakenBack}
+var changeClaims = []changeClaim{claimAdd, claimInert, claimRecreate, claimKeepFrozen, claimMergedEdges, claimTakenBack}
 
 type changeOwnership struct {
 	states     reconciliation.BlockStates
@@ -84,6 +86,58 @@ func admitChange(lineage reconciliation.Plan, owned changeOwnership, fresh recon
 		}
 	}
 	return admission
+}
+
+// inertField names the schema declaration for a changed leaf. A whole object,
+// an unkeyed list, and an opaque value each lack a leaf declaration.
+func inertField(declared []api.ClassifiedField, kind api.Kind, field desiredstate.FieldChange) (api.FieldRule, bool) {
+	if field.Action == desiredstate.DeltaOpaque {
+		return api.FieldRule{}, false
+	}
+	path := field.Path
+	if field.Member.Key != "" {
+		path = slices.Clone(path)
+		path[field.Member.PathIndex] = api.ElementSegment
+	}
+	for _, candidate := range declared {
+		if candidate.Class == api.FieldInert && candidate.Kind == kind &&
+			candidate.MemberKey == field.Member.Key && slices.Equal(candidate.Path, path) {
+			return candidate.Rule, true
+		}
+	}
+	return api.FieldRule{}, false
+}
+
+func inertFields(deltas ...desiredstate.FieldDelta) bool {
+	declared := api.ClassifiedFields()
+	for _, delta := range deltas {
+		if delta.Overflow {
+			return false
+		}
+		for _, object := range delta.Objects {
+			if object.Action != desiredstate.DeltaReplace || len(object.Fields) == 0 {
+				return false
+			}
+			for _, field := range object.Fields {
+				if _, inert := inertField(declared, object.Kind, field); !inert {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+func admitInert(held, fresh reconciliation.Plan) changeClaim {
+	left, err := held.Digest()
+	if err != nil {
+		return ""
+	}
+	right, err := fresh.Digest()
+	if err != nil || left != right {
+		return ""
+	}
+	return claimInert
 }
 
 func (a changeAdmission) released() []string {

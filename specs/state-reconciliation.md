@@ -22,7 +22,7 @@ which; no other exists:
 | Fresh apply | no operation, or a completed whole destroy | an apply of the whole selected input, optionally selecting targets, stages or a named add-on instance |
 | Continuation | a running, paused, failed or unknown operation, by its own verb | nothing: it works the exact frozen plan; a failed removal is replaced, never continued |
 | Finalization | an apply recorded failed whose blocks are all `done` | nothing: it records the apply `done` |
-| Settle | a completed apply under its unchanged input, or a context that owns nothing | nothing, below |
+| Settle | a completed apply under its unchanged input or an [inert edit](#change-after-apply), or a context that owns nothing | only an inert edit registers an apply, with zero steps and the completed apply as its predecessor |
 | [Additive apply](#additive-apply) | a completed apply under an input that only adds add-on instances or a CephSignOn, as its admission accounts for | an apply naming the completed one as `predecessor` |
 | Apply after a preparation | a completed [preparation](managed-os.md#automatic-root-disk-discovery), explicit or automatic, whose new inventory adds steps; one that would change an owned step refuses `prepare.refused` | an apply of the added steps, the preparation its `predecessor`, which the preparation's owner admits |
 | [Restoring apply](#restoring-apply) | a trimmed context, after a completed staged destroy | an apply of what that staged destroy took back |
@@ -33,33 +33,24 @@ There is no reconciliation of changed desired state or of drift beyond these
 scenarios, and no partial planning, adoption, reclaim of ownership, or
 force path. The one reclaim this
 contract performs is the [housekeeping](#context-mutation-evidence) of
-operation directories that hold nothing. A completed apply must be destroyed
-before an apply of *changed* desired state can start, unless an
-[additive apply](#additive-apply) of add-on instances or a CephSignOn, or the
-apply after a preparation, admits the change, and an edited input refuses by
-naming that removal. The supported way to change an object that exists is to
+operation directories that hold nothing. Over a completed apply, the selected
+input can record an [inert edit](#change-after-apply), start an
+[additive apply](#additive-apply) of add-on instances or a CephSignOn, or
+continue after a preparation. The change route for any other edit is to
 take it back with a [staged destroy](#staged-destroy) at the stage that holds
 it, or with the whole `destroy`, edit the input and apply again: the
 [restoring apply](#restoring-apply) re-creates what the staged destroy took
 back from the edited input ([D298](milestones/backlog.md#d298)).
-The refusal also names what changed: up to five objects the input adds,
-changes, with up to three field paths each, or removes. It says when the bytes
-changed but declare the same objects, or repeat the bytes that apply froze, and
-points to `bootwright diff`. When the frozen revision cannot be read or
-compiled it keeps the general message. Once an update has changed the input,
-one that restores the bytes apply froze still leaves the apply refusing, so
-`destroy` stays the way on ([B598](milestones/backlog.md#b598) proposes
-settling over restored bytes).
+The refusal names up to five objects the input adds, changes or removes,
+including up to three field paths per changed object, and points to
+`bootwright diff`. When the frozen revision cannot be read or compiled it
+keeps the general message.
 Unchanged input is the context's selected revision and its frozen bytes, which
 a [update](contexts.md#frozen-input-and-provenance) of identical input
 keeps, so that update leaves a completed apply settled. A settled apply attests
 only that its own records are complete for the unchanged input; drift that
 `bootwright diff --observe` [shows](#comparing-desired-and-real-state) is
 reported, not repaired.
-
-Not yet met: no field declares whether a step reads it, so an edit that
-changes only fields no step reads refuses as any changed input does, where it
-is to settle with no step; tracked as [B2145](milestones/m1.md#b2145).
 
 A verb whose work durable state already proves performs none of it and
 succeeds: an `apply` repeated over the unchanged input its completed apply
@@ -366,19 +357,25 @@ change, and gives each difference one claim of its flow:
   not done; a fresh, dropped or changed exclusive key, prerequisite or
   throttle is never claimed.
 
-An unclaimed difference refuses with the flow's stop, unchanged:
+The **inert** claim admits an unselected apply over a completed apply with
+complete lineage records. When an automatic preparation is due, apply follows that preparation.
+Otherwise both catalogs must change only [inert fields](api.md#field-classes). An empty field
+comparison also qualifies, such as after changing a comment. The fresh plan
+must match the folded plan digest and the original owners’ contracts.
+The apply registers a zero-step member with the selected input revision and
+the completed apply as its predecessor. The original members keep ownership
+of their steps and bindings. Repeating apply on the recorded input settles.
+
+An unclaimed difference refuses with the flow's stop:
 `apply.not-an-addition`, `apply.input-changed`, `apply.kept-block-changed`,
 `apply.restore-adds-new` or `prepare.refused`; `records.lineage-reshaped`
-stays for a reshape the judge did not admit. An input whose bytes changed but
-that declares the same objects refuses `apply.input-changed` with the
-take-back remedy of any other change. An `apply.input-changed` refusal names a
+stays for a reshape the judge did not admit. An `apply.input-changed` refusal names a
 change-input exit only when the edit holds at least one claimed addition and
 every unclaimed block difference belongs to an object the unclaimed part of the
 edit touches: it first names the edit that narrows the input to its claimed
 additions (each unclaimed path to revert, remove or restore, and the claimed
-objects it keeps), then the take-back. An edit with no claimed addition names
-only the take-back, since a reverted input is a new revision refused the same
-way. A restoring apply whose selected input changes objects
+objects it keeps), then the take-back. An edit that still has no claimed
+change names only the take-back. A restoring apply whose selected input changes objects
 against the revision its lineage froze, while no step the staged destroy
 took back is planned differently in its request, or added, or planned no
 more by an edit that only drops objects (an edge-only difference carries no
@@ -422,10 +419,9 @@ default:
   its limit: the changed-input refusal names objects through it, the
   additive admission reads it to decide that a change only adds objects (an
   overflow is no addition), and the update policy reads it too.
-- **One changed-input branch.** `settleApply`
-  (`internal/reconciliation/lifecycle/decision.go`) holds the only path where
-  a completed apply meets a changed input; a scenario adds its admission
-  before the refusal.
+- **One changed-input decision.** The completed-apply decision
+  (`internal/reconciliation/lifecycle/decision.go`) tries the inert and
+  additive claims before refusing the changed input.
 - **Admission ports.** An added Secret counts as an addition; any other added
   object or added field counts only where an added block's capability claims
   it through `AdditionAnswerer`, which every capability implements. An added
@@ -1309,7 +1305,7 @@ member, fails the test.
 | apply failed, every block `done` | an `apply` finalizes it, recording it `done` and publishing its implied evidence, or start a fresh destroy of its whole frozen plan; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
 | apply paused | continue that exact apply under any stage selection, or start a fresh destroy of the blocks it started; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
 | apply unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or start a fresh destroy of the blocks it started, which resolves them first; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
-| apply done | start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
+| apply done | start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, an [inert edit](#change-after-apply) settles with a zero-step record, an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and apply refuses other changed input; it also refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done` |
 | destroy running | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it |
 | destroy paused | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it; one paused on a source proof a keep-going destroy deferred admits the blocks it holds only once that proof reads positive, and an [abandoned removal](#abandoned-removal) ends it without that proof |
 | destroy failed | start a fresh destroy of what it has not removed; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it |
@@ -4451,21 +4447,23 @@ objects stay out of this result. It detects changed source bytes,
 paths and acquisition markers beyond the compiled catalog. A comparison past its
 limit says so and stays blocked.
 
-The result sets `sourceProvedRule` for one replacement in both catalogs
-under the `Network.spec.description` or `Environment.spec.sites[].description`
-rule. The proof resolves the same unique site by name in both catalogs and
-both YAML block lists with plain member names. Changed bytes that change no
-field, with an equal plan, report `no-semantic-change`, sources
-unproved (a marker or rename).
+The verdict is `unchanged` for the applied revision, `inert` when the
+changed input meets the [inert admission rule](#change-after-apply), and
+`blocked` for other changes. The result names the rule for each matching leaf.
 
-Proof requires a completed ordinary apply, matching build contracts and an
-identical effect plan. Paths, markers and skipped-secret paths match. The
-single changed file differs only in the bytes of one existing nonempty
-inline plain YAML string. An extra edit, a site reorder, unsupported syntax
-or missing provenance reports `source-change-unproved`.
+| Rule | Inert field |
+| --- | --- |
+| `network.description` | `Network.spec.description` |
+| `environment.site-description` | `Environment.spec.sites[].description` |
 
-It reads only, renders a blocked verdict for changed input and exits
-successfully (`TestDescriptionSourceProofThroughCLI`).
+Blocked reasons are `baseline-unavailable` for unreadable frozen input,
+`lifecycle-unsupported` for incomplete lineage or due preparation,
+`effects-unproved` for plan mismatch, `build-unproved` for contract mismatch,
+`comparison-limit` for an overflow, and `unsupported-change` for paths
+without an inert declaration.
+
+Held by: `TestInertUpdatePolicyThroughCLI` and
+`TestDescriptionUpdatePolicyClassifiesBothCatalogs`.
 
 ### Reading the real side live
 

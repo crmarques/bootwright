@@ -227,12 +227,12 @@ func diffFiled() *lifecycle.DiffResult {
 func diffUpdatePolicy() *lifecycle.DiffResult {
 	path := []string{"spec", "description"}
 	return &lifecycle.DiffResult{Context: lifecycle.ContextIdentity{Name: "lab"}, UpdatePolicy: &lifecycle.UpdatePolicy{
-		Selected: diffSelectedRevision, Baseline: diffAppliedRevision, Verdict: "blocked",
-		Reasons: []string{"execution-disabled"}, SourceProvedRule: lifecycle.NetworkDescriptionRule,
+		Selected: diffSelectedRevision, Baseline: diffAppliedRevision, Verdict: "inert",
+		Reasons: []string{},
 		Rules: []lifecycle.UpdateRule{{ID: "network.description", Revision: 1, Kind: api.Network,
-			Path: path, Action: "replace", Scope: "completed-apply"},
+			Path: path, Action: "inert", Scope: "completed-apply"},
 			{ID: "environment.site-description", Revision: 1, Kind: api.Environment,
-				Path: []string{"spec", "sites", desiredstate.NamedMemberSegment, "description"}, Action: "replace", Scope: "completed-apply"}},
+				Path: []string{"spec", "sites", desiredstate.NamedMemberSegment, "description"}, Action: "inert", Scope: "completed-apply"}},
 		Changes: []lifecycle.UpdateChange{
 			{Side: "authored", Kind: api.Network, Object: "cluster", Path: path, Action: "replace", Rule: "network.description"},
 			{Side: "effective", Kind: api.Network, Object: "cluster", Path: path, Action: "replace", Rule: "network.description"},
@@ -242,8 +242,7 @@ func diffUpdatePolicy() *lifecycle.DiffResult {
 
 func diffNoSemanticChange() *lifecycle.DiffResult {
 	result := diffUpdatePolicy()
-	result.UpdatePolicy.Reasons = []string{"execution-disabled", "no-semantic-change"}
-	result.UpdatePolicy.SourceProvedRule, result.UpdatePolicy.Changes = "", []lifecycle.UpdateChange{}
+	result.UpdatePolicy.Changes = []lifecycle.UpdateChange{}
 	return result
 }
 

@@ -206,7 +206,7 @@ func stateMachineRows() map[string]stateMachineRow {
 			},
 		},
 		"apply done": {
-			transition: "start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, of an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and of any other changed input refuses; that apply refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
+			transition: "start a fresh destroy of its whole frozen plan and its predecessors', which first resolves every unproved block; an `apply` of the unchanged input settles without effect, an [inert edit](#change-after-apply) settles with a zero-step record, an input that only adds add-on instances or a CephSignOn starts an [additive apply](#additive-apply), and apply refuses other changed input; it also refuses while a block of these plans is not `done`, naming that destroy and `context delete --purge`; `destroy --from-stage` starts a fresh [staged destroy](#staged-destroy) of its scope, settles without effect when the apply started no step in it, and refuses `destroy.stage-keeps-unfinished` while a step it would keep is not `done`",
 			cases: map[string]stateMachineCase{
 				"a completed apply": {arrange: func(t *testing.T, h *harness) { completeApply(t, h) }, apply: "settle", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy")},
 				"a completed apply under an input that only adds an instance": {
@@ -249,7 +249,7 @@ func stateMachineRows() map[string]stateMachineRow {
 				},
 				"a completed apply under an input whose bytes changed but declare the same objects": {
 					arrange: changedOver(diffState(servers("v1", "alpha", "bravo", "charlie")...)),
-					apply:   refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
+					apply:   "settle", staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},
 				"a completed apply under an input that no longer compiles": {
 					arrange: changedOver(nil),
@@ -479,7 +479,7 @@ var admittedApply = map[string][]string{
 // machine declares to a fresh apply, a continuation or finalization of the
 // same apply, a settle, an add, a restore, or a refusal, each in its own rows.
 // A new scenario edits this test, the row and the code together.
-var claimScenarios = map[changeClaim][]string{claimAdd: {"add"}, claimRecreate: {"restore"}, claimKeepFrozen: {"add", "restore"}, claimMergedEdges: {"continue"}, claimTakenBack: {"restore"}}
+var claimScenarios = map[changeClaim][]string{claimAdd: {"add"}, claimInert: {"settle"}, claimRecreate: {"restore"}, claimKeepFrozen: {"add", "restore"}, claimMergedEdges: {"continue"}, claimTakenBack: {"restore"}}
 
 func TestApplyAdmitsOnlyItsFiveScenarios(t *testing.T) {
 	t.Parallel()
@@ -780,7 +780,7 @@ func decisionNamed(decided operationPlan) string {
 		return "finalize"
 	case decided.unclaimed:
 		return "release"
-	case decided.noop:
+	case decided.noop || decided.fresh && decided.predecessor != "" && decided.restores == "" && len(decided.plan.Blocks) == 0:
 		return "settle"
 	case decided.fresh && decided.restores != "":
 		return "restore"

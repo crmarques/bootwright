@@ -1,11 +1,9 @@
   ✓ Update policy for lab
     Selected revision  rev-8c41d07e
     Baseline revision  rev-1b7e55a0
-    Verdict            blocked
-    Field update execution is disabled in this build.
-    The input bytes changed, but the catalogs declare the same fields and the plan is equal.
+    Verdict            inert
 
   Rules available for inspection
-    network.description v1: replace Network.spec.description over completed-apply (read only)
-    environment.site-description v1: replace Environment.spec.sites[].description over
+    network.description v1: inert Network.spec.description over completed-apply (read only)
+    environment.site-description v1: inert Environment.spec.sites[].description over
     completed-apply (read only)

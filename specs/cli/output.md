@@ -358,7 +358,7 @@ and their output goldens:
 | `context delete` | `name`, `outcome`, `currentCleared`, `orphansAbandoned`, `releasedReservations` |
 | `context init`, `context update` | `context`, `counts`, `filesCopied`, `inputChanged`, optional `checked` |
 | `context list` | `contexts` |
-| `diff` | `context`, optional `operation`, optional `input`, optional `adds`, optional `plan`, optional `observed`, optional `blocks`, optional `objects`, optional `files`, optional `summary`, optional `outdatedClients`, optional `selectedRevision`, optional `baselineRevision`, optional `verdict`, optional `rules`, optional `changes`, optional `reasons`, optional `sourceProvedRule` |
+| `diff` | `context`, optional `operation`, optional `input`, optional `adds`, optional `plan`, optional `observed`, optional `blocks`, optional `objects`, optional `files`, optional `summary`, optional `outdatedClients`, optional `selectedRevision`, optional `baselineRevision`, optional `verdict`, optional `rules`, optional `changes`, optional `reasons` |
 | `explain` | `stops` |
 | `help` | `command`, `usage`, `description`, `commands`, `flags` |
 | `install` | optional `context`, optional `machine`, optional `route`, optional `dryRun`, `outcome`, `platform`, optional `checks`, optional `actions`, optional `requirements`, optional `files`, optional `preview`, optional `progress`, optional `receipt`, optional `next`, optional `tools` |

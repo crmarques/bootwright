@@ -1,13 +1,11 @@
   ✓ Update policy for lab
     Selected revision  rev-8c41d07e
     Baseline revision  rev-1b7e55a0
-    Verdict            blocked
-    The source comparison proved one replacement under network.description.
-    Field update execution is disabled in this build.
+    Verdict            inert
     authored replace Network/cluster spec.description (network.description)
     effective replace Network/cluster spec.description (network.description)
 
   Rules available for inspection
-    network.description v1: replace Network.spec.description over completed-apply (read only)
-    environment.site-description v1: replace Environment.spec.sites[].description over
+    network.description v1: inert Network.spec.description over completed-apply (read only)
+    environment.site-description v1: inert Environment.spec.sites[].description over
     completed-apply (read only)

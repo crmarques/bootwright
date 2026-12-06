@@ -46,8 +46,7 @@ func TestUpdatePolicyReportsUnsupportedChangesPastTheDisplayLimit(t *testing.T) 
 		t.Fatal(err)
 	}
 	policy := result.UpdatePolicy
-	if policy == nil || policy.Verdict != "blocked" || !slices.Contains(policy.Reasons, "unsupported-change") ||
-		!slices.Contains(policy.Reasons, "source-change-unproved") || !slices.Contains(policy.Reasons, "scope-unsupported") {
+	if policy == nil || policy.Verdict != "blocked" || !slices.Contains(policy.Reasons, "unsupported-change") {
 		t.Fatalf("policy = %+v", policy)
 	}
 	if len(policy.Changes) != 68 || policy.Changes[33].Rule != "" ||
@@ -131,7 +130,14 @@ func TestUpdatePolicyReportsChangedPlanAndBuildAlongsideTheFieldDelta(t *testing
 	f := newDiffHarness(t, "alpha")
 	f.apply(t)
 	f.capability.definitions = []reconciliation.BlockDefinition{definition("bravo")}
-	f.reconfigure(func(c *TestConfig) { c.Options.Executable = Executable{Version: "devel", Commit: "1234567"} })
+	f.reconfigure(func(c *TestConfig) {
+		contracts := c.Options.Contracts
+		c.Options.Contracts = func(block reconciliation.Block) (ExecutionContract, bool) {
+			contract, ok := contracts(block)
+			contract.Fingerprint = strings.Repeat("1", 64)
+			return contract, ok
+		}
+	})
 	f.publish("rev-55555555555555555555555555555555", "changed", diffState(servers("v1", "bravo")...))
 
 	result, err := f.service.Diff(context.Background(), DiffRequest{ContextName: "lab", UpdatePolicy: true})
@@ -149,7 +155,7 @@ func TestUpdatePolicyReportsChangedPlanAndBuildAlongsideTheFieldDelta(t *testing
 	}
 }
 
-func TestDescriptionUpdatePolicyProvesExactFrozenSource(t *testing.T) {
+func TestDescriptionUpdatePolicyClassifiesBothCatalogs(t *testing.T) {
 	t.Parallel()
 	const environment = "apiVersion: bootwright.io/v1alpha1\nkind: Environment\nmetadata: {name: lab}\nspec:\n  controller: {machineRef: controller}\n  domains: {base: example.test}\n"
 	const controller = "\n---\napiVersion: bootwright.io/v1alpha1\nkind: Machine\nmetadata: {name: controller}\nspec:\n  os: {provided: {}}\n  access: {local: {}}\n"
@@ -162,17 +168,17 @@ func TestDescriptionUpdatePolicyProvesExactFrozenSource(t *testing.T) {
 		name, baseline, candidate string
 		oldSites, newSites        string
 		changeSources             func(*desiredstate.Sources)
-		rule                      string
+		blocked                   bool
 	}{
-		{name: "description", baseline: before, candidate: after, rule: NetworkDescriptionRule},
+		{name: "description", baseline: before, candidate: after},
 		{name: "site description", baseline: before, candidate: before,
-			oldSites: sites, newSites: updatedSites, rule: "environment.site-description"},
+			oldSites: sites, newSites: updatedSites},
 		{name: "site added", baseline: before, candidate: before,
-			oldSites: sites, newSites: updatedSites + "  - name: north\n"},
+			oldSites: sites, newSites: updatedSites + "  - name: north\n", blocked: true},
 		{name: "site removed", baseline: before, candidate: before,
-			oldSites: sites, newSites: strings.TrimSuffix(updatedSites, "  - name: east\n    description: Old private text\n")},
+			oldSites: sites, newSites: strings.TrimSuffix(updatedSites, "  - name: east\n    description: Old private text\n"), blocked: true},
 		{name: "comment", baseline: before, candidate: after + "# extra\n"},
-		{name: "other field", baseline: before, candidate: after + "  mtu: 9000\n"},
+		{name: "other field", baseline: before, candidate: after + "  mtu: 9000\n", blocked: true},
 		{name: "added", baseline: "\n---\n" + network, candidate: after},
 		{name: "cleared", baseline: before, candidate: "\n---\n" + network},
 		{name: "quoted", baseline: before, candidate: strings.Replace(after, "New private text", "'New private text'", 1)},
@@ -189,11 +195,8 @@ func TestDescriptionUpdatePolicyProvesExactFrozenSource(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			f := newDiffHarness(t, "alpha")
 			compiler := compilation.NewCompiler(yamlstream.Parser{}, nil)
-			f.reconfigure(func(c *TestConfig) {
-				c.Compiler = compiler
-				c.Options.ProveUpdateScalar = compiler.ProvePlainScalarReplacement
-			})
-			f.workspace.inputs = diffSources(environment + test.oldSites + controller + test.baseline)
+			f.reconfigure(func(c *TestConfig) { c.Compiler = compiler })
+			f.update(testRevision, diffSources(environment+test.oldSites+controller+test.baseline))
 			if _, err := f.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 				t.Fatalf("apply fixture: %v, diagnostics: %+v", err, diagnostics.Of(err))
 			}
@@ -210,10 +213,12 @@ func TestDescriptionUpdatePolicyProvesExactFrozenSource(t *testing.T) {
 				t.Fatalf("diff: %v, diagnostics: %+v", err, diagnostics.Of(err))
 			}
 			policy := result.UpdatePolicy
-			if policy.Verdict != "blocked" || !slices.Contains(policy.Reasons, "execution-disabled") ||
-				policy.SourceProvedRule != test.rule ||
-				slices.Contains(policy.Reasons, "source-change-unproved") == (test.rule != "") {
-				t.Fatalf("update policy = %+v, want proof of %q", policy, test.rule)
+			want := "inert"
+			if test.blocked {
+				want = "blocked"
+			}
+			if policy.Verdict != want {
+				t.Fatalf("update policy = %+v, want %s", policy, want)
 			}
 			assertNothingWritten(t, f.harness, writes)
 			if host.asked != 0 || binder.reopened != 0 {
@@ -249,9 +254,7 @@ func TestTheUpdatePolicyNamesAListMemberByKey(t *testing.T) {
 	}
 }
 
-// WP7.2: an edit that changes the input bytes but no field, with an equal
-// plan, reports no-semantic-change and no scope or source reason.
-func TestAReorderOnlyEditReportsNoSemanticChange(t *testing.T) {
+func TestAReorderOnlyEditIsInert(t *testing.T) {
 	t.Parallel()
 	const environment = "apiVersion: bootwright.io/v1alpha1\nkind: Environment\nmetadata: {name: lab}\nspec:\n  controller: {machineRef: controller}\n  domains: {base: example.test}\n"
 	const controller = "\n---\napiVersion: bootwright.io/v1alpha1\nkind: Machine\nmetadata: {name: controller}\nspec:\n  os: {provided: {}}\n  access: {local: {}}\n"
@@ -263,7 +266,7 @@ func TestAReorderOnlyEditReportsNoSemanticChange(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newDiffHarness(t, "alpha")
 			f.reconfigure(func(c *TestConfig) { c.Compiler = compilation.NewCompiler(yamlstream.Parser{}, nil) })
-			f.workspace.inputs = diffSources(environment + "  sites:\n" + east + west + controller)
+			f.update(testRevision, diffSources(environment+"  sites:\n"+east+west+controller))
 			if _, err := f.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 				t.Fatalf("apply fixture: %v, diagnostics: %+v", err, diagnostics.Of(err))
 			}
@@ -272,9 +275,57 @@ func TestAReorderOnlyEditReportsNoSemanticChange(t *testing.T) {
 			if err != nil {
 				t.Fatalf("diff: %v, diagnostics: %+v", err, diagnostics.Of(err))
 			}
-			if policy := result.UpdatePolicy; policy.Verdict != "blocked" || len(policy.Changes) != 0 || !slices.Equal(policy.Reasons, []string{"execution-disabled", "no-semantic-change"}) {
+			if policy := result.UpdatePolicy; policy.Verdict != "inert" || len(policy.Changes) != 0 || len(policy.Reasons) != 0 {
 				t.Fatalf("the policy reads %+v", policy)
 			}
 		})
+	}
+}
+
+func TestAnInertOnlyEditSettlesReachingNoHost(t *testing.T) {
+	t.Parallel()
+	f := newDiffHarness(t, "alpha")
+	withDescription := func(text string) *compilation.State {
+		network := api.NewObject(api.Network, "example", api.Value{},
+			api.MapValue(api.FieldValue{Name: "description", Value: api.StringValue(text)}))
+		return diffState(serverObject("alpha", "v1"), network)
+	}
+	f.compiler.states[digestOf(f.workspace.inputs)] = withDescription("first")
+	first := f.apply(t)
+	calls := slices.Clone(f.capability.calls)
+	const revision = "rev-55555555555555555555555555555555"
+	f.publish(revision, "second", withDescription("second"))
+	result, err := f.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
+	if err != nil || result == nil || result.Receipt.Operation == first || len(result.Steps) != 0 ||
+		!slices.Equal(f.capability.calls, calls) {
+		t.Fatalf("inert apply = %+v (%v), calls = %v", result, diagnostics.Of(err), f.capability.calls)
+	}
+	settled := result.Receipt.Operation
+	operation, err := f.service.store(f.workspace.view()).ReadOperation(t.Context(), settled)
+	if err != nil || operation.Predecessor != first || operation.Restores != "" || operation.Revision != revision {
+		t.Fatalf("record = %+v (%v)", operation, err)
+	}
+	f.capability.planned = func() { t.Error("repeated apply planned the already applied input") }
+	if got := f.apply(t); got != settled || !slices.Equal(f.capability.calls, calls) {
+		t.Fatalf("repeat apply = %s, calls = %v", got, f.capability.calls)
+	}
+	f.capability.planned = nil
+	f.destroy(t)
+	if !slices.Equal(f.capability.destroys, []string{"alpha"}) {
+		t.Fatalf("destroy reached %v after an inert member", f.capability.destroys)
+	}
+}
+
+func TestAnInertDeclaredFieldThatMovesThePlanDigestIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newDiffHarness(t, "alpha")
+	f.apply(t)
+	definition := definition("alpha")
+	definition.Request = []byte(`{"different":true}`)
+	f.capability.definitions = []reconciliation.BlockDefinition{definition}
+	f.publish("rev-55555555555555555555555555555555", "comment only", diffState(serverObject("alpha", "v1")))
+	_, err := f.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
+	if firstCode(err) != applyInputChanged.Code {
+		t.Fatalf("edited input with moved plan = %+v", diagnostics.Of(err))
 	}
 }

@@ -174,6 +174,20 @@ func killEngineJourneys() []killJourney {
 		compiler.states[digestOf(sources)] = diffState(addonBinding("cluster", killAdded))
 		rig.harness.update("rev-2", sources)
 	}
+	inert := func(ctx context.Context, t *testing.T, rig *killRig) {
+		t.Helper()
+		compiler := sourcesCompiler{states: map[string]*compilation.State{}}
+		state := diffState()
+		compiler.states[digestOf(rig.harness.workspace.inputs)] = state
+		rig.harness.reconfigure(func(c *TestConfig) { c.Compiler = compiler })
+		if err := killInvoke(ctx, rig.harness.service, reconciliation.Apply); err != nil {
+			t.Fatalf("the apply an inert edit starts from failed: %+v", diagnostics.Of(err))
+		}
+		sources := diffSources("kind: Environment\n# comment only\n")
+		compiler.states[digestOf(sources)] = state
+		rig.harness.update("rev-2", sources)
+	}
+
 	reordered := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
 		added(ctx, t, rig)
@@ -234,6 +248,8 @@ func killEngineJourneys() []killJourney {
 		{name: "declared-over-interrupted-apply", bound: killBoundPartial, start: declaredLost, run: reconciliation.Destroy, retry: reconciliation.Destroy, reaches: killRemovalResolution()},
 		{name: "declared-retry", bound: killBoundContinuation, start: declaredRetried, run: reconciliation.Apply, retry: reconciliation.Apply, reaches: killDeclaredObservation()},
 		{name: "additive", bound: killBoundFreshApply, start: added, run: reconciliation.Apply, retry: reconciliation.Apply},
+		{name: "inert-settle", bound: killBoundFreshApply, start: inert, run: reconciliation.Apply, retry: reconciliation.Apply},
+
 		{name: "additive-edges-kept-frozen", bound: killBoundFreshApply, start: reordered, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "erase-relaxation", bound: killBoundDestroy, start: erasing, run: reconciliation.Destroy, retry: reconciliation.Destroy,
 			relaxations: map[string]string{killErased: EraseRetain}, authorizations: []string{reconciliation.AuthorizationDataLoss}},

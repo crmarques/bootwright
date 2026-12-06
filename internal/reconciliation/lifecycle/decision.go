@@ -242,6 +242,12 @@ func (d decider) decideBy(ctx context.Context, view View, store decisionRecords,
 	var admitted *additiveAdmission
 	var refused error
 	if verb == reconciliation.Apply {
+		if read.drift != "" && operation.Verb == reconciliation.Apply && operation.State == reconciliation.OperationDone &&
+			d.preparation == nil && selection.Empty() {
+			if decided, err := d.settleInert(ctx, view, store, read); decided.fresh || err != nil {
+				return plannedFrom(decided, operation, states, attempts), err
+			}
+		}
 		admitted, refused = d.additive(ctx, view, store, operation, frozen, states, true)
 		if refused != nil && (d.preparation != nil || frozen.Preparation != nil) {
 			return operationPlan{}, refused
@@ -392,6 +398,45 @@ func (d decider) settleApply(ctx context.Context, view View, read facts, additiv
 			unfinishedApplyExits(view))
 	}
 	return operationPlan{noop: true, verb: reconciliation.Apply, operation: operation, plan: frozen, states: states}, nil
+}
+
+// settleInert records the selected revision while the existing members keep
+// every effect. Neither the new member nor its decision observes a Machine.
+func (d decider) settleInert(ctx context.Context, view View, store recordReader, read facts) (operationPlan, error) {
+	operation := read.operation
+	before, after, ok := d.compiledBoth(ctx, view, operation)
+	if !ok || !inertFields(desiredstate.Delta(before.Authored(), after.Authored()), desiredstate.Delta(before.Effective(), after.Effective())) {
+		return operationPlan{}, ctx.Err()
+	}
+	chain, err := lineageOf(ctx, store, lineageMember{operation: operation, plan: read.frozen, states: read.states})
+	if err != nil {
+		return operationPlan{}, err
+	}
+	if len(chain.ownership().Unfinished()) != 0 {
+		return operationPlan{}, applyRecordsMissing.Fail(
+			"the completed apply "+operation.ID+" has unfinished blocks in its lineage, so this input cannot be proved applied",
+			unfinishedApplyExits(view))
+	}
+	held, err := chain.plan()
+	if err != nil {
+		return operationPlan{}, err
+	}
+	fresh, err := d.planner.planSelected(ctx, view, after, planningOwners)
+	if err != nil || admitInert(held, fresh) != claimInert {
+		return operationPlan{}, ctx.Err()
+	}
+	if err := d.proofs.proveLineageContracts(chain); err != nil {
+		return operationPlan{}, err
+	}
+	settle, err := reconciliation.RestoringNone(fresh)
+	if err != nil {
+		return operationPlan{}, err
+	}
+	return operationPlan{
+		fresh: true, verb: reconciliation.Apply, plan: settle,
+		predecessor: operation.ID, lineagePlan: held,
+		basis: basis{revision: view.Identity().Revision, input: inputDigest(view)},
+	}, nil
 }
 
 // unfinishedApplyExits names the destroy of the whole frozen plan, or the deletion.

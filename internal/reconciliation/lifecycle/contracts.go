@@ -793,6 +793,7 @@ type decisionRecords interface {
 }
 
 type decisionPlanner interface {
+	planSelected(context.Context, View, *compilation.State, ownersOf) (reconciliation.Plan, error)
 	planFrom(context.Context, View, *compilation.State, *reconciliation.PreparationScope, []string) (reconciliation.Plan, capabilityBinding, error)
 	planFromEvidence(context.Context, View, *compilation.State, *reconciliation.PreparationScope, ownersOf, []string) (reconciliation.Plan, capabilityBinding, error)
 	pendable(context.Context, View, *compilation.State, reconciliation.Selection, bool, []reconciliation.BlockDefinition) ([]string, error)
@@ -815,6 +816,7 @@ type decisionPlanner interface {
 }
 
 type decisionProofs interface {
+	proveLineageContracts(lineage) error
 	proveExecution(context.Context, View, operationstore.Operation, reconciliation.Plan, reconciliation.BlockStates) executionProof
 	verifyRemovalHost(context.Context, View) error
 	verifyContinuation(context.Context, View, operationstore.Operation, executionProof, *approved) error

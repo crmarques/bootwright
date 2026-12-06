@@ -39,6 +39,7 @@ type DiffResult struct {
 	Operation       DiffOperation
 	Input           string
 	Adds            bool
+	Inert           bool
 	Plan            DiffPlan
 	Observed        bool
 	Blocks          DiffBlocks

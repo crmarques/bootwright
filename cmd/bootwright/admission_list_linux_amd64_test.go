@@ -44,7 +44,7 @@ func TestEveryExampleDryRunRunsTheProductionAdmissionListInOrder(t *testing.T) {
 			_, _, deps := productionSourcesWiring(t, name, name, exampleDirectory(t, name))
 			compiler := wireCompiler()
 			secrets := wireSecrets(deps, compiler)
-			capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, compiler, secrets.binder)
+			capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, secrets.binder)
 			production := lifecycleAdmissions(deps.Controller, deps.Lifecycle.Capacity, deps.Lifecycle.ControllerCheck)
 			var calls []string
 			var plan reconciliation.Plan

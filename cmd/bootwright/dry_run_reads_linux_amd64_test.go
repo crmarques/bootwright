@@ -77,7 +77,7 @@ func TestADryRunReadsNoCredentialAndNoRemoteHost(t *testing.T) {
 	_, _, deps := productionSourcesWiring(t, name, name, exampleDirectory(t, name))
 	compiler := wireCompiler()
 	secrets := wireSecrets(deps, compiler)
-	capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, compiler, secrets.binder)
+	capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, secrets.binder)
 	var calls []string
 	options.Admissions = lifecycleAdmissions(deps.Controller, remoteObservations{calls: &calls}, nil)
 	for index, admission := range options.Admissions {
@@ -193,7 +193,7 @@ func TestADryRunReadsNoMachinePowerThroughACredential(t *testing.T) {
 			deps.Lifecycle.Capabilities = buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), recordedRuns{calls: &calls}, exampleMediaRecords{})
 			compiler := wireCompiler()
 			secrets := wireSecrets(deps, compiler)
-			capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, compiler, secrets.binder)
+			capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, secrets.binder)
 			for index, admission := range options.Admissions {
 				if admission.ID == capacityAdmissionID {
 					options.Admissions[index].Check = capacityAdmission{checker: remoteObservations{calls: &calls}, project: remoteAllocations}
@@ -239,7 +239,7 @@ func TestEveryStartPowerReadingThatBindsNoSecretStaysOnTheController(t *testing.
 			_, _, deps := productionSourcesWiring(t, name, input.name, input.sources(t))
 			compiler := wireCompiler()
 			secrets := wireSecrets(deps, compiler)
-			capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, compiler, secrets.binder)
+			capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, secrets.binder)
 			var calls []string
 			var plan reconciliation.Plan
 			var starting []reconciliation.Block

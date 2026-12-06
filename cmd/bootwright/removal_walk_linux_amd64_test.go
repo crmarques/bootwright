@@ -811,7 +811,7 @@ func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, root
 	contextRun(t, services, 0, "secret", "generate", "--context", name, "--yes")
 	compiler := wireCompiler()
 	custody := wireSecrets(deps, compiler)
-	capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, compiler, custody.binder)
+	capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, custody.binder)
 	options.DriveMachine = func(_ context.Context, _ lifecycle.Execution, proof lifecycle.BlockEvidence, on bool) error {
 		runner.mutex.Lock()
 		defer runner.mutex.Unlock()

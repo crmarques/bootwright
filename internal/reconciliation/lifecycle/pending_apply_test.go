@@ -150,3 +150,22 @@ func TestDiffOverAPendingInstallDoesNotRefuse(t *testing.T) {
 		t.Fatalf("diff over the pending install = %+v, %v", diff, diagnostics.Of(err))
 	}
 }
+
+func TestUpdatePolicyKeepsPendingPreparationOutOfTheInertVerdict(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	h := pendingHarness(t, false)
+	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, Clusters: []string{"storage"}, SkipConfirmation: true, Unattended: true})
+	if err != nil {
+		t.Fatalf("scoped apply = %+v", diagnostics.Of(err))
+	}
+	h.update("rev-2", diffSources("kind: Environment\n# only a comment\n"))
+	policy, err := h.service.Diff(ctx, DiffRequest{ContextName: testContextName, UpdatePolicy: true})
+	if err != nil || policy.UpdatePolicy.Verdict != "blocked" || !slices.Contains(policy.UpdatePolicy.Reasons, "lifecycle-unsupported") {
+		t.Fatalf("update policy = %+v (%v)", policy, diagnostics.Of(err))
+	}
+	preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
+	if err != nil || !slices.Contains(previewStepIDs(preview.Steps), "inventory") {
+		t.Fatalf("plain apply preview = %+v (%v)", preview, diagnostics.Of(err))
+	}
+}

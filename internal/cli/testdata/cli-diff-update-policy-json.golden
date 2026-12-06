@@ -7,7 +7,7 @@
     "context": "lab",
     "selectedRevision": "rev-8c41d07e",
     "baselineRevision": "rev-1b7e55a0",
-    "verdict": "blocked",
+    "verdict": "inert",
     "rules": [
       {
         "id": "network.description",
@@ -17,7 +17,7 @@
           "spec",
           "description"
         ],
-        "action": "replace",
+        "action": "inert",
         "scope": "completed-apply",
         "execution": false
       },
@@ -31,7 +31,7 @@
           "[]",
           "description"
         ],
-        "action": "replace",
+        "action": "inert",
         "scope": "completed-apply",
         "execution": false
       }
@@ -60,10 +60,7 @@
         "rule": "network.description"
       }
     ],
-    "reasons": [
-      "execution-disabled"
-    ],
-    "sourceProvedRule": "network.description"
+    "reasons": []
   },
   "diagnostics": [],
   "logs": []

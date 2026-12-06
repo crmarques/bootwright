@@ -48,6 +48,7 @@ type diffRead struct {
 	appliedReason string
 	input         string
 	adds          bool
+	inert         bool
 	fresh         reconciliation.Plan
 	planReason    string
 	delta         reconciliation.Delta
@@ -187,7 +188,7 @@ func (s engine) readDiff(ctx context.Context, view View, observed, updatePolicy 
 	}
 	read.input = inputState(view, read.operation, read.owning)
 	if updatePolicy {
-		read.update = s.classifyUpdate(ctx, selected, frozen, read)
+		read.update = s.classifyUpdate(ctx, view, store, read)
 		return read, ctx.Err()
 	}
 	read.rebuilt = s.rebuiltBlocks(ctx, view, read.owning, read.owningPlan, frozen)
@@ -195,6 +196,9 @@ func (s engine) readDiff(ctx context.Context, view View, observed, updatePolicy 
 		return diffRead{}, err
 	}
 	if read.input == diffChanged && read.operation.ID == read.owning.ID {
+		read.inert = s.classifyUpdate(ctx, view, store, read).Verdict == string(claimInert)
+	}
+	if read.input == diffChanged && read.operation.ID == read.owning.ID && !read.inert {
 		added, err := s.decider(nil).addition(ctx, view, store, read.owning, read.owningPlan, read.owningStates, observed)
 		if err != nil && !isRefusal(err) {
 			return diffRead{}, err
@@ -374,7 +378,7 @@ func (r diffRead) result() *DiffResult {
 	if r.owning.ID == r.operation.ID {
 		operation.ApplyState = operation.State
 	}
-	result := &DiffResult{Context: r.context, Operation: operation, Input: r.input, Adds: r.adds, Plan: plan, Observed: r.observed, Blocks: r.blocks, Objects: joinObjects(r), Markers: r.markers,
+	result := &DiffResult{Context: r.context, Operation: operation, Input: r.input, Adds: r.adds, Inert: r.inert, Plan: plan, Observed: r.observed, Blocks: r.blocks, Objects: joinObjects(r), Markers: r.markers,
 		OutdatedClients: r.outdated, Warnings: r.warnings}
 	Judge(result)
 	return result

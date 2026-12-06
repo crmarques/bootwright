@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -43,7 +42,7 @@ func (descriptionPolicyPlanner) Claimed(catalog api.Catalog) []string {
 	return identities
 }
 
-func TestDescriptionSourceProofThroughCLI(t *testing.T) {
+func TestInertUpdatePolicyThroughCLI(t *testing.T) {
 	t.Parallel()
 	_, repository, input, root := contextFixture(t)
 	deps := testContextWiring(t, root)
@@ -104,27 +103,33 @@ func TestDescriptionSourceProofThroughCLI(t *testing.T) {
 		out, stderr := contextRun(t, services, 0, "diff", "--context", "alpha", "--update-policy", "--output", "json")
 		var envelope struct {
 			Result struct {
-				Rule    string   `json:"sourceProvedRule"`
-				Verdict string   `json:"verdict"`
-				Reasons []string `json:"reasons"`
+				Changes []struct{ Rule string } `json:"changes"`
+				Verdict string                  `json:"verdict"`
+				Reasons []string                `json:"reasons"`
 			} `json:"result"`
 		}
 		if err := json.Unmarshal([]byte(out), &envelope); err != nil {
 			t.Fatal(err)
 		}
 		result := envelope.Result
-		if result.Rule != candidate.rule || strings.Contains(out, "descriptionSourceProved") ||
-			result.Verdict != "blocked" ||
-			!slices.Contains(result.Reasons, "execution-disabled") ||
-			slices.Contains(result.Reasons, "source-change-unproved") == (candidate.rule != "") {
-			t.Fatalf("%s: unexpected inspection, want proof of %q: %s", candidate.name, candidate.rule, out)
+		if result.Verdict != "inert" || len(result.Reasons) != 0 {
+			t.Fatalf("%s: expected inert policy: %s", candidate.name, out)
+		}
+		for _, change := range result.Changes {
+			if change.Rule == "" || candidate.rule != "" && change.Rule != candidate.rule {
+				t.Fatalf("%s: unexpected rule: %s", candidate.name, out)
+			}
 		}
 		if candidate.rule == "environment.site-description" {
 			human, humanErr := contextRun(t, services, 0, "diff", "--context", "alpha", "--update-policy")
-			if !strings.Contains(human, "proved one replacement under environment.site-description") ||
+			if !strings.Contains(human, "environment.site-description") ||
 				!strings.Contains(human, "spec.sites[west].description") || strings.Contains(human+humanErr, "private-text") {
 				t.Fatalf("unexpected site inspection: %s%s", human, humanErr)
 			}
+		}
+		diff, _ := contextRun(t, services, 0, "diff", "--context", "alpha")
+		if !strings.Contains(diff, "records the selected revision with zero steps") || strings.Contains(diff, "bootwright destroy") {
+			t.Fatalf("%s: ordinary diff reports the wrong admission: %s", candidate.name, diff)
 		}
 		if strings.Contains(out+stderr, "private-text") || !sameFingerprints(before, stateFingerprint(t, root)) {
 			t.Fatal("inspection disclosed a description or changed the stored state")

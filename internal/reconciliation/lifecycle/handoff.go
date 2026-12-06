@@ -17,8 +17,9 @@ type HandoffSummary struct {
 }
 
 type handoffHeld struct {
-	finish  string
-	signOns map[string]string
+	finish     string
+	signOns    map[string]string
+	unreadable bool
 }
 
 func handoff(contextName string, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, drift string, held handoffHeld) HandoffSummary {
@@ -50,6 +51,9 @@ func handoff(contextName string, operation operationstore.Operation, frozen reco
 	}
 	if held.finish != "" {
 		result.Reasons = append(result.Reasons, "the "+string(operation.Verb)+"'s finalization is owed at read time, or a later apply had not registered; "+held.finish+" finishes it without effects, and over a changed input then also plans the change")
+	}
+	if held.unreadable {
+		result.Reasons = append(result.Reasons, "the applied lineage could not be read")
 	}
 	for _, cluster := range slices.Sorted(maps.Keys(held.signOns)) {
 		switch state := held.signOns[cluster]; state {

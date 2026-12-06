@@ -118,6 +118,8 @@ func diffInput(result *lifecycle.DiffResult) string {
 	switch {
 	case result.Input == "none":
 		return "not applied yet" + next
+	case result.Input == "changed" && result.Inert:
+		return "changed since " + operation.Apply + "; bootwright apply records the selected revision with zero steps"
 	case result.Input == "changed" && result.Adds:
 		return contexts.AddedInput(operation.Apply)
 	case result.Input == "changed":
