@@ -20,7 +20,7 @@ type GuestListing struct {
 	Foreign        []string `json:"foreign"`
 	GuestsAnswered bool     `json:"guestsAnswered"`
 	More           bool     `json:"more"`
-	Name          string   `json:"name"`
+	Name           string   `json:"name"`
 }
 
 func decodeHostGuests(data []byte, digest string) (HostGuests, error) {
