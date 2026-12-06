@@ -333,6 +333,7 @@ func validateDiscoveryEvidence(t *testing.T, owner Capability, runner *inventory
 		t.Fatalf("removal observation of a completed discovery = %+v, %v", removed, err)
 	}
 	written[reconciliation.Destroy]["completed removal observation"] = removed.Evidence
+	var unfinishedEvidence json.RawMessage
 	before := runner.evidence
 	runner.unfinished = true
 	unfinished, err := owner.ObserveRemoval(ctx, observing)
@@ -340,8 +341,7 @@ func validateDiscoveryEvidence(t *testing.T, owner Capability, runner *inventory
 	if err != nil || unfinished.Effect != reconciliation.EffectPartial {
 		t.Fatalf("removal observation of an unfinished discovery = %+v, %v", unfinished, err)
 	}
-	written[reconciliation.Apply]["unfinished observation"] = unfinished.Evidence
-	written[reconciliation.Destroy]["unfinished removal observation"] = unfinished.Evidence
+	unfinishedEvidence = unfinished.Evidence
 	for verb, records := range written {
 		for name, data := range records {
 			if err := owner.ValidateEvidence(execution.Block, verb, data); err != nil {
@@ -373,6 +373,8 @@ func validateDiscoveryEvidence(t *testing.T, owner Capability, runner *inventory
 		{"another version", reconciliation.Destroy, edited(func(e *DiscoveryEvidence) { e.Version = "other" })},
 		{"completed without cleanup", reconciliation.Apply, edited(func(e *DiscoveryEvidence) { e.Cleaned = false })},
 		{"completed without a report", reconciliation.Apply, edited(func(e *DiscoveryEvidence) { e.Report = nil })},
+		{"unfinished apply", reconciliation.Apply, unfinishedEvidence},
+		{"unfinished removal", reconciliation.Destroy, unfinishedEvidence},
 		{"no apply evidence", reconciliation.Apply, nil},
 		{"no removal evidence", reconciliation.Destroy, nil},
 	} {
@@ -689,4 +691,28 @@ func (discoveryResolver) Agree() error { return nil }
 func recordsNoAction(owner Capability, block reconciliation.Block, records lifecycle.RemovalRecords) bool {
 	shape, err := owner.RecordedShape(block, records)
 	return err == nil && shape.Answer == reconciliation.RecordedNoAction
+}
+
+func TestTheDiskDiscoveryValidatorRefusesAnIncompleteApply(t *testing.T) {
+	digest := strings.Repeat("b", 64)
+	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Object: "example"}, RequestDigest: digest}
+	evidence := func(cleaned bool) json.RawMessage {
+		data, err := json.Marshal(DiscoveryEvidence{Version: DiscoveryVersion, Request: digest, Cleaned: cleaned})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	owner := New(nil)
+	for _, cleaned := range []bool{false, true} {
+		if err := owner.ValidateEvidence(block, reconciliation.Apply, evidence(cleaned)); err == nil {
+			t.Errorf("an apply receipt that never completed (cleaned=%v) validated", cleaned)
+		}
+	}
+	if err := owner.ValidateEvidence(block, reconciliation.Destroy, evidence(false)); err == nil {
+		t.Error("a removal receipt that never cleaned up validated")
+	}
+	if err := owner.ValidateEvidence(block, reconciliation.Destroy, evidence(true)); err != nil {
+		t.Errorf("a cleaned removal receipt is refused: %v", err)
+	}
 }
