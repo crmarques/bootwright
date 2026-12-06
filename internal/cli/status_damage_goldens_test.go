@@ -25,3 +25,21 @@ func revisionDamagedStatus() *lifecycle.StatusResult {
 	}}
 	return result
 }
+
+// recordsDamagedStatus is the status of an interrupted removal whose source
+// apply's frozen plan is lost: the removal still reads, and the one step is
+// the deletion its damage names.
+func recordsDamagedStatus() *lifecycle.StatusResult {
+	result := liveStatus(false)
+	result.MutationActive = false
+	result.Lifecycle.Verb, result.Lifecycle.Next = "destroy", "continue-destroy"
+	result.Lifecycle.Live = []lifecycle.LiveBlock{}
+	result.Handoff.Reasons = []string{"the destroy is running, not done"}
+	result.NextSteps = []string{"bootwright context delete --name lab --purge --allow-orphans"}
+	result.Damaged = []contexts.Damage{{
+		Scope: contexts.OperationRecordDamage, Subject: result.Lifecycle.Operation, Code: "operations.record-invalid",
+		Message: "the records of operation " + result.Lifecycle.Operation + " cannot be read: the named lifecycle operation has no frozen plan",
+		Exit:    "delete the context with bootwright context delete --name lab --purge, adding --allow-orphans unless its evidence is pristine",
+	}}
+	return result
+}

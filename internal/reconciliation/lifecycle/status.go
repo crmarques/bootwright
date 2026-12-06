@@ -65,7 +65,10 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 			result.Warnings = append(result.Warnings, warnings...)
 		}
 		frozen, err = frozenReopenOf(ctx, s.store(view), s.capabilities)
-		return err
+		if result.Lifecycle == nil {
+			return err
+		}
+		return s.tolerated(view, operationstore.Operation{ID: result.Lifecycle.Operation}, result, err)
 	})
 	if err != nil {
 		return nil, err
@@ -276,12 +279,17 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 		return nil, nil, err
 	}
 	realized, err := realizations(ctx, store, operation, plan, states)
-	if err != nil {
+	if err = s.tolerated(view, operation, result, err); err != nil {
 		return nil, nil, err
+	} else if realized == nil {
+		realized = unknownRealizations(plan)
 	}
 	result.Clusters = realizedClusters(result.Clusters, realized)
 	result.StorageClusters = realizedStorage(result.StorageClusters, realized)
 	result.Shared = realizedServices(result.Shared, realized)
+	if slices.ContainsFunc(result.Damaged, func(damage contexts.Damage) bool { return damage.Scope == contexts.OperationRecordDamage }) {
+		return result, selected, nil
+	}
 	if result.NextSteps, err = s.offered(ctx, view, store, operation, plan, states, summary.Next, result.Contradictions); err != nil {
 		return nil, nil, err
 	}
@@ -996,4 +1004,41 @@ func revisionDamage(ctx context.Context, view View, err error) (contexts.Damage,
 
 func updateCommand(name string) string {
 	return "bootwright context update --name " + name + " --input-dir <dir>"
+}
+
+func recordsDamage(operation string, err error) (contexts.Damage, bool) {
+	var failure *diagnostics.Failure
+	if !errors.As(err, &failure) {
+		return contexts.Damage{}, false
+	}
+	for _, reported := range failure.Diagnostics {
+		if reported.Cause == diagnostics.CauseRecords && reported.Recovery == diagnostics.RecoveryAbandonContext {
+			return contexts.Damage{Scope: contexts.OperationRecordDamage, Subject: operation, Code: reported.Code, Message: "the records of operation " + operation + " cannot be read: " + reported.Message, Exit: reported.Remediation}, true
+		}
+	}
+	return contexts.Damage{}, false
+}
+
+func (s engine) tolerated(view View, operation operationstore.Operation, result *StatusResult, err error) error {
+	damage, damaged := recordsDamage(operation.ID, err)
+	if !damaged {
+		return err
+	}
+	damage.Exit = strings.ReplaceAll(damage.Exit, "<context>", view.Identity().Name)
+	if !slices.Contains(result.Damaged, damage) {
+		result.Damaged = append(result.Damaged, damage)
+	}
+	result.NextSteps = []string{}
+	if command, readable := deletionCommand(view); readable {
+		result.NextSteps = []string{command}
+	}
+	return nil
+}
+
+func unknownRealizations(plan reconciliation.Plan) map[string]RealizationStatus {
+	realized := map[string]RealizationStatus{}
+	for _, block := range plan.Blocks {
+		realized[block.Kind+"/"+block.Object] = RealizationUnknown
+	}
+	return realized
 }
