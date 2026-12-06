@@ -239,6 +239,7 @@ type Capability interface {
 	// tell the removal's postcondition from a target it could not read reports
 	// inconclusive, never completed or no-effect; a failed read stays unknown.
 	ObserveRemoval(context.Context, Execution) (Observation, error)
+	ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error
 	// Unresolved says, with its closed cause and subject, why an observation of
 	// a frozen block proved nothing, from only the evidence it recorded, for the
 	// verb the operation froze. owned lists the lineage's blocks for a block of

@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/controller/clients"
@@ -116,9 +117,13 @@ func (s contractSeed) evidence(t *testing.T, block reconciliation.Block) (proved
 }
 
 // contractClientsPresence is the evidence a controller client stage left.
-func contractClientsPresence(t *testing.T, _ lifecycle.Execution) map[string]any {
+func contractClientsPresence(t *testing.T, execution lifecycle.Execution) map[string]any {
 	t.Helper()
-	data, err := json.Marshal(clients.Evidence{Packages: []clients.PackageRecord{}, Tools: []clients.ToolRecord{}})
+	request, err := clients.DecodeRequest(execution.Block.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(clients.Evidence{Area: strings.Repeat("a", 64), Libvirt: request.LibvirtClient, Packages: []clients.PackageRecord{}, Tools: []clients.ToolRecord{}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -75,6 +75,10 @@ func (removableCapability) Unresolved(reconciliation.Verb, reconciliation.Block,
 	return lifecycle.Unresolved{}, false
 }
 
+func (removableCapability) ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error {
+	return nil
+}
+
 func (removableCapability) ObserveRemoval(context.Context, lifecycle.Execution) (lifecycle.Observation, error) {
 	return lifecycle.Observation{}, errNotReached
 }

@@ -194,3 +194,7 @@ func waiverDigest(t *testing.T, tokens []string) string {
 func (c installedSystem) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	return lifecycle.OwnFacts(c, block), nil
 }
+
+func (installedSystem) ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error {
+	return nil
+}

@@ -349,6 +349,10 @@ type plainObserver struct{ observer *projectingCapability }
 
 func (p plainObserver) Contract() capability.Contract { return p.observer.Contract() }
 
+func (p plainObserver) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
+	return p.observer.ValidateEvidence(block, verb, evidence)
+}
+
 func (p plainObserver) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, owned []OwnedBlock) (Unresolved, bool) {
 	return p.observer.Unresolved(verb, block, evidence, owned)
 }

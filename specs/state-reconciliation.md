@@ -1316,7 +1316,11 @@ error, whether its capability or the engine's own effect inside the attempt
 raised it (moving produced material into custody before a removal, the
 readiness and power-off of a removal's stop step, block admission, the
 power-on before an added block): a failure is recorded `failed` only when none
-of its stops is of certainty `unproved`, and `unknown` otherwise. A
+of its stops is of certainty `unproved`, and `unknown` otherwise. An attempt
+that reports `changed` or `unchanged` with evidence its capability's own
+validator rejects records `failed` with effect `unknown`, the reported bytes
+kept, and stops `engine.evidence-rejected`
+([capability contract](#capability-contract)). A
 capability's refused proof of a finished run (its postcondition, its
 `Proved` check or an unusable outcome) returns `unknown`, unless every stop it
 raised is a declared retry boundary, which records `failed`
@@ -2285,6 +2289,22 @@ its block definitions and the optional lifecycle ports it implements. The
 engine finds each port by type assertion and reads it at one step; a
 capability that lacks a port gets the engine's default for that facet. Each
 row names one facet, its ports, the rule, and the engine step that reads it.
+
+**Evidence validation.** Every capability validates its own evidence through
+the required `ValidateEvidence(block, verb, evidence)`: it decodes it through
+`reconciliation.DecodeEvidence` at its own bound and checks the closed values
+it writes (version, request digest, states) for the half that wrote it,
+`apply` for its apply and a completed apply observation, `destroy` for its
+removal and a completed removal observation; it reads no target and no other
+record. The engine calls it and never reads evidence fields: an attempt that
+settles with evidence it rejects records the typed-failure row (effect
+`unknown`, block `failed`), keeps the bytes, captures nothing and stops
+`engine.evidence-rejected`, so the next verb retries the block without an
+observation; a resolution whose observation reads completed with evidence it
+rejects stays `unknown` (cause `undecodable`)
+(`TestARejectedReceiptRecordsUnknownAndFailedAndIsRetried`,
+`TestARejectedObservationStaysUnknown`,
+`TestEveryCapabilityValidatesItsOwnFixtures`).
 
 **Contract record.** `Contract()` returns one closed value per binding,
 declared in `internal/reconciliation/capability`: its role (realizes-machine,

@@ -408,3 +408,7 @@ func directImageRoute(string, []lifecycle.BlockEvidence) (prerequisites.SetupEgr
 func (m *fleetMachines) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	return lifecycle.OwnFacts(m, block), nil
 }
+
+func (m *fleetMachines) ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error {
+	return nil
+}

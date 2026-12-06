@@ -365,7 +365,9 @@ lifecycle port vocabulary, reads no JSON itself. It freezes its request through
 which reads the version before the shape and then proves the bytes canonical,
 and reads an
 adapter's evidence, or a proof another block left, through
-`reconciliation.DecodeEvidence` at its own byte bound. These are functions over
+`reconciliation.DecodeEvidence` at its own byte bound. The capability
+validates its own evidence; the engine only calls its validator
+([capability contract](state-reconciliation.md#capability-contract)). These are functions over
 one shape each, not a framework: they refuse a member the shape does not
 declare and anything after the document, in the capability's own words, while
 what a request selects and what its evidence proves stay the capability's
