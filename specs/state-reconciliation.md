@@ -2070,8 +2070,10 @@ retries a block at most once, and once a block it worked fails, it starts no
 further first attempt, although the failed blocks still waiting are retried.
 A failed block outside the selection is never retried, and when no failed
 block's stage is selected the operation refuses `apply.stage-excludes-retry` before any
-effect, naming the stage of the first. That refusal is decided once, before the
-invocation works any block. After it, which first attempts start depends on
+effect, naming the stage of the first. That refusal is decided over the block
+states once no block is unproved: before any work, or after this invocation's
+resolutions, which end the apply with the same refusal, their outcomes recorded
+and no other block started. After it, which first attempts start depends on
 what has settled: once a worked block fails, none start. A selection that admits no startable block also refuses
 `apply.stage-empty` before registration, naming a stage that would unblock work.
 

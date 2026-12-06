@@ -211,7 +211,21 @@ func (c *scheduler) converge(ctx context.Context) (bool, error) {
 	}
 	// A stop that leaves an effect unproved is not a pause: a block still
 	// durably running is one whose resolution could not start.
-	return pendingRemains(c.plan, c.states) && !c.anyState(unproved), c.cause()
+	pause := pendingRemains(c.plan, c.states) && !c.anyState(unproved)
+	if refusal := c.refusedAfterResolution(); refusal != nil {
+		return pause, withCause(c.cause(), refusal)
+	}
+	return pause, c.cause()
+}
+
+func (c *scheduler) refusedAfterResolution() error {
+	if c.operation.Verb != reconciliation.Apply || c.observeOnly || len(c.observed) == 0 || len(c.worked) != 0 {
+		return nil
+	}
+	if kind, admitted := admissionOver(c.plan, c.states, c.selection, c.observed, c.worked, c.running, c.keepGoing, c.startable); kind != StepRetry || len(admitted) != 0 {
+		return nil
+	}
+	return refuseStageBoundary(c.tx.Identity().Name, c.plan, c.states, c.selection)
 }
 
 // admit starts every block the durable state and the bound allow, so a wave of
@@ -269,7 +283,7 @@ func (c *scheduler) next() (reconciliation.Block, int, bool) {
 // neither observed nor worked; otherwise StepRetry while any block is failed,
 // else StepStart, with every selected failed block not yet worked and every
 // startable block, but no startable block once a worked block has failed, and
-// nothing before this invocation observes or works a block when no failed block
+// nothing until this invocation works a block when no failed block
 // is selected. The scheduler, the refusal of a selection that admits nothing and
 // the stage preview all derive from it, so the preview marks exactly what the
 // next apply admits.
@@ -300,7 +314,7 @@ func admissionOver(plan reconciliation.Plan, states reconciliation.BlockStates, 
 				admitted = append(admitted, index)
 			}
 		}
-		if failedAgain || len(admitted) == 0 && len(observed) == 0 && len(worked) == 0 {
+		if failedAgain || len(admitted) == 0 && len(worked) == 0 {
 			return kind, admitted
 		}
 	}

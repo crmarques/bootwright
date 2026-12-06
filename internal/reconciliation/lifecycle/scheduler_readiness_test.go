@@ -156,6 +156,26 @@ func TestReadyAndTheSchedulerAgreeWithAdmitStart(t *testing.T) {
 	}
 }
 
+func TestAdmissionDoesNotDependOnWhetherAResolutionRanFirst(t *testing.T) {
+	first, second := definition("alpha"), definition("bravo")
+	first.Stage, second.Stage = reconciliation.StageInfrastructureServices, reconciliation.StageMachines
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{first, second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]reconciliation.BlockState{"alpha": reconciliation.BlockFailed, "bravo": reconciliation.BlockPending}
+	selection := reconciliation.Selection{Stages: reconciliation.StageSelection{reconciliation.StageMachines}}
+	for name, observed := range map[string]map[string]bool{"before any resolution": nil, "after a resolution": {"alpha": true}} {
+		kind, admitted := firstAdmission(plan, states, selection, observed, nil, nil)
+		if kind != StepRetry || len(admitted) != 0 {
+			t.Fatalf("%s: admission = %s %v, want the retry kind with nothing admitted", name, kind, admitted)
+		}
+	}
+	if kind, admitted := firstAdmission(plan, states, selection, nil, map[string]bool{"alpha": true}, nil); kind != StepRetry || len(admitted) != 0 {
+		t.Fatalf("after an attempt admission = %s %v", kind, admitted)
+	}
+}
+
 func BenchmarkSchedulerAdmissionOverAWidePlan(b *testing.B) {
 	plan := readinessPlan(rand.New(rand.NewPCG(1, 2)), 256)
 	c := Service{}.serving(command{}).newScheduler(invocation{plan: plan}, map[string]reconciliation.BlockState{}, reconciliation.Selection{}, removalPhases{}, removalPhases{})

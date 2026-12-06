@@ -843,6 +843,66 @@ func TestABlockAResolutionLeavesFailedOutsideTheSelectionIsNotRetried(t *testing
 	}
 }
 
+// An unproved block a resolution leaves done, or an unselected failed block
+// beside a selected pending one, give the same outcome whether or not this
+// invocation resolved anything first: the refusal admission's first choice
+// makes before any work, with the same remedy, and no other block starts.
+func TestAStageRefusalIsTheSameAfterAResolution(t *testing.T) {
+	t.Parallel()
+	refused := func(t *testing.T, err error) diagnostics.Diagnostic {
+		t.Helper()
+		for _, reported := range diagnostics.Of(err) {
+			if reported.Code == "apply.stage-excludes-retry" {
+				return reported
+			}
+		}
+		t.Fatalf("the apply reported %+v, want apply.stage-excludes-retry", diagnostics.Of(err))
+		return diagnostics.Diagnostic{}
+	}
+	var remedies []string
+	for name, observed := range map[string]bool{"without a resolution": false, "after a resolution": true} {
+		t.Run(name, func(t *testing.T) {
+			first := definition("alpha")
+			first.Stage = reconciliation.StageInfrastructureServices
+			second := definition("bravo")
+			second.Stage = reconciliation.StageMachines
+			h := scheduled(t, 1, first, second)
+			if observed {
+				h.capability.outcomeFor = map[string]Result{"alpha": {Outcome: reconciliation.OutcomeUnknown}}
+			} else {
+				h.capability.errorFor = map[string]error{"alpha": errors.New("alpha could not be served")}
+			}
+			if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
+				t.Fatal("the first apply succeeded")
+			}
+			h.capability.outcomeFor, h.capability.errorFor = nil, nil
+			h.capability.observations = []Observation{{Effect: reconciliation.EffectPartial}}
+			result, err := h.service.Apply(context.Background(), ApplyRequest{
+				ContextName: "lab", Stages: []string{"machines"}, SkipConfirmation: true,
+			})
+			remedies = append(remedies, refused(t, err).Remediation)
+			if !slices.Equal(h.capability.applies, []string{"alpha"}) {
+				t.Fatalf("attempted %v, want no block started or retried by the refused apply", h.capability.applies)
+			}
+			if wantObserved := map[bool][]string{false: nil, true: {"alpha"}}[observed]; !slices.Equal(h.capability.observes, wantObserved) {
+				t.Fatalf("observed %v, want %v", h.capability.observes, wantObserved)
+			}
+			if observed {
+				states := map[string]string{}
+				for _, block := range result.Blocks {
+					states[block.ID] = block.State
+				}
+				if states["alpha"] != "failed" || states["bravo"] != "pending" {
+					t.Fatalf("the refused apply left %v, want the resolved alpha failed and bravo pending", states)
+				}
+			}
+		})
+	}
+	if len(remedies) != 2 || remedies[0] != remedies[1] || remedies[0] != "repeat bootwright apply --context lab --stage infrastructure-services,machines" {
+		t.Fatalf("remedies = %q, want the same one with and without a resolution", remedies)
+	}
+}
+
 // A retry the invocation announced and never starts settles the block's row
 // with the state it keeps, so no row stays running. One that started has its
 // own terminal row, and one whose attempt could not start has none.
