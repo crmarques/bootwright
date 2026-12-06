@@ -52,7 +52,7 @@ func boundStates() map[string]struct {
 			retainedDirectories(h, operationstore.MaxOperations-1)
 			return h
 		}},
-		"an apply whose operation area holds more than 48 MiB": {reconciliation.Apply, func(t *testing.T) *harness {
+		"an apply whose operation area holds more than 136 MiB": {reconciliation.Apply, func(t *testing.T) *harness {
 			h := newHarness(t, "alpha")
 			h.workspace.area.files["filled/output"] = make([]byte, operationstore.MaxBytes-operationstore.ReservedBytes+1)
 			return h

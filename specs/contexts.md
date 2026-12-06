@@ -637,15 +637,15 @@ Secrets limits additionally bound their trees.
 
 | Operator-visible bound | Value | Go constant | Owner of each entry | What frees one |
 | --- | --- | --- | --- | --- |
-| Blocks in one lifecycle plan | 256 | `MaxBlocks` in `internal/reconciliation/plan.go` | - | - |
+| Blocks in one lifecycle plan | 654 | `MaxBlocks` in `internal/reconciliation/plan.go` | - | - |
 | Groups in one lifecycle block | 32 | `MaxGroups` in `internal/reconciliation/plan.go` | - | - |
 | Machines in one lifecycle group | 512 | `MaxMachines` in `internal/reconciliation/plan.go` | - | - |
-| Impacts in one lifecycle block | 256 | `MaxImpacts` in `internal/reconciliation/plan.go` | - | - |
+| Impacts in one lifecycle block | 654 | `MaxImpacts` in `internal/reconciliation/plan.go` | - | - |
 | Exclusive resources in one lifecycle block | 64 | `MaxExclusive` in `internal/reconciliation/plan.go` | - | - |
 | Characters in a lifecycle identifier | 63 | `maxIdentifier` in `internal/reconciliation/plan.go` | - | - |
 | Bytes in one canonical lifecycle request | 256 KiB | `MaxRequestBytes` in `internal/reconciliation/plan.go` | - | - |
-| Canonical request bytes in one lifecycle plan | 4 MiB | `MaxPlanRequestBytes` in `internal/reconciliation/plan.go` | - | - |
-| Encoded bytes in one stored lifecycle plan, including metadata | 6 MiB | `MaxPlanBytes` in `internal/reconciliation/operationstore/records.go` | - | - |
+| Canonical request bytes in one lifecycle plan | 8 MiB | `MaxPlanRequestBytes` in `internal/reconciliation/plan.go` | - | - |
+| Encoded bytes in one stored lifecycle plan, including metadata | 10 MiB | `MaxPlanBytes` in `internal/reconciliation/operationstore/records.go` | - | - |
 | Active or reserved context names | 4096 | `maxContexts` in `internal/workspace/contextfs/store.go` | the context | `bootwright context delete --name <name> --purge` |
 | Revisions per context | 4096 | `maxRevisions` in `internal/workspace/contextfs/store.go` | the context | the next input update collects every revision no operation needs; one that owns objects keeps them until `bootwright destroy` takes those back |
 | Host [reservation](contexts/controller-record.md#record) entries the controller record holds | 256 | `maxControllerReservations` in `internal/workspace/contextfs/controller_records.go` | the claiming context | the completed removal that releases the claim, or `bootwright context delete` |
@@ -653,8 +653,8 @@ Secrets limits additionally bound their trees.
 | Identities one context's keyring ever issues | 32768 | `maxReservations` in `internal/secrets/localkeyring/format.go` | the context's keyring | only `bootwright context delete`; rekeying frees none |
 | Lifecycle operations one context retains | 1024 | `MaxOperations` in `internal/reconciliation/operationstore/records.go` | the context | only `bootwright context delete`; a destroy takes back what they own and frees none |
 | Apply invocations, continuation ceiling, ledger bytes | 256, 4096 and 2 MiB | `MaxApplyInvocations`, `MaxInvocationReceipts` and `MaxInvocationHistoryBytes` in `internal/reconciliation/operationstore/invocations.go` | the context | only `bootwright context delete`; a destroy frees no invocation |
-| Entries in one context's lifecycle operation area, and in its SSH-trust area | 8192 | `MaxEntries` in `internal/reconciliation/operationstore/records.go` | the context | only `bootwright context delete` |
-| Bytes in one context's lifecycle operation area, and in its SSH-trust area | 64 MiB | `MaxBytes` in `internal/reconciliation/operationstore/records.go` | the context | only `bootwright context delete` |
+| Entries in one context's lifecycle operation area, and in its SSH-trust area | 12288 | `MaxEntries` in `internal/reconciliation/operationstore/records.go` | the context | only `bootwright context delete` |
+| Bytes in one context's lifecycle operation area, and in its SSH-trust area | 160 MiB | `MaxBytes` in `internal/reconciliation/operationstore/records.go` | the context | only `bootwright context delete` |
 | Bytes in one lifecycle attempt log | 128 KiB | `AttemptLogBytes` in `internal/reconciliation/operationstore/logs.go` | - | - |
 | Operation log directories the [log area](#log-root) keeps | fewer than 64 | `MaxOperationLogs` in `internal/reconciliation/operationstore/logs.go` | the context | each registration removes the oldest past the bound |
 | Bytes one context's operation log area holds before an attempt's retained output is cut short | 256 MiB | `MaxContextLogBytes` in `internal/reconciliation/operationstore/logs.go` | - | - |
@@ -884,7 +884,7 @@ that room, and its replacement then refuses at its registration.
 
 The area's bytes are admitted the same way, as its byte bound counts them. A
 fresh apply needs the frozen plan and the first pass of its removal and of
-one removal that replaces it free, and beside them a fresh apply needs 16 MiB of them free, which hold
+one removal that replaces it free, and beside them a fresh apply needs 24 MiB of them free, which hold
 both removals' operation records and the index and the later records of the
 apply and its removals, and a removal needs the bytes its
 registration writes: its plan, its operation record and the index. An
@@ -895,7 +895,7 @@ completes within the bound
 (`TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheByteBound`,
 `TestTheOperationAreaKeepsTheReservedBytesForTheLastRemoval`). Those bytes
 belong to the room above, so the apply's later records never use
-them. A record write that would take the area past its entries or its 64 MiB
+them. A record write that would take the area past its entries or its 160 MiB
 refuses `context.state`, naming the lifecycle operation or SSH trust storage
 it would overfill. The operation area, which only its transaction writes, and
 the SSH-trust area, which only its trust mutation writes, measure their
@@ -903,6 +903,26 @@ subtree at their first write and then count their own writes; a write that
 fails may still have landed, so the next one measures again
 (`TestTheOperationAreaMeasuresItsSubtreeOncePerTransaction`,
 `TestAFailedOperationWriteMeasuresAgain`).
+
+The plan's block limit is derived from those bounds, not chosen: it is the
+largest count of blocks for which an apply whose every block is a Machine
+block, the worst case since each may add a
+[stop step](state-reconciliation.md#stop-steps) to its removal, fits an
+empty area with its own first pass, the first passes of its removal and of
+one removal that replaces it, each registration at its largest plan,
+operation record and index, 32 KiB a block, and the 1024 entries and 24 MiB
+kept beside them: 15 entries and 160 KiB a block over 1036 entries and
+57.75 MiB, so 12288 entries admit 750 blocks and 160 MiB admit 654, the
+limit. A block's impacts are bounded by the same count, since a stop step
+states one impact for each Machine it stops. The area's bounds and the
+plan's byte bounds were sized so that this limit plans 64 managed physical
+Ceph hosts in one context, beside the other objects of the environment-ha
+template, and one 11-host cluster more
+([Plan and prerequisites](ceph.md#plan-and-prerequisites);
+`TestTheBlockLimitIsTheLargestPlanTheAreaAdmits`,
+`TestTheRemovalOfTheLargestAdmittedPlanFitsTheReserve`). The apply's own
+admission still counts only its removal room; the derivation counts its own
+first pass too, so the largest apply admitted also fits.
 
 No command prunes the operations a context retains, so a refusal at the
 retained-operation bound names the exits that exist, from what a `destroy`
@@ -1206,7 +1226,7 @@ Records Bootwright keeps on a managed host are the
 | Mutation evidence, `state/mutation.json` | the context | 64 KiB | each lifecycle publication replaces it; the context's deletion removes it | - | the [unsafe-evidence](#permanent-deletion) exit, then `context delete --purge --allow-orphans` |
 | Desired revisions | the context | 4096 revisions, 4 MiB a manifest | an input update collects every revision no operation needs | `bootwright destroy`, then the update again, or `context delete --purge` | a missing entry: `context delete --purge` |
 | Desired selection receipts | the context | 4096 receipts, 1 KiB each | only the context's deletion | `context delete`, which starts a new history | the refusal's exits ([selection history](#desired-revision-selection-history)) |
-| Operation records: index, operation, plan, block, attempt, resolution and sign-on suspension records | the context | 1024 operations, 8192 entries and 64 MiB in its operation area | only the context's deletion; a destroy takes back what they own and frees none | `operations.retention-full` and `operations.area-reserved` name `destroy`, then the context's deletion | the `abandon-context` stops: `context delete --purge`, adding `--allow-orphans` unless the evidence is pristine |
+| Operation records: index, operation, plan, block, attempt, resolution and sign-on suspension records | the context | 1024 operations, 12288 entries and 160 MiB in its operation area | only the context's deletion; a destroy takes back what they own and frees none | `operations.retention-full` and `operations.area-reserved` name `destroy`, then the context's deletion | the `abandon-context` stops: `context delete --purge`, adding `--allow-orphans` unless the evidence is pristine |
 | Apply invocation ledger | the context | 256 invocations, 4096 continuations, 2 MiB | only the context's deletion | as the operation records | as the operation records |
 | Host trust, `state/trust/hosts.json` | the context | 1 MiB | `machine trust` or a confirmed first use replaces an endpoint's key; the context's deletion removes it | - | the refusal names it; no command repairs it, and the context's deletion removes it |
 | Session policy, `state/trust/session-policy.yaml` | the context | 1 MiB | each policy change replaces it; the context's deletion removes it | - | as the host trust |

@@ -1,7 +1,7 @@
 {
   "a removal the operation area cannot hold": {
     "code": "operations.retention-full",
-    "message": "the context has retained the maximum number of lifecycle operations: its operation area holds 8185 of its 8192 entries, and this removal needs 8 more for its first attempts and the writes that complete them",
+    "message": "the context has retained the maximum number of lifecycle operations: its operation area holds 12281 of its 12288 entries, and this removal needs 8 more for its first attempts and the writes that complete them",
     "remediation": "delete the context with bootwright context delete --name lab --purge --allow-orphans, which abandons what it may still own, then create the context again under another name, with bootwright context init --name \u003cnew-name\u003e from its original configuration and input; remove the abandoned objects by hand and never use lab for a context again, on this controller or on another that shares a provider host, because that name reads them as its own"
   },
   "an apply beside pristine evidence": {
@@ -14,9 +14,9 @@
     "message": "the context has retained the maximum number of lifecycle operations: it retains 1023 of its 1024, and this apply needs room for 7: its own, those of the removals that take back what the context would own, a staged destroy at each floor and the one that widens them, and that of one removal that replaces it",
     "remediation": "remove what the context owns with bootwright destroy --context lab, then repeat the apply"
   },
-  "an apply whose operation area holds more than 48 MiB": {
+  "an apply whose operation area holds more than 136 MiB": {
     "code": "operations.retention-full",
-    "message": "the context has retained the maximum number of lifecycle operations: its operation area holds 50331649 of its 67108864 bytes, and this apply needs 16844014 more: 66606 for the plans and first attempts of the removal that takes back what the context would own and of one removal that replaces it, and the 16777408 it keeps for later records",
+    "message": "the context has retained the maximum number of lifecycle operations: its operation area holds 142606337 of its 167772160 bytes, and this apply needs 25232622 more: 66606 for the plans and first attempts of the removal that takes back what the context would own and of one removal that replaces it, and the 25166016 it keeps for later records",
     "remediation": "delete the context with bootwright context delete --name lab --purge, then create it again with bootwright context init --name lab from its original configuration and input"
   }
 }
