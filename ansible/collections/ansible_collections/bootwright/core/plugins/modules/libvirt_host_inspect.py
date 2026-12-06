@@ -22,6 +22,10 @@ options:
     description: Read apply-only routing prerequisites, including the bridge netfilter flags.
     type: bool
     default: false
+  routing_presence:
+    description: Compare an owned live routing table against the frozen ruleset when proving presence.
+    type: bool
+    default: true
   request:
     description: The frozen provider host request.
     type: dict
@@ -63,11 +67,13 @@ def main():
         argument_spec={
             "request": {"type": "dict", "required": True},
             "check_routing_apply": {"type": "bool", "default": False},
+            "routing_presence": {"type": "bool", "default": True},
         },
         supports_check_mode=True,
     )
     try:
-        observation = observe_host(command_runner(), module.params["request"], module.params["check_routing_apply"])
+        observation = observe_host(command_runner(), module.params["request"], module.params["check_routing_apply"],
+                                   module.params["routing_presence"])
     except (OSError, ValueError, KeyError) as failure:
         module.fail_json(msg="the provider host could not be observed: %s" % type(failure).__name__)
         return

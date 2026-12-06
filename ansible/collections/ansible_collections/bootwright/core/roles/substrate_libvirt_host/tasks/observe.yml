@@ -14,6 +14,9 @@
 
 - name: Observe the provider host without changing any of it
   bootwright.core.libvirt_host_inspect:
+    routing_presence: >-
+      {{ not (bootwright_substrate_host_material.quiescence | default(false) | bool
+              or bootwright_substrate_host_material.removalObservation | default(false) | bool) }}
     request: '{{ bootwright_substrate_host_request }}'
   register: substrate_libvirt_host_observed
 

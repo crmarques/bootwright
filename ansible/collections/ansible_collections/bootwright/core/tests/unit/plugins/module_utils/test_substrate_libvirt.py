@@ -1302,8 +1302,8 @@ def nft_installed(monkeypatch, installed, tmp_path):
     units.mkdir()
     rules.mkdir()
     monkeypatch.setattr(libvirt_routing, "executable", lambda path: True)
-    monkeypatch.setattr(substrate_libvirt, "observe_routing", lambda runner, request: libvirt_routing.observe(
-        runner, request, root=str(units), owner=os.getuid(), rules=str(rules),
+    monkeypatch.setattr(substrate_libvirt, "observe_routing", lambda runner, request, prove_presence: libvirt_routing.observe(
+        runner, request, root=str(units), owner=os.getuid(), rules=str(rules), prove_presence=prove_presence,
     ))
 
 

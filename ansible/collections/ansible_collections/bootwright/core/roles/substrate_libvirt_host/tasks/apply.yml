@@ -207,9 +207,11 @@
   ansible.builtin.assert:
     that:
       - substrate_libvirt_host_running.observation.routingRefusals | length == 0
+      - substrate_libvirt_host_running.observation.routingApplyRefusals | length == 0
     fail_msg: >-
-      the routing table refuses:
-      {{ substrate_libvirt_host_running.observation.routingRefusals | join('; ') }}
+      the routing table refuses.
+      {{ (substrate_libvirt_host_running.observation.routingRefusals
+          + substrate_libvirt_host_running.observation.routingApplyRefusals) | join('. ') }}
     quiet: true
 
 # A broader route through a gateway is admitted; the completion reports it as

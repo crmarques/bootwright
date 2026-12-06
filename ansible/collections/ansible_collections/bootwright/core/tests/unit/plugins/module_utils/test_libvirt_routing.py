@@ -6,6 +6,7 @@ import copy
 import ipaddress
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import libvirt_rou
 
 UNIT = "bootwright-lab-host-routing.service"
 TABLE = "bootwright-lab-host-routing"
+ORIGINAL_REFERENCE_LISTING = routing.reference_listing
 REQUEST = {
     "identity": {"context": "lab", "object": "host"},
     "networks": [{"address": "192.0.2.1/24", "bridge": "virbr-user", "forward": "nat", "managed": True, "name": "bootwright-lab-user"},
@@ -118,7 +120,8 @@ def test_addressless_native_listing_proves_deny_expressions_and_order(drift):
     fixture = Path(__file__).resolve().parents[2] / "goldens/libvirt_addressless_nft.json"
     observed = json.loads(fixture.read_text())
     table = routing.model(observed["request"])
-    items = observed["nftables"]
+    reference = observed["nftables"]
+    items = copy.deepcopy(reference)
     incoming = [item["rule"] for item in items if "rule" in item and item["rule"]["chain"] == "input"]
     forward = [item["rule"] for item in items if "rule" in item and item["rule"]["chain"] == "forward"]
     if drift == "accept":
@@ -129,7 +132,7 @@ def test_addressless_native_listing_proves_deny_expressions_and_order(drift):
         forward[2]["expr"], forward[6]["expr"] = forward[6]["expr"], forward[2]["expr"]
     elif drift == "set":
         incoming[1]["expr"][0]["match"]["right"] = "@trunks"
-    assert routing.loaded(items, table) is (drift is None)
+    assert routing.loaded(items, table, reference) is (drift is None)
 
 
 def test_addressless_native_model_refuses_routing_in_either_direction():
@@ -142,12 +145,29 @@ def test_addressless_native_model_refuses_routing_in_either_direction():
         routing.model(request)
 
 
+CHAINS = {
+    "input": ("filter", "input", -10, 2),
+    "forward": ("filter", "forward", -10, 11),
+    "postrouting": ("nat", "postrouting", 90, 1),
+}
+
+
+def intervals(networks):
+    merged = []
+    for first, last in sorted((int(network.network_address), int(network.broadcast_address)) for network in networks):
+        if merged and first <= merged[-1][1] + 1:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], last))
+        else:
+            merged.append((first, last))
+    return merged
+
+
 def listing(table):
     """What nft lists for a loaded frozen table, in the shape of CAPTURED."""
     name = table["table"]
     items = [{"metainfo": {"json_schema_version": 1}},
              {"table": {"family": "inet", "name": name, "handle": 1, "comment": routing.TABLE_MARK + table["unit"]}}]
-    for chain, (kind, hook, prio, _count) in routing.CHAINS.items():
+    for chain, (kind, hook, prio, _count) in CHAINS.items():
         items.append({"chain": {"family": "inet", "table": name, "name": chain, "type": kind, "hook": hook, "prio": prio, "policy": "accept"}})
     for set_name in ("trunks", "legs", "nat_legs", "managed", "addressless"):
         entry = {"family": "inet", "name": set_name, "table": name, "type": "ifname"}
@@ -160,12 +180,12 @@ def listing(table):
     items.append({"set": entry})
     for set_name in ("nat_prefixes", "kept_prefixes"):
         entry = {"family": "inet", "name": set_name, "table": name, "type": "ipv4_addr", "flags": ["interval"], "auto-merge": True}
-        merged = routing.intervals(table[set_name])
+        merged = intervals(table[set_name])
         if merged:
             entry["elem"] = [{"range": [str(ipaddress.IPv4Address(first)), str(ipaddress.IPv4Address(last))]} for first, last in merged]
         items.append({"set": entry})
-    for chain, (_kind, _hook, _prio, count) in routing.CHAINS.items():
-        items += [{"rule": {"family": "inet", "table": name, "chain": chain, "expr": []}} for _index in range(count)]
+    for chain, (_kind, _hook, _prio, count) in CHAINS.items():
+        items += [{"rule": {"family": "inet", "table": name, "chain": chain, "expr": [{"drop": None}]}} for _index in range(count)]
     return items
 
 
@@ -301,7 +321,7 @@ class Host:
         return routing.manage(self.run, frozen or REQUEST, state, str(self.root), os.geteuid(), str(self.rules))
 
     def observe(self, frozen=None):
-        return routing.observe(self.run, frozen or REQUEST, str(self.root), os.geteuid(), str(self.rules))
+        return routing.observe(self.run, frozen or REQUEST, str(self.root), os.geteuid(), str(self.rules))[:2]
 
     def rules_file(self):
         return self.rules / (TABLE + ".nft")
@@ -317,6 +337,7 @@ def host(tmp_path, monkeypatch):
     monkeypatch.setattr(routing, "FORWARDING", str(forwarding))
     monkeypatch.setattr(routing, "executable", lambda path: True)
     monkeypatch.setattr(routing, "bridge_netfilter", lambda table: [])
+    monkeypatch.setattr(routing, "reference_listing", listing)
     systemd = tmp_path / "systemd"
     systemd.mkdir()
     (tmp_path / "etc").mkdir()
@@ -336,18 +357,18 @@ def test_the_ruleset_is_exactly_the_frozen_text():
 
 def test_the_captured_table_of_the_ruleset_is_the_loaded_frozen_one():
     table = routing.model(REQUEST)
-    assert routing.loaded(CAPTURED, table)
-    assert routing.loaded(listing(table), table)
+    assert routing.loaded(CAPTURED, table, copy.deepcopy(CAPTURED))
+    assert routing.loaded(listing(table), table, listing(table))
     without_rule = [item for item in CAPTURED if (item.get("rule") or {}).get("chain") != "input"]
-    assert not routing.loaded(without_rule, table)
+    assert not routing.loaded(without_rule, table, CAPTURED)
     marked = copy.deepcopy(CAPTURED)
     marked[1]["table"]["comment"] = "someone else's"
-    assert not routing.loaded(marked, table)
+    assert not routing.loaded(marked, table, CAPTURED)
     lowered = copy.deepcopy(CAPTURED)
     lowered[3]["chain"]["prio"] = 0
-    assert not routing.loaded(lowered, table)
+    assert not routing.loaded(lowered, table, CAPTURED)
     extra = CAPTURED + [{"chain": {"family": "inet", "table": TABLE, "name": "output", "type": "filter", "hook": "output", "prio": 0, "policy": "accept"}}]
-    assert not routing.loaded(extra, table)
+    assert not routing.loaded(extra, table, CAPTURED)
 
 
 def test_an_undeclared_pair_of_legs_is_never_accepted():
@@ -689,7 +710,7 @@ def test_a_provider_without_a_vlan_leg_holds_no_table(host):
     assert not host.manage("present", plain)
     assert not host.manage("absent", plain)
     assert host.calls == []
-    assert routing.observe(host.run, plain) == (routing.blank(), [])
+    assert routing.observe(host.run, plain) == (routing.blank(), [], [])
 
 
 @pytest.mark.parametrize("fields", [
@@ -779,7 +800,7 @@ def test_a_missing_parent_cannot_prove_bridge_hooks_off(tmp_path):
 def test_a_removal_never_reads_br_netfilter(monkeypatch):
     reads = []
     monkeypatch.setattr(routing, "bridge_netfilter", lambda table: reads.append(table) or ["br_netfilter enabled"])
-    monkeypatch.setattr(routing, "inspect_table", lambda *_: {})
+    monkeypatch.setattr(routing, "inspect_table", lambda *_, **_options: {})
     monkeypatch.setattr(routing, "refusals", lambda *_: [])
     monkeypatch.setattr(routing, "settle", lambda *_: pytest.fail("changed the host despite the refused bridge check"))
     monkeypatch.setattr(routing, "retire", lambda *_: True)
@@ -788,3 +809,95 @@ def test_a_removal_never_reads_br_netfilter(monkeypatch):
     with pytest.raises(ValueError, match="br_netfilter enabled"):
         routing.manage(None, REQUEST, "present")
     assert len(reads) == 1
+
+
+def test_rules_are_compared_in_chain_order_and_set_entries_ignore_their_order():
+    fixture = Path(__file__).resolve().parents[2] / "goldens/libvirt_addressless_nft.json"
+    captured = json.loads(fixture.read_text())
+    table = routing.model(captured["request"])
+    reference = captured["nftables"]
+    rearranged = copy.deepcopy(reference)
+    for item in rearranged:
+        if "metainfo" in item:
+            item["metainfo"]["version"] = "other"
+        else:
+            for entry in item.values():
+                entry["handle"] = 999
+        if "set" in item and isinstance(item["set"].get("elem"), list):
+            item["set"]["elem"].reverse()
+    assert routing.loaded(rearranged, table, reference)
+    rules = [item["rule"] for item in rearranged if item.get("rule", {}).get("chain") == "forward"]
+    assert rules[0]["expr"] != rules[1]["expr"]
+    rules[0]["expr"], rules[1]["expr"] = rules[1]["expr"], rules[0]["expr"]
+    assert not routing.loaded(rearranged, table, reference)
+
+
+def test_the_reference_is_rendered_from_the_frozen_content_not_the_file(host, monkeypatch):
+    table = routing.model(REQUEST)
+    host.rules.mkdir(parents=True)
+    host.rules_file().write_text("hand-edited include")
+    calls = []
+
+    def render(argv, **options):
+        calls.append((argv, options))
+        return routing.bounded_process.Result(0, json.dumps({"nftables": CAPTURED}).encode(), b"")
+
+    monkeypatch.setattr(routing, "reference_listing", ORIGINAL_REFERENCE_LISTING)
+    monkeypatch.setattr(routing.bounded_process, "run", render)
+    assert routing.reference_listing(table) == CAPTURED
+    assert calls == [(
+        [routing.UNSHARE, "--net", "--", sys.executable, "-I", "-B", "-c", routing.RENDER_REFERENCE, routing.NFT, TABLE],
+        {"data": routing.rules_content(table), "timeout": routing.REFERENCE_TIMEOUT,
+         "limit": routing.MAX_OUTPUT, "environment": routing.ENVIRONMENT},
+    )]
+
+
+def test_a_same_count_rule_replacement_reads_not_loaded_and_a_block_attempt_reloads_it(host):
+    assert host.manage("present")
+    live = host.tables[TABLE]
+    changed = next(item["rule"] for item in live if item.get("rule", {}).get("chain") == "forward")
+    changed["expr"] = [{"accept": None}]
+    assert host.observe()[0]["loaded"] is False
+    host.calls.clear()
+    assert host.manage("present")
+    assert [routing.SYSTEMCTL, "reload", UNIT] in host.calls and host.observe()[0]["loaded"]
+
+
+def test_an_unanswered_reference_proves_nothing_and_refuses_only_the_apply(host, monkeypatch):
+    assert host.manage("present")
+    reads = []
+
+    def unanswered(table):
+        reads.append(table)
+        return None
+
+    monkeypatch.setattr(routing, "reference_listing", unanswered)
+    observed, refusals, apply_refusals = routing.observe(host.run, REQUEST, str(host.root), os.geteuid(), str(host.rules))
+    assert observed["answered"] and not observed["loaded"] and not refusals
+    assert apply_refusals == [routing.REFERENCE_UNANSWERED]
+    host.calls.clear()
+    with pytest.raises(ValueError, match="private network namespace"):
+        host.manage("present")
+    assert not host.effects()
+    reads.clear()
+    assert host.manage("absent") and reads == []
+
+
+@pytest.mark.parametrize("loss", ["all rules", "one forward rule"])
+def test_an_incomplete_nft_listing_cannot_prove_a_reference(host, monkeypatch, loss):
+    assert host.manage("present")
+    truncated = copy.deepcopy(host.tables[TABLE])
+    if loss == "all rules":
+        truncated = [item for item in truncated if "rule" not in item]
+    else:
+        index = next(index for index, item in enumerate(truncated) if item.get("rule", {}).get("chain") == "forward")
+        truncated.pop(index)
+    monkeypatch.setattr(routing, "reference_listing", lambda _table: truncated)
+    host.tables[TABLE] = truncated
+    observed, refusals, apply_refusals = routing.observe(host.run, REQUEST, str(host.root), os.geteuid(), str(host.rules))
+    assert not refusals and not observed["loaded"]
+    assert apply_refusals == [routing.REFERENCE_UNANSWERED]
+    host.calls.clear()
+    with pytest.raises(ValueError, match="private network namespace"):
+        host.manage("present")
+    assert not host.effects()

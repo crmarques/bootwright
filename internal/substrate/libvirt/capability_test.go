@@ -610,6 +610,10 @@ func TestAHostRemovalReadsWhatItTakesBackNotWhatTheApplyProves(t *testing.T) {
 				if err != nil || observation.Effect != resolution.want {
 					t.Fatalf("the %s resolution read %s (%v), want %s", verb, observation.Effect, err, resolution.want)
 				}
+				values := runner.requests[len(runner.requests)-1].MaterialValues
+				if (values["removalObservation"] == "true") != (verb == "destroy") {
+					t.Fatalf("the %s observation received values %+v", verb, values)
+				}
 			}
 		})
 	}

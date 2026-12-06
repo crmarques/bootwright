@@ -20,14 +20,36 @@ import ipaddress
 import json
 import os
 import stat
+import sys
 
-from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish
+from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish, bounded_process
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_firewall_ready import vendor_dropins
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import DEVICE, identity, legs_of, trunks_of
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_vlan_refusal import (
-    SYSTEMCTL, SYSTEMD, WANTS, canonical_order, command, unit_files, write_unit)
+    ENVIRONMENT, SYSTEMCTL, SYSTEMD, WANTS, canonical_order, command, unit_files, write_unit)
 
 NFT = "/usr/sbin/nft"
+UNSHARE = "/usr/bin/unshare"
+REFERENCE_TIMEOUT = 30
+REFERENCE_RULE_COUNTS = {"input": 2, "forward": 11, "postrouting": 1}
+REFERENCE_SETS = ("trunks", "legs", "nat_legs", "managed", "addressless", "routed", "nat_prefixes", "kept_prefixes")
+# A list in the same nft transaction reads its pre-commit caches. The isolated
+# helper commits the frozen rules first and then lists the kernel's result.
+RENDER_REFERENCE = r"""
+import os
+import sys
+
+nft, table = sys.argv[1:]
+pid = os.posix_spawn(nft, [nft, "-f", "-"], os.environ)
+_, result = os.waitpid(pid, 0)
+if os.waitstatus_to_exitcode(result) != 0:
+    sys.exit(1)
+os.execv(nft, [nft, "-j", "list", "table", "inet", table])
+"""
+REFERENCE_UNANSWERED = (
+    "the host could not render the reference routing table in a private network namespace (unshare --net). "
+    "Restore namespace and nft access on the provider host, then repeat the apply."
+)
 SYSCTL = "/usr/sbin/sysctl"
 FORWARDING = "/proc/sys/net/ipv4/ip_forward"
 BRIDGE_SYSCTLS = "/proc/sys/net/bridge"
@@ -42,15 +64,6 @@ MAX_OUTPUT = 1 << 20
 MAX_DEVICES = 64
 MAX_PREFIXES = 128
 ROUTING_KEYS = frozenset(("forwarding", "keptPrefixes", "managedDevices", "natPrefixes", "routed", "unit"))
-# Each base chain, its type, hook and numeric priority (filter is 0 and srcnat
-# 100), and how many rules it holds.
-CHAINS = {
-    "input": ("filter", "input", -10, 2),
-    "forward": ("filter", "forward", -10, 11),
-    "postrouting": ("nat", "postrouting", 90, 1),
-}
-
-
 def executable(path):
     return os.path.isfile(path) and os.access(path, os.X_OK)
 
@@ -67,17 +80,6 @@ def canonical_prefixes(values, what, version=None, ordered=True):
     if len(set(networks)) != len(networks) or (ordered and networks != sorted(networks, key=canonical_order)):
         raise ValueError("the %s are not canonical" % what)
     return networks
-
-
-def intervals(networks):
-    """The address intervals the networks cover, adjacent and overlapping ones merged, as auto-merge holds them."""
-    merged = []
-    for first, last in sorted((int(network.network_address), int(network.broadcast_address)) for network in networks):
-        if merged and first <= merged[-1][1] + 1:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], last))
-        else:
-            merged.append((first, last))
-    return merged
 
 
 def routed_pairs(values, devices):
@@ -348,15 +350,19 @@ def remove_rules(table, rules, owner):
     return removed
 
 
-def nft_json(runner, arguments):
-    code, output, _error = command(runner, [NFT, "-j"] + arguments)
-    if code != 0 or len(output) >= MAX_OUTPUT:
+def nft_items(output):
+    if len(output) >= MAX_OUTPUT:
         return None
     try:
         items = json.loads(output or "{}").get("nftables")
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, RecursionError):
         return None
     return items if isinstance(items, list) else None
+
+
+def nft_json(runner, arguments):
+    code, output, _error = command(runner, [NFT, "-j"] + arguments)
+    return nft_items(output) if code == 0 else None
 
 
 def table_listed(runner, name):
@@ -368,96 +374,79 @@ def table_listed(runner, name):
                and item["table"].get("name") == name for item in items)
 
 
-def element_value(item):
-    """One listed set element: an interface name, a pair, or an address interval as integers; None for anything else."""
-    if isinstance(item, str):
-        try:
-            address = int(ipaddress.IPv4Address(item))
-        except ValueError:
-            return item
-        return (address, address)
-    if isinstance(item, dict) and isinstance(item.get("concat"), list):
-        return tuple(item["concat"])
-    if isinstance(item, dict) and isinstance(item.get("prefix"), dict):
-        network = ipaddress.IPv4Network("%s/%s" % (item["prefix"].get("addr"), item["prefix"].get("len")))
-        return (int(network.network_address), int(network.broadcast_address))
-    if isinstance(item, dict) and isinstance(item.get("range"), list) and len(item["range"]) == 2:
-        return tuple(int(ipaddress.IPv4Address(address)) for address in item["range"])
-    return None
-
-
-def expected_sets(table):
-    """Each set as nft lists it: its type, flags, auto-merge and elements, interfaces and pairs sorted."""
-    found = {name: ("ifname", (), False, sorted(table[name], key=str)) for name in ("trunks", "legs", "nat_legs", "managed", "addressless")}
-    found["routed"] = (["ifname", "ifname"], (), False, sorted(table["routed"], key=str))
-    for name in ("nat_prefixes", "kept_prefixes"):
-        found[name] = ("ipv4_addr", ("interval",), True, intervals(table[name]))
-    return found
-
-
-def listed_set(entry):
-    elements = entry.get("elem") or []
-    if not isinstance(elements, list):
-        elements = [elements]
+def reference_listing(table):
+    """Render the frozen ruleset in its own network namespace and return nft's JSON."""
+    argv = [UNSHARE, "--net", "--", sys.executable, "-I", "-B", "-c", RENDER_REFERENCE, NFT, table["table"]]
     try:
-        values = [element_value(item) for item in elements]
-    except (TypeError, ValueError):
+        result = bounded_process.run(argv, data=rules_content(table), timeout=REFERENCE_TIMEOUT,
+                                     limit=MAX_OUTPUT, environment=ENVIRONMENT)
+    except bounded_process.Failure:
         return None
-    if None in values:
-        return None
-    if entry.get("type") == "ipv4_addr":
-        values = sorted(values)
-    else:
-        values = sorted(values, key=str)
-    return entry.get("type"), tuple(entry.get("flags") or ()), entry.get("auto-merge") is True, values
+    return nft_items(result.stdout) if result.code == 0 else None
 
 
-def loaded(items, table):
-    """The frozen layout and, for addressless legs, its exact ordered deny prefix."""
-    tables = [item["table"] for item in items if isinstance(item, dict) and isinstance(item.get("table"), dict)]
-    if len(tables) != 1 or tables[0].get("comment") != TABLE_MARK + table["unit"]:
-        return False
-    sets, chains, rules, expressions = {}, {}, {}, {}
+def _without_handles(value, depth=0):
+    if depth > 32:
+        raise ValueError("routing data is too deeply nested")
+    if isinstance(value, dict):
+        return {key: _without_handles(nested, depth + 1) for key, nested in value.items() if key != "handle"}
+    if isinstance(value, list):
+        return [_without_handles(nested, depth + 1) for nested in value]
+    return value
+
+
+def canonical_listing(items, table):
+    """Compare every nft field except handles, metadata and order between independent objects."""
+    if items is None:
+        return None
+    entities, rules = {}, {}
     for item in items:
-        if not isinstance(item, dict) or "metainfo" in item or "table" in item:
-            continue
-        kind, entry = next(iter(item.items())) if len(item) == 1 else ("", None)
+        if not isinstance(item, dict) or len(item) != 1:
+            return None
+        kind, entry = next(iter(item.items()))
         if not isinstance(entry, dict):
-            return False
-        if kind == "set":
-            sets[entry.get("name")] = listed_set(entry)
-        elif kind == "chain":
-            chains[entry.get("name")] = (entry.get("type"), entry.get("hook"), entry.get("prio"), entry.get("policy"))
-        elif kind == "rule":
-            rules[entry.get("chain")] = rules.get(entry.get("chain"), 0) + 1
-            expressions.setdefault(entry.get("chain"), []).append(entry.get("expr"))
-        else:
-            return False
-    if sets != expected_sets(table):
-        return False
-    if chains != {name: (kind, hook, prio, "accept") for name, (kind, hook, prio, _count) in CHAINS.items()}:
-        return False
-    return rules == {name: count for name, (_kind, _hook, _prio, count) in CHAINS.items()} and (
-        not table["addressless"] or addressless_rules_loaded(expressions)
-    )
+            return None
+        if kind == "metainfo":
+            continue
+        if entry.get("family") != "inet":
+            return None
+        native_table = entry.get("name") if kind == "table" else entry.get("table")
+        if native_table != table["table"]:
+            return None
+        try:
+            value = _without_handles(entry)
+        except ValueError:
+            return None
+        if kind == "rule":
+            chain = entry.get("chain")
+            if not isinstance(chain, str) or not isinstance(entry.get("expr"), list):
+                return None
+            rules.setdefault(chain, []).append(json.dumps(value, sort_keys=True))
+            continue
+        name = entry.get("name")
+        if kind not in ("table", "set", "chain") or not isinstance(name, str) or (kind, name) in entities:
+            return None
+        if kind == "set" and "elem" in value:
+            elements = value["elem"]
+            if not isinstance(elements, list):
+                elements = [elements]
+            value["elem"] = sorted(elements, key=lambda element: json.dumps(element, sort_keys=True))
+        if kind == "table" and value.get("comment") != TABLE_MARK + table["unit"]:
+            return None
+        entities[kind, name] = json.dumps(value, sort_keys=True)
+    if ("table", table["table"]) not in entities or any(("chain", chain) not in entities for chain in rules):
+        return None
+    if any(("set", name) not in entities for name in REFERENCE_SETS):
+        return None
+    if {chain: len(entries) for chain, entries in rules.items()} != REFERENCE_RULE_COUNTS:
+        return None
+    return entities, rules
 
 
-def interface_verdict(key, group, action):
-    verdict = {"reject": {"type": "icmpx", "expr": "port-unreachable"}} if action == "reject" else {"drop": None}
-    return [{"match": {"op": "==", "left": {"meta": {"key": key}}, "right": "@" + group}}, verdict]
-
-
-def addressless_rules_loaded(expressions):
-    """The exact deny prefix must precede every possible routing allowance."""
-    return expressions.get("input", [])[:2] == [
-        interface_verdict("iifname", "trunks", "drop"),
-        interface_verdict("iifname", "addressless", "drop"),
-    ] and expressions.get("forward", [])[:4] == [
-        interface_verdict("iifname", "trunks", "drop"),
-        interface_verdict("oifname", "trunks", "drop"),
-        interface_verdict("iifname", "addressless", "reject"),
-        interface_verdict("oifname", "addressless", "reject"),
-    ]
+def loaded(items, table, reference):
+    """The live table equals the complete reference, in each chain's rule order."""
+    expected = canonical_listing(reference, table)
+    return expected is not None and canonical_listing(items, table) == expected
 
 
 def forwarding():
@@ -491,15 +480,15 @@ def unit_state(runner, name, root):
     return state, own, values.get("LoadState") == "loaded", values.get("NeedDaemonReload") == "yes"
 
 
-def inspect(runner, request, root=SYSTEMD, owner=0, rules=RULES):
+def inspect(runner, request, root=SYSTEMD, owner=0, rules=RULES, prove_presence=True):
     """The frozen table's unit, ruleset file, enablement and live table, read-only, or a blank answer when there is none."""
     table = model(request)
     if table is None:
         return blank(), None
-    return inspect_table(runner, table, root, owner, rules), table
+    return inspect_table(runner, table, root, owner, rules, prove_presence), table
 
 
-def inspect_table(runner, table, root=SYSTEMD, owner=0, rules=RULES):
+def inspect_table(runner, table, root=SYSTEMD, owner=0, rules=RULES, prove_presence=True):
     """The unit, its ruleset file, its enablement and the live table: `held` is whether the host lists the table at all.
 
     The ruleset file counts as part of the unit: present when either is, owned
@@ -534,7 +523,10 @@ def inspect_table(runner, table, root=SYSTEMD, owner=0, rules=RULES):
         if items is None:
             result["answered"] = False
             return result
-        result["loaded"] = loaded(items, table)
+        if prove_presence and result["owned"] and result["state"] == "active":
+            reference = reference_listing(table)
+            result["reference_unanswered"] = canonical_listing(reference, table) is None
+            result["loaded"] = loaded(items, table, reference)
     result["forwarding"] = forwarding()
     return result
 
@@ -633,14 +625,15 @@ def evidence(result):
     return {key: result[key] for key in ("name", "table", "answered", "present", "owned", "enabled", "state", "loaded", "forwarding")}
 
 
-def observe(runner, request, root=SYSTEMD, owner=0, rules=RULES):
+def observe(runner, request, root=SYSTEMD, owner=0, rules=RULES, prove_presence=True):
     """The routing evidence and why an apply or removal would refuse."""
     try:
-        result, table = inspect(runner, request, root, owner, rules)
+        result, table = inspect(runner, request, root, owner, rules, prove_presence)
     except (ValueError, KeyError, TypeError, OSError):
         unit = (request.get("routing") or {}).get("unit") if isinstance(request.get("routing"), dict) else ""
-        return dict(blank(unit if isinstance(unit, str) else ""), answered=False), ["the frozen routing table could not be read"]
-    return evidence(result), refusals(result, table)
+        return dict(blank(unit if isinstance(unit, str) else ""), answered=False), ["the frozen routing table could not be read"], []
+    apply_refusals = [REFERENCE_UNANSWERED] if result.get("reference_unanswered") else []
+    return evidence(result), refusals(result, table), apply_refusals
 
 
 def refusals(result, table):
@@ -667,7 +660,7 @@ def require(runner, arguments):
         raise ValueError("a routing table operation failed; check systemctl status of the unit and repeat")
 
 
-def settle(runner, table, root, owner, rules):
+def settle(runner, table, root, owner, rules, before):
     """Install, enable and start the unit, or reload it while its files or live table drifted.
 
     The ruleset file is written before the unit that loads it. A reload
@@ -676,7 +669,6 @@ def settle(runner, table, root, owner, rules):
     not run is started.
     """
     name, path = table["unit"], os.path.join(root, table["unit"])
-    before = inspect_table(runner, table, root, owner, rules)
     changed = False
     if not before["rules_current"]:
         write_rules(table, rules, owner)
@@ -701,16 +693,17 @@ def settle(runner, table, root, owner, rules):
         require(runner, [SYSTEMCTL, "reload", name])
         changed = True
     after = inspect_table(runner, table, root, owner, rules)
+    if after.get("reference_unanswered"):
+        raise ValueError(REFERENCE_UNANSWERED)
     if not (after["answered"] and after["owned"] and after["enabled"] and after["state"] == "active" and after["loaded"]
             and (after["forwarding"] or not table["forwarding"])):
         raise ValueError("the host does not hold the frozen routing table %s under its owned unit" % table["table"])
     return changed
 
 
-def retire(runner, table, root, owner, rules):
+def retire(runner, table, root, owner, rules, before):
     """Stop and remove the unit, delete the table it held, then remove its ruleset file, and prove all gone."""
     name, path = table["unit"], os.path.join(root, table["unit"])
-    before = inspect_table(runner, table, root, owner, rules)
     changed = False
     if before["state"] not in ("", "inactive"):
         require(runner, [SYSTEMCTL, "stop", name])
@@ -726,7 +719,7 @@ def retire(runner, table, root, owner, rules):
     if before["state"] == "active" and table_listed(runner, table["table"]):
         require(runner, [NFT, "delete", "table", "inet", table["table"]])
     changed = remove_rules(table, rules, owner) or changed
-    after = inspect_table(runner, table, root, owner, rules)
+    after = inspect_table(runner, table, root, owner, rules, prove_presence=False)
     if not after["answered"] or after["present"] or after["filed"] or after["enabled"] or after["state"] or after["held"]:
         raise ValueError("routing unit %s, its ruleset file or table inet %s remains after removal" % (name, table["table"]))
     return changed
@@ -737,12 +730,14 @@ def manage(runner, request, state, root=SYSTEMD, owner=0, rules=RULES):
     table = model(request)
     if table is None:
         return False
-    result = inspect_table(runner, table, root, owner, rules)
+    result = inspect_table(runner, table, root, owner, rules, prove_presence=state == "present")
     found = refusals(result, table)
     if state == "present":
         found += bridge_netfilter(table)
+        if result.get("reference_unanswered"):
+            found.append(REFERENCE_UNANSWERED)
     if found:
         raise ValueError("the routing table refuses before any change: %s" % "; ".join(found))
     if state == "absent":
-        return retire(runner, table, root, owner, rules)
-    return settle(runner, table, root, owner, rules)
+        return retire(runner, table, root, owner, rules, result)
+    return settle(runner, table, root, owner, rules, result)

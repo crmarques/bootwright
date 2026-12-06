@@ -25,6 +25,7 @@
 
 - name: Observe the provider host before removal
   bootwright.core.libvirt_host_inspect:
+    routing_presence: false
     request: '{{ bootwright_substrate_host_request }}'
   register: substrate_libvirt_host_before
 
@@ -359,6 +360,7 @@
 
 - name: Prove every owned resource is gone
   bootwright.core.libvirt_host_inspect:
+    routing_presence: false
     request: '{{ bootwright_substrate_host_request }}'
   register: substrate_libvirt_host_after
 

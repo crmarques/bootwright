@@ -15,7 +15,9 @@ from __future__ import annotations
 import pathlib
 import re
 
+import pytest
 import yaml
+from ansible.template import Templar, trust_as_template
 from ansible_collections.bootwright.core.tests.unit import role_tasks
 
 ROLE = pathlib.Path(__file__).resolve().parents[2] / "roles" / "substrate_libvirt_host"
@@ -351,3 +353,14 @@ def test_bridge_netfilter_refusal_is_apply_only_and_precedes_the_first_effect():
     assert apply[observed]["bootwright.core.libvirt_host_inspect"]["check_routing_apply"] is True
     assert not any(task.get("bootwright.core.libvirt_host_inspect", {}).get("check_routing_apply") for task in destroy)
     assert "routingApplyRefusals" not in str(destroy)
+
+@pytest.mark.parametrize(("material", "presence"), [
+    ({}, True), ({"quiescence": "true"}, False), ({"removalObservation": "true"}, False),
+])
+def test_only_presence_observation_renders_the_routing_reference(material, presence):
+    tasks = flattened(yaml.safe_load((ROLE / "tasks" / "observe.yml").read_text()))
+    module = "bootwright.core.libvirt_host_inspect"
+    index = index_of(tasks, lambda task: module in task, "observes the host")
+    templar = Templar(loader=role_tasks.LOADER, variables={"bootwright_substrate_host_material": material})
+    assert templar.template(trust_as_template(tasks[index][module]["routing_presence"])) is presence
+    assert all(task[module]["routing_presence"] is False for task in destroy_tasks() if module in task)

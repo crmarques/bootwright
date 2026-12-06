@@ -330,17 +330,17 @@ func (HostCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
 }
 
 func (c HostCapability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	return lifecycle.MutateBlock(ctx, c.mutation("apply"), execution, "apply")
+	return lifecycle.MutateBlock(ctx, c.mutation("apply", false), execution, "apply")
 }
 
 func (c HostCapability) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	return lifecycle.MutateBlock(ctx, c.mutation("destroy"), execution, "destroy")
+	return lifecycle.MutateBlock(ctx, c.mutation("destroy", false), execution, "destroy")
 }
 
-func (c HostCapability) mutation(operation string) lifecycle.Mutation[HostRequest] {
+func (c HostCapability) mutation(operation string, removalObservation bool) lifecycle.Mutation[HostRequest] {
 	return lifecycle.Mutation[HostRequest]{
 		Prepare: c.prepare, Run: func(ctx context.Context, execution lifecycle.Execution, _ string, request HostRequest) (lifecycle.RunResult, error) {
-			return c.run(ctx, execution, operation, request)
+			return c.run(ctx, execution, operation, request, removalObservation)
 		}, Reading: hostReading,
 		Unusable: libvirtOutcomeUnusable.Fail("the provider host adapter reported no usable outcome", ""),
 	}
@@ -354,7 +354,7 @@ func (c HostCapability) mutation(operation string) lifecycle.Mutation[HostReques
 // storage driver that does not answer reports no network and no pool, so it
 // proves nothing: silence with nothing else of this context's is unknown.
 func (c HostCapability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	return lifecycle.ObserveBlock(ctx, c.mutation("observe"), execution, reconciliation.Apply)
+	return lifecycle.ObserveBlock(ctx, c.mutation("observe", false), execution, reconciliation.Apply)
 }
 
 // ObserveRemoval reads the same observation for what a removal takes back, not
@@ -367,7 +367,7 @@ func (c HostCapability) Observe(ctx context.Context, execution lifecycle.Executi
 // connection or driver that does not answer proves none of them absent, so it
 // stays unknown.
 func (c HostCapability) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	return lifecycle.ObserveBlock(ctx, c.mutation("observe"), execution, reconciliation.Destroy)
+	return lifecycle.ObserveBlock(ctx, c.mutation("observe", true), execution, reconciliation.Destroy)
 }
 
 // hostReading reads a provider host observation for the verb the block was
@@ -407,15 +407,19 @@ func (c HostCapability) prepare(ctx context.Context, execution lifecycle.Executi
 	return DecodeHostRequest(execution.Block.Request)
 }
 
-func (c HostCapability) run(ctx context.Context, execution lifecycle.Execution, operation string, request HostRequest) (lifecycle.RunResult, error) {
+func (c HostCapability) run(ctx context.Context, execution lifecycle.Execution, operation string, request HostRequest, removalObservation bool) (lifecycle.RunResult, error) {
 	canonical, err := request.Canonical()
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
-	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
+	invocation := lifecycle.Invocation{
 		Implementation: HostImplementation, Operation: operation, Variable: hostVariable,
 		Canonical: canonical, Placement: request.Placement,
-	}))
+	}
+	if removalObservation {
+		invocation.Values = map[string]string{"removalObservation": "true"}
+	}
+	return c.runner.Run(ctx, lifecycle.RunFor(execution, invocation))
 }
 
 // Removal reads a frozen machine block as the removal of what it realized. The

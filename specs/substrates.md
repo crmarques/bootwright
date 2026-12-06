@@ -931,16 +931,11 @@ The observation reports `routing` `{name, table,
 answered, present, owned, enabled, state, loaded, forwarding}`: the unit, the
 table's name when `nft` lists one of it, whether systemd and `nft` answered,
 the presence and ownership of the unit with its ruleset file, the unit's
-enablement and state, whether the live table carries
-exactly the frozen comment, chains, hooks, priorities, policies, set elements
-and each chain's rule count, and whether `net.ipv4.ip_forward` is 1. With
-addressless legs, it also compares the exact ordered input and forwarding deny
-prefixes before any routing allowance; replacing a deny with an accept or
-moving it later refuses readiness.
-
-Not yet met: outside the addressless deny prefixes, `loaded` counts rules
-without comparing their expressions, so a same-count replacement there is not
-repaired; tracked as [B1302](milestones/backlog.md#b1302).
+enablement and state, whether the live table matches the full table nft
+renders from the frozen ruleset in a private network namespace, and whether
+`net.ipv4.ip_forward` is 1. The comparison ignores handles and the order of set
+elements. Rules in each chain must keep their order. An unanswered reference
+leaves `loaded` false and refuses apply. Destroy does not render a reference.
 
 Presence
 requires the unit owned, enabled and active, the table loaded and, with

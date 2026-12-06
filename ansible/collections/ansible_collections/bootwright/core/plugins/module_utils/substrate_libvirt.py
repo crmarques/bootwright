@@ -865,7 +865,7 @@ def listening(address, port, read=None):
     return False
 
 
-def observe_host(runner, request, check_routing_apply=False):
+def observe_host(runner, request, check_routing_apply=False, routing_presence=True):
     """Bounded read-only observation of everything the host block owns.
 
     `uri` reports whether the connection answered. Without an answer no
@@ -933,7 +933,7 @@ def observe_host(runner, request, check_routing_apply=False):
             "enabled": unit_enabled(runner, service),
         })
     connections = observe_connections(runner, request)
-    routing, routing_refusals = observe_routing(runner, request)
+    routing, routing_refusals, reference_refusals = observe_routing(runner, request, prove_presence=routing_presence)
     collided, shadows, probed = host_conflicts(
         runner, (request.get("networks") or []) + connections["pseudo"], ours | set(connections["devices"]))
     return {
@@ -957,7 +957,7 @@ def observe_host(runner, request, check_routing_apply=False):
         "routing": routing,
         "routingForwarding": forwarding_required(request),
         "routingRefusals": routing_refusals,
-        "routingApplyRefusals": routing_apply_refusals(request) if check_routing_apply else [],
+        "routingApplyRefusals": reference_refusals + (routing_apply_refusals(request) if check_routing_apply else []),
         "services": services,
         "shadows": shadows,
         "trunks": trunk_guests(runner, request, connections["trunks"], answers, context),
