@@ -239,3 +239,5 @@ func retained(objects []string) []reconciliation.LocatedEffect {
 	}
 	return effects
 }
+
+func (*Capability) FieldCoverage() []lifecycle.FieldCoverage { return nil }

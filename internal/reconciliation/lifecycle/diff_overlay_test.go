@@ -32,7 +32,7 @@ func listener(name, protocol, port string) api.Value {
 	return api.MapValue(text("name", name), text("protocol", protocol), field("port", api.IntegerValue(port)))
 }
 
-func (f diffFixture) projecting(t *testing.T, paths []ProjectedPath, project func(api.Catalog, reconciliation.Block, json.RawMessage) ([]Projection, error)) *projectingCapability {
+func (f diffFixture) projecting(t *testing.T, paths []FieldCoverage, project func(api.Catalog, reconciliation.Block, json.RawMessage) ([]Projection, error)) *projectingCapability {
 	t.Helper()
 	projecting := &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: paths, project: project}
 	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: projecting} })
@@ -72,9 +72,9 @@ func TestAnObservationOverlaysTheAppliedObject(t *testing.T) {
 		"bravo":   api.MapValue(text("image", "v1"), field("tls", api.MapValue(text("minVersion", "TLSv1.3")))),
 		"charlie": api.MapValue(text("image", "v1"), field("listeners", api.ListValue(listener("http", "http", "80"), listener("admin", "http", "9000")))),
 	}
-	f.projecting(t, []ProjectedPath{
-		{Kind: api.ArtifactServer, Path: "spec.image"}, {Kind: api.ArtifactServer, Path: "spec.tls.minVersion"},
-		{Kind: api.ArtifactServer, Path: "spec.listeners[].name"}, {Kind: api.ArtifactServer, Path: "spec.listeners[].protocol"}, {Kind: api.ArtifactServer, Path: "spec.listeners[].port"},
+	f.projecting(t, []FieldCoverage{
+		{Kind: api.ArtifactServer, Path: "spec.image", Class: CoverageObserved}, {Kind: api.ArtifactServer, Path: "spec.tls.minVersion", Class: CoverageObserved},
+		{Kind: api.ArtifactServer, Path: "spec.listeners[].name", Class: CoverageObserved}, {Kind: api.ArtifactServer, Path: "spec.listeners[].protocol", Class: CoverageObserved}, {Kind: api.ArtifactServer, Path: "spec.listeners[].port", Class: CoverageObserved},
 	}, func(_ api.Catalog, block reconciliation.Block, _ json.RawMessage) ([]Projection, error) {
 		return []Projection{{Kind: api.ArtifactServer, Name: block.Object, Observed: observed[block.Object]}}, nil
 	})
@@ -126,7 +126,7 @@ func splitFixture(t *testing.T, applied string, versions map[string]string, extr
 	objects = append(objects, extra...)
 	f.compiler.states[digestOf(f.workspace.inputs)] = filedState(objects, objects, map[string]string{"MachineInstallProfile/rhel": "profiles/rhel.yaml"})
 	f.apply(t)
-	f.projecting(t, []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}, {Kind: api.MachineInstallProfile, Path: "spec.os.version"}},
+	f.projecting(t, []FieldCoverage{{Kind: api.ArtifactServer, Path: "spec.image", Class: CoverageObserved}, {Kind: api.MachineInstallProfile, Path: "spec.os.version", Class: CoverageObserved}},
 		func(_ api.Catalog, block reconciliation.Block, _ json.RawMessage) ([]Projection, error) {
 			observed := api.MapValue(field("os", api.MapValue(text("version", versions[block.Object]))))
 			switch versions[block.Object] {
@@ -230,7 +230,7 @@ func TestAHolderMustBeAppliedAndReferenceTheProjectedKind(t *testing.T) {
 			objects := append([]api.Object{installProfile("rhel", "9.4"), profileMachine("rhel-01", "rhel")}, servers("v1", "alpha")...)
 			f.compiler.states[digestOf(f.workspace.inputs)] = filedState(objects, objects, nil)
 			f.apply(t)
-			f.projecting(t, []ProjectedPath{{Kind: api.MachineInstallProfile, Path: "spec.os.version"}}, func(api.Catalog, reconciliation.Block, json.RawMessage) ([]Projection, error) {
+			f.projecting(t, []FieldCoverage{{Kind: api.MachineInstallProfile, Path: "spec.os.version", Class: CoverageObserved}}, func(api.Catalog, reconciliation.Block, json.RawMessage) ([]Projection, error) {
 				return []Projection{{Kind: api.MachineInstallProfile, Name: "rhel", Observed: api.MapValue(field("os", api.MapValue(text("version", "9.4")))), Holder: &tt.holder}}, nil
 			})
 			if alpha := objectOf(t, f.observe(t), api.ArtifactServer, "alpha"); alpha.Real.State != "unknown" || alpha.Real.Reason != tt.reason {
@@ -254,7 +254,7 @@ func TestADiscoveredObjectIsUnmanagedBesideARemovedOne(t *testing.T) {
 	f.compiler.states[digestOf(f.workspace.inputs)] = filedState(servers("v1", "alpha", "bravo"), servers("v1", "alpha", "bravo"), paths)
 	f.apply(t)
 	f.publish("rev-22222222222222222222222222222222", "kind: Environment\nrevised: true\n", filedState(servers("v1", "alpha"), servers("v1", "alpha"), paths))
-	projecting := f.projecting(t, []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}}, func(_ api.Catalog, block reconciliation.Block, _ json.RawMessage) ([]Projection, error) {
+	projecting := f.projecting(t, []FieldCoverage{{Kind: api.ArtifactServer, Path: "spec.image", Class: CoverageObserved}}, func(_ api.Catalog, block reconciliation.Block, _ json.RawMessage) ([]Projection, error) {
 		projections := []Projection{{Kind: api.ArtifactServer, Name: block.Object, Observed: api.MapValue(text("image", "v1"))}}
 		if block.Object == "alpha" {
 			projections = append(projections, Projection{Kind: api.ArtifactServer, Name: "zulu", Observed: api.MapValue(text("image", "v9")), Notes: []string{"its retention could not be read"}})

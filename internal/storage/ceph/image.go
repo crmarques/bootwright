@@ -531,3 +531,5 @@ func (ImageCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, 
 func (ImageCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 	return lifecycle.AdditionAnswer{Never: true}
 }
+
+func (ImageCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }

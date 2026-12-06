@@ -242,6 +242,8 @@ type Capability interface {
 	// inconclusive, never completed or no-effect; a failed read stays unknown.
 	ObserveRemoval(context.Context, Execution) (Observation, error)
 	ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error
+	// FieldCoverage names the authored fields this binding observes, proves or leaves unread.
+	FieldCoverage() []FieldCoverage
 	// Unresolved says, with its closed cause and subject, why an observation of
 	// a frozen block proved nothing, from only the evidence it recorded, for the
 	// verb the operation froze. owned lists the lineage's blocks for a block of
@@ -629,9 +631,20 @@ type UnsupportedReporter interface {
 	Unsupported(*compilation.State) []Refusal
 }
 
-type ProjectedPath struct {
-	Kind api.Kind
-	Path string
+type CoverageClass string
+
+const (
+	CoverageObserved   CoverageClass = "observed"
+	CoverageProved     CoverageClass = "proved"
+	CoverageUnobserved CoverageClass = "unobserved"
+)
+
+type FieldCoverage struct {
+	Kind   api.Kind
+	Path   string
+	Class  CoverageClass
+	Reason string
+	Check  string
 }
 
 type ProjectionHolder struct {
@@ -649,7 +662,6 @@ type Projection struct {
 }
 
 type Projector interface {
-	ProjectedPaths() []ProjectedPath
 	Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]Projection, error)
 }
 

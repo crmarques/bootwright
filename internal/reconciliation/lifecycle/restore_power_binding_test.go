@@ -320,7 +320,7 @@ func TestAnObservedDiffDuringAnUnfinishedRemovalReadsItsRebind(t *testing.T) {
 	compiler := sourcesCompiler{states: map[string]*compilation.State{digestOf(h.workspace.inputs): diffState(servers("v1", "base", "cluster")...)}, errs: map[string]error{}}
 	h.reconfigure(func(c *TestConfig) { c.Compiler = compiler })
 	observer := &presentingObserver{projectingCapability: &projectingCapability{testCapability: h.capability, answers: map[string]scriptedObservation{},
-		paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}}}, seen: map[string]string{}}
+		paths: []FieldCoverage{{Kind: api.ArtifactServer, Path: "spec.image", Class: CoverageObserved}}}, seen: map[string]string{}}
 	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: observer} })
 	completeApply(t, h)
 	h.binder.versions["bmc"] = "ver-2"

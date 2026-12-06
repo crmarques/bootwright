@@ -101,3 +101,5 @@ func machineRemains(observed MachineEvidence) bool {
 	}
 	return false
 }
+
+func (HostCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }

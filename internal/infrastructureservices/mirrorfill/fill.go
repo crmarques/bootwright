@@ -30,6 +30,7 @@ type fillCapability interface {
 	SecretClasses(reconciliation.Block) (secrets.Classes, error)
 	ProveBinding(context.Context, string, reconciliation.Block, map[string]secrets.Material) error
 	Claimed(api.Catalog) []string
+	FieldCoverage() []lifecycle.FieldCoverage
 	Hosts(reconciliation.Block) ([]capability.HostUse, error)
 	Contract() capability.Contract
 	withHostKeys(lifecycle.InstalledHostKey) fillCapability
@@ -329,3 +330,5 @@ func (c fill[R, E]) Hosts(block reconciliation.Block) ([]capability.HostUse, err
 	}
 	return []capability.HostUse{{Machine: placement.Machine, Use: capability.Placed}}, nil
 }
+
+func (fill[R, E]) FieldCoverage() []lifecycle.FieldCoverage { return nil }

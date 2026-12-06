@@ -370,3 +370,5 @@ func (TreeCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, e
 func (TreeCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 	return lifecycle.AdditionAnswer{Never: true}
 }
+
+func (TreeCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }

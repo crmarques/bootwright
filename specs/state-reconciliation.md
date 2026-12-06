@@ -2528,7 +2528,7 @@ link its role gives, and the guard keeps realizes-machine to the
 | Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `ServiceConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow, the [produced material](#produced-material-custody) it reads and the [service kinds](#consumer-edges) it keeps using. | custody and attempts |
 | Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `ProofLessor`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
 | Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AdditionAnswerer`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
-| Inspection | `Projector`, `Discoverer`, `Carrier` | A binding projects the fields it observes and carries objects it realizes without a block. | diff and status |
+| Inspection | `Projector`, `Discoverer`, `Carrier` | Each binding classifies its fields through the required `FieldCoverage` method. It projects observed fields and carries objects it realizes without a block. | diff and status |
 
 `TestEveryBindingFacetMatchesItsGolden` pins each binding's ports and
 its record's constants in `cmd/bootwright/testdata/facets/bindings.golden`, and
@@ -4645,9 +4645,9 @@ declares or one of a kind its capability
 [discovers](#readings-and-their-fold), any holder it names is, by a valid
 object name, an object the applied revision declares with a reference field to the
 fragment's kind, its value is a spec mapping, every field it
-claims is a path its `ProjectedPaths` and the [table
-below](#observable-fields-by-implementation) list, and it carries at most 8
-notes of at most 200 bytes without control characters (C0, DEL or C1); otherwise its block
+claims is observed in its `FieldCoverage` and the [table below](#observable-fields-by-implementation),
+and it carries at most 8 notes of at most 200 bytes without control characters
+(C0, DEL or C1); otherwise its block
 reads unknown, naming why. Before anything is admitted, any fragment, note or
 name that carries lent material, as the [readings](#readings-and-their-fold)
 define it, refuses the whole comparison with `plan.capability-defect`
@@ -4666,8 +4666,8 @@ named list inside an observed item holds exactly the items the fragments
 observe there, so an applied item they omit is not realized; a named list of
 the object itself keeps each applied item no fragment observes, as applied,
 because a projection observes the items its blocks realize and no others.
-While a block whose implementation's `ProjectedPaths` name the object's kind
-reads unknown, an applied item with no observed counterpart is kept in every
+While a block with observed `FieldCoverage` for the kind reads unknown,
+an applied item with no observed counterpart is kept in every
 list, because that block may hold it. Every authored leaf path of the
 applied object that no fragment carries, shallowest first, is listed as not
 compared; it reads as applied and is never a difference of its own. A

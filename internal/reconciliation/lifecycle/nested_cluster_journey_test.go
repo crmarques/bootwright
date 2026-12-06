@@ -950,3 +950,5 @@ func (c nestedHostBlocks) Facts(block reconciliation.Block) (lifecycle.Facts, er
 func (nestedHostBlocks) ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error {
 	return nil
 }
+
+func (nestedHostBlocks) FieldCoverage() []lifecycle.FieldCoverage { return nil }

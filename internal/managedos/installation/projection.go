@@ -14,8 +14,8 @@ const (
 	releaseFamily   = "rhel"
 )
 
-func (Capability) ProjectedPaths() []lifecycle.ProjectedPath {
-	return []lifecycle.ProjectedPath{{Kind: api.MachineInstallProfile, Path: "spec.os.version"}}
+func (Capability) FieldCoverage() []lifecycle.FieldCoverage {
+	return []lifecycle.FieldCoverage{{Kind: api.MachineInstallProfile, Path: "spec.os.version", Class: lifecycle.CoverageObserved}}
 }
 
 func (Capability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]lifecycle.Projection, error) {

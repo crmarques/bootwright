@@ -209,3 +209,5 @@ func (d contractDouble) Unresolved(_ reconciliation.Verb, block reconciliation.B
 	}
 	return lifecycle.UnknownCause{Kind: lifecycle.UnknownForeign, Subject: "the double's marker", Sibling: evidence.Marker}.Unresolved(), true
 }
+
+func (contractDouble) FieldCoverage() []lifecycle.FieldCoverage { return nil }

@@ -2012,3 +2012,5 @@ func (h *killHost) ValidateEvidence(block reconciliation.Block, _ reconciliation
 	}
 	return nil
 }
+
+func (*killHost) FieldCoverage() []FieldCoverage { return nil }

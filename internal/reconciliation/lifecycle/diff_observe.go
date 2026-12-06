@@ -354,9 +354,10 @@ func (s Service) projectReadings(read *diffRead, blocks []reconciliation.Block, 
 		if discoverer, ok := capability.(Discoverer); ok {
 			discovers = discoverer.Discovers()
 		}
+		coverage := capability.FieldCoverage()
 		for _, projection := range projections {
 			if err == nil {
-				err = admissible(projector.ProjectedPaths(), discovers, read.applied.authored, projection)
+				err = admissible(coverage, discovers, read.applied.authored, projection)
 			}
 		}
 		if err != nil {
@@ -375,10 +376,13 @@ func (s Service) unprovenKinds(blocks []reconciliation.Block, readings map[strin
 		if readings[block.ID].state != sideUnknown {
 			continue
 		}
-		capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
-		if projector, ok := capability.(Projector); ok {
-			for _, path := range projector.ProjectedPaths() {
-				kinds[path.Kind] = true
+		capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
+		if !ok {
+			continue
+		}
+		for _, field := range capability.FieldCoverage() {
+			if field.Class == CoverageObserved {
+				kinds[field.Kind] = true
 			}
 		}
 	}

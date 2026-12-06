@@ -21,20 +21,20 @@ const (
 
 var observedPoolPaths = []string{"spec.replicated.size", "spec.replicated.minSize", "spec.application", "spec.autoscale.mode", "spec.quota.maxBytes", "spec.quota.maxObjects"}
 
-func (c Capability) ProjectedPaths() []lifecycle.ProjectedPath {
-	var paths []lifecycle.ProjectedPath
+func (c Capability) FieldCoverage() []lifecycle.FieldCoverage {
+	var paths []lifecycle.FieldCoverage
 	switch c.kind {
 	case api.CephPool:
 	case api.CephCluster:
-		paths = append(paths, lifecycle.ProjectedPath{Kind: api.CephPool, Path: "spec.clusterRef"}, lifecycle.ProjectedPath{Kind: api.CephPool, Path: "spec.nativeName"})
+		paths = append(paths, lifecycle.FieldCoverage{Kind: api.CephPool, Path: "spec.clusterRef", Class: lifecycle.CoverageObserved}, lifecycle.FieldCoverage{Kind: api.CephPool, Path: "spec.nativeName", Class: lifecycle.CoverageObserved})
 	default:
 		return nil
 	}
 	for _, path := range observedPoolPaths {
-		paths = append(paths, lifecycle.ProjectedPath{Kind: api.CephPool, Path: path})
+		paths = append(paths, lifecycle.FieldCoverage{Kind: api.CephPool, Path: path, Class: lifecycle.CoverageObserved})
 	}
 	if c.kind == api.CephCluster {
-		paths = append(paths, lifecycle.ProjectedPath{Kind: api.CephCluster, Path: "spec.services"})
+		paths = append(paths, lifecycle.FieldCoverage{Kind: api.CephCluster, Path: "spec.services", Class: lifecycle.CoverageObserved})
 	}
 	return paths
 }

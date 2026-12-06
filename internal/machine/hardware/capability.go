@@ -296,3 +296,5 @@ func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error
 func (Capability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 	return lifecycle.AdditionAnswer{Never: true}
 }
+
+func (Capability) FieldCoverage() []lifecycle.FieldCoverage { return nil }

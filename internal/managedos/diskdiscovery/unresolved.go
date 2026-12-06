@@ -66,3 +66,5 @@ func (Capability) Unresolved(_ reconciliation.Verb, block reconciliation.Block, 
 	}
 	return cause.Unresolved(), true
 }
+
+func (Capability) FieldCoverage() []lifecycle.FieldCoverage { return nil }

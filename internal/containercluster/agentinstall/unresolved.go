@@ -66,3 +66,5 @@ func bootedSilence(target string, request InstallRequest) lifecycle.Unresolved {
 			request.Identity.Context + " --name " + strings.Join(machines, ",") + " so the installed cluster answers",
 	}
 }
+
+func (MediaCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }

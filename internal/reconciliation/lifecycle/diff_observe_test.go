@@ -34,7 +34,7 @@ type scriptedObservation struct {
 
 type projectingCapability struct {
 	*testCapability
-	paths     []ProjectedPath
+	paths     []FieldCoverage
 	answers   map[string]scriptedObservation
 	project   func(api.Catalog, reconciliation.Block, json.RawMessage) ([]Projection, error)
 	lock      sync.Mutex
@@ -55,7 +55,7 @@ func (p *projectingCapability) Observe(ctx context.Context, execution Execution)
 	return Observation{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"image":"v1"}`)}, nil
 }
 
-func (p *projectingCapability) ProjectedPaths() []ProjectedPath { return p.paths }
+func (p *projectingCapability) FieldCoverage() []FieldCoverage { return p.paths }
 
 func (p *projectingCapability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]Projection, error) {
 	p.lock.Lock()
@@ -95,7 +95,7 @@ func observedFixture(t *testing.T, names ...string) (diffFixture, *projectingCap
 	operation := f.apply(t)
 	projecting := &projectingCapability{
 		testCapability: f.capability, answers: map[string]scriptedObservation{},
-		paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}},
+		paths: []FieldCoverage{{Kind: api.ArtifactServer, Path: "spec.image", Class: CoverageObserved}},
 	}
 	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: projecting} })
 	return f, projecting, operation
@@ -321,7 +321,7 @@ func TestMixedBlocksFoldUnknownBeforePartialBeforePresent(t *testing.T) {
 	f := diffFixture{harness: h, compiler: sourcesCompiler{states: map[string]*compilation.State{digestOf(h.workspace.inputs): diffState(servers("v1", "alpha")...)}}}
 	h.reconfigure(func(c *TestConfig) { c.Compiler = f.compiler })
 	f.apply(t)
-	projecting := &projectingCapability{testCapability: h.capability, paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}},
+	projecting := &projectingCapability{testCapability: h.capability, paths: []FieldCoverage{{Kind: api.ArtifactServer, Path: "spec.image", Class: CoverageObserved}},
 		answers: map[string]scriptedObservation{"alpha-config": {observation: Observation{Effect: reconciliation.EffectNoEffect}}}}
 	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: projecting} })
 	alpha := objectOf(t, f.observe(t), api.ArtifactServer, "alpha")
@@ -729,6 +729,20 @@ func TestAnInadmissibleProjectionReadsItsObjectUnknown(t *testing.T) {
 	}
 }
 
+func TestAProjectionClaimsOnlyObservedRows(t *testing.T) {
+	catalog := api.NewCatalog(servers("v1", "alpha"))
+	projection := Projection{Kind: api.ArtifactServer, Name: "alpha", Observed: api.MapValue(text("image", "v1"))}
+	for _, class := range []CoverageClass{CoverageObserved, CoverageProved, CoverageUnobserved} {
+		t.Run(string(class), func(t *testing.T) {
+			coverage := []FieldCoverage{{Kind: api.ArtifactServer, Path: "spec.image", Class: class}}
+			err := admissible(coverage, nil, catalog, projection)
+			if (err == nil) != (class == CoverageObserved) {
+				t.Fatalf("admissible with %s coverage = %v", class, err)
+			}
+		})
+	}
+}
+
 func TestAConflictingLeafReadsAsAppliedWithANote(t *testing.T) {
 	t.Parallel()
 	declared := api.NewCatalog([]api.Object{api.NewObject(api.InfraProvider, "libvirt", api.Value{},
@@ -806,7 +820,7 @@ func TestAnUnobservedProfileIsKeptAsAppliedAndNotCompared(t *testing.T) {
 			f.compiler.states[digestOf(f.workspace.inputs)] = diffState(append(servers("v1", "alpha", "bravo"), provider)...)
 			projecting := &projectingCapability{
 				testCapability: f.capability, answers: map[string]scriptedObservation{"bravo": tt.bravo},
-				paths: []ProjectedPath{{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].name"}, {Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].diskGiB"}},
+				paths: []FieldCoverage{{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].name", Class: CoverageObserved}, {Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].diskGiB", Class: CoverageObserved}},
 				project: func(_ api.Catalog, block reconciliation.Block, _ json.RawMessage) ([]Projection, error) {
 					return []Projection{{Kind: api.InfraProvider, Name: "libvirt", Observed: libvirtSpec(profile(block.Object, field("diskGiB", api.IntegerValue("80"))))}}, nil
 				},
@@ -938,7 +952,7 @@ func recordedFixture(t *testing.T, plain bool, prepare func(*harness)) (diffFixt
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{definition("alpha"), image})
 	f := diffFixture{harness: h, compiler: sourcesCompiler{states: map[string]*compilation.State{digestOf(h.workspace.inputs): diffState(servers("v1", "alpha")...)}}}
 	h.reconfigure(func(c *TestConfig) { c.Compiler = f.compiler })
-	projecting := &projectingCapability{testCapability: h.capability, answers: map[string]scriptedObservation{}, paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}}}
+	projecting := &projectingCapability{testCapability: h.capability, answers: map[string]scriptedObservation{}, paths: []FieldCoverage{{Kind: api.ArtifactServer, Path: "spec.image", Class: CoverageObserved}}}
 	var observed Capability = projecting
 	if plain {
 		observed = plainObserver{projecting}
@@ -1028,7 +1042,7 @@ func TestObservationsHonorTheClusterThrottle(t *testing.T) {
 	}
 	f.apply(t)
 	f.reconfigure(func(c *TestConfig) {
-		c.Capabilities = testResolver{capability: &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}}}}
+		c.Capabilities = testResolver{capability: &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: []FieldCoverage{{Kind: api.ArtifactServer, Path: "spec.image", Class: CoverageObserved}}}}
 		c.Options.Concurrency = 8
 		c.Options.Throttle = 2
 	})
@@ -1070,7 +1084,7 @@ func throttledDiffFixture(t *testing.T, throttled ...string) (diffFixture, *proj
 		t.Fatalf("frozen order %v", order)
 	}
 	f.apply(t)
-	projecting := &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}}}
+	projecting := &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: []FieldCoverage{{Kind: api.ArtifactServer, Path: "spec.image", Class: CoverageObserved}}}
 	f.reconfigure(func(c *TestConfig) {
 		c.Capabilities = testResolver{capability: projecting}
 		c.Options.Concurrency = 8
@@ -1210,7 +1224,7 @@ func TestOneThrottleSlotAndOneObservationAtATimeStillShareOneReading(t *testing.
 		f.capability.definitions[i].Throttle = "ceph/cluster"
 	}
 	f.apply(t)
-	sharing := &sharingCapability{projectingCapability: &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: []ProjectedPath{{Kind: api.ArtifactServer, Path: "spec.image"}}}}
+	sharing := &sharingCapability{projectingCapability: &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: []FieldCoverage{{Kind: api.ArtifactServer, Path: "spec.image", Class: CoverageObserved}}}}
 	f.reconfigure(func(c *TestConfig) {
 		c.Capabilities = testResolver{capability: sharing}
 		c.Options.Concurrency = 1
@@ -1230,3 +1244,5 @@ func TestOneThrottleSlotAndOneObservationAtATimeStillShareOneReading(t *testing.
 		t.Fatalf("the shared reading ran %d times", sharing.reads.Load())
 	}
 }
+
+func (plainObserver) FieldCoverage() []FieldCoverage { return nil }

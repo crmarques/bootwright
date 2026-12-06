@@ -66,8 +66,8 @@ func requireAdmissible(t *testing.T, capability Capability, projections []lifecy
 			}
 		}
 		for _, path := range claimedLeaves(projection.Observed, api.Schema(projection.Kind), "spec") {
-			if !slices.Contains(capability.ProjectedPaths(), lifecycle.ProjectedPath{Kind: projection.Kind, Path: path}) {
-				t.Errorf("%s/%s claims %s, which ProjectedPaths does not list", projection.Kind, projection.Name, path)
+			if !slices.Contains(capability.FieldCoverage(), lifecycle.FieldCoverage{Kind: projection.Kind, Path: path, Class: lifecycle.CoverageObserved}) {
+				t.Errorf("%s/%s claims %s, which FieldCoverage does not list", projection.Kind, projection.Name, path)
 			}
 		}
 	}
@@ -272,7 +272,10 @@ func TestOnlyTheClusterBlockOfACephClusterProjects(t *testing.T) {
 		t.Fatalf("a settings block projected %+v %v", projections, err)
 	}
 	for _, kind := range []api.Kind{api.CephObjectGateway, api.CephFilesystem, api.CephClient} {
-		if New(kind, nil).ProjectedPaths() != nil || New(kind, nil).Discovers() != nil {
+		capability := New(kind, nil)
+		if slices.ContainsFunc(capability.FieldCoverage(), func(field lifecycle.FieldCoverage) bool {
+			return field.Class == lifecycle.CoverageObserved
+		}) || capability.Discovers() != nil {
 			t.Fatalf("%s claims projected fields or discovered kinds", kind)
 		}
 	}
@@ -338,8 +341,8 @@ func TestCoreObservableFieldTableMatchesProjector(t *testing.T) {
 	for row, capability := range rows {
 		kind := api.Kind(strings.Trim(strings.Fields(row)[0], "`,"))
 		var declared []string
-		for _, path := range capability.ProjectedPaths() {
-			if path.Kind == kind {
+		for _, path := range capability.FieldCoverage() {
+			if path.Kind == kind && path.Class == lifecycle.CoverageObserved {
 				declared = append(declared, path.Path)
 			}
 		}
@@ -347,7 +350,7 @@ func TestCoreObservableFieldTableMatchesProjector(t *testing.T) {
 		slices.Sort(got)
 		slices.Sort(declared)
 		if !slices.Equal(got, declared) {
-			t.Errorf("%s: the table lists %q, ProjectedPaths returns %q", row, got, declared)
+			t.Errorf("%s: the table lists %q, FieldCoverage returns %q", row, got, declared)
 		}
 	}
 }

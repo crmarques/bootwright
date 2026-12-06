@@ -143,8 +143,8 @@ func TestMachineProjectionShowsADataDiskAttachedBesideAProfileDeclaringNone(t *t
 		field("dataDisks", api.ListValue(dataDisk("vdb", "30", "ssd"), dataDisk("vdc", "40"))),
 	), nil)
 	for _, leaf := range projectedLeaves(projections[1].Observed, api.Schema(api.InfraProvider), "spec") {
-		if !slices.Contains(NewMachine(nil).ProjectedPaths(), lifecycle.ProjectedPath{Kind: api.InfraProvider, Path: leaf}) {
-			t.Errorf("an attached disk claims %s, which ProjectedPaths does not list", leaf)
+		if !slices.Contains(NewMachine(nil).FieldCoverage(), lifecycle.FieldCoverage{Kind: api.InfraProvider, Path: leaf, Class: lifecycle.CoverageObserved}) {
+			t.Errorf("an attached disk claims %s, which FieldCoverage does not list", leaf)
 		}
 	}
 }
@@ -368,8 +368,8 @@ func TestMachineProjectionClaimsOnlyItsProjectedPaths(t *testing.T) {
 					t.Fatalf("%s/%s claims no field", projection.Kind, projection.Name)
 				}
 				for _, leaf := range leaves {
-					if !slices.Contains(capability.ProjectedPaths(), lifecycle.ProjectedPath{Kind: projection.Kind, Path: leaf}) {
-						t.Errorf("%s/%s claims %s, which ProjectedPaths does not list", projection.Kind, projection.Name, leaf)
+					if !slices.Contains(capability.FieldCoverage(), lifecycle.FieldCoverage{Kind: projection.Kind, Path: leaf, Class: lifecycle.CoverageObserved}) {
+						t.Errorf("%s/%s claims %s, which FieldCoverage does not list", projection.Kind, projection.Name, leaf)
 					}
 				}
 			}
@@ -428,8 +428,10 @@ func tableRows(t *testing.T, implementation string) map[api.Kind][]string {
 
 func TestMachineObservableFieldTableMatchesProjector(t *testing.T) {
 	declared := map[api.Kind][]string{}
-	for _, path := range NewMachine(nil).ProjectedPaths() {
-		declared[path.Kind] = append(declared[path.Kind], path.Path)
+	for _, path := range NewMachine(nil).FieldCoverage() {
+		if path.Class == lifecycle.CoverageObserved {
+			declared[path.Kind] = append(declared[path.Kind], path.Path)
+		}
 	}
 	documented := tableRows(t, MachineImplementation)
 	if len(documented) == 0 {
@@ -440,11 +442,11 @@ func TestMachineObservableFieldTableMatchesProjector(t *testing.T) {
 		got := slices.Clone(documented[kind])
 		slices.Sort(got)
 		if !slices.Equal(paths, got) {
-			t.Errorf("%s: the table lists %q, ProjectedPaths returns %q", kind, got, paths)
+			t.Errorf("%s: the table lists %q, FieldCoverage returns %q", kind, got, paths)
 		}
 		delete(documented, kind)
 	}
 	for kind, paths := range documented {
-		t.Errorf("the table lists %s fields %q that ProjectedPaths does not return", kind, paths)
+		t.Errorf("the table lists %s fields %q that FieldCoverage does not return", kind, paths)
 	}
 }

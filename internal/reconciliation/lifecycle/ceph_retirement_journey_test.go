@@ -412,3 +412,5 @@ func (m *fleetMachines) Facts(block reconciliation.Block) (lifecycle.Facts, erro
 func (m *fleetMachines) ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error {
 	return nil
 }
+
+func (*fleetMachines) FieldCoverage() []lifecycle.FieldCoverage { return nil }

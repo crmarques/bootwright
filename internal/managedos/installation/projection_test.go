@@ -158,7 +158,7 @@ func TestReleaseObservableFieldTableMatchesProjector(t *testing.T) {
 	if !found {
 		t.Fatal("the spec has no observable-field table")
 	}
-	var documented []lifecycle.ProjectedPath
+	var documented []lifecycle.FieldCoverage
 	for _, line := range strings.Split(table, "\n") {
 		if strings.HasPrefix(line, "## ") {
 			break
@@ -173,11 +173,16 @@ func TestReleaseObservableFieldTableMatchesProjector(t *testing.T) {
 			t.Errorf("the %s row names no Machine holder through spec.os.install.profileRef: %q", Implementation, cells[2])
 		}
 		for _, path := range strings.Split(fields, ",") {
-			documented = append(documented, lifecycle.ProjectedPath{Kind: kind, Path: strings.Trim(strings.TrimSpace(path), "`")})
+			documented = append(documented, lifecycle.FieldCoverage{Kind: kind, Path: strings.Trim(strings.TrimSpace(path), "`"), Class: lifecycle.CoverageObserved})
 		}
 	}
-	declared := New(nil).ProjectedPaths()
+	var declared []lifecycle.FieldCoverage
+	for _, field := range New(nil).FieldCoverage() {
+		if field.Class == lifecycle.CoverageObserved {
+			declared = append(declared, field)
+		}
+	}
 	if !slices.Equal(documented, declared) {
-		t.Errorf("the table lists %+v, ProjectedPaths returns %+v", documented, declared)
+		t.Errorf("the table lists %+v, FieldCoverage returns %+v", documented, declared)
 	}
 }

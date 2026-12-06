@@ -496,3 +496,5 @@ func PulledImage(image, service string) string {
 func (Service[R, E]) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 	return lifecycle.AdditionAnswer{Never: true}
 }
+
+func (Service[R, E]) FieldCoverage() []lifecycle.FieldCoverage { return nil }

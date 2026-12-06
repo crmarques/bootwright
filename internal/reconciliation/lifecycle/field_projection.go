@@ -62,7 +62,7 @@ const (
 	maxShownValue      = 40
 )
 
-func admissible(paths []ProjectedPath, discovers []api.Kind, applied api.Catalog, projection Projection) error {
+func admissible(coverage []FieldCoverage, discovers []api.Kind, applied api.Catalog, projection Projection) error {
 	identity := string(projection.Kind) + "/" + projection.Name
 	_, declared := applied.Find(projection.Kind, projection.Name)
 	holder := projection.Holder
@@ -92,7 +92,9 @@ func admissible(paths []ProjectedPath, discovers []api.Kind, applied api.Catalog
 		}
 	}
 	for _, path := range claimedPaths(projection.Observed, api.Schema(projection.Kind), "spec") {
-		if !slices.Contains(paths, ProjectedPath{Kind: projection.Kind, Path: path}) {
+		if !slices.ContainsFunc(coverage, func(field FieldCoverage) bool {
+			return field.Kind == projection.Kind && field.Path == path && field.Class == CoverageObserved
+		}) {
 			return planCapabilityDefect.Fail("its projection claims a field its implementation does not observe: "+path, "")
 		}
 	}

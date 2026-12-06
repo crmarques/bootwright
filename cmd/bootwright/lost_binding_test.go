@@ -263,3 +263,5 @@ func TestALostFrozenBindingLeavesOnlyTheOrphanAcknowledgedDelete(t *testing.T) {
 		})
 	}
 }
+
+func (removableCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }

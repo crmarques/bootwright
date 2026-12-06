@@ -317,13 +317,6 @@ func (p plannedCapability) PowerContainer(block reconciliation.Block) (reconcili
 	return reconciliation.ObjectRef{}, nil
 }
 
-func (p plannedCapability) ProjectedPaths() []ProjectedPath {
-	if projector, ok := p.Capability.(Projector); ok {
-		return projector.ProjectedPaths()
-	}
-	return nil
-}
-
 func (p plannedCapability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]Projection, error) {
 	if projector, ok := p.Capability.(Projector); ok {
 		return projector.Project(applied, block, evidence)

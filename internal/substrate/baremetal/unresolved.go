@@ -27,3 +27,5 @@ func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliati
 	}
 	return lifecycle.Drifted(verb, "Machine "+block.Object, lifecycle.PlacedOn(request.Placement), refused)
 }
+
+func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }

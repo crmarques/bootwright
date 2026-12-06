@@ -222,8 +222,10 @@ func TestInstallObservableFieldTableMatchesProjector(t *testing.T) {
 		t.Fatalf("the observable-field table has no row %q", row)
 	}
 	var paths []string
-	for _, path := range (InstallCapability{}).ProjectedPaths() {
-		paths = append(paths, string(path.Kind)+" "+path.Path)
+	for _, path := range (InstallCapability{}).FieldCoverage() {
+		if path.Class == lifecycle.CoverageObserved {
+			paths = append(paths, string(path.Kind)+" "+path.Path)
+		}
 	}
 	if want := []string{"OpenShiftCluster spec.nodes[].name", "OpenShiftCluster spec.nodes[].labels", "OpenShiftCluster spec.nodes[].taints"}; !slices.Equal(paths, want) {
 		t.Fatalf("paths = %v", paths)

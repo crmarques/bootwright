@@ -5423,3 +5423,5 @@ func (c *testCapability) Facts(block reconciliation.Block) (Facts, error) {
 	}
 	return doubleFacts(c, block)
 }
+
+func (*testCapability) FieldCoverage() []FieldCoverage { return nil }

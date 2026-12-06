@@ -82,3 +82,5 @@ func (SignOnCapability) Unresolved(verb reconciliation.Verb, block reconciliatio
 	return lifecycle.Unresolved{Cause: lifecycle.UnknownContradictory, Subject: subject, Reason: subject + " did not prove its oauth2-proxy daemons, the dashboard's single sign-on and the gateway's enforcement",
 		Remedy: "check the oauth2-proxy daemons with ceph orch ps --daemon_type oauth2-proxy and the identity provider of OIDCProvider " + r.Provider.Name + "; the lineage's one destroy takes the sign-on back with its cluster"}, true
 }
+
+func (SignOnCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }

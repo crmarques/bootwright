@@ -12,11 +12,11 @@ import (
 
 const maxPlacementNotes = 8
 
-func (InstallCapability) ProjectedPaths() []lifecycle.ProjectedPath {
-	return []lifecycle.ProjectedPath{
-		{Kind: api.OpenShiftCluster, Path: "spec.nodes[].name"},
-		{Kind: api.OpenShiftCluster, Path: "spec.nodes[].labels"},
-		{Kind: api.OpenShiftCluster, Path: "spec.nodes[].taints"},
+func (InstallCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return []lifecycle.FieldCoverage{
+		{Kind: api.OpenShiftCluster, Path: "spec.nodes[].name", Class: lifecycle.CoverageObserved},
+		{Kind: api.OpenShiftCluster, Path: "spec.nodes[].labels", Class: lifecycle.CoverageObserved},
+		{Kind: api.OpenShiftCluster, Path: "spec.nodes[].taints", Class: lifecycle.CoverageObserved},
 	}
 }
 

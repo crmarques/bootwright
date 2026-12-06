@@ -76,3 +76,7 @@ func unansweredRemedy(request MachineRequest) string {
 	}
 	return "restore the host cluster's API, or rotate spec.kubevirt.kubeconfigRef of InfraProvider/" + request.Provider + " and continue with --authorize rebind=" + request.KubeconfigRef
 }
+
+func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+
+func (HostCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }

@@ -222,3 +222,7 @@ func firstMessage(err error) string {
 func (PhysicalRetirementCapability) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	return lifecycle.Unresolved{}, false
 }
+
+func (HostCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
+
+func (PhysicalRetirementCapability) FieldCoverage() []lifecycle.FieldCoverage { return nil }

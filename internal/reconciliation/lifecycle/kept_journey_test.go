@@ -447,3 +447,5 @@ func (clusterCapabilities) Facts(reconciliation.Block) (lifecycle.Facts, error) 
 func (c clusterCapabilities) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
 	return c.pick(block).ValidateEvidence(block, verb, evidence)
 }
+
+func (clusterCapabilities) FieldCoverage() []lifecycle.FieldCoverage { return nil }

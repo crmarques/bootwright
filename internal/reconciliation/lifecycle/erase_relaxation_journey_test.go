@@ -198,3 +198,5 @@ func (c installedSystem) Facts(block reconciliation.Block) (lifecycle.Facts, err
 func (installedSystem) ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error {
 	return nil
 }
+
+func (installedSystem) FieldCoverage() []lifecycle.FieldCoverage { return nil }

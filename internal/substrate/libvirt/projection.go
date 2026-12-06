@@ -22,14 +22,14 @@ var (
 	powerStates  = []string{"On", "Off"}
 )
 
-func (MachineCapability) ProjectedPaths() []lifecycle.ProjectedPath {
-	return []lifecycle.ProjectedPath{
-		{Kind: api.Machine, Path: "spec.hardware.providerRef"},
-		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].name"},
-		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].diskGiB"},
-		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].dataDisks[].name"},
-		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].dataDisks[].sizeGiB"},
-		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].dataDisks[].media"},
+func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage {
+	return []lifecycle.FieldCoverage{
+		{Kind: api.Machine, Path: "spec.hardware.providerRef", Class: lifecycle.CoverageObserved},
+		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].name", Class: lifecycle.CoverageObserved},
+		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].diskGiB", Class: lifecycle.CoverageObserved},
+		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].dataDisks[].name", Class: lifecycle.CoverageObserved},
+		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].dataDisks[].sizeGiB", Class: lifecycle.CoverageObserved},
+		{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].dataDisks[].media", Class: lifecycle.CoverageObserved},
 	}
 }
 

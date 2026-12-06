@@ -766,12 +766,12 @@ or the one a removal takes back, to that block's capability through the
 request selects and what its evidence names. A plan without that block has
 installed nothing to run.
 
-A capability may implement `Projector`: the engine hands it the evidence of a
-completed or partial observation, unread, with the catalog of the input
-revision the apply froze; it returns spec fragments of API objects limited to
-the leaves its `ProjectedPaths` lists, which the spec's [observable-field
-table](state-reconciliation.md#observable-fields-by-implementation) repeats;
-the engine merges, prunes and compares and never decodes evidence.
+A capability may implement `Projector`. The engine gives it the unread
+evidence of a completed or partial observation and the catalog of the frozen
+input. The capability returns spec fragments limited to the leaves marked
+`observed` by its `FieldCoverage` method and listed in the [observable-field
+table](state-reconciliation.md#observable-fields-by-implementation). The
+engine merges, prunes and compares without decoding evidence.
 
 The one widening is an apply attempt's `Proved`: what each block it depends on
 proved earlier in this operation, as the engine's block evidence, handed over

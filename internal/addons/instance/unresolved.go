@@ -132,3 +132,5 @@ func failedRead(evidence co.Evidence) (string, bool) {
 	}
 	return "", false
 }
+
+func (Capability) FieldCoverage() []lifecycle.FieldCoverage { return nil }
