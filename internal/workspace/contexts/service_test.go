@@ -70,6 +70,7 @@ type repository struct {
 	roots          []string
 	evidence       map[string][]byte
 	operationIndex map[string][]byte
+	current        map[string]contexts.CurrentOperation
 	published      map[string]desiredstate.Sources
 	revisions      int
 	failure        string
@@ -283,6 +284,14 @@ func (tx transaction) OperationIndex(_ context.Context, name string) ([]byte, er
 	return slices.Clone(tx.r.operationIndex[name]), nil
 }
 
+func (tx transaction) CurrentOperation(_ context.Context, name string) (*contexts.CurrentOperation, error) {
+	tx.requireLock()
+	if current, held := tx.r.current[name]; held {
+		return &current, nil
+	}
+	return nil, nil
+}
+
 func (tx transaction) SelectedInputs(_ context.Context, name string) (desiredstate.Sources, error) {
 	tx.requireLock()
 	for _, record := range tx.r.registry.Contexts {
@@ -400,14 +409,14 @@ func (f compilerFunc) Compile(ctx context.Context, sources desiredstate.Sources)
 
 type guard struct{ r *repository }
 
-func (g guard) Check(ctx context.Context, data []byte) (contexts.Disposition, error) {
+func (g guard) Check(ctx context.Context, data []byte, current *contexts.CurrentOperation) (contexts.Disposition, error) {
 	if !g.r.locked || !g.r.leased {
 		g.r.t.Fatal("mutation guard ran outside root lock and context lease")
 	}
 	if err := g.r.step(ctx, "guard"); err != nil {
 		return contexts.Disposition{}, err
 	}
-	return (contextguard.Guard{}).Check(ctx, data)
+	return (contextguard.Guard{}).Check(ctx, data, current)
 }
 
 type confirmer struct{ r *repository }

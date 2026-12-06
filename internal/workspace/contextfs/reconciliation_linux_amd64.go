@@ -5,9 +5,11 @@ package contextfs
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -21,6 +23,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
@@ -328,6 +331,37 @@ func (s *Store) readyEvidence(ctx context.Context, dir *directory, name string) 
 	}
 	_, err = s.readOperationIndex(ctx, dir, name)
 	return evidence, err
+}
+
+func (t *transaction) CurrentOperation(ctx context.Context, name string) (*contexts.CurrentOperation, error) {
+	if err := t.available(ctx); err != nil {
+		return nil, err
+	}
+	data, read := t.indexes[name]
+	dir := t.leases[name]
+	if !read || dir == nil {
+		return nil, state("the current operation is read only with the context's mutation evidence")
+	}
+	var index operationstore.Index
+	if len(data) == 0 {
+		return nil, nil
+	}
+	if err := json.Unmarshal(data, &index); err != nil || index.Current == "" {
+		return nil, err
+	}
+	active := true
+	defer func() { active = false }()
+	area := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, active: func() bool { return active }, readOnly: true}
+	record, found, err := area.Read(ctx, path.Join(index.Current, "operation.json"), operationstore.MaxOperationBytes)
+	if err != nil || !found {
+		return nil, errors.Join(err, state("the current operation record is absent"))
+	}
+	var operation operationstore.Operation
+	if err := json.Unmarshal(record, &operation); err != nil {
+		return nil, err
+	}
+	return &contexts.CurrentOperation{Operation: operation.ID, Verb: string(operation.Verb), State: string(operation.State),
+		Staged: operation.Verb == reconciliation.Destroy && operation.Stage != nil}, nil
 }
 
 func (s *Store) readOperationIndex(ctx context.Context, dir *directory, name string) ([]byte, error) {

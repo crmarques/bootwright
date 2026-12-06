@@ -164,7 +164,7 @@ func recreate(t *testing.T, h *harness) {
 // only over evidence it reads as pristine.
 func requireDeletionAdmitted(t *testing.T, h *harness, remedy string) {
 	t.Helper()
-	disposition, err := (contextguard.Guard{}).Check(context.Background(), h.workspace.evidence)
+	disposition, err := (contextguard.Guard{}).Check(context.Background(), h.workspace.evidence, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

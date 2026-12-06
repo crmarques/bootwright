@@ -101,6 +101,7 @@ type Transaction interface {
 	// evidence; OperationIndex, the operation index read with it, or nil.
 	MutationState(context.Context, string) ([]byte, error)
 	OperationIndex(context.Context, string) ([]byte, error)
+	CurrentOperation(context.Context, string) (*CurrentOperation, error)
 	// HostReservations names the host resource keys the controller record
 	// reserves for one context. Delete releases them with the context.
 	HostReservations(context.Context, string) ([]string, error)
@@ -118,10 +119,27 @@ type Disposition struct {
 	Update  bool
 	Dispose bool
 	Applied bool
+	Hold    string
+	Current *CurrentOperation
+}
+
+const (
+	HoldNone             = "none"
+	HoldInterrupted      = "interrupted"
+	HoldFailed           = "failed"
+	HoldUnknown          = "unknown"
+	HoldFinalizationOwed = "finalization-owed"
+	HoldUnregistered     = "unregistered"
+	HoldOwnsObjects      = "owns-objects"
+)
+
+type CurrentOperation struct {
+	Operation, Verb, State string
+	Staged                 bool
 }
 
 type ContextMutationGuard interface {
-	Check(context.Context, []byte) (Disposition, error)
+	Check(context.Context, []byte, *CurrentOperation) (Disposition, error)
 }
 
 // Presenter shows what an input update or a deletion changes immediately

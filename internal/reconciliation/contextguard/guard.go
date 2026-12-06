@@ -14,7 +14,7 @@ type Guard struct{}
 // Check grants a disposition from the one reading of the evidence. Evidence it
 // cannot read grants none and refuses with contexts.ErrUnreadableEvidence,
 // over which only the orphan acknowledgement deletes the context.
-func (Guard) Check(ctx context.Context, data []byte) (contexts.Disposition, error) {
+func (Guard) Check(ctx context.Context, data []byte, current *contexts.CurrentOperation) (contexts.Disposition, error) {
 	if err := ctx.Err(); err != nil {
 		return contexts.Disposition{}, err
 	}
@@ -26,11 +26,40 @@ func (Guard) Check(ctx context.Context, data []byte) (contexts.Disposition, erro
 		return contexts.Disposition{}, err
 	}
 	operation := evidence.Operation
-	return contexts.Disposition{
+	disposition := contexts.Disposition{
 		Update:  operation == reconciliation.MutationNone || operation == reconciliation.MutationApplied,
 		Dispose: evidence == reconciliation.PristineEvidence(),
 		Applied: operation == reconciliation.MutationApplied,
-	}, nil
+		Current: current,
+	}
+	disposition.Hold = hold(data, evidence, current)
+	return disposition, nil
+}
+
+func hold(data []byte, evidence reconciliation.Evidence, current *contexts.CurrentOperation) string {
+	if current == nil {
+		running, err := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationRunning, false)
+		if err == nil && evidence == running {
+			return contexts.HoldUnregistered
+		}
+		return contexts.HoldNone
+	}
+	switch reconciliation.OperationState(current.State) {
+	case reconciliation.OperationRunning, reconciliation.OperationPaused:
+		return contexts.HoldInterrupted
+	case reconciliation.OperationFailed:
+		return contexts.HoldFailed
+	case reconciliation.OperationUnknown:
+		return contexts.HoldUnknown
+	case reconciliation.OperationDone:
+		if owed, err := reconciliation.EvidenceOwed(reconciliation.Verb(current.Verb), current.Staged, data); err == nil && owed {
+			return contexts.HoldFinalizationOwed
+		}
+	}
+	if evidence.Ownership == reconciliation.OwnershipRetained {
+		return contexts.HoldOwnsObjects
+	}
+	return contexts.HoldNone
 }
 
 // unreadableEvidence is the refusal of evidence the guard cannot read, which

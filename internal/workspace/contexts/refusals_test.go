@@ -99,9 +99,10 @@ func TestContextRefusalsNameTheContextAndTheNextCommand(t *testing.T) {
 			requireRefusal(t, err, "context.state", want[0], want[1])
 		}
 	})
-	t.Run("update over pending evidence", func(t *testing.T) {
+	t.Run("update over pending evidence whose operation record cannot be read", func(t *testing.T) {
 		r := existingRepository(t)
 		r.evidence["example"] = []byte(`{"version":1,"operation":"pending","ownership":"retained"}`)
+		r.current = map[string]contexts.CurrentOperation{"example": {}}
 		_, err := service(t, r, sourceFixture("/synthetic/input")).Update(context.Background(), contexts.UpdateRequest{Name: "example", InputDirectory: "/synthetic/input", SkipConfirmation: true})
 		want := diagnostics.Of(contexts.IncompleteOperation("example"))[0]
 		requireRefusal(t, err, want.Code, want.Message, want.Remediation)

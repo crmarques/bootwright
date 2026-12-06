@@ -170,7 +170,7 @@ func TestTheDeletionARefusalNamesIsTheOneTheGuardAdmits(t *testing.T) {
 		"unsupported evidence":         {`{"version":2,"operation":"none","ownership":"none"}` + "\n", unlistedDeletion, unrecognized},
 		"absent or empty evidence":     {``, unlistedDeletion, "the mutation evidence is absent or empty"},
 	} {
-		disposition, err := (contextguard.Guard{}).Check(ctx, []byte(test.evidence))
+		disposition, err := (contextguard.Guard{}).Check(ctx, []byte(test.evidence), nil)
 		admitted := orphanedDeletion
 		switch {
 		case err != nil:

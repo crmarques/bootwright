@@ -369,7 +369,12 @@ Reconciliation owns a closed version-1 mutation record initialized with
 `operation: none` and `ownership: none`. Recognized operation states are `none`,
 `pending`, `failed`, `unknown` and `applied`; ownership is `none` or `retained`.
 The record has three roles. It is the input the context guard grants
-`context update` and deletion from ([evidence states](#evidence-states)). It
+`context update` and deletion from ([evidence states](#evidence-states)); the
+guard also reads the operation record the index names current, which never
+changes a verdict and names why a refusal holds: an interrupted (running or
+paused), failed or unknown operation, a completed one whose finalization is
+owed, a registration interrupted before any index named it, or objects the
+context still owns. It
 marks a [finalization](#lifecycle-unit) the next verb owes: evidence that is
 not the implied evidence of the operation the index names is a finalization that did
 not complete, or a fresh apply over it that has not registered, which the next

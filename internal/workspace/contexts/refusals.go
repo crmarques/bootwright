@@ -54,6 +54,39 @@ func IncompleteOperation(name string) error {
 		"continue it with the command bootwright status --context "+name+" names, or take back what it owns with bootwright destroy --context "+name+", then repeat the update")
 }
 
+func heldCause(name string, held Disposition) (string, string, bool) {
+	current := held.Current
+	switch held.Hold {
+	case HoldInterrupted, HoldFailed, HoldUnknown:
+		return "context " + name + "'s " + current.Verb + " " + current.Operation + " is " + current.State + ", and a change would alter the input it continues from",
+			"bootwright status --context " + name + " names the command that continues or resolves it, or bootwright destroy --context " + name + " takes back what it owns", true
+	case HoldFinalizationOwed:
+		return "context " + name + "'s " + current.Verb + " " + current.Operation + " completed and its bookkeeping did not finish",
+			"bootwright " + current.Verb + " --context " + name + " finishes it without effects", true
+	case HoldUnregistered:
+		return "an apply of context " + name + " stopped before it registered an operation and still holds the context",
+			"bootwright destroy --context " + name + " releases what it reserved", true
+	}
+	return "", "", false
+}
+
+func heldUpdate(name string, held Disposition) error {
+	cause, remedy, named := heldCause(name, held)
+	if !named {
+		return IncompleteOperation(name)
+	}
+	return diagnostics.NewFailureWithRemediation("context.state", cause, "", remedy+", then repeat the update")
+}
+
+func heldDeletion(name string, held Disposition) error {
+	cause, remedy, named := heldCause(name, held)
+	if !named {
+		return orphanRefusal(name)
+	}
+	return UnsafeDeleteWithRemediation(cause+"; deleting it would orphan what it owns",
+		remedy+", then repeat the deletion; where the records refuse, abandon what it owns with bootwright context delete --name "+name+" --purge --allow-orphans")
+}
+
 // absentWhenEmpty reports a store that holds no context yet as the absence of
 // the one name the command was asked for.
 func absentWhenEmpty(err error, name string) error {

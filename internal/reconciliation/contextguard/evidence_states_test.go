@@ -67,7 +67,7 @@ func evidenceStatesViolations(spec string) []string {
 			continue
 		}
 		seen[evidence] = true
-		disposition, err := (Guard{}).Check(context.Background(), data)
+		disposition, err := (Guard{}).Check(context.Background(), data, nil)
 		if err != nil {
 			violations = append(violations, fmt.Sprintf("the guard refuses %s and %s: %v", cells[0], cells[1], err))
 			continue

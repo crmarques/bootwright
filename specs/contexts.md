@@ -1271,7 +1271,12 @@ evidence, or any required recovery material. A default refusal over evidence
 that still attributes objects to the context names
 `bootwright status --context <name>` and `bootwright diff --context <name>` as
 their inventory, `destroy` as the way to remove them before deletion, and the
-acknowledged deletion. `diff` lists what the owning apply realized,
+acknowledged deletion. Where the current operation is interrupted, failed or
+unknown, a completed operation's finalization is owed, or an apply stopped
+before it registered, the refusal of an update or a default deletion names that
+cause and the command that resolves it (the `status` step or `destroy`, the
+operation's own verb, or the `destroy` that releases the registration's
+reservations) before its exit. `diff` lists what the owning apply realized,
 including what the selected input no longer declares; the deletion plan and
 the orphan confirmation name those two commands as the listing of the
 abandoned objects, with the keys they free and the native-side material the
