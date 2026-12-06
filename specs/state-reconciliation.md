@@ -380,9 +380,10 @@ change, and gives each difference one claim of its flow:
   registration of any of the three: the step keeps the edges its apply froze
   and the apply warns `apply.edges-kept-frozen`, unless a new edge makes it
   wait for a step the lineage does not hold, which is unclaimed;
-- **merged-edges**: an edge-only change in a continuation, on a step it has
-  not started, or on a started step that gains no dependency on a step not
-  done and, unless done, no exclusive key.
+- **merged-edges**: a dependency-only change in a continuation, on a step it
+  has not started, or on a started step that gains no dependency on a step
+  not done; a fresh, dropped or changed exclusive key, prerequisite or
+  throttle is never claimed.
 
 An unclaimed difference refuses with the flow's stop, unchanged:
 `apply.not-an-addition`, `apply.input-changed`, `apply.kept-block-changed`,
@@ -408,12 +409,14 @@ A continuation, of either verb, under another build compares its frozen plan
 with the plan this build makes of the same input: for an apply, the selected
 input planned again; for a destroy, the removal of the frozen requests. A
 request change refuses `engine.other-build` for a destroy and leaves an apply
-on its frozen plan, as does an apply input this build does not plan. An
-edge-only change is judged by the merged-edges claim: the scheduler then
-orders the steps by an overlay of the frozen plan whose steps not started
-also carry the fresh dependencies and exclusive keys, so it adds order and
-drops no frozen edge, and the frozen plan and its digest do not move. An
-unclaimed change, a changed prerequisite or throttle, or an overlay whose
+on its frozen plan, as does an apply input this build does not plan; so the
+edge judgement below applies to an apply only when every request is equal. An
+edge-only change is judged by the merged-edges claim: the scheduler, the
+preview and the stage-boundary refusal then read one overlay of the frozen
+plan whose steps not started also carry the fresh dependencies, so it adds
+order and drops no frozen edge, and the frozen plan and its digest do not
+move. An unclaimed change, any changed exclusive key, prerequisite or
+throttle, or an overlay whose
 dependencies make a cycle refuses [`engine.edges-moved`](cli/stops.md#execution-and-removal),
 naming the step or the cycle and the build that registered the operation. A
 destroy's dependencies are already held to its frozen removal order, which

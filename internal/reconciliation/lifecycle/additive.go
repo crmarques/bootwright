@@ -354,7 +354,7 @@ func (d decider) additiveTransition(view View, operation operationstore.Operatio
 	if err != nil {
 		return operationPlan{}, err
 	}
-	if err := refuseStageBoundary(name, admission.plan, nil, selection); err != nil {
+	if err := refuseStageBoundary(name, admission.plan, admission.plan, nil, selection); err != nil {
 		return operationPlan{}, err
 	}
 	binding := capabilityBinding{controller: admission.controller, secrets: admission.secrets, external: admission.external}

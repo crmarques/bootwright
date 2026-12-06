@@ -213,7 +213,7 @@ func (d decider) restoring(ctx context.Context, view View, store decisionRecords
 	if selection, err = bindSelection(name, added, selection); err != nil {
 		return operationPlan{}, err
 	}
-	if err := refuseStageBoundary(name, added, nil, selection); err != nil {
+	if err := refuseStageBoundary(name, added, added, nil, selection); err != nil {
 		return operationPlan{}, err
 	}
 	binding, err := d.planner.addedSecrets(added, planned.binding)

@@ -104,10 +104,7 @@ type invocation struct {
 }
 
 func (i invocation) ordered() reconciliation.Plan {
-	if i.edges == nil || !slices.EqualFunc(i.edges.Blocks, i.plan.Blocks, func(merged, frozen reconciliation.Block) bool { return merged.ID == frozen.ID }) {
-		return i.plan
-	}
-	return *i.edges
+	return executionProof{edges: i.edges}.ordered(i.plan)
 }
 
 // removalReading reads a block by the block of plan that takes it back, when plan is set.

@@ -1,12 +1,17 @@
 package lifecycle
 
 import (
+	"maps"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 // continuedUnderAnotherBuild fails an apply of alpha, beta and gamma at alpha,
@@ -85,4 +90,65 @@ func planDigest(t *testing.T, h *harness) string {
 	t.Helper()
 	operation, _ := durableOperation(t, h)
 	return operation.ID + " " + operation.PlanDigest
+}
+
+// D-A3b-B1: the scheduler holds only the frozen exclusive keys, so a fresh key
+// on unstarted steps is never merged: the continuation refuses
+// engine.edges-moved rather than run the two steps together.
+func TestAContinuationRefusesAFreshExclusiveKey(t *testing.T) {
+	t.Parallel()
+	h := continuedUnderAnotherBuild(t, nil, nil)
+	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 3 })
+	for index, block := range h.capability.definitions {
+		if block.ID != "alpha" {
+			h.capability.definitions[index].Exclusive = []string{"k"}
+		}
+	}
+	var lock sync.Mutex
+	inFlight := map[string]bool{}
+	h.capability.hold = func(block string) {
+		lock.Lock()
+		inFlight[block] = true
+		if len(inFlight) > 1 {
+			t.Errorf("in flight together: %v", slices.Sorted(maps.Keys(inFlight)))
+		}
+		lock.Unlock()
+		time.Sleep(20 * time.Millisecond)
+		lock.Lock()
+		delete(inFlight, block)
+		lock.Unlock()
+	}
+	requireEdgesMoved(t, h, "gives the step beta the exclusive key k")
+}
+
+// D-A3b-B1: a destroy continuation whose fresh removal differs from its frozen
+// one only in an exclusive key or a throttle refuses
+// engine.edges-moved with only the registering-build exit; a fresh dependency
+// alone is merged.
+func TestADestroyContinuationRefusesAnEdgeOtherThanADependency(t *testing.T) {
+	t.Parallel()
+	operation := operationstore.Operation{ID: "op", Verb: reconciliation.Destroy, State: reconciliation.OperationFailed}
+	states := reconciliation.BlockStates{"alpha": reconciliation.BlockDone}
+	frozen := changePlan(t, definition("alpha"), definition("beta"), definition("gamma"))
+	for name, edit := range map[string]func(*reconciliation.BlockDefinition){
+		"an exclusive key": func(block *reconciliation.BlockDefinition) { block.Exclusive = []string{"k"} },
+		"a throttle":       func(block *reconciliation.BlockDefinition) { block.Throttle = "t" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			beta := definition("beta")
+			edit(&beta)
+			proof := Service{}.mergedContinuation(nil, operation, frozen, changePlan(t, definition("alpha"), beta, definition("gamma")), states)
+			reported := diagnostics.Of(proof.refusal)
+			if proof.proved || len(reported) != 1 || reported[0].Code != engineEdgesMoved.Code || !reflect.DeepEqual(reported[0].Exits, []diagnostics.Exit{{Kind: diagnostics.ExitRegisteringBuild}}) {
+				t.Fatalf("the destroy continuation proved %v with %+v", proof.proved, reported)
+			}
+		})
+	}
+	proof := Service{}.mergedContinuation(nil, operation, frozen, changePlan(t, definition("alpha"), waiting("beta", "gamma"), definition("gamma")), states)
+	if !proof.proved || proof.edges == nil {
+		t.Fatalf("a fresh dependency alone was not merged: %+v", proof)
+	}
+	if beta, _ := proof.edges.Block("beta"); !slices.Equal(beta.Dependencies, []string{"gamma"}) || len(beta.Exclusive) != 0 {
+		t.Fatalf("the overlay gives beta %+v", beta.BlockDefinition)
+	}
 }

@@ -214,7 +214,6 @@ func MergedEdges(frozen, fresh Plan, pending func(string) bool) (Plan, []string)
 		block = cloneBlock(block)
 		if fresh, found := theirs[block.ID]; found && pending(block.ID) {
 			block.Dependencies = withEdges(block.Dependencies, fresh.Dependencies)
-			block.Exclusive = withEdges(block.Exclusive, fresh.Exclusive)
 		}
 		merged.Blocks = append(merged.Blocks, block)
 		known[block.ID] = block.BlockDefinition

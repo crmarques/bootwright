@@ -297,12 +297,13 @@ func (d decider) decideBy(ctx context.Context, view View, store decisionRecords,
 	if err := refuseUncontinuable(ctx, store, d.capabilities, view, operation, frozen, states); err != nil {
 		return operationPlan{}, err
 	}
+	proof := d.proofs.proveExecution(ctx, view, operation, frozen, states)
 	if verb == reconciliation.Apply {
 		bound, err := bindSelection(name, frozen, selection)
 		if err != nil {
 			return operationPlan{}, err
 		}
-		if err := refuseStageBoundary(name, frozen, states, bound); err != nil {
+		if err := refuseStageBoundary(name, frozen, proof.ordered(frozen), states, bound); err != nil {
 			return operationPlan{}, err
 		}
 		selection = bound
@@ -319,7 +320,7 @@ func (d decider) decideBy(ctx context.Context, view View, store decisionRecords,
 	if decided.kept = kept; err != nil {
 		return operationPlan{}, err
 	}
-	decided.executionProof = d.proofs.proveExecution(ctx, view, operation, frozen, states)
+	decided.executionProof = proof
 	return plannedFrom(decided, operation, states, attempts), nil
 }
 
@@ -474,7 +475,7 @@ func (d decider) namedChange(ctx context.Context, view View, operation operation
 // While any block is failed, the work is the retries the scheduler would
 // start, so a selection that admits none of the failed blocks refuses whichever
 // one comes first.
-func refuseStageBoundary(contextName string, plan reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection) error {
+func refuseStageBoundary(contextName string, plan, ordered reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection) error {
 	if !selection.Stages.Selects(reconciliation.StageController) {
 		for _, block := range plan.Blocks {
 			if block.Stage == reconciliation.StageController && unproved(states.Of(block.ID)) {
@@ -483,7 +484,7 @@ func refuseStageBoundary(contextName string, plan reconciliation.Plan, states re
 			}
 		}
 	}
-	kind, admitted := firstAdmission(plan, states, selection, nil, nil, nil)
+	kind, admitted := firstAdmission(ordered, states, selection, nil, nil, nil)
 	if len(admitted) != 0 {
 		return nil
 	}
@@ -499,7 +500,7 @@ func refuseStageBoundary(contextName string, plan reconciliation.Plan, states re
 		unstaged := selection
 		unstaged.Stages = nil
 		if kind == StepStart {
-			if ready := reconciliation.Startable(plan, states, unstaged); len(ready) != 0 {
+			if ready := reconciliation.Startable(ordered, states, unstaged); len(ready) != 0 {
 				return applyStageEmpty.Fail("the selected stages have nothing to start",
 					"repeat "+widenedApply(contextName, plan, states, selection, ready[0].Stage))
 			}
@@ -517,12 +518,12 @@ func refuseStageBoundary(contextName string, plan reconciliation.Plan, states re
 			"repeat "+contextCommand(contextName, string(reconciliation.Apply), flags...)+" without --until")
 	}
 	if kind == StepRetry {
-		failed, _ := plan.Block(heldBehind(plan, states, nil))
+		failed, _ := plan.Block(heldBehind(ordered, states, nil))
 		return applyStageExcludesRetry.Fail(
 			"the block this operation must retry is outside the selected stages",
 			"repeat "+widenedApply(contextName, plan, states, selection, failed.Stage))
 	}
-	ready := reconciliation.Ready(plan, states)
+	ready := reconciliation.Ready(ordered, states)
 	if len(ready) == 0 {
 		return applyStageEmpty.Fail("the selected stages have nothing to start",
 			"repeat "+contextCommand(contextName, string(reconciliation.Apply), tokens...)+" without --stage")
@@ -635,7 +636,7 @@ func (d decider) freshApply(ctx context.Context, view View, selection reconcilia
 	if err != nil {
 		return operationPlan{}, err
 	}
-	if err := refuseStageBoundary(view.Identity().Name, plan, nil, selection); err != nil {
+	if err := refuseStageBoundary(view.Identity().Name, plan, plan, nil, selection); err != nil {
 		return operationPlan{}, err
 	}
 	return operationPlan{

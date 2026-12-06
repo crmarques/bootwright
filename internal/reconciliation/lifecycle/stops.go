@@ -175,8 +175,8 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRegisteringBuild}}}
 	engineEdgesMoved = diagnostics.Stop{Code: "engine.edges-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRegisteringBuild,
-		Meaning: "this executable orders the operation's steps so that, merged with the order it froze, a step it has not started comes before one it started, or the order makes a cycle", Remedy: "continue the operation with the build that registered it",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRegisteringBuild}, {Kind: diagnostics.ExitChangeInput}}}
+		Meaning: "this executable orders the operation's steps otherwise than it froze them: a started step waits for a step not done, a step gains, drops or changes an exclusive key, a prerequisite or a throttle, or the fresh dependencies merged with the frozen order make a cycle", Remedy: "continue the operation with the build that registered it",
+		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRegisteringBuild}}}
 	destroyInverseMoved = diagnostics.Stop{Code: "destroy.inverse-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRegisteringBuild,
 		Meaning: "this executable computes another answer than the removal plan froze for which blocks a step's effect leaves with, what a Machine's removal covers, what a host-bound step needs, a step's power need per Machine or its influence, where a step's effects are and what becomes of each, or whether a step is settled by declaration or its check reads its target, for a step's removal phase, order, replay safety or stop step, or for what the original apply's records answer for the step, so it performed no effect", Remedy: "continue or replace the removal with the build that registered it",

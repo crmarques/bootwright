@@ -19,6 +19,13 @@ type executionProof struct {
 	edges     *reconciliation.Plan
 }
 
+func (p executionProof) ordered(plan reconciliation.Plan) reconciliation.Plan {
+	if p.edges == nil || !slices.EqualFunc(p.edges.Blocks, plan.Blocks, func(merged, frozen reconciliation.Block) bool { return merged.ID == frozen.ID }) {
+		return plan
+	}
+	return *p.edges
+}
+
 func (s Service) otherBuild(operation operationstore.Operation) bool {
 	current := operationstore.Executable{Version: s.options.Executable.Version, Commit: s.options.Executable.Commit}
 	return operation.AutomationDigest != s.automation.CatalogDigest() || operation.Executable != current || s.options.Executable.Modified
@@ -130,8 +137,9 @@ func movedEdges(change reconciliation.BlockChange, states reconciliation.BlockSt
 			}
 		case reconciliation.EdgeExclusive:
 			if len(edge.Added) != 0 {
-				return "this executable gives the step " + change.Block + ", which this operation started, the exclusive key " + edge.Added[0]
+				return "this executable gives the step " + change.Block + " the exclusive key " + edge.Added[0] + ", which the order this operation froze does not hold"
 			}
+			return "this executable changes the exclusive edges of the step " + change.Block
 		default:
 			return "this executable changes the " + string(edge.Kind) + " edges of the step " + change.Block
 		}

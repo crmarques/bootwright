@@ -96,12 +96,10 @@ func claimFor(change reconciliation.BlockChange, owned changeOwnership, flow cha
 func mergeable(change reconciliation.BlockChange, owned changeOwnership) bool {
 	for _, edge := range change.Edges {
 		switch {
-		case edge.Kind == reconciliation.EdgePrerequisite || edge.Kind == reconciliation.EdgeThrottle:
+		case edge.Kind != reconciliation.EdgeDependency:
 			return false
 		case !owned.started(change.Block):
-		case edge.Kind == reconciliation.EdgeDependency && slices.ContainsFunc(edge.Added, func(id string) bool { return owned.states.Of(id) != reconciliation.BlockDone }):
-			return false
-		case edge.Kind == reconciliation.EdgeExclusive && len(edge.Added) != 0 && owned.states.Of(change.Block) != reconciliation.BlockDone:
+		case slices.ContainsFunc(edge.Added, func(id string) bool { return owned.states.Of(id) != reconciliation.BlockDone }):
 			return false
 		}
 	}
