@@ -58,6 +58,7 @@ func TestShowMergesTheOperationAndAttemptLogsByTime(t *testing.T) {
 	}
 	rendered := RenderEvents(result.Events, false)
 	wantLines := []string{
+		"2026-11-08",
 		"09:00:00  -    opened      apply " + operationID,
 		"09:00:01  -    rebind      controller ctl-1",
 		"09:00:01  dns  started     attempt 1",
@@ -71,7 +72,7 @@ func TestShowMergesTheOperationAndAttemptLogsByTime(t *testing.T) {
 	if !slices.Equal(rendered, wantLines) {
 		t.Fatalf("rendered =\n%s", strings.Join(rendered, "\n"))
 	}
-	if full := RenderEvents(result.Events[:1], true); full[0] != "2026-11-08T09:00:00Z  -  opened  apply "+operationID {
+	if full := RenderEvents(result.Events[:1], true); full[0] != "2026-11-08T09:00:00.000Z  -  opened  apply "+operationID {
 		t.Fatalf("full times = %q", full[0])
 	}
 	only, err := f.service(nil).Show(f.ctx, Selection{Context: "lab", Block: "web"})
@@ -113,8 +114,8 @@ func TestTruncationMarkerAndUndecodableLineAreExplicit(t *testing.T) {
 	if !reflect.DeepEqual(result.Events, want) {
 		t.Fatalf("events = %#v", result.Events)
 	}
-	if rendered := RenderEvents(result.Events, false); rendered[4] != "-         -  truncated   3 records dropped" {
-		t.Fatalf("the marker renders as %q", rendered[4])
+	if rendered := RenderEvents(result.Events, false); rendered[5] != "-         -  truncated   3 records dropped" {
+		t.Fatalf("the marker renders as %q", rendered[5])
 	}
 }
 
@@ -132,7 +133,7 @@ func TestAGroupRecordCarriesItsByteProgressAsPlainDetail(t *testing.T) {
 	if last.Group != "zero and read back sda" || last.Detail != detail {
 		t.Fatalf("group event = %+v", last)
 	}
-	if line := RenderEvents(result.Events[len(result.Events)-1:], false)[0]; !strings.HasSuffix(line, "group  zero and read back sda "+detail) {
+	if line := RenderEvents(result.Events[len(result.Events)-1:], false)[1]; !strings.HasSuffix(line, "group  zero and read back sda "+detail) {
 		t.Fatalf("rendered = %q", line)
 	}
 }
@@ -235,6 +236,7 @@ func TestFollowEndsWhenTheOperationLeavesRunning(t *testing.T) {
 		t.Fatalf("follow = %#v", diagnostics.Of(err))
 	}
 	want := []string{
+		"event 2026-11-08",
 		"event 09:00:00  -    opened  apply " + operationID,
 		"event 09:00:01  dns  started  attempt 1",
 		"[dns] line1",
@@ -257,7 +259,7 @@ func TestFollowOfASettledOperationPrintsItsHistoryAndEnds(t *testing.T) {
 	pause, pauses := scripted()
 	sink := &recorder{}
 	summary, err := f.service(pause).Follow(f.ctx, Selection{Context: "lab", Operation: operationID}, sink)
-	if err != nil || summary.State != "failed" || len(sink.lines) != 1 || *pauses != 0 {
+	if err != nil || summary.State != "failed" || len(sink.lines) != 2 || *pauses != 0 {
 		t.Fatalf("a settled follow = %+v %v %q", summary, err, sink.lines)
 	}
 }
@@ -339,6 +341,7 @@ func TestFollowPicksUpANewAttemptAndANewRunningBlock(t *testing.T) {
 		t.Fatalf("follow = %#v", diagnostics.Of(err))
 	}
 	want := []string{
+		"event 2026-11-08",
 		"event 09:00:00  -    opened  apply " + operationID,
 		"[dns] first try",
 		"event 09:00:05  dns  started  attempt 2",
@@ -367,7 +370,7 @@ func TestFollowStartsWithTheLastTenLinesOfEachRunningBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	var want []string
-	want = append(want, "event 09:00:00  -    opened  apply "+operationID)
+	want = append(want, "event 2026-11-08", "event 09:00:00  -    opened  apply "+operationID)
 	for line := 8; line <= 15; line++ {
 		want = append(want, fmt.Sprintf("[dns] line %d", line))
 	}
@@ -491,5 +494,24 @@ func TestShowMergesMixedTimestampsWithoutReorderingOneFile(t *testing.T) {
 	}
 	if want := []string{"whole second", "after the whole second", "before clock correction", "after clock correction"}; !slices.Equal(details, want) {
 		t.Fatalf("event order = %v, want %v", details, want)
+	}
+}
+
+func TestDefaultLogLinesPrintADateLine(t *testing.T) {
+	events := []Event{
+		{Event: "unreadable"},
+		{Time: "2026-11-08T23:59:59Z", Event: "opened"},
+		{Time: "2026-11-09T00:00:00.5Z", Event: "message"},
+		{Time: "2026-11-09T00:00:01Z", Event: "outcome"},
+	}
+	lines := RenderEvents(events, false)
+	if len(lines) != 6 || lines[1] != "2026-11-08" || lines[3] != "2026-11-09" ||
+		!strings.HasPrefix(lines[0], "-") || !strings.HasPrefix(lines[4], "00:00:00") {
+		t.Fatalf("default log lines = %q", lines)
+	}
+	full := RenderEvents(events, true)
+	if len(full) != len(events) || !strings.HasPrefix(full[1], "2026-11-08T23:59:59.000Z") ||
+		!strings.HasPrefix(full[2], "2026-11-09T00:00:00.500Z") {
+		t.Fatalf("full log lines = %q", full)
 	}
 }

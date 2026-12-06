@@ -34,6 +34,7 @@ func TestFollowStopsOnceItsOperationIsNoLongerCurrent(t *testing.T) {
 		t.Fatalf("follow = %#v", diagnostics.Of(err))
 	}
 	want := []string{
+		"event 2026-11-08",
 		"event 09:00:00  -    opened  apply " + operationID,
 		"[dns] before",
 		"[dns] after",
@@ -64,6 +65,7 @@ func TestFollowStreamsABlockThatRanBetweenTwoPollsOnce(t *testing.T) {
 		t.Fatalf("follow = %#v", diagnostics.Of(err))
 	}
 	want := []string{
+		"event 2026-11-08",
 		"event 09:00:00  -    opened  apply " + operationID,
 		"event 09:00:01  dns  started  attempt 1",
 		"event 09:00:02  dns  outcome  changed",
@@ -296,6 +298,7 @@ func TestFollowShowsBothInstallerLocationsAndProgressWithAdapterOutput(t *testin
 				t.Fatal(err)
 			}
 			want := []string{
+				"event 2026-11-08",
 				"event 09:00:00  -      opened  apply " + operationID,
 				"event 09:00:01  ceph   tool-log  " + cephLog,
 				"event 09:00:02  image  tool-log  build-image " + imageLog,

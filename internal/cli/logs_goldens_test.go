@@ -99,6 +99,7 @@ func logsGoldens() []cliGolden {
 			stderr: "  warning  logs.detached\n    operation " + logsOperation + " is running but no apply or destroy holds\n    context lab\n    Next: continue it with bootwright apply --context lab\n",
 			record: func(r *dispatchRecord) {
 				r.followed = []followedLine{
+					{Line: logview.Line{Text: "2026-11-08"}, event: true},
 					{Line: logview.Line{Text: "14:03:06  machine-rhel-01  started  attempt 2 resolution 1"}, event: true},
 					{Line: logview.Line{Source: "machine-rhel-01", Text: "TASK [define the domain]"}},
 					{Line: logview.Line{Source: "machine-rhel-01", Text: "\x1b[31mfatal: no such pool\x1b[0m"}},

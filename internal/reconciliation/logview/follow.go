@@ -92,6 +92,7 @@ type follower struct {
 	session *session
 	sink    Sink
 	width   int
+	date    string
 }
 
 func (f *follower) event(event Event) error {
@@ -99,7 +100,13 @@ func (f *follower) event(event Event) error {
 	if event.Event == "tool-progress" {
 		return f.sink.Output(Line{Source: event.Block + "/" + event.Group, Text: event.Detail})
 	}
-	return f.sink.Event(Line{Source: event.Block, Text: renderEvent(event, f.width, 0, f.session.selection.FullTimes)})
+	fullTimes := f.session.selection.FullTimes
+	if date := renderDate(event, fullTimes, &f.date); date != "" {
+		if err := f.sink.Event(Line{Text: date}); err != nil {
+			return err
+		}
+	}
+	return f.sink.Event(Line{Source: event.Block, Text: renderEvent(event, f.width, 0, fullTimes)})
 }
 
 func (f *follower) output(file *tracked, lines [][]byte) error {

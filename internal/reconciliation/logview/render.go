@@ -6,7 +6,10 @@ import (
 	"unicode/utf8"
 )
 
-const noValue = "-"
+const (
+	noValue        = "-"
+	fullTimeLayout = "2006-01-02T15:04:05.000Z"
+)
 
 func RenderEvents(events []Event, fullTimes bool) []string {
 	blockWidth, eventWidth := 0, 0
@@ -15,10 +18,30 @@ func RenderEvents(events []Event, fullTimes bool) []string {
 		eventWidth = max(eventWidth, utf8.RuneCountInString(event.Event))
 	}
 	lines := make([]string, 0, len(events))
+	lastDate := ""
 	for _, event := range events {
+		if date := renderDate(event, fullTimes, &lastDate); date != "" {
+			lines = append(lines, date)
+		}
 		lines = append(lines, renderEvent(event, blockWidth, eventWidth, fullTimes))
 	}
 	return lines
+}
+
+func renderDate(event Event, fullTimes bool, lastDate *string) string {
+	if fullTimes {
+		return ""
+	}
+	stamp, err := time.Parse(time.RFC3339Nano, event.Time)
+	if err != nil {
+		return ""
+	}
+	date := stamp.UTC().Format(time.DateOnly)
+	if date == *lastDate {
+		return ""
+	}
+	*lastDate = date
+	return date
 }
 
 func followWidth(blocks []string) int {
@@ -39,19 +62,19 @@ func renderEvent(event Event, blockWidth, eventWidth int, fullTimes bool) string
 }
 
 func timeOf(event Event, fullTimes bool) string {
-	stamp, err := time.Parse(time.RFC3339, event.Time)
+	stamp, err := time.Parse(time.RFC3339Nano, event.Time)
 	switch {
 	case err != nil:
 		return noValue
 	case fullTimes:
-		return event.Time
+		return stamp.UTC().Format(fullTimeLayout)
 	}
 	return stamp.UTC().Format(time.TimeOnly)
 }
 
 func timeWidth(fullTimes bool) int {
 	if fullTimes {
-		return len("2006-01-02T15:04:05Z")
+		return len(fullTimeLayout)
 	}
 	return len(time.TimeOnly)
 }

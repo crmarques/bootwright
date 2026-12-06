@@ -1763,7 +1763,10 @@ a context's operation, the current one unless `--operation` names another, as
 events, or with `--raw --block` one block's newest retained output, `--attempt`
 naming one attempt and `--resolution` selecting its resolution output; a context's bounded run, `--run`; or the host's
 setup, `--install` for the newest or `--install=install-NNNNNN`. `--block` keeps one
-block's events. `--detail full` prints each time as the full RFC 3339 UTC stamp.
+block's events. The default text output writes a UTC date line before the
+first timed event and whenever the date changes. Events with no usable stamp
+print no date. `--detail full` prints each time as UTC RFC 3339 with fixed
+millisecond precision. Structured output retains the stored stamp.
 
 **Event lines.** An event is `HH:MM:SS  <block>  <event>  <detail>`: the
 record's UTC time, its block or `-`, the event and its detail, separated by two
