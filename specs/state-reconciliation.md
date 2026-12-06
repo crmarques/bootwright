@@ -4254,19 +4254,20 @@ decides what a drifted target means for its block.
 
 `diff --update-policy` classifies a proposal offline against the owning
 apply's frozen input and shows the build's field rules.
-Authored changes and effective changes are shown separately. The classifier
+Authored and effective changes show apart. The classifier
 reports changed schema fields by path and treats unsupported containers as a
 unit when it cannot identify a member safely. A named list names a changed
 member by its key (`sites[west]`). Values from inputs and native
 objects stay out of this result. The classifier detects changed source bytes,
-paths and acquisition markers beyond the compiled catalog. A comparison that
-reaches its reporting limit includes a reason and stays blocked.
+paths and acquisition markers beyond the compiled catalog. A comparison past its
+limit says so and stays blocked.
 
 The result sets `sourceProvedRule` for one replacement in both catalogs
 under the `Network.spec.description` or `Environment.spec.sites[].description`
 rule. The proof resolves the same unique site by name in both catalogs and
 both YAML block lists with plain member names. Changed bytes that change no
-field, with an equal plan, report `no-semantic-change`.
+field, with an equal plan, report `no-semantic-change`, sources
+unproved (a marker or rename).
 
 Proof requires a completed ordinary apply, matching build contracts and an
 identical effect plan. Paths, markers and skipped-secret paths match. The
@@ -4274,13 +4275,13 @@ single changed file differs only in the bytes of one existing nonempty
 inline plain YAML string. An extra edit, a site reorder, unsupported syntax
 or missing provenance reports `source-change-unproved`.
 
-It renders a blocked verdict for changed input and exits successfully
-(`TestDescriptionSourceProofThroughCLI`).
+It reads only, renders a blocked verdict for changed input and exits
+successfully (`TestDescriptionSourceProofThroughCLI`).
 
 ### Reading the real side live
 
 A comparison asked to observe (`bootwright diff --observe`) first reads
-everything above, then the real side live. It still registers no operation, writes no record, binds, reserves or
+everything above, then the real side live. It registers no operation, writes no record, binds, reserves or
 releases nothing and runs no lifecycle effect; the one store-internal effect
 it may make is the [cache-only rebuild](controller.md#the-controller-runtime)
 of this build's runtime.
