@@ -71,6 +71,28 @@ func TestAScopedApplyInstallsWhatNoMissingInventoryHolds(t *testing.T) {
 	}
 }
 
+func TestRestorePreparationDoesNotIncludeInventoryOutsideTheSelection(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := pendingHarness(t, false)
+	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
+		decision := h.service.serving(command{}).decider(nil)
+		scope, err := decision.restorePreparation(ctx, view)
+		if err != nil || scope == nil || !slices.Equal(scope.Targets, []string{"example-node"}) {
+			t.Fatalf("full restore preparation = %+v, %v", scope, diagnostics.Of(err))
+		}
+		decision.selection = reconciliation.Selection{Clusters: []string{"storage"}}
+		scope, err = decision.restorePreparation(ctx, view)
+		if err != nil || scope != nil {
+			t.Fatalf("scoped restore preparation = %+v, %v", scope, diagnostics.Of(err))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A selected target every one of whose steps waits for a missing inventory
 // outside the selection refuses, naming the Machine and the discovery exit.
 func TestASelectionWhoseEveryStepIsPendingNamesTheMissingInventory(t *testing.T) {

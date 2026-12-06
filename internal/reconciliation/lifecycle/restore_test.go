@@ -702,6 +702,28 @@ func TestARestoreCarriesAChangedInputInsideItsScope(t *testing.T) {
 	}
 }
 
+func TestARestoreRefusesAnUnreadablePriorRevisionWhenInputChanged(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newPlannedHarness(t, chainedDefinitions())
+	original := h.workspace.revision
+	completeApply(t, h)
+	stagedDestroy(t, h, reconciliation.StageClusters)
+	removal, _ := currentRecord(t, h)
+	h.update("rev-edited", desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
+		desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
+	}})
+	delete(h.workspace.revisions, original)
+
+	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+	if firstCode(err) != engineInputMoved.Code || !strings.Contains(firstMessage(err), original) {
+		t.Fatalf("a restore without its prior input returned %v", diagnostics.Of(err))
+	}
+	if current, _ := currentRecord(t, h); current.ID != removal.ID {
+		t.Fatalf("a restore without its prior input left %+v current", current)
+	}
+}
+
 // dropCharlie trims the chained plan's context at the clusters stage, taking
 // back charlie, then selects an input that no longer declares it.
 func dropCharlie(t *testing.T, h *harness) operationstore.Operation {
@@ -821,6 +843,14 @@ func TestASettleThatDropsAReaderOfAKeptOutputRefusesNamingTheProducer(t *testing
 	}
 	if current, _ := currentRecord(t, h); current.ID != removal.ID {
 		t.Fatalf("a refused settle left %+v current", current)
+	}
+	status, err := h.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restore := status.Lifecycle.Restore; restore == nil || restore.Refused == nil ||
+		restore.Refused.Code != applySettleReadsKeptOutput.Code || !strings.Contains(restore.Refused.Remedy, "declare consumer again") {
+		t.Fatalf("status did not report the restore refusal: %+v", restore)
 	}
 	h.capability.definitions = definitions
 	if result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil || result.Receipt.State != "done" {

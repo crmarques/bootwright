@@ -71,7 +71,7 @@ func (d decider) planRestore(ctx context.Context, view View, store recordReader,
 	}
 	planned.judged = planned.fresh
 	if err == nil {
-		planned.fields = d.restoredFields(ctx, view, head, state)
+		planned.fields, err = d.restoredFields(ctx, view, head, state)
 	}
 	if err == nil && scope != nil {
 		taken := func(ctx context.Context, store recordReader, _ lineageMember) ([]lineageMember, error) {
@@ -83,16 +83,31 @@ func (d decider) planRestore(ctx context.Context, view View, store recordReader,
 	return planned, nil
 }
 
-func (d decider) restoredFields(ctx context.Context, view View, head operationstore.Operation, after *compilation.State) desiredstate.FieldDelta {
+func (d decider) restoredFields(ctx context.Context, view View, head operationstore.Operation, after *compilation.State) (desiredstate.FieldDelta, error) {
+	if inputDigest(view) == head.InputDigest {
+		return desiredstate.FieldDelta{}, nil
+	}
+	unreadable := func(reason string) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return engineInputMoved.Fail("the restoring apply cannot compare input revision "+head.Revision+
+			" of apply "+head.ID+": "+reason,
+			"preview taking back the whole context with "+
+				contextCommand(view.Identity().Name, "destroy --dry-run"))
+	}
 	sources, err := view.Revision(ctx, head.Revision)
-	if err != nil || digestOf(sources) != head.InputDigest || after == nil {
-		return desiredstate.FieldDelta{}
+	if err != nil {
+		return desiredstate.FieldDelta{}, unreadable(firstMessage(err))
+	}
+	if digestOf(sources) != head.InputDigest {
+		return desiredstate.FieldDelta{}, unreadable("its bytes do not match the recorded input digest")
 	}
 	before, err := d.sources.compileSources(ctx, sources)
 	if err != nil {
-		return desiredstate.FieldDelta{}
+		return desiredstate.FieldDelta{}, unreadable(firstMessage(err))
 	}
-	return desiredstate.Delta(before.Effective(), after.Effective())
+	return desiredstate.Delta(before.Effective(), after.Effective()), nil
 }
 
 func (planned restorePlan) change(restorable []string) changeAdmission {
@@ -127,7 +142,7 @@ func (d decider) restorePreparation(ctx context.Context, view View) (*reconcilia
 	if d.preparation != nil || len(d.preparations) == 0 {
 		return d.preparation, nil
 	}
-	scope, _, err := d.planner.automaticScope(ctx, view, reconciliation.Selection{})
+	scope, _, err := d.planner.automaticScope(ctx, view, d.selection)
 	if err != nil || scope == nil {
 		return nil, err
 	}
@@ -140,13 +155,14 @@ func (d decider) restorable(ctx context.Context, view View, store recordReader, 
 		return RestoreVerdict{}, err
 	}
 	kept, refused := d.admitRestore(view.Identity().Name, removal, planned)
-	switch {
-	case refused == nil:
+	if refused == nil {
 		return RestoreVerdict{Admitted: true}, nil
-	case kept.Unchecked != "":
+	}
+	reported := diagnostics.Of(refused)
+	if kept.Unchecked != "" && (len(reported) == 0 || reported[0].Code != applySettleReadsKeptOutput.Code) {
 		return RestoreVerdict{Unchecked: kept.Unchecked}, nil
 	}
-	first := diagnostics.Of(refused)[0]
+	first := reported[0]
 	return RestoreVerdict{Refused: &RestoreRefusal{Code: first.Code, Message: first.Message, Remedy: first.Remediation, Floor: kept.Floor}}, nil
 }
 
