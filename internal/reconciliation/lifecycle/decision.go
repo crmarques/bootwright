@@ -375,6 +375,9 @@ func (d decider) settleApply(ctx context.Context, view View, read facts, additiv
 		if additiveRefusal != nil {
 			return operationPlan{}, additiveRefusal
 		}
+		if narrowed := d.narrowing(ctx, view, read); narrowed != nil {
+			return operationPlan{}, narrowed
+		}
 		return operationPlan{}, d.changedInput(ctx, view, operation)
 	}
 	unfinished, err := unfinishedOver(ctx, d.store(view), operation, frozen, states)

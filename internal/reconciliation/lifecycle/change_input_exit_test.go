@@ -196,6 +196,11 @@ func proveNarrowedChangesAdmitted(t *testing.T) {
 		"a removed object beside an addition": {before: []api.Object{serverObject("s", "v1"), serverObject("t", "v1")},
 			after: []api.Object{serverObject("s", "v1"), addonBinding("cluster", "nmstate")}, offered: true},
 		"a changed object alone": {before: []api.Object{serverObject("s", "v1")}, after: []api.Object{serverObject("s", "v2")}},
+		"an unnamed Secret beside an addition": {before: []api.Object{serverObject("s", "v1")},
+			after: []api.Object{serverObject("s", "v2"), addonBinding("cluster", "nmstate"), witnessSecret("unrelated")}, offered: true},
+		"an added Secret beside a changed object": {before: []api.Object{serverObject("s", "v1")}, after: []api.Object{serverObject("s", "v2"), witnessSecret("x")}},
+		"a claimed and an unclaimed edit of one object": {before: []api.Object{serverObject("s", "v1"), addonBinding("cluster", "nmstate")},
+			after: []api.Object{serverObject("s", "v1"), addonBinding("cluster-b", "nmstate", "metallb")}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newAdditiveFixture(t, test.before...)
@@ -253,4 +258,8 @@ func narrowedInput(t *testing.T, before, after []api.Object, edits []string) []a
 		}
 	}
 	return narrowed
+}
+
+func witnessSecret(name string) api.Object {
+	return api.NewObject(api.Secret, name, api.Value{}, api.MapValue(api.FieldValue{Name: "type", Value: api.StringValue("token")}))
 }

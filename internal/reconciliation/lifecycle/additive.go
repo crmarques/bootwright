@@ -46,22 +46,26 @@ func onlyAdds(delta desiredstate.FieldDelta) bool {
 func (d decider) additionClaims(fresh reconciliation.Plan, delta reconciliation.Delta) []AddedObject {
 	var claimed []AddedObject
 	for _, change := range delta {
-		block, found := fresh.Block(change.Block)
-		if change.Change != reconciliation.Added || !found {
-			continue
-		}
-		capability, resolved := d.capabilities.Resolve(block.Kind, block.Implementation)
-		answerer, answers := capability.(AdditionAnswerer)
-		if !resolved || !answers {
-			continue
-		}
-		answer := answerer.Addition(block)
-		if answer.Never {
-			continue
-		}
-		claimed = append(claimed, answer.Objects...)
+		claimed = append(claimed, d.answered(fresh, change)...)
 	}
 	return claimed
+}
+
+func (d decider) answered(fresh reconciliation.Plan, change reconciliation.BlockChange) []AddedObject {
+	block, found := fresh.Block(change.Block)
+	if change.Change != reconciliation.Added || !found {
+		return nil
+	}
+	capability, resolved := d.capabilities.Resolve(block.Kind, block.Implementation)
+	answerer, answers := capability.(AdditionAnswerer)
+	if !resolved || !answers {
+		return nil
+	}
+	answer := answerer.Addition(block)
+	if answer.Never {
+		return nil
+	}
+	return answer.Objects
 }
 
 type notAnAddition struct{ error }
@@ -111,19 +115,16 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 	if len(fields.Objects) == 0 {
 		return nil, nil
 	}
-	judged, err := d.judgeAddition(ctx, view, store, operation, frozen, states, after, fields)
 	if !onlyAdds(fields) {
-		if err != nil {
-			return nil, nil
-		}
-		return nil, d.narrowedChange(view, fields, judged)
+		return nil, nil
 	}
+	judged, err := d.judgeAddition(ctx, view, store, operation, frozen, states, after, fields)
 	if err != nil {
 		return nil, err
 	}
 	chain, held, fresh, planned, delta, change := judged.chain, judged.held, judged.fresh, judged.planned, judged.delta, judged.change
 	if change.field != "" {
-		return nil, d.narrowedChange(view, fields, judged)
+		return nil, nil
 	}
 	if len(change.unclaimed) != 0 {
 		return nil, refusal(applyNotAnAddition.Fail(
@@ -194,17 +195,98 @@ func (d decider) judgeAddition(ctx context.Context, view View, store recordReade
 	return judgedAddition{chain: chain, held: held, fresh: fresh, planned: planned, delta: delta, claimed: claimed, change: change}, nil
 }
 
-func (d decider) narrowedChange(view View, fields desiredstate.FieldDelta, judged judgedAddition) error {
-	narrowed := narrowEdit(fields, judged.claimed)
-	if !narrowed.admits(judged.change) {
+func (d decider) narrowing(ctx context.Context, view View, read facts) error {
+	operation := read.operation
+	if read.frozen.Preparation != nil || d.preparation != nil || operation.Verb != reconciliation.Apply || operation.State != reconciliation.OperationDone {
+		return nil
+	}
+	before, after, ok := d.compiledBoth(ctx, view, operation)
+	if !ok {
+		return nil
+	}
+	fields := desiredstate.Delta(before.Effective(), after.Effective())
+	if len(fields.Objects) == 0 {
+		return nil
+	}
+	judged, err := d.judgeAddition(ctx, view, d.store(view), operation, read.frozen, read.states, after, fields)
+	if err != nil {
+		return nil
+	}
+	narrowed := narrowEdit(fields, d.narrowingClaims(judged, fields))
+	if !narrowed.admits(judged.change) || d.keptOverEdit(judged, narrowed) {
 		return nil
 	}
 	name := view.Identity().Name
 	exit := diagnostics.Exit{Kind: diagnostics.ExitChangeInput, Args: narrowed.edits}
-	return refusal(applyInputChanged.FailWith(changedInputMessage+": "+describeChanges(objectChanges(fields), fields.Overflow),
+	return applyInputChanged.FailWith(changedInputMessage+": "+describeChanges(objectChanges(fields), fields.Overflow),
 		"narrow the edit to its claimed additions: "+renderExit(name, exit)+", keeping "+strings.Join(narrowed.kept, ", ")+" added, then run "+contextCommand(name, string(reconciliation.Apply))+
 			"; or "+d.changeRemedy(view)+"; "+contextCommand(name, "diff")+" shows each change",
-		[]diagnostics.Exit{exit, {Kind: diagnostics.ExitDestroy}}))
+		[]diagnostics.Exit{exit, {Kind: diagnostics.ExitDestroy}})
+}
+
+func (d decider) narrowingClaims(judged judgedAddition, fields desiredstate.FieldDelta) []AddedObject {
+	claims := slices.DeleteFunc(d.additionClaims(judged.fresh, judged.delta), func(claim AddedObject) bool { return claim.Paths != nil })
+	var owned []reconciliation.Block
+	for _, held := range judged.chain.owned() {
+		owned = append(owned, held.Block)
+	}
+	var added []reconciliation.Block
+	for _, change := range judged.delta {
+		if block, found := judged.fresh.Block(change.Block); found && change.Change == reconciliation.Added {
+			added = append(added, block)
+		}
+	}
+	held, heldNamed := d.referencedSecrets(owned)
+	named, addedNamed := d.referencedSecrets(added)
+	if !heldNamed || !addedNamed {
+		return claims
+	}
+	for _, secret := range addedSecrets(fields) {
+		if slices.Contains(named, secret) && !slices.Contains(held, secret) {
+			claims = append(claims, secretsClaimed([]string{secret})...)
+		}
+	}
+	return claims
+}
+
+func (d decider) referencedSecrets(blocks []reconciliation.Block) ([]string, bool) {
+	var named []string
+	for _, block := range blocks {
+		capability, found := d.capabilities.Resolve(block.Kind, block.Implementation)
+		referencer, names := capability.(SecretReferencer)
+		if !found || !names {
+			return nil, false
+		}
+		references, err := referencer.SecretReferences(block)
+		if err != nil {
+			return nil, false
+		}
+		named = append(named, references...)
+	}
+	return named, true
+}
+
+func (d decider) keptOverEdit(judged judgedAddition, narrowed narrowedEdit) bool {
+	for _, kept := range narrowed.kept {
+		if identity, _, _ := strings.Cut(kept, " "); slices.Contains(narrowed.touched, identity) {
+			return true
+		}
+	}
+	edited := func(id string) bool {
+		block, found := judged.fresh.Block(id)
+		return !found || slices.Contains(narrowed.touched, block.Kind+"/"+block.Object) ||
+			slices.ContainsFunc(judged.change.unclaimed, func(change reconciliation.BlockChange) bool { return change.Block == id })
+	}
+	for _, change := range judged.delta {
+		claims := d.answered(judged.fresh, change)
+		if !slices.ContainsFunc(claims, func(claim AddedObject) bool { return slices.Contains(narrowed.kept, claim.Kind+"/"+claim.Name) }) {
+			continue
+		}
+		if block, _ := judged.fresh.Block(change.Block); slices.ContainsFunc(block.Dependencies, edited) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d decider) refuseNewReservations(ctx context.Context, view View, before *compilation.State, after capabilityBinding) error {
