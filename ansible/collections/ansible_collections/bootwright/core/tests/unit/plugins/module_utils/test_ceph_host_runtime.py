@@ -832,6 +832,56 @@ def test_facts_come_from_two_agreeing_probes_as_root_and_as_the_image_account(re
     assert hashlib.sha256(runtime.decode_payload(facts["cephadm"])).hexdigest() == authenticated
 
 
+def test_the_cephadm_bound_reaches_both_probes_and_allows_the_full_payload_and_escaped_policy(request_value, tmp_path):
+    native_policy = "Ciphers aes256-gcm@openssh.com\n"
+    policy = "#" + "\x01" * (runtime.MAX_PROBE_POLICY - 2 - len(native_policy)) + "\n" + native_policy
+    row = probe_output(b"x" * runtime.MAX_PAYLOAD, cryptoPolicy=policy)
+
+    def full_payload(argv):
+        assert argv[-1] == str(runtime.MAX_PAYLOAD)
+        answer = row(argv)
+        assert runtime.ENCODED_PAYLOAD_LIMIT + (128 << 10) < len(answer) <= runtime.PROFILE_PROBE_LIMIT
+        return answer
+
+    engine = Engine([full_payload, full_payload])
+    worker, _ = contained_worker(request_value, tmp_path, engine)
+    facts = worker.facts(IMAGE_ID)
+    assert len(runtime.decode_payload(facts["cephadm"])) == 8 << 20
+    assert runtime.crypto_policy(facts["cryptoPolicy"]) == native_policy
+    assert len(engine.started) == len(engine.removed) == 2
+
+
+@pytest.mark.parametrize("size,digest", [
+    ((8 << 20) + 1, "a" * 64),
+    ((64 << 20) + 1, ""),
+])
+def test_the_profile_names_the_measured_oversized_cephadm_before_a_second_probe(request_value, tmp_path, size, digest):
+    def exceeds_limit(argv):
+        answer = json.loads(probe_output()(argv))
+        answer["artifacts"]["/usr/sbin/cephadm"].update(bytes=size, sha256=digest)
+        answer["cephadm"] = ""
+        return json.dumps(answer).encode()
+
+    engine = Engine([exceeds_limit])
+    worker, _ = contained_worker(request_value, tmp_path, engine)
+    with pytest.raises(ceph_native.NativeFailure, match="^cephadm-payload-size$") as refused:
+        worker.facts(IMAGE_ID)
+    assert refused.value.native_error == {
+        "coordinate": "/usr/sbin/cephadm",
+        "cause": "measured %d bytes, exceeding the 8388608-byte payload bound" % size,
+    }
+    assert len(engine.started) == len(engine.removed) == 1
+
+
+def test_an_oversized_body_contradicting_a_within_bound_measurement_stays_a_profile_error():
+    payload = b"x" * runtime.MAX_PAYLOAD
+    value = json.loads(probe_output(payload)(["--user=0:0"]))
+    value["cephadm"] = base64.b64encode(payload + b"x").decode()
+    assert len(value["cephadm"]) == runtime.ENCODED_PAYLOAD_LIMIT
+    with pytest.raises(ceph_native.Refusal, match="^image-profile$"):
+        runtime.validate_probe(value, (0, 0))
+
+
 def test_image_facts_keep_a_generated_policy_with_gssapi_key_exchange_disabled(request_value, tmp_path):
     policy = ("Ciphers aes128-ctr\nMACs hmac-sha2-256\nGSSAPIKeyExchange no\nKexAlgorithms ecdh-sha2-nistp384\n"
               "PubkeyAcceptedAlgorithms rsa-sha2-512\nCASignatureAlgorithms rsa-sha2-256\nRequiredRSASize 2048\n")

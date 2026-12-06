@@ -487,6 +487,7 @@ func hostRefusals() map[string]error {
 	} {
 		out[reason] = cephBoundaryUnproved.Fail(message, "inspect the attempt's adapter output, then apply again; host preparation resumes from its journal")
 	}
+	out["cephadm-payload-size"] = cephadmPayloadBound.Fail(cephadmPayloadBound.Meaning, "")
 	out["cryptsetup-absent"] = cryptsetupAbsent("")
 	out["not-removed"] = cephBoundaryUnproved.Fail("the selected FSID host state remains after cleanup",
 		"inspect the remaining checks on the named Machine, then continue the same destroy with its original authorizations; do not apply over an unfinished removal")

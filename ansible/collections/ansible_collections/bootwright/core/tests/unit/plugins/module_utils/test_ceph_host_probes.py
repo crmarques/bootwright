@@ -112,20 +112,42 @@ def test_an_artifact_reports_its_digest_size_mode_and_owner_and_carries_a_payloa
     path.write_bytes(b"cephadm payload")
     path.chmod(0o755)
     monkeypatch.setattr(image, "os", rooted_os())
-    result, body = image.file(str(path), payload=True)
+    result, body = image.file(str(path), payload_limit=runtime.MAX_PAYLOAD)
     assert body == base64.b64encode(b"cephadm payload").decode()
     assert result == {"sha256": hashlib.sha256(b"cephadm payload").hexdigest(), "bytes": 15, "mode": 0o755, "uid": 0, "gid": os.getgid()}
     assert image.file(str(path))[1] is None
 
 
-def test_a_payload_above_two_mebibytes_is_refused_but_the_same_artifact_is_hashed_without_one(tmp_path, monkeypatch):
+def test_cephadm_above_the_payload_bound_reports_its_size_and_digest_without_the_body(tmp_path, monkeypatch):
     path = tmp_path / "artifact"
-    path.write_bytes(b"x" * ((2 << 20) + 1))
-    path.chmod(0o644)
+    data = b"x" * (runtime.MAX_PAYLOAD + 1)
+    path.write_bytes(data)
+    path.chmod(0o755)
     monkeypatch.setattr(image, "os", rooted_os())
+    artifact, body = image.file(str(path), payload_limit=runtime.MAX_PAYLOAD)
+    assert body == ""
+    assert artifact["bytes"] == len(data)
+    assert artifact["sha256"] == hashlib.sha256(data).hexdigest()
+
+
+def test_cephadm_above_the_artifact_ceiling_is_measured_without_reading_its_bytes(tmp_path, monkeypatch):
+    path = tmp_path / "artifact"
+    with path.open("wb") as descriptor:
+        descriptor.truncate(image.MAX_ARTIFACT + 1)
+    path.chmod(0o755)
+
+    @contextlib.contextmanager
+    def cannot_read(fd, mode):
+        with os.fdopen(fd, mode) as descriptor:
+            yield types.SimpleNamespace(fileno=descriptor.fileno,
+                                        read=lambda *_: pytest.fail("read an artifact past the ceiling"))
+
+    monkeypatch.setattr(image, "os", rooted_os(fdopen=cannot_read))
+    artifact, body = image.file(str(path), payload_limit=runtime.MAX_PAYLOAD)
+    assert body == ""
+    assert artifact["bytes"] == image.MAX_ARTIFACT + 1 and artifact["sha256"] == ""
     with pytest.raises(ValueError, match="^artifact$"):
-        image.file(str(path), payload=True)
-    assert image.file(str(path))[0]["bytes"] == (2 << 20) + 1
+        image.file(str(path))
 
 
 def test_an_artifact_that_changes_while_it_is_read_is_refused(tmp_path, monkeypatch):
@@ -149,9 +171,9 @@ def collection_fixture(monkeypatch, tmp_path, *, proxy=("/bin/false",), account=
     policy.chmod(0o644)
     artifacts = {}
 
-    def file(path, payload=False):
+    def file(path, payload_limit=None):
         artifacts[path] = {"sha256": "a" * 64, "bytes": 1, "mode": 0o755, "uid": 0, "gid": 0}
-        return artifacts[path], "UEFZTE9BRA==" if payload else None
+        return artifacts[path], "UEFZTE9BRA==" if payload_limit is not None else None
 
     parser = types.ModuleType("asyncssh")
     parser.SSHClientConnectionOptions = lambda **options: types.SimpleNamespace(proxy_command=list(proxy), options=options)
@@ -167,7 +189,7 @@ def collection_fixture(monkeypatch, tmp_path, *, proxy=("/bin/false",), account=
 
 def test_the_image_profile_names_the_artifacts_the_account_the_parser_and_the_crypto_policy(monkeypatch, tmp_path):
     artifacts = collection_fixture(monkeypatch, tmp_path)
-    value = image.collect()
+    value = image.collect(runtime.MAX_PAYLOAD)
     assert set(artifacts) == set(runtime.ARTIFACTS)
     assert value["version"] == "ceph-host-image-v1" and value["cephUID"] == 167 and value["cephGID"] == 167
     assert value["cephadm"] == "UEFZTE9BRA==" and value["artifacts"] == artifacts
@@ -178,24 +200,25 @@ def test_the_image_profile_names_the_artifacts_the_account_the_parser_and_the_cr
 def test_an_account_that_is_not_one_unprivileged_user_and_group_is_refused(monkeypatch, tmp_path, account):
     collection_fixture(monkeypatch, tmp_path, account=account)
     with pytest.raises(ValueError, match="^account$"):
-        image.collect()
+        image.collect(runtime.MAX_PAYLOAD)
 
 
 def test_a_parser_that_ignores_the_proxy_command_is_refused(monkeypatch, tmp_path):
     collection_fixture(monkeypatch, tmp_path, proxy=())
     with pytest.raises(ValueError, match="^parser$"):
-        image.collect()
+        image.collect(runtime.MAX_PAYLOAD)
 
 
 def test_a_crypto_policy_outside_the_policy_directories_is_refused(monkeypatch, tmp_path):
     collection_fixture(monkeypatch, tmp_path, policy_path="/tmp/openssh.config")
     with pytest.raises(ValueError, match="^policy$"):
-        image.collect()
+        image.collect(runtime.MAX_PAYLOAD)
 
 
 def test_main_prints_the_canonical_profile_and_hides_any_failure(monkeypatch, tmp_path):
+    monkeypatch.setattr(image.sys, "argv", ["-c", str(runtime.MAX_PAYLOAD)])
     collection_fixture(monkeypatch, tmp_path)
-    value = image.collect()
+    value = image.collect(runtime.MAX_PAYLOAD)
     assert run_main(image) == json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n"
     collection_fixture(monkeypatch, tmp_path, account=(0, 0))
     out = io.StringIO()

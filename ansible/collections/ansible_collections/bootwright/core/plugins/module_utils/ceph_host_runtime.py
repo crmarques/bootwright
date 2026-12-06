@@ -71,8 +71,13 @@ MAX_BLOCK_ENTRIES = 4096
 # The physical erase worker's own sysfs serial resolution, under this host's refusal names.
 SERIAL_REFUSALS = {"disk-serial-absent": "device-serial-absent", "disk-serial-ambiguous": "device-serial-ambiguous",
                    "whole-block-device": "device-serial-mismatch"}
-MAX_PAYLOAD = 2 << 20
+MAX_PAYLOAD = 8 << 20
 MAX_PROBE = 4 << 20
+ENCODED_PAYLOAD_LIMIT = (MAX_PAYLOAD + 2) // 3 * 4
+MAX_PROBE_POLICY = 64 << 10
+# JSON escapes a policy byte as up to six bytes. The other members and six
+# artifact rows fit within a fixed envelope.
+PROFILE_PROBE_LIMIT = ENCODED_PAYLOAD_LIMIT + 6 * MAX_PROBE_POLICY + 4096
 PULL_ATTEMPTS = 3
 PULL_SECONDS = 1200
 PULL_MINIMUM = 60
@@ -219,7 +224,7 @@ def empty_mounts(directory):
 
 
 def crypto_policy(value):
-    require(isinstance(value, str) and value.isascii() and len(value.encode()) <= 65536)
+    require(isinstance(value, str) and value.isascii() and len(value) <= MAX_PROBE_POLICY)
     try:
         policy = ceph_tunnel.crypto_policy(value)
     except Exception:
@@ -228,8 +233,13 @@ def crypto_policy(value):
     return policy
 
 
+def oversized_payload(size):
+    return ceph_native.NativeFailure("cephadm-payload-size", "/usr/sbin/cephadm",
+                                     "measured %d bytes, exceeding the %d-byte payload bound" % (size, MAX_PAYLOAD))
+
+
 def decode_payload(encoded):
-    require(isinstance(encoded, str) and 0 < len(encoded) <= (MAX_PAYLOAD + 2) // 3 * 4)
+    require(isinstance(encoded, str) and 0 < len(encoded) <= ENCODED_PAYLOAD_LIMIT)
     try:
         data = base64.b64decode(encoded, validate=True)
     except (ValueError, TypeError):
@@ -244,14 +254,22 @@ def validate_probe(value, user):
     require(type(value["cephUID"]) is int and type(value["cephGID"]) is int and 0 < value["cephUID"] == value["cephGID"] < 65536)
     require(type(value["uid"]) is int and type(value["gid"]) is int and (value["uid"], value["gid"]) == tuple(user))
     require(isinstance(value["artifacts"], dict) and set(value["artifacts"]) == set(ARTIFACTS))
-    for artifact in value["artifacts"].values():
+    for path, artifact in value["artifacts"].items():
         require(isinstance(artifact, dict) and set(artifact) == {"sha256", "bytes", "mode", "uid", "gid"})
         require(all(type(artifact[key]) is int for key in ("bytes", "mode", "uid", "gid")))
-        require(0 < artifact["bytes"] <= 64 << 20 and artifact["uid"] == artifact["gid"] == 0)
-        require(artifact["mode"] in (0o644, 0o755) and ceph_native.digest(artifact["sha256"]))
-    payload = decode_payload(value["cephadm"])
+        require(0 < artifact["bytes"] < 1 << 63 and artifact["uid"] == artifact["gid"] == 0)
+        require(artifact["mode"] in (0o644, 0o755))
+        if artifact["bytes"] <= ceph_host_image_probe.MAX_ARTIFACT:
+            require(ceph_native.digest(artifact["sha256"]))
+        else:
+            require(path == "/usr/sbin/cephadm" and artifact["sha256"] == "")
     artifact = value["artifacts"]["/usr/sbin/cephadm"]
-    require(artifact["sha256"] == hashlib.sha256(payload).hexdigest() and artifact["bytes"] == len(payload) and artifact["mode"] == 0o755)
+    require(artifact["mode"] == 0o755)
+    if artifact["bytes"] > MAX_PAYLOAD:
+        require(value["cephadm"] == "")
+        raise oversized_payload(artifact["bytes"])
+    payload = decode_payload(value["cephadm"])
+    require(artifact["sha256"] == hashlib.sha256(payload).hexdigest() and artifact["bytes"] == len(payload))
     crypto_policy(value["cryptoPolicy"])
     return value
 
@@ -654,7 +672,9 @@ class HostRuntime:
         for user in ((0, 0), None):
             if user is None:
                 user = probes[0]["cephUID"], probes[0]["cephGID"]
-            probes.append(validate_probe(self.contained(image_id, user, module_source(ceph_host_image_probe)), user))
+            probe_result = self.contained(image_id, user, module_source(ceph_host_image_probe),
+                                          arguments=(str(MAX_PAYLOAD),), limit=PROFILE_PROBE_LIMIT)
+            probes.append(validate_probe(probe_result, user))
         require({key: value for key, value in probes[0].items() if key not in ("uid", "gid")} ==
                 {key: value for key, value in probes[1].items() if key not in ("uid", "gid")})
         return probes[0]

@@ -137,6 +137,16 @@ def test_a_host_refusal_the_worker_raised_reaches_the_runner_by_its_name(monkeyp
         {"phase": "refused", "reason": "image-pull", "detail": "native-refusal:image-pull@ceph_host_runtime.pull_image:410"}]
 
 
+def test_the_measured_cephadm_size_survives_the_host_refusal_channel(monkeypatch):
+    error = ceph_native.NativeFailure("cephadm-payload-size", "/usr/sbin/cephadm",
+                                      "measured 8388609 bytes, exceeding the 8388608-byte payload bound")
+    failure = failed(ceph_host, "host_step", error, monkeypatch)
+    named = naming("storage_ceph_host", "step", "bootwright.core.ceph_host", "storage_ceph_host_step")
+    record, = published(named, "storage_ceph_host_step", registered_failure(failure))
+    assert record["reason"] == "cephadm-payload-size"
+    assert record["nativeError"] == error.native_error
+
+
 def test_a_cluster_refusal_reaches_the_runner_by_its_name(monkeypatch):
     failure = failed(ceph_cluster, "execute", ceph_native.Refusal("dashboard-drift"), monkeypatch)
     assert failure["reason"] == "dashboard-drift" and failure["detail"].startswith("dashboard-drift@ceph_cluster.main:")

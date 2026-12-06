@@ -34,6 +34,7 @@ options:
       - image-pull
       - image-platform
       - image-profile
+      - cephadm-payload-size
       - route-probe
       - device-identity
       - runtime-profile

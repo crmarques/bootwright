@@ -88,6 +88,13 @@ Authored tags alone cannot identify execution. Resolution follows the
 uses the frozen result and never refreshes a tag, upgrades a host implicitly or
 substitutes an ambient tool. An unavailable or mismatching dependency refuses
 with the required coordinate and recovery action.
+The contained image profile accepts cephadm payloads up to 8 MiB and bounds
+its output from that limit. A larger payload refuses `cephadm-payload-size`
+with the measured byte count and limit before the host publishes the profile or
+the cephadm payload. Package installation and image acquisition can precede
+that check. When the executable also exceeds the artifact reader's 64 MiB
+ceiling, the contained probe measures its verified file metadata without
+reading its contents.
 
 Registry and repository entitlement, transport trust, cluster SSH trust and
 required publisher authenticity are explicit inputs. Registry login cannot

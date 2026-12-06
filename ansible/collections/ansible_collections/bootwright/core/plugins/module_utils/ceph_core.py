@@ -68,7 +68,8 @@ MONITORING_OUTPUT = "monitoring"
 # adapterRefusals and smbRefusals in internal/storage/ceph); a test holds them equal.
 HOST_REASONS = (
     "fips-policy", "fips-not-enabled", "stretch-intent",
-    "unsupported-release", "image-pull", "image-platform", "image-profile", "route-probe", "device-identity", "runtime-profile", "not-ready",
+    "unsupported-release", "image-pull", "image-platform", "image-profile", "cephadm-payload-size",
+    "route-probe", "device-identity", "runtime-profile", "not-ready",
     "device-serial-absent", "device-serial-ambiguous", "device-serial-mismatch", "device-alias", "device-root",
     "package-acquisition", "package-resolution", "package-signature", "package-transaction", "request", "artifact", "ownership", "evidence",
     "material", "packages", "package-artifact", "package-drift", "package-journal", "package-license",
@@ -89,7 +90,7 @@ SIGNON_SUSPENDED = "suspended"
 MAX_PREPARATION = 12288
 CLUSTER_REASONS = (
     "fips-policy", "cephx-policy",
-    "unsupported-release", "runtime-profile", "device-identity", "cache-unproved", "enrollment-budget",
+    "unsupported-release", "runtime-profile", "cephadm-payload-size", "device-identity", "cache-unproved", "enrollment-budget",
     "dashboard-identity", "dashboard-tls-identity", "monitoring-template-identity", "dashboard-drift", "dashboard-policy",
     "dashboard-verify", "pool-identity", "pool-drift", "client-quiescence-unqualified", "native-option-undeclared", "call-home-unqualified",
     "dashboard-manager", "hostname-mismatch", "time-unsynchronized",

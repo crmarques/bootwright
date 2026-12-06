@@ -420,6 +420,7 @@ func adapterRefusals() map[string]error {
 	out := map[string]error{
 		"enrollment-budget":             cephEnrollmentBudget.Fail("the Ceph enrollment worker has insufficient remaining budget to admit a host", "apply again to continue the prepared cluster enrollment"),
 		"unsupported-release":           unsupportedFailure(),
+		"cephadm-payload-size":          cephadmPayloadBound.Fail(cephadmPayloadBound.Meaning, ""),
 		"runtime-profile":               cephPrerequisite.Fail("the Ceph host runtime profile is missing or contradicts the frozen image", "apply again so each ceph-host block re-proves its runtime profile before the cluster block continues"),
 		"device-identity":               cephPrerequisite.Fail("the OSD device identities are missing or contradict the host preparation", "apply again so each ceph-host block re-derives its device identities"),
 		"cache-unproved":                cephDrifted.Fail("the published cephadm cache is not the exact authenticated payload", "inspect the host's /var/lib/ceph cache before continuing; a foreign cephadm binary is never executed"),

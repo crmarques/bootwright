@@ -12,35 +12,45 @@ import sys
 import tempfile
 
 
-def file(path, payload=False):
+MAX_ARTIFACT = 64 << 20
+
+
+def file(path, payload_limit=None):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     with os.fdopen(fd, "rb") as handle:
         before = os.fstat(handle.fileno())
         if (not stat.S_ISREG(before.st_mode) or before.st_uid != 0 or
-                before.st_mode & 0o022 or before.st_nlink != 1 or not 0 < before.st_size <= 64 << 20):
+                before.st_mode & 0o022 or before.st_nlink != 1 or before.st_size <= 0):
             raise ValueError("artifact")
+        metadata_only = before.st_size > MAX_ARTIFACT
+        if metadata_only and payload_limit is None:
+            raise ValueError("artifact")
+        carry_payload = payload_limit is not None and before.st_size <= payload_limit
         digest, data, count = hashlib.sha256(), bytearray(), 0
-        while True:
-            chunk = handle.read(65536)
-            if not chunk:
-                break
-            count += len(chunk)
-            if count > before.st_size or payload and count > 2 << 20:
-                raise ValueError("artifact")
-            digest.update(chunk)
-            if payload:
-                data.extend(chunk)
+        if metadata_only:
+            count = before.st_size
+        else:
+            while True:
+                chunk = handle.read(65536)
+                if not chunk:
+                    break
+                count += len(chunk)
+                if count > before.st_size:
+                    raise ValueError("artifact")
+                digest.update(chunk)
+                if carry_payload:
+                    data.extend(chunk)
         fields = ("st_dev", "st_ino", "st_uid", "st_gid", "st_mode", "st_nlink", "st_size", "st_mtime_ns", "st_ctime_ns")
         expected = tuple(getattr(before, key) for key in fields)
         if count != before.st_size or any(tuple(getattr(info, key) for key in fields) != expected
                                           for info in (os.fstat(handle.fileno()), os.stat(path, follow_symlinks=False))):
             raise ValueError("artifact")
-        result = {"sha256": digest.hexdigest(), "bytes": count, "mode": stat.S_IMODE(before.st_mode),
+        result = {"sha256": "" if metadata_only else digest.hexdigest(), "bytes": count, "mode": stat.S_IMODE(before.st_mode),
                   "uid": before.st_uid, "gid": before.st_gid}
-        return result, base64.b64encode(data).decode() if payload else None
+        return result, base64.b64encode(data).decode() if payload_limit is not None else None
 
 
-def collect():
+def collect(payload_limit):
     import asyncssh
     account = pwd.getpwnam("ceph")
     if account.pw_uid <= 0 or account.pw_uid != account.pw_gid or account.pw_uid >= 65536:
@@ -49,7 +59,7 @@ def collect():
     paths = ("/usr/sbin/cephadm", "/usr/share/ceph/mgr/cephadm/ssh.py", "/usr/share/ceph/mgr/cephadm/module.py",
              "/usr/share/ceph/mgr/cephadm/serve.py", "/usr/bin/ceph", "/usr/bin/ceph-authtool")
     for path in paths:
-        artifact, body = file(path, payload=path == "/usr/sbin/cephadm")
+        artifact, body = file(path, payload_limit=payload_limit if path == "/usr/sbin/cephadm" else None)
         artifacts[path] = artifact
         if body is not None:
             payload = body
@@ -80,7 +90,12 @@ def collect():
 
 def main():
     try:
-        sys.stdout.write(json.dumps(collect(), sort_keys=True, separators=(",", ":")) + "\n")
+        if len(sys.argv) != 2 or not sys.argv[1].isascii() or not sys.argv[1].isdigit() or len(sys.argv[1]) > 8:
+            raise ValueError("payload bound")
+        payload_limit = int(sys.argv[1])
+        if not 0 < payload_limit <= MAX_ARTIFACT:
+            raise ValueError("payload bound")
+        sys.stdout.write(json.dumps(collect(payload_limit), sort_keys=True, separators=(",", ":")) + "\n")
     except Exception:
         raise SystemExit(1)
 
