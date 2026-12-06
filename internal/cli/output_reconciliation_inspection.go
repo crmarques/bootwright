@@ -144,12 +144,8 @@ func presentSelections(history *lifecycle.History) desiredSelectionHistory {
 	if page.Used == 0 {
 		result.Coverage = "no-input"
 	}
-	linkedRevisions := make(map[string]bool, len(history.Operations))
-	for _, operation := range history.Operations {
-		linkedRevisions[operation.Revision] = true
-	}
 	for _, receipt := range page.Receipts {
-		row := desiredSelection{Sequence: receipt.Sequence, Previous: receipt.Previous, Revision: receipt.Revision, Recorded: receipt.Recorded, HasLinkedOperation: linkedRevisions[receipt.Revision]}
+		row := desiredSelection{Sequence: receipt.Sequence, Previous: receipt.Previous, Revision: receipt.Revision, Recorded: receipt.Recorded, HasLinkedOperation: history.LinksToRevision(receipt.Revision)}
 		if receipt.Summary.Compared {
 			row.NetworkDescriptionsReplaced = &receipt.Summary.NetworkDescriptionsReplaced
 		}
@@ -297,6 +293,9 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 	result := historyResult{Context: name, Selected: history.Selected, Current: history.Current,
 		Coverage: "linked-records-only", Operations: []historyOperation{}, DesiredSelections: presentSelections(history),
 		ApplyInvocations: []historyInvocation{}, ApplyInvocationLimit: operationstore.MaxApplyInvocations}
+	if history.Filtered {
+		result.Coverage = "linked-records-filtered"
+	}
 	for _, invocation := range history.Invocations {
 		result.ApplyInvocations = append(result.ApplyInvocations, presentInvocation(invocation))
 	}
@@ -336,6 +335,9 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 	displayInvocations(&text, result.ApplyInvocations, result.ApplyInvocationLimit)
 	text.section("Linked operations")
 	text.lines([]string{"Operation coverage is limited to linked records. Invocation results and native field values may be unavailable."})
+	if history.MissingOperation != "" {
+		text.lines([]string{"No linked operation is " + history.MissingOperation + "."})
+	}
 	for _, operation := range result.Operations {
 		text.section(operation.Verb + " " + operation.ID)
 		text.fields(field{Label: "Frozen revision", Value: operation.Revision}, field{Label: "Recorded state", Value: operation.State},

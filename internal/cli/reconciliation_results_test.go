@@ -1082,3 +1082,22 @@ func TestACheckAfterTheFirstEffectStaysUnderProgress(t *testing.T) {
 		t.Fatalf("progress = %q, want %q", out.String(), want)
 	}
 }
+
+func TestStatusHistoryFiltersRequireHistoryAndDispatchTheirSelection(t *testing.T) {
+	const id = "op-0123456789abcdef0123456789abcdef"
+	for _, args := range [][]string{
+		{"status", "--failed"},
+		{"status", "--operation", id},
+		{"status", "--history", "--operation", "bad"},
+	} {
+		code, _, _, record := runRecorded(args)
+		if code != 2 || record.calls != 0 {
+			t.Fatalf("%v: status %d, service calls %d", args, code, record.calls)
+		}
+	}
+	_, _, _, record := runRecorded([]string{"status", "--context", "lab", "--history", "--operation", id, "--failed"})
+	request, ok := record.request.(lifecycle.StatusRequest)
+	if !ok || !request.History || request.HistoryOperation != id || !request.HistoryFailed {
+		t.Fatalf("history dispatch = %+v", record.request)
+	}
+}

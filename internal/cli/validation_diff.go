@@ -1,6 +1,9 @@
 package cli
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/spf13/cobra"
+)
 
 func validateDiffFlags(command *cobra.Command) string {
 	flags := command.Flags()
@@ -29,11 +32,20 @@ func validateDiffFlags(command *cobra.Command) string {
 }
 
 func validateStatusFlags(command *cobra.Command) string {
-	if command.Flags().Changed("history-cursor") && !boolValue(command.Flags(), "history") {
-		return "--history-cursor requires --history"
+	flags := command.Flags()
+	if !boolValue(flags, "history") {
+		for _, flag := range []string{"history-cursor", "operation", "failed"} {
+			if flags.Changed(flag) {
+				return "--" + flag + " requires --history"
+			}
+		}
+		return ""
 	}
-	if boolValue(command.Flags(), "history") && boolValue(command.Flags(), "paths") {
+	if boolValue(flags, "paths") {
 		return "--history conflicts with --paths"
+	}
+	if flags.Changed("operation") && !reconciliation.ValidOperationID(stringValue(flags, "operation")) {
+		return "--operation names an operation as op- and 32 lowercase hexadecimal digits"
 	}
 	return ""
 }

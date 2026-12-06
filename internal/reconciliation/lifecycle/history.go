@@ -15,6 +15,48 @@ type History struct {
 	Operations        []HistoryOperation
 	Selections        contexts.SelectionHistory
 	Invocations       []HistoryInvocation
+	Filtered          bool
+	MissingOperation  string
+	linkedRevisions   map[string]bool
+}
+
+func (h *History) LinksToRevision(revision string) bool {
+	if h.Filtered {
+		return h.linkedRevisions[revision]
+	}
+	return slices.ContainsFunc(h.Operations, func(op HistoryOperation) bool { return op.Revision == revision })
+}
+
+// filter runs only after the complete linked history has been verified.
+func (h *History) filter(id string, failed bool) {
+	if id == "" && !failed {
+		return
+	}
+	h.Filtered = true
+	h.linkedRevisions = make(map[string]bool, len(h.Operations))
+	for _, operation := range h.Operations {
+		h.linkedRevisions[operation.Revision] = true
+	}
+	if id != "" {
+		h.Operations = slices.DeleteFunc(h.Operations, func(op HistoryOperation) bool { return op.ID != id })
+		if len(h.Operations) == 0 {
+			h.MissingOperation = id
+		}
+	}
+	if !failed {
+		return
+	}
+	for i := range h.Operations {
+		operation := &h.Operations[i]
+		for j := range operation.Blocks {
+			block := &operation.Blocks[j]
+			block.Attempts = slices.DeleteFunc(block.Attempts, func(attempt operationstore.HistoryAttempt) bool {
+				return attempt.Phase != "start-uncommitted" && attempt.Outcome != reconciliation.OutcomeFailed && attempt.Outcome != reconciliation.OutcomeUnknown
+			})
+		}
+		operation.Blocks = slices.DeleteFunc(operation.Blocks, func(block HistoryBlock) bool { return len(block.Attempts) == 0 })
+	}
+	h.Operations = slices.DeleteFunc(h.Operations, func(op HistoryOperation) bool { return len(op.Blocks) == 0 })
 }
 
 type HistoryInvocation struct {

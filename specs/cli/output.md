@@ -1330,7 +1330,7 @@ array or string when there is nothing to say.
 | `context` | string | always |
 | `selectedRevision` | string | always; empty when the context has no input |
 | `currentOperation` | string | when the index names a current operation |
-| `coverage` | string | always; `linked-records-only` |
+| `coverage` | string | always; `linked-records-only` or `linked-records-filtered` |
 | `operations` | array of [linked operation](#linked-operation) rows | always |
 | `desiredSelections` | object, [desired selections](#desired-selections) | always |
 | `applyInvocations` | array of [apply invocation](#apply-invocation) rows, in sequence order | always |
@@ -1398,7 +1398,10 @@ The text result prints the cursor as the command to repeat.
 | `created` | string, UTC RFC 3339 time | always |
 | `updated` | string, UTC RFC 3339 time | always |
 | `previousPublished` | string, the operation the index published before it | always; empty on the first registration |
-| `source`, `replaces`, `predecessor`, `restores` | operation IDs | when recorded |
+| `source` | string, the operation being removed or used as a source | when recorded |
+| `replaces` | string, the removal operation this one replaces | when recorded |
+| `predecessor` | string, the previous apply this one extends | when recorded |
+| `restores` | string, the staged destroy this apply restores | when recorded |
 | `stage` | `{floor, clusters}`, with `clusters` present for a cluster scope | on a staged destroy |
 | `build` | string, the build that registered the operation | when recorded |
 | `blocks` | array of [block history](#block-history) rows | always |
@@ -1437,6 +1440,7 @@ its block cursor, which proves only an interrupted start before the effect.
 | Value | Where | Meaning |
 | --- | --- | --- |
 | `linked-records-only` | `coverage` | The operations are those the walk reaches by links from the current operation; no native field is observed. |
+| `linked-records-filtered` | `coverage` | The linked history was read and verified before applying the operation or failed-attempt filter. |
 | `selection-receipts` | `desiredSelections.coverage` | The page lists recorded receipts. |
 | `no-input` | `desiredSelections.coverage` | No input was ever selected. |
 

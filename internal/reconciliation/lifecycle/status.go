@@ -33,8 +33,12 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 	if request.History {
 		err := s.workspace.ReadHistory(ctx, name, request.HistoryCursor, func(identity ContextIdentity, selections contexts.SelectionHistory, area operationstore.Area) error {
 			history, err := s.history(ctx, identity, selections, area)
+			if err != nil {
+				return err
+			}
+			history.filter(request.HistoryOperation, request.HistoryFailed)
 			result = &StatusResult{Context: identity, History: history}
-			return err
+			return nil
 		})
 		if err != nil {
 			return nil, err

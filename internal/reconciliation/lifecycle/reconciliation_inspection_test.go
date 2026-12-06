@@ -102,6 +102,25 @@ func TestHistoryIncludesFailedAttemptBeforeSuccessfulRetry(t *testing.T) {
 		t.Fatalf("recorded operation = %+v, attempts = %+v", operation, attempts)
 	}
 	assertNothingWritten(t, f.harness, writes)
+	filtered, err := f.service.Status(ctx, StatusRequest{ContextName: "lab", History: true, HistoryFailed: true})
+	if err != nil || !filtered.History.Filtered || len(filtered.History.Operations) != 1 ||
+		filtered.History.Operations[0].ID != applyID || len(filtered.History.Invocations) != len(invocations) {
+		t.Fatalf("failed history = %+v (%v)", filtered, err)
+	}
+	attempts = filtered.History.Operations[0].Blocks[0].Attempts
+	if len(attempts) != 1 || attempts[0].Outcome != reconciliation.OutcomeFailed {
+		t.Fatalf("filtered attempts = %+v", attempts)
+	}
+	operationOnly, err := f.service.Status(ctx, StatusRequest{ContextName: "lab", History: true, HistoryOperation: destroyID})
+	if err != nil || len(operationOnly.History.Operations) != 1 || operationOnly.History.Operations[0].ID != destroyID {
+		t.Fatalf("operation history = %+v (%v)", operationOnly, err)
+	}
+	missingID := "op-abababababababababababababababab"
+	missing, err := f.service.Status(ctx, StatusRequest{ContextName: "lab", History: true, HistoryOperation: missingID})
+	if err != nil || len(missing.History.Operations) != 0 || missing.History.MissingOperation != missingID ||
+		!missing.History.LinksToRevision(testRevision) {
+		t.Fatalf("missing operation history = %+v (%v)", missing, err)
+	}
 }
 
 func TestUpdatePolicyDistinguishesMissingBaselineFromUnchangedInput(t *testing.T) {

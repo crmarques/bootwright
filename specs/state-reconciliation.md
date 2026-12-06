@@ -923,8 +923,14 @@ the proof is derived from those members, never stored. An attempt
 record published ahead of its block cursor reads `start-uncommitted` only
 when it proves an interrupted start before the effect.
 
-The result gives the recorded attempt outcome and effect separately. Its
-operation coverage is `linked-records-only`. History requires apply
+The result gives attempt outcome and effect separately. With `--history`,
+`--operation` selects one linked operation by ID. An absent ID gives an
+empty operations list. `--failed` keeps attempts and resolutions with
+`failed` or `unknown` outcomes or a `start-uncommitted` phase, and drops
+blocks and operations left empty. Selection and invocation rows stay complete.
+Both filters apply after the full history walk and give
+`linked-records-filtered` coverage. The default is `linked-records-only`.
+History requires apply
 attribution on apply operations and on attempts and resolutions during apply.
 It reports recorded evidence and carries no native field observations. Later
 selections carry their own revision IDs while operations continue to identify

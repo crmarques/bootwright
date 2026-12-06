@@ -9,7 +9,7 @@ import (
 
 func lifecycleInspectionCommands() []commandSpec {
 	return []commandSpec{
-		available(commandSpec{path: "status", results: []jsonResult{statusResult{}, historyResult{}}, render: renderStatus(), validate: validateStatusFlags, example: "--context lab", invoke: Services.invokeStatus, short: "Show recorded lifecycle progress and next steps", flags: []flagSpec{boolFlag("history", "Show desired selections and linked operation records"), stringFlag("history-cursor", "Continue the desired selections page returned by --history"), boolFlag("paths", "Also list where this host keeps the context's data and whether each path is present")}, long: "Report lifecycle progress, the local mutation lease, recorded prerequisites and next steps. It lists each block recorded as running with its newest output file and bytes written so far. With --paths it also lists the store, log, hosted and guest-image paths of the context on this host and whether each is present, examining no content. Use --history for recorded desired selections and the operation records reachable from the current operation. It contacts no remote host."}),
+		available(commandSpec{path: "status", results: []jsonResult{statusResult{}, historyResult{}}, render: renderStatus(), validate: validateStatusFlags, example: "--context lab", invoke: Services.invokeStatus, short: "Show recorded lifecycle progress and next steps", flags: []flagSpec{boolFlag("history", "Show desired selections and linked operation records"), stringFlag("history-cursor", "Continue the desired selections page returned by --history"), stringFlag("operation", "Show one linked operation with --history"), boolFlag("failed", "Show failed, unknown or interrupted attempts with --history"), boolFlag("paths", "Also list where this host keeps the context's data and whether each path is present")}, long: "Report lifecycle progress, the local mutation lease, recorded prerequisites and next steps. It lists each block recorded as running with its newest output file and bytes written so far. With --paths it also lists the store, log, hosted and guest-image paths of the context on this host and whether each is present, examining no content. Use --history for recorded desired selections and the operation records reachable from the current operation. Use --operation to show one linked operation or --failed for failed, unknown or interrupted attempts. It contacts no remote host."}),
 		logsCommandSpec(),
 		available(commandSpec{path: "diff", refusalExit: true, results: []jsonResult{diffResult{}, updatePolicyResult{}}, render: renderDiff(), validate: validateDiffFlags, refuse: (*Runner).diffToolRefusal, example: "--context lab --observe", invoke: Services.invokeDiff, short: "Compare desired state with what this context realized", flags: []flagSpec{boolFlag("update-policy", "Classify this desired-state proposal against the read-only update policy"), boolFlag("observe", "Read each realized block's target through its read-only observation"), boolFlag("exit-code", "Exit 3 when any object differs, is unmanaged or partial, else 5 when one is unknown"), directoryFlag("output-dir", "Write both sides as files into a directory that does not exist or is empty"), stringFlag("tool", "Show each listed file pair with a comparison program")}, long: "Compare the context's desired state with what its apply realized, object by object, file by file. Each side is shown as the input files that declare its objects, desired/<path> beside applied/<path>, or real/<path> with --observe. Without --observe it reads durable records only and contacts no host; with --observe it reads each realized block's target through that block's read-only observation. It exits 0 whenever it renders a comparison; with --exit-code it exits 3 instead when any object differs, is unmanaged or is partly observed, and otherwise 5 when any object is unknown. --color selects terminal colors. --output-dir also writes both sides as trees of files, with notes.txt, so a directory comparison tool can show them side by side. --tool runs a program over each listed file pair, with the desired file first, once the result is written; it needs a terminal and text output and conflicts with --output-dir. Use --update-policy to inspect field support and blockers without contacting a host."}),
 	}
@@ -73,10 +73,12 @@ func (s Services) invokeStatus(ctx context.Context, values *requestValues, _ []s
 		return commandResult{}, errMissingService
 	}
 	result, err := invokeResult(ctx, values, lifecycle.StatusRequest{
-		ContextName:   values.text("context"),
-		Paths:         values.optionalBoolean("paths"),
-		History:       values.boolean("history"),
-		HistoryCursor: values.text("history-cursor"),
+		ContextName:      values.text("context"),
+		Paths:            values.optionalBoolean("paths"),
+		History:          values.boolean("history"),
+		HistoryCursor:    values.text("history-cursor"),
+		HistoryOperation: values.text("operation"),
+		HistoryFailed:    values.boolean("failed"),
 	}, s.Lifecycle.Status)
 	return commandResult{lifecycleStatus: result}, err
 }
