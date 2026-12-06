@@ -292,13 +292,6 @@ func Unsupported(catalog api.Catalog) []UnsupportedShape {
 
 func unsupported(machine api.Object, catalog api.Catalog) []UnsupportedShape {
 	shapes := []UnsupportedShape{}
-	if environments := catalog.OfKind(api.Environment); len(environments) == 1 && requiresLibvirtClient(catalog, machine) {
-		if versions, err := tooltable.SelectDependencyVersions(environments[0]); err == nil && versions.Libvirt != tooltable.DefaultDependencyVersions().Libvirt {
-			shapes = append(shapes, UnsupportedShape{Object: environments[0], Field: "$.spec.dependencyVersions.libvirt",
-				Reason:      "this executable's controller stage installs the libvirt release the host's repositories provide, and " + environments[0].Identity() + " pins spec.dependencyVersions.libvirt",
-				Remediation: "remove spec.dependencyVersions.libvirt from " + environments[0].Identity()})
-		}
-	}
 	if environments := catalog.OfKind(api.Environment); len(environments) == 1 {
 		shapes = append(shapes, releasesBelowMinimum(environments[0], catalog)...)
 		shapes = append(shapes, mirrorShapes(environments[0], catalog)...)

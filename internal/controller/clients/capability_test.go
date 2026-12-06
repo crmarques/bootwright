@@ -718,18 +718,12 @@ func reflectEqual(x, y prerequisites.SetupEgress) bool {
 	return x.HTTPProxy == y.HTTPProxy && x.HTTPSProxy == y.HTTPSProxy && slices.Equal(x.NoProxy, y.NoProxy)
 }
 
-// A declared libvirt release is an intent the host's repositories decide, so
-// planning refuses it, and the stage refuses a frozen request that carries one
-// rather than install another release silently.
-func TestADeclaredLibvirtReleaseRefuses(t *testing.T) {
-	declared := environment(field("dependencyVersions", api.MapValue(text("libvirt", "10.0.0"))))
-	objects := append([]api.Object{declared}, libvirtGraph()[1:]...)
-	capability := stage(&fakeTools{complete: true}, newDnf(), &fakeSetup{}, &fakeInstaller{})
-	if _, err := capability.Plan(context.Background(), planInput(stateOf(objects...), reconciliation.Apply)); firstCode(err) != "controller.unsupported" {
-		t.Fatalf("plan = %v", err)
-	}
+// The host's repositories decide the libvirt release and no Environment names
+// one, but a frozen request still carries the member, so the stage refuses one
+// that holds another release rather than install it silently.
+func TestAFrozenLibvirtReleaseOtherThanLatestRefuses(t *testing.T) {
 	dnf := newDnf()
-	capability = stage(&fakeTools{complete: true}, dnf, &fakeSetup{}, &fakeInstaller{})
+	capability := stage(&fakeTools{complete: true}, dnf, &fakeSetup{}, &fakeInstaller{})
 	block := planBlock(t, capability, stateOf(libvirtGraph()...), reconciliation.Apply)
 	block.Request = json.RawMessage(bytes.Replace(block.Request, []byte(`"libvirt":"latest"`), []byte(`"libvirt":"10.0.0"`), 1))
 	result, err := capability.Apply(context.Background(), newRecorder(&fakeArea{}).execution(t, block, hostState()))

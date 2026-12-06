@@ -82,8 +82,6 @@ func unrealizedFixtures(t *testing.T) map[string]desiredstate.Sources {
 		"a disconnected cluster": patchedSources(t, patchedSources(t, exampleDirectory(t, "lab-features"), "clusters/features/cluster.yaml",
 			"    mode: connected\n", "    mode: disconnected\n", nil), "clusters/features/cluster.yaml", "          endpointRef: ip-https\n\n    # pullSecretRef",
 			"          endpointRef: ip-https\n\n      bootArtifacts:\n        artifactServerEndpoint:\n          serverRef: lab-artifacts\n          endpointRef: ip-https\n\n    # pullSecretRef", nil),
-		"a pinned libvirt release": patchedSources(t, exampleDirectory(t, hostVariants), "environment.yaml",
-			"  controller:\n    machineRef: controller\n", "  controller:\n    machineRef: controller\n\n  dependencyVersions:\n    libvirt: 10.0.0\n", nil),
 		"a manifest-set add-on": addOnSources(t, unrealizedAddOnHead+"  manifestSet:\n    manifests:\n      - path: manifests/extra.yaml\n", map[string]string{}),
 		"an external namespace": addOnSources(t, unrealizedAddOnHead+fmt.Sprintf(unrealizedAddOnOLM, "      management: external"), map[string]string{}),
 		"an add-on with steps":  addOnSources(t, unrealizedAddOnHead+fmt.Sprintf(unrealizedAddOnOLM, "")+"  steps:\n    - name: extra\n      gates: apply\n      manifests:\n        - path: manifests/extra.yaml\n", map[string]string{}),

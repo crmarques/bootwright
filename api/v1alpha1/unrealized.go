@@ -24,7 +24,6 @@ var unrealized = []Unrealized{
 	{Kind: ClusterAddon, Path: "$.spec.olm.namespace.management", Value: "external", Item: "B90"},
 	{Kind: ClusterAddon, Path: "$.spec.steps", Item: "B1349"},
 	{Kind: CustomPlaybook, Path: "$.spec.enabled", Value: "true", Item: "B102", Declare: "spec.enabled: false"},
-	{Kind: Environment, Path: "$.spec.dependencyVersions.libvirt", Except: "latest", Item: "B676"},
 }
 
 func UnrealizedDeclarations() []Unrealized { return slices.Clone(unrealized) }

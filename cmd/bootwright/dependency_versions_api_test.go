@@ -16,7 +16,6 @@ import (
 func TestEnvironmentDependencyVersionsPreserveExplicitIntent(t *testing.T) {
 	t.Parallel()
 	environment := serviceEnvironment + `  dependencyVersions:
-    libvirt: latest
     helm: "v4.3.0"
     govc: "0.54.0"
     virtctl: "v1.9.0"
@@ -25,7 +24,7 @@ func TestEnvironmentDependencyVersionsPreserveExplicitIntent(t *testing.T) {
 	object := requireObject(t, state.Effective(), api.Environment, "synthetic")
 	versions := object.Spec().Get("dependencyVersions")
 	for key, expected := range map[string]string{
-		"libvirt": "latest", "helm": "v4.3.0", "govc": "0.54.0", "virtctl": "v1.9.0",
+		"helm": "v4.3.0", "govc": "0.54.0", "virtctl": "v1.9.0",
 	} {
 		if versions.Get(key).Text() != expected {
 			t.Fatalf("%s version did not preserve authored intent", key)
@@ -35,13 +34,8 @@ func TestEnvironmentDependencyVersionsPreserveExplicitIntent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The context-independent versions stay at their compiled default, because
-	// no Environment can move them.
-	if got := selection.Versions(); got != (tooltable.DependencyVersions{Python: "latest", Ansible: "latest", Podman: "latest", OpenSSH: "latest", NMState: "latest", Libvirt: "latest", InstallerMedia: "latest", Helm: "4.3.0", Govc: "0.54.0", Virtctl: "1.9.0"}) {
+	if got := selection.Versions(); got != (tooltable.DependencyVersions{Libvirt: "latest", Helm: "4.3.0", Govc: "0.54.0", Virtctl: "1.9.0"}) {
 		t.Fatalf("selection did not receive the complete normalized version intent: %#v", got)
-	}
-	if got := selection.Versions().Baseline(); got != tooltable.DefaultDependencyVersions().Baseline() {
-		t.Fatalf("a context moved the baseline version intent: %#v", got)
 	}
 	tools, err := controller.SelectTools(state.Effective())
 	if err != nil || len(tools) != 0 {
@@ -90,8 +84,6 @@ func TestEnvironmentDependencyVersionsRejectAmbiguousOverrides(t *testing.T) {
 		{"range", "helm: '^4.0.0'", "api.value", "helm"},
 		{"whitespace", "virtctl: ' 1.9.1'", "api.value", "virtctl"},
 		{"latest client", "helm: latest", "api.value", "helm"},
-		{"package expression", "libvirt: '>=5.0'", "api.value", "libvirt"},
-		{"package path", "libvirt: '../release'", "api.value", "libvirt"},
 		{"null", "govc: null", "api.type", "govc"},
 		{"number", "helm: 4", "api.type", "helm"},
 	} {
@@ -101,6 +93,19 @@ func TestEnvironmentDependencyVersionsRejectAmbiguousOverrides(t *testing.T) {
 			trustFailure(t, controllerInputs(environment, serviceHost), tc.code, "$.spec.dependencyVersions"+field)
 			inherited := serviceEnvironment + "  defaults:\n    Environment:\n      dependencyVersions: {" + tc.value + "}\n"
 			trustFailure(t, controllerInputs(inherited, serviceHost), tc.code, "$.spec.defaults.Environment.dependencyVersions"+field)
+		})
+	}
+}
+
+// The libvirt client runs whatever the host's repositories provide, so the
+// Environment names no libvirt release: latest and a NEVRA alike are unknown
+// fields, with no converter (B676).
+func TestTheLibvirtDependencyVersionIsAnUnknownField(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{"latest", "'0:10.10.0-7.el9'"} {
+		t.Run(value, func(t *testing.T) {
+			environment := serviceEnvironment + "  dependencyVersions: {libvirt: " + value + "}\n"
+			trustFailure(t, controllerInputs(environment, serviceHost), "api.field", "$.spec.dependencyVersions.libvirt")
 		})
 	}
 }

@@ -43,13 +43,11 @@ documented identity.
 [controller stage](../state-reconciliation.md#stages-and-the-pause-boundary)
 installs. Fields emit in the following order. Every field is optional and
 accepts a string; omission means the default release the build's
-[tool table](../controller.md#the-tool-table) names for a client, and `latest`
-for libvirt. Admission preserves authored values and does not materialize
+[tool table](../controller.md#the-tool-table) names for a client. Admission preserves authored values and does not materialize
 release numbers or contact publishers.
 
 | Field | Dependency | Exact override |
 | --- | --- | --- |
-| `libvirt` | Native libvirt client, including `virsh` | `latest`; the grammar admits a distribution package version or `[EPOCH:]VERSION-RELEASE`, which a plan refuses ([refusal table](#refusal-table)). |
 | `helm` | Helm | An exact publisher release tag, optionally prefixed by `v`, at or above the build's minimum. |
 | `govc` | Optional tool-table pin; the vSphere Machine adapter uses the locked pyVmomi SDK | An exact publisher release tag, optionally prefixed by `v`, at or above the build's minimum. |
 | `virtctl` | Upstream KubeVirt client | An exact publisher release tag, optionally prefixed by `v`, at or above the build's minimum. |
@@ -58,29 +56,21 @@ The private interpreter, `ansible-core` and the baseline native packages have
 no field here. They are [host prerequisites](../controller.md): one prepared
 host serves every context, so no single Environment may move their versions.
 `python`, `ansible`, `podman`, `openssh` and `nmstate` are therefore rejected
-like any other unknown key.
+like any other unknown key. So is `libvirt`: the controller stage installs the
+libvirt client the host's own repositories provide, through the host's dnf,
+so no Environment names its release.
 
 A client takes no `latest`: the build's default replaces it, and a newer
 release is a new build or a declared one. A declared release below the
 build's minimum, or one without a leading `MAJOR.MINOR.PATCH`, refuses at plan
-while its client is selected ([refusal table](#refusal-table)). For the
-libvirt client the controller stage
-installs whatever the host's own repositories provide, through the host's dnf,
-so a selected libvirt closure with any other `libvirt` value refuses at plan,
-naming the Environment and the remedy of removing the field, and the stage
-refuses a frozen request that carries one
-([the controller stage](../controller.md#the-controller-stage)); the pin is
-tracked as [B676](../milestones/backlog.md#b676). Version
+while its client is selected ([refusal table](#refusal-table)). Version
 ranges, wildcards, nulls and empty strings are invalid. A client release tag,
 after its optional `v`, is at most 95 ASCII characters, starts with a digit,
 and otherwise contains only alphanumerics or `._+-`; any tag the publisher
-publishes, prereleases included, is a valid exact pin. Native values are at
-most 96 ASCII characters, start with an alphanumeric character, and otherwise
-contain only alphanumerics or `._+~^:-`.
+publishes, prereleases included, is a valid exact pin.
 
 The selected desired-state graph determines which dependencies are needed.
-An override alone does not select an unused libvirt, Helm, govc or virtctl
-client. Native package dependencies are whatever the host's dnf resolves; they are
+An override alone does not select an unused Helm, govc or virtctl client. Native package dependencies are whatever the host's dnf resolves; they are
 not individually configurable. An incompatible or unavailable exact request
 fails with a dependency diagnostic rather than silently substituting another
 root version. The controller adapter runs the `ansible-core` release the
@@ -99,7 +89,6 @@ For example:
 ```yaml
 spec:
   dependencyVersions:
-    libvirt: latest
     helm: "4.3.2"
     virtctl: "1.10.0"
 ```
@@ -599,7 +588,6 @@ Environment.
 | Proxy authentication | `spec.connection.auth.proxyAuthRef` on the selected external `Proxy` | `this executable's controller stage acquires through no authenticated proxy, and <proxy> sets spec.connection.auth.proxyAuthRef` | `select direct: {} or an external Proxy that needs no authentication in spec.proxy on <machine>` |
 | Private trust | `spec.connection.trustBundleRef` on the selected external `Proxy` | `this executable's controller stage trusts only the host's system trust store, and <proxy> sets spec.connection.trustBundleRef` | `select direct: {} or an external Proxy without spec.connection.trustBundleRef that the host's system trust store verifies in spec.proxy on <machine>` |
 | HTTP proxy alone | `spec.connection.httpProxy` without `spec.connection.httpsProxy` on the selected external `Proxy` | `every dependency source is HTTPS, so the spec.connection.httpProxy of <proxy> alone selects no controller acquisition route` | `set connection.httpsProxy on <proxy> to the proxy endpoint; every dependency source is HTTPS` |
-| Libvirt release pin | `spec.dependencyVersions.libvirt` other than `latest`, with the libvirt client selected | `this executable's controller stage installs the libvirt release the host's repositories provide, and <environment> pins spec.dependencyVersions.libvirt` | `remove spec.dependencyVersions.libvirt from <environment>` |
 | Client release below the minimum | `spec.dependencyVersions.<tool>` older than the minimum this executable's tool table holds, with that client selected | `this executable accepts <tool> <minimum> or newer, and <environment> declares <release> in spec.dependencyVersions.<tool>` | `declare <tool> <minimum> or newer in spec.dependencyVersions.<tool> of <environment>, or remove it for this build's default` |
 | Client release without MAJOR.MINOR.PATCH | `spec.dependencyVersions.<tool>` with no leading `MAJOR.MINOR.PATCH`, with that client selected | `this executable holds <tool> to <minimum> or newer by its MAJOR.MINOR.PATCH, and <environment> declares <release> in spec.dependencyVersions.<tool>, which names none` | `declare <tool> <minimum> or newer in spec.dependencyVersions.<tool> of <environment>, or remove it for this build's default` |
 | Unpinned client behind the artifact mirror | a selected public-origin client at a release the tool table does not pin, with `spec.mirror.artifacts` | `with spec.mirror.artifacts, this executable acquires a public-origin client only at a release its tool table pins, and <environment> selects <tool> <release>, whose checksum only its publisher holds` | `declare no <tool> release in spec.dependencyVersions of <environment> so it takes this build's pinned default, or remove spec.mirror.artifacts` |

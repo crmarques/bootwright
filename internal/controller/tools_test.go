@@ -242,7 +242,7 @@ func TestTargetCLIVersionOverridesRejectMalformedSelections(t *testing.T) {
 }
 
 func TestTargetCLIVersionsCoexistWithOtherDependencyOverrides(t *testing.T) {
-	versions := api.MapValue().With("libvirt", api.StringValue("latest"))
+	versions := api.MapValue()
 	for _, dependency := range []string{"helm", "govc", "virtctl"} {
 		versions = versions.With(dependency, api.StringValue("9.9.9"))
 	}

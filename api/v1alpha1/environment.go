@@ -19,7 +19,6 @@ func environmentSchema() *Shape {
 // context-independent setup, which reads no Environment.
 func dependencyVersions() *Shape {
 	return record(
-		field("libvirt", lexical(LexicalPackageVersion)),
 		field("helm", lexical(LexicalCLIVersion)), field("govc", lexical(LexicalCLIVersion)), field("virtctl", lexical(LexicalCLIVersion)),
 	)
 }
