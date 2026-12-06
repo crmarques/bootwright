@@ -174,6 +174,7 @@ func (s Service) observeServing(ctx context.Context, run invocation, proof Block
 			return err
 		}
 		observed, unobserved = capability.Observe(ctx, execution)
+		observed = acceptedObservation(capability, proof.Block, reconciliation.Apply, observed, unobserved)
 		ClearProduced(observed.Produced)
 		observed.Produced = nil
 		return nil
@@ -191,6 +192,9 @@ func (s Service) observeServing(ctx context.Context, run invocation, proof Block
 		return servingReading{ready: true}, nil
 	}
 	read := string(observed.Effect)
+	if observed.Unknown != nil {
+		return servingReading{read: read + " (" + observed.Unknown.Unresolved().Reason + ")"}, nil
+	}
 	if reason, explained := capability.Unresolved(reconciliation.Apply, proof.Block, observed.Evidence, nil); explained && reason.Reason != "" {
 		read += " (" + reason.Reason + ")"
 	}

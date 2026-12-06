@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"path"
@@ -117,6 +118,27 @@ func TestADoneServingStepThatStoppedRefusesItsDependentBeforeAnyEffect(t *testin
 	if _, found, err := storeIn(run).LastResolution(ctx, run.operation.ID, "server", server.Attempts); err != nil || found {
 		t.Fatalf("the re-proof recorded a resolution of the server: %t, %v", found, err)
 	}
+}
+
+func TestBorrowingRefusesInvalidServingEvidence(t *testing.T) {
+	t.Parallel()
+	h := servingHarness(t, 1)
+	h.capability.outcomeFor = map[string]Result{"install-0": {Outcome: reconciliation.OutcomeFailed}}
+	if _, err := apply(h); err == nil {
+		t.Fatal("an apply whose borrowing step failed completed")
+	}
+	run := unsettledRun(t, h)
+	resetCalls(h, reconciliation.EffectCompleted)
+	h.capability.rejects = func(block reconciliation.Block, _ reconciliation.Verb, _ json.RawMessage) error {
+		if block.ID == "server" {
+			return errors.New("invalid test evidence")
+		}
+		return nil
+	}
+	if _, err := apply(h); firstCode(err) != applyServingUnready.Code {
+		t.Fatalf("continuing with invalid serving evidence returned %v", diagnostics.Of(err))
+	}
+	requireUnstarted(t, run, "install-0", reconciliation.BlockFailed, 1)
 }
 
 func TestOneReadinessRunPerServingBlockPerInvocation(t *testing.T) {
