@@ -324,15 +324,18 @@ func (c ReplicationCapability) retirement(ctx context.Context, e lifecycle.Execu
 	if err != nil {
 		return nil, err
 	}
-	return reconciliation.Freeze(struct {
-		Object       string   `json:"object"`
-		Owner        string   `json:"owner"`
-		PendingErase []string `json:"pendingErase,omitempty"`
-		Primary      string   `json:"primary"`
-		RetiredWith  []string `json:"retiredWith"`
-		Secondary    string   `json:"secondary"`
-	}{r.Object, e.ApplyOperation, pending, FSIDFor(e.ApplyOperation, r.Primary.Cluster), machines, FSIDFor(e.ApplyOperation, r.Secondary.Cluster)}, "Ceph replication retirement")
+	return reconciliation.Freeze(replicationRetirement{r.Object, e.ApplyOperation, pending, FSIDFor(e.ApplyOperation, r.Primary.Cluster), machines, FSIDFor(e.ApplyOperation, r.Secondary.Cluster)}, "Ceph replication retirement")
 }
+
+type replicationRetirement struct {
+	Object       string   `json:"object"`
+	Owner        string   `json:"owner"`
+	PendingErase []string `json:"pendingErase,omitempty"`
+	Primary      string   `json:"primary"`
+	RetiredWith  []string `json:"retiredWith"`
+	Secondary    string   `json:"secondary"`
+}
+
 func (c ReplicationCapability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
 	return c.removal().Destroy(ctx, e)
 }
