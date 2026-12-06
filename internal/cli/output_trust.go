@@ -167,7 +167,7 @@ type trustResult struct {
 	Hosts    []trustHost `json:"hosts"`
 }
 
-func (trustResult) documentedResult() {}
+func (trustResult) resultKind() string { return "Trust" }
 
 type trustHost struct {
 	Machine             string `json:"machine"`

@@ -24,7 +24,7 @@ type controllerPresentation struct {
 	Next         string                         `json:"next"`
 }
 
-func (controllerPresentation) documentedResult() {}
+func (controllerPresentation) resultKind() string { return "ControllerSetup" }
 
 type installCheckResult struct {
 	Context  string                        `json:"context,omitempty"`
@@ -36,7 +36,7 @@ type installCheckResult struct {
 	Next     string                        `json:"next"`
 }
 
-func (installCheckResult) documentedResult() {}
+func (installCheckResult) resultKind() string { return "InstallCheck" }
 
 type toolCheckPresentation struct {
 	Executable    string   `json:"executable"`

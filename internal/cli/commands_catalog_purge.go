@@ -53,7 +53,7 @@ type catalogPurgePresentation struct {
 	Entries []catalogPurgeRow `json:"entries"`
 }
 
-func (catalogPurgePresentation) documentedResult() {}
+func (catalogPurgePresentation) resultKind() string { return "CatalogPurge" }
 
 type catalogPurgeRow struct {
 	Name         string   `json:"name"`

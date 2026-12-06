@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "MediaList",
     "media": [
       {
         "name": "rhel-9.8-x86_64-boot.iso",

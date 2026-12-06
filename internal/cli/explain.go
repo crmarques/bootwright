@@ -25,7 +25,7 @@ type explainPresentation struct {
 	Stops []explainedStop `json:"stops"`
 }
 
-func (explainPresentation) documentedResult() {}
+func (explainPresentation) resultKind() string { return "StopExplanation" }
 
 func explained(stop diagnostics.Stop) explainedStop {
 	return explainedStop{Code: stop.Code, Level: string(stop.Level), Certainty: string(stop.Certainty), Cause: string(stop.Cause), Fault: string(stop.Fault),

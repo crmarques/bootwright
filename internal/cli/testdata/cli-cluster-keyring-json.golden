@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "Export",
     "export": {
       "mediaType": "text/plain",
       "encoding": "utf-8",

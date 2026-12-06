@@ -505,7 +505,7 @@ type setupLockedWheel struct {
 	SHA256   string `json:"sha256"`
 }
 
-func (setupPlanResult) documentedResult() {}
+func (setupPlanResult) resultKind() string { return "ControllerSetupPlan" }
 
 func controllerPlatform(report *prerequisites.Report) string {
 	return escapeDisplayLine(report.Platform.OS + " " + report.Platform.Release + "/" + report.Platform.Architecture)

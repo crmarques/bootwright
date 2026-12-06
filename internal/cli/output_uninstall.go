@@ -26,7 +26,7 @@ type uninstallActionPresentation struct {
 	Items       []string `json:"items"`
 }
 
-func (uninstallPresentation) documentedResult() {}
+func (uninstallPresentation) resultKind() string { return "Uninstall" }
 
 func (p *ControllerPresenter) PresentUninstallPlan(ctx context.Context, plan prerequisites.UninstallPlan) error {
 	if err := ctx.Err(); err != nil {

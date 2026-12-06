@@ -52,7 +52,7 @@ type policySet struct {
 	Grants  []policyGrantView `json:"grants"`
 }
 
-func (policySet) documentedResult() {}
+func (policySet) resultKind() string { return "PolicySet" }
 
 type policyShown struct {
 	Context   string              `json:"context"`
@@ -60,21 +60,21 @@ type policyShown struct {
 	Policy    *policyDocumentView `json:"policy,omitempty"`
 }
 
-func (policyShown) documentedResult() {}
+func (policyShown) resultKind() string { return "Policy" }
 
 type policyDeletion struct {
 	Context string `json:"context"`
 	Deleted bool   `json:"deleted"`
 }
 
-func (policyDeletion) documentedResult() {}
+func (policyDeletion) resultKind() string { return "PolicyDeletion" }
 
 type policyPermissions struct {
 	Context string            `json:"context"`
 	Grants  []policyGrantView `json:"grants"`
 }
 
-func (policyPermissions) documentedResult() {}
+func (policyPermissions) resultKind() string { return "PolicyPermissions" }
 
 type policyGrantView struct {
 	Name        string              `json:"name"`

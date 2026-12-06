@@ -70,7 +70,7 @@ type diskCheckPresentationRow struct {
 	Stable   bool   `json:"stable"`
 }
 
-func (diskCheckPresentation) documentedResult() {}
+func (diskCheckPresentation) resultKind() string { return "DiskCheck" }
 
 func renderDiskCheck() commandRenderer {
 	return commandRenderer{human: func(r *Runner, c renderCall) (bool, error) {

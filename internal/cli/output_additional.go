@@ -60,13 +60,13 @@ type contextPresentation struct {
 	Context contextSummaryPresentation `json:"context"`
 }
 
-func (contextPresentation) documentedResult() {}
+func (contextPresentation) resultKind() string { return "ContextSelection" }
 
 type contextListPresentation struct {
 	Contexts []contextSummaryPresentation `json:"contexts"`
 }
 
-func (contextListPresentation) documentedResult() {}
+func (contextListPresentation) resultKind() string { return "ContextList" }
 
 type contextAdmissionPresentation struct {
 	Context      contextSummaryPresentation `json:"context"`
@@ -76,7 +76,7 @@ type contextAdmissionPresentation struct {
 	Checked      bool                       `json:"checked,omitempty"`
 }
 
-func (contextAdmissionPresentation) documentedResult() {}
+func (contextAdmissionPresentation) resultKind() string { return "ContextAdmission" }
 
 type contextDeletionPresentation struct {
 	Name                 string   `json:"name"`
@@ -86,7 +86,7 @@ type contextDeletionPresentation struct {
 	ReleasedReservations []string `json:"releasedReservations"`
 }
 
-func (contextDeletionPresentation) documentedResult() {}
+func (contextDeletionPresentation) resultKind() string { return "ContextDeletion" }
 
 type secretMutationPresentation struct {
 	Context        resultContext `json:"context"`
@@ -98,7 +98,7 @@ type secretMutationPresentation struct {
 	Parts          []string      `json:"parts"`
 }
 
-func (secretMutationPresentation) documentedResult() {}
+func (secretMutationPresentation) resultKind() string { return "SecretMutation" }
 
 type rebindPresentation struct {
 	Outcome      string `json:"outcome"`
@@ -106,7 +106,7 @@ type rebindPresentation struct {
 	Reservations int    `json:"reservations"`
 }
 
-func (rebindPresentation) documentedResult() {}
+func (rebindPresentation) resultKind() string { return "ControllerRebind" }
 
 type mediaMutationPresentation struct {
 	Name    string `json:"name"`
@@ -115,7 +115,7 @@ type mediaMutationPresentation struct {
 	SHA256  string `json:"sha256,omitempty"`
 }
 
-func (mediaMutationPresentation) documentedResult() {}
+func (mediaMutationPresentation) resultKind() string { return "MediaMutation" }
 
 type encryptionSelectionPresentation struct {
 	Type       string          `json:"type"`
@@ -133,7 +133,7 @@ type encryptionMutationPresentation struct {
 	ReencryptedParts    int                             `json:"reencryptedParts"`
 }
 
-func (encryptionMutationPresentation) documentedResult() {}
+func (encryptionMutationPresentation) resultKind() string { return "EncryptionMutation" }
 
 type exportPresentation struct {
 	MediaType string `json:"mediaType"`
@@ -145,7 +145,7 @@ type exportResult struct {
 	Export exportPresentation `json:"export"`
 }
 
-func (exportResult) documentedResult() {}
+func (exportResult) resultKind() string { return "Export" }
 
 func exportedResult(mediaType string, value []byte) exportResult {
 	encoding, content := "utf-8", string(value)
@@ -188,7 +188,7 @@ type helpPresentation struct {
 	Flags       []helpFlagPresentation    `json:"flags"`
 }
 
-func (helpPresentation) documentedResult() {}
+func (helpPresentation) resultKind() string { return "Help" }
 
 func (r *Runner) writeSelectedHelp(command *cobra.Command) error {
 	if !structuredFormat(r.config.Presentation.Format) {
@@ -225,7 +225,7 @@ type versionPresentation struct {
 	VulnerabilityCheck string `json:"vulnerabilityCheck"`
 }
 
-func (versionPresentation) documentedResult() {}
+func (versionPresentation) resultKind() string { return "Version" }
 
 func (r *Runner) writeSelectedVersion() error {
 	if !structuredFormat(r.config.Presentation.Format) {
@@ -253,7 +253,7 @@ type schemaPresentation struct {
 	Schema json.RawMessage `json:"schema"`
 }
 
-func (schemaPresentation) documentedResult() {}
+func (schemaPresentation) resultKind() string { return "APISchema" }
 
 func (r *Runner) writeSelectedSchema() error {
 	data, err := api.JSONSchema()
@@ -272,7 +272,7 @@ type billOfMaterialsPresentation struct {
 	BOM    json.RawMessage `json:"bom"`
 }
 
-func (billOfMaterialsPresentation) documentedResult() {}
+func (billOfMaterialsPresentation) resultKind() string { return "BillOfMaterials" }
 
 func (r *Runner) writeSelectedBillOfMaterials() error {
 	if r.config.BillOfMaterials == nil {

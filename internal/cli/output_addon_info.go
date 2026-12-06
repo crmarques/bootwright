@@ -34,7 +34,7 @@ type addOnInfoDocument struct {
 	Package addOnInfoPresentation `json:"package"`
 }
 
-func (addOnInfoDocument) documentedResult() {}
+func (addOnInfoDocument) resultKind() string { return "AddOnInfo" }
 
 func writeAddOnInfo(out io.Writer, command string, result *catalog.DescribeResult, structured bool) error {
 	p := result.Package

@@ -20,7 +20,7 @@ type updatePolicyResult struct {
 	Reasons  []string             `json:"reasons"`
 }
 
-func (updatePolicyResult) documentedResult() {}
+func (updatePolicyResult) resultKind() string { return "UpdatePolicy" }
 
 type updatePolicyRule struct {
 	ID        string   `json:"id"`
@@ -137,7 +137,7 @@ type historyResult struct {
 	ApplyInvocationLimit int                     `json:"applyInvocationLimit"`
 }
 
-func (historyResult) documentedResult() {}
+func (historyResult) resultKind() string { return "LifecycleHistory" }
 
 type desiredSelectionHistory struct {
 	Coverage   string             `json:"coverage"`

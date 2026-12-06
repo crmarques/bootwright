@@ -39,7 +39,7 @@ type acquisitionsPresentation struct {
 	Acquisitions []acquisitionPresentation `json:"acquisitions"`
 }
 
-func (acquisitionsPresentation) documentedResult() {}
+func (acquisitionsPresentation) resultKind() string { return "Acquisitions" }
 
 func acquisitionsCommand() commandSpec {
 	return available(commandSpec{path: "render acquisitions", results: []jsonResult{acquisitionsPresentation{}}, render: renderAcquisitions(), validate: validateRenderAcquisitions, classify: classifyRules{localInput: hasInputDir}, example: "--input-dir ./input", invoke: Services.invokeRenderAcquisitions, short: "List every artifact the selected desired state acquires",

@@ -31,7 +31,7 @@ type adminCredentialsPresentation struct {
 	Logins  []adminLoginPresentation `json:"logins"`
 }
 
-func (adminCredentialsPresentation) documentedResult() {}
+func (adminCredentialsPresentation) resultKind() string { return "AdminCredentials" }
 
 func writeAdminCredentials(out io.Writer, command string, result *lifecycle.UpdateAdminCredentialsResult, structured bool) error {
 	logins := make([]adminLoginPresentation, 0, len(result.Logins))

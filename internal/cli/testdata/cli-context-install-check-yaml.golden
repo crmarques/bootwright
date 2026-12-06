@@ -3,6 +3,7 @@ command: "install"
 ok: false
 exitCode: 1
 result:
+  kind: "InstallCheck"
   context: "lab"
   machine: "controller"
   tools:

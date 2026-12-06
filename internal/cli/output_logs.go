@@ -17,7 +17,7 @@ type logsResult struct {
 	Events    []logsEvent `json:"events"`
 }
 
-func (logsResult) documentedResult() {}
+func (logsResult) resultKind() string { return "LogsEvents" }
 
 type logsEvent struct {
 	Time       string `json:"time"`
@@ -37,7 +37,7 @@ type logsOutputResult struct {
 	Output    exportPresentation `json:"output"`
 }
 
-func (logsOutputResult) documentedResult() {}
+func (logsOutputResult) resultKind() string { return "LogsOutput" }
 
 type logsSource struct {
 	Kind       string `json:"kind"`

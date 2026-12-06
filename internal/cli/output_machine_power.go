@@ -27,7 +27,7 @@ type machinePowerRowPresentation struct {
 	Logs          []string `json:"logs"`
 }
 
-func (machinePowerPresentation) documentedResult() {}
+func (machinePowerPresentation) resultKind() string { return "MachinePower" }
 
 func validMachinePower(result *power.Results, failed bool) bool {
 	if result == nil || result.Context == "" || result.Verb == "" || len(result.Machines) == 0 {
@@ -212,7 +212,7 @@ type machineMediaStatusRowPresentation struct {
 	Media   string `json:"media"`
 }
 
-func (machineMediaStatusPresentation) documentedResult() {}
+func (machineMediaStatusPresentation) resultKind() string { return "MachineMediaStatus" }
 
 func writeMachineMediaStatus(out io.Writer, command string, result *power.MediaStatusResult, jsonMode bool) error {
 	if jsonMode {

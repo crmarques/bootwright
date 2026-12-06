@@ -46,7 +46,7 @@ func writeOriginListing(out io.Writer, result *compilation.EffectiveResult) erro
 	return err
 }
 
-func (effectiveResult) documentedResult() {}
+func (effectiveResult) resultKind() string { return "EffectiveState" }
 
 func writeEffective(ctx context.Context, out io.Writer, command string, result *compilation.EffectiveResult, jsonMode bool, encode func(context.Context, api.Catalog) ([]byte, error)) error {
 	if err := ctx.Err(); err != nil {

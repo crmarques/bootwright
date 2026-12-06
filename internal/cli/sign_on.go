@@ -45,7 +45,7 @@ type signOnPresentation struct {
 	SignOn  signOnStatePresentation `json:"signOn"`
 }
 
-func (signOnPresentation) documentedResult() {}
+func (signOnPresentation) resultKind() string { return "SignOn" }
 
 func writeSignOn(out io.Writer, command string, result *lifecycle.SignOnResult, structured bool) error {
 	logins := make([]string, 0, len(result.LocalLogins))

@@ -30,11 +30,43 @@ type commandEnvelope struct {
 const outputSchemaVersion = "v1alpha1"
 
 func newEnvelope(command string, exitCode int, result jsonResult, reported []diagnostic, logs []string) commandEnvelope {
+	if result != nil {
+		result = resultWithKind{result}
+	}
 	return commandEnvelope{
 		SchemaVersion: outputSchemaVersion, Command: escapeDisplayLine(command),
 		OK: exitCode == 0, ExitCode: exitCode, Result: result,
 		Diagnostics: reported, Logs: logs,
 	}
+}
+
+// resultWithKind prefixes the result discriminator without changing its
+// members or the spelling of strings in the public envelope.
+type resultWithKind struct{ jsonResult }
+
+func (result resultWithKind) MarshalJSON() ([]byte, error) {
+	var encoded bytes.Buffer
+	encoder := json.NewEncoder(&encoded)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(result.jsonResult); err != nil {
+		return nil, err
+	}
+	object := bytes.TrimSpace(encoded.Bytes())
+	if bytes.Equal(object, []byte("null")) {
+		return object, nil
+	}
+	if len(object) < 2 || object[0] != '{' {
+		return nil, fmt.Errorf("structured result %s must encode as an object", result.resultKind())
+	}
+	kind, err := json.Marshal(result.resultKind())
+	if err != nil {
+		return nil, err
+	}
+	prefixed := append([]byte(`{"kind":`), kind...)
+	if len(object) > 2 {
+		prefixed = append(prefixed, ',')
+	}
+	return append(prefixed, object[1:]...), nil
 }
 
 func writeEnvelope(out io.Writer, envelope commandEnvelope) error {
@@ -116,7 +148,7 @@ func plainYAMLKey(key string) bool {
 // jsonResult is a command's documented structured result. Only the result types this
 // package declares implement it, so a domain value, whose field names and
 // shape belong to its own package, can never be encoded as a result.
-type jsonResult interface{ documentedResult() }
+type jsonResult interface{ resultKind() string }
 
 // admissionCounts are the admission counts a result reports.
 type admissionCounts struct {
@@ -137,7 +169,7 @@ type validationResult struct {
 	Advisories                []diagnostic    `json:"advisories"`
 }
 
-func (validationResult) documentedResult() {}
+func (validationResult) resultKind() string { return "Validation" }
 
 func displayCounts(counts compilation.Counts) admissionCounts {
 	return admissionCounts{FilesSeen: counts.FilesSeen, ObjectsDecoded: counts.ObjectsDecoded}

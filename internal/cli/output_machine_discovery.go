@@ -45,8 +45,8 @@ type discoveryDiskPresentation struct {
 	Hidden               bool   `json:"hidden"`
 }
 
-func (machineDiscoveryPresentation) documentedResult() {}
-func (diskInventoriesPresentation) documentedResult()  {}
+func (machineDiscoveryPresentation) resultKind() string { return "MachineDiscovery" }
+func (diskInventoriesPresentation) resultKind() string  { return "DiskInventories" }
 
 func displayMachineDiscovery(result *diskdiscovery.DiscoverResult) machineDiscoveryPresentation {
 	out := machineDiscoveryPresentation{Operation: displayOperation(result.Operation), Inventories: displayDiskInventories(result.Inventories)}

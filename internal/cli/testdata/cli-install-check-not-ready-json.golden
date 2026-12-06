@@ -4,6 +4,7 @@
   "ok": false,
   "exitCode": 1,
   "result": {
+    "kind": "InstallCheck",
     "outcome": "not-ready",
     "platform": "fedora 43/amd64",
     "checks": [

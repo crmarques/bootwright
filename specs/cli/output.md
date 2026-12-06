@@ -321,7 +321,7 @@ compact object with the following envelope fields in this order. Live SSH
 sessions refuse this representation before dispatch.
 
 ```json
-{"schemaVersion":"v1alpha1","command":"validate","ok":true,"exitCode":0,"result":{},"diagnostics":[],"logs":[]}
+{"schemaVersion":"v1alpha1","command":"context list","ok":true,"exitCode":0,"result":{"kind":"ContextList","contexts":[]},"diagnostics":[],"logs":[]}
 ```
 
 | Field | Contract |
@@ -330,69 +330,84 @@ sessions refuse this representation before dispatch.
 | `command` | Canonical resolved command path without the executable. |
 | `ok` | `true` if and only if `exitCode` is `0`. |
 | `exitCode` | Exact Bootwright process exit status: `0`, `1`, `2`, or `130`, `4` only for an `apply`, `destroy` or `diff` [refused before it started](../cli.md#lifecycle-exit-status), and `3` or `5` only for a `diff --exit-code` that found a difference or only objects it could not read, whose `result` is the comparison and whose `diagnostics` hold only its `controller.outdated-client` warnings. |
-| `result` | Command-specific object, or JSON `null` when no trustworthy result exists. |
+| `result` | Command-specific object with `kind` as its first member, or JSON `null` when no trustworthy result exists. |
 | `diagnostics` | Ordered diagnostic objects; empty when none. |
 | `logs` | Ordered safe paths relative to the [log root](../contexts/log-root.md) for private logs actually created; empty when none. |
 
-Successful result objects have stable top-level fields. `TestCommandResultFieldRegistryMatchesSpec`
-derives this registry from the CLI-owned DTO JSON tags and checks every available
-non-session command and every result type. Conditional variants contribute
-optional fields; unavailable commands return a null result. Explicit `--help`
-uses the `help` result row. Nested shapes
-are pinned by the [CLI result types](../../internal/cli/json_results_test.go)
-and their output goldens:
+The [result registry](#result-kinds-and-members) lists the fields of each kind.
+[Structured result details](#structured-result-details) define nested members.
 
-| Command | Result fields |
-| --- | --- |
-| `apply`, `destroy`, `machine enroll` | optional `keepGoing`, optional `remaining`, optional `retiringWithHosts`, `context`, `verb`, `steps`, optional `blocks`, optional `settled`, optional `recovered`, optional `next`, optional `remainingSteps`, optional `scope`, optional `remains`, `receipt`, optional `checks`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `releases`, optional `takesBack`, optional `powersOn`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `plan` |
-| `catalog add-ons info` | `package` |
-| `catalog add-ons list` | `addOns` |
-| `catalog artifact add`, `catalog artifact delete` | `name`, `outcome`, `size`, `sha256` |
-| `catalog artifact list`, `catalog artifact show` | `artifacts` |
-| `catalog artifact purge`, `catalog media purge` | `catalog`, `force`, `dryRun`, `entries` |
-| `catalog media add`, `catalog media delete` | `name`, `outcome`, `size`, optional `sha256` |
-| `catalog media list` | `media` |
-| `catalog schema` | `format`, `schema` |
-| `cluster info` | `context`, `clusters`, `storage` |
-| `cluster keyring`, `cluster kubeconfig`, `completion bash`, `completion fish`, `completion powershell`, `completion zsh`, `secret show` | `export` |
-| `cluster kubectl`, `cluster oc` | `context`, `cluster`, `client`, `arguments`, `kubeconfigCommand`, `instructions` |
-| `cluster list` | `context`, `clusters` |
-| `cluster sign-on resume`, `cluster sign-on suspend` | `context`, `cluster`, `signOn` |
-| `cluster update-admin-creds` | `context`, `cluster`, `logins` |
-| `context current`, `context use` | `context` |
-| `context delete` | `name`, `outcome`, `currentCleared`, `orphansAbandoned`, `releasedReservations` |
-| `context init`, `context update` | `context`, `counts`, `filesCopied`, `inputChanged`, optional `checked` |
-| `context list` | `contexts` |
-| `diff` | `context`, `selectedRevision`, optional `operation`, optional `input`, optional `adds`, optional `plan`, optional `observed`, optional `blocks`, optional `objects`, optional `files`, optional `summary`, optional `outdatedClients`, optional `baselineRevision`, optional `verdict`, optional `rules`, optional `changes`, optional `reasons` |
-| `explain` | `stops` |
-| `help` | `command`, `usage`, `description`, `commands`, `flags` |
-| `install` | optional `context`, optional `machine`, optional `route`, optional `dryRun`, `outcome`, `platform`, optional `checks`, optional `actions`, optional `requirements`, optional `files`, optional `preview`, optional `progress`, optional `receipt`, optional `next`, optional `tools` |
-| `logs` | optional `context`, optional `operation`, optional `verb`, optional `state`, optional `events`, optional `source`, optional `path`, optional `bytes`, optional `truncated`, optional `output` |
-| `machine bmc restart`, `machine media eject`, `machine restart`, `machine start`, `machine stop` | `context`, `verb`, `machines` |
-| `machine check` | `context`, `machine`, `checks` |
-| `machine cp` | `context`, `source`, `machines` |
-| `machine discover` | optional `keepGoing`, optional `checks`, optional `context`, optional `verb`, optional `steps`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `settled`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `releases`, optional `takesBack`, optional `powersOn`, optional `scope`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `remains`, optional `plan`, optional `receipt`, optional `operation`, optional `inventories`, optional `next` |
-| `machine disk-check` | `status`, `expectedBytes`, `wwnMatches`, optional `serialMatches`, `exactMatches`, `disks` |
-| `machine info`, `machine list` | `context`, `machines`, `powerRead` |
-| `machine inventory` | `inventories` |
-| `machine media status` | `context`, `machines` |
-| `machine trust` | `context`, `dryRun`, `pending`, `recorded`, `hosts` |
-| `policy delete` | `context`, `deleted` |
-| `policy permissions` | `context`, `grants` |
-| `policy set` | `context`, `checked`, `grants` |
-| `policy show` | `context`, `installed`, optional `policy` |
-| `rebind-host` | `outcome`, `bindings`, `reservations` |
-| `render acquisitions` | `acquisitions` |
-| `render effective` | optional `counts`, optional `effectiveState`, optional `origins`, optional `inputDir`, optional `outputDir`, optional `effectiveStatePath`, optional `objects` |
-| `sbom` | `format`, `bom` |
-| `secret check`, `secret info`, `secret list` | `context`, `secrets` |
-| `secret delete`, `secret generate`, `secret set` | `context`, optional `name`, `changed`, `unchanged`, `changedNames`, `unchangedNames`, `parts` |
-| `secret encryption init`, `secret encryption rotate` | `context`, `implementation`, `activeKey`, `changed`, `retiredKeys`, `reencryptedVersions`, `reencryptedParts` |
-| `secret encryption status` | `initialized`, `implementation`, `activeKey`, `keys`, `items` |
-| `status` | `context`, optional `verdict`, optional `mutationActive`, optional `holders`, optional `setupChecks`, optional `desired`, optional `clusters`, optional `storageClusters`, optional `shared`, optional `secrets`, optional `readiness`, optional `nextSteps`, optional `lifecycle`, optional `registration`, optional `handoff`, optional `contradictions`, optional `damaged`, optional `capacity`, optional `outdatedClients`, optional `paths`, optional `selectedRevision`, optional `currentOperation`, optional `coverage`, optional `operations`, optional `desiredSelections`, optional `applyInvocations`, optional `applyInvocationLimit` |
-| `uninstall` | `outcome`, `packages`, `paths`, `kept`, optional `actions` |
-| `validate` | `counts`, `excludedContainerClusters`, `excludedStorageClusters`, `advisories` |
-| `version` | `version`, `commit`, `source`, `go`, `target`, `dependencyBundle`, `vulnerabilityCheck` |
+## Result kinds and members
+
+`TestCommandResultFieldRegistryMatchesSpec` derives the required and optional
+members of each kind from the CLI result types. The required column lists
+members besides `kind`. Explicit `--help` yields `Help`. The
+[CLI result types](../../internal/cli/json_results_test.go) and output goldens
+pin nested shapes.
+
+| Command | Result kind | Required members | Optional members |
+| --- | --- | --- | --- |
+| `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `stops`, `stopsAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `scope`, `widens`, `anotherBuild`, `authorizationSteps`, `authorizations`, `remains`, `plan` |
+| `apply`, `destroy`, `machine enroll` | `LifecycleOperation` | `context`, `verb`, `steps`, `blocks`, `settled`, `recovered`, `next`, `receipt` | `keepGoing`, `remaining`, `retiringWithHosts`, `remainingSteps`, `scope`, `remains` |
+| `catalog add-ons info` | `AddOnInfo` | `package` |  |
+| `catalog add-ons list` | `AddOns` | `addOns` |  |
+| `catalog artifact add`, `catalog artifact delete` | `ArtifactMutation` | `name`, `outcome`, `size`, `sha256` |  |
+| `catalog artifact list`, `catalog artifact show` | `ArtifactList` | `artifacts` |  |
+| `catalog artifact purge`, `catalog media purge` | `CatalogPurge` | `catalog`, `force`, `dryRun`, `entries` |  |
+| `catalog media add`, `catalog media delete` | `MediaMutation` | `name`, `outcome`, `size` | `sha256` |
+| `catalog media list` | `MediaList` | `media` |  |
+| `catalog schema` | `APISchema` | `format`, `schema` |  |
+| `cluster info` | `ClusterInfo` | `context`, `clusters`, `storage` |  |
+| `cluster keyring`, `cluster kubeconfig`, `completion bash`, `completion fish`, `completion powershell`, `completion zsh`, `secret show` | `Export` | `export` |  |
+| `cluster kubectl`, `cluster oc` | `ClusterHandoff` | `context`, `cluster`, `client`, `arguments`, `kubeconfigCommand`, `instructions` |  |
+| `cluster list` | `ClusterList` | `context`, `clusters` |  |
+| `cluster sign-on resume`, `cluster sign-on suspend` | `SignOn` | `context`, `cluster`, `signOn` |  |
+| `cluster update-admin-creds` | `AdminCredentials` | `context`, `cluster`, `logins` |  |
+| `context current`, `context use` | `ContextSelection` | `context` |  |
+| `context delete` | `ContextDeletion` | `name`, `outcome`, `currentCleared`, `orphansAbandoned`, `releasedReservations` |  |
+| `context init`, `context update` | `ContextAdmission` | `context`, `counts`, `filesCopied`, `inputChanged` | `checked` |
+| `context list` | `ContextList` | `contexts` |  |
+| `diff` | `DesiredDiff` | `context`, `selectedRevision`, `operation`, `input`, `plan`, `observed`, `blocks`, `objects`, `files`, `summary` | `adds`, `outdatedClients` |
+| `diff` | `UpdatePolicy` | `context`, `selectedRevision`, `baselineRevision`, `verdict`, `rules`, `changes`, `reasons` |  |
+| `explain` | `StopExplanation` | `stops` |  |
+| `help` | `Help` | `command`, `usage`, `description`, `commands`, `flags` |  |
+| `install` | `ControllerSetup` | `dryRun`, `outcome`, `platform`, `checks`, `actions`, `requirements`, `files`, `progress`, `next` | `context`, `machine`, `route`, `preview`, `receipt` |
+| `install` | `ControllerSetupPlan` | `dryRun`, `outcome`, `platform`, `actions`, `requirements`, `files` |  |
+| `install` | `InstallCheck` | `outcome`, `platform`, `checks`, `next` | `context`, `machine`, `tools` |
+| `logs` | `LogsEvents` | `context`, `operation`, `verb`, `state`, `events` |  |
+| `logs` | `LogsOutput` | `source`, `path`, `bytes`, `output` | `truncated` |
+| `machine bmc restart`, `machine media eject`, `machine restart`, `machine start`, `machine stop` | `MachinePower` | `context`, `verb`, `machines` |  |
+| `machine check` | `MachineCheck` | `context`, `machine`, `checks` |  |
+| `machine cp` | `MachineCopy` | `context`, `source`, `machines` |  |
+| `machine discover` | `MachineDiscovery` | `operation`, `inventories` | `next` |
+| `machine disk-check` | `DiskCheck` | `status`, `expectedBytes`, `wwnMatches`, `exactMatches`, `disks` | `serialMatches` |
+| `machine info` | `MachineInfo` | `context`, `machines`, `powerRead` |  |
+| `machine inventory` | `DiskInventories` | `inventories` |  |
+| `machine list` | `MachineList` | `context`, `machines`, `powerRead` |  |
+| `machine media status` | `MachineMediaStatus` | `context`, `machines` |  |
+| `machine trust` | `Trust` | `context`, `dryRun`, `pending`, `recorded`, `hosts` |  |
+| `policy delete` | `PolicyDeletion` | `context`, `deleted` |  |
+| `policy permissions` | `PolicyPermissions` | `context`, `grants` |  |
+| `policy set` | `PolicySet` | `context`, `checked`, `grants` |  |
+| `policy show` | `Policy` | `context`, `installed` | `policy` |
+| `rebind-host` | `ControllerRebind` | `outcome`, `bindings`, `reservations` |  |
+| `render acquisitions` | `Acquisitions` | `acquisitions` |  |
+| `render effective` | `EffectiveState` | `counts`, `effectiveState` | `origins` |
+| `render effective` | `RenderedArtifacts` | `outputDir`, `effectiveStatePath`, `objects` | `inputDir` |
+| `sbom` | `BillOfMaterials` | `format`, `bom` |  |
+| `secret check` | `SecretCheck` | `context`, `secrets` |  |
+| `secret delete`, `secret generate`, `secret set` | `SecretMutation` | `context`, `changed`, `unchanged`, `changedNames`, `unchangedNames`, `parts` | `name` |
+| `secret encryption init`, `secret encryption rotate` | `EncryptionMutation` | `context`, `implementation`, `activeKey`, `changed`, `retiredKeys`, `reencryptedVersions`, `reencryptedParts` |  |
+| `secret encryption status` | `EncryptionStatus` | `initialized`, `implementation`, `activeKey`, `keys`, `items` |  |
+| `secret info` | `SecretInfo` | `context`, `secrets` |  |
+| `secret list` | `SecretList` | `context`, `secrets` |  |
+| `status` | `ContextStatus` | `context`, `mutationActive`, `setupChecks`, `desired`, `clusters`, `storageClusters`, `shared`, `secrets`, `readiness`, `nextSteps`, `lifecycle`, `handoff`, `contradictions` | `verdict`, `holders`, `registration`, `damaged`, `capacity`, `outdatedClients`, `paths` |
+| `status` | `LifecycleHistory` | `context`, `selectedRevision`, `coverage`, `operations`, `desiredSelections`, `applyInvocations`, `applyInvocationLimit` | `currentOperation` |
+| `uninstall` | `Uninstall` | `outcome`, `packages`, `paths`, `kept` | `actions` |
+| `validate` | `Validation` | `counts`, `excludedContainerClusters`, `excludedStorageClusters`, `advisories` |  |
+| `version` | `Version` | `version`, `commit`, `source`, `go`, `target`, `dependencyBundle`, `vulnerabilityCheck` |  |
+
+## Structured result details
 
 A `contexts` entry of `context list` whose context holds an operation that has
 not completed also carries `unfinished`, with the operation's `id`, `verb` and
@@ -543,7 +558,7 @@ The `validate` result orders its fields as listed above and has this exact
 shape:
 
 ```json
-{"counts":{"filesSeen":2,"objectsDecoded":4},"excludedContainerClusters":[],"excludedStorageClusters":[],"advisories":[]}
+{"kind":"Validation","counts":{"filesSeen":2,"objectsDecoded":4},"excludedContainerClusters":[],"excludedStorageClusters":[],"advisories":[]}
 ```
 
 `counts` contains only `filesSeen` and `objectsDecoded`, in that order, with

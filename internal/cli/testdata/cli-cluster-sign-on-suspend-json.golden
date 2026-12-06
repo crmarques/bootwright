@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "SignOn",
     "context": "lab",
     "cluster": "storage",
     "signOn": {

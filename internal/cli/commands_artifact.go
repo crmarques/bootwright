@@ -78,13 +78,13 @@ type artifactMutation struct {
 	SHA256  string `json:"sha256"`
 }
 
-func (artifactMutation) documentedResult() {}
+func (artifactMutation) resultKind() string { return "ArtifactMutation" }
 
 type artifactList struct {
 	Artifacts []artifactRow `json:"artifacts"`
 }
 
-func (artifactList) documentedResult() {}
+func (artifactList) resultKind() string { return "ArtifactList" }
 
 type artifactRow struct {
 	Name       string   `json:"name"`

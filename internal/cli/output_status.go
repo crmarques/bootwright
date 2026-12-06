@@ -83,7 +83,7 @@ func displayOutdatedClients(clients []lifecycle.OutdatedClient) []outdatedClient
 	return out
 }
 
-func (statusResult) documentedResult() {}
+func (statusResult) resultKind() string { return "ContextStatus" }
 
 type statusHandoff struct {
 	Ready   bool     `json:"ready"`

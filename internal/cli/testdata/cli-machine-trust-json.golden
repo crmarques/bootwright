@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "Trust",
     "context": "lab",
     "dryRun": false,
     "pending": 2,

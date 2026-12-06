@@ -392,7 +392,7 @@ type secretCheckResult struct {
 	Secrets []secretCheckRow `json:"secrets"`
 }
 
-func (secretCheckResult) documentedResult() {}
+func (secretCheckResult) resultKind() string { return "SecretCheck" }
 
 type secretCheckRow struct {
 	Name     string   `json:"name"`
@@ -409,7 +409,7 @@ type secretListResult struct {
 	Secrets []secretListRow `json:"secrets"`
 }
 
-func (secretListResult) documentedResult() {}
+func (secretListResult) resultKind() string { return "SecretList" }
 
 type secretListRow struct {
 	Name            string   `json:"name"`
@@ -523,7 +523,7 @@ type encryptionStatusResult struct {
 	Items          encryptionItems       `json:"items"`
 }
 
-func (encryptionStatusResult) documentedResult() {}
+func (encryptionStatusResult) resultKind() string { return "EncryptionStatus" }
 
 type encryptionKey struct {
 	ID    string `json:"id"`
@@ -566,7 +566,7 @@ func displayComponent(value encryption.ComponentStatus) componentStatus {
 // never acquires material or invokes availability checks.
 type secretInfoResult secretListResult
 
-func (secretInfoResult) documentedResult() {}
+func (secretInfoResult) resultKind() string { return "SecretInfo" }
 
 func writeSecretInfo(out io.Writer, command string, result *custody.ListResult, jsonMode bool) error {
 	if jsonMode {

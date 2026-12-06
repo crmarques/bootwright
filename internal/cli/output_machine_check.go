@@ -12,7 +12,7 @@ type machineHardwarePresentation struct {
 	Summary string `json:"summary"`
 }
 
-func (machineCheckPresentation) documentedResult() {}
+func (machineCheckPresentation) resultKind() string { return "MachineCheck" }
 
 func renderMachineCheck() commandRenderer {
 	return commandRenderer{human: func(r *Runner, c renderCall) (bool, error) {

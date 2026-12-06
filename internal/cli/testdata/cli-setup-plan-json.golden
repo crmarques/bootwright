@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "ControllerSetupPlan",
     "dryRun": true,
     "outcome": "planned",
     "platform": "fedora 43/amd64",

@@ -93,33 +93,40 @@ func TestCommandResultFieldRegistryMatchesSpec(t *testing.T) {
 			t.Fatalf("%s emits fields outside its registered DTO variants: %s", path, out.String())
 		})
 	}
-	grouped := map[string][]string{}
+	grouped := map[reflect.Type][]string{}
 	for path, variants := range registry {
-		fields := resultRegistryFields(variants)
-		grouped[strings.Join(fields, ", ")] = append(grouped[strings.Join(fields, ", ")], path)
-	}
-	type row struct{ commands, fields string }
-	rows := []row{}
-	for fields, commands := range grouped {
-		slices.Sort(commands)
-		for i := range commands {
-			commands[i] = string(rune(96)) + commands[i] + string(rune(96))
+		for _, typ := range variants {
+			grouped[typ] = append(grouped[typ], "`"+path+"`")
 		}
-		rows = append(rows, row{strings.Join(commands, ", "), fields})
 	}
-	slices.SortFunc(rows, func(a, b row) int { return strings.Compare(a.commands, b.commands) })
+	type row struct{ commands, kind, required, optional string }
+	var rows []row
+	for typ, commands := range grouped {
+		slices.Sort(commands)
+		required, optional := resultRegistryFields(typ)
+		rows = append(rows, row{strings.Join(commands, ", "), reflect.Zero(typ).Interface().(jsonResult).resultKind(),
+			strings.Join(required, ", "), strings.Join(optional, ", ")})
+	}
+	slices.SortFunc(rows, func(a, b row) int {
+		if c := strings.Compare(a.commands, b.commands); c != 0 {
+			return c
+		}
+		return strings.Compare(a.kind, b.kind)
+	})
 	var table strings.Builder
-	table.WriteString("| Command | Result fields |\n| --- | --- |\n")
+	const header = "| Command | Result kind | Required members | Optional members |"
+	table.WriteString(header + "\n| --- | --- | --- | --- |\n")
 	for _, row := range rows {
-		table.WriteString("| " + row.commands + " | " + row.fields + " |\n")
+		table.WriteString("| " + row.commands + " | `" + row.kind + "` | " + row.required + " | " + row.optional + " |\n")
 	}
+
 	file := "../../specs/cli/output.md"
 	data, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := string(data)
-	start := strings.Index(text, "| Command | Result fields |")
+	start := strings.Index(text, header)
 	if start < 0 {
 		t.Fatal("result registry table is absent")
 	}
@@ -141,38 +148,32 @@ func TestCommandResultFieldRegistryMatchesSpec(t *testing.T) {
 	}
 }
 
-func resultRegistryFields(variants []reflect.Type) []string {
-	order := []string{}
-	count := map[string]int{}
-	optional := map[string]bool{}
-	for _, typ := range variants {
-		for i := range typ.NumField() {
-			field := typ.Field(i)
-			name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
-			if !field.IsExported() || name == "" || name == "-" {
-				continue
-			}
-			if count[name] == 0 {
-				order = append(order, name)
-			}
-			count[name]++
-			optional[name] = optional[name] || strings.Contains(options, "omitempty") || strings.Contains(options, "omitzero")
+func resultRegistryFields(typ reflect.Type) (required, optional []string) {
+	for i := range typ.NumField() {
+		field := typ.Field(i)
+		name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if !field.IsExported() || name == "" || name == "-" {
+			continue
+		}
+		name = "`" + name + "`"
+		if strings.Contains(options, "omitempty") || strings.Contains(options, "omitzero") {
+			optional = append(optional, name)
+		} else {
+			required = append(required, name)
 		}
 	}
-	for i, name := range order {
-		order[i] = string(rune(96)) + name + string(rune(96))
-		if optional[name] || count[name] != len(variants) {
-			order[i] = "optional " + order[i]
-		}
-	}
-	return order
+	return required, optional
 }
 
 func resultRegistryMatches(result map[string]json.RawMessage, typ reflect.Type) bool {
 	if result == nil {
 		return false
 	}
-	fields := map[string]bool{}
+	var kind string
+	if json.Unmarshal(result["kind"], &kind) != nil || kind != reflect.Zero(typ).Interface().(jsonResult).resultKind() {
+		return false
+	}
+	fields := map[string]bool{"kind": true}
 	for i := range typ.NumField() {
 		field := typ.Field(i)
 		name, options, _ := strings.Cut(field.Tag.Get("json"), ",")

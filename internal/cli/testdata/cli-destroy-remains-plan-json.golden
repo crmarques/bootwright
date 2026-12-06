@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "LifecyclePlan",
     "context": {
       "name": "lab",
       "mode": "ready"

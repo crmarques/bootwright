@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "Validation",
     "counts": {
       "filesSeen": 15,
       "objectsDecoded": 15

@@ -131,7 +131,7 @@ func markedResultTypes(t *testing.T) []string {
 		}
 		for _, declaration := range file.Decls {
 			function, ok := declaration.(*ast.FuncDecl)
-			if !ok || function.Recv == nil || function.Name.Name != "documentedResult" {
+			if !ok || function.Recv == nil || function.Name.Name != "resultKind" {
 				continue
 			}
 			receiver := function.Recv.List[0].Type
@@ -280,5 +280,38 @@ func walkResultMemberTypes(typ reflect.Type, path string, visit func(string, str
 		visit(path, "string")
 	default:
 		visit(path, "number")
+	}
+}
+
+func TestEveryResultNamesItsKindFirst(t *testing.T) {
+	seen := map[string]reflect.Type{}
+	for _, typ := range cliResults {
+		result := reflect.Zero(typ).Interface().(jsonResult)
+		kind := result.resultKind()
+		for i := range typ.NumField() {
+			field := typ.Field(i)
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if field.IsExported() && name == "kind" {
+				t.Errorf("result %s declares the reserved member kind", typ)
+			}
+		}
+		if other, found := seen[kind]; kind == "" || found {
+			t.Errorf("result %s has kind %q also used by %v", typ, kind, other)
+		}
+		seen[kind] = typ
+		encoded, err := json.Marshal(newEnvelope("example", 0, result, nil, nil).Result)
+		if err != nil || !strings.HasPrefix(string(encoded), `{"kind":"`+kind+`"`) {
+			t.Errorf("result %s does not start with its kind: %s (%v)", typ, encoded, err)
+		}
+	}
+	for _, spec := range commandCatalog() {
+		kinds := map[string]bool{}
+		for _, result := range spec.results {
+			kind := result.resultKind()
+			if kinds[kind] {
+				t.Errorf("bootwright %s uses kind %q twice", spec.path, kind)
+			}
+			kinds[kind] = true
+		}
 	}
 }

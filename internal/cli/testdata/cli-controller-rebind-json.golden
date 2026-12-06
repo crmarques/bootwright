@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "ControllerRebind",
     "outcome": "rebound",
     "bindings": 2,
     "reservations": 5

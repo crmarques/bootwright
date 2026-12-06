@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "RenderedArtifacts",
     "outputDir": "/work/artifacts",
     "effectiveStatePath": "/work/artifacts/effective-state.yaml",
     "objects": 4

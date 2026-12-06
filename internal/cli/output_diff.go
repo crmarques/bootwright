@@ -38,7 +38,7 @@ type diffResult struct {
 	Outdated         []outdatedClient `json:"outdatedClients,omitempty"`
 }
 
-func (diffResult) documentedResult() {}
+func (diffResult) resultKind() string { return "DesiredDiff" }
 
 type diffOperation struct {
 	ID         string `json:"id"`

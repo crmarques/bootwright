@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "EffectiveState",
     "counts": {
       "filesSeen": 2,
       "objectsDecoded": 2

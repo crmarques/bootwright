@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "AddOnInfo",
     "package": {
       "name": "gitops",
       "summary": "OpenShift GitOps (Argo CD) with an optional bootstrap Application, installed last",

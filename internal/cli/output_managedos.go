@@ -39,7 +39,7 @@ type mediaReleasePresentation struct {
 	Arch    string `json:"arch"`
 }
 
-func (mediaListPresentation) documentedResult() {}
+func (mediaListPresentation) resultKind() string { return "MediaList" }
 
 func validMediaMutation(result *media.MutationResult) bool {
 	if result == nil || result.Name == "" || result.Size < 0 {

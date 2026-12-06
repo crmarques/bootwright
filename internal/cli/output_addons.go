@@ -19,7 +19,7 @@ type addOnPresentation struct {
 	Configuration []string `json:"configuration"`
 }
 
-func (addOnsPresentation) documentedResult() {}
+func (addOnsPresentation) resultKind() string { return "AddOns" }
 func writeAddOns(out io.Writer, command string, result *catalog.ListResult, structured bool) error {
 	shown := addOnsPresentation{AddOns: []addOnPresentation{}}
 	for _, entry := range result.AddOns {

@@ -23,7 +23,7 @@ type handoffClientPresentation struct {
 	Distribution string `json:"distribution"`
 }
 
-func (clusterHandoffPresentation) documentedResult() {}
+func (clusterHandoffPresentation) resultKind() string { return "ClusterHandoff" }
 
 func displayHandoff(result *containeraccess.Handoff) clusterHandoffPresentation {
 	return clusterHandoffPresentation{

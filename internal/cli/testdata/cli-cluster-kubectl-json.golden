@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "ClusterHandoff",
     "context": "lab",
     "cluster": "example",
     "client": {

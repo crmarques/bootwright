@@ -133,8 +133,8 @@ type monitorPresentation struct {
 	Address string `json:"address"`
 }
 
-func (clusterListPresentation) documentedResult() {}
-func (clusterInfoPresentation) documentedResult() {}
+func (clusterListPresentation) resultKind() string { return "ClusterList" }
+func (clusterInfoPresentation) resultKind() string { return "ClusterInfo" }
 
 var accessStatuses = []string{inspection.StatusNotApplicable, inspection.StatusNotImplemented, inspection.StatusUnavailable, inspection.StatusReady}
 

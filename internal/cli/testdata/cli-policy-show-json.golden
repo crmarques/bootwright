@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "Policy",
     "context": "lab",
     "installed": true,
     "policy": {

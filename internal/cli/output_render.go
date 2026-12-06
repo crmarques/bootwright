@@ -14,7 +14,7 @@ type renderPresentation struct {
 	Objects            int    `json:"objects"`
 }
 
-func (renderPresentation) documentedResult() {}
+func (renderPresentation) resultKind() string { return "RenderedArtifacts" }
 
 func validRender(result *artifactrendering.Result) bool {
 	return result != nil && result.OutputDirectory != "" && result.EffectiveStatePath != "" && result.Objects >= 0

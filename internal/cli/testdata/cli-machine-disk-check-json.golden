@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "DiskCheck",
     "status": "matched",
     "expectedBytes": 8192,
     "wwnMatches": 1,

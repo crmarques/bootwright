@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "Acquisitions",
     "acquisitions": [
       {
         "kind": "client",

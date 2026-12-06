@@ -29,7 +29,7 @@ type machineRowPresentation struct {
 	Power     string   `json:"power,omitempty"`
 }
 
-func (machineListPresentation) documentedResult() {}
+func (machineListPresentation) resultKind() string { return "MachineList" }
 
 // A row is presentable when it names the Machine and where this context's own
 // operations left it. A power reading is the controller's answer, so an empty
@@ -140,7 +140,7 @@ func displayMachineAccess(access *inventory.Access) *machineAccessPresentation {
 		HostKey: escapeDisplayLine(access.HostKey), Privilege: escapeDisplayLine(access.Privilege)}
 }
 
-func (machineInfoPresentation) documentedResult() {}
+func (machineInfoPresentation) resultKind() string { return "MachineInfo" }
 
 func writeMachineInfo(out io.Writer, command string, result *inventory.ListResult, jsonMode bool) error {
 	if jsonMode {

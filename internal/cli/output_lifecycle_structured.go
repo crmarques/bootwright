@@ -116,7 +116,7 @@ type planPresentation struct {
 	Receipt            receiptPresentation     `json:"receipt"`
 }
 
-func (planPresentation) documentedResult() {}
+func (planPresentation) resultKind() string { return "LifecyclePlan" }
 
 func displayPlan(result *lifecycle.PlanResult) planPresentation {
 	shown := planPresentation{KeepGoing: result.KeepGoing, Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Stages: displayLines(result.Stages), Until: escapeDisplayLine(result.Until), Waves: result.Waves, Widest: result.Widest, Bound: result.Bound, Startable: result.Startable, Deferred: result.Deferred, Continuation: result.Continuation, Finalizes: result.Finalizes, Settled: result.Settled, Stops: displayLines(result.Stops), StopsAfterOnline: displayLines(result.StopsAfterOnline), Authorizations: displayLines(result.Authorizations), Plan: escapeDisplayLine(result.Plan), Receipt: displayReceipt(result.Receipt)}
@@ -155,7 +155,7 @@ type operationPresentation struct {
 	Receipt           receiptPresentation          `json:"receipt"`
 }
 
-func (operationPresentation) documentedResult() {}
+func (operationPresentation) resultKind() string { return "LifecycleOperation" }
 
 type remainingStepsPresentation struct {
 	Count  int      `json:"count"`

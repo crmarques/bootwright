@@ -4,6 +4,7 @@
   "ok": true,
   "exitCode": 0,
   "result": {
+    "kind": "MachinePower",
     "context": "lab",
     "verb": "restart",
     "machines": [

@@ -25,7 +25,7 @@ type machineCopyRowPresentation struct {
 	Bytes       int64  `json:"bytes"`
 }
 
-func (machineCopyPresentation) documentedResult() {}
+func (machineCopyPresentation) resultKind() string { return "MachineCopy" }
 
 func displayMachineCopy(result *machineaccess.CopyResult) machineCopyPresentation {
 	source := "local:" + result.Source.Path
