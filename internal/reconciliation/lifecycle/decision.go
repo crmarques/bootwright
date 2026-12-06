@@ -455,11 +455,11 @@ func (d decider) namedChange(ctx context.Context, view View, operation operation
 	if operation.InputDigest == inputDigest(view) {
 		return "its input revision changed, though its bytes repeat the ones this apply froze", true
 	}
-	changes := objectChanges(before.Effective(), after.Effective())
-	if len(changes) == 0 {
+	delta := desiredstate.Delta(before.Effective(), after.Effective())
+	if delta.Empty() {
 		return "its bytes changed, but it declares the same objects", true
 	}
-	return describeChanges(changes), true
+	return describeChanges(objectChanges(delta), delta.Overflow), true
 }
 
 // refuseStageBoundary refuses before any effect exactly when the selected

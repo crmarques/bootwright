@@ -47,16 +47,16 @@ func (s Service) summarizeSelection(ctx context.Context, tx Transaction, prior R
 }
 
 func summarizeNetworkDescriptions(before, after api.Catalog) SelectionSummary {
-	summary := SelectionSummary{Compared: true}
-	for _, previous := range before.OfKind(api.Network) {
-		current, found := after.Find(api.Network, previous.Name())
-		if !found {
+	delta := desiredstate.Delta(before, after)
+	summary := SelectionSummary{Compared: !delta.Overflow}
+	for _, object := range delta.Objects {
+		if object.Kind != api.Network {
 			continue
 		}
-		oldValue := previous.Spec().Get("description")
-		newValue := current.Spec().Get("description")
-		if oldValue.Type() == api.String && newValue.Type() == api.String && !oldValue.Equal(newValue) {
-			summary.NetworkDescriptionsReplaced++
+		for _, field := range object.Fields {
+			if field.Action == desiredstate.DeltaReplace && field.String() == "spec.description" {
+				summary.NetworkDescriptionsReplaced++
+			}
 		}
 	}
 	return summary

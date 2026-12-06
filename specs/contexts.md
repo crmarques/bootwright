@@ -787,7 +787,7 @@ The user's `~/.bootwright/context`.
 | `revision` | required | The revision the selection chose. |
 | `previousDigest` | required | The SHA-256 of the previous receipt's bytes; empty on the first receipt. |
 | `recorded` | required | The UTC recording time in RFC 3339 with nanoseconds. |
-| `summary.compared` | required | Whether the admitted catalog was compared with the prior selected one; false on the first receipt. |
+| `summary.compared` | required | Whether the admitted catalog was compared with the prior selected one; false on the first receipt, and false when the field delta between them stopped at its limit. |
 | `summary.networkDescriptionsReplaced` | required | The count of replaced `Network.spec.description` values; zero when not compared. |
 
 #### Media record

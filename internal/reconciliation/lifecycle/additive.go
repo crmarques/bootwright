@@ -25,25 +25,25 @@ type additiveAdmission struct {
 	external        []string
 }
 
-const packagesPath = "spec.packages"
-
-func (d decider) addsObjects(before, after api.Catalog, changes []objectChange) (bool, []string) {
+func (d decider) addsObjects(before, after api.Catalog, delta desiredstate.FieldDelta) (bool, []string) {
+	if delta.Overflow {
+		return false, nil
+	}
 	var secrets, others []string
 	bindings := false
-	for _, change := range changes {
-		kind, name, _ := strings.Cut(change.identity, "/")
+	for _, change := range delta.Objects {
+		kind, name := string(change.Kind), change.Name
 		switch {
-		case change.change == reconciliation.Added && kind == string(api.Secret):
+		case change.Action == desiredstate.DeltaAdd && kind == string(api.Secret):
 			secrets = append(secrets, name)
-		case change.change == reconciliation.Added && kind != string(api.ClusterAddonBinding):
-			others = append(others, change.identity)
+		case change.Action == desiredstate.DeltaAdd && kind != string(api.ClusterAddonBinding):
+			others = append(others, change.Identity())
 		case kind != string(api.ClusterAddonBinding):
 			return false, nil
-		case change.change == reconciliation.Added:
+		case change.Action == desiredstate.DeltaAdd:
 			bindings = true
-		case change.change == reconciliation.Changed:
-			previous, found := before.Find(api.ClusterAddonBinding, name)
-			if !found || !addsPackageMembers(previous, change.fields) {
+		case change.Action == desiredstate.DeltaReplace:
+			if _, found := before.Find(api.ClusterAddonBinding, name); !found || !addsPackageMembers(change.Fields) {
 				return false, nil
 			}
 			bindings = true
@@ -69,20 +69,13 @@ func (d decider) addsObjects(before, after api.Catalog, changes []objectChange) 
 	return true, secrets
 }
 
-func addsPackageMembers(previous api.Object, fields []string) bool {
-	if len(fields) == 0 || len(fields) >= maxChangedPaths {
-		return false
-	}
-	declared := previous.Spec().Get("packages")
+func addsPackageMembers(fields []desiredstate.FieldChange) bool {
 	for _, field := range fields {
-		member, ok := strings.CutPrefix(field, packagesPath+".")
-		switch {
-		case field == packagesPath && !declared.Present():
-		case !ok || member == "" || strings.ContainsAny(member, ".[") || declared.Get(member).Present():
+		if field.Action != desiredstate.DeltaAdd || len(field.Path) < 2 || len(field.Path) > 3 || field.Path[0] != "spec" || field.Path[1] != "packages" {
 			return false
 		}
 	}
-	return true
+	return len(fields) != 0
 }
 
 type notAnAddition struct{ error }
@@ -128,7 +121,7 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 	if !ok {
 		return nil, nil
 	}
-	adds, addedSecrets := d.addsObjects(before.Effective(), after.Effective(), objectChanges(before.Effective(), after.Effective()))
+	adds, addedSecrets := d.addsObjects(before.Effective(), after.Effective(), desiredstate.Delta(before.Effective(), after.Effective()))
 	if !adds {
 		return nil, nil
 	}

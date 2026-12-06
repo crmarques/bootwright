@@ -5,14 +5,12 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
-	"strconv"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-const maxUpdateChanges = 256
 const NetworkDescriptionRule = "network.description"
 
 type UpdateChange struct {
@@ -78,9 +76,8 @@ func (s Service) classifyUpdate(ctx context.Context, selected, frozen desiredsta
 	if s.otherBuild(read.owning) || s.proveContracts(read.owningPlan, read.owning.Contracts) != nil {
 		policy.Reasons = append(policy.Reasons, "build-unproved")
 	}
-	policy.compare(ctx, "authored", read.applied.authored, read.desired.authored)
-	policy.compare(ctx, "effective", read.applied.effective, read.desired.effective)
-	if len(policy.Changes) == maxUpdateChanges {
+	authoredOverflow := policy.compare(ctx, "authored", read.applied.authored, read.desired.authored)
+	if policy.compare(ctx, "effective", read.applied.effective, read.desired.effective) || authoredOverflow {
 		policy.Reasons = append(policy.Reasons, "comparison-limit")
 	}
 	if slices.ContainsFunc(policy.Changes, func(change UpdateChange) bool { return change.Rule == "" }) {
@@ -218,84 +215,26 @@ func sameUpdatePlan(before, after reconciliation.Plan) bool {
 	return err == nil && baseline == candidate
 }
 
-func (p *UpdatePolicy) compare(ctx context.Context, side string, before, after api.Catalog) {
-	for _, identity := range catalogIdentities(before, after) {
-		if ctx.Err() != nil || len(p.Changes) == maxUpdateChanges {
-			return
+func (p *UpdatePolicy) compare(ctx context.Context, side string, before, after api.Catalog) bool {
+	delta := desiredstate.Delta(before, after)
+	for _, object := range delta.Objects {
+		if ctx.Err() != nil {
+			return false
 		}
-		left, had := before.Find(identity.kind, identity.name)
-		right, has := after.Find(identity.kind, identity.name)
-		record := UpdateChange{Side: side, Kind: identity.kind, Object: identity.name}
-		switch {
-		case !had:
-			p.add(record, "add", nil)
-		case !has:
-			p.add(record, "remove", nil)
-		default:
-			shape := api.Schema(identity.kind)
-			p.fields(record, []string{"spec"}, left.Spec(), right.Spec(), shape)
-			p.fields(record, []string{"metadata", "labels"}, left.Labels(), right.Labels(), nil)
+		record := UpdateChange{Side: side, Kind: object.Kind, Object: object.Name}
+		if object.Action != desiredstate.DeltaReplace {
+			p.add(record, string(object.Action), nil)
+			continue
+		}
+		for _, field := range object.Fields {
+			record.member = field.Member
+			p.add(record, string(field.Action), field.Path)
 		}
 	}
-}
-
-func (p *UpdatePolicy) fields(change UpdateChange, path []string, before, after api.Value, shape *api.Shape) {
-	if len(p.Changes) == maxUpdateChanges || before.Equal(after) {
-		return
-	}
-	switch {
-	case !before.Present():
-		p.add(change, "add", path)
-	case !after.Present():
-		p.add(change, "remove", path)
-	case before.Type() == api.Mapping && after.Type() == api.Mapping && shape != nil && !shape.Open && !shape.Atomic:
-		names := fieldNames(before, after)
-		slices.Sort(names)
-		for _, name := range names {
-			child := childShape(shape, name)
-			if child == nil {
-				p.add(change, "opaque", path)
-				return
-			}
-			p.fields(change, append(slices.Clone(path), name), before.Get(name), after.Get(name), child)
-		}
-	case before.Type() == api.Sequence && after.Type() == api.Sequence && shape != nil && nameKey(shape) != "":
-		p.namedItems(change, path, before, after, shape)
-	case before.Type() == after.Type() && before.Type() != api.Mapping && before.Type() != api.Sequence && shape != nil:
-		p.add(change, "replace", path)
-	default:
-		p.add(change, "opaque", path)
-	}
-}
-
-func (p *UpdatePolicy) namedItems(change UpdateChange, path []string, before, after api.Value, shape *api.Shape) {
-	key := nameKey(shape)
-	left, right := itemsByKey(before, key), itemsByKey(after, key)
-	if len(left) != before.Len() || len(right) != after.Len() || left[""].Present() || right[""].Present() {
-		p.add(change, "opaque", path)
-		return
-	}
-	names := make([]string, 0, len(left)+len(right))
-	for name := range left {
-		names = append(names, name)
-	}
-	for name := range right {
-		if _, present := left[name]; !present {
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	for i, name := range names {
-		change.member = desiredstate.NamedListMember{PathIndex: len(path), Key: key, Name: name}
-		item := append(slices.Clone(path), "["+strconv.Itoa(i+1)+"]")
-		p.fields(change, item, left[name], right[name], shape.Element)
-	}
+	return delta.Overflow
 }
 
 func (p *UpdatePolicy) add(change UpdateChange, action string, path []string) {
-	if len(p.Changes) == maxUpdateChanges {
-		return
-	}
 	change.Action, change.Path = action, path
 	rulePath := change.rulePath()
 	for _, rule := range p.Rules {

@@ -3,6 +3,7 @@ package contexts
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -66,5 +67,27 @@ func TestSelectionSummaryCountsOnlyExistingDescriptionReplacements(t *testing.T)
 				t.Fatalf("summary %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+// WP7.2: the selection summary reads the field delta, so a description beside
+// another changed field still counts, and a comparison past the delta's limit
+// is no comparison.
+func TestTheSelectionSummaryUsesTheFieldDelta(t *testing.T) {
+	network := func(name, description string, mtu string) api.Object {
+		return api.NewObject(api.Network, name, api.Value{}, api.MapValue(api.FieldValue{Name: "description", Value: api.StringValue(description)}, api.FieldValue{Name: "mtu", Value: api.IntegerValue(mtu)}))
+	}
+	before := api.NewCatalog([]api.Object{network("a", "old", "1500"), network("b", "same", "1500")})
+	after := api.NewCatalog([]api.Object{network("a", "new", "9000"), network("b", "same", "9000")})
+	if got := summarizeNetworkDescriptions(before, after); got != (SelectionSummary{Compared: true, NetworkDescriptionsReplaced: 1}) {
+		t.Fatalf("summary %+v", got)
+	}
+	var many, changed []api.Object
+	for index := range desiredstate.DeltaLimit + 1 {
+		name := "n" + strconv.Itoa(index)
+		many, changed = append(many, network(name, "old", "1500")), append(changed, network(name, "new", "1500"))
+	}
+	if got := summarizeNetworkDescriptions(api.NewCatalog(many), api.NewCatalog(changed)); got.Compared {
+		t.Fatalf("an overflowing comparison reports %+v", got)
 	}
 }

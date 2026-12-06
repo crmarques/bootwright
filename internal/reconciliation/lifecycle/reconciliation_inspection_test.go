@@ -222,3 +222,29 @@ func TestDescriptionUpdatePolicyProvesExactFrozenSource(t *testing.T) {
 		})
 	}
 }
+
+// WP7.2: the update policy names a changed list member by its key, never by
+// its position among the members.
+func TestTheUpdatePolicyNamesAListMemberByKey(t *testing.T) {
+	t.Parallel()
+	const environment = "apiVersion: bootwright.io/v1alpha1\nkind: Environment\nmetadata: {name: lab}\nspec:\n  controller: {machineRef: controller}\n  domains: {base: example.test}\n"
+	const controller = "\n---\napiVersion: bootwright.io/v1alpha1\nkind: Machine\nmetadata: {name: controller}\nspec:\n  os: {provided: {}}\n  access: {local: {}}\n"
+	const sites = "  sites:\n  - name: east\n    description: Old\n  - name: north\n    description: Old\n  - name: west\n    description: Old\n"
+	f := newDiffHarness(t, "alpha")
+	compiler := compilation.NewCompiler(yamlstream.Parser{}, nil)
+	f.reconfigure(func(c *TestConfig) { c.Compiler = compiler })
+	f.workspace.inputs = diffSources(environment + sites + controller)
+	if _, err := f.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
+		t.Fatalf("apply fixture: %v, diagnostics: %+v", err, diagnostics.Of(err))
+	}
+	f.update("rev-55555555555555555555555555555555", diffSources(environment+strings.Replace(sites, "west\n    description: Old", "west\n    description: New", 1)+controller))
+	result, err := f.service.Diff(t.Context(), DiffRequest{ContextName: "lab", UpdatePolicy: true})
+	if err != nil {
+		t.Fatalf("diff: %v, diagnostics: %+v", err, diagnostics.Of(err))
+	}
+	want := []string{"spec", "sites", "[west]", "description"}
+	changes := result.UpdatePolicy.Changes
+	if len(changes) != 2 || !slices.Equal(changes[0].Path, want) || !slices.Equal(changes[1].Path, want) || changes[0].Rule != "environment.site-description" {
+		t.Fatalf("the policy names the changes %+v", changes)
+	}
+}

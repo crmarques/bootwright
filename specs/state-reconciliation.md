@@ -337,11 +337,12 @@ default:
 - **Comparison.** `Compare` (`internal/reconciliation/delta.go`) classifies
   each block of a frozen plan against a freshly compiled one as same, added,
   removed or changed; `diff`, the other-build proof and the additive
-  admission read it. The object comparison `objectChanges`
-  (`internal/reconciliation/lifecycle/diff_compare.go`) names what a changed
-  input adds, changes or removes: the changed-input refusal names objects
-  through it, and the additive admission reads it to decide that a change
-  only adds objects.
+  admission read it. The field delta
+  (`internal/desiredstate/field_delta.go`) names what a changed input adds,
+  changes or removes, a list member by its key, and says when it stopped at
+  its limit: the changed-input refusal names objects through it, the
+  additive admission reads it to decide that a change only adds objects (an
+  overflow is no addition), and the update policy reads it too.
 - **One changed-input branch.** `settleApply`
   (`internal/reconciliation/lifecycle/decision.go`) holds the only path where
   a completed apply meets a changed input; a scenario adds its admission
@@ -4199,8 +4200,8 @@ drifted target means for its block.
 apply's frozen input and shows the build's field rules.
 Authored changes and effective changes are shown separately. The classifier
 reports changed schema fields by path and treats unsupported containers as a
-unit when it cannot identify a member safely. A named list reports the
-member's ordinal in the sorted union of keys. Values from inputs and native
+unit when it cannot identify a member safely. A named list names a changed
+member by its key, as in `spec.sites[west].description`. Values from inputs and native
 objects stay out of this result. The classifier detects changed source bytes,
 paths and acquisition markers beyond the compiled catalog. A comparison that
 reaches its reporting limit includes a reason and stays blocked.

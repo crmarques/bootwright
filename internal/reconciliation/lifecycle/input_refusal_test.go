@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/desiredstate"
+
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -75,16 +77,16 @@ func TestANamedChangeNamesAtMostThreeFieldsOfAnObject(t *testing.T) {
 		{[]string{"spec.a", "spec.b", "spec.c"}, "it changes Machine/m (spec.a, spec.b and spec.c)"},
 		{[]string{"spec.a", "spec.b", "spec.c", "spec.d"}, "it changes Machine/m (spec.a, spec.b and 2 more fields)"},
 	} {
-		if got := describeChanges([]objectChange{{identity: "Machine/m", change: reconciliation.Changed, fields: test.fields}}); got != test.want {
+		if got := describeChanges([]objectChange{{identity: "Machine/m", change: reconciliation.Changed, fields: test.fields}}, false); got != test.want {
 			t.Errorf("describeChanges(%q) = %q, want %q", test.fields, got, test.want)
 		}
 	}
 	removed := []objectChange{{identity: "Machine/x", change: reconciliation.Removed}, {identity: "Machine/y", change: reconciliation.Added}}
-	if got, want := describeChanges(removed), "it adds Machine/y and removes Machine/x"; got != want {
+	if got, want := describeChanges(removed, false), "it adds Machine/y and removes Machine/x"; got != want {
 		t.Errorf("describeChanges = %q, want %q", got, want)
 	}
 	six := slices.Repeat([]objectChange{{identity: "Machine/x", change: reconciliation.Removed}}, 6)
-	if got := describeChanges(six); !strings.HasSuffix(got, ", and 1 more object") {
+	if got := describeChanges(six, false); !strings.HasSuffix(got, ", and 1 more object") {
 		t.Errorf("describeChanges of six = %q", got)
 	}
 }
@@ -229,5 +231,37 @@ func TestACanceledNamingReturnsTheCancellation(t *testing.T) {
 	}
 	if !errors.Is(refused, context.Canceled) {
 		t.Fatalf("a canceled naming returned %v", refused)
+	}
+}
+
+// WP7.2: an additive apply reads the field delta's overflow, never a length:
+// a delta that ends past its limit is no addition, and a binding gains package
+// members only by members it adds whole.
+func TestAnAdditiveOverOverflowingChangesRefusesNotAnAddition(t *testing.T) {
+	t.Parallel()
+	added := desiredstate.ObjectDelta{Kind: api.ClusterAddonBinding, Name: "b", Action: desiredstate.DeltaAdd}
+	if adds, _ := (decider{}).addsObjects(api.Catalog{}, api.Catalog{}, desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}}); !adds {
+		t.Fatal("an added binding is no addition")
+	}
+	if adds, _ := (decider{}).addsObjects(api.Catalog{}, api.Catalog{}, desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{added}, Overflow: true}); adds {
+		t.Fatal("a delta past its limit admitted an addition")
+	}
+	field := func(action desiredstate.DeltaAction, path ...string) desiredstate.FieldChange {
+		return desiredstate.FieldChange{Action: action, Path: path}
+	}
+	for _, check := range []struct {
+		fields []desiredstate.FieldChange
+		adds   bool
+	}{
+		{[]desiredstate.FieldChange{field(desiredstate.DeltaAdd, "spec", "packages")}, true},
+		{[]desiredstate.FieldChange{field(desiredstate.DeltaAdd, "spec", "packages", "gitops"), field(desiredstate.DeltaAdd, "spec", "packages", "acm")}, true},
+		{[]desiredstate.FieldChange{field(desiredstate.DeltaReplace, "spec", "packages", "gitops")}, false},
+		{[]desiredstate.FieldChange{field(desiredstate.DeltaAdd, "spec", "packages", "gitops", "channel")}, false},
+		{[]desiredstate.FieldChange{field(desiredstate.DeltaAdd, "spec", "packages", "gitops"), field(desiredstate.DeltaOpaque, "metadata", "labels")}, false},
+		{nil, false},
+	} {
+		if got := addsPackageMembers(check.fields); got != check.adds {
+			t.Errorf("addsPackageMembers(%+v) = %t", check.fields, got)
+		}
 	}
 }

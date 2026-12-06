@@ -8,25 +8,12 @@ import (
 	"unicode"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 func childShape(shape *api.Shape, name string) *api.Shape {
-	if shape == nil {
-		return nil
-	}
-	if field, found := shape.Field(name); found {
-		return field.Shape
-	}
-	for _, alternative := range shape.Alternatives {
-		if alternative == nil {
-			continue
-		}
-		if field, found := alternative.Field(name); found {
-			return field.Shape
-		}
-	}
-	return nil
+	return desiredstate.ChildShape(shape, name)
 }
 
 func elementShape(shape *api.Shape) *api.Shape {
@@ -49,44 +36,7 @@ func nameKey(shape *api.Shape) string {
 }
 
 func canonical(value api.Value, shape *api.Shape) api.Value {
-	switch value.Type() {
-	case api.Mapping:
-		fields := make([]api.FieldValue, 0, value.Len())
-		for _, field := range value.Fields() {
-			if field.Value.Present() {
-				fields = append(fields, api.FieldValue{Name: field.Name, Value: canonical(field.Value, childShape(shape, field.Name))})
-			}
-		}
-		return api.MapValue(fields...)
-	case api.Sequence:
-		items := value.Items()
-		for index, item := range items {
-			items[index] = canonical(item, elementShape(shape))
-		}
-		if key := nameKey(shape); key != "" {
-			slices.SortStableFunc(items, func(first, second api.Value) int {
-				return strings.Compare(first.Get(key).Text(), second.Get(key).Text())
-			})
-		}
-		if shape != nil && len(shape.ComparisonKeys) != 0 {
-			items = comparisonItems(items, shape.ComparisonKeys)
-		}
-		return api.ListValue(items...)
-	}
-	return value
-}
-
-func comparisonItems(items []api.Value, keys []string) []api.Value {
-	compare := func(first, second api.Value) int {
-		for _, key := range keys {
-			if order := strings.Compare(first.Get(key).Text(), second.Get(key).Text()); order != 0 {
-				return order
-			}
-		}
-		return 0
-	}
-	slices.SortStableFunc(items, compare)
-	return slices.CompactFunc(items, func(first, second api.Value) bool { return compare(first, second) == 0 })
+	return desiredstate.Canonical(value, shape)
 }
 
 func canonicalObject(object api.Object) *api.Object {

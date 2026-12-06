@@ -93,7 +93,7 @@ func TestDescriptionSourceProofThroughCLI(t *testing.T) {
 	}{
 		{"network", "new-private-text\n", site + otherSite, lifecycle.NetworkDescriptionRule},
 		{"comment", "new-private-text\n# another source edit\n", site + otherSite, ""},
-		{"site at sorted ordinal two", "old-private-text\n", changedSite + otherSite, "environment.site-description"},
+		{"site named west", "old-private-text\n", changedSite + otherSite, "environment.site-description"},
 		{"reordered sites", "old-private-text\n", otherSite + changedSite, ""},
 		{"two descriptions", "new-private-text\n", changedSite + otherSite, ""},
 	} {
@@ -123,7 +123,7 @@ func TestDescriptionSourceProofThroughCLI(t *testing.T) {
 		if candidate.rule == "environment.site-description" {
 			human, humanErr := contextRun(t, services, 0, "diff", "--context", "alpha", "--update-policy")
 			if !strings.Contains(human, "proved one replacement under environment.site-description") ||
-				!strings.Contains(human, "spec.sites[2].description") || strings.Contains(human+humanErr, "private-text") {
+				!strings.Contains(human, "spec.sites[west].description") || strings.Contains(human+humanErr, "private-text") {
 				t.Fatalf("unexpected site inspection: %s%s", human, humanErr)
 			}
 		}

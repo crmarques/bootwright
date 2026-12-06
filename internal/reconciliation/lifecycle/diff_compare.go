@@ -7,10 +7,9 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
-
-const maxChangedPaths = 32
 
 type objectChange struct {
 	identity string
@@ -18,35 +17,22 @@ type objectChange struct {
 	fields   []string
 }
 
-func objectChanges(before, after api.Catalog) []objectChange {
-	var changes []objectChange
-	for _, identity := range catalogIdentities(before, after) {
-		previous, had := before.Find(identity.kind, identity.name)
-		next, has := after.Find(identity.kind, identity.name)
-		change := objectChange{identity: string(identity.kind) + "/" + identity.name}
-		switch {
-		case !had:
+func objectChanges(delta desiredstate.FieldDelta) []objectChange {
+	changes := make([]objectChange, 0, len(delta.Objects))
+	for _, object := range delta.Objects {
+		change := objectChange{identity: object.Identity(), change: reconciliation.Changed}
+		switch object.Action {
+		case desiredstate.DeltaAdd:
 			change.change = reconciliation.Added
-		case !has:
+		case desiredstate.DeltaRemove:
 			change.change = reconciliation.Removed
-		default:
-			change.fields = objectFields(previous, next)
-			if len(change.fields) == 0 {
-				continue
-			}
-			change.change = reconciliation.Changed
+		}
+		for _, field := range object.Fields {
+			change.fields = append(change.fields, field.String())
 		}
 		changes = append(changes, change)
 	}
 	return changes
-}
-
-func objectFields(before, after api.Object) []string {
-	shape := api.Schema(before.Kind())
-	fields := changedPaths(canonical(before.Spec(), shape), canonical(after.Spec(), shape), shape, "spec")
-	fields = append(fields, changedPaths(canonical(before.Labels(), nil), canonical(after.Labels(), nil), nil, "metadata.labels")...)
-	slices.Sort(fields)
-	return fields[:min(len(fields), maxChangedPaths)]
 }
 
 type objectIdentity struct {
@@ -73,30 +59,6 @@ func compareIdentities(first, second objectIdentity) int {
 		strings.Compare(string(first.kind), string(second.kind)), strings.Compare(first.name, second.name))
 }
 
-func changedPaths(before, after api.Value, shape *api.Shape, prefix string) []string {
-	paths := differingPaths(before, after, shape, prefix)
-	slices.Sort(paths)
-	return paths[:min(len(paths), maxChangedPaths)]
-}
-
-func differingPaths(before, after api.Value, shape *api.Shape, prefix string) []string {
-	switch {
-	case before.Equal(after):
-		return nil
-	case !before.Present() || !after.Present() || shape == nil || before.Type() != after.Type():
-		return []string{prefix}
-	case before.Type() == api.Mapping:
-		var paths []string
-		for _, name := range fieldNames(before, after) {
-			paths = append(paths, differingPaths(before.Get(name), after.Get(name), childShape(shape, name), joinPath(prefix, name))...)
-		}
-		return paths
-	case before.Type() == api.Sequence && nameKey(shape) != "":
-		return differingItems(before, after, shape, prefix)
-	}
-	return []string{prefix}
-}
-
 func fieldNames(values ...api.Value) []string {
 	var names []string
 	for _, value := range values {
@@ -107,22 +69,6 @@ func fieldNames(values ...api.Value) []string {
 		}
 	}
 	return names
-}
-
-func differingItems(before, after api.Value, shape *api.Shape, prefix string) []string {
-	key := nameKey(shape)
-	previous, next := itemsByKey(before, key), itemsByKey(after, key)
-	var keys []string
-	for _, item := range append(before.Items(), after.Items()...) {
-		if name := item.Get(key).Text(); !slices.Contains(keys, name) {
-			keys = append(keys, name)
-		}
-	}
-	var paths []string
-	for _, name := range keys {
-		paths = append(paths, differingPaths(previous[name], next[name], shape.Element, itemPath(prefix, name))...)
-	}
-	return paths
 }
 
 func itemsByKey(value api.Value, key string) map[string]api.Value {
@@ -138,7 +84,7 @@ const (
 	maxNamedFields  = 3
 )
 
-func describeChanges(changes []objectChange) string {
+func describeChanges(changes []objectChange, overflow bool) string {
 	var ordered []objectChange
 	for _, kind := range []reconciliation.Change{reconciliation.Added, reconciliation.Changed, reconciliation.Removed} {
 		for _, change := range changes {
@@ -166,6 +112,9 @@ func describeChanges(changes []objectChange) string {
 	described := "it " + joinLast(groups)
 	if rest := len(ordered) - len(named); rest != 0 {
 		described += ", and " + moreOf(rest, "more object", "more objects")
+	}
+	if overflow {
+		described += ", and more than the comparison names"
 	}
 	return described
 }
