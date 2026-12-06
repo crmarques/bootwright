@@ -108,6 +108,8 @@ func TestThePhysicalEraseValidatesItsOwnEvidence(t *testing.T) {
 		{"a receipt of another request", block, reconciliation.Destroy, receiptEvidence(coverageReceipt(request.Targets, strings.Repeat("9", 64)))},
 		{"an incomplete receipt", block, reconciliation.Destroy, receiptEvidence(shortened)},
 		{"a receipt of another MAC set", block, reconciliation.Destroy, receiptEvidence(foreign)},
+		{"a waived retention for a block that waives nothing", block, reconciliation.Destroy, waivedEvidence(block.RequestDigest)},
+		{"a waived retention for another relaxation", relaxed, reconciliation.Destroy, waivedEvidence(block.RequestDigest)},
 		{"a declared receipt for a relaxed erase", relaxed, reconciliation.Destroy, receiptEvidence(declared)},
 		{"an unperformed relaxation", other, reconciliation.Destroy, receiptEvidence(declared)},
 		{"no apply evidence", block, reconciliation.Apply, nil},
@@ -116,5 +118,22 @@ func TestThePhysicalEraseValidatesItsOwnEvidence(t *testing.T) {
 		if got := diagnostics.Of(New(nil).ValidateEvidence(test.block, test.verb, test.data)); len(got) != 1 || got[0].Code != stopEvidenceMismatch.Code {
 			t.Errorf("%s: validation = %+v, want %s", test.name, got, stopEvidenceMismatch.Code)
 		}
+	}
+}
+
+func TestThePhysicalEraseValidatorAdmitsAWaivedRetentionOnlyWhereItIsWaivedOrRecorded(t *testing.T) {
+	_, block, _ := relaxableErase(t, relaxableMachine(EraseLogicalOverwrite, EraseMetadataClear))
+	waiving, nothing := block, block
+	waiving.Relaxation = lifecycle.EraseRetain
+	nothing.Inverse = &reconciliation.Inverse{Recorded: &reconciliation.Recorded{Answer: reconciliation.RecordedNoAction}}
+	evidence := waivedEvidence(block.RequestDigest)
+	capability := New(nil)
+	for name, accepted := range map[string]reconciliation.Block{"a waived erase": waiving, "a recorded nothing": nothing} {
+		if err := capability.ValidateEvidence(accepted, reconciliation.Destroy, evidence); err != nil {
+			t.Errorf("%s refused its retention evidence: %v", name, diagnostics.Of(err))
+		}
+	}
+	if err := capability.ValidateEvidence(block, reconciliation.Destroy, evidence); err == nil {
+		t.Error("a block that neither waives nor records nothing validated a waived retention")
 	}
 }

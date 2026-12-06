@@ -296,7 +296,7 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 		}
 		return nil
 	}
-	if waivedRetention(data, block.RequestDigest) {
+	if (block.Relaxation == lifecycle.EraseRetain || lifecycle.RecordedNoAction(block)) && waivedRetention(data, block.RequestDigest) {
 		return nil
 	}
 	effective, err := relaxedRequest(request, block.Relaxation)
