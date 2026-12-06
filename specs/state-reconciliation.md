@@ -1477,7 +1477,10 @@ target the read shows, and otherwise performing no effect: when the read is
 again inconclusive it records the attempt `unknown` with
 `destroy.postcondition-unknown`, and when the read fails, `unknown` with that
 failure (`rereadBeforeRemoval`,
-`TestAnInconclusiveReplaySafeRemovalIsRetriedOnceAfterARead`). Any other
+`TestAnInconclusiveReplaySafeRemovalIsRetriedOnceAfterARead`). Only a
+removal that can answer `inconclusive`, idempotent over an absent target and
+reading it again before it acts, declares it
+(`TestReplaySafeIsSetOnlyWhereARemovalCanBeInconclusive`). Any other
 inconclusive observation stays `unknown`, as a failed, forbidden,
 disconnected or malformed observation always does, which never reads as
 `no-effect` and never admits a retry or a replacement operation.
@@ -4500,9 +4503,9 @@ that still declares an output is refused by the runner and reads unknown with
 `an invocation no operation records may take over no material, so this observation cannot run outside an operation`
 and the remedy
 `this observation needs an operation, so bootwright diff --context <name> reads this block from its records`.
-A capability that implements `NothingLive` holds nothing on any host, as the
-Ceph image resolution, whose effect is the reference its record holds; its
-block is not observed and reads its owning apply's record
+A capability that implements `NothingLive` declares that its apply leaves no
+live effect. Ceph image resolution, physical erase and physical Ceph retirement
+prove their apply through the owning record
 ([readings](#readings-and-their-fold)).
 
 **Material.** Each observed step reads the binding a removal would present

@@ -210,6 +210,18 @@ func (c Capability) Observe(ctx context.Context, execution lifecycle.Execution) 
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: result.Evidence}, nil
 }
 
+var _ lifecycle.NothingLive = Capability{}
+
+func (Capability) RecordProves(block reconciliation.Block, data json.RawMessage) bool {
+	request, err := DecodeEraseRequest(block.Request)
+	if err != nil || block.Kind != installation.Kind || block.Implementation != EraseImplementation ||
+		block.ID != EraseBlockID(block.Object) || request.Install.Identity.Object != block.Object || block.RequestDigest == "" {
+		return false
+	}
+	proof, err := reconciliation.DecodeEvidence[EraseEvidence](data, 32768, "physical erase")
+	return err == nil && proof == EraseEvidence{Version: EraseImplementation, Request: block.RequestDigest, Prepared: true}
+}
+
 func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	request, err := DecodeEraseRequest(execution.Block.Request)
 	if err != nil {

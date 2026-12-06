@@ -630,3 +630,34 @@ func TestAPendingMachineStillRefusesItsInvalidEraseTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestPhysicalEraseHoldsNothingLive(t *testing.T) {
+	machine := eraseMachine()
+	install := requestOf(t, labCatalog(metalProvider(), machine, sshKeySecret(api.MapValue(field("generated", api.MapValue())))), machine.Name())
+	request, err := eraseRequest(machine, install)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	canonical, err := request.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := strings.Repeat("a", 64)
+	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{
+		ID: EraseBlockID(machine.Name()), Kind: installation.Kind, Object: machine.Name(), Implementation: EraseImplementation, Request: canonical,
+	}, RequestDigest: digest}
+	recorded, _ := json.Marshal(EraseEvidence{Version: EraseImplementation, Request: digest, Prepared: true})
+	if !New(nil).RecordProves(block, recorded) {
+		t.Fatal("the apply record of a physical erase does not prove its effect")
+	}
+	for name, evidence := range map[string]EraseEvidence{
+		"another request":   {Version: EraseImplementation, Request: strings.Repeat("b", 64), Prepared: true},
+		"not prepared":      {Version: EraseImplementation, Request: digest},
+		"a removal receipt": {Version: EraseImplementation, Request: digest, Prepared: true, Removed: true},
+	} {
+		data, _ := json.Marshal(evidence)
+		if New(nil).RecordProves(block, data) {
+			t.Errorf("a record of %s proves the apply", name)
+		}
+	}
+}

@@ -94,6 +94,7 @@ binding Machine physical-erase-v1 physical-erase
   AdditionAnswerer
   HostCoverage
   Hosts
+  NothingLive
   RecordedRemoval
   RemovalLoci
   SecretClassifier
@@ -448,6 +449,7 @@ binding CephCluster storage-ceph-physical-retirement-v1 storage-physical-retirem
   AdditionAnswerer
   HostRetirement
   Hosts
+  NothingLive
   RemovalLoci
   RemovalPrerequisites
   SecretClassifier
