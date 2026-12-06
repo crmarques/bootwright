@@ -3,19 +3,6 @@
       Mode  ready
       Active mutation  no
 
-  Setup
-  [OK]   Controller binding
-
-  Desired
-      Revision         rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f
-      Environment      lab
-      Files seen       6
-      Objects decoded  6
-
-  Secrets
-    Declared  1
-    Bindings  1
-
   Next steps
     bootwright apply --context lab
 
@@ -40,3 +27,16 @@
     the apply's finalization is owed at read time, or a later apply had not registered;
     bootwright apply --context lab finishes it without effects, and over a changed input then
     also plans the change
+
+  Setup
+  [OK]   Controller binding
+
+  Desired
+      Revision         rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f
+      Environment      lab
+      Files seen       6
+      Objects decoded  6
+
+  Secrets
+    Declared  1
+    Bindings  1

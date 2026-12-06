@@ -3,20 +3,6 @@
       Mode  ready
       Active mutation  no
 
-  Setup
-  [OK]   Controller binding
-  [OK]   Controller setup
-
-  Desired
-      Revision         rev-0123456789abcdef0123456789abcdef
-      Environment      lab
-      Files seen       0
-      Objects decoded  0
-
-  Secrets
-    Declared  0
-    Bindings  1
-
   Next steps
     bootwright apply --dry-run --context lab
     bootwright apply --context lab
@@ -44,6 +30,20 @@
   Handoff
     not ready
     the latest operation is a destroy
+
+  Setup
+  [OK]   Controller binding
+  [OK]   Controller setup
+
+  Desired
+      Revision         rev-0123456789abcdef0123456789abcdef
+      Environment      lab
+      Files seen       0
+      Objects decoded  0
+
+  Secrets
+    Declared  0
+    Bindings  1
 
   Capacity
     Apply invocations         1 of 256

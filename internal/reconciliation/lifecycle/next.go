@@ -89,3 +89,32 @@ func stepToken(name string, verb reconciliation.Verb, steps []string, recorded s
 	}
 	return "none"
 }
+
+const (
+	VerdictOK   = "ok"
+	VerdictWarn = "warn"
+	VerdictFail = "fail"
+)
+
+func (result *StatusResult) Verdict() string {
+	switch {
+	case result.History != nil:
+		return ""
+	case len(result.Contradictions) != 0 || len(result.Damaged) != 0:
+		return VerdictFail
+	case result.Lifecycle == nil:
+		return VerdictOK
+	}
+	switch reconciliation.OperationState(result.Lifecycle.State) {
+	case reconciliation.OperationFailed, reconciliation.OperationUnknown:
+		return VerdictFail
+	case reconciliation.OperationRunning:
+		if result.MutationActive {
+			return VerdictWarn
+		}
+		return VerdictFail
+	case reconciliation.OperationPaused:
+		return VerdictWarn
+	}
+	return VerdictOK
+}

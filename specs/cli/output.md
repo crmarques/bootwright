@@ -263,8 +263,14 @@ Context identity is presented by the commands that own it. `context init`,
 `context update`, `context use`, `context current`, `context list`, and
 `context delete` present the selected context's name, and its mode where
 [their results](../contexts.md#command-results-and-confirmation) show one.
-`status` reports on one context, so it opens with that context as its headline,
-`✓ Context <name>`, followed by its `Mode` and `Active mutation`.
+`status` reports on one context, so it opens with that context and its
+`verdict` as its headline: `✓ Context <name>` when it is `ok`,
+`○ Context <name>: <Verb> <state>` when it is `warn` (`paused`, or
+`running at read time` while a process holds the context), and
+`! Context <name>: <Verb> <state>` when it is `fail` (`failed`, `unknown`,
+or `interrupted at read time` for a `running` record no process holds), or
+`: its records contradict` or `: damaged` over an operation that is
+otherwise sound; then its `Mode` and `Active mutation`.
 Every other human result omits
 the context block; the selected context is already addressable through
 `context current`. JSON results keep their `context` field.
@@ -376,7 +382,7 @@ and their output goldens:
 | `secret delete`, `secret generate`, `secret set` | `context`, optional `name`, `changed`, `unchanged`, `changedNames`, `unchangedNames`, `parts` |
 | `secret encryption init`, `secret encryption rotate` | `context`, `implementation`, `activeKey`, `changed`, `retiredKeys`, `reencryptedVersions`, `reencryptedParts` |
 | `secret encryption status` | `initialized`, `implementation`, `activeKey`, `keys`, `items` |
-| `status` | `context`, optional `mutationActive`, optional `setupChecks`, optional `desired`, optional `clusters`, optional `storageClusters`, optional `shared`, optional `secrets`, optional `readiness`, optional `nextSteps`, optional `lifecycle`, optional `registration`, optional `handoff`, optional `contradictions`, optional `damaged`, optional `capacity`, optional `outdatedClients`, optional `paths`, optional `selectedRevision`, optional `currentOperation`, optional `coverage`, optional `operations`, optional `desiredSelections`, optional `applyInvocations`, optional `applyInvocationLimit` |
+| `status` | `context`, optional `verdict`, optional `mutationActive`, optional `setupChecks`, optional `desired`, optional `clusters`, optional `storageClusters`, optional `shared`, optional `secrets`, optional `readiness`, optional `nextSteps`, optional `lifecycle`, optional `registration`, optional `handoff`, optional `contradictions`, optional `damaged`, optional `capacity`, optional `outdatedClients`, optional `paths`, optional `selectedRevision`, optional `currentOperation`, optional `coverage`, optional `operations`, optional `desiredSelections`, optional `applyInvocations`, optional `applyInvocationLimit` |
 | `uninstall` | `outcome`, `packages`, `paths`, `kept`, optional `actions` |
 | `validate` | `counts`, `excludedContainerClusters`, `excludedStorageClusters`, `advisories` |
 | `version` | `version`, `commit`, `source`, `go`, `target`, `dependencyBundle`, `vulnerabilityCheck` |
@@ -1142,6 +1148,7 @@ transactions. Its result orders these fields:
 | Field | Contract |
 | --- | --- |
 | `context` | `name`, `mode` of the resolved context. `mode` is the context record's mode, which a lifecycle read admits only as `ready`. |
+| `verdict` | `ok`, `warn` or `fail`, derived from the standing alone: `fail` over a contradiction, an unlistable keyring or a damage, a `failed` or `unknown` operation, or a `running` one no process holds; `warn` over a `paused` one or a `running` one a process holds; `ok` otherwise. Absent from a `--history` result. |
 | `mutationActive` | Boolean. An exclusive context lease was held when sampled, independently of the recorded lifecycle state. A shared lease held by a bounded run does not count. |
 | `setupChecks` | `{id, status}` rows derived from stored controller evidence alone, without host probes: `controller-binding`, the identity [controller readiness](../controller.md#results-and-qualification) gives the same prerequisite, then `execution-bundle` (shown to humans as "Controller setup"), a check only `status` reports. `execution-bundle` is `ready` when the setup subtree holds a receipt and no interrupted setup, which is what an apply needs before it claims the host, and `not-ready` otherwise. `controller-binding` is `ready` when that record binds this context, `pending` when it does not and the context holds no operation, because the first apply publishes it, and `not-ready` when it does not while an operation exists. Readiness itself never reports `pending`. |
 | `desired` | `revision`, `environment` and admission `counts` of the selected immutable input. `counts` holds `filesSeen` and `objectsDecoded`, and `desired` is always an object. A selected revision this build no longer compiles keeps only its `revision`, with an empty `environment` and zero `counts`, and the clusters, storage clusters, shared services and declared Secrets it would summarize are empty; `damaged` names it. |
@@ -1198,7 +1205,12 @@ and any other value as `[UNKNOWN]`.
 Rows sort by their documented key: checks in the order above, blocks in frozen
 order, contradictions in the order their refusal names them, resources in API
 kind order then name, everything else in ascending bytewise name order. Human
-`status` presents the same membership and order, omitting empty sections. Its
+`status` presents the same membership, omitting empty sections, in its own
+order: the headline, `Mode` and `Active mutation`; the cause
+(`Contradictions`, `Damaged`, then each `Failed <block>` and
+`Unresolved <block>` section); `Next steps`; `Lifecycle`; `Registration`;
+`Handoff`; and then the inventory (setup, desired state, clusters, shared
+services, Secrets, readiness, capacity, paths), each in JSON order. Its
 Setup rows name each check by the label controller readiness gives it, and a
 `pending` controller binding adds `bound by the first apply`. A `Storage
 resources` section follows `Storage clusters`, with `State`, `Resource`
@@ -1220,14 +1232,15 @@ omitted when no block runs, with a row for each block the records hold
 interrupted invocation left running is listed too, because `status` probes no
 process and says what the records hold. Where the width cannot hold the four
 columns the section shows one stacked record per block, as every table does.
-A `Failed <block>` section follows for each block that carries `failure` and
-no `unresolved`, with its `Code`, `Reason` and, when one was recorded,
-`Remedy`. An `Unresolved <block>` section follows for each block that
+A `Failed <block>` section, part of the cause before `Next steps`, names each
+block that carries `failure` and no `unresolved`, with its `Code`, `Reason`,
+when one was recorded, `Remedy`, and `Explain`, `bootwright explain --code
+<code>`. An `Unresolved <block>` section follows for each block that
 carries `unresolved`, with its
 `Reason` and `Remedy`. A `Lineage` section follows the Lifecycle fields when
 `lineage` is present, one `Operation` row of the id, verb and state of each apply.
 
-With `--paths`, a last `Paths` section follows `Handoff`: `Kind`, `Path` and
+With `--paths`, a last `Paths` section closes the result: `Kind`, `Path` and
 `State`, `present` or `absent`, for each root in JSON order. Each path is
 examined with one no-follow existence test on this host, reading nothing and
 contacting no managed target, so it is no probe; hosted content on an SSH

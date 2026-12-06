@@ -3,6 +3,14 @@
       Mode  ready
       Active mutation  no
 
+  Next steps
+    bootwright apply --dry-run --context lab
+    bootwright apply --context lab
+
+  Handoff
+    not ready
+    no apply is recorded
+
   Setup
   [PENDING]   Controller binding   bound by the first apply
   [OK]        Controller setup
@@ -20,11 +28,3 @@
   Secrets
     Declared  3
     Bindings  0
-
-  Next steps
-    bootwright apply --dry-run --context lab
-    bootwright apply --context lab
-
-  Handoff
-    not ready
-    no apply is recorded

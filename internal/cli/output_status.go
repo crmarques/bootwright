@@ -11,6 +11,7 @@ import (
 
 type statusResult struct {
 	Context         resultContext          `json:"context"`
+	Verdict         string                 `json:"verdict,omitempty"`
 	MutationActive  bool                   `json:"mutationActive"`
 	SetupChecks     []statusCheck          `json:"setupChecks"`
 	Desired         statusDesired          `json:"desired"`
@@ -238,6 +239,7 @@ func displayFailure(failure *lifecycle.BlockFailure) *statusFailure {
 func displayStatus(result *lifecycle.StatusResult) statusResult {
 	out := statusResult{
 		Context:        resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)},
+		Verdict:        result.Verdict(),
 		MutationActive: result.MutationActive,
 		SetupChecks:    make([]statusCheck, 0, len(result.SetupChecks)),
 		Desired: statusDesired{
@@ -346,7 +348,7 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 		})
 	}
 	var text display
-	text.headline("OK", "Context "+result.Context.Name)
+	text.headline(statusHeadline(result))
 	text.section("")
 	mutation := "no"
 	if result.MutationActive {
@@ -354,18 +356,7 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 	}
 	text.mutedFields(field{Label: "Mode", Value: displayValue(result.Context.Mode), Tone: "state"})
 	text.mutedFields(field{Label: "Active mutation", Value: mutation, Tone: "state"})
-	writeStatusSetup(&text, result.SetupChecks)
-	writeStatusDesired(&text, result.Desired)
-	writeStatusClusters(&text, "Clusters", result.Clusters)
-	writeStatusClusters(&text, "Storage clusters", result.StorageClusters)
-	writeStatusResources(&text, result.StorageClusters)
-	writeStatusShared(&text, result.Shared)
-	text.section("Secrets")
-	text.fields(
-		field{Label: "Declared", Value: strconv.Itoa(result.Secrets.Declared)},
-		field{Label: "Bindings", Value: strconv.Itoa(result.Secrets.Bindings)},
-	)
-	writeStatusReadiness(&text, result.Readiness)
+	writeStatusCause(&text, result)
 	if len(result.NextSteps) != 0 {
 		title := "Next steps"
 		if result.MutationActive {
@@ -383,16 +374,18 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 		text.statusLine("not ready", "pending")
 		text.lines(result.Handoff.Reasons)
 	}
-	if len(result.Contradictions) != 0 {
-		text.section("Contradictions")
-		text.lines(result.Contradictions)
-	}
-	if len(result.Damaged) != 0 {
-		text.section("Damaged")
-		for _, damage := range result.Damaged {
-			text.lines([]string{damage.Message, "Next: " + damage.Exit})
-		}
-	}
+	writeStatusSetup(&text, result.SetupChecks)
+	writeStatusDesired(&text, result.Desired)
+	writeStatusClusters(&text, "Clusters", result.Clusters)
+	writeStatusClusters(&text, "Storage clusters", result.StorageClusters)
+	writeStatusResources(&text, result.StorageClusters)
+	writeStatusShared(&text, result.Shared)
+	text.section("Secrets")
+	text.fields(
+		field{Label: "Declared", Value: strconv.Itoa(result.Secrets.Declared)},
+		field{Label: "Bindings", Value: strconv.Itoa(result.Secrets.Bindings)},
+	)
+	writeStatusReadiness(&text, result.Readiness)
 	writeStatusCapacity(&text, result.Capacity)
 	writeStatusPaths(&text, result.Paths)
 	return text.writeTo(out)
@@ -531,11 +524,59 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 		text.mutedVerbatimFields(tail...)
 	}
 	writeStatusLive(text, summary, result.Context.Name, result.MutationActive)
-	for _, block := range summary.Blocks {
+}
+
+func statusHeadline(result *lifecycle.StatusResult) (string, string) {
+	title := "Context " + result.Context.Name
+	summary := result.Lifecycle
+	state := ""
+	switch {
+	case summary != nil && summary.State == "running" && result.MutationActive:
+		state = "running at read time"
+	case summary != nil && summary.State == "running":
+		state = "interrupted at read time"
+	case summary != nil && (result.Verdict() == lifecycle.VerdictWarn || summary.State == "failed" || summary.State == "unknown"):
+		state = summary.State
+	}
+	if state != "" {
+		title += ": " + strings.ToUpper(summary.Verb[:1]) + summary.Verb[1:] + " " + state
+	}
+	switch result.Verdict() {
+	case lifecycle.VerdictFail:
+		if state == "" && len(result.Contradictions) != 0 {
+			title += ": its records contradict"
+		} else if state == "" && len(result.Damaged) != 0 {
+			title += ": damaged"
+		}
+		return "FAIL", title
+	case lifecycle.VerdictWarn:
+		return "WARN", title
+	}
+	return "OK", title
+}
+
+func writeStatusCause(text *display, result *lifecycle.StatusResult) {
+	if len(result.Contradictions) != 0 {
+		text.section("Contradictions")
+		text.lines(result.Contradictions)
+	}
+	if len(result.Damaged) != 0 {
+		text.section("Damaged")
+		for _, damage := range result.Damaged {
+			text.lines([]string{damage.Message, "Next: " + damage.Exit})
+		}
+	}
+	if result.Lifecycle == nil {
+		return
+	}
+	for _, block := range result.Lifecycle.Blocks {
 		if block.Failure != nil && block.Unresolved == nil {
 			failed := []field{{Label: "Code", Value: block.Failure.Code}, {Label: "Reason", Value: block.Failure.Message}}
 			if block.Failure.Remedy != "" {
 				failed = append(failed, field{Label: "Remedy", Value: block.Failure.Remedy})
+			}
+			if block.Failure.Code != "" {
+				failed = append(failed, field{Label: "Explain", Value: "bootwright explain --code " + block.Failure.Code})
 			}
 			text.section("Failed " + block.ID)
 			text.fields(failed...)

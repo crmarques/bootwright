@@ -3,6 +3,18 @@
       Mode  ready
       Active mutation  yes
 
+  Next steps after the mutation ends
+    bootwright apply --dry-run --context lab
+    bootwright apply --context lab
+    bootwright destroy --context lab
+
+  Registration
+    another process held the context's lease at read time, such as an apply that is registering
+
+  Handoff
+    not ready
+    no apply is recorded
+
   Setup
   [OK]   Controller binding
 
@@ -15,15 +27,3 @@
   Secrets
     Declared  1
     Bindings  0
-
-  Next steps after the mutation ends
-    bootwright apply --dry-run --context lab
-    bootwright apply --context lab
-    bootwright destroy --context lab
-
-  Registration
-    another process held the context's lease at read time, such as an apply that is registering
-
-  Handoff
-    not ready
-    no apply is recorded

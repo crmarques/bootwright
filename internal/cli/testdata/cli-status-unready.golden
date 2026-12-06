@@ -3,6 +3,17 @@
       Mode  ready
       Active mutation  no
 
+  Next steps
+    bootwright secret generate --context lab --name ssh-key
+    bootwright secret set --context lab --name token --value-file <path>
+    bootwright catalog media add --name rhel-9.iso --from-file <path>
+    bootwright apply --dry-run --context lab
+    bootwright apply --context lab
+
+  Handoff
+    not ready
+    no apply is recorded
+
   Setup
   [PENDING]   Controller binding   bound by the first apply
   [OK]        Controller setup
@@ -25,14 +36,3 @@
   stale     Secret/ssh-key
   missing   Secret/token
   missing   Media/rhel-9.iso
-
-  Next steps
-    bootwright secret generate --context lab --name ssh-key
-    bootwright secret set --context lab --name token --value-file <path>
-    bootwright catalog media add --name rhel-9.iso --from-file <path>
-    bootwright apply --dry-run --context lab
-    bootwright apply --context lab
-
-  Handoff
-    not ready
-    no apply is recorded

@@ -1,20 +1,13 @@
-  ✓ Context lab
+  ! Context lab: Destroy interrupted at read time
 
       Mode  ready
       Active mutation  no
 
-  Setup
-  [OK]   Controller binding
-
-  Desired
-      Revision         rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f
-      Environment      lab
-      Files seen       6
-      Objects decoded  6
-
-  Secrets
-    Declared  1
-    Bindings  1
+  Damaged
+    the records of operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a cannot be read: the named
+    lifecycle operation has no frozen plan
+    Next: delete the context with bootwright context delete --name lab --purge, adding
+    --allow-orphans unless its evidence is pristine
 
   Next steps
     bootwright context delete --name lab --purge --allow-orphans
@@ -39,8 +32,15 @@
     not ready
     the destroy is running, not done
 
-  Damaged
-    the records of operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a cannot be read: the named
-    lifecycle operation has no frozen plan
-    Next: delete the context with bootwright context delete --name lab --purge, adding
-    --allow-orphans unless its evidence is pristine
+  Setup
+  [OK]   Controller binding
+
+  Desired
+      Revision         rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f
+      Environment      lab
+      Files seen       6
+      Objects decoded  6
+
+  Secrets
+    Declared  1
+    Bindings  1

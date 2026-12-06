@@ -1,17 +1,7 @@
-  ✓ Context example
+  ! Context example: Apply unknown
 
       Mode  ready
       Active mutation  no
-
-  Desired
-      Revision         -
-      Environment      -
-      Files seen       0
-      Objects decoded  0
-
-  Secrets
-    Declared  0
-    Bindings  0
 
   Lifecycle
     Operation  op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
@@ -29,3 +19,13 @@
     block bravo is pending, not done
     block alpha has an unresolved unknown outcome
     the operation has a latched required-log fault
+
+  Desired
+      Revision         -
+      Environment      -
+      Files seen       0
+      Objects decoded  0
+
+  Secrets
+    Declared  0
+    Bindings  0

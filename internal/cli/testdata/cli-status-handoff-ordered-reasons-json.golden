@@ -8,6 +8,7 @@
       "name": "example",
       "mode": "ready"
     },
+    "verdict": "fail",
     "mutationActive": false,
     "setupChecks": [],
     "desired": {

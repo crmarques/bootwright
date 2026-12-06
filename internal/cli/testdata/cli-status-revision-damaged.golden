@@ -1,20 +1,14 @@
-  ✓ Context lab
+  ! Context lab: Apply interrupted at read time
 
       Mode  ready
       Active mutation  no
 
-  Setup
-  [OK]   Controller binding
-
-  Desired
-      Revision         rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f
-      Environment      -
-      Files seen       0
-      Objects decoded  0
-
-  Secrets
-    Declared  0
-    Bindings  0
+  Damaged
+    revision rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f of context lab no longer compiles: field
+    spec.retired is not part of this build's API
+    Next: take back what operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a owns with bootwright
+    destroy --context lab, which plans from its frozen plan, or continue it with the build that
+    registered it, 1.4.0 (9f2c1ab)
 
   Next steps
     bootwright destroy --context lab
@@ -39,9 +33,15 @@
     not ready
     the apply is running, not done
 
-  Damaged
-    revision rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f of context lab no longer compiles: field
-    spec.retired is not part of this build's API
-    Next: take back what operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a owns with bootwright
-    destroy --context lab, which plans from its frozen plan, or continue it with the build that
-    registered it, 1.4.0 (9f2c1ab)
+  Setup
+  [OK]   Controller binding
+
+  Desired
+      Revision         rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f
+      Environment      -
+      Files seen       0
+      Objects decoded  0
+
+  Secrets
+    Declared  0
+    Bindings  0
