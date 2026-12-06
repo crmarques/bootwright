@@ -2089,6 +2089,8 @@ the bucket name only. The block never deletes a bucket or its objects; it
 retires with the cluster's hosts, and [B491](milestones/m2.md#b491) owns its
 online removal.
 
+## Native services and readiness
+
 ### NFS exports and SMB
 
 A CephNFSExport is realized by its export block `ceph-nfs-export-<export>`
@@ -2181,7 +2183,8 @@ its ID, `readonly` false, `browseable` true, `restrict_access` false,
 `cephfs.path` `/`, `cephfs.provider` `samba-vfs`, an omitted `subvolumegroup`
 or `subvolume` empty, a source's `source_type` `resource`, a login entry's
 `category` `user` and `access` `read`), requires each leaf admission refuses to
-be unset and ignores leaves Bootwright does not author. An SMB cluster, join
+be unset and ignores leaves Bootwright does not author. Observation of an
+applied resource refuses `smb-identity` if a realized leaf has changed. An SMB cluster, join
 auth or users-and-groups resource is ready once it reads back equal; the SMB
 manager generates the `smb.<cluster_id>` service only when the cluster has a
 share, so a share is ready only when, in addition, that service runs its

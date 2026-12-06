@@ -482,7 +482,9 @@ class SMBWorker(ceph_native_resources.ResourceWorker):
             raise self.identity("holds a field Bootwright does not realize")
         owned = attempt is not None
         exists = owned or observed is not None
-        ready = applied is not None and observed is not None and self.matches(observed)
+        ready = applied is not None and observed is not None
+        if ready and not self.matches(observed):
+            raise self.identity("changed after this operation applied it")
         daemons, blocking, directory = [], [], False
         if self.share() and exists:
             cluster = self.show("ceph.smb.cluster", self.smb["native"]["cluster_id"])

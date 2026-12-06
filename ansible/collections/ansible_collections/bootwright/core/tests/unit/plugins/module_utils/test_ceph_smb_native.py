@@ -475,6 +475,17 @@ def test_observing_an_attempted_resource_with_a_refused_leaf_refuses_identity(ki
     assert caught.value.native_error["cause"] == name_of(value) + " holds a field Bootwright does not realize"
 
 
+def test_observing_a_changed_leaf_of_an_applied_resource_refuses_identity():
+    value, monitor = request("ceph.smb.share"), Monitor()
+    present(monitor, value)
+    monitor.resources[name_of(value)]["readonly"] = True
+    markers = Markers(records(value, applied=True))
+    with pytest.raises(ceph_native.NativeFailure, match="^smb-identity$") as caught:
+        worker(value, monitor, markers).smb_observe()
+    assert caught.value.native_error["cause"] == name_of(value) + " changed after this operation applied it"
+    assert not applies(monitor) and not markers.writes
+
+
 @pytest.mark.parametrize("kind", ["ceph.smb.cluster", "ceph.smb.share"])
 @pytest.mark.parametrize("foreign", ["cluster", "service"])
 def test_undeclared_smb_cluster_refuses_foreign_service(kind, foreign):
