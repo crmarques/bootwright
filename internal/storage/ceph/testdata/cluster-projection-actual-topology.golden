@@ -1,0 +1,26 @@
+{
+  "image": {
+    "base": "registry.example.test/ceph/core",
+    "version": "v19.2.1"
+  },
+  "topology": {
+    "nodes": [
+      {
+        "labels": [
+          "_admin",
+          "moved"
+        ],
+        "location": {
+          "rack": "rack-b"
+        },
+        "name": "node-1"
+      },
+      {
+        "labels": [
+          "added"
+        ],
+        "name": "by-hand"
+      }
+    ]
+  }
+}

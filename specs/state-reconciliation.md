@@ -4730,6 +4730,14 @@ such as a pool's objects, are never part of either side.
 The name-derived kinds [mutation safety](#mutation-safety) lists read as this
 context's own when an abandoned context of the same name left them.
 
+## Live comparison field projections
+
+An unrecorded `diff --observe` invocation can return a separate `projection`
+object on its completed adapter record. It shares the 64 KiB result-line
+bound. Bootwright hands it to the projector separately from proof evidence,
+checks it for bound Secret material, and omits it from operation records and
+digests. If its shape cannot be read, the block's live comparison is unknown.
+
 ### Observable fields by implementation
 
 Each row names the API fields one implementation's projection observes; a
@@ -4743,7 +4751,7 @@ projection claiming any other field is refused as above.
 | `os-install-anaconda-v1` | `MachineInstallProfile` | `spec.os.version`, held by the `Machine` whose `spec.os.install.profileRef` names it | `ID` and `VERSION_ID` of `/etc/os-release`, projected as the major alone with a note naming the minor under [`toLatest`](managed-os.md#to-latest); the running kernel |
 | `storage-ceph-core-v1` | `CephPool` | `spec.replicated.size`, `spec.replicated.minSize`, `spec.application`, `spec.autoscale.mode`, `spec.quota.maxBytes`, `spec.quota.maxObjects` | a pool's own block |
 | `storage-ceph-core-v1` | `CephPool`, discovered | `spec.clusterRef`, `spec.nativeName` and the fields above | the cluster block's pools that no applied object declares or derives, each named `<cluster>-<pool>` when the applied revision declares several clusters |
-| `storage-ceph-core-v1` | `CephCluster` | `spec.services[]` of `service_type` `osd` | an OSD no declared OSD service explains, as one service per host; one it cannot place on a declared host and device, as a count in a note |
+| `storage-ceph-core-v1` | `CephCluster` | `spec.services[]` of `service_type` `osd`, `spec.topology.nodes[].name`, `spec.topology.nodes[].fqdn`, `spec.topology.nodes[].labels`, `spec.topology.nodes[].location`, `spec.topology.nodes[].site`, `spec.image.base`, `spec.image.version` | unplaced OSDs and live orchestrator host settings, including undeclared hosts. Image fields depend on the running monitors and managers reporting one image. A digest cannot establish a tag |
 
 Not yet met: a guest whose profile declares data disks and also holds a disk attached by hand reads unknown; tracked as [B1119](milestones/backlog.md#b1119).
 

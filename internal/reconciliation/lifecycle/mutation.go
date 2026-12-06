@@ -143,8 +143,13 @@ func (s Service) observeForReport(ctx context.Context, store recordReader, head 
 	observation = acceptedObservation(capability, execution.Block, verb, observation, err)
 	// A diagnostic may carry a copy of material already cleared by the
 	// capability or evidence validation.
+	if !execution.Projecting {
+		observation.Projected = nil
+	}
 	if borrowed.Load() || produced {
 		observation.Shortfall, observation.Unknown = "", nil
+		observation.withheldProjection = len(observation.Projected) != 0
+		observation.Projected = nil
 	}
 	if observation.Shortfall != "" && carriesLent([][]byte{[]byte(observation.Shortfall)}, execution.Material) {
 		observation.Shortfall = ""

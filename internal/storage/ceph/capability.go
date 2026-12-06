@@ -704,6 +704,10 @@ func (c Capability) observe(ctx context.Context, e lifecycle.Execution, removal 
 	if err != nil {
 		return unknown, err
 	}
+	if e.Projecting && len(result.Projected) != 0 && len(result.Produced) != 0 {
+		lifecycle.ClearProduced(result.Produced)
+		return unknown, cephResultInvalid.Fail("the Ceph projection reading came with material the observation did not declare", "")
+	}
 	effect, refused, unavailable := evaluateBoundEvidence(result.Evidence, r, e, removal)
 	if unavailable != nil {
 		lifecycle.ClearProduced(result.Produced)
@@ -725,7 +729,11 @@ func (c Capability) observe(ctx context.Context, e lifecycle.Execution, removal 
 		lifecycle.ClearProduced(result.Produced)
 		return unknown, err
 	}
-	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence, Produced: result.Produced}, nil
+	observation := lifecycle.Observation{Effect: effect, Evidence: result.Evidence, Produced: result.Produced}
+	if !removal && e.Projecting && !lifecycle.Recorded(e) && r.Action == "cluster" {
+		observation.Projected = result.Projected
+	}
+	return observation, nil
 }
 
 func (c Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {

@@ -317,9 +317,9 @@ func (p plannedCapability) PowerContainer(block reconciliation.Block) (reconcili
 	return reconciliation.ObjectRef{}, nil
 }
 
-func (p plannedCapability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]Projection, error) {
+func (p plannedCapability) Project(applied api.Catalog, block reconciliation.Block, evidence, projected json.RawMessage) ([]Projection, error) {
 	if projector, ok := p.Capability.(Projector); ok {
-		return projector.Project(applied, block, evidence)
+		return projector.Project(applied, block, evidence, projected)
 	}
 	return nil, nil
 }

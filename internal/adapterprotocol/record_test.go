@@ -57,6 +57,25 @@ func TestDecodeRefusesNullOrNonObjectEvidence(t *testing.T) {
 	accepts(t, Lifecycle, `{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}`)
 }
 
+func TestAProjectionReadingBelongsOnlyToALifecycleCompletion(t *testing.T) {
+	const line = `{"evidence":{"proof":true},"outcome":"unchanged","phase":"completed","projection":{"version":"1"}}`
+	got := accepts(t, Lifecycle, line)[0]
+	if string(got.Evidence) != `{"proof":true}` || string(got.Projection) != `{"version":"1"}` {
+		t.Fatalf("the projection was not separate from evidence: %+v", got)
+	}
+	refuses(t, Controller, line)
+	refuses(t, Lifecycle, `{"phase":"loaded","projection":{"version":"1"}}`,
+		`{"evidence":{"proof":true},"outcome":"unchanged","phase":"completed","projection":[]}`)
+}
+
+func TestAnOversizedProjectionRecordIsRefused(t *testing.T) {
+	projection := `{"label":"` + strings.Repeat("a", MaxProjection) + `"}`
+	line := `{"evidence":{"proof":true},"outcome":"unchanged","phase":"completed","projection":` + projection + `}`
+	if _, err := Decode([]byte(line), Lifecycle); err == nil {
+		t.Fatal("accepted a projection outside the bound")
+	}
+}
+
 func TestDecodeRefusesNonCanonicalSpacing(t *testing.T) {
 	for _, line := range []string{
 		`{"phase": "loaded"}`,

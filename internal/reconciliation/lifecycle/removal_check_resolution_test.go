@@ -248,6 +248,26 @@ func TestAContinuationReportsTheObservationsOwnUnknownCause(t *testing.T) {
 
 // A continuation of an unknown apply still resolves its block by the apply's
 // own check.
+func TestAProjectionReadingSuppliesNoRecordedEvidence(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "alpha")
+	unknownApply(t, h)
+	const proof = `{"proof":true}`
+	h.capability.observations = []Observation{{
+		Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(proof),
+		Projected: json.RawMessage(`{"live-only":"the synthetic projection"}`),
+	}}
+	ctx := context.Background()
+	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+		t.Fatal(err)
+	}
+	store := operationstore.New(h.workspace.area, h.workspace.logArea, time.Now)
+	resolution, found, err := store.LastResolution(ctx, firstOperation, "alpha", 1)
+	if err != nil || !found || string(resolution.Evidence) != proof {
+		t.Fatalf("resolution evidence %+v (%v)", resolution, err)
+	}
+}
+
 func TestAContinuationOfAnUnknownApplyStillResolvesByTheApplysCheck(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "alpha")

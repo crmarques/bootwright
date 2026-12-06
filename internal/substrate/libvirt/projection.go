@@ -34,7 +34,7 @@ func (MachineCapability) FieldCoverage() []lifecycle.FieldCoverage {
 	return lifecycle.AuthoredFieldCoverage(api.InfraProvider, lifecycle.AuthoredFieldCoverage(api.Machine, observed...)...)
 }
 
-func (MachineCapability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]lifecycle.Projection, error) {
+func (MachineCapability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage, _ json.RawMessage) ([]lifecycle.Projection, error) {
 	request, err := DecodeMachineRequest(block.Request)
 	if err != nil {
 		return nil, err

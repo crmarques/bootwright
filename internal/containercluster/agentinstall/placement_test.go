@@ -181,7 +181,7 @@ func TestDiffObservesARemovedLabelWithoutRestoringIt(t *testing.T) {
 	if len(runner.requests) != 1 || runner.requests[0].Operation != "observe" || len(runner.requests[0].Outputs) != 0 || !runner.requests[0].ReadOnly {
 		t.Fatalf("the observation ran %+v", runner.requests)
 	}
-	projections, err := NewInstall(nil).Project(placementCatalog(), execution.Block, observation.Evidence)
+	projections, err := NewInstall(nil).Project(placementCatalog(), execution.Block, observation.Evidence, nil)
 	if err != nil || len(projections) != 1 {
 		t.Fatalf("project = %+v (%v)", projections, diagnostics.Of(err))
 	}
@@ -205,7 +205,7 @@ func TestInstallProjectionRefusesAnotherCluster(t *testing.T) {
 	evidence := placedEvidence(install)
 	evidence.Cluster = foreignAnswer
 	data, _ := json.Marshal(evidence)
-	if _, err := NewInstall(nil).Project(placementCatalog(), placementExecution(t, install).Block, data); err == nil {
+	if _, err := NewInstall(nil).Project(placementCatalog(), placementExecution(t, install).Block, data, nil); err == nil {
 		t.Fatal("a foreign answer was projected")
 	}
 }
@@ -222,7 +222,7 @@ func TestInstallProjectionRefusesNodesOutsideTheFrozenRequest(t *testing.T) {
 		nodes[0] = nodes[0].With("name", api.StringValue("outside-the-request"))
 		objects[i] = object.WithSpec(object.Spec().With("nodes", api.ListValue(nodes...)))
 	}
-	projections, err := NewInstall(nil).Project(api.NewCatalog(objects), placementExecution(t, install).Block, data)
+	projections, err := NewInstall(nil).Project(api.NewCatalog(objects), placementExecution(t, install).Block, data, nil)
 	if err == nil || len(projections) != 0 {
 		t.Fatal("a node outside the frozen request was projected")
 	}
@@ -234,7 +234,7 @@ func TestInstallProjectionDoesNotDescribeUnreadLabelsAndTaintsAsMissing(t *testi
 	evidence.Missing, evidence.Postcondition = []string{"master-3"}, false
 	evidence.Placement = evidence.Placement[1:]
 	data, _ := json.Marshal(evidence)
-	projections, err := NewInstall(nil).Project(placementCatalog(), placementExecution(t, install).Block, data)
+	projections, err := NewInstall(nil).Project(placementCatalog(), placementExecution(t, install).Block, data, nil)
 	if err != nil || len(projections) != 1 {
 		t.Fatalf("projection = %+v (%v)", projections, err)
 	}

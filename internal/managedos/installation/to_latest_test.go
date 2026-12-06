@@ -199,13 +199,13 @@ func TestAnUpdateToLatestProjectsTheMajorAndNamesTheReleaseTheMachineRuns(t *tes
 		"9.8":  {"rhel-01: kernel " + releaseKernel, "rhel-01: runs RHEL 9.8"},
 		"9.10": {"rhel-01: kernel " + releaseKernel, "rhel-01: runs RHEL 9.10"},
 	} {
-		got, err := New(nil).Project(catalog, releaseBlock(t, request, "rhel-01", digest), releaseEvidence(t, request, digest, OSEvidence{ID: "rhel", Kernel: releaseKernel, VersionID: version}))
+		got, err := New(nil).Project(catalog, releaseBlock(t, request, "rhel-01", digest), releaseEvidence(t, request, digest, OSEvidence{ID: "rhel", Kernel: releaseKernel, VersionID: version}), nil)
 		if err != nil {
 			t.Fatalf("%s: project = %v", version, diagnostics.Of(err))
 		}
 		requireRelease(t, got, "rhel-01", versionFragment("9"), notes...)
 	}
-	got, err := New(nil).Project(catalog, releaseBlock(t, request, "rhel-01", digest), releaseEvidence(t, request, digest, OSEvidence{ID: "rhel", Kernel: releaseKernel, VersionID: "9"}))
+	got, err := New(nil).Project(catalog, releaseBlock(t, request, "rhel-01", digest), releaseEvidence(t, request, digest, OSEvidence{ID: "rhel", Kernel: releaseKernel, VersionID: "9"}), nil)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}

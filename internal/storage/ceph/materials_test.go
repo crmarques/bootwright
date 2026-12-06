@@ -371,6 +371,26 @@ func TestAnObservationNoOperationRecordsDeclaresAndTakesOverNoOutput(t *testing.
 	}
 }
 
+func TestAPartialCephProjectionCannotCarryReturnedMaterial(t *testing.T) {
+	request := coreRequest()
+	execution := withMaterial(executionFor(t, request), request)
+	execution.Projecting = true
+	runtime := coreRuntime(request)
+	runtime.Owner, runtime.FSID = execution.ApplyOperation, FSIDFor(execution.ApplyOperation, request.Cluster)
+	proof := readyEvidence(runtime)
+	proof.Request, proof.Ready, proof.Partial = execution.Block.RequestDigest, false, true
+	const canary = "synthetic-projected-output"
+	runner := &recordingRunner{result: lifecycle.RunResult{
+		Outcome: "unchanged", Evidence: evidenceBytes(t, proof), Produced: dashboardProduced(canary),
+		Projected: json.RawMessage(`{"hosts":[{"name":"node-1","labels":["` + canary + `"]}],"image":"","version":"1"}`),
+	}}
+	observation, err := New(api.CephCluster, runner).Observe(context.Background(), execution)
+	if len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != cephResultInvalid.Code ||
+		observation.Effect != reconciliation.EffectUnknown || len(observation.Projected) != 0 || len(observation.Produced) != 0 {
+		t.Fatal("the unrecorded observation exposed a projection accompanying undeclared material")
+	}
+}
+
 // A pool whose create reply was lost is never adopted, so the pool-identity
 // remedy names that case and the exits that work: delete the empty pool this
 // operation created and apply again, or take back the context.

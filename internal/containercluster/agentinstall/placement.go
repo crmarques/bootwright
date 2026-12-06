@@ -36,7 +36,7 @@ func (InstallCapability) FieldCoverage() []lifecycle.FieldCoverage {
 
 // Project renders the authored labels and taints each node was read carrying,
 // so drift shows as a difference; a missing infra role label is a note.
-func (InstallCapability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]lifecycle.Projection, error) {
+func (InstallCapability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage, _ json.RawMessage) ([]lifecycle.Projection, error) {
 	request, err := DecodeInstallRequest(block.Request)
 	if err != nil {
 		return nil, err

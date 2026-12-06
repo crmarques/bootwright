@@ -44,7 +44,7 @@ type projectingCapability struct {
 	*testCapability
 	paths     []FieldCoverage
 	answers   map[string]scriptedObservation
-	project   func(api.Catalog, reconciliation.Block, json.RawMessage) ([]Projection, error)
+	project   func(api.Catalog, reconciliation.Block, json.RawMessage, json.RawMessage) ([]Projection, error)
 	lock      sync.Mutex
 	projected []string
 	keeps     int
@@ -65,12 +65,12 @@ func (p *projectingCapability) Observe(ctx context.Context, execution Execution)
 
 func (p *projectingCapability) FieldCoverage() []FieldCoverage { return p.paths }
 
-func (p *projectingCapability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]Projection, error) {
+func (p *projectingCapability) Project(applied api.Catalog, block reconciliation.Block, evidence, projected json.RawMessage) ([]Projection, error) {
 	p.lock.Lock()
 	p.projected = append(p.projected, block.ID)
 	p.lock.Unlock()
 	if p.project != nil {
-		return p.project(applied, block, evidence)
+		return p.project(applied, block, evidence, projected)
 	}
 	var observed struct{ Image string }
 	if err := json.Unmarshal(evidence, &observed); err != nil {
@@ -690,6 +690,55 @@ func TestALentSecretInAProjectionRefusesBeforeOutput(t *testing.T) {
 		"run bootwright diff --context lab without --observe, and report this defect")
 }
 
+func TestALentSecretInAProjectionReadingRefusesBeforeTheProjector(t *testing.T) {
+	t.Parallel()
+	f, projecting, _ := observedFixture(t, "alpha")
+	f.binder.material = map[string]secrets.Material{
+		"artifact-server-tls": secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("lent-private-key-bytes")}),
+	}
+	answer := imageObservation("v1", reconciliation.EffectCompleted)
+	answer.observation.Projected = json.RawMessage(`{"detail":"lent-\u0070rivate-key-bytes"}`)
+	projecting.answers["alpha"] = answer
+	result, err := f.service.Diff(context.Background(), DiffRequest{ContextName: "lab", Observe: true})
+	if result != nil || len(projecting.projected) != 0 {
+		t.Fatal("a lent value in the live reading reached the projector or output")
+	}
+	refusedWith(t, err, "plan.capability-defect", "a projection of block alpha carries Secret material, so diff shows nothing",
+		"run bootwright diff --context lab without --observe, and report this defect")
+}
+
+func TestAnOversizedCapabilityProjectionStopsBeforeTheProjector(t *testing.T) {
+	t.Parallel()
+	f, projecting, _ := observedFixture(t, "alpha")
+	answer := imageObservation("v1", reconciliation.EffectCompleted)
+	answer.observation.Projected = json.RawMessage(`{"payload":"` + strings.Repeat("x", MaxProjectionReading) + `"}`)
+	projecting.answers["alpha"] = answer
+	alpha := objectOf(t, f.observe(t), api.ArtifactServer, "alpha")
+	if alpha.Real.State != "unknown" || alpha.Real.Reason == "" || len(projecting.projected) != 0 {
+		t.Fatalf("oversized reading reached the projector, or diff did not explain it: %+v", alpha.Real)
+	}
+}
+
+func TestAnUndecodableProjectionReadingReadsUnknown(t *testing.T) {
+	t.Parallel()
+	f, projecting, _ := observedFixture(t, "alpha")
+	answer := imageObservation("v1", reconciliation.EffectCompleted)
+	const reading = `{"version":"unsupported","name":"live-coordinate"}`
+	answer.observation.Projected = json.RawMessage(reading)
+	projecting.answers["alpha"] = answer
+	projecting.project = func(_ api.Catalog, _ reconciliation.Block, evidence, projected json.RawMessage) ([]Projection, error) {
+		if string(evidence) != `{"image":"v1"}` || string(projected) != reading {
+			t.Fatalf("projector received proof %s and reading %s", evidence, projected)
+		}
+		return nil, errors.New("unreadable projection: live-coordinate")
+	}
+	alpha := objectOf(t, f.observe(t), api.ArtifactServer, "alpha")
+	if alpha.Real.State != "unknown" || alpha.Real.Reason != "its evidence of the projection reading of block alpha could not be read" ||
+		strings.Contains(alpha.Real.Reason, "live-coordinate") {
+		t.Fatalf("undecodable projection read %+v", alpha.Real)
+	}
+}
+
 func TestAnObservationsWarningsReadAsItsBlocksNotes(t *testing.T) {
 	t.Parallel()
 	f, projecting, _ := observedFixture(t, "alpha", "bravo")
@@ -816,7 +865,7 @@ func TestAnInadmissibleProjectionReadsItsObjectUnknown(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, projecting, _ := observedFixture(t, "alpha")
-			projecting.project = func(api.Catalog, reconciliation.Block, json.RawMessage) ([]Projection, error) {
+			projecting.project = func(api.Catalog, reconciliation.Block, json.RawMessage, json.RawMessage) ([]Projection, error) {
 				return []Projection{tt.projection}, nil
 			}
 			alpha := objectOf(t, f.observe(t), api.ArtifactServer, "alpha")
@@ -873,7 +922,9 @@ func TestAnUnreadableAppliedRevisionReadsObservedUnknownWithARemedy(t *testing.T
 func TestAProjectorThatRendersNothingCountsAsUnprojected(t *testing.T) {
 	t.Parallel()
 	f, projecting, operation := observedFixture(t, "alpha")
-	projecting.project = func(api.Catalog, reconciliation.Block, json.RawMessage) ([]Projection, error) { return nil, nil }
+	projecting.project = func(api.Catalog, reconciliation.Block, json.RawMessage, json.RawMessage) ([]Projection, error) {
+		return nil, nil
+	}
 	result := f.observe(t)
 	alpha := objectOf(t, result, api.ArtifactServer, "alpha")
 	note := "observed present; artifact-server-nginx-v1 renders no field, so the fields shown are what apply " + operation + " applied"
@@ -885,7 +936,7 @@ func TestAProjectorThatRendersNothingCountsAsUnprojected(t *testing.T) {
 func TestAProjectorErrorReadsUnknownWithAFixedReason(t *testing.T) {
 	t.Parallel()
 	f, projecting, _ := observedFixture(t, "alpha")
-	projecting.project = func(api.Catalog, reconciliation.Block, json.RawMessage) ([]Projection, error) {
+	projecting.project = func(api.Catalog, reconciliation.Block, json.RawMessage, json.RawMessage) ([]Projection, error) {
 		return nil, fmt.Errorf("cannot decode evidence")
 	}
 	alpha := objectOf(t, f.observe(t), api.ArtifactServer, "alpha")
@@ -919,7 +970,7 @@ func TestAnUnobservedProfileIsKeptAsAppliedAndNotCompared(t *testing.T) {
 			projecting := &projectingCapability{
 				testCapability: f.capability, answers: map[string]scriptedObservation{"bravo": tt.bravo},
 				paths: []FieldCoverage{{Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].name", Class: CoverageObserved}, {Kind: api.InfraProvider, Path: "spec.libvirt.machineProfiles[].diskGiB", Class: CoverageObserved}},
-				project: func(_ api.Catalog, block reconciliation.Block, _ json.RawMessage) ([]Projection, error) {
+				project: func(_ api.Catalog, block reconciliation.Block, _, _ json.RawMessage) ([]Projection, error) {
 					return []Projection{{Kind: api.InfraProvider, Name: "libvirt", Observed: libvirtSpec(profile(block.Object, field("diskGiB", api.IntegerValue("80"))))}}, nil
 				},
 			}

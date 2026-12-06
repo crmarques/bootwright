@@ -110,6 +110,7 @@ type RunRequest struct {
 	Deadline        time.Duration
 	Admission       bool
 	ReadOnly        bool
+	Projecting      bool
 	Unrecorded      bool
 	Prepare         func(context.Context, json.RawMessage) error
 	PrepareRequired bool
@@ -144,7 +145,9 @@ const MaxDeadline = 6 * time.Hour
 type RunResult struct {
 	Outcome  reconciliation.Outcome
 	Evidence json.RawMessage
-	Produced []Produced
+	// Projected is an optional reading from an unrecorded observation.
+	Projected json.RawMessage
+	Produced  []Produced
 	// NotStarted reports a run the runner refused before it launched any job,
 	// so nothing it would do reached a host; false leaves that unknown.
 	NotStarted bool
@@ -239,6 +242,7 @@ func RunFor(execution Execution, invocation Invocation) RunRequest {
 		Deadline:          invocation.Deadline,
 		Admission:         execution.Admission,
 		ReadOnly:          readOnly,
+		Projecting:        execution.Projecting,
 		Unrecorded:        !Recorded(execution),
 		Prepare:           prepare,
 		PrepareRequired:   required,

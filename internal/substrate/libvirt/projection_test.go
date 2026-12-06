@@ -46,7 +46,7 @@ func projectionEvidence(t *testing.T, name string) json.RawMessage {
 
 func project(t *testing.T, applied api.Catalog, request MachineRequest, evidence json.RawMessage) ([]lifecycle.Projection, error) {
 	t.Helper()
-	return NewMachine(nil).Project(applied, projectionBlock(t, request), evidence)
+	return NewMachine(nil).Project(applied, projectionBlock(t, request), evidence, nil)
 }
 
 func mustProject(t *testing.T, request MachineRequest, evidence json.RawMessage) []lifecycle.Projection {

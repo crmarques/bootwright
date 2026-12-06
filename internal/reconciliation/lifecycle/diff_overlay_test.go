@@ -34,7 +34,9 @@ func listener(name, protocol, port string) api.Value {
 
 func (f diffFixture) projecting(t *testing.T, paths []FieldCoverage, project func(api.Catalog, reconciliation.Block, json.RawMessage) ([]Projection, error)) *projectingCapability {
 	t.Helper()
-	projecting := &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: paths, project: project}
+	projecting := &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: paths, project: func(catalog api.Catalog, block reconciliation.Block, evidence, _ json.RawMessage) ([]Projection, error) {
+		return project(catalog, block, evidence)
+	}}
 	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: projecting} })
 	return projecting
 }

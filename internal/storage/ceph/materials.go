@@ -172,6 +172,8 @@ func gatewayMaterial(e lifecycle.Execution, r Request, operation string) ([]life
 
 const UnrecordedReading = "unrecorded"
 
+const ProjectionReading = "projection"
+
 const runDeadlineValue = "deadline"
 
 func (c Capability) run(ctx context.Context, e lifecycle.Execution, operation string, r Request) (lifecycle.RunResult, error) {
@@ -180,7 +182,11 @@ func (c Capability) run(ctx context.Context, e lifecycle.Execution, operation st
 
 func (c Capability) runFor(ctx context.Context, e lifecycle.Execution, operation string, r Request, removal bool) (lifecycle.RunResult, error) {
 	if operation == "observe" && r.Action == "cluster" && !lifecycle.Recorded(e) {
-		return c.invoke(ctx, e, operation, r, map[string]string{"reading": UnrecordedReading}, nil)
+		reading := UnrecordedReading
+		if e.Projecting {
+			reading = ProjectionReading
+		}
+		return c.invoke(ctx, e, operation, r, map[string]string{"reading": reading}, nil)
 	}
 	return c.invokeFor(ctx, e, operation, r, nil, nil, removal)
 }

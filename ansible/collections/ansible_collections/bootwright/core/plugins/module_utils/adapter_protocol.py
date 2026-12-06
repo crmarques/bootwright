@@ -89,11 +89,12 @@ class Capability:
     `preparation` takes the arguments and returns the before-state a prepared
     phase publishes, or raises ValueError for one it refuses. `warnings` takes
     a completion's arguments and returns the advisories its record carries,
-    each a mapping of `code`, `message` and optionally `object`.
+    each a mapping of `code`, `message` and optionally `object`. `projection`
+    admits a separate live reading for a capability's unrecorded completion.
     """
 
     def __init__(self, name, unpublished, completion, phases=PHASES, refusals=(), passthrough=(), detail=False, native_error=False,
-                 preparation=None, warnings=None):
+                 preparation=None, warnings=None, projection=None):
         self.name = name
         self.unpublished = unpublished
         self.completion = completion
@@ -104,6 +105,7 @@ class Capability:
         self.native_error = native_error
         self.preparation = preparation
         self.warnings = warnings
+        self.projection = projection
 
 
 def refusal(arguments, refusals):
@@ -194,11 +196,18 @@ def warnings_of(arguments, capability):
     return counted(valid[:MAX_WARNINGS], len(entries) - min(len(valid), MAX_WARNINGS))
 
 
-def completed_record(outcome, evidence, reported):
-    """The completed record, carrying warnings only while its line stays within the channel's bound."""
+def completed_record(outcome, evidence, reported, projection=None):
+    """The bounded result line, with evidence and any live reading kept separate."""
+    from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
+
     record = {"phase": "completed", "outcome": outcome, "evidence": evidence}
+    if projection is not None:
+        if not isinstance(projection, dict) or not projection or len(canonical(projection)) > MAX_LINE:
+            raise ValueError("projection reading")
+        record["projection"] = projection
+        if len(canonical(record)) + 1 > MAX_LINE:
+            raise ValueError("projection result")
     if reported:
-        from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
         warned = dict(record, warnings=reported)
         if len(canonical(warned)) + 1 <= MAX_LINE:
             return warned
@@ -255,7 +264,12 @@ def handed(arguments, capability, emit):
     evidence, failure = capability.completion(arguments)
     if failure is not None:
         return {"failed": True, "msg": failure}
-    emit(completed_record(outcome, evidence, warnings_of(arguments, capability)))
+    projection = arguments.get("projection")
+    if projection is not None:
+        if capability.projection is None:
+            raise ValueError("projection reading")
+        projection = capability.projection(arguments)
+    emit(completed_record(outcome, evidence, warnings_of(arguments, capability), projection))
     return {"changed": False}
 
 

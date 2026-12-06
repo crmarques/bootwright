@@ -445,6 +445,41 @@ def test_observation_calls_only_read_phases_and_all_hosts(core_request):
     assert transport.calls == [("node-1", "observe"), ("node-1", "host_state"), ("node-2", "host_state"), ("node-3", "host_state")]
 
 
+def test_cluster_projection_is_separate_from_the_proved_result(core_request):
+    reading = {"version": "1", "hosts": [
+        {"name": "node-by-hand", "labels": [], "location": None}], "image": ""}
+
+    class Transport:
+        def call(self, host, phase):
+            if phase == ceph_native.UNRECORDED_OBSERVE:
+                return observation(core_request)
+            if phase == ceph_native.PROJECT_OBSERVE:
+                return dict(observation(core_request), projection=reading)
+            assert phase == "host_state"
+            return {"name": host["name"], "owned": True, "exists": host["name"] == "node-3"}
+
+    result = ceph_core.execute(core_request, "observe", "d" * 64, Transport(), {},
+                               reading=ceph_core.PROJECTION_READING)
+    assert result["projection"] == reading
+    assert "projection" not in result["evidence"]
+    assert result["evidence"]["partial"] is True
+    ordinary = ceph_core.execute(core_request, "observe", "d" * 64, Transport(), {},
+                                 reading=ceph_core.UNRECORDED_READING)
+    assert ordinary["evidence"] == result["evidence"]
+    assert "projection" not in ordinary
+
+
+def test_ceph_projection_reads_only_host_placement_and_a_consistent_core_image():
+    image = "registry.example.test/ceph/core:v19.2.1"
+    hosts = [{"hostname": "node-1", "labels": ["rack-b"], "location": {"rack": "rack-b"}, "other": "ignored"}]
+    daemons = [{"daemon_type": daemon, "status": 1, "container_image_name": image} for daemon in ("mon", "mgr")]
+    daemons.append({"daemon_type": "osd", "status": 1, "container_image_name": "ignored"})
+    assert ceph_native.cluster_projection(hosts, daemons) == {
+        "version": "1", "hosts": [{"name": "node-1", "labels": ["rack-b"], "location": {"rack": "rack-b"}}], "image": image}
+    daemons[1]["container_image_name"] = "registry.example.test/ceph/core:v19.2.2"
+    assert ceph_native.cluster_projection(hosts, daemons)["image"] == ""
+
+
 def test_absence_requires_every_host_to_answer(core_request):
     class Transport:
         def call(self, host, phase):
@@ -1385,6 +1420,33 @@ def test_observation_proves_each_owned_osd_effective_memory(core_request):
     answers[("config", "show", "osd.2", "osd_memory_target")] = (1, b"private-native-error")
     result = native.observe()
     assert result["partial"] and not result["ready"] and "private-native-error" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("difference", ["idle host", "monitor image"])
+def test_ceph_projects_drift_without_proving_the_frozen_cluster(core_request, difference):
+    core_request["config"] = memory_config()
+    answers = memory_observation_answers(core_request)
+    if difference == "idle host":
+        answers[("orch", "host", "ls")].append({"hostname": "node-by-hand", "labels": ["rack-b"]})
+        reason = "foreign-host"
+    else:
+        for daemon in answers[("orch", "ps")]:
+            if daemon["daemon_type"] in ("mon", "mgr"):
+                daemon["container_image_digests"] = ["registry.example.test/ceph/core@sha256:" + "1" * 64]
+                daemon["container_image_name"] = "registry.example.test/ceph/core:v19.2.2"
+        reason = "artifact"
+    native, unused = worker(core_request, answers)
+    # Pool inventory and OSD discovery are separate reads of the old proof.
+    native.observe_cluster_reads = lambda evidence, expected_mons, monmap: None
+    with pytest.raises(ceph_native.Refusal, match="^" + reason + "$"):
+        ceph_native.run_observe(native, ceph_native.UNRECORDED_OBSERVE, {}, {})
+    result = ceph_native.run_observe(native, ceph_native.PROJECT_OBSERVE, {}, {})
+    assert result["partial"] and not result["ready"]
+    assert "node-by-hand" not in result["hosts"]
+    if difference == "idle host":
+        assert any(host["name"] == "node-by-hand" for host in result["projection"]["hosts"])
+    else:
+        assert result["projection"]["image"] == "registry.example.test/ceph/core:v19.2.2"
 
 
 @pytest.mark.parametrize("action", ["pool", "client"])

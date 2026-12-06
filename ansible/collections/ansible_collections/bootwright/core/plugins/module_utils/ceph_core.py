@@ -58,6 +58,7 @@ MOUNT_CALL = 120
 HOST_READING = "ceph-host-reading-v1"
 HOST_READING_MEMBERS = frozenset(("version", "request", "scope", "hosts"))
 UNRECORDED_READING = "unrecorded"
+PROJECTION_READING = "projection"
 HOSTS_READING = "hosts"
 # The produced-material output each action writes on apply and observe: its Go caller reads exactly that one.
 OUTPUTS = {"client": "client", "cluster": "dashboard", "object-user": "object-user"}
@@ -373,7 +374,7 @@ def replayed_host(shared, index, host):
 
 
 def observe_state(request, request_digest, bootstrap, transport, deadline=None, now=time.monotonic, blocking=None, activation=None, *,
-                  unrecorded=False, shared=None):
+                  unrecorded=False, shared=None, projection=None):
     """One validated snapshot; an optional deadline bounds all of its probes, an optional list receives the health check
     codes that kept readiness unproved, and another whether only a stretch cluster's activation is still missing. A shared host
     reading, admitted against this request, stands in for each host's own state read. A read-only probe whose budget the
@@ -397,11 +398,18 @@ def observe_state(request, request_digest, bootstrap, transport, deadline=None, 
         return result
 
     ceph_native.require(not unrecorded or request["action"] == "cluster", "request")
-    observed = read(bootstrap, ceph_native.UNRECORDED_OBSERVE if unrecorded else "observe")
+    phase = "observe"
+    if unrecorded:
+        phase = ceph_native.PROJECT_OBSERVE if projection is not None else ceph_native.UNRECORDED_OBSERVE
+    observed = read(bootstrap, phase)
     ceph_native.require(isinstance(observed, dict), "evidence")
     observed = dict(observed)
     checks = observed.pop("blocking", [])
     pending_activation = observed.pop("activation", False)
+    projected = observed.pop("projection", None)
+    if projected is not None:
+        ceph_native.require(unrecorded and projection is not None and isinstance(projected, dict), "evidence")
+        projection.append(projected)
     ceph_native.require(type(pending_activation) is bool and (not pending_activation or "stretch" in request), "evidence")
     ceph_native.require(isinstance(checks, list) and len(checks) <= 16 and all(blocking_entry(check) for check in checks), "evidence")
     if blocking is not None:
@@ -829,7 +837,7 @@ def admit_selectors(request, operation, outputs, retirement, reading, shared=Non
     """The closed selectors beside the material: a tiebreaker's or the managers' retirement; the unrecorded reading only a cluster
     observation with no output takes; and the host reading a resource observation with no output either takes or replays, never both."""
     ceph_native.require(retirement in (None, "tiebreaker", MANAGERS_RETIREMENT, KEPT_RETIREMENT), "request")
-    ceph_native.require(reading in (None, HOSTS_READING) or reading == UNRECORDED_READING and operation == "observe" and retirement is None
+    ceph_native.require(reading in (None, HOSTS_READING) or reading in (UNRECORDED_READING, PROJECTION_READING) and operation == "observe" and retirement is None
                         and request["action"] == "cluster" and not outputs, "request")
     hosts = reading == HOSTS_READING or shared is not None
     ceph_native.require(not hosts or operation == "observe" and retirement is None and request["action"] in ceph_native_resources.ACTIONS
@@ -955,13 +963,17 @@ def execute_cluster(request, operation, request_digest, transport, bootstrap, ou
         changed = transport.call(bootstrap, "destroy")["changed"]
     pending = []
     until = creation_wait_end(request, run_end, now) if operation == "apply" and "stretch" not in request else None
+    projection = [] if reading == PROJECTION_READING else None
     observation = postcondition(request, operation, request_digest, transport, bootstrap, pending, now=now, pause=pause, reading=reading,
-                                shared=shared, until=until)
+                                shared=shared, until=until, projection=projection)
     if operation in ("apply", "observe") and observation["ready"]:
         observation, effect = dashboard_phase(request, operation, request_digest, bootstrap, transport, observation, outputs.get("dashboard"),
                                               now=now, pause=pause, connect=connect)
         changed = effect or changed
-    return observed({"changed": changed, "evidence": recorded(observation, transport, request_digest, request)}, operation, pending)
+    result = observed({"changed": changed, "evidence": recorded(observation, transport, request_digest, request)}, operation, pending)
+    if projection and observation["owned"] and observation["exists"]:
+        result["projection"] = projection[0]
+    return result
 
 
 def execute_resource(request, operation, request_digest, transport, bootstrap, outputs, *, now, pause, reading, shared, **_):
@@ -995,13 +1007,13 @@ def execute_resource(request, operation, request_digest, transport, bootstrap, o
     return observed({"changed": changed, "evidence": recorded(observation, transport, request_digest, request)}, operation, pending)
 
 
-def postcondition(request, operation, request_digest, transport, bootstrap, pending, *, now, pause, reading, shared, until=None):
+def postcondition(request, operation, request_digest, transport, bootstrap, pending, *, now, pause, reading, shared, until=None, projection=None):
     """An apply waits for readiness, until its own bound or the given end, and a destroy proves removal; an observation reads once, its
     blocking checks into pending."""
     bound = () if until is None else (until,)
     observation = (wait_ready(request, request_digest, bootstrap, transport, now, pause, *bound) if operation == "apply"
-                   else observe_state(request, request_digest, bootstrap, transport, blocking=pending, unrecorded=reading == UNRECORDED_READING,
-                                      shared=shared))
+                   else observe_state(request, request_digest, bootstrap, transport, blocking=pending, unrecorded=reading in (UNRECORDED_READING, PROJECTION_READING),
+                                      shared=shared, projection=projection))
     # Read-only observations may return partial evidence. Mutation completion
     # is not claimed until the actual desired postcondition is observed.
     if operation == "apply":

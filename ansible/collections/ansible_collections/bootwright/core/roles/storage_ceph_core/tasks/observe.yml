@@ -50,4 +50,5 @@
     removed: false
     evidence: '{{ storage_ceph_core_result.evidence }}'
     pending: '{{ storage_ceph_core_result.pending | default([]) }}'
+    projection: '{{ storage_ceph_core_result.projection | default(omit) }}'
   no_log: true

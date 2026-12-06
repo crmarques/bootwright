@@ -49,6 +49,18 @@ def published(arguments, capability=CAPABILITY):
     return result, records
 
 
+def test_completion_keeps_a_projection_separate_and_bounds_the_complete_line():
+    proof = {"settled": True}
+    projection = {"version": "1", "hosts": [{"name": "example"}]}
+    result = adapter_protocol.completed_record("unchanged", proof, [], projection)
+    assert result["evidence"] == proof
+    assert result["projection"] == projection
+    with pytest.raises(ValueError, match="projection"):
+        adapter_protocol.completed_record("unchanged", proof, [], {"label": "a" * adapter_protocol.MAX_LINE})
+    with pytest.raises(ValueError, match="projection result"):
+        adapter_protocol.completed_record("unchanged", {"payload": "a" * adapter_protocol.MAX_LINE}, [], projection)
+
+
 def test_an_unknown_phase_is_refused_and_hands_nothing():
     result, records = published({"phase": "unloaded"})
     assert result == {"failed": True, "msg": "unsupported widget protocol phase"}

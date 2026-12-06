@@ -51,7 +51,7 @@ func projectRelease(t *testing.T, applied api.Catalog, machine string, system OS
 	t.Helper()
 	request := pinnedRequest(t, labCatalog())
 	digest := strings.Repeat("1", 64)
-	projections, err := New(nil).Project(applied, releaseBlock(t, request, machine, digest), releaseEvidence(t, request, digest, system))
+	projections, err := New(nil).Project(applied, releaseBlock(t, request, machine, digest), releaseEvidence(t, request, digest, system), nil)
 	if err != nil {
 		t.Fatalf("project = %v", diagnostics.Of(err))
 	}
@@ -141,7 +141,7 @@ func TestAMalformedReleaseIsRefused(t *testing.T) {
 		"an id with a slash":     {ID: "rhel/x"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := New(nil).Project(labCatalog(), releaseBlock(t, request, "rhel-01", digest), releaseEvidence(t, request, digest, system))
+			_, err := New(nil).Project(labCatalog(), releaseBlock(t, request, "rhel-01", digest), releaseEvidence(t, request, digest, system), nil)
 			if err == nil {
 				t.Fatalf("the release %+v was admitted", system)
 			}

@@ -27,7 +27,8 @@ CephCluster/storage-ceph-core-v1 CephCluster spec.cephadm unobserved projector n
 CephCluster/storage-ceph-core-v1 CephCluster spec.config unobserved projector not built
 CephCluster/storage-ceph-core-v1 CephCluster spec.distribution unobserved projector not built
 CephCluster/storage-ceph-core-v1 CephCluster spec.entitlementRef unobserved projector not built
-CephCluster/storage-ceph-core-v1 CephCluster spec.image unobserved projector not built
+CephCluster/storage-ceph-core-v1 CephCluster spec.image.base observed
+CephCluster/storage-ceph-core-v1 CephCluster spec.image.version observed
 CephCluster/storage-ceph-core-v1 CephCluster spec.images unobserved projector not built
 CephCluster/storage-ceph-core-v1 CephCluster spec.management unobserved projector not built
 CephCluster/storage-ceph-core-v1 CephCluster spec.managementGateway unobserved projector not built
@@ -41,11 +42,18 @@ CephCluster/storage-ceph-core-v1 CephCluster spec.packageRepositoryTLSVerificati
 CephCluster/storage-ceph-core-v1 CephCluster spec.packageRepositoryTrustBundleRef unobserved projector not built
 CephCluster/storage-ceph-core-v1 CephCluster spec.packageVersion unobserved projector not built
 CephCluster/storage-ceph-core-v1 CephCluster spec.registryProxy unobserved projector not built
-CephCluster/storage-ceph-core-v1 CephCluster spec.release unobserved projector not built
+CephCluster/storage-ceph-core-v1 CephCluster spec.release unobserved the running container identity does not prove the requested release alias
 CephCluster/storage-ceph-core-v1 CephCluster spec.security unobserved projector not built
 CephCluster/storage-ceph-core-v1 CephCluster spec.serviceBindings unobserved projector not built
 CephCluster/storage-ceph-core-v1 CephCluster spec.services observed
-CephCluster/storage-ceph-core-v1 CephCluster spec.topology unobserved projector not built
+CephCluster/storage-ceph-core-v1 CephCluster spec.topology.nodes[].fips unobserved the orchestrator does not report host crypto policy
+CephCluster/storage-ceph-core-v1 CephCluster spec.topology.nodes[].fqdn observed
+CephCluster/storage-ceph-core-v1 CephCluster spec.topology.nodes[].labels observed
+CephCluster/storage-ceph-core-v1 CephCluster spec.topology.nodes[].location observed
+CephCluster/storage-ceph-core-v1 CephCluster spec.topology.nodes[].machineRef unobserved the Machine reference names desired placement
+CephCluster/storage-ceph-core-v1 CephCluster spec.topology.nodes[].name observed
+CephCluster/storage-ceph-core-v1 CephCluster spec.topology.nodes[].site observed
+CephCluster/storage-ceph-core-v1 CephCluster spec.topology.stretch unobserved placement alone does not prove the stretch configuration
 CephCluster/storage-ceph-core-v1 CephPool metadata.labels unobserved labels come from desired state
 CephCluster/storage-ceph-core-v1 CephPool spec.application observed
 CephCluster/storage-ceph-core-v1 CephPool spec.autoscale.bulk unobserved projector not built

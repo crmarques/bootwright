@@ -14,6 +14,9 @@ extends_documentation_fragment:
   - bootwright.core.protocol.ceph_completion
   - bootwright.core.protocol.detail
 options:
+  projection:
+    description: Bounded ephemeral projection from the read-only cluster observation.
+    type: dict
   phase:
     description: Shared protocol phase.
     type: str

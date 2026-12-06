@@ -24,18 +24,20 @@ const (
 )
 
 type blockReading struct {
-	state          string
-	implementation string
-	evidence       json.RawMessage
-	reason         string
-	remedy         string
-	projections    []Projection
-	notes          []string
-	projected      bool
-	identity       string
-	owner          string
-	coverage       []FieldCoverage
-	provedPaths    map[string]bool
+	state              string
+	implementation     string
+	evidence           json.RawMessage
+	projectionReading  json.RawMessage
+	withheldProjection bool
+	reason             string
+	remedy             string
+	projections        []Projection
+	notes              []string
+	projected          bool
+	identity           string
+	owner              string
+	coverage           []FieldCoverage
+	provedPaths        map[string]bool
 }
 
 type fragment struct {
@@ -216,7 +218,7 @@ func (s Service) inspection(ctx context.Context, view RunView, store recordReade
 	setup := view.Controller()
 	execution := Execution{
 		Context: view.Identity().Name, Incarnation: view.Identity().Incarnation, ApplyOperation: owner.ID, ApplyProved: proved, Block: block,
-		Launch: launch, Material: material, ApplyRegistered: owner.Created, Shared: shared,
+		Launch: launch, Material: material, ApplyRegistered: owner.Created, Shared: shared, Projecting: true,
 		LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {
 			return s.locateTool(inner, store, setup, read.context.Name, read.owning, read.owningPlan, tool)
 		},
@@ -271,6 +273,7 @@ func (s Service) inspect(ctx context.Context, view RunView, store recordReader, 
 	})
 	reading := observationReading(read.context.Name, block, observation, explained, err)
 	reading.owner = owner
+	reading.projectionReading, reading.withheldProjection = observation.Projected, observation.withheldProjection
 	if suspension == SignOnSuspended && reading.state == sidePresent {
 		reading.notes = append(reading.notes, suspendedNote(block, read.context.Name, cluster))
 	}
@@ -345,21 +348,39 @@ func (s Service) projectReadings(read *diffRead, blocks []reconciliation.Block, 
 		}
 		capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
 		projector, ok := capability.(Projector)
-		if !ok {
+		if reading.withheldProjection {
+			return projectionMaterialRefusal(block.ID, read.context.Name)
+		}
+		if len(reading.projectionReading) > MaxProjectionReading {
+			readings[block.ID] = unreadableProjection(block.ID)
 			continue
 		}
-		projections, err := projector.Project(read.applied.effective, block, reading.evidence)
-		if err != nil {
-			err = planCapabilityDefect.Fail("the evidence of block "+block.ID+" could not be projected", "")
+		if !ok {
+			if len(reading.projectionReading) != 0 {
+				return planCapabilityDefect.Fail("block "+block.ID+" returned a projection reading without a projector", "")
+			}
+			continue
 		}
 		lent, lendErr := material.lendBound(block, ConsumeDiffObservation)
 		if lendErr != nil {
 			return lendErr
 		}
+		if projectionReadingCarriesLent(reading.projectionReading, lent) {
+			clear(lent)
+			return projectionMaterialRefusal(block.ID, read.context.Name)
+		}
+		projections, err := projector.Project(read.applied.effective, block, reading.evidence, reading.projectionReading)
 		refused := refuseLentMaterial(projections, lent, block.ID, read.context.Name)
 		clear(lent)
 		if refused != nil {
 			return refused
+		}
+		if err != nil && len(reading.projectionReading) != 0 {
+			readings[block.ID] = unreadableProjection(block.ID)
+			continue
+		}
+		if err != nil {
+			err = planCapabilityDefect.Fail("the evidence of block "+block.ID+" could not be projected", "")
 		}
 		var discovers []api.Kind
 		if discoverer, ok := capability.(Discoverer); ok {
@@ -379,6 +400,11 @@ func (s Service) projectReadings(read *diffRead, blocks []reconciliation.Block, 
 		readings[block.ID] = reading
 	}
 	return nil
+}
+
+func unreadableProjection(block string) blockReading {
+	explained := Undecodable("the projection reading of block "+block, nil).Unresolved()
+	return blockReading{state: sideUnknown, reason: explained.Reason, remedy: explained.Remedy}
 }
 
 func (s Service) unprovenKinds(blocks []reconciliation.Block, readings map[string]blockReading) map[api.Kind]bool {

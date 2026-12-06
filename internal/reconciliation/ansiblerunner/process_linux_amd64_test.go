@@ -1079,6 +1079,27 @@ func TestANamedRefusalCarriesItsAdapterDetail(t *testing.T) {
 	}
 }
 
+func TestOnlyAnUnrecordedObservationCanCarryAProjectionReading(t *testing.T) {
+	record := adapterprotocol.Record{Phase: "completed", Outcome: "unchanged", Evidence: json.RawMessage(`{"proof":true}`),
+		Projection: json.RawMessage(`{"version":"1"}`)}
+	for _, test := range []struct {
+		operation                                  string
+		readOnly, unrecorded, projecting, accepted bool
+	}{
+		{"observe", true, true, true, true},
+		{"observe", true, true, false, false},
+		{"observe", true, false, true, false},
+		{"observe", false, true, true, false},
+		{"apply", false, false, true, false},
+		{"destroy", true, true, true, false},
+	} {
+		judge := &lifecycleJudge{loaded: true, request: lifecycle.RunRequest{Operation: test.operation, ReadOnly: test.readOnly, Unrecorded: test.unrecorded, Projecting: test.projecting}}
+		if verdict := judge.Judge(context.Background(), record, adapterprotocol.Moment{Open: true}); verdict.Valid != test.accepted {
+			t.Fatalf("projection for %+v: accepted %t", test, verdict.Valid)
+		}
+	}
+}
+
 func TestANamedRefusalKeepsItsCallersSignalThroughEveryRewrite(t *testing.T) {
 	named := errors.Join(diagnostics.NewFailureWithRemediation("ceph.identity-drifted", "the login drifted", "", "set it back"), lifecycle.ErrAdminCandidateUnapplied)
 	judge := &lifecycleJudge{request: lifecycle.RunRequest{Refusals: map[string]error{"monitoring-login-drift": named}, NativeErrors: true}, loaded: true}

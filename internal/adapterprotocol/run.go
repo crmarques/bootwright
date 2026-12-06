@@ -118,11 +118,12 @@ const (
 // Ending is how a run ended, with the failure a Named or Aborted ending
 // carries and a Completed ending's outcome and evidence.
 type Ending struct {
-	Kind     Kind
-	Failure  error
-	Outcome  string
-	Evidence json.RawMessage
-	Warnings []Warning
-	Exit     string
-	Reason   string
+	Kind       Kind
+	Failure    error
+	Outcome    string
+	Evidence   json.RawMessage
+	Projection json.RawMessage
+	Warnings   []Warning
+	Exit       string
+	Reason     string
 }

@@ -471,6 +471,8 @@ func (j *lifecycleJudge) Judge(ctx context.Context, record adapterprotocol.Recor
 		j.prepared = j.prepared || valid
 		verdict.Acknowledge = valid && verdict.Failure == nil
 	case "completed":
+		valid = valid && (len(record.Projection) == 0 ||
+			j.request.Projecting && j.request.ReadOnly && j.request.Unrecorded && j.request.Operation == lifecycle.ObserveOperation)
 		valid = valid && j.loaded && (j.prepared || !j.request.PrepareRequired || record.Outcome != string(reconciliation.OutcomeChanged))
 		j.completed = j.completed || valid
 	case "stopped":
@@ -597,7 +599,10 @@ func (j *lifecycleJudge) result(ctx context.Context, ending adapterprotocol.Endi
 		if j.request.Warn != nil && len(ending.Warnings) != 0 {
 			j.request.Warn(ctx, warnings(ending.Warnings))
 		}
-		return lifecycle.RunResult{Outcome: reconciliation.Outcome(ending.Outcome), Evidence: slices.Clone(ending.Evidence)}, nil
+		return lifecycle.RunResult{
+			Outcome: reconciliation.Outcome(ending.Outcome), Evidence: slices.Clone(ending.Evidence),
+			Projected: slices.Clone(ending.Projection),
+		}, nil
 	case adapterprotocol.Canceled:
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return lifecycle.RunResult{}, j.expired()

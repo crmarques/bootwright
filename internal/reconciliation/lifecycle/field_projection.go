@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"bytes"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -182,10 +183,30 @@ func refuseLentMaterial(projections []Projection, material map[string]secrets.Ma
 		}
 	}
 	if carriesLent(texts, material) {
-		return planCapabilityDefect.Fail("a projection of block "+block+" carries Secret material, so diff shows nothing",
-			unobservedDiff(contextName)+", and report this defect")
+		return projectionMaterialRefusal(block, contextName)
 	}
 	return nil
+}
+
+func projectionMaterialRefusal(block, contextName string) error {
+	return planCapabilityDefect.Fail("a projection of block "+block+" carries Secret material, so diff shows nothing",
+		unobservedDiff(contextName)+", and report this defect")
+}
+
+func projectionReadingCarriesLent(reading json.RawMessage, material map[string]secrets.Material) bool {
+	if len(reading) == 0 || len(material) == 0 {
+		return false
+	}
+	texts := [][]byte{reading}
+	// The decoder exposes every string and member name even if the wire
+	// spelling escaped part of a lent value.
+	decoder := json.NewDecoder(bytes.NewReader(reading))
+	for token, err := decoder.Token(); err == nil; token, err = decoder.Token() {
+		if value, stringToken := token.(string); stringToken {
+			texts = append(texts, []byte(value))
+		}
+	}
+	return carriesLent(texts, material)
 }
 
 func carriesLent(texts [][]byte, material map[string]secrets.Material) bool {

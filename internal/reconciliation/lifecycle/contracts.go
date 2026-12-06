@@ -666,7 +666,7 @@ type Projection struct {
 }
 
 type Projector interface {
-	Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]Projection, error)
+	Project(applied api.Catalog, block reconciliation.Block, evidence, projected json.RawMessage) ([]Projection, error)
 }
 
 type Discoverer interface {
@@ -994,7 +994,9 @@ type Execution struct {
 	RetiredWithHosts bool
 	Relaxations      map[string][]string
 	ReadOnly         bool
-	Shared           *SharedReadings
+	// Projecting selects the live comparison and allows a separate projection reading.
+	Projecting bool
+	Shared     *SharedReadings
 	// Released: the operator stated on this destroy that what this block's pre-stop inverse removes from its Machine's guest was removed outside Bootwright.
 	Released bool
 	SignOn   string
@@ -1029,6 +1031,9 @@ type Result struct {
 	Produced []Produced
 }
 
+// MaxProjectionReading bounds a capability's separate live reading.
+const MaxProjectionReading = 64 << 10
+
 // Observation is what a resolution proved. Outcome is what the completed
 // effect's attempt did, changed or unchanged, and only a capability whose
 // observation proves it states one: an observation the apply's own proof
@@ -1041,10 +1046,14 @@ type Observation struct {
 	Effect   reconciliation.EffectState
 	Outcome  reconciliation.Outcome
 	Evidence json.RawMessage
-	Produced []Produced
-	Unknown  *UnknownCause
+	// Projected supplies a live projection without becoming proof evidence.
+	Projected json.RawMessage
+	Produced  []Produced
+	Unknown   *UnknownCause
 	// Shortfall describes the first failed presence check of a partial observation.
 	Shortfall string
+	// A reading supplied by a capability that held material we cannot screen.
+	withheldProjection bool
 }
 
 type UnknownKind string

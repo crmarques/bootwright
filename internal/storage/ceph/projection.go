@@ -34,8 +34,7 @@ func (c Capability) FieldCoverage() []lifecycle.FieldCoverage {
 		paths = append(paths, lifecycle.FieldCoverage{Kind: api.CephPool, Path: path, Class: lifecycle.CoverageObserved})
 	}
 	if c.kind == api.CephCluster {
-		paths = append(paths, lifecycle.FieldCoverage{Kind: api.CephCluster, Path: "spec.services", Class: lifecycle.CoverageObserved})
-		paths = lifecycle.AuthoredFieldCoverage(api.CephCluster, paths...)
+		paths = clusterFieldCoverage(paths)
 	}
 	return lifecycle.AuthoredFieldCoverage(api.CephPool, paths...)
 }
@@ -47,12 +46,12 @@ func (c Capability) Discovers() []api.Kind {
 	return nil
 }
 
-func (c Capability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]lifecycle.Projection, error) {
+func (c Capability) Project(applied api.Catalog, block reconciliation.Block, evidence, projected json.RawMessage) ([]lifecycle.Projection, error) {
 	switch {
 	case c.kind == api.CephPool:
 		return projectPool(applied, block, evidence)
 	case c.kind == api.CephCluster && block.ID == ClusterBlockID(block.Object):
-		return projectCluster(applied, block, evidence)
+		return projectCluster(applied, block, evidence, projected)
 	}
 	return nil, nil
 }
@@ -166,25 +165,37 @@ func soleApplication(prefix string, seen PoolEvidence, notes *[]string) (string,
 	return "", false
 }
 
-func projectCluster(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]lifecycle.Projection, error) {
+func projectCluster(applied api.Catalog, block reconciliation.Block, evidence, projected json.RawMessage) ([]lifecycle.Projection, error) {
 	r, e, err := projectedEvidence(block, evidence, "cluster")
-	if err != nil || e.Inventory == nil {
+	if err != nil {
 		return nil, err
 	}
 	cluster, found := applied.Find(api.CephCluster, block.Object)
 	if !found {
 		return nil, cephRecordsMissing.Fail("the applied revision does not declare CephCluster/"+block.Object, "")
 	}
-	projections := discoveredPools(applied, block, e.Inventory.Pools)
-	var services *lifecycle.Projection
-	if len(e.Inventory.OSDs) != 0 {
-		services = observedServices(cluster, block, r, e.Inventory.OSDs)
+	var projections []lifecycle.Projection
+	if len(projected) != 0 {
+		spec, err := clusterProjectionSpec(projected, cluster.Spec(), r)
+		if err != nil {
+			return nil, err
+		}
+		projections = append(projections, lifecycle.Projection{Kind: api.CephCluster, Name: cluster.Name(), Observed: spec})
 	}
-	if e.Inventory.Omitted != 0 {
+	inventory := e.Inventory
+	if inventory == nil {
+		return projections, nil
+	}
+	projections = append(projections, discoveredPools(applied, block, inventory.Pools)...)
+	var services *lifecycle.Projection
+	if len(inventory.OSDs) != 0 {
+		services = observedServices(cluster, block, r, inventory.OSDs)
+	}
+	if inventory.Omitted != 0 {
 		if services == nil {
 			services = &lifecycle.Projection{Kind: api.CephCluster, Name: cluster.Name(), Observed: api.MapValue()}
 		}
-		services.Notes = capped(append(services.Notes, block.ID+": "+strconv.Itoa(e.Inventory.Omitted)+" more pools are not listed"))
+		services.Notes = capped(append(services.Notes, block.ID+": "+strconv.Itoa(inventory.Omitted)+" more pools are not listed"))
 	}
 	if services != nil {
 		projections = append(projections, *services)

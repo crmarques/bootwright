@@ -26,7 +26,7 @@ func (Capability) FieldCoverage() []lifecycle.FieldCoverage {
 	return append(profile, machine...)
 }
 
-func (Capability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage) ([]lifecycle.Projection, error) {
+func (Capability) Project(applied api.Catalog, block reconciliation.Block, evidence json.RawMessage, _ json.RawMessage) ([]lifecycle.Projection, error) {
 	request, err := DecodeRequest(block.Request)
 	if err != nil {
 		return nil, err

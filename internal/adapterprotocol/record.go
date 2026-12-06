@@ -28,6 +28,7 @@ type Record struct {
 	Progress    *Progress
 	NativeError *NativeError
 	Evidence    json.RawMessage
+	Projection  json.RawMessage
 	Preparation json.RawMessage
 	Warnings    []Warning
 	Stop        *Stop
@@ -69,6 +70,8 @@ const (
 const (
 	// MaxLine is the longest record line, its newline included.
 	MaxLine = 65536
+	// MaxProjection also bounds projection readings passed directly to a consumer.
+	MaxProjection = 64 << 10
 	// maxDepth is the deepest nesting of objects and arrays a record holds.
 	maxDepth             = 16
 	maxDetail            = 160
@@ -111,6 +114,7 @@ type phase struct {
 	progress    Admission
 	nativeError Admission
 	warnings    Admission
+	projection  Admission
 	role        Admission
 }
 
@@ -121,7 +125,7 @@ var phases = map[string]phase{
 	"prepared":  {members: []string{"phase", "preparation"}, admitted: Lifecycle | Controller},
 	"native":    {members: []string{"phase"}, admitted: Controller},
 	"continue":  {members: []string{"phase"}, admitted: Controller},
-	"completed": {members: []string{"evidence", "outcome", "phase"}, admitted: Lifecycle | Controller, warnings: Lifecycle},
+	"completed": {members: []string{"evidence", "outcome", "phase"}, admitted: Lifecycle | Controller, warnings: Lifecycle, projection: Lifecycle},
 	"refused":   {members: []string{"phase", "reason"}, admitted: Lifecycle | Controller, source: Controller, detail: Lifecycle, nativeError: Lifecycle},
 	"stopped":   {members: []string{"host", "kind", "phase", "task"}, admitted: Lifecycle, role: Lifecycle},
 }
@@ -330,6 +334,10 @@ func shape(members map[string]json.RawMessage, admission Admission) (Record, err
 		valid = text(members["outcome"], &record.Outcome) && (record.Outcome == "changed" || record.Outcome == "unchanged") &&
 			len(evidence) > 2 && evidence[0] == '{'
 		record.Evidence = evidence
+		if projected, named := members["projection"]; named {
+			valid = valid && len(projected) > 2 && len(projected) <= MaxProjection && projected[0] == '{'
+			record.Projection = projected
+		}
 		if raw, named := members["warnings"]; named {
 			var ok bool
 			record.Warnings, ok = warnings(raw)
@@ -386,7 +394,7 @@ func expectedMembers(members map[string]json.RawMessage, rule phase, admission A
 	for _, optional := range []struct {
 		name     string
 		admitted Admission
-	}{{"source", rule.source}, {"detail", rule.detail}, {"progress", rule.progress}, {"nativeError", rule.nativeError}, {"warnings", rule.warnings}, {"role", rule.role}} {
+	}{{"source", rule.source}, {"detail", rule.detail}, {"progress", rule.progress}, {"nativeError", rule.nativeError}, {"warnings", rule.warnings}, {"projection", rule.projection}, {"role", rule.role}} {
 		if _, named := members[optional.name]; named && optional.admitted&admission != 0 {
 			expected = append(slices.Clone(expected), optional.name)
 		}

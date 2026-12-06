@@ -39,6 +39,16 @@ def completion(arguments):
     return result, "the Ceph operation has not proved its postcondition"
 
 
+def projection_reading(arguments):
+    """Only cluster observations can publish a separate live projection."""
+    if arguments.get("observed") is not True or arguments.get("removed") is not False:
+        raise ValueError("projection operation")
+    evidence = arguments.get("evidence")
+    if not isinstance(evidence, dict) or evidence.get("action") != "cluster" or evidence.get("owned") is not True:
+        raise ValueError("projection scope")
+    return arguments["projection"]
+
+
 def pending(arguments):
     """Each check that kept a read-only observation from ready, and each scoped health check a cluster's unrecorded observation
     passed, as a warning; a mutation reaches ready or refuses, so it reports none."""
@@ -58,7 +68,7 @@ def warning(entry):
 REFUSALS = tuple(dict.fromkeys(ceph_core.HOST_REASONS + ceph_core.CLUSTER_REASONS))
 CAPABILITY = adapter_protocol.Capability(
     "Ceph core", "the Ceph capability result could not be published", completion,
-    phases=adapter_protocol.REFUSING_PHASES, refusals=REFUSALS, detail=True, native_error=True, warnings=pending,
+    phases=adapter_protocol.REFUSING_PHASES, refusals=REFUSALS, detail=True, native_error=True, warnings=pending, projection=projection_reading,
 )
 
 

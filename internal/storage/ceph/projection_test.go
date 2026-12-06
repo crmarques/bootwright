@@ -46,7 +46,7 @@ func projected(t *testing.T, catalog api.Catalog, kind api.Kind, name string, ch
 	block, r := projectionBlock(t, catalog, kind, name)
 	e := observedEvidence(r)
 	change(&e)
-	projections, err := New(kind, nil).Project(catalog, block, evidenceBytes(t, e))
+	projections, err := New(kind, nil).Project(catalog, block, evidenceBytes(t, e), nil)
 	if err != nil {
 		t.Fatalf("project = %v", diagnostics.Of(err))
 	}
@@ -182,7 +182,7 @@ func TestPoolProjectionRefusesEvidenceOfAnotherPoolOrRequest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := observedEvidence(r)
 			change(&e)
-			if projections, err := New(api.CephPool, nil).Project(catalog, block, evidenceBytes(t, e)); err == nil {
+			if projections, err := New(api.CephPool, nil).Project(catalog, block, evidenceBytes(t, e), nil); err == nil {
 				t.Fatalf("foreign evidence projected %+v", projections)
 			}
 		})
@@ -193,6 +193,88 @@ func inventoryCatalog() api.Catalog {
 	declared := replicatedPool("volumes", "nativeName", "vol-native")
 	gateway := objectGateway("objects")
 	return planCatalog(3, 3, withPairAndRGW, declared, replicatedPool("scratch-copy"), gateway, api.NewObject(api.CephPool, "taken", api.Value{}, requestMap("clusterRef", "other", "role", "rbd")))
+}
+
+func TestACephHostRelabelledByHandProjectsItsServedPlacement(t *testing.T) {
+	catalog := inventoryCatalog()
+	block, request := projectionBlock(t, catalog, api.CephCluster, "example")
+	proof := observedEvidence(request)
+	host := request.Hosts[0].Name
+	reading := clusterProjectionReading{
+		Version: clusterProjectionVersion, Image: "registry.example.test/ceph/core:v19.2.1",
+		Hosts: []clusterProjectHost{
+			{Name: host, Labels: []string{"_admin", "moved"}, Location: map[string]string{"rack": "rack-b"}},
+			{Name: "by-hand", Labels: []string{"added"}},
+		},
+	}
+	data, err := json.Marshal(reading)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projections, err := New(api.CephCluster, nil).Project(catalog, block, evidenceBytes(t, proof), data)
+	if err != nil || len(projections) != 1 {
+		t.Fatalf("projection = %+v (%v)", projections, diagnostics.Of(err))
+	}
+	requireAdmissible(t, New(api.CephCluster, nil), projections)
+	nodes := projections[0].Observed.Get("topology", "nodes")
+	relabelled, found := nodes.Named("name", host)
+	if !found || relabelled.Get("location", "rack").Text() != "rack-b" ||
+		!relabelled.Get("labels").Equal(api.ListValue(api.StringValue("_admin"), api.StringValue("moved"))) {
+		t.Fatal("the observed host did not carry the live labels and location")
+	}
+	undeclared, found := nodes.Named("name", "by-hand")
+	if !found || !undeclared.Get("labels").Equal(api.ListValue(api.StringValue("added"))) {
+		t.Fatal("the undescribed cluster member did not appear as an observed node")
+	}
+	matchesGolden(t, "cluster-projection-actual-topology", []byte(renderValue(projections[0].Observed)), false)
+}
+
+func TestACephProjectionResolvesFQDNsWithoutClaimingDerivedStretchLocation(t *testing.T) {
+	applied := spec("topology", spec("nodes", api.ListValue(spec("name", "worker", "fqdn", "worker.example.test"))))
+	request := Request{
+		Stretch: &Stretch{FailureDomain: "datacenter"},
+		Hosts:   []Host{{Name: "worker.example.test", Location: map[string]string{"root": "default", "datacenter": "site-a"}}},
+	}
+	raw := clusterProjectionReading{Version: clusterProjectionVersion, Hosts: []clusterProjectHost{
+		{Name: "worker.example.test", Location: map[string]string{"root": "default", "datacenter": "site-a"}},
+		{Name: "worker"},
+	}}
+	data, _ := json.Marshal(raw)
+	observed, err := clusterProjectionSpec(data, applied, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := observed.Get("topology", "nodes").Items()
+	if len(nodes) != 2 || nodes[0].Get("name").Text() != "worker" || nodes[0].Get("fqdn").Text() != "worker.example.test" ||
+		nodes[0].Has("site") || nodes[0].Has("location") || nodes[1].Get("name").Text() == "worker" {
+		t.Fatal("projection confused a native name or reported a generated location as a node edit")
+	}
+	raw.Hosts[0].Location["datacenter"] = "site-b"
+	raw.Hosts[0].Location["root"] = "elsewhere"
+	data, _ = json.Marshal(raw)
+	observed, err = clusterProjectionSpec(data, applied, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, _ := observed.Get("topology", "nodes").Named("name", "worker")
+	if node.Get("site").Text() != "site-b" || node.Get("location", "root").Text() != "elsewhere" {
+		t.Fatal("projection hid changed stretch location")
+	}
+}
+
+func TestTheCephProjectionRefusesAnUnknownReadingOrUnboundedHostFields(t *testing.T) {
+	for _, data := range []string{
+		`{"version":"2","hosts":[],"image":""}`,
+		`{"version":"1","hosts":null,"image":""}`,
+		`{"version":"1","hosts":[],"image":"registry.example.test/ceph/core@tag"}`,
+		`{"version":"1","hosts":[{"name":"node","labels":["invalid label"]}],"image":""}`,
+		`{"version":"1","hosts":[{"name":"node"},{"name":"node"}],"image":""}`,
+		`{"version":"1","hosts":[{"name":"node","location":{"rack":"bad rack"}}],"image":""}`,
+	} {
+		if _, err := clusterProjectionSpec(json.RawMessage(data), api.Value{}, Request{}); err == nil {
+			t.Fatal("a malformed Ceph projection was accepted")
+		}
+	}
 }
 
 func TestClusterProjectionDiscoversAPoolCreatedByHandBesideDerivedAndSystemPools(t *testing.T) {
@@ -253,7 +335,7 @@ func TestClusterProjectionAddsOneOSDServiceForTheHostAnOSDWasAddedOn(t *testing.
 	e := observedEvidence(r)
 	e.Inventory = &InventoryEvidence{Pools: []PoolEvidence{}, Omitted: 2, OSDs: []OSDEvidence{
 		{Host: host, ID: 7, Path: "/dev/vdd", UUID: "8da65e47-8789-4a1c-88e8-3bbd195719a3"}, {Host: host, ID: 6, Path: "/dev/vdc", UUID: addedOSD}}}
-	projections, err := New(api.CephCluster, nil).Project(catalog, block, evidenceBytes(t, e))
+	projections, err := New(api.CephCluster, nil).Project(catalog, block, evidenceBytes(t, e), nil)
 	if err != nil || len(projections) != 1 {
 		t.Fatalf("project = %+v %v", projections, diagnostics.Of(err))
 	}
@@ -268,7 +350,7 @@ func TestClusterProjectionAddsOneOSDServiceForTheHostAnOSDWasAddedOn(t *testing.
 
 func TestOnlyTheClusterBlockOfACephClusterProjects(t *testing.T) {
 	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: SettingsBlockID("example"), Kind: string(api.CephCluster), Object: "example"}}
-	if projections, err := New(api.CephCluster, nil).Project(inventoryCatalog(), block, nil); err != nil || projections != nil {
+	if projections, err := New(api.CephCluster, nil).Project(inventoryCatalog(), block, nil, nil); err != nil || projections != nil {
 		t.Fatalf("a settings block projected %+v %v", projections, err)
 	}
 	for _, kind := range []api.Kind{api.CephObjectGateway, api.CephFilesystem, api.CephClient} {
@@ -459,7 +541,7 @@ func TestClusterProjectionNotesUnplacedOSDsItCannotPlace(t *testing.T) {
 	e := observedEvidence(r)
 	e.Inventory = &InventoryEvidence{Pools: []PoolEvidence{}, OSDs: []OSDEvidence{
 		{Host: host, ID: 6, Path: "/dev/vdc"}, {Host: host, ID: 7}, {ID: 8, UUID: addedOSD}, {ID: 9}}}
-	projections, err := New(api.CephCluster, nil).Project(catalog, block, evidenceBytes(t, e))
+	projections, err := New(api.CephCluster, nil).Project(catalog, block, evidenceBytes(t, e), nil)
 	if err != nil || len(projections) != 1 {
 		t.Fatalf("project = %+v %v", projections, diagnostics.Of(err))
 	}
@@ -485,7 +567,7 @@ func TestUnplacedOSDsNameADeviceOnlyOnADeclaredHost(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := observedEvidence(r)
 			e.Inventory = &InventoryEvidence{Pools: []PoolEvidence{}, OSDs: []OSDEvidence{osd}}
-			if projections, err := New(api.CephCluster, nil).Project(catalog, block, evidenceBytes(t, e)); err == nil {
+			if projections, err := New(api.CephCluster, nil).Project(catalog, block, evidenceBytes(t, e), nil); err == nil {
 				t.Fatalf("an unplaced OSD %+v projected %+v", osd, projections)
 			}
 		})

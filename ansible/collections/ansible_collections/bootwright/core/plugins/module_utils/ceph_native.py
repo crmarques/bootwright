@@ -88,15 +88,16 @@ SUBVOLUME_PATH = re.compile(r"/volumes/(?:_nogroup|[A-Za-z0-9][A-Za-z0-9_.-]{0,1
 CORE_PHASES = frozenset(("prerequisites", "claim", "devices", "osd_prepare", "tunnel_preflight", "authorize", "registry_refresh", "bootstrap",
                          "tunnel_configure", "tunnel_mount",
                          "cache", "enroll", "license", "services", "stretch_locate", "stretch_enable", "dashboard", "dashboard_read", "dashboard_present",
-                         "observe", "unrecorded_observe", "bootstrap_state", "host_state", "destroy", "tiebreaker_observe", "tiebreaker_remove",
+                         "observe", "unrecorded_observe", "project_observe", "bootstrap_state", "host_state", "destroy", "tiebreaker_observe", "tiebreaker_remove",
                          "physical_host_observe", "physical_host_remove", "managers_observe", "managers_stop",
                          "kept_managers_observe", "kept_managers_stop", "kept_host_observe", "kept_host_remove", "kept_unused"))
-CORE_READ_ONLY_PHASES = frozenset(("prerequisites", "devices", "tunnel_preflight", "observe", "unrecorded_observe", "bootstrap_state", "host_state",
+CORE_READ_ONLY_PHASES = frozenset(("prerequisites", "devices", "tunnel_preflight", "observe", "unrecorded_observe", "project_observe", "bootstrap_state", "host_state",
                                    "dashboard_read", "dashboard_present", "tiebreaker_observe", "physical_host_observe", "managers_observe",
                                    "kept_managers_observe", "kept_host_observe"))
 # The cluster observation of a read no operation records, such as `bootwright diff --observe`: the only phase that lists the cluster's
 # pools and reports an OSD no declared service places instead of refusing it foreign-osd.
 UNRECORDED_OBSERVE = "unrecorded_observe"
+PROJECT_OBSERVE = "project_observe"
 EVIDENCE_VERSION = "ceph-core-evidence-v1"
 # The specialization ids the last dispatched phase's worker applied; the remote wrapper reads it once per process.
 APPLIED = []
@@ -1586,6 +1587,8 @@ class Worker:
         self.base_ready = False
         # Only an unrecorded observation reports what no declared service explains instead of refusing it.
         self.reading = False
+        self.projection = None
+        self.projecting = False
         self.unplaced = []
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_monitoring_template, native_specializations
         self.selection = native_specializations.Selection(
@@ -3062,9 +3065,13 @@ class Worker:
         mon_names = quorum.get("quorum_names", [])
         evidence["mgrActive"] = mgr.get("active_name", "")
         evidence["mgrStandbys"] = [m["name"] for m in mgr.get("standbys", [])]
-        evidence["hosts"] = [h["hostname"] for h in hosts]
         wanted = {h["name"] for h in self.request["hosts"]}
-        require(set(evidence["hosts"]) <= wanted, "foreign-host")
+        foreign_hosts = {host["hostname"] for host in hosts} - wanted
+        projects = self.projecting and self.request["action"] == "cluster"
+        require(projects or not foreign_hosts, "foreign-host")
+        # Only the live projection describes an undeclared host. The proof
+        # records only frozen hosts and cannot complete over extra members.
+        evidence["hosts"] = [host["hostname"] for host in hosts if host["hostname"] in wanted]
         mon_placement = next(s["placement"] for s in self.request["services"] if s["service_type"] == "mon")
         mgr_placement = next(s["placement"] for s in self.request["services"] if s["service_type"] == "mgr")
         expected_mons = mon_placement["hosts"]
@@ -3076,7 +3083,7 @@ class Worker:
             if name:
                 daemon_identity_host("mgr", name, expected_mgrs)
         require(len(set(name for name in mgr_names if name)) == len([name for name in mgr_names if name]), "native-output")
-        ready = set(evidence["hosts"]) == wanted and set(evidence["monitors"]) <= set(expected_mons)
+        ready = not foreign_hosts and set(evidence["hosts"]) == wanted and set(evidence["monitors"]) <= set(expected_mons)
         ready = ready and len(evidence["monitors"]) == mon_placement.get("count", len(expected_mons))
         ready = ready and bool(evidence["mgrActive"]) and len(mgr_names) == mgr_placement.get("count", len(expected_mgrs))
         with self.manager_served():
@@ -3096,8 +3103,9 @@ class Worker:
                 served.setdefault(service_daemon(daemon["daemon_type"], daemon, self.request["services"]), []).append(daemon.get("daemon_id"))
             images = daemon.get("container_image_digests") or []
             require(isinstance(images, list) and all(isinstance(image, str) for image in images), "native-output")
-            if image_rule == "ceph":
-                require(not images or self.request["image"] in images, "artifact")
+            if image_rule == "ceph" and images and self.request["image"] not in images:
+                require(projects and daemon["daemon_type"] in ("mon", "mgr"), "artifact")
+                ready = False
             if counted:
                 ready = ready and type(daemon.get("status")) is int and daemon["status"] == 1 and self.request["image"] in images
         mon_hosts = {d["daemon_id"]: d["hostname"] for d in running if d["daemon_type"] == "mon"}
@@ -3126,6 +3134,8 @@ class Worker:
         self.blocking = (pending + self.blocking)[:16]
         evidence["ready"] = self.with_stretch(evidence, ready and pg_ready and healthy and license_ready and not pending)
         evidence["partial"] = evidence["exists"] and not evidence["ready"]
+        if projects and evidence["owned"]:
+            self.projection = cluster_projection(hosts, running)
         return evidence
 
     def observe_cluster_reads(self, evidence, expected_mons, monmap):
@@ -3405,12 +3415,31 @@ def run_services(worker, phase, envelope, options):
     return worker.services(options.get("devices"), options.get("service"), options["orphans"])
 
 
+def cluster_projection(hosts, daemons):
+    """The orchestrator's host view and one agreed running core container image."""
+    if len(hosts) > 256:
+        return {"version": "1", "hosts": None, "image": ""}
+    observed = [{"name": host["hostname"], "labels": host.get("labels"), "location": host.get("location")} for host in hosts]
+    images = set()
+    for daemon in daemons:
+        status = daemon.get("status")
+        if daemon.get("daemon_type") not in ("mon", "mgr") or type(status) is not int or status != 1:
+            continue
+        image = daemon.get("container_image_name")
+        images.add(image if isinstance(image, str) and len(image) <= 1024 else "")
+    return {"version": "1", "hosts": observed, "image": images.pop() if len(images) == 1 else ""}
+
+
 def run_observe(worker, phase, envelope, options):
     require(phase == "observe" or worker.request["action"] == "cluster", "request")
-    worker.reading = phase == UNRECORDED_OBSERVE
+    worker.reading = phase in (UNRECORDED_OBSERVE, PROJECT_OBSERVE)
+    worker.projecting = phase == PROJECT_OBSERVE
     worker.authorization = options.get("authorization")
     # The health checks that kept readiness unproved travel beside the closed evidence, for the refusal's detail only.
+    worker.projection = None
     result = dict(worker.observe(), blocking=list(worker.blocking))
+    if worker.projection is not None:
+        result["projection"] = worker.projection
     if worker.request["action"] == "cluster" and "stretch" in worker.request:
         # Everything but stretch activation is ready: the controller activates before its final readiness wait.
         result["activation"] = worker.base_ready and not result["ready"]
@@ -3421,7 +3450,7 @@ def run_plain(worker, phase, envelope, options):
     return getattr(worker, phase)()
 
 
-PHASE_RUNNERS = {"services": run_services, "observe": run_observe, UNRECORDED_OBSERVE: run_observe,
+PHASE_RUNNERS = {"services": run_services, "observe": run_observe, UNRECORDED_OBSERVE: run_observe, PROJECT_OBSERVE: run_observe,
                  **{phase: run_private for phase in PRIVATE_PHASES}}
 
 
