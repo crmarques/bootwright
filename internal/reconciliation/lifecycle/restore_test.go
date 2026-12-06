@@ -936,7 +936,7 @@ func TestKeptChangesNamesWhatARestoreWouldRefuse(t *testing.T) {
 	candidate := desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
 		desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
 	}}
-	if kept, err := h.service.KeptChanges(ctx, testContextName, candidate); err != nil || len(kept.Steps) != 0 {
+	if kept, err := h.service.KeptChanges(ctx, testContextName, candidate); err != nil || kept.Removal != "" {
 		t.Fatalf("an unchanged plan named %+v (%v)", kept, err)
 	}
 	h.capability.definitions[1].Request = json.RawMessage(`{"moved":true,"name":"host"}`)

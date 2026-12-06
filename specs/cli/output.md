@@ -331,7 +331,7 @@ and their output goldens:
 
 | Command | Result fields |
 | --- | --- |
-| `apply`, `destroy`, `machine enroll` | optional `keepGoing`, optional `remaining`, optional `retiringWithHosts`, `context`, `verb`, `steps`, optional `blocks`, optional `settled`, optional `recovered`, optional `next`, optional `scope`, optional `remains`, `receipt`, optional `checks`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `takesBack`, optional `powersOn`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `plan` |
+| `apply`, `destroy`, `machine enroll` | optional `keepGoing`, optional `remaining`, optional `retiringWithHosts`, `context`, `verb`, `steps`, optional `blocks`, optional `settled`, optional `recovered`, optional `next`, optional `scope`, optional `remains`, `receipt`, optional `checks`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `releases`, optional `takesBack`, optional `powersOn`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `plan` |
 | `catalog add-ons info` | `package` |
 | `catalog add-ons list` | `addOns` |
 | `catalog artifact add`, `catalog artifact delete` | `name`, `outcome`, `size`, `sha256` |
@@ -358,7 +358,7 @@ and their output goldens:
 | `machine bmc restart`, `machine media eject`, `machine restart`, `machine start`, `machine stop` | `context`, `verb`, `machines` |
 | `machine check` | `context`, `machine`, `checks` |
 | `machine cp` | `context`, `source`, `machines` |
-| `machine discover` | optional `keepGoing`, optional `checks`, optional `context`, optional `verb`, optional `steps`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `settled`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `takesBack`, optional `powersOn`, optional `scope`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `remains`, optional `plan`, optional `receipt`, optional `operation`, optional `inventories`, optional `next` |
+| `machine discover` | optional `keepGoing`, optional `checks`, optional `context`, optional `verb`, optional `steps`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `settled`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `releases`, optional `takesBack`, optional `powersOn`, optional `scope`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `remains`, optional `plan`, optional `receipt`, optional `operation`, optional `inventories`, optional `next` |
 | `machine disk-check` | `status`, `expectedBytes`, `wwnMatches`, optional `serialMatches`, `exactMatches`, `disks` |
 | `machine info`, `machine list` | `context`, `machines`, `powerRead` |
 | `machine inventory` | `inventories` |
@@ -472,7 +472,7 @@ and selection counts. `deferred` is the sum of the latter three categories;
 only completes its finalization; `addsTo` names the apply an
 [additive apply](../state-reconciliation.md#additive-apply) adds to,
 `restores` the staged destroy a [restoring apply](../state-reconciliation.md#restoring-apply)
-restores, `widens` the `operation` and `from` floor of the unfinished staged destroy a
+restores, `releases` the taken-back steps it drops for good, `widens` the `operation` and `from` floor of the unfinished staged destroy a
 `destroy` [widens](../state-reconciliation.md#staged-destroy), and `takesBack` lists, oldest first, the applies a `destroy` takes back when that
 apply has predecessors, and `powersOn` the kept Machines an apply over a
 lineage starts for its steps, each omitted otherwise; `stops` and `stopsAfterOnline` name the
@@ -1096,7 +1096,10 @@ result, frozen plan or record carries it.
 The gate follows the prompt. A continuation is not gated again and carries none. An additive apply's plan
 opens with `adds to operation <id>; runs none of its blocks`, a restoring
 apply's with `restores what operation <id> took back; runs none of the steps
-the context keeps` beside `restores`, a widening destroy's with `this destroy
+the context keeps` beside `restores`, followed by `; releases <steps> for good`
+when it drops some, a settle's with `settles what operation <id> took back:
+runs no step, releases <steps> and ends the trimmed state for good` beside
+`releases`, a widening destroy's with `this destroy
 widens the unfinished staged destroy <id> from the <floor> stage to the whole
 context`, or `to the <floor> stage`, beside `widens`, a staged destroy's closes with a
 `Restore` field counting the steps the next apply restores, and a `destroy`

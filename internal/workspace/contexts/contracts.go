@@ -172,6 +172,7 @@ type KeptInputChange struct {
 	Steps     []string
 	Added     []string
 	Empty     bool
+	Released  []string
 	Uncarried string
 	Remedy    string
 	Unchecked string

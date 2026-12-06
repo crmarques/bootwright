@@ -127,6 +127,12 @@ func journeyStaged() *lifecycletest.Fixture {
 	return f
 }
 
+func journeySettling() *lifecycletest.Fixture {
+	f := journeyStaged()
+	f.Drop(journeyMachine, journeyCluster, journeyGitops, journeyLogging)
+	return f
+}
+
 func journeyUnfinishedStaged() *lifecycletest.Fixture {
 	f := journeyApplied()
 	f.Fail(journeyMachine, errors.New("the libvirt domain could not be removed"))
@@ -227,6 +233,9 @@ func lifecycleJourneys() map[string]journey {
 			return journeyPlan(journeyStaged(), lifecycle.PlanRequest{Verb: reconciliation.Apply})
 		},
 		"cli-apply-restoring-journey": func() any { return journeyApply(journeyStaged(), journeyContext()) },
+		"cli-apply-settle-plan-journey": func() any {
+			return journeyPlan(journeySettling(), lifecycle.PlanRequest{Verb: reconciliation.Apply})
+		},
 	}
 }
 
@@ -249,6 +258,14 @@ func lifecycleQuestions() map[string]func() confirm.Question {
 		"cli-confirm-destroy-remains": func() confirm.Question { return journeyAsked(journeyRemaining(), lifecycle.DestroyRequest{}) },
 		"cli-confirm-context-delete-remains": func() confirm.Question {
 			return confirm.Question{Kind: confirm.DeleteContext, Context: "lab", Detail: "delete, leaving on 2 Machines what its last destroy kept"}
+		},
+		"cli-confirm-apply-settle": func() confirm.Question {
+			f := journeySettling()
+			if _, err := f.Service.Apply(context.Background(), lifecycle.ApplyRequest{ContextName: lifecycletest.ContextName}); err != nil {
+				panic(fmt.Sprintf("the confirmed settle failed: %+v", diagnostics.Of(err)))
+			}
+			asked := f.Confirmer.Questions()
+			return asked[len(asked)-1]
 		},
 		"cli-confirm-destroy-abandon": func() confirm.Question {
 			return journeyAsked(journeyAbandoned(), lifecycle.DestroyRequest{Command: lifecycle.Command{Relaxations: map[string]string{"rhel-01": lifecycle.Abandon}}})

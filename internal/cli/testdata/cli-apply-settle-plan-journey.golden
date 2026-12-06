@@ -1,0 +1,13 @@
+  Apply plan
+    Preview only; no changes have been made.
+
+    settles what operation op-02020202020202020202020202020202 took back: runs no step,
+    releases addon-gitops-ocp-01, addon-logging-ocp-01, cluster-install-ocp-01, machine-rhel-01
+    and ends the trimmed state for good
+
+  Plan
+    no blocks
+operation: none
+verb: plan
+state: preview
+next: apply

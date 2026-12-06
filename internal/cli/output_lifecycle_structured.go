@@ -99,6 +99,7 @@ type planPresentation struct {
 	Finalizes          bool                    `json:"finalizes"`
 	AddsTo             string                  `json:"addsTo,omitempty"`
 	Restores           string                  `json:"restores,omitempty"`
+	Releases           []string                `json:"releases,omitempty"`
 	TakesBack          []string                `json:"takesBack,omitempty"`
 	PowersOn           []string                `json:"powersOn,omitempty"`
 	Scope              *scopePresentation      `json:"scope,omitempty"`
@@ -125,6 +126,7 @@ func displayPlan(result *lifecycle.PlanResult) planPresentation {
 	shown.AuthorizationSteps = slices.Clone(result.AuthorizationSteps)
 	shown.AddsTo, shown.TakesBack, shown.Scope = escapeDisplayLine(result.AddsTo), displayLines(result.TakesBack), displayScope(result.Scope)
 	shown.Restores, shown.PowersOn, shown.Remains = escapeDisplayLine(result.Restores), displayLines(result.PowersOn), displayRemains(result.Remains)
+	shown.Releases = displayLines(result.Releases)
 	if w := result.Widens; w != nil {
 		shown.Widens = &wideningPresentation{Operation: escapeDisplayLine(w.Operation), From: escapeDisplayLine(w.From), FromClusters: displayLines(w.FromClusters)}
 	}

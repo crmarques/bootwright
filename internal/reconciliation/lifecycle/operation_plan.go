@@ -53,6 +53,7 @@ type operationPlan struct {
 	lineagePlan            reconciliation.Plan
 	predecessor            string
 	restores               string
+	releases               []string
 	// running are the kept Machines the restored staged destroy proved running,
 	// whose restored steps ran on them while they ran.
 	running []string

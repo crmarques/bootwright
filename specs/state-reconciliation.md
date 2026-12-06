@@ -290,7 +290,9 @@ edge into an owned step frozen as a `prerequisite`.
   re-creates some taken-back steps and drops the others, restores the first
   and releases the others in the same registration. A settle reserves the
   planned set, so the claims of dropped objects are released, and binds no
-  Secret. It is confirmed in a terminal only: an unattended `apply` refuses
+  Secret. Its preview and question name the steps it releases and that it
+  ends the trimmed state for good, as a mixed restore's name what it
+  releases. It is confirmed in a terminal only: an unattended `apply` refuses
   `engine.confirmation-required`. Before it registers, a dropped step that
   reads a produced output of a step the context keeps refuses
   `apply.settle-reads-kept-output`, naming both, whatever the output, since

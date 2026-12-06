@@ -6,6 +6,7 @@ package lifecycletest
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -233,6 +234,14 @@ func (f *Fixture) OnApply(hook func(string)) {
 	f.capability.mutex.Lock()
 	defer f.capability.mutex.Unlock()
 	f.capability.onApply = hook
+}
+
+func (f *Fixture) Drop(blocks ...string) {
+	f.capability.mutex.Lock()
+	defer f.capability.mutex.Unlock()
+	f.capability.definitions = slices.DeleteFunc(slices.Clone(f.capability.definitions), func(definition reconciliation.BlockDefinition) bool {
+		return slices.Contains(blocks, definition.ID)
+	})
 }
 
 func (f *Fixture) Reset() {

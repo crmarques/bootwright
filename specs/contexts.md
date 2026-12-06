@@ -224,8 +224,10 @@ back what that apply owns, and that importing the original files again does
 not undo the update: they become a new revision, which apply refuses the same
 way. Over a [trimmed](state-reconciliation.md#staged-destroy) context it warns
 `input.changes-kept` when the restoring apply would refuse the input: for a
-kept step, naming those steps and the destroy that takes them back, for
-declaring nothing the staged destroy took back, or for a step none took back;
+kept step, naming those steps and the destroy that takes them back, or for a
+step none took back; `input.settles-trimmed` when the input drops steps the
+staged destroy took back, naming them and whether the next apply settles
+with no step or restores the rest beside their release;
 and `input.restore-unchecked`, with the cause, when that comparison could not
 plan the input.
 

@@ -21,6 +21,10 @@ is held by a test; it stays here until the owner moves it.
   the context owns. A staged destroy and its restore cost two operation
   directories, and nothing is pruned. At the bound the command refuses and
   names the whole destroy.
+- A settle that drops a step reading a kept producer's output refuses
+  `apply.settle-reads-kept-output` today. A settle that revokes that output,
+  so a CephConsumer's export could drop with its kept CephCluster, is owed
+  after the consumer revocation and the per-step take-back it needs.
 
 ## CLI
 

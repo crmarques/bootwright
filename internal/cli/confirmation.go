@@ -202,10 +202,17 @@ func lifecycleQuestion(asked confirm.Question) confirmation {
 		action += " " + escapeDisplayLine(strings.Join(plan.Floor, " "))
 	}
 	parts := []string{"plan " + escapeDisplayLine(ShownDigest(plan.Digest))}
+	if plan.Ends {
+		parts = append([]string{"settling with no step and ending the trimmed state for good"}, parts...)
+	}
+	if len(plan.Releases) != 0 {
+		parts = append(parts, "releasing "+escapeDisplayLine(strings.Join(plan.Releases, ", "))+" for good")
+	}
 	if len(plan.Retained) != 0 {
 		parts = append([]string{"keeping Ceph data on " + escapeDisplayLine(strings.Join(plan.Retained, ", "))}, parts...)
 	}
 	switch {
+	case plan.Ends:
 	case len(plan.Floor) != 0:
 		parts = append(parts, "taking back "+strconv.Itoa(plan.Steps)+" steps and keeping "+strconv.Itoa(plan.Kept))
 	case plan.Steps == 1:

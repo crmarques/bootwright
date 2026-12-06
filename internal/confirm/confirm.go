@@ -73,6 +73,8 @@ type PlanBinding struct {
 	Attended  bool
 	Retained  []string
 	Remains   int
+	Releases  []string
+	Ends      bool
 }
 
 // ServerKey is the server identity a trust-on-first-use question shows.

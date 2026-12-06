@@ -39,7 +39,7 @@ func wireContexts(deps serviceDependencies, compiler compilation.Compiler, secre
 			if err != nil {
 				return contexts.KeptInputChange{}
 			}
-			return contexts.KeptInputChange{Removal: kept.Removal, Steps: kept.Steps, Added: kept.Added, Empty: kept.Empty, Uncarried: kept.Uncarried, Remedy: kept.Remedy, Unchecked: kept.Unchecked}
+			return contexts.KeptInputChange{Removal: kept.Removal, Steps: kept.Steps, Added: kept.Added, Empty: kept.Empty, Released: kept.Released, Uncarried: kept.Uncarried, Remedy: kept.Remedy, Unchecked: kept.Unchecked}
 		}
 	}
 	if deps.Streams.Out != nil {

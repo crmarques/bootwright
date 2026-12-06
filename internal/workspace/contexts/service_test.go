@@ -1644,11 +1644,17 @@ func TestChangedInputOverACompletedApplyWarnsBeforeThePrompt(t *testing.T) {
 		Message:     "context example rests trimmed by the staged destroy op-2, and this input would change the steps it kept: bravo, host; the restoring apply refuses it until they are taken back",
 		Remediation: keptChange.Remedy,
 	}
-	emptyChange := contexts.KeptInputChange{Removal: "op-2", Empty: true, Remedy: "take back what the context keeps with bootwright destroy --context example"}
+	emptyChange := contexts.KeptInputChange{Removal: "op-2", Empty: true, Released: []string{"charlie"}}
 	empty := diagnostics.Diagnostic{
-		Severity: "warning", Code: "input.changes-kept", Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb, Certainty: diagnostics.CertaintyNone,
-		Message:     "context example rests trimmed by the staged destroy op-2, and this input declares nothing it took back, so the restoring apply refuses it: there is nothing to restore",
-		Remediation: emptyChange.Remedy,
+		Severity: "warning", Code: "input.settles-trimmed", Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryRepeat, Certainty: diagnostics.CertaintyNone,
+		Message:     "context example rests trimmed by the staged destroy op-2, and this input drops what it took back, so the next apply settles: it runs no step, releases charlie and ends the trimmed state for good once confirmed in a terminal",
+		Remediation: "review it with bootwright apply --dry-run --context example, then run bootwright apply --context example",
+	}
+	mixedChange := contexts.KeptInputChange{Removal: "op-2", Released: []string{"charlie"}}
+	mixed := diagnostics.Diagnostic{
+		Severity: "warning", Code: "input.settles-trimmed", Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryRepeat, Certainty: diagnostics.CertaintyNone,
+		Message:     "context example rests trimmed by the staged destroy op-2, and this input drops what it took back, so the next apply restores the steps it declares again and releases charlie for good",
+		Remediation: empty.Remediation,
 	}
 	addedChange := contexts.KeptInputChange{Removal: "op-2", Added: []string{"echo"}, Remedy: "restore without echo"}
 	added := diagnostics.Diagnostic{
@@ -1676,6 +1682,7 @@ func TestChangedInputOverACompletedApplyWarnsBeforeThePrompt(t *testing.T) {
 		"trimmed":                           {evidence: trimmed},
 		"trimmed with a kept change":        {evidence: trimmed, kept: keptChange, want: []diagnostics.Diagnostic{kept}},
 		"trimmed with nothing to restore":   {evidence: trimmed, kept: emptyChange, want: []diagnostics.Diagnostic{empty}},
+		"trimmed with a mixed restore":      {evidence: trimmed, kept: mixedChange, want: []diagnostics.Diagnostic{mixed}},
 		"trimmed with a new step":           {evidence: trimmed, kept: addedChange, want: []diagnostics.Diagnostic{added}},
 		"trimmed with no comparison":        {evidence: trimmed, kept: uncheckedChange, want: []diagnostics.Diagnostic{unchecked}},
 		"trimmed with an uncarried edit":    {evidence: trimmed, kept: uncarriedChange, want: []diagnostics.Diagnostic{uncarried}},

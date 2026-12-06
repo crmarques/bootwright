@@ -190,6 +190,9 @@ func (d decider) admitRestore(name string, removal operationstore.Operation, pla
 	if err := d.planner.refuseKeptReads(name, removal.ID, planned.chain, planned.live, released); err != nil {
 		return KeptChange{Removal: removal.ID, Released: released, Unchecked: firstMessage(err)}, err
 	}
+	if len(added) != 0 && len(released) == 0 {
+		return KeptChange{}, nil
+	}
 	return KeptChange{Removal: removal.ID, Empty: len(added) == 0, Released: released}, nil
 }
 
@@ -274,7 +277,7 @@ func (d decider) restoring(ctx context.Context, view View, store decisionRecords
 	binding.warnings = append(slices.Clone(binding.warnings), planned.change(append(slices.Clone(removal.Stage.TakenBack), chain.unstarted()...)).warnings()...)
 	return operationPlan{
 		fresh: true, verb: reconciliation.Apply, plan: added, selection: selection, binding: binding,
-		predecessor: head.ID, restores: removal.ID, running: keptRunning(removal.Stage), lineagePlan: merged, presents: chain.presenting().narrowed(live.Blocks),
+		predecessor: head.ID, restores: removal.ID, releases: kept.Released, running: keptRunning(removal.Stage), lineagePlan: merged, presents: chain.presenting().narrowed(live.Blocks),
 		basis: basis{revision: view.Identity().Revision, input: inputDigest(view)},
 	}, nil
 }

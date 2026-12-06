@@ -921,6 +921,7 @@ func (s engine) planBinding(decided operationPlan) (*confirm.PlanBinding, error)
 		}
 	}
 	slices.Sort(binding.Retained)
+	binding.Releases, binding.Ends = slices.Clone(decided.releases), decided.settles()
 	binding.Attended = decided.widens != nil && len(requiredTokens(decided.plan)) == 0 || attendedRelaxation(s.command.relaxing, decided.plan) || decided.settles()
 	return binding, nil
 }

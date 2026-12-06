@@ -206,6 +206,7 @@ type PlanResult struct {
 	Settled      bool
 	AddsTo       string
 	Restores     string
+	Releases     []string
 	TakesBack    []string
 	PowersOn     []string
 	Scope        *StagedScope

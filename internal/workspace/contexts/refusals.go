@@ -141,8 +141,13 @@ func keptInputWarning(name string, kept KeptInputChange) diagnostics.Diagnostic 
 	case kept.Unchecked != "":
 		return warning(contextRestoreUnchecked, trimmed+"the restoring apply's comparison of this input could not run: "+kept.Unchecked,
 			"review the restore with bootwright apply --dry-run --context "+name)
-	case kept.Empty:
-		return warning(contextInputChangesKept, trimmed+"this input declares nothing it took back, so the restoring apply refuses it: there is nothing to restore", kept.Remedy)
+	case len(kept.Released) != 0:
+		settle := "the next apply restores the steps it declares again and releases " + strings.Join(kept.Released, ", ") + " for good"
+		if kept.Empty {
+			settle = "the next apply settles: it runs no step, releases " + strings.Join(kept.Released, ", ") + " and ends the trimmed state for good once confirmed in a terminal"
+		}
+		return warning(contextInputSettles, trimmed+"this input drops what it took back, so "+settle,
+			"review it with bootwright apply --dry-run --context "+name+", then run bootwright apply --context "+name)
 	case kept.Uncarried != "":
 		return warning(contextInputChangesKept, trimmed+"this input "+kept.Uncarried+", which no step the restoring apply re-creates carries out, so the restoring apply refuses it", kept.Remedy)
 	case len(kept.Added) != 0:

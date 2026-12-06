@@ -178,14 +178,14 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 	if result.KeepGoing {
 		writeCleanupPreview(text, result)
 	}
+	if opening := planOpening(&result); opening != "" && (len(result.Steps) != 0 || result.Restores != "") {
+		text.section("")
+		text.lines([]string{opening})
+	}
 	if len(result.Steps) == 0 {
 		text.section("Plan")
 		text.lines([]string{"no blocks"})
 		return
-	}
-	if opening := planOpening(&result); opening != "" {
-		text.section("")
-		text.lines([]string{opening})
 	}
 	text.section("Plan")
 	text.lifecycleSteps(result)
@@ -517,6 +517,10 @@ func planOpening(result *lifecycle.PlanResult) string {
 	switch {
 	case result.AddsTo != "":
 		return "adds to operation " + result.AddsTo + "; runs none of its blocks"
+	case result.Restores != "" && len(result.Steps) == 0:
+		return "settles what operation " + result.Restores + " took back: runs no step, releases " + strings.Join(result.Releases, ", ") + " and ends the trimmed state for good"
+	case result.Restores != "" && len(result.Releases) != 0:
+		return "restores what operation " + result.Restores + " took back; runs none of the steps the context keeps; releases " + strings.Join(result.Releases, ", ") + " for good"
 	case result.Restores != "":
 		return "restores what operation " + result.Restores + " took back; runs none of the steps the context keeps"
 	case result.Widens != nil && result.Scope != nil:
