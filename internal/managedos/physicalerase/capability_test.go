@@ -16,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	machineref "github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -598,4 +599,34 @@ func TestADataDiskWhoseIdentifierIsOutsideTheGrammarNeverLocatesAtTheRoot(t *tes
 func sha256Hex(value string) string {
 	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:])
+}
+
+// A Machine whose disk inventory is pending plans a pending shape, and its
+// declared erase targets are still checked as input: an oversized
+// logicalOverwrite target refuses before any inventory exists.
+func TestAPendingMachineStillRefusesItsInvalidEraseTargets(t *testing.T) {
+	for _, test := range []struct {
+		size    string
+		refused bool
+	}{
+		{"962072674304", false},
+		{"962072678400", true},
+	} {
+		machine := erasing(server(api.MapValue(text("wwn", "0x5000c500a1b2c3d4"), text("serialNumber", "serial-example"), number("sizeBytes", "8192"))), EraseLogicalOverwrite,
+			dataDisk("DATA", test.size, "0x5000c500a1b2c3d9", EraseLogicalOverwrite))
+		input := planInput(reconciliation.Apply)
+		catalog := labCatalog(metalProvider(), machine, sshKeySecret(api.MapValue(field("generated", api.MapValue()))))
+		input.State = compilation.NewState(catalog, catalog, nil)
+		pending := func(context.Context, lifecycle.PlanInput) (map[string]diskselection.Proof, []string, error) {
+			return nil, []string{machine.Name()}, nil
+		}
+		plan, err := New(nil).WithMedia(labMedia()).WithDiscoveredRoots(pending).Plan(context.Background(), input)
+		if test.refused {
+			expectRefusal(t, err, "api.value")
+			continue
+		}
+		if err != nil || len(plan.Pending) != 1 || len(plan.Definitions) != 0 {
+			t.Fatalf("the pending Machine plans %+v (%v)", plan, diagnostics.Of(err))
+		}
+	}
 }

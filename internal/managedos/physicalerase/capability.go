@@ -85,10 +85,13 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		}
 		waits := slices.Contains(pending, machine.Name())
 		request := EraseRequest{Version: EraseRequestVersion, Install: install, DeadlineSeconds: eraseDeadlineSeconds}
-		if !waits {
-			if request, err = eraseRequest(machine, install); err != nil {
-				return plan, err
-			}
+		if waits {
+			_, err = declaredEraseTargets(machine)
+		} else {
+			request, err = eraseRequest(machine, install)
+		}
+		if err != nil {
+			return plan, err
 		}
 		canonical, err := request.Canonical()
 		if err != nil {

@@ -90,41 +90,18 @@ func eraseRequest(machine api.Object, install installation.Request) (EraseReques
 	if request.Network == "" {
 		return request, refusal("api.invariant", "physical erase requires its install network declaration", "declare the Machine install network")
 	}
-	seen := [3]map[string]bool{{}, {}, {}}
 	root := substrate.DeclaredRootDevicePath(machine)
 	hardware := install.Target.Hardware
-	for _, value := range declared {
-		target := EraseTarget{DeviceName: value.DeviceName, Method: value.Method, WWN: value.WWN, SerialNumber: value.SerialNumber, SizeBytes: value.SizeBytes}
-		if !eraseMethod(target.Method) {
-			return request, refusal("api.value", "physical erase target method must be logicalOverwrite or metadataClear", eraseTargetsRemedy)
-		}
-		if (target.DeviceName == "") != (target.WWN == "") {
-			return request, refusal("api.value", "physical erase target names its disk by the path its wwn derives, or by serialNumber and sizeBytes alone", eraseTargetsRemedy)
-		}
-		bySerial := target.DeviceName == ""
-		if !bySerial && !api.ValidLexical(api.LexicalDevicePath, target.DeviceName) || !diskselection.ValidSize(target.SizeBytes) {
-			return request, refusal("api.value", "physical erase target needs a whole device path and a 4096-byte aligned exact capacity up to 64 TiB", eraseTargetsRemedy)
-		}
-		if target.Method == EraseLogicalOverwrite && target.SizeBytes > machineref.MaxLogicalOverwriteBytes {
-			return request, refusal("api.value", "physical erase logicalOverwrite target "+eraseTargetName(target)+" is larger than 896 GiB, so its write and readback cannot fit the four-hour erase deadline", "set onRemoval to metadataClear for this disk, or declare a disk of at most 896 GiB")
-		}
-		for index, identity := range []string{target.DeviceName, target.WWN, target.SerialNumber} {
-			if bySerial && index < 2 {
-				continue
-			}
-			if identity == "" || len(identity) > 256 || strings.TrimSpace(identity) != identity || strings.ContainsAny(identity, "\r\n\x00") || seen[index][identity] {
-				return request, refusal("api.value", "physical erase target identities must be nonempty, bounded and unique", eraseTargetsRemedy)
-			}
-			if index == 2 && !diskselection.ValidSerial(identity) {
-				return request, refusal("api.value", "physical erase target serial numbers must be 1 to 256 ASCII letters, digits and ._:+/=- characters", eraseTargetsRemedy)
-			}
-			seen[index][identity] = true
-		}
-		if root == "" && !bySerial && hardware != nil && hardware.SerialNumber != "" && target.SerialNumber == hardware.SerialNumber {
+	targets, err := declaredEraseTargets(machine)
+	if err != nil {
+		return request, err
+	}
+	for _, target := range targets {
+		if root == "" && target.DeviceName != "" && hardware != nil && hardware.SerialNumber != "" && target.SerialNumber == hardware.SerialNumber {
 			return request, refusal("api.invariant", "a serial-selected root erase target uses the original serial-only selector", "omit wwn on the disk that repeats the serial-selected root")
 		}
-		request.Targets = append(request.Targets, target)
 	}
+	request.Targets = targets
 	if err := eraseRootRules(request.Targets, root, hardware, ""); err != nil {
 		return request, err
 	}
@@ -287,4 +264,39 @@ func EraseCoverageBytes(target EraseTarget) int64 {
 		return total
 	}
 	return 0
+}
+
+func declaredEraseTargets(machine api.Object) ([]EraseTarget, error) {
+	var targets []EraseTarget
+	seen := [3]map[string]bool{{}, {}, {}}
+	for _, value := range substrate.EraseTargets(machine) {
+		target := EraseTarget{DeviceName: value.DeviceName, Method: value.Method, WWN: value.WWN, SerialNumber: value.SerialNumber, SizeBytes: value.SizeBytes}
+		if !eraseMethod(target.Method) {
+			return nil, refusal("api.value", "physical erase target method must be logicalOverwrite or metadataClear", eraseTargetsRemedy)
+		}
+		if (target.DeviceName == "") != (target.WWN == "") {
+			return nil, refusal("api.value", "physical erase target names its disk by the path its wwn derives, or by serialNumber and sizeBytes alone", eraseTargetsRemedy)
+		}
+		bySerial := target.DeviceName == ""
+		if !bySerial && !api.ValidLexical(api.LexicalDevicePath, target.DeviceName) || !diskselection.ValidSize(target.SizeBytes) {
+			return nil, refusal("api.value", "physical erase target needs a whole device path and a 4096-byte aligned exact capacity up to 64 TiB", eraseTargetsRemedy)
+		}
+		if target.Method == EraseLogicalOverwrite && target.SizeBytes > machineref.MaxLogicalOverwriteBytes {
+			return nil, refusal("api.value", "physical erase logicalOverwrite target "+eraseTargetName(target)+" is larger than 896 GiB, so its write and readback cannot fit the four-hour erase deadline", "set onRemoval to metadataClear for this disk, or declare a disk of at most 896 GiB")
+		}
+		for index, identity := range []string{target.DeviceName, target.WWN, target.SerialNumber} {
+			if bySerial && index < 2 {
+				continue
+			}
+			if identity == "" || len(identity) > 256 || strings.TrimSpace(identity) != identity || strings.ContainsAny(identity, "\r\n\x00") || seen[index][identity] {
+				return nil, refusal("api.value", "physical erase target identities must be nonempty, bounded and unique", eraseTargetsRemedy)
+			}
+			if index == 2 && !diskselection.ValidSerial(identity) {
+				return nil, refusal("api.value", "physical erase target serial numbers must be 1 to 256 ASCII letters, digits and ._:+/=- characters", eraseTargetsRemedy)
+			}
+			seen[index][identity] = true
+		}
+		targets = append(targets, target)
+	}
+	return targets, nil
 }
