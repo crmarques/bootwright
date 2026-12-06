@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/confirm"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle/lifecycletest"
 )
@@ -269,6 +272,67 @@ func TestHumanAndJSONResultsHoldTheSameFacts(t *testing.T) {
 				if !structured[fact] && exemptions[test.name+"/"+fact] == "" {
 					t.Errorf("structured output is missing %s", fact)
 				}
+			}
+		})
+	}
+}
+
+func TestOwnershipStatusAndInventoryAgreeOverGeneratedLineages(t *testing.T) {
+	tests := []struct {
+		name    string
+		prepare func() *lifecycletest.Fixture
+		life    reconciliation.Life
+		status  lifecycle.RealizationStatus
+	}{
+		{"applied", journeyApplied, reconciliation.LifeRealized, lifecycle.RealizationDone},
+		{"staged", journeyStaged, reconciliation.LifeAbsent, lifecycle.RealizationPending},
+		{"restored", func() *lifecycletest.Fixture {
+			f := journeyStaged()
+			journeyApply(f, journeyContext())
+			return f
+		}, reconciliation.LifeRealized, lifecycle.RealizationDone},
+		{"widened", func() *lifecycletest.Fixture {
+			f := journeyUnfinishedStaged()
+			journeyDestroy(f, lifecycle.DestroyRequest{Command: lifecycle.Command{Floor: string(reconciliation.StageSubstrates)}})
+			return f
+		}, reconciliation.LifeAbsent, lifecycle.RealizationPending},
+		{"replaced", func() *lifecycletest.Fixture {
+			f := journeyApplied()
+			f.Fail(journeyCluster, errors.New("synthetic removal refusal"))
+			journeyDestroy(f, lifecycle.DestroyRequest{})
+			f.Reset()
+			journeyDestroy(f, lifecycle.DestroyRequest{})
+			return f
+		}, reconciliation.LifeAbsent, lifecycle.RealizationPending},
+		{"retained", func() *lifecycletest.Fixture {
+			f := journeyFixture(lifecycletest.Retaining(journeyCluster, "the installed cluster"))
+			journeyApply(f, journeyContext())
+			journeyDestroy(f, lifecycle.DestroyRequest{})
+			return f
+		}, reconciliation.LifeRetained, lifecycle.RealizationRetained},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			f := test.prepare()
+			const kind, name = "OpenShiftCluster", "ocp-01"
+			f.Declare(api.NewObject(api.OpenShiftCluster, name, api.Value{}, api.MapValue()))
+			ctx := t.Context()
+			owned, err := f.Service.Ownership(ctx, lifecycletest.ContextName)
+			if err != nil || owned[kind+"/"+name].Life != string(test.life) {
+				t.Fatalf("ownership = %+v (%v), want %s", owned[kind+"/"+name], err, test.life)
+			}
+			status := journeyStatus(f)
+			row := slices.IndexFunc(status.Clusters, func(row lifecycle.ClusterSummary) bool { return row.Kind == kind && row.Name == name })
+			if row < 0 || status.Clusters[row].Status != test.status {
+				t.Fatalf("status clusters = %+v, want %s", status.Clusters, test.status)
+			}
+			diff, err := f.Service.Diff(ctx, lifecycle.DiffRequest{ContextName: lifecycletest.ContextName})
+			if err != nil {
+				t.Fatal(err)
+			}
+			row = slices.IndexFunc(diff.Objects, func(row lifecycle.ObjectDiff) bool { return row.Kind == kind && row.Name == name })
+			if row < 0 || diff.Objects[row].Realization != test.status {
+				t.Fatalf("diff objects = %+v, want %s", diff.Objects, test.status)
 			}
 		})
 	}

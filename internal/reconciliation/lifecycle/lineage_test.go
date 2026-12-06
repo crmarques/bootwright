@@ -580,7 +580,8 @@ func TestStatusViewsReportTheWholeLineageOfTheContextsApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	realized, err := realizations(ctx, f.store, f.head, f.headPlan, headStates)
+	read, err := readInventory(ctx, f.store, f.head, f.headPlan, headStates)
+	realized := read.objects
 	if err != nil || len(realized) != 2 || realized["ArtifactServer/producer-a"] != RealizationDone || realized["ArtifactServer/consumer"] != RealizationDone {
 		t.Fatalf("realizations = %v (%v)", realized, err)
 	}
@@ -595,5 +596,35 @@ func TestStatusViewsReportTheWholeLineageOfTheContextsApply(t *testing.T) {
 	}
 	if covered := coveredBy(applied, plan, states); len(covered.Blocks) != 2 {
 		t.Fatalf("a completed head covers %d blocks, want its whole lineage", len(covered.Blocks))
+	}
+}
+
+type inventoryPlanReader struct {
+	*chainReader
+	plans map[string]reconciliation.Plan
+}
+
+func (r inventoryPlanReader) ReadPlan(_ context.Context, id string) (reconciliation.Plan, error) {
+	return r.plans[id], nil
+}
+
+func TestRemovalInventoryRefusesAnOversizedMergedSource(t *testing.T) {
+	definitions := make([]reconciliation.BlockDefinition, reconciliation.MaxBlocks)
+	for index := range definitions {
+		definitions[index] = definition(fmt.Sprintf("object-%04d", index))
+	}
+	root, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
+	if err != nil {
+		t.Fatalf("the source predecessor must fit by itself: %+v", diagnostics.Of(err))
+	}
+	addition, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{definition("addition")})
+	if err != nil {
+		t.Fatalf("the source head must fit by itself: %+v", diagnostics.Of(err))
+	}
+	reader := inventoryPlanReader{chainReader: chainOfApplies(2), plans: map[string]reconciliation.Plan{chainID(0): root, chainID(1): addition}}
+	operation := operationstore.Operation{ID: chainID(2), Verb: reconciliation.Destroy, Source: chainID(1)}
+	read, err := readInventory(t.Context(), reader, operation, reconciliation.Plan{Verb: reconciliation.Destroy}, nil)
+	if firstCode(err) != "records.plan-too-large" || read.objects != nil {
+		t.Fatalf("oversized merged apply yielded inventory %+v and refusal %+v", read, diagnostics.Of(err))
 	}
 }

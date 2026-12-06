@@ -295,7 +295,8 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if result.Secrets.Bindings, err = bindingsHeld(ctx, view, store, operation); err != nil {
 		return nil, nil, err
 	}
-	realized, err := realizations(ctx, store, operation, plan, states)
+	read, err := readInventory(ctx, store, operation, plan, states)
+	realized := read.objects
 	if err = s.tolerated(ctx, view, operation, result, err); err != nil {
 		return nil, nil, err
 	} else if realized == nil {
@@ -815,179 +816,85 @@ func refusedServices(services []ServiceSummary, refused []string) []ServiceSumma
 	return services
 }
 
-type realizationRead struct {
+type inventoryRead struct {
 	objects   map[string]RealizationStatus
-	abandoned []reconciliation.Block
+	retained  map[string]bool
+	abandoned map[string][]string
 }
 
-// realizations reports, by API identity, what the current operation proves
-// about each object its frozen plan names, whatever its declaration now says.
-// An apply reports what its blocks of the object reached. A removal reports an
-// object whose removal started by what that removal reached, and one whose
-// removal has not started by what the nearest removal it replaces did to it,
-// or else by what the apply it removes proved. An object that apply owned and
-// the removal no longer names, wholly or in part, was taken back by an earlier
-// attempt, so it is pending again. An object of a completed removal whose
-// block record does not read done is unknown. An object neither names has no
-// entry.
-func realizations(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (map[string]RealizationStatus, error) {
-	read, err := readRealizations(ctx, store, operation, frozen, states)
-	return read.objects, err
-}
-
-func readRealizations(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (realizationRead, error) {
-	if operation.Verb == reconciliation.Apply {
-		var err error
-		if frozen, states, err = appliedView(ctx, store, operation, frozen, states); err != nil {
-			return realizationRead{}, err
-		}
+func readInventory(ctx context.Context, store recordReader, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates) (inventoryRead, error) {
+	inventory, err := ownedInventory(ctx, store, lineageMember{operation: operation, plan: plan, states: states})
+	if err != nil {
+		return inventoryRead{}, err
 	}
-	reached := reachedByObject(frozen, states)
-	realized := make(map[string]RealizationStatus, len(reached))
-	read := realizationRead{objects: realized}
-	if operation.Verb != reconciliation.Destroy {
-		for identity, blocks := range reached {
-			realized[identity] = appliedStatus(blocks)
-		}
-		return read, nil
-	}
-	var applied map[string][]reconciliation.BlockState
-	owned := map[string]int{}
-	var replaced map[string]RealizationStatus
-	if operation.Source != "" {
-		removed, source, sourceStates, err := removedApply(ctx, store, operation.Source)
-		if err != nil {
-			return realizationRead{}, err
-		}
-		held, err := removalLineage(ctx, store, lineageMember{operation: operation, plan: frozen, states: states})
-		if err != nil {
-			return realizationRead{}, err
-		}
-		for _, holding := range held.ownership().Holdings() {
-			if holding.Life == reconciliation.LifeAbandoned {
-				read.abandoned = append(read.abandoned, holding.Block)
+	read := inventoryRead{objects: make(map[string]RealizationStatus, len(inventory))}
+	for _, object := range inventory {
+		identity := object.Kind + "/" + object.Object
+		read.objects[identity] = inventoryRealization(object, operation)
+		if object.Retained {
+			if read.retained == nil {
+				read.retained = map[string]bool{}
 			}
+			read.retained[identity] = true
 		}
-		kept := held.kept()
-		applied = reachedByObject(source, sourceStates)
-		for _, block := range coveredBy(removed, source, sourceStates).Blocks {
-			if !kept[block.ID] {
-				realized[block.Kind+"/"+block.Object] = RealizationPending
-				owned[block.Kind+"/"+block.Object]++
+		if len(object.Abandoned) != 0 {
+			if read.abandoned == nil {
+				read.abandoned = map[string][]string{}
 			}
+			read.abandoned[identity] = object.Abandoned
 		}
-		for identity, blocks := range reachedByObject(keptPlan(source, kept), sourceStates) {
-			if owned[identity] == 0 {
-				realized[identity] = appliedStatus(blocks)
-			}
-		}
-		replaced = replacedStatuses(held.replacedReach())
-	}
-	for identity, blocks := range reached {
-		realized[identity] = removedStatus(blocks, applied[identity], owned[identity], replaced[identity])
-		if operation.State == reconciliation.OperationDone && slices.ContainsFunc(blocks, notDone) {
-			realized[identity] = RealizationUnknown
-		}
-	}
-	for _, block := range read.abandoned {
-		realized[block.Kind+"/"+block.Object] = RealizationUnknown
 	}
 	return read, nil
 }
 
-func keptPlan(source reconciliation.Plan, kept map[string]bool) reconciliation.Plan {
-	held := reconciliation.Plan{Verb: source.Verb}
-	for _, block := range source.Blocks {
-		if kept[block.ID] {
-			held.Blocks = append(held.Blocks, block)
-		}
+func inventoryRealization(object reconciliation.OwnedObject, operation operationstore.Operation) RealizationStatus {
+	if len(object.Abandoned) != 0 {
+		return RealizationUnknown
 	}
-	return held
-}
-
-func replacedStatuses(nearestFirst []map[string][]reconciliation.BlockState) map[string]RealizationStatus {
-	decided := map[string]RealizationStatus{}
-	for _, reached := range nearestFirst {
-		for identity, blocks := range reached {
-			if _, known := decided[identity]; !known {
-				if status, decides := replacedStatus(blocks); decides {
-					decided[identity] = status
-				}
+	if operation.Verb == reconciliation.Destroy {
+		current := object.CurrentRemoval
+		if operation.State == reconciliation.OperationDone && (current.Pending || unproved(current.Started) || current.Started == reconciliation.BlockFailed) {
+			return RealizationUnknown
+		}
+		if unproved(current.Started) || current.Started == reconciliation.BlockDone && current.Pending {
+			return RealizationUnknown
+		}
+		if current.Started == reconciliation.BlockFailed {
+			return RealizationFailed
+		}
+		if current.Pending && object.PreviousRemoval != "" {
+			switch object.PreviousRemoval {
+			case reconciliation.BlockRunning, reconciliation.BlockUnknown:
+				return RealizationUnknown
+			case reconciliation.BlockFailed:
+				return RealizationFailed
+			case reconciliation.BlockDone:
+				return retainedOrPending(object.Retained)
 			}
 		}
 	}
-	return decided
-}
-
-// replacedStatus is what a replaced removal's blocks of one object did to it,
-// once any of them is no longer pending: an unproved block leaves it unknown,
-// a failed one failed, and one proved gone took it back.
-func replacedStatus(reached []reconciliation.BlockState) (RealizationStatus, bool) {
-	switch {
-	case !slices.ContainsFunc(reached, func(state reconciliation.BlockState) bool { return state != reconciliation.BlockPending }):
-		return "", false
-	case slices.ContainsFunc(reached, unproved):
-		return RealizationUnknown, true
-	case slices.Contains(reached, reconciliation.BlockFailed):
-		return RealizationFailed, true
-	case slices.Contains(reached, reconciliation.BlockDone):
-		return RealizationPending, true
-	}
-	return RealizationUnknown, true
-}
-
-func notDone(state reconciliation.BlockState) bool { return state != reconciliation.BlockDone }
-
-// reachedByObject is the state each block of a frozen plan reached, grouped by
-// the object it realizes. A lost record reads as pending.
-func reachedByObject(frozen reconciliation.Plan, states reconciliation.BlockStates) map[string][]reconciliation.BlockState {
-	reached := map[string][]reconciliation.BlockState{}
-	for _, block := range frozen.Blocks {
-		identity := block.Kind + "/" + block.Object
-		reached[identity] = append(reached[identity], states.Of(block.ID))
-	}
-	return reached
-}
-
-// appliedStatus is what an apply's blocks of one object prove, reporting the
-// block an operator must act on first: an unproved one, then a failed one,
-// then one not yet started. Only blocks that are all done prove it realized.
-func appliedStatus(reached []reconciliation.BlockState) RealizationStatus {
-	switch {
-	case slices.ContainsFunc(reached, unproved):
-		return RealizationUnknown
-	case slices.Contains(reached, reconciliation.BlockFailed):
+	if object.State == reconciliation.BlockFailed {
 		return RealizationFailed
-	case slices.Contains(reached, reconciliation.BlockPending):
-		return RealizationPending
-	case slices.ContainsFunc(reached, notDone):
+	}
+	if unproved(object.State) {
 		return RealizationUnknown
 	}
-	return RealizationDone
+	switch object.Life {
+	case reconciliation.LifeUnproved, reconciliation.LifeRealizing, reconciliation.LifeRemoving, reconciliation.LifeAbandoned:
+		return RealizationUnknown
+	case reconciliation.LifePartial, reconciliation.LifeInconclusive, reconciliation.LifeNoEffect:
+		return RealizationFailed
+	case reconciliation.LifeRealized:
+		return RealizationDone
+	}
+	return retainedOrPending(object.Retained)
 }
 
-// removedStatus is what a removal's blocks of one object prove: an unproved or
-// failed removal block reads so, and a removal block proved gone took it back.
-// Until its removal starts it reads what the nearest removal it replaces did
-// to it, then pending when the removed apply owns none of it or the removal
-// names fewer of its blocks than that apply owned, and otherwise what the
-// removed apply proved about it.
-func removedStatus(reached, applied []reconciliation.BlockState, owned int, replaced RealizationStatus) RealizationStatus {
-	switch {
-	case slices.ContainsFunc(reached, unproved):
-		return RealizationUnknown
-	case slices.Contains(reached, reconciliation.BlockFailed):
-		return RealizationFailed
-	case slices.Contains(reached, reconciliation.BlockDone) && slices.ContainsFunc(reached, notDone):
-		return RealizationUnknown
-	case slices.Contains(reached, reconciliation.BlockDone):
-		return RealizationPending
-	case replaced != "":
-		return replaced
-	case len(applied) == 0, len(reached) < owned:
-		return RealizationPending
+func retainedOrPending(retained bool) RealizationStatus {
+	if retained {
+		return RealizationRetained
 	}
-	return appliedStatus(applied)
+	return RealizationPending
 }
 
 func realizedClusters(clusters []ClusterSummary, realized map[string]RealizationStatus) []ClusterSummary {

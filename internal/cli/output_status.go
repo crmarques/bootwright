@@ -652,6 +652,8 @@ func serviceStatusToken(status lifecycle.RealizationStatus) string {
 		return "[OK]"
 	case lifecycle.RealizationPending:
 		return "[PENDING]"
+	case lifecycle.RealizationRetained:
+		return "[RETAINED]"
 	case lifecycle.RealizationFailed:
 		return "[FAIL]"
 	case lifecycle.RealizationUnsupported:

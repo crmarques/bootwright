@@ -1231,9 +1231,8 @@ transactions. Its result orders these fields:
 | `outdatedClients` | Present only over an apply whose controller stage proved a client below this build's minimum ([outdated clients](../cli.md#outdated-clients)): one `{kind, release, minimum, apply}` row for each such client in `kind` order, `apply` the operation whose stage proved it; each also adds a `controller.outdated-client` warning. |
 | `paths` | Only with `--paths`: `{kind, path, present}` for `store`, `logs`, `hosted` and `libvirt-images` in that order, each the context's entry under that root on this host; `present` says an entry exists, examined without following a link or reading it, and a path the host will not answer reads absent with a `context.state` warning. |
 
-The cluster, resource and shared rows share one realization vocabulary. Each
-object the current operation's frozen plan names reads what all of that
-object's blocks prove, whatever its declaration now says:
+The cluster, resource and shared rows read the owned inventory. Each named
+object's realization reflects the recorded states of its steps.
 
 - `unsupported`: no capability of this executable claims the kind, or its
   capability refuses the object;
@@ -1241,30 +1240,24 @@ object's blocks prove, whatever its declaration now says:
   have not started, or a removal took it back or released it; the next apply
   realizes it;
 - `done`: an apply proved every block of it;
+- `retained`: a removal's recorded inverse leaves an effect in place;
 - `failed`: a block of it failed, under either verb; and
 - `unknown`: a block of it is running or `unknown`, or no record proves what
   a removal did to it.
 
-Under an apply, an unproved block decides first, then a failed one, then one
-not started. Under a removal, a removal block that is unproved or failed
-decides the same way, and an object of a completed removal whose block record
-does not read done, which only a lost record leaves, reads `unknown`, as the
-contradiction status lists for that block says. Otherwise a removal makes the
-object `pending` only when every block of it the removal names is proved gone,
-and a removal that names fewer of its blocks than the apply it removes owned
-does too, because an earlier attempt took the rest back. An object with some of
-those blocks proved gone and the others not yet run reads `unknown`: nothing
-proves what the removal did to the object as a whole. An object whose removal
-has not started reads what the nearest removal it replaces did to it: `unknown` when that removal left a block of it
-unproved, `failed` when one failed, `pending` when one was proved gone, because a replaced
-removal is over and no longer holds the object realized, while the current
-removal still runs over an object it has proved only in part; and
-otherwise what the apply proved. An object that apply
-owned and the removal no longer names was released by an earlier attempt and
-reads `pending`. An object no operation names keeps what its declaration gives
-it: `unsupported` for the reasons above, else `pending`. Human `status`
-presents them as `[SKIPPED]`, `[PENDING]`, `[OK]`, `[FAIL]` and `[UNKNOWN]`,
-and any other value as `[UNKNOWN]`.
+Unproved and failed steps take precedence over settled steps. If a completed
+removal has an unfinished step record, the object reads `unknown` and status
+lists the contradiction. A removal with done and pending steps of the same
+object reads `unknown`. An abandoned effect also reads `unknown`.
+
+When a replacement has yet to start an object, the nearest prior removal
+that started one of its steps supplies the reading. An unproved step
+gives `unknown`, a failure gives `failed`, and proof of removal gives
+`pending` unless the inventory carries a retained effect. With no prior
+removal evidence, the reading reflects the apply. The declaration supplies
+`unsupported` or `pending` for an object no operation names.
+Human status uses `[SKIPPED]`, `[PENDING]`, `[OK]`, `[RETAINED]`, `[FAIL]`,
+and `[UNKNOWN]`.
 
 Rows sort by their documented key: checks in the order above, blocks in frozen
 order, contradictions in the order their refusal names them, resources in API

@@ -231,6 +231,19 @@ type OwnedObject struct {
 	// MixedOwnership marks an object with some steps held and others
 	// taken back. It does not say whether the taken-back steps ever ran.
 	MixedOwnership bool
+	// CurrentRemoval and PreviousRemoval summarize actual removal plan
+	// steps. Carried take-backs may represent steps that never ran.
+	CurrentRemoval  ObjectRemoval
+	PreviousRemoval BlockState
+	Retained        bool
+	Abandoned       []string
+}
+
+// ObjectRemoval records the least settled started step and whether the
+// current removal has pending steps for this object.
+type ObjectRemoval struct {
+	Started BlockState
+	Pending bool
 }
 
 const (
@@ -277,6 +290,12 @@ func (o Ownership) Inventory() []OwnedObject {
 			rows[key] = row
 		}
 		row.object.Blocks = append(row.object.Blocks, block.ID)
+		if holding.Life == LifeAbandoned {
+			row.object.Abandoned = append(row.object.Abandoned, block.ID)
+		}
+		if holding.Life == LifeRetained || holding.Life == LifeLeaving {
+			row.object.Retained = true
+		}
 		if rank := inventoryRank(holding); rank < row.rank ||
 			rank == inventoryPending && row.rank == inventoryPending && holder.Plan.Verb == Destroy && row.object.Verb != Destroy {
 			row.rank = rank
@@ -297,6 +316,7 @@ func (o Ownership) Inventory() []OwnedObject {
 			}
 		}
 	}
+	o.readObjectRemovals(rows)
 	out := make([]OwnedObject, 0, len(rows))
 	for _, row := range rows {
 		// A replacement can inherit a taken-back block that its own plan
@@ -315,6 +335,44 @@ func (o Ownership) Inventory() []OwnedObject {
 		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Object, b.Object))
 	})
 	return out
+}
+
+// readObjectRemovals keeps each object's current and preceding removal
+// state distinct. The nearest earlier removal that started the object is
+// the one an untouched replacement can describe. A restored incarnation
+// cannot inherit an older step's removal state.
+func (o Ownership) readObjectRemovals(rows map[[2]string]*inventoryRow) {
+	last := len(o.members) - 1
+	for index := last; index >= 0 && o.members[index].Plan.Verb == Destroy; index-- {
+		member := o.members[index]
+		reads := map[[2]string]ObjectRemoval{}
+		for _, block := range member.Plan.Blocks {
+			holding, found := o.Holding(block.ID)
+			if !found || holding.Incarnation >= index {
+				continue
+			}
+			key := [2]string{block.Kind, block.Object}
+			row := rows[key]
+			if row == nil || index != last && row.object.PreviousRemoval != "" {
+				continue
+			}
+			state := member.States.Of(block.ID)
+			read := reads[key]
+			if state == BlockPending {
+				read.Pending = true
+			} else if read.Started == "" || inventoryRank(Holding{State: state}) < inventoryRank(Holding{State: read.Started}) {
+				read.Started = state
+			}
+			reads[key] = read
+		}
+		for key, read := range reads {
+			if index == last {
+				rows[key].object.CurrentRemoval = read
+			} else {
+				rows[key].object.PreviousRemoval = read.Started
+			}
+		}
+	}
 }
 
 func inventoryRank(holding Holding) int {

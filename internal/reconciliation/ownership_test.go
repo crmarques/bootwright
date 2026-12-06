@@ -715,3 +715,27 @@ func TestInventoryDoesNotPromoteAnApplySiblingAfterDiscardingAnUnstartedStep(t *
 		t.Fatalf("discarding an unstarted step promoted the object's ownership: %+v", inventory)
 	}
 }
+
+func TestInventoryKeepsTheNearestStartedRemovalForTheLiveIncarnation(t *testing.T) {
+	first, second := definition("first"), definition("second")
+	first.Object, second.Object = "guest", "guest"
+	plan := planOf(t, first, second)
+	remove := func(id string, states BlockStates) Member {
+		return Member{Operation: id, Plan: Plan{Verb: Destroy, Blocks: plan.Blocks}, States: states}
+	}
+	apply := Member{Operation: "apply", Plan: plan, States: BlockStates{"first": BlockDone, "second": BlockDone}}
+	for _, prior := range []BlockState{BlockDone, BlockFailed, BlockUnknown} {
+		t.Run(string(prior), func(t *testing.T) {
+			inventory := Fold(apply,
+				remove("oldest", BlockStates{"first": BlockFailed}),
+				remove("started", BlockStates{"second": prior}),
+				remove("unstarted", nil),
+				remove("replacement", nil),
+			).Inventory()
+			if len(inventory) != 1 || inventory[0].PreviousRemoval != prior ||
+				inventory[0].CurrentRemoval.Started != "" || !inventory[0].CurrentRemoval.Pending {
+				t.Fatalf("replacement did not preserve the nearest started outcome %s: %+v", prior, inventory)
+			}
+		})
+	}
+}

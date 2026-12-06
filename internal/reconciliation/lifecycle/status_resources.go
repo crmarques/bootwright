@@ -93,11 +93,11 @@ func (s Service) storageResources(ctx context.Context, view View, result *Storag
 	if err != nil {
 		return err
 	}
-	realized, err := realizations(ctx, store, operation, plan, states)
+	read, err := readInventory(ctx, store, operation, plan, states)
 	if err != nil {
 		return err
 	}
-	result.Clusters = realizedStorage(result.Clusters, realized)
+	result.Clusters = realizedStorage(result.Clusters, read.objects)
 	if plan, states, err = appliedView(ctx, store, operation, plan, states); err != nil {
 		return err
 	}

@@ -387,6 +387,8 @@ const (
 	// names it, its blocks have not started, or a removal took it back or
 	// released it.
 	RealizationPending RealizationStatus = "pending"
+	// RealizationRetained is an effect its recorded inverse leaves in place.
+	RealizationRetained RealizationStatus = "retained"
 	// RealizationDone is an object an apply proved every block of.
 	RealizationDone RealizationStatus = "done"
 	// RealizationFailed is an object a block of which failed, under either verb.

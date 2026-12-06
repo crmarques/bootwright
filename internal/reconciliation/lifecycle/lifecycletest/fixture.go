@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -32,6 +33,7 @@ type Fixture struct {
 	Presenter  *Presenter
 	capability *Capability
 	workspace  *workspace
+	compiler   *compiler
 }
 
 type config struct {
@@ -171,8 +173,10 @@ func New(definitions []reconciliation.BlockDefinition, options ...Option) *Fixtu
 	}
 	clock := &clock{moment: time.Date(2026, 9, 12, 10, 0, 0, 0, time.UTC)}
 	entropy := byte(1)
-	fixture := &Fixture{Confirmer: &Confirmer{}, Presenter: &Presenter{}, capability: capability, workspace: workspace}
-	fixture.Service = lifecycle.New(workspace, compiler{state: compilation.NewState(catalog, catalog, nil)}, &binder{}, hostIdentity{host},
+	compiled := &compiler{}
+	compiled.state.Store(compilation.NewState(catalog, catalog, nil))
+	fixture := &Fixture{Confirmer: &Confirmer{}, Presenter: &Presenter{}, capability: capability, workspace: workspace, compiler: compiled}
+	fixture.Service = lifecycle.New(workspace, compiled, &binder{}, hostIdentity{host},
 		automationDigest(automation), &guard{}, resolver{capability: served}, lifecycle.Options{
 			Contracts: func(block reconciliation.Block) (lifecycle.ExecutionContract, bool) {
 				return lifecycle.ExecutionContract{ContentDigest: block.ContentDigest, Fingerprint: strings.Repeat("4", 64)}, true
@@ -288,10 +292,20 @@ func (p *Presenter) Presented() []lifecycle.PlanResult {
 	return append([]lifecycle.PlanResult(nil), p.presented...)
 }
 
-type compiler struct{ state *compilation.State }
+// Declare supplies the selected API objects for a subsequent fixture read.
+// The fixture's Environment continues to name the same controller.
+func (f *Fixture) Declare(objects ...api.Object) {
+	environment := f.compiler.state.Load().Authored().OfKind(api.Environment)
+	catalog := api.NewCatalog(append(environment, objects...))
+	f.compiler.state.Store(compilation.NewState(catalog, catalog, nil))
+}
 
-func (c compiler) Compile(context.Context, desiredstate.Sources) (*compilation.State, *compilation.Report, error) {
-	return c.state, &compilation.Report{}, nil
+type compiler struct {
+	state atomic.Pointer[compilation.State]
+}
+
+func (c *compiler) Compile(context.Context, desiredstate.Sources) (*compilation.State, *compilation.Report, error) {
+	return c.state.Load(), &compilation.Report{}, nil
 }
 
 type hostIdentity struct {

@@ -14,6 +14,7 @@ func TestStatusTokensCoverTheVocabulary(t *testing.T) {
 	for status, want := range map[lifecycle.RealizationStatus]string{
 		lifecycle.RealizationDone:        "[OK]",
 		lifecycle.RealizationPending:     "[PENDING]",
+		lifecycle.RealizationRetained:    "[RETAINED]",
 		lifecycle.RealizationFailed:      "[FAIL]",
 		lifecycle.RealizationUnknown:     "[UNKNOWN]",
 		lifecycle.RealizationUnsupported: "[SKIPPED]",

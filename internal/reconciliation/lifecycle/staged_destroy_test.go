@@ -621,7 +621,8 @@ func TestAKeptStepOfATrimmedLineageReadsAsItsHolders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	realized, err := realizations(ctx, store, removal, plan, states)
+	read, err := readInventory(ctx, store, removal, plan, states)
+	realized := read.objects
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1670,6 +1670,14 @@ sequence of up to four records of one step against this table and these rules.
 Only an [abandoned removal](#abandoned-removal) records a step `done` with the
 effect `no-effect`, so that row is the abandonment.
 
+The fold also projects one owned inventory grouped by kind and object in
+canonical order. Each object takes its least settled step's recorded state
+and life. An unknown or running step outranks settled evidence. A taken-back
+step beside a kept, started step leaves the object's overall ownership
+unproved. Status and diff read the inventory, preserving the nearest
+started removal's outcome while its replacement has not started the object.
+A completed removal with an unfinished block record reads as unknown.
+
 Every reader of what a lineage holds asks the fold: store admission and the
 attempt reserve, block routing and the evidence, prerequisites, contracts and
 controller stages it reaches, a lineage's merged plan and states, additive and

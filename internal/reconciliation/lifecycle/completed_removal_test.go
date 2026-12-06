@@ -272,7 +272,8 @@ func realizedNow(t *testing.T, h *harness) map[string]RealizationStatus {
 		if err != nil {
 			return err
 		}
-		realized, err = realizations(context.Background(), store, operation, plan, states)
+		read, err := readInventory(context.Background(), store, operation, plan, states)
+		realized = read.objects
 		return err
 	})
 	if err != nil {

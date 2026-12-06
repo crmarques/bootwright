@@ -450,6 +450,11 @@ func removalLineage(ctx context.Context, store recordReader, current lineageMemb
 	if err != nil {
 		return nil, err
 	}
+	if len(held) > 1 {
+		if _, err := held.plan(); err != nil {
+			return nil, err
+		}
+	}
 	var covered []string
 	for _, holding := range held.ownership().Covered() {
 		covered = append(covered, holding.Block.ID)
@@ -624,14 +629,6 @@ func (l lineage) unstarted() []string {
 		}
 	}
 	return ids
-}
-
-func (l lineage) replacedReach() []map[string][]reconciliation.BlockState {
-	var reached []map[string][]reconciliation.BlockState
-	for index := len(l) - 2; index >= 0 && l[index].operation.Verb == reconciliation.Destroy; index-- {
-		reached = append(reached, reachedByObject(l[index].plan, l[index].states))
-	}
-	return reached
 }
 
 func (l lineage) remaining(frozen reconciliation.Plan) reconciliation.Plan {

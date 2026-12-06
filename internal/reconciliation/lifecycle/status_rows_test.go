@@ -551,3 +551,47 @@ func TestStatusCountsBindings(t *testing.T) {
 		})
 	}
 }
+
+func TestUntouchedReplacementKeepsRetainedResidueVisible(t *testing.T) {
+	first, second := definition("first"), definition("second")
+	first.Object, second.Object = "shared", "shared"
+	apply := reconciliation.Plan{Verb: reconciliation.Apply, Blocks: []reconciliation.Block{
+		{BlockDefinition: first}, {BlockDefinition: second},
+	}}
+	retained := apply.Blocks[0]
+	retained.Inverse = &reconciliation.Inverse{Effects: []reconciliation.LocatedEffect{
+		reconciliation.RetainedEffect(reconciliation.EffectData, "host", "retained data", "kept by request"),
+	}}
+	index := reconciliation.Fold(
+		reconciliation.Member{Operation: "apply", Plan: apply, States: reconciliation.BlockStates{
+			"first": reconciliation.BlockDone, "second": reconciliation.BlockDone,
+		}},
+		reconciliation.Member{
+			Operation: "failed", Plan: reconciliation.Plan{Verb: reconciliation.Destroy, Blocks: []reconciliation.Block{retained, apply.Blocks[1]}},
+			States: reconciliation.BlockStates{"first": reconciliation.BlockDone},
+		},
+		reconciliation.Member{
+			Operation: "replacement", Plan: reconciliation.Plan{Verb: reconciliation.Destroy, Blocks: apply.Blocks[1:]},
+			TakenBack: []string{"first"},
+		},
+	).Inventory()
+	if len(index) != 1 {
+		t.Fatalf("retained fixture inventory = %+v", index)
+	}
+	operation := operationstore.Operation{ID: "replacement", Verb: reconciliation.Destroy}
+	realization := inventoryRealization(index[0], operation)
+	read := diffRead{operation: operation, owning: operationstore.Operation{ID: "apply"},
+		realized: map[string]RealizationStatus{"ArtifactServer/shared": realization}}
+	if side := recordedSide(read, "ArtifactServer/shared"); realization != RealizationRetained || side.State != sideUnknown ||
+		strings.Contains(side.Reason, "took it back") {
+		t.Fatalf("retained residue read %s with real side %+v", realization, side)
+	}
+	read.plan = reconciliation.Plan{Verb: reconciliation.Destroy, Blocks: []reconciliation.Block{retained, apply.Blocks[1]}}
+	read.states = reconciliation.BlockStates{"first": reconciliation.BlockDone}
+	read.retained = map[string]bool{"ArtifactServer/shared": true}
+	read.realized["ArtifactServer/shared"] = RealizationUnknown
+	if side := recordedSide(read, "ArtifactServer/shared"); side.State != sideUnknown ||
+		!strings.Contains(side.Reason, "completed removal steps first") || strings.Contains(side.Reason, "has removed") {
+		t.Fatalf("a retained step must not read as removed: %+v", side)
+	}
+}

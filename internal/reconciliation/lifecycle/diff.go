@@ -38,7 +38,8 @@ type diffRead struct {
 	plan          reconciliation.Plan
 	states        reconciliation.BlockStates
 	realized      map[string]RealizationStatus
-	abandoned     []reconciliation.Block
+	retained      map[string]bool
+	abandoned     map[string][]string
 	owning        operationstore.Operation
 	owningPlan    reconciliation.Plan
 	owningStates  reconciliation.BlockStates
@@ -231,11 +232,12 @@ func (r *diffRead) readCurrent(ctx context.Context, store recordReader, id strin
 	if err != nil {
 		return nil, err
 	}
-	realized, err := readRealizations(ctx, store, operation, plan, states)
+	realized, err := readInventory(ctx, store, operation, plan, states)
 	if err != nil {
 		return nil, err
 	}
-	r.operation, r.plan, r.states, r.realized, r.abandoned = operation, plan, states, realized.objects, realized.abandoned
+	r.operation, r.plan, r.states = operation, plan, states
+	r.realized, r.retained, r.abandoned = realized.objects, realized.retained, realized.abandoned
 	return attempts, nil
 }
 
@@ -452,10 +454,12 @@ func realizationRank(status RealizationStatus) int {
 		return 0
 	case RealizationFailed:
 		return 1
-	case RealizationPending:
+	case RealizationRetained:
 		return 2
-	case RealizationDone:
+	case RealizationPending:
 		return 3
+	case RealizationDone:
+		return 4
 	}
 	return 0
 }
@@ -581,18 +585,16 @@ func mapKeys[V any](values map[string]V) []string {
 }
 
 func (r diffRead) abandonedSide(identity string) RealSide {
-	var blocks []string
-	for _, block := range r.abandoned {
-		if r.realizes(block, identity) {
-			blocks = append(blocks, block.ID)
-		}
+	blocks := slices.Clone(r.abandoned[identity])
+	for _, carrier := range r.carriers[identity] {
+		blocks = append(blocks, r.abandoned[carrier]...)
 	}
 	if len(blocks) == 0 {
 		return RealSide{}
 	}
 	slices.Sort(blocks)
 	return RealSide{Source: sideApplied, State: sideUnknown,
-		Reason: "destroy " + r.operation.ID + " abandoned " + strings.Join(blocks, ", ") + " in place on its host"}
+		Reason: "destroy " + r.operation.ID + " abandoned " + strings.Join(slices.Compact(blocks), ", ") + " in place on its host"}
 }
 
 func recordedSide(read diffRead, identity string) RealSide {
@@ -611,7 +613,12 @@ func recordedSide(read diffRead, identity string) RealSide {
 	case named && current.Verb == reconciliation.Destroy && read.partlyRemoved(identity):
 		removed, remaining := read.removalOf(identity)
 		side.State = sideUnknown
-		side.Reason = "destroy " + current.ID + " has removed " + strings.Join(removed, ", ") + " and not yet " + strings.Join(remaining, ", ")
+		if read.retained[identity] || slices.ContainsFunc(read.carriers[identity], func(carrier string) bool { return read.retained[carrier] }) {
+			side.Reason = "destroy " + current.ID + " completed removal steps " + strings.Join(removed, ", ") +
+				" and has yet to finish " + strings.Join(remaining, ", ")
+		} else {
+			side.Reason = "destroy " + current.ID + " has removed " + strings.Join(removed, ", ") + " and not yet " + strings.Join(remaining, ", ")
+		}
 	case named:
 		side.State, side.Remedy = sideUnknown, reviewStatus(read.context.Name)
 		side.Reason = "its blocks read " + string(status) + ": " + strings.Join(read.blocksOf(identity), ", ")
