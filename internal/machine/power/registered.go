@@ -6,12 +6,41 @@ import (
 	"slices"
 	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
+	"github.com/crmarques/bootwright/internal/substrate/registeredpower"
 )
+
+// RegisteredRequest binds a transition to the original Machine proof and
+// placement.
+func RegisteredRequest(proof lifecycle.BlockEvidence, verb Verb, realizer registeredpower.RegisteredPower) (Request, machine.HardwareIdentity, error) {
+	block := proof.Block
+	if realizer == nil || proof.Verb != reconciliation.Apply || proof.State != reconciliation.BlockDone || proof.Operation == "" ||
+		proof.Kind != string(api.Machine) || block.Kind != proof.Kind || block.Object != proof.Object ||
+		proof.Implementation != block.Implementation || verb != Start && verb != Stop {
+		return Request{}, machine.HardwareIdentity{}, UnprovedRegisteredMachine()
+	}
+	target, pin, found, err := realizer.RegisteredMachine(proof)
+	if err != nil {
+		return Request{}, machine.HardwareIdentity{}, err
+	}
+	contextName, valid := api.ParseContextName(target.Context)
+	if !found || !valid || target.Object != block.Object || target.Block != block.ID || !pin.Present() {
+		return Request{}, machine.HardwareIdentity{}, UnprovedRegisteredMachine()
+	}
+	controller := target.Controller
+	return Request{
+		Arm: target.Arm, Placement: target.Placement, Version: RequestVersion, Verb: verb,
+		Identity: Identity{Context: contextName, Object: target.Object},
+		Controller: Access{Endpoint: controller.Endpoint, CredentialsRef: controller.CredentialsRef, HostCluster: controller.HostCluster,
+			TLSVerification: controller.TLSVerification, TLSVerify: controller.TLSVerify, TrustBundleRef: controller.TrustBundleRef},
+		MachinePort: substrate.NewMachinePort(target.Arm, controller, ""),
+	}, pin, nil
+}
 
 // DriveRegistered uses the registered attempt’s runtime, logs and bound material.
 func DriveRegistered(ctx context.Context, runner Runner, lender RegisteredLender, execution lifecycle.Execution, frozen Request, pin machine.HardwareIdentity, host HostIdentity) error {

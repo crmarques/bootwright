@@ -43,7 +43,7 @@ func contractOf(bound Capability) capability.Contract {
 
 func CheckContract(binding CapabilityBinding, bound Capability) error {
 	refuse := func(why string) error {
-		return engineWiringMissing.Fail("the "+binding.Kind+" binding "+binding.Implementation+" "+why, "")
+		return BindingContractRefusal(binding, why)
 	}
 	contract := bound.Contract()
 	if !capability.KnownRole(contract.Role) {
@@ -88,6 +88,11 @@ func CheckContract(binding CapabilityBinding, bound Capability) error {
 		return refuse(why)
 	}
 	return nil
+}
+
+// BindingContractRefusal reports a mismatch in the composition's contract.
+func BindingContractRefusal(binding CapabilityBinding, reason string) error {
+	return engineWiringMissing.Fail("the "+binding.Kind+" binding "+binding.Implementation+" "+reason, "")
 }
 
 func constantRefusal(contract capability.Contract, bound Capability, machine bool) string {

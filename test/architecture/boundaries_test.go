@@ -102,6 +102,7 @@ func packageRoles() map[string]packageRole {
 		"internal/storage":                         domainRole,
 		"internal/storage/cephcluster":             domainRole,
 		"internal/substrate/capacity":              applicationRole,
+		"internal/substrate/registeredpower":       applicationRole,
 		"internal/trust":                           domainRole,
 		// A port's shared contract suite, imported only by tests.
 		"internal/reconciliation/operationstore/areacontract": applicationRole,
@@ -165,11 +166,12 @@ func applicationDependencies() map[string][]string {
 		// The emulated BMC's image acquisition uses the host Machine's egress
 		// exactly as a managed service's does; the arm projects its Machines
 		// into the capacity budget's allocations.
-		"internal/substrate/libvirt": append(capabilityDependencies(), "internal/infrastructureservices/managedservice", "internal/substrate/capacity"),
+		"internal/substrate/libvirt": append(capabilityDependencies(), "internal/infrastructureservices/managedservice", "internal/substrate/capacity", "internal/substrate/registeredpower"),
 		// Destroy records the retained VM home through the lifecycle attempt log.
-		"internal/substrate/vsphere":   {"internal/reconciliation/lifecycle", "internal/reconciliation/operationstore"},
-		"internal/substrate/baremetal": {"internal/reconciliation/lifecycle"},
-		"internal/substrate/kubevirt":  capabilityDependencies(),
+		"internal/substrate/vsphere":         {"internal/reconciliation/lifecycle", "internal/reconciliation/operationstore", "internal/substrate/registeredpower"},
+		"internal/substrate/baremetal":       {"internal/reconciliation/lifecycle", "internal/substrate/registeredpower"},
+		"internal/substrate/kubevirt":        append(capabilityDependencies(), "internal/substrate/registeredpower"),
+		"internal/substrate/registeredpower": {"internal/reconciliation/lifecycle"},
 		// Storage derives its DVD package endpoint through ArtifactServer's
 		// published selection/path rules rather than reconstructing publication,
 		// and resolves images through the frozen controller egress that controller
@@ -198,7 +200,7 @@ func applicationDependencies() map[string][]string {
 		"internal/infrastructureservices/managedservice": {"internal/desiredstate/compilation", "internal/reconciliation/lifecycle"},
 		"internal/infrastructureservices/mirrorfill":     {"internal/reconciliation/lifecycle", "internal/infrastructureservices/artifactserver", "internal/infrastructureservices/managedservice"},
 		"internal/machine/access":                        {"internal/desiredstate/compilation", "internal/reconciliation/lifecycle"},
-		"internal/machine/power":                         {"internal/desiredstate/compilation", "internal/reconciliation/lifecycle"},
+		"internal/machine/power":                         {"internal/desiredstate/compilation", "internal/reconciliation/lifecycle", "internal/substrate/registeredpower"},
 		"internal/machine/inventory":                     {"internal/desiredstate/compilation"},
 		"internal/machine/hardware":                      {"internal/reconciliation/lifecycle"},
 		"internal/machine/account":                       {"internal/reconciliation/lifecycle"},

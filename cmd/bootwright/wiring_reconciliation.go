@@ -55,6 +55,7 @@ import (
 	"github.com/crmarques/bootwright/internal/substrate/capacity"
 	"github.com/crmarques/bootwright/internal/substrate/kubevirt"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
+	"github.com/crmarques/bootwright/internal/substrate/registeredpower"
 	"github.com/crmarques/bootwright/internal/substrate/vsphere"
 	"github.com/crmarques/bootwright/internal/trust"
 	"github.com/crmarques/bootwright/internal/workspace/contextfs"
@@ -144,8 +145,12 @@ func (r capabilityResolver) Agree() error {
 		if bound.capability == nil {
 			continue
 		}
-		if err := lifecycle.CheckContract(lifecycle.CapabilityBinding{Kind: bound.kind, Implementation: bound.implementation, Family: bound.family}, bound.capability); err != nil {
+		binding := lifecycle.CapabilityBinding{Kind: bound.kind, Implementation: bound.implementation, Family: bound.family}
+		if err := lifecycle.CheckContract(binding, bound.capability); err != nil {
 			return err
+		}
+		if err := registeredpower.CheckMachineArm(bound.capability.Contract(), bound.capability); err != nil {
+			return lifecycle.BindingContractRefusal(binding, err.Error())
 		}
 	}
 	return nil
@@ -474,6 +479,7 @@ func lifecycleComposition(deps lifecycleDependencies, controller controllerDepen
 		capabilities = deps.Capabilities
 	}
 	options := lifecycleOptions(deps, clock, runner)
+	options.DriveMachine = registeredMachineDriver(capabilities, runner, kubevirt.NewLender(runner))
 	options.Preparations = append(discoveryPreparations(capabilities), enrollmentPreparations(capabilities)...)
 	options.Admissions = lifecycleAdmissions(controller, deps.Capacity, deps.ControllerCheck)
 	options.HostKeys = deps.HostKeys
@@ -502,7 +508,6 @@ func lifecycleOptions(deps lifecycleDependencies, clock systemClock, runner ansi
 	return lifecycle.Options{
 		Contracts:       currentExecutionContract,
 		PasswordMatches: material.BcryptPasswordMatches,
-		DriveMachine:    registeredMachineDriver(runner, kubevirt.NewLender(runner)),
 		Confirmer:       deps.Confirmer, Presenter: deps.Presenter, Progress: deps.Progress,
 		Clock: clock, Entropy: rand.Read, Selection: currentSelection(deps.Selection),
 		BeginInvocation: withEnrollmentInvocation(runner.BeginInvocation), BeginPrompts: account.BeginInvocation, EffectBearing: effectBearing,

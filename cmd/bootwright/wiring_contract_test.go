@@ -9,14 +9,27 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/machine/hardware"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
+	"github.com/crmarques/bootwright/internal/substrate/registeredpower"
 	"github.com/crmarques/bootwright/internal/substrate/vsphere"
 )
+
+type plantedMissingRegisteredPower struct {
+	libvirt.MachineCapability
+	RegisteredMachine struct{}
+}
+
+type plantedClaimRegisteredPower struct{ hardware.Capability }
+
+func (plantedClaimRegisteredPower) RegisteredMachine(lifecycle.BlockEvidence) (registeredpower.RegisteredMachine, machine.HardwareIdentity, bool, error) {
+	return registeredpower.RegisteredMachine{}, machine.HardwareIdentity{}, false, nil
+}
 
 type plantedRootReset struct{ vsphere.MachineCapability }
 
@@ -119,6 +132,12 @@ func TestEveryBindingAgreesWithItsContract(t *testing.T) {
 		plant          func(lifecycle.Capability) lifecycle.Capability
 		want           string
 	}{
+		"a realizing arm with no registered power": {libvirt.MachineImplementation, func(bound lifecycle.Capability) lifecycle.Capability {
+			return plantedMissingRegisteredPower{MachineCapability: bound.(libvirt.MachineCapability)}
+		}, "offers registered Machine power exactly when its role realizes a Machine"},
+		"a claim with registered power": {hardware.Implementation, func(bound lifecycle.Capability) lifecycle.Capability {
+			return plantedClaimRegisteredPower{bound.(hardware.Capability)}
+		}, "offers registered Machine power exactly when its role realizes a Machine"},
 		"an unnamed root reset": {vsphere.Implementation, func(bound lifecycle.Capability) lifecycle.Capability {
 			return plantedRootReset{bound.(vsphere.MachineCapability)}
 		}, "has the RootDiskReset methods exactly when its contract names the root-reset face"},

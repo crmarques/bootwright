@@ -16,6 +16,10 @@ import (
 
 const kubevirtPowerDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
+func registeredMachineRequest(proof lifecycle.BlockEvidence, verb power.Verb) (power.Request, machineref.HardwareIdentity, error) {
+	return requestForRegisteredMachine(buildCapabilities(systemClock{}, controllerDependencies{}, nil), proof, verb)
+}
+
 // kubevirtPowerProof is a done KubeVirt Machine apply whose evidence proves its owned VirtualMachine.
 func kubevirtPowerProof(t *testing.T, change func(*kubevirt.MachineRequest, *kubevirt.MachineEvidence)) lifecycle.BlockEvidence {
 	t.Helper()
@@ -123,7 +127,8 @@ func TestRegisteredMachineDriverDrivesTheFrozenMachineUnderTheAttemptsContext(t 
 	stopped := errors.New("the adapter stopped")
 	runner := &powerRunnerStub{err: stopped}
 	execution := lifecycle.Execution{Context: "lab", Operation: "op-2", Attempt: 1, Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "power-vm-1"}}}
-	drive := registeredMachineDriver(runner, nil)
+	bindings := buildCapabilities(systemClock{}, controllerDependencies{}, nil)
+	drive := registeredMachineDriver(bindings, runner, nil)
 	if err := drive(context.Background(), execution, kubevirtPowerProof(t, nil), false); !errors.Is(err, stopped) {
 		t.Fatalf("the drive returned %v, want the runner's error", err)
 	}
@@ -135,5 +140,16 @@ func TestRegisteredMachineDriverDrivesTheFrozenMachineUnderTheAttemptsContext(t 
 	pending.State = reconciliation.BlockPending
 	if err := drive(context.Background(), execution, pending, true); err == nil || len(runner.runs) != 1 {
 		t.Fatalf("an unproved block drove the machine: %v after %d runs", err, len(runner.runs))
+	}
+	for name, unsupported := range map[string]capabilityResolver{
+		"binding absent": nil,
+		"face absent":    {{kind: "Machine", implementation: kubevirt.MachineImplementation, capability: struct{ lifecycle.Capability }{kubevirt.MachineCapability{}}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := registeredMachineDriver(unsupported, runner, nil)(t.Context(), execution, kubevirtPowerProof(t, nil), true)
+			if err == nil || err.Error() != power.UnprovedRegisteredMachine().Error() || len(runner.runs) != 1 {
+				t.Fatalf("unproved binding returned %v and ran %d invocations", err, len(runner.runs))
+			}
+		})
 	}
 }

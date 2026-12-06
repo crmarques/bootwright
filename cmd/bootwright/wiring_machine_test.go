@@ -371,23 +371,7 @@ func TestRegisteredMachineRequestBindsTheFrozenPlacementCredentialAndPin(t *test
 			"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "lab-bmc-tls"},
 	} {
 		t.Run(tc.arm, func(t *testing.T) {
-			read := func(name string) []byte {
-				t.Helper()
-				data, err := os.ReadFile(filepath.Join("..", "..", "internal", "substrate", tc.arm, "testdata", name))
-				if err != nil {
-					t.Fatal(err)
-				}
-				var compact bytes.Buffer
-				if err := json.Compact(&compact, data); err != nil {
-					t.Fatal(err)
-				}
-				return compact.Bytes()
-			}
-			proof := lifecycle.BlockEvidence{Operation: "op-1", Kind: "Machine", Object: tc.name, Implementation: tc.implementation,
-				Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: read(tc.evidence),
-				Block: reconciliation.Block{RequestDigest: tc.digest, BlockDefinition: reconciliation.BlockDefinition{
-					ID: "machine-" + tc.name, Kind: "Machine", Object: tc.name, Implementation: tc.implementation, Request: read(tc.request),
-				}}}
+			proof := substratePowerProof(t, tc.arm, tc.implementation, tc.name, tc.request, tc.evidence, tc.digest)
 			got, pin, err := registeredMachineRequest(proof, power.Stop)
 			if err != nil || got.Force || got.Placement.Machine == "" || pin.UUID == "" || got.Identity.Object != tc.name ||
 				got.Controller.TrustBundleRef != tc.ca || !got.Controller.TLSVerify || got.Controller.Endpoint != got.MachinePort.Endpoint {
@@ -410,7 +394,30 @@ func TestRegisteredMachineRequestBindsTheFrozenPlacementCredentialAndPin(t *test
 	}
 }
 
-func TestRegisteredVSpherePowerAndInstallerUseTheSameOperationBoundVM(t *testing.T) {
+func substratePowerProof(t *testing.T, arm, implementation, name, request, evidence, digest string) lifecycle.BlockEvidence {
+	t.Helper()
+	read := func(name string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join("..", "..", "internal", "substrate", arm, "testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, data); err != nil {
+			t.Fatal(err)
+		}
+		return compact.Bytes()
+	}
+	proof := lifecycle.BlockEvidence{Operation: "op-1", Kind: "Machine", Object: name, Implementation: implementation,
+		Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: read(evidence),
+		Block: reconciliation.Block{RequestDigest: digest, BlockDefinition: reconciliation.BlockDefinition{
+			ID: "machine-" + name, Kind: "Machine", Object: name, Implementation: implementation, Request: read(request),
+		}}}
+	return proof
+}
+
+func registeredVSphereProof(t *testing.T) (lifecycle.BlockEvidence, vsphere.Request, vsphere.Evidence) {
+	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", "internal", "substrate", "vsphere", "testdata", "anaconda.golden"))
 	if err != nil {
 		t.Fatal(err)
@@ -443,6 +450,11 @@ func TestRegisteredVSpherePowerAndInstallerUseTheSameOperationBoundVM(t *testing
 		Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: raw,
 		Block: reconciliation.Block{RequestDigest: digest, BlockDefinition: reconciliation.BlockDefinition{
 			ID: request.Identity.Block, Kind: "Machine", Object: request.Identity.Object, Implementation: vsphere.Implementation, Request: data}}}
+	return proof, request, evidence
+}
+
+func TestRegisteredVSpherePowerAndInstallerUseTheSameOperationBoundVM(t *testing.T) {
+	proof, request, evidence := registeredVSphereProof(t)
 	pin, found, err := pinnedIdentity(proof.Object, []lifecycle.BlockEvidence{proof})
 	if err != nil || !found || pin.UUID != evidence.VCenterUUID || !strings.Contains(pin.Serial, evidence.MoRef) || !strings.Contains(pin.Serial, evidence.InstanceUUID) {
 		t.Fatalf("unexpected realized VM pin: %+v, %v", pin, err)
