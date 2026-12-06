@@ -79,6 +79,8 @@ func TestUnprovedGuestRemainsUnknownWithoutProbe(t *testing.T) {
 		{"destroy failed", ownedStub{"Machine/guest": {Verb: machine.VerbDestroy, State: machine.BlockFailed}}},
 		{"destroy unknown", ownedStub{"Machine/guest": {Verb: machine.VerbDestroy, State: machine.BlockUnknown}}},
 		{"destroy done", ownedStub{"Machine/guest": {Verb: machine.VerbDestroy, State: machine.BlockDone}}},
+		{"destroy retained", ownedStub{"Machine/guest": {Verb: machine.VerbDestroy, State: machine.BlockDone, Life: machine.LifeRetained}}},
+		{"destroy abandoned", ownedStub{"Machine/guest": {Verb: machine.VerbDestroy, State: machine.BlockDone, Life: machine.LifeAbandoned}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s := testService()
@@ -169,5 +171,27 @@ func TestGuestPrerequisitesOfSeveralHostsAreReadAtOnce(t *testing.T) {
 	report, err := s.Check(context.Background(), PreflightRequest{ContextName: "synthetic"})
 	if err != nil || len(report.Checks) != 2 || report.Checks[0].Target != "guest-a" || report.Checks[1].Target != "guest-b" {
 		t.Fatalf("report=%+v err=%v", report, err)
+	}
+}
+
+func TestCapacityDoesNotCreditAbandonedOrMixedOwnershipMachines(t *testing.T) {
+	for _, state := range []machine.OwnershipState{
+		{Verb: machine.VerbDestroy, State: machine.BlockDone, Life: machine.LifeAbandoned},
+		{Verb: machine.VerbDestroy, State: machine.BlockDone, Life: machine.LifeRetained},
+		{Verb: machine.VerbDestroy, State: machine.BlockUnknown, MixedOwnership: true},
+	} {
+		s := testService()
+		s.Ownership = ownedStub{"Machine/guest": state}
+		checked := false
+		s.Writes = func(_ context.Context, _ api.Catalog, _ string, allocations []capacity.Allocation, _ capacity.Unfinished) ([]capacity.Write, error) {
+			checked = true
+			if len(allocations) != 1 || allocations[0].Allocated {
+				t.Errorf("capacity reused a removal's allocation: %+v", allocations)
+			}
+			return nil, nil
+		}
+		if _, err := s.CheckCapacity(t.Context(), s.Graph.(graphStub).catalog, "lab", false); err != nil || !checked {
+			t.Errorf("capacity check ran = %v (%v)", checked, err)
+		}
 	}
 }

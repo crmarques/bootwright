@@ -422,6 +422,27 @@ func ownedLineage(ctx context.Context, store recordReader, current lineageMember
 	return lineage{current}, nil
 }
 
+// ownedInventory reads the recorded lineage and refuses to report partial
+// ownership if the fold cannot establish a valid sequence.
+func ownedInventory(ctx context.Context, store recordReader, current lineageMember) ([]reconciliation.OwnedObject, error) {
+	if current.operation.Verb == reconciliation.Destroy && current.operation.Source == "" {
+		effects, err := settledEffects(ctx, store, current.operation.ID, current.plan, current.states)
+		if err != nil {
+			return nil, err
+		}
+		current.effects = effects
+	}
+	held, err := ownedLineage(ctx, store, current)
+	if err != nil {
+		return nil, err
+	}
+	inventory := held.ownership().Inventory()
+	if inventory == nil {
+		return nil, engineRecordsDamaged.Fail("the current operation's recorded ownership cannot be folded", "")
+	}
+	return inventory, nil
+}
+
 // removalLineage folds the removed apply lineage, the removals it replaces by
 // `replaces`, oldest first, and itself.
 func removalLineage(ctx context.Context, store recordReader, current lineageMember) (lineage, error) {

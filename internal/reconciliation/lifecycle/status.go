@@ -104,8 +104,10 @@ func (s Service) contextPaths(ctx context.Context, name string) ([]ContextPath, 
 // reached. Several blocks may realize one object, so the reported state is the
 // one an operator must act on, never the most favorable of them.
 type ObjectOwnership struct {
-	Verb  string
-	State string
+	Verb           string
+	State          string
+	Life           string
+	MixedOwnership bool
 }
 
 // Ownership reports what durable evidence proves about each object the current
@@ -140,12 +142,15 @@ func (s Service) Ownership(ctx context.Context, contextName string) (map[string]
 		if err != nil {
 			return err
 		}
-		held, err := ownedLineage(ctx, store, lineageMember{operation: operation, plan: plan, states: states})
+		inventory, err := ownedInventory(ctx, store, lineageMember{operation: operation, plan: plan, states: states})
 		if err != nil {
 			return err
 		}
-		for _, holding := range held.ownership().Holdings() {
-			recordOwnership(owned, holding.Block, held[holding.Holder].operation.Verb, holding.State)
+		for _, object := range inventory {
+			owned[object.Kind+"/"+object.Object] = ObjectOwnership{
+				Verb: string(object.Verb), State: string(object.State), Life: string(object.Life),
+				MixedOwnership: object.MixedOwnership,
+			}
 		}
 		return nil
 	})

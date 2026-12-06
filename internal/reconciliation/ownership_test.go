@@ -673,3 +673,45 @@ func TestInventoryWithholdsEveryObjectWhenTheFoldIsDamaged(t *testing.T) {
 		t.Fatalf("damaged fold exposed objects: %+v", got)
 	}
 }
+
+func TestInventoryKeepsAnEarlierTakeBackDuringWidening(t *testing.T) {
+	first, second, other := definition("first"), definition("second"), definition("wider")
+	first.Kind, first.Object, second.Kind, second.Object = "Machine", "guest", "Machine", "guest"
+	root := planOf(t, first, second, other)
+	firstBlock, _ := root.Block("first")
+	otherBlock, _ := root.Block("wider")
+	apply := Member{Operation: "apply", Plan: root, States: BlockStates{
+		"first": BlockDone, "second": BlockDone, "wider": BlockDone,
+	}}
+	trim := Member{Operation: "trim", Plan: Plan{Verb: Destroy, Blocks: []Block{firstBlock}}, States: BlockStates{"first": BlockDone}}
+	widen := Member{
+		Operation: "widen", Plan: Plan{Verb: Destroy, Blocks: []Block{otherBlock}},
+		TakenBack: []string{"first"}, States: BlockStates{"wider": BlockDone},
+	}
+	for _, members := range [][]Member{{apply, trim}, {apply, trim, widen}} {
+		objects := Fold(members...).Inventory()
+		index := slices.IndexFunc(objects, func(object OwnedObject) bool { return object.Kind == "Machine" && object.Object == "guest" })
+		if index == -1 {
+			t.Fatalf("trimmed Machine missing from %+v", objects)
+		}
+		object := objects[index]
+		if object.Verb != Destroy || object.State != BlockUnknown || !object.MixedOwnership ||
+			object.Operation != members[len(members)-1].Operation {
+			t.Fatalf("trimmed Machine inventory = %+v", object)
+		}
+	}
+}
+
+func TestInventoryDoesNotPromoteAnApplySiblingAfterDiscardingAnUnstartedStep(t *testing.T) {
+	first, second := definition("first"), definition("second")
+	first.Object, second.Object = "guest", "guest"
+	root := planOf(t, first, second)
+	inventory := Fold(
+		Member{Operation: "apply", Plan: root, States: BlockStates{"second": BlockDone}},
+		Member{Operation: "trim", Plan: Plan{Verb: Destroy}, TakenBack: []string{"first"}},
+	).Inventory()
+	if len(inventory) != 1 || !inventory[0].MixedOwnership || inventory[0].Verb != Destroy ||
+		inventory[0].State != BlockUnknown || inventory[0].Life != LifeUnproved {
+		t.Fatalf("discarding an unstarted step promoted the object's ownership: %+v", inventory)
+	}
+}

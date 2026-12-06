@@ -215,7 +215,7 @@ func (s Service) capacityChecks(ctx context.Context, catalog api.Catalog, select
 		if s.Ownership != nil {
 			for i := range allocations {
 				state, found := owned["Machine/"+allocations[i].Machine]
-				allocations[i].Allocated = found && !(state.Verb == machine.VerbDestroy && state.State == machine.BlockDone)
+				allocations[i].Allocated = found && state.Credited()
 			}
 		}
 		reserves := capacity.ReservesFromCatalog(catalog, allocations)

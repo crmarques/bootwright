@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/substrate/capacity"
 )
 
@@ -189,5 +190,37 @@ func TestClusterDNSNamesTheEndpointAServerWithOneEndpointResolves(t *testing.T) 
 	got, pending := clusterDNS(catalog, cluster, nil, nil)
 	if got != "dns at 192.0.2.53 for sno.example.test" || !pending {
 		t.Fatalf("clusterDNS = %q, %v", got, pending)
+	}
+}
+
+type capacityOwnership map[string]machine.OwnershipState
+
+func (o capacityOwnership) Ownership(context.Context, string) (map[string]machine.OwnershipState, error) {
+	return o, nil
+}
+
+func (o capacityOwnership) Completed(context.Context, string, string, string, string) (bool, error) {
+	return false, nil
+}
+
+func TestCapacityDoesNotCreditRetainedOrMixedOwnershipMachines(t *testing.T) {
+	s := fixture(t, false)
+	s.Project = func(api.Catalog, string) ([]capacity.Allocation, error) {
+		return []capacity.Allocation{{Machine: "node", Host: "host"}, {Machine: "partial", Host: "host"}}, nil
+	}
+	s.Ownership = capacityOwnership{
+		"Machine/node":    {Verb: machine.VerbDestroy, State: machine.BlockDone, Life: machine.LifeRetained},
+		"Machine/partial": {Verb: machine.VerbDestroy, State: machine.BlockUnknown, MixedOwnership: true},
+	}
+	checked := false
+	s.Capacity = checker(func(_ context.Context, got []capacity.Allocation, _ bool) ([]capacity.Check, error) {
+		checked = true
+		if len(got) != 2 || got[0].Allocated || got[1].Allocated {
+			t.Errorf("capacity reused a removal's allocation: %+v", got)
+		}
+		return nil, nil
+	})
+	if _, err := s.capacityChecks(t.Context(), api.Catalog{}, "lab", map[string]bool{"node": true}, true); err != nil || !checked {
+		t.Fatalf("capacity check ran = %v (%v)", checked, err)
 	}
 }

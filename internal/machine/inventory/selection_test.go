@@ -201,3 +201,28 @@ func TestAnUnknownClusterRefusesNamingTheSelectableClusters(t *testing.T) {
 		t.Fatalf("an empty selection = %+v (%v)", rows, err)
 	}
 }
+
+func TestARetainedOrAbandonedMachineNeverReadsReleased(t *testing.T) {
+	for _, test := range []struct{ life, position string }{
+		{machine.LifeRetained, LifecycleRetained},
+		{machine.LifeLeaving, LifecycleRetained},
+		{machine.LifeAbandoned, LifecycleAbandoned},
+	} {
+		t.Run(test.life, func(t *testing.T) {
+			evidence := machine.OwnershipState{Verb: machine.VerbDestroy, State: machine.BlockDone, Life: test.life}
+			if got := lifecycle(evidence); got != test.position {
+				t.Errorf("Machine position = %q, want %q", got, test.position)
+			}
+			if evidence.Realized() || evidence.Credited() {
+				t.Errorf("Machine disposition unexpectedly grants realization or reusable capacity: %+v", evidence)
+			}
+		})
+	}
+}
+
+func TestMixedMachineOwnershipProvesNoReusableCapacity(t *testing.T) {
+	state := machine.OwnershipState{Verb: machine.VerbDestroy, State: machine.BlockUnknown, MixedOwnership: true}
+	if state.Realized() || state.Credited() || lifecycle(state) != LifecycleUnknown {
+		t.Fatalf("a partial take-back widens authority: %+v", state)
+	}
+}

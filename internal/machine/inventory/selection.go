@@ -19,6 +19,8 @@ const (
 	LifecycleApplied    = "applied"
 	LifecycleDestroying = "destroying"
 	LifecycleDestroyed  = "destroyed"
+	LifecycleRetained   = "retained"
+	LifecycleAbandoned  = "abandoned"
 	LifecycleFailed     = "failed"
 	LifecycleUnknown    = "unknown"
 )
@@ -125,6 +127,12 @@ func lifecycle(evidence machine.OwnershipState) string {
 		return LifecycleFailed
 	case machine.BlockDone:
 		if destroying {
+			switch evidence.Life {
+			case machine.LifeRetained, machine.LifeLeaving:
+				return LifecycleRetained
+			case machine.LifeAbandoned:
+				return LifecycleAbandoned
+			}
 			return LifecycleDestroyed
 		}
 		return LifecycleApplied

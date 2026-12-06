@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -64,8 +65,11 @@ func AdmitCapacity(ctx context.Context, contextName string, catalog api.Catalog,
 	reserves := capacity.ReservesFromCatalog(catalog, allocations)
 	for i := range allocations {
 		a := &allocations[i]
-		state, found := owned["Machine/"+a.Machine]
-		a.Allocated = found && !(state.Verb == "destroy" && state.State == "done")
+		evidence, found := owned["Machine/"+a.Machine]
+		state := machineref.OwnershipState{
+			Verb: evidence.Verb, State: evidence.State, Life: evidence.Life, MixedOwnership: evidence.MixedOwnership,
+		}
+		a.Allocated = found && state.Credited()
 		a.Reserve = reserves(capacity.Target{Host: a.Host, Pool: a.Pool, Context: a.Context, Local: a.Local})
 	}
 	var projected []capacity.Write

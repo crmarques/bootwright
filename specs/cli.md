@@ -1411,16 +1411,16 @@ It groups Identity and Custody facts without checking availability, decrypting
 material, invoking reveal, or inventing usage metadata. The
 [Secrets contract](secrets.md#acquisition-and-commands) owns its metadata scope.
 
-`machine list` reports two independent things about each selected Machine and
-never conflates them. Its lifecycle position is how far this context's own
-operations have carried the Machine, which durable evidence proves locally. Its
-power is what the Machine's own management controller reports right now, which
-only that management controller can answer.
+`machine list` reads each Machine's lifecycle position from this context's
+durable evidence. Its current power comes from that Machine's management
+controller.
 
 The lifecycle position names the verb that last acted on the Machine and
 whether that verb completed: `applied` once an apply proved its realization,
-`applying` while an apply has not, `destroyed` once a destroy completed,
-`destroying` while a destroy has not, `failed` when an attempt said so,
+`applying` while an apply has not, and `destroyed` once a destroy
+proved it took the Machine back. A completed destroy may leave a
+Machine `retained` by its inverse or `abandoned` by declaration.
+`destroying` marks an unfinished destroy, `failed` marks a failed attempt,
 `unknown` when an attempt proved nothing, and `not-applied` when no frozen plan
 names the Machine at all. A declaration alone never reports ownership, and a
 Machine outside the evidence is never reported as absent.

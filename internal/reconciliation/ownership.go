@@ -228,6 +228,9 @@ type OwnedObject struct {
 	Operation string
 	State     BlockState
 	Life      Life
+	// MixedOwnership marks an object with some steps held and others
+	// taken back. It does not say whether the taken-back steps ever ran.
+	MixedOwnership bool
 }
 
 const (
@@ -244,13 +247,13 @@ const (
 )
 
 type inventoryRow struct {
-	object  OwnedObject
-	rank    int
-	current int
-	done    bool
-	pending bool
-	removed bool
-	kept    bool
+	object    OwnedObject
+	rank      int
+	current   int
+	done      bool
+	pending   bool
+	takenBack bool
+	kept      bool
 }
 
 // Inventory groups the verified holdings by kind and object. A damaged
@@ -284,25 +287,27 @@ func (o Ownership) Inventory() []OwnedObject {
 			row.kept = true
 		}
 		if holding.Holder > row.current {
-			row.current, row.done, row.pending, row.removed = holding.Holder, false, false, false
+			row.current, row.done, row.pending, row.takenBack = holding.Holder, false, false, false
 		}
-		if holding.Holder == row.current && holder.Plan.Verb == Destroy &&
-			slices.ContainsFunc(holder.Plan.Blocks, func(next Block) bool { return next.ID == block.ID }) {
-			row.done = row.done || holding.State == BlockDone
-			row.pending = row.pending || holding.State == BlockPending
-			row.removed = row.removed || o.takenBack(holding)
+		if holding.Holder == row.current && holder.Plan.Verb == Destroy {
+			row.takenBack = row.takenBack || o.takenBack(holding)
+			if slices.ContainsFunc(holder.Plan.Blocks, func(next Block) bool { return next.ID == block.ID }) {
+				row.done = row.done || holding.State == BlockDone
+				row.pending = row.pending || holding.State == BlockPending
+			}
 		}
 	}
 	out := make([]OwnedObject, 0, len(rows))
 	for _, row := range rows {
 		// A replacement can inherit a taken-back block that its own plan
 		// never names. Only partial progress in the same removal makes a
-		// pending sibling unknown. A staged removal that actually took
-		// back one effect also cannot prove the object fully realized
-		// from the other effects its apply still holds.
-		if (row.done && row.pending || row.removed && row.kept) && row.rank > inventoryFailed {
+		// pending sibling unknown. A taken-back step, including one
+		// discarded before it ran or inherited by a replacement,
+		// prevents a kept apply sibling from proving the whole object.
+		if (row.done && row.pending || row.takenBack && row.kept) && row.rank > inventoryFailed {
 			row.object.Verb, row.object.Operation = Destroy, o.members[row.current].Operation
 			row.object.State, row.object.Life = BlockUnknown, LifeUnproved
+			row.object.MixedOwnership = true
 		}
 		out = append(out, row.object)
 	}

@@ -202,7 +202,9 @@ func (o machineOwnership) Ownership(ctx context.Context, name string) (map[strin
 	}
 	owned := make(map[string]machine.OwnershipState, len(published))
 	for identity, state := range published {
-		owned[identity] = machine.OwnershipState{Verb: state.Verb, State: state.State}
+		owned[identity] = machine.OwnershipState{
+			Verb: state.Verb, State: state.State, Life: state.Life, MixedOwnership: state.MixedOwnership,
+		}
 	}
 	return owned, nil
 }

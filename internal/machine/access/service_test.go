@@ -731,3 +731,30 @@ func TestExplicitKeyPreservesTheResolvedInvokingUsername(t *testing.T) {
 		}
 	}
 }
+
+type ownershipStub map[string]machine.OwnershipState
+
+func (o ownershipStub) Ownership(context.Context, string) (map[string]machine.OwnershipState, error) {
+	return o, nil
+}
+
+func TestRetainedAndAbandonedMachinesProveNoInstalledHostKey(t *testing.T) {
+	for _, test := range []struct{ life, disposition string }{
+		{machine.LifeRetained, "retained"}, {machine.LifeLeaving, "retained"}, {machine.LifeAbandoned, "abandoned"},
+	} {
+		t.Run(test.life, func(t *testing.T) {
+			h := newHarness(t, func(options *Options) {
+				options.Ownership = ownershipStub{"Machine/guest": {
+					Verb: machine.VerbDestroy, State: machine.BlockDone, Life: test.life,
+				}}
+				options.Evidence = proof{err: errors.New("must not use installation evidence")}
+			})
+			_, err := exec(t, h, "guest", machine.SSHOptions{}, "true")
+			records := diagnostics.Of(err)
+			if len(records) != 1 || records[0].Code != "access.target" ||
+				!strings.Contains(records[0].Message, test.disposition+" Machine/guest") || len(h.client.sessions) != 0 {
+				t.Fatalf("host-key refusal = %v (%v), sessions = %v", records, err, h.client.sessions)
+			}
+		})
+	}
+}

@@ -80,7 +80,22 @@ func (s Service) installedHostKey(ctx context.Context, contextName string, selec
 	if err != nil {
 		return trust.HostKey{}, err
 	}
-	if !owned["Machine/"+selected.name].Realized() {
+	state := owned["Machine/"+selected.name]
+	if !state.Realized() {
+		if state.Verb == machine.VerbDestroy {
+			var disposition string
+			switch state.Life {
+			case machine.LifeRetained, machine.LifeLeaving:
+				disposition = "retained"
+			case machine.LifeAbandoned:
+				disposition = "abandoned"
+			}
+			if disposition != "" {
+				return trust.HostKey{}, failure("access.target",
+					"a destroy recorded by this context "+disposition+" "+selected.object.Identity()+", so its installation proves no host key now",
+					"reach "+selected.object.Identity()+" with its own declared access")
+			}
+		}
 		return trust.HostKey{}, failure("access.target",
 			"this context has not installed "+selected.object.Identity()+", so its host key is unproved",
 			"bootwright apply --context "+contextName+", or reach the Machine with its own declared access")

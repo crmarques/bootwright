@@ -5,8 +5,10 @@ package machine
 // they reached. It is the Machine domain's whole vocabulary for ownership, so
 // an inspection and a power operation read the same evidence the same way.
 type OwnershipState struct {
-	Verb  string
-	State string
+	Verb           string
+	State          string
+	Life           string
+	MixedOwnership bool
 }
 
 // The verbs and block states an OwnershipState carries. They mirror the
@@ -20,10 +22,22 @@ const (
 	BlockFailed  = "failed"
 	BlockUnknown = "unknown"
 	BlockDone    = "done"
+
+	LifeRealized  = "realized"
+	LifeRetained  = "retained"
+	LifeLeaving   = "leaving"
+	LifeAbandoned = "abandoned"
 )
 
 // Realized reports an object whose effects this context currently owns: an
 // apply proved them, and no removal has completed since.
 func (s OwnershipState) Realized() bool {
 	return s.State == BlockDone && s.Verb != VerbDestroy
+}
+
+// Credited reports whether an existing record can be considered for
+// capacity reuse. The caller first checks that the record exists. Mixed
+// ownership cannot prove the allocation measured for a full Machine.
+func (s OwnershipState) Credited() bool {
+	return !s.MixedOwnership && (s.Verb != VerbDestroy || s.State != BlockDone)
 }
