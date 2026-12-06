@@ -656,6 +656,33 @@ def task_at(file, name):
     return tasks[index_of(tasks, named(name), name)]
 
 
+@pytest.mark.parametrize("file, name, detail", [
+    ("apply.yml", "Prove the installed marker matches this frozen installation", "installed"),
+    ("apply.yml", "Refuse to register a machine that does not hold this installation's marker", "registration"),
+    ("update.yml", "Refuse to update a machine that does not hold this installation's marker", "update"),
+    ("update.yml", "Refuse a restarted machine that does not prove this installation's marker on its key", "updated"),
+    ("proved_boot.yml", "Refuse a booted disk that does not hold this installation", "booted"),
+])
+def test_marker_refusals_publish_their_reason(file, name, detail):
+    task = task_at(file, name)
+    assert task["no_log"] is True
+    for admitted in (True, False):
+        guest = Guest({})
+        guest.scope["bootwright_os_install_request"]["registration"] = {}
+        guest.scope["bootwright_os_install_material"] = {"marker": SENTINEL}
+        guest.scope["managedos_install_anaconda_update_host_key"] = "fixture-host-key"
+        guest.scope["managedos_install_anaconda_host_key"] = "fixture-host-key"
+        guest.scope["managedos_install_anaconda_marker"] = SENTINEL
+        if not admitted:
+            if detail == "updated":
+                guest.scope["managedos_install_anaconda_host_key"] = "other-host-key"
+            else:
+                guest.scope["managedos_install_anaconda_marker"] = ""
+        guest.run_tasks([task])
+        assert guest.published == ([] if admitted else [refusal_record("marker-absent", detail)])
+        assert guest.fired == ([] if admitted else [name])
+
+
 def test_a_proved_machine_without_a_power_off_proof_publishes_a_refusal():
     name = "Refuse to boot a proved machine that is not powered off"
     guest = Guest({})

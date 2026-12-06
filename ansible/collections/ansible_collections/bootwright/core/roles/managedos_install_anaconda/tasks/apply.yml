@@ -499,11 +499,12 @@
       ansible.builtin.include_tasks: identity_until_answered.yml
 
     - name: Prove the installed marker matches this frozen installation
-      ansible.builtin.assert:
-        that:
-          - managedos_install_anaconda_marker == bootwright_os_install_material.marker
-        fail_msg: the installed machine does not hold this installation's marker, so its network was not changed
-        quiet: true
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: marker-absent
+        managedos_install_anaconda_refusal_detail: installed
+      when:
+        - managedos_install_anaconda_marker | default('') != bootwright_os_install_material.marker
       no_log: true
 
     # The one point where an attempt records its before-state (Q66): the
@@ -567,8 +568,9 @@
         managedos_install_anaconda_ejected: "{{ substrate_machine_port_result }}"
       no_log: true
 
-    # ansible-core keeps nothing of a failure under no_log but that it failed, so
-    # the controller's own refusal is reported here, where no credential is.
+    # The adapter's censored output keeps only the task name and the notice
+    # for a hidden failure. A refusal the operator acts on is a named reason.
+    # The controller's own refusal is reported here, where no credential is.
     - name: Stop at an eject the management controller did not complete
       ansible.builtin.assert:
         that:
@@ -707,12 +709,13 @@
       no_log: true
 
     - name: Refuse to register a machine that does not hold this installation's marker
-      ansible.builtin.assert:
-        that:
-          - managedos_install_anaconda_marker == bootwright_os_install_material.marker
-        fail_msg: the machine does not hold this installation's marker, so it was not registered
-        quiet: true
-      when: bootwright_os_install_request.registration is defined
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: marker-absent
+        managedos_install_anaconda_refusal_detail: registration
+      when:
+        - bootwright_os_install_request.registration is defined
+        - managedos_install_anaconda_marker | default('') != bootwright_os_install_material.marker
       no_log: true
 
     - name: Register the installed machine with its subscription service after its network converged

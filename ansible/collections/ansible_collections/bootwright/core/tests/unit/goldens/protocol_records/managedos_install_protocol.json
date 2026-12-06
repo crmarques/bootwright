@@ -170,6 +170,22 @@
     }
   },
   {
+    "case": "refused marker-absent installed",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "marker-absent",
+          "detail": "installed"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
     "case": "refused network-unreadable",
     "records": [
       [

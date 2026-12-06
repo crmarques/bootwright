@@ -212,9 +212,10 @@
             containercluster_install_agent_insertion: '{{ containercluster_install_agent_port_result }}'
           no_log: true
 
-        # ansible-core keeps nothing of a failure under no_log but that it
-        # failed, so the controller's own refusal is reported here, where no
-        # credential is.
+        # The adapter's censored output keeps only the task name and the
+        # notice for a hidden failure. A refusal the operator acts on is a
+        # named reason. The controller's own refusal is reported here, where
+        # no credential is.
         - name: Retain a refused insert as a typed node refusal
           ansible.builtin.set_fact:
             containercluster_install_agent_lifecycle_refusal: media-insert

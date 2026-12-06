@@ -22,8 +22,9 @@
         index_var: node_index
       no_log: true
 
-    # ansible-core keeps nothing of a failure under no_log but that it failed, so
-    # each controller's own refusal is reported here, where no credential is.
+    # The adapter's censored output keeps only the task name and the notice
+    # for a hidden failure. A refusal the operator acts on is a named reason.
+    # Each controller's own refusal is reported here, where no credential is.
     - name: Stop at an eject a management controller did not complete
       ansible.builtin.fail:
         msg: >-
@@ -50,9 +51,10 @@
       failed_when: false
       no_log: true
 
-    # ansible-core keeps nothing of a failure under no_log but that it failed,
-    # so the sweep's own refusal, which carries counts and never a URL or
-    # token, is reported here.
+    # The adapter's censored output keeps only the task name and the notice
+    # for a hidden failure. A refusal the operator acts on is a named reason.
+    # The sweep's own refusal, which carries counts and never a URL or token,
+    # is reported here.
     - name: Stop at a refusal of the sweep after the ejects
       ansible.builtin.fail:
         msg: >-

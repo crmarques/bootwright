@@ -460,6 +460,7 @@ The OpenShift agent-based installation capability's stops (`internal/containercl
 | `openshift.evidence-unsettled` | block | unproved | target | - | repeat | the evidence of an OpenShift cluster adapter does not prove the state its block expects | repeat the operation, which observes the cluster again |
 | `openshift.evidence-mismatch` | block | possible | target | - | fix-then-repeat | the evidence of an OpenShift cluster adapter names another cluster, release, image or node than its block froze | find what replaced the cluster the block installed, then repeat the operation |
 | `openshift.node-refused` | adapter-run | possible | target | - | fix-then-repeat | the installation adapter stopped on a node whose management controller, boot image or network refused it | read the message, repair what it names, then repeat the operation |
+| `cluster.root-volume-mismatch` | adapter-run | possible | target | - | fix-then-repeat | the published installer media and the pinned Machine proof name different logical root volumes | rebuild the boot media from the retained Machine proof, then repeat the apply |
 | `openshift.kubeconfig-unnamed` | block | possible | target | - | fix-then-repeat | an administrator kubeconfig the cluster produced names no single cluster authority and principal | repeat the operation, which reads the cluster's kubeconfig again |
 | `openshift.kept-node-handed` | block | possible | target | - | other-verb | a staged destroy that keeps a cluster's nodes found its work area proving a node was handed the image, so it stopped before that work area is discarded | take back the nodes with the destroy the message names |
 
@@ -627,6 +628,7 @@ The managed OS installation capability's stops (`internal/managedos/installation
 | `install.update-boot-unread` | adapter-run | unproved | target | - | fix-then-repeat | the publishing host could not read the Machine's boot identity before restarting for its update | restore the pinned route from the publishing host or use the Machine console, then repeat the apply |
 | `install.update-restart-unanswered` | adapter-run | unproved | target | - | fix-then-repeat | the updated Machine did not answer after the restart | restore the pinned route from the publishing host or use the Machine console, then repeat the apply |
 | `install.tooling-not-installed` | adapter-run | possible | environment | - | other-verb | the publishing host lacks tools that build the installer image or package tree | apply the controller stage of this context to provide the tooling, then repeat the apply |
+| `install.marker-absent` | adapter-run | unproved | target | - | fix-then-repeat | the installed Machine did not prove the marker and identity required by the frozen installation | verify the installed disk and pinned identity, then repeat the apply |
 
 ## Ceph stops
 

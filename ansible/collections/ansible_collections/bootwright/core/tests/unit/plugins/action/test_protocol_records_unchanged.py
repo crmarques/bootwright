@@ -203,6 +203,7 @@ CASES = {
     "managedos_install_protocol": common([
         {"reason": "hardware-mismatch"}, {"reason": "identity-mismatch"}, {"reason": "machine-running"},
         {"reason": "media-changed-boot"}, {"reason": "media-changed-tree"},
+        {"reason": "marker-absent", "detail": "installed"},
     ] + [{"reason": reason} for reason in CONVERGENCE_REFUSALS]) + completions(
         INSTALL,
         dict(INSTALL, marker="", power="Off", media="http://s/install.iso"),
@@ -213,6 +214,7 @@ CASES = {
     "containercluster_install_protocol": common([
         {"reason": "hardware-mismatch", "node": 0}, {"reason": "identity-mismatch", "node": "2"},
         {"reason": "machine-running", "node": 999}, {"reason": "machine-running", "node": 1000},
+        {"reason": "root-volume-mismatch", "node": 2},
     ]) + completions(
         {"identity": "c" * 64, "state": CLUSTER},
         {"identity": "d" * 64, "state": dict(CLUSTER, completed="true", missing=["sno-01"], media=["sno-01"])},

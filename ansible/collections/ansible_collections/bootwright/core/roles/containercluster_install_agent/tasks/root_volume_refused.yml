@@ -1,0 +1,11 @@
+---
+- name: Publish the logical root-volume mismatch
+  bootwright.core.containercluster_install_protocol:
+    phase: refused
+    reason: root-volume-mismatch
+    node: '{{ containercluster_install_agent_refused_volume_node }}'
+  no_log: true
+
+- name: Stop before handing the media to a node
+  ansible.builtin.fail: {}
+  no_log: true

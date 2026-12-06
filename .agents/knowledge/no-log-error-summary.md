@@ -32,7 +32,9 @@ did, because that result is `ok` and carries no exception.
 The adapter's output therefore goes through `bootwright.core.censored`, which
 `ansible/ansible.cfg` names: it prints what the default prints and skips those
 keys for a censored result, so a hidden task that fails shows only its name
-and the censored notice.
+and the censored notice. Re-run `tests/unit/test_censored_output.py` when
+moving beyond ansible-core 2.21. It checks that the callback's
+`_handle_warnings_and_exception` override still governs censored results.
 
 ## An identical message prints once
 

@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import pathlib
+from types import SimpleNamespace
 from unittest import mock
 
 from ansible_collections.bootwright.core.tests.unit.install_phase_tasks import apply_tasks as phased_tasks
@@ -24,7 +25,7 @@ from ansible_collections.bootwright.core.plugins.action import containercluster_
 from ansible_collections.bootwright.core.plugins.module_utils import containercluster_cluster_read as reading
 from ansible_collections.bootwright.core.plugins.module_utils import containercluster_install_wait as waiting
 from ansible_collections.bootwright.core.plugins.modules.containercluster_install_inspect import KEPT, KUBECONFIG, keep, observe
-from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
+from ansible_collections.bootwright.core.tests.unit.role_tasks import Interpreter, LOADER, TaskFailed
 
 ROLE = pathlib.Path(__file__).resolve().parents[2] / "roles" / "containercluster_install_agent"
 
@@ -89,6 +90,53 @@ def one(name, predicate):
     tasks = [task for task in (apply_tasks() if name == "apply.yml" else trusted(ROLE / "tasks" / name)) if predicate(task)]
     assert len(tasks) == 1
     return tasks[0]
+
+
+@pytest.mark.parametrize("receipt, refused", [
+    ({"rootVolumes": {"physical": {"wwn": "retained-proof-fixture"}}}, False),
+    ({"rootVolumes": {"physical": {"wwn": "published-proof-fixture"}}}, True),
+    ({"rootVolumes": {}}, True),
+    ({}, True),
+], ids=["same-root", "another-root", "node-missing", "root-volumes-missing"])
+def test_root_volume_mismatch_publishes_its_node_without_the_proof(receipt, refused):
+    name = "Refuse media whose logical root volume differs from its Machine proof"
+    task = one("apply.yml", lambda candidate: candidate.get("name") == name)
+    assert task["no_log"] is True
+    assert task["loop_control"]["extended"] is True
+    bound = {"wwn": "retained-proof-fixture"}
+    scope = {
+        # The interpreter supplies item but leaves the extended loop metadata to the fixture.
+        "ansible_loop": {"index0": 1},
+        "bootwright_cluster_install_request": {
+            "nodes": [
+                {"name": "virtual", "machine": "v", "physical": False},
+                {"name": "physical", "machine": "p", "physical": True, "hardware": {"rootVolumeRef": {}}},
+            ],
+        },
+        "bootwright_cluster_install_material": {"pinnedRootVolumeBase64Node1": encoded(json.dumps(bound).encode())},
+        "containercluster_install_agent_volume_receipt": {
+            "content": encoded(json.dumps(receipt).encode()),
+        },
+    }
+
+    def execute(task, templar):
+        args = task.get("bootwright.core.containercluster_install_protocol")
+        if args is not None:
+            gate = protocol.ActionModule.__new__(protocol.ActionModule)
+            gate._task = SimpleNamespace(args={key: templar.template(value) for key, value in args.items()})
+            return gate.run(task_vars={})
+        return None
+
+    with mock.patch.object(protocol, "emit") as emitted:
+        run = Interpreter(ROLE, scope, execute)
+        if refused:
+            with pytest.raises(TaskFailed):
+                run.run_tasks([task])
+            emitted.assert_called_once()
+            assert emitted.call_args.args == ({"phase": "refused", "reason": "root-volume-mismatch-node-1"},)
+        else:
+            assert run.run_tasks([task])
+            emitted.assert_not_called()
 
 
 def state_task(predicate):

@@ -76,9 +76,6 @@ ROLE_COMMANDS_TO_CONVERT = {
     "roles/machine_power/tasks/bmc_restart.yml": {
         "Refuse a restart while the powered-on host may be reading virtual media/ansible.builtin.assert/fail_msg [bootwright machine]": 1
     },
-    "roles/managedos_install_anaconda/tasks/update.yml": {
-        "Refuse a restarted machine that does not prove this installation's marker on its key/ansible.builtin.assert/fail_msg [bootwright apply]": 1
-    },
     "roles/substrate_libvirt_host/tasks/apply.yml": {
         "Prove the hypervisor closure a controller-hosted provider was given/ansible.builtin.fail/msg [bootwright apply]": 1,
         "Refuse to reactivate a trunk a Machine still runs on/ansible.builtin.assert/fail_msg [bootwright machine]": 1,
@@ -92,15 +89,6 @@ ROLE_COMMANDS_TO_CONVERT = {
         "Refuse to remove a machine that is not shut off/ansible.builtin.assert/fail_msg [bootwright machine]": 1,
         "Refuse to undefine a machine that is no longer shut off or gone/ansible.builtin.assert/fail_msg [bootwright machine]": 1
     }
-}
-
-CENSORED_MESSAGES_TO_CONVERT = {
-    ("roles/containercluster_install_agent/tasks/apply.yml", "Refuse media whose logical root volume differs from its Machine proof"),
-    ("roles/managedos_install_anaconda/tasks/apply.yml", "Prove the installed marker matches this frozen installation"),
-    ("roles/managedos_install_anaconda/tasks/apply.yml", "Refuse to register a machine that does not hold this installation's marker"),
-    ("roles/managedos_install_anaconda/tasks/proved_boot.yml", "Refuse a booted disk that does not hold this installation"),
-    ("roles/managedos_install_anaconda/tasks/update.yml", "Refuse to update a machine that does not hold this installation's marker"),
-    ("roles/managedos_install_anaconda/tasks/update.yml", "Refuse a restarted machine that does not prove this installation's marker on its key"),
 }
 
 # Every key a task may carry beside its one action.
@@ -394,7 +382,7 @@ def test_no_censored_task_carries_a_message():
         for play in document or []:
             for section in ("pre_tasks", "tasks", "post_tasks", "handlers"):
                 found.update(censored_messages(COLLECTION / path, play.get(section), parents=(play,)))
-    assert found == CENSORED_MESSAGES_TO_CONVERT, "Publish an operator-facing refusal through the role protocol"
+    assert not found, f"Publish an operator-facing refusal through the role protocol: {sorted(found)}"
 
 
 def phase(task):

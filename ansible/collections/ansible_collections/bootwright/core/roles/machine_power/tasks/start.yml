@@ -21,8 +21,9 @@
     machine_power_started: "{{ substrate_machine_port_result }}"
   no_log: true
 
-# ansible-core keeps nothing of a failure under no_log but that it failed, so
-# the controller's own refusal is reported here, where no credential is.
+# The adapter's censored output keeps only the task name and the notice for a
+# hidden failure. A refusal the operator acts on is a named reason. The
+# controller's own refusal is reported here, where no credential is.
 - name: Stop at a power-on the management controller did not complete
   ansible.builtin.assert:
     that:

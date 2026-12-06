@@ -37,14 +37,12 @@
   ansible.builtin.include_tasks: identity_until_answered.yml
 
 - name: Refuse a booted disk that does not hold this installation
-  ansible.builtin.assert:
-    that:
-      - managedos_install_anaconda_marker == bootwright_os_install_material.marker
-    fail_msg: >-
-      Machine {{ bootwright_os_install_request.identity.object }} booted from its disk
-      does not hold the installation this apply proved, so it was not installed again;
-      its state is unknown
-    quiet: true
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: marker-absent
+    managedos_install_anaconda_refusal_detail: booted
+  when:
+    - managedos_install_anaconda_marker | default('') != bootwright_os_install_material.marker
   no_log: true
 
 - name: Treat the proved machine as installed

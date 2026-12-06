@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 func TestRuntimeRefusalsNameTheExactNodeAndRecovery(t *testing.T) {
@@ -15,5 +17,21 @@ func TestRuntimeRefusalsNameTheExactNodeAndRecovery(t *testing.T) {
 		if len(reported) != 1 || reported[0].Code != "openshift.node-refused" || reported[0].Object == nil || reported[0].Object.Name != request.Nodes[2].Machine || !strings.Contains(reported[0].Message, request.Nodes[2].Name) || !strings.Contains(reported[0].Message, request.Nodes[2].Address) || reported[0].Remediation == "" {
 			t.Fatalf("%s: %+v", reason, reported)
 		}
+	}
+}
+
+func TestRootVolumeRefusalNamesOnlyTheNodeAndTheApply(t *testing.T) {
+	_, request, _ := onlyRequests(t, compactCatalog())
+	node := &request.Nodes[2]
+	node.Physical = true
+	node.Hardware = &Hardware{RootVolumeRef: &substrate.VolumeRef{StorageID: "raid-controller", VolumeID: "private-volume-id"}}
+	execution := lifecycle.Execution{Context: "edge", Continuation: "bootwright apply --context edge --authorize data-loss=approved"}
+	refusals := rootVolumeRefusals(execution, request)
+	got := diagnostics.Of(refusals[nodeRefusal("root-volume-mismatch", 2)])
+	if len(refusals) != 1 || len(got) != 1 || got[0].Code != "cluster.root-volume-mismatch" ||
+		got[0].Object == nil || got[0].Object.Name != node.Machine || !strings.Contains(got[0].Message, node.Name) ||
+		!strings.Contains(got[0].Remediation, "rebuild the cluster boot media") || !strings.HasSuffix(got[0].Remediation, execution.Continuation) ||
+		strings.Contains(got[0].Message+got[0].Remediation, "private-volume-id") {
+		t.Fatalf("root volume refusal = %+v", got)
 	}
 }

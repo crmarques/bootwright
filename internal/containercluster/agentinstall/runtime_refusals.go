@@ -3,6 +3,7 @@ package agentinstall
 import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 func runtimeRefusals(contextName, continuation string, request InstallRequest) map[string]error {
@@ -23,6 +24,26 @@ func runtimeRefusals(contextName, continuation string, request InstallRequest) m
 			refused.Diagnostics[0].Object = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: string(api.Machine), Name: node.Machine}
 			refusals[nodeRefusal(reason, index)] = refused
 		}
+	}
+	return refusals
+}
+
+func rootVolumeRefusals(execution lifecycle.Execution, request InstallRequest) map[string]error {
+	continuation := execution.Continuation
+	if continuation == "" {
+		continuation = execution.ContextCommand("apply")
+	}
+	refusals := map[string]error{}
+	for index, node := range request.Nodes {
+		if !node.Physical || node.Hardware == nil || node.Hardware.RootVolumeRef == nil {
+			continue
+		}
+		machine := "Machine/" + node.Machine
+		refused := clusterRootVolumeMismatch.Fail("the boot media for node "+node.Name+" of OpenShiftCluster/"+request.Identity.Cluster+
+			" names a different logical root volume from the retained proof of "+machine,
+			"verify the retained logical root-volume proof of "+machine+", rebuild the cluster boot media from that proof, then run "+continuation).(*diagnostics.Failure)
+		refused.Diagnostics[0].Object = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: string(api.Machine), Name: node.Machine}
+		refusals[nodeRefusal("root-volume-mismatch", index)] = refused
 	}
 	return refusals
 }

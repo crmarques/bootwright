@@ -27,7 +27,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 # whose detail is the last power state, on, other or unread.
 # The tree image is the shared package-tree publication's to prove.
 REFUSALS = ("target-unanswered", "hardware-mismatch", "identity-mismatch", "machine-running", "tpm-absent", "firmware-setting-mismatch",
-            "firmware-setting-not-applied", "foreign-installation", "installer-unfinished")
+            "firmware-setting-not-applied", "foreign-installation", "installer-unfinished", "marker-absent")
 MEDIA_REFUSALS = ("media-changed-boot",)
 POLICY_REFUSALS = ("ssh-policy-unavailable", "ssh-policy-host-excluded", "ssh-policy-fleet-excluded", "ssh-policy-generated-excluded")
 FIPS_REFUSALS = ("fips-not-enabled",)

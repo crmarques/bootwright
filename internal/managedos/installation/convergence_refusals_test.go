@@ -24,6 +24,22 @@ func convergenceDiagnostic(t *testing.T, execution lifecycle.Execution, request 
 	return items[0]
 }
 
+func TestMarkerRefusalsNameTheActionWithItsExactContinuation(t *testing.T) {
+	execution := lifecycle.Execution{Context: "edge", Continuation: "bootwright apply --context edge --authorize data-loss=approved"}
+	request := Request{Identity: Identity{Object: "worker"}}
+	for detail, message := range map[string]string{
+		"installed": "network convergence did not begin", "registration": "registration did not begin",
+		"update": "the update did not begin", "updated": "pinned host key after restarting",
+		"booted": "marker of the earlier installation", "untrusted-sentinel": "marker and identity required",
+	} {
+		report := convergenceDiagnostic(t, execution, request, "marker-absent", detail)
+		if !strings.Contains(report.Message, message) || strings.Contains(report.Message, "untrusted-sentinel") ||
+			!strings.HasSuffix(report.Remediation, execution.Continuation) || report.Certainty != diagnostics.CertaintyUnproved {
+			t.Fatalf("%s: %+v", detail, report)
+		}
+	}
+}
+
 func TestANetworkConvergenceRefusalNamesItsExit(t *testing.T) {
 	const continuation = "bootwright apply --context edge --authorize data-loss=existing"
 	execution := lifecycle.Execution{Context: "edge", Continuation: continuation}

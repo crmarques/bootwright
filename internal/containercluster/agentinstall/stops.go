@@ -40,6 +40,11 @@ var (
 	openshiftNodeRefused = diagnostics.Stop{Code: "openshift.node-refused", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the installation adapter stopped on a node whose management controller, boot image or network refused it", Remedy: "read the message, repair what it names, then repeat the operation"}
+	clusterRootVolumeMismatch = diagnostics.Stop{Code: "cluster.root-volume-mismatch", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "the published installer media and the pinned Machine proof name different logical root volumes",
+		Remedy:  "rebuild the boot media from the retained Machine proof, then repeat the apply",
+		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	openshiftKubeconfigUnnamed = diagnostics.Stop{Code: "openshift.kubeconfig-unnamed", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "an administrator kubeconfig the cluster produced names no single cluster authority and principal", Remedy: "repeat the operation, which reads the cluster's kubeconfig again"}
@@ -50,6 +55,6 @@ var (
 
 var stops = []diagnostics.Stop{openshiftPlanStateMissing, openshiftInputUnprojectable, openshiftSelectionUnsupported, openshiftAdapterUnconfigured,
 	openshiftOutcomeUnusable, openshiftRequestInvalid, openshiftMachineProofMissing, openshiftEvidenceInvalid, openshiftEvidenceUnsettled,
-	openshiftEvidenceMismatch, openshiftNodeRefused, openshiftKubeconfigUnnamed, openshiftKeptNodeHanded}
+	openshiftEvidenceMismatch, openshiftNodeRefused, clusterRootVolumeMismatch, openshiftKubeconfigUnnamed, openshiftKeptNodeHanded}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

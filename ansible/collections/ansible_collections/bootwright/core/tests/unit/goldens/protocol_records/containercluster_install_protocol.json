@@ -155,6 +155,21 @@
     }
   },
   {
+    "case": "refused root-volume-mismatch 2",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "root-volume-mismatch-node-2"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
     "case": "refused unnamed",
     "records": [],
     "result": {

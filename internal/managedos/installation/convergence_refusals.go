@@ -65,6 +65,9 @@ var convergenceStops = []diagnostics.Stop{
 	convergenceStop("tooling-not-installed", diagnostics.CertaintyPossible, diagnostics.CauseEnvironment,
 		"the publishing host lacks tools that build the installer image or package tree",
 		"apply the controller stage of this context to provide the tooling, then repeat the apply", convergenceSetup, convergenceRepeat),
+	convergenceStop("marker-absent", diagnostics.CertaintyUnproved, diagnostics.CauseTarget,
+		"the installed Machine did not prove the marker and identity required by the frozen installation",
+		"verify the installed disk and pinned identity, then repeat the apply", convergenceFix, convergenceRepeat),
 }
 
 func convergenceStop(reason string, certainty diagnostics.Certainty, cause diagnostics.Cause, meaning, remedy string, exits ...diagnostics.Exit) diagnostics.Stop {
@@ -155,6 +158,19 @@ func convergenceMessage(reason, detail, meaning string, request Request) string 
 		if slices.Contains([]string{"mkksiso", "unshare", "xorriso"}, detail) {
 			return message + "/usr/bin/" + detail + " is missing on Machine/" + request.Placement.Machine + ", the publishing host"
 		}
+	case "marker-absent":
+		switch detail {
+		case "installed":
+			return message + "the guest did not prove this installation's marker, so network convergence did not begin"
+		case "registration":
+			return message + "the guest did not prove this installation's marker, so registration did not begin"
+		case "update":
+			return message + "the guest did not prove this installation's marker, so the update did not begin"
+		case "updated":
+			return message + "the updated guest did not prove its installation marker and pinned host key after restarting"
+		case "booted":
+			return message + "the installed disk booted without proving the marker of the earlier installation"
+		}
 	}
 	return message + meaning
 }
@@ -186,6 +202,8 @@ func convergenceRemedy(reason, detail string, stop diagnostics.Stop, execution l
 			return "verify the Machine's power at its management controller and make sure its installed system can power off, then " + retry
 		}
 		return "check the installed disk and its pinned route from " + publishingHost + ", then " + retry
+	case "marker-absent":
+		return "verify that the intended installed disk booted and that the guest answers through its pinned identity, then " + retry
 	}
 	if slices.ContainsFunc(stop.Exits, func(exit diagnostics.Exit) bool { return exit.Kind == diagnostics.ExitStagedDestroy }) {
 		return retry + ". If it fails the same way, " + convergenceRemoval(execution, request, "correct the network declaration")

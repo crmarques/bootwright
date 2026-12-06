@@ -9,11 +9,12 @@
 # identity channel, FIPS mode again when the profile enables it, and the
 # release again by the worker, which records the update complete.
 - name: Refuse to update a machine that does not hold this installation's marker
-  ansible.builtin.assert:
-    that:
-      - managedos_install_anaconda_marker == bootwright_os_install_material.marker
-    fail_msg: the machine does not hold this installation's marker, so it was not updated
-    quiet: true
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: marker-absent
+    managedos_install_anaconda_refusal_detail: update
+  when:
+    - managedos_install_anaconda_marker | default('') != bootwright_os_install_material.marker
   no_log: true
 
 - name: Update the installed machine within its release
@@ -66,15 +67,14 @@
         managedos_install_anaconda_identity_retries: 1
 
     - name: Refuse a restarted machine that does not prove this installation's marker on its key
-      ansible.builtin.assert:
-        that:
-          - managedos_install_anaconda_marker == bootwright_os_install_material.marker
-          - managedos_install_anaconda_host_key == managedos_install_anaconda_update_host_key
-        fail_msg: >-
-          Machine {{ bootwright_os_install_request.identity.object }} did not answer with this
-          installation's marker and host key through its identity channel after the reboot of
-          its update; its state is unknown: repeat bootwright apply
-        quiet: true
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        managedos_install_anaconda_refusal_reason: marker-absent
+        managedos_install_anaconda_refusal_detail: updated
+      when:
+        - >-
+          managedos_install_anaconda_marker | default('') != bootwright_os_install_material.marker
+          or managedos_install_anaconda_host_key | default('') != managedos_install_anaconda_update_host_key
       no_log: true
 
     - name: Read the restarted machine's FIPS state

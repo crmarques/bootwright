@@ -48,19 +48,19 @@
   no_log: true
 
 - name: Refuse media whose logical root volume differs from its Machine proof
-  ansible.builtin.assert:
-    that:
-      - >-
-        (containercluster_install_agent_volume_receipt.content | b64decode | from_json).rootVolumes[item.name]
-        == bootwright_cluster_install_material['pinnedRootVolumeBase64Node' ~ ansible_loop.index0] | b64decode | from_json
-    fail_msg: The boot image and Machine proof name different logical root volumes; rebuild the media before installing.
-    quiet: true
+  ansible.builtin.include_tasks: root_volume_refused.yml
+  vars:
+    containercluster_install_agent_refused_volume_node: '{{ ansible_loop.index0 }}'
   no_log: true
   loop: '{{ bootwright_cluster_install_request.nodes }}'
   loop_control:
     extended: true
     label: '{{ item.machine }}'
-  when: item.physical | default(false) and item.hardware.rootVolumeRef is defined
+  when:
+    - item.physical | default(false) and item.hardware.rootVolumeRef is defined
+    - >-
+      ((containercluster_install_agent_volume_receipt.content | b64decode | from_json).rootVolumes[item.name] | default(none))
+      != (bootwright_cluster_install_material['pinnedRootVolumeBase64Node' ~ ansible_loop.index0] | b64decode | from_json)
 
 - name: Report name resolution
   bootwright.core.containercluster_install_protocol:
