@@ -78,8 +78,9 @@ and the next safe action. Successful headlines use `✓`, pending or unchanged
 headlines use `○`, and failed or unknown headlines use `!`; `--ascii` selects
 ASCII equivalents. An operation that paused and also failed, as a destroy that
 pauses for its Machines to stop does, reads `○ <Verb> paused until the operator
-acts on the error below` and exits `1`; only a pause the operator selected reads
-as success. Diagnostics use explicit `error` or `warning` severity with the safe subject
+acts on the error below`; only a pause the operator selected reads as success.
+Each lifecycle ending's exit status is in
+[one table](../cli.md#lifecycle-exit-status). Diagnostics use explicit `error` or `warning` severity with the safe subject
 and its detail group. Progress retains explicit state words such as `[RUNNING]`, `[DONE]`,
 `[SKIPPED]`, `[FAIL]`, `[CANCELED]` and `[UNKNOWN]`.
 

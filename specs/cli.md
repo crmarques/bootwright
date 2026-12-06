@@ -1150,6 +1150,27 @@ status names what this firing did, so a `context.busy` before registration
 exits `4` with certainty `possible`. Every other command keeps `1` for a
 refusal and an SSH session `255`.
 
+Each ending's receipt, exit status and next step
+(`TestTheExitTableIsTheExitFunction`); the next step is the command the
+receipt's token maps to in the [token table](#lifecycle-receipt):
+
+| Ending | Receipt `state` | Receipt `next` | Exit | Next step |
+| --- | --- | --- | --- | --- |
+| successful preview | `preview` | by the operation it would continue | `0` | the previewed command |
+| apply or destroy done | `done` | `none` | `0` | none |
+| settled (nothing to do) | `done` | `none` | `0` | none |
+| apply paused at a chosen stop (`--stage`, `--until`, a selection) | `paused` | `continue-apply` | `0` | the plain continuation; `Remaining` counts what is left |
+| destroy paused awaiting the operator (stop gate) | `paused` | `continue-destroy` | `1` | the stop's remedy, then the continuation |
+| apply failed | `failed` | `continue-apply` | `1` | the continuation, with the invocation's selection |
+| destroy failed | `failed` | `destroy` | `1` | a fresh removal |
+| unknown | `unknown` | `resolve` | `1` | the operation's own verb, which observes first |
+| interrupted while running | `running` | `continue-<verb>` | `130` | the continuation |
+| canceled or past a deadline | as recorded | as recorded | `1` | as the receipt's token maps |
+| refused before start, a declined confirmation included | no receipt | no receipt | `4` | the refusal's remedy |
+| diff rendered | no receipt | no receipt | `0` | none |
+| diff `--exit-code`, a difference or drift | no receipt | no receipt | `3` | an apply that converges it |
+| diff `--exit-code`, only unread objects | no receipt | no receipt | `5` | each unknown object's remedy |
+
 ## Desired and realized state comparison
 
 `diff` sets the context's desired state beside what its apply realized, object
