@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"maps"
@@ -330,6 +331,45 @@ func TestAServingRefusalRepeatsTheInvocationsSelection(t *testing.T) {
 	reported := diagnostics.Of(err)
 	if firstCode(err) != "apply.serving-unready" || !strings.Contains(reported[0].Remediation, "apply --context "+testContextName+" --stage "+stage) {
 		t.Fatalf("a staged continuation over a server that stopped = %+v", reported)
+	}
+	requireUnstarted(t, run, "install-0", reconciliation.BlockFailed, 1)
+}
+
+// The scheduler admits a start from the states it holds; the start guard reads
+// the records again. A dependency whose record moves after the scheduler
+// admitted its dependant, here while the dependant's re-proof runs, is refused
+// by the guard inside the scheduled run, and nothing starts.
+func TestTheStartGuardRefusesADependencyThatMovedUnderTheScheduler(t *testing.T) {
+	t.Parallel()
+	h, run := stoppedServer(t)
+	state := path.Join(run.operation.ID, "blocks", "server", "state.json")
+	moved := false
+	h.capability.observeHold = func(id string) {
+		if id != "server" {
+			return
+		}
+		h.workspace.area.mutex.Lock()
+		defer h.workspace.area.mutex.Unlock()
+		done := []byte(`"` + string(reconciliation.BlockDone) + `"`)
+		moved = bytes.Count(h.workspace.area.files[state], done) == 1
+		h.workspace.area.files[state] = bytes.Replace(h.workspace.area.files[state], done, []byte(`"`+string(reconciliation.BlockFailed)+`"`), 1)
+	}
+	applied := len(h.capability.applies)
+	_, err := apply(h)
+	if !moved {
+		t.Fatal("the server's record never moved under the scheduler")
+	}
+	var refused *diagnostics.Diagnostic
+	for _, reported := range diagnostics.Of(err) {
+		if reported.Code == "engine.dependency-unsettled" {
+			refused = &reported
+		}
+	}
+	if refused == nil || !strings.Contains(refused.Message, "frozen dependency server is failed") {
+		t.Fatalf("a start over a dependency that moved = %+v", diagnostics.Of(err))
+	}
+	if len(h.capability.applies) != applied {
+		t.Fatalf("the refused start ran %v", h.capability.applies[applied:])
 	}
 	requireUnstarted(t, run, "install-0", reconciliation.BlockFailed, 1)
 }
