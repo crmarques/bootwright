@@ -17,7 +17,7 @@ type writeCounts struct {
 	reservations                 int
 	evidence                     string
 	applies, destroys, observes  int
-	probes, removals             int
+	probes                       int
 	produced, journal            int
 	runAreaDirectories, guardRun int
 }
@@ -51,7 +51,7 @@ func countWrites(h *harness) writeCounts {
 		binds: h.workspace.binds, reservations: len(h.workspace.reservations),
 		evidence: hex.EncodeToString(evidence[:]),
 		applies:  len(h.capability.applies), destroys: len(h.capability.destroys), observes: len(h.capability.observes),
-		probes: len(h.capability.probes), removals: len(h.capability.removals),
+		probes:   len(h.capability.probes),
 		produced: len(h.binder.produced), journal: len(h.binder.journal), guardRun: h.guard.entered(),
 	}
 }

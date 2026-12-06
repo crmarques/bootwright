@@ -2,10 +2,12 @@ package lifecycle
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -29,6 +31,28 @@ func RemovalPreview(ctx context.Context, capabilities CapabilityResolver, applie
 func RecordedRemovalPreview(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, relaxations map[string]string, unregistered map[string]bool, records func(context.Context, string) (RemovalRecords, error)) (PreviewedRemoval, error) {
 	planner := Service{capabilities: capabilities}
 	return removalPreview(ctx, planner, applied, removalInputs{relaxations: relaxations, unregistered: unregistered, recorded: planner.recordedShape(records)})
+}
+
+func (s Service) refuseUnfitRemoval(ctx context.Context, applied reconciliation.Plan) error {
+	if len(applied.Blocks) == 0 {
+		return nil
+	}
+	removal, err := s.removalOf(ctx, applied, operationstore.Executable{}, removalInputs{})
+	if err != nil {
+		return nil
+	}
+	limit := s.options.PlanBytes
+	if limit == 0 {
+		limit = operationstore.MaxPlanBytes
+	}
+	encoded, err := canonicaljson.Encode(removal, canonicaljson.Line)
+	if err != nil {
+		return err
+	}
+	if len(encoded)-1 >= limit {
+		return reconciliation.PlanTooLarge(fmt.Sprintf("the removal this apply leaves holds %d blocks and encodes in %d bytes, over the encoded plan limit of %d", len(removal.Blocks), len(encoded)-1, limit))
+	}
+	return nil
 }
 
 func removalPreview(ctx context.Context, planner Service, applied reconciliation.Plan, inputs removalInputs) (PreviewedRemoval, error) {

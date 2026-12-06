@@ -343,6 +343,9 @@ func (d decider) preparationAddition(ctx context.Context, view View, store recor
 	if err != nil {
 		return nil, err
 	}
+	if err := d.planner.refuseUnfitRemoval(ctx, merged); err != nil {
+		return nil, err
+	}
 	admission := &additiveAdmission{plan: added, merged: merged, secrets: binding.secrets, controller: binding.controller, preparedBinding: &binding, warnings: change.warnings()}
 	if operation.Restores != "" {
 		if err := d.completedRestore(ctx, view, store, operation, chain, owned, added); err != nil {

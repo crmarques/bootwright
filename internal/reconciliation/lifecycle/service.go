@@ -51,6 +51,7 @@ type Options struct {
 	// Concurrency bounds running blocks without entering the plan; zero takes the default.
 	Concurrency int
 	Throttle    int
+	PlanBytes   int
 	Executable  Executable
 	Operations  OperationStoreFactory
 	// Setup and Lock locate the controller runtime every launch runs, and

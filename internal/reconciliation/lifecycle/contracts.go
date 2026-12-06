@@ -795,6 +795,7 @@ type decisionPlanner interface {
 	planInput(View, *compilation.State, string, *reconciliation.PreparationScope) PlanInput
 	refuseUnsupported(*compilation.State, *reconciliation.PreparationScope) error
 	refuseUnremovable(reconciliation.Plan) error
+	refuseUnfitRemoval(context.Context, reconciliation.Plan) error
 	freshDestroy(context.Context, string, operationstore.Executable, string, removalScope, bool) (operationPlan, error)
 	computePhases(reconciliation.Plan) removalPhases
 	proveEffects(context.Context, reconciliation.Plan, removalPhases, operationstore.Operation) error
