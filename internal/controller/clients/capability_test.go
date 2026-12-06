@@ -390,12 +390,17 @@ func hostState(sources ...prerequisites.DependencySource) prerequisites.HostStat
 
 // tests -------------------------------------------------------------------
 
-// A context that adds nothing to the host gets no block at all, so a plan
-// without controller prerequisites gains no dependency on one.
-func TestPlanContributesNoBlockWithoutSelectedClients(t *testing.T) {
+// A context that selects nothing still plans its one stage block, with an
+// empty request, so its run clears the binding and retires an area no binding
+// names (B1781).
+func TestABaselineContextPlansOneControllerBlock(t *testing.T) {
 	contribution, err := unwired().Plan(context.Background(), planInput(stateOf(environment(), machine()), reconciliation.Apply))
-	if err != nil || len(contribution.Definitions) != 0 {
+	if err != nil || len(contribution.Definitions) != 1 || contribution.Definitions[0].ID != BlockID {
 		t.Fatalf("contribution = %+v (%v)", contribution, err)
+	}
+	request, err := DecodeRequest(contribution.Definitions[0].Request)
+	if err != nil || len(request.Tools) != 0 || len(request.Packages) != 0 || request.LibvirtClient || request.Hypervisor || request.Libvirt != "" || request.Machine != "controller" {
+		t.Fatalf("request = %+v (%v)", request, err)
 	}
 }
 
@@ -1112,5 +1117,25 @@ func TestInterruptedStageUsesItsPreparedSourcesBeforeAnyContextBinding(t *testin
 	observation, err := capability.Observe(context.Background(), execution)
 	if err != nil || observation.Effect != reconciliation.EffectCompleted || !slices.Equal(tools.offered, []prerequisites.DependencySource{selected[0].Source}) {
 		t.Fatalf("prepared recovery: %+v %v sources=%+v", observation, err, tools.offered)
+	}
+}
+
+// A context taken to a baseline input still plans its stage, and the stage's
+// run names no area on the binding, so the store retires the area the earlier
+// apply's clients left (TestAStageWithoutToolsReleasesItsAreaAndKeepsUnfinishedOnes
+// in contextfs proves that half) (B1781).
+func TestAnApplyDroppingToTheBaselineClearsTheBindingAndRetiresTheArea(t *testing.T) {
+	capability := stage(&fakeTools{complete: true, present: true}, newDnf(), &fakeSetup{}, &fakeInstaller{})
+	block := planBlock(t, capability, stateOf(environment(), machine()), reconciliation.Apply)
+	recorder := newRecorder(&fakeArea{sealed: true})
+	bound := prerequisites.ToolsDigest([]prerequisites.ToolDefinition{toolDefinition("helm", "v3.17.0")})
+	state := hostState()
+	state.Bindings = []prerequisites.ControllerBinding{{Context: "lab", Machine: "controller", Tools: bound}}
+	result, err := capability.Apply(context.Background(), recorder.execution(t, block, state))
+	if err != nil || result.Outcome == reconciliation.OutcomeFailed || result.Outcome == reconciliation.OutcomeUnknown {
+		t.Fatalf("the baseline stage = %+v (%v)", result, err)
+	}
+	if !slices.Equal(recorder.current, []string{""}) || len(recorder.areas) != 0 {
+		t.Fatalf("the baseline stage named %q and opened %v, want no area named", recorder.current, recorder.areas)
 	}
 }

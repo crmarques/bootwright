@@ -9,7 +9,6 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/containercluster"
-	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/tooltable"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	machineref "github.com/crmarques/bootwright/internal/machine"
@@ -44,14 +43,6 @@ func (s Selection) NMState() bool                          { return s.nmstate }
 func (s Selection) InstallerMedia() bool                   { return s.installerMedia }
 func (s Selection) Route() Route                           { return s.route }
 func (s Selection) Versions() tooltable.DependencyVersions { return s.versions }
-
-// HasStage reports whether a context selecting this graph has a controller
-// stage: only that stage installs a target client, the container runtime, the
-// libvirt client, the hypervisor closure or the installer-media tooling, and a
-// context selecting none of them has nothing for it to run.
-func HasStage(selection Selection, tools []evidence.ToolRequest) bool {
-	return len(tools) != 0 || selection.ContainerRuntime() || selection.LibvirtClient() || selection.Hypervisor() || selection.InstallerMedia() || selection.NMState() || selection.IPUtils() || selection.ImageMirror()
-}
 
 // Route contains explicit setup acquisition policy without Secret references or
 // material. A route grants no authority to change the host's network settings.

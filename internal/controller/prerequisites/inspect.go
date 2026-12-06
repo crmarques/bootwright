@@ -533,10 +533,7 @@ func (i inspection) next() string {
 	if PendingScope(i.report) != ContextScope || name == "" {
 		return setupInvocation
 	}
-	if controller.HasStage(i.selection, i.toolRequests) {
-		return stageInvocation(name)
-	}
-	return "bootwright apply --context " + name
+	return stageInvocation(name)
 }
 
 func (i inspection) routeSummary() string {

@@ -233,3 +233,31 @@ func TestAnInterruptedRetirementIsFinishedByTheNext(t *testing.T) {
 	}
 	requireAreas(t, store, clientClosure)
 }
+
+// A baseline context's stage, which now runs on every apply and names no
+// area, retires its own sealed area but never one another context reserved
+// and has not sealed yet: that is a running stage's intent (B1781).
+func TestABaselineStageKeepsAnAreaAnotherContextReservedUnsealed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, record := lifecycleFixture(t)
+	sealedBundleFixture(t, store, record)
+	bindOther(t, store, "")
+	err := store.MutateLifecycle(ctx, "other", func(tx lifecycle.Transaction) error {
+		area, err := tx.ClientArea(ctx, clientClosure)
+		if err != nil {
+			return err
+		}
+		return area.EnsureDirectory(ctx, "tools/helm")
+	})
+	if err != nil {
+		t.Fatalf("the second context could not reserve its area: %#v", diagnostics.Of(err))
+	}
+	if err := retireToolAreas(store, "example", ""); err != nil {
+		t.Fatalf("the baseline stage failed: %#v", diagnostics.Of(err))
+	}
+	requireAreas(t, store, clientClosure)
+	if reservation := clientReservation(t, store, clientClosure); reservation.Mode != "attributed" {
+		t.Fatalf("the other context's unfinished area is %+v", reservation)
+	}
+}

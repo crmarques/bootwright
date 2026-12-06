@@ -26,9 +26,10 @@ packages already present ([D178](milestones/backlog.md#d178)).
 | Context | The binding between this context and this host ([binding](contexts.md#controller-relationship-and-host-binding)). | the context's first `apply` |
 | Context | A positive kernel FIPS mode, when the graph selects a FIPS cluster ([adapter boundary](openshift-clusters.md#adapter-boundary)). | the operator; `apply --dry-run` and `apply` refuse `controller.unsupported` without it |
 
-A host prepared once therefore serves every context later created on it, and a
-context that selects nothing beyond the baseline, and whose binding names no
-tool area, needs no controller stage.
+A host prepared once therefore serves every context later created on it. Every
+context's apply still plans its controller stage: one that selects nothing
+beyond the baseline runs it with an empty request, which binds the host and
+names no tool area.
 The [Environment-selected controller Machine](api/environment.md#controller-machine)
 names the host a context expects to run on; `install` never reads it.
 
@@ -421,9 +422,9 @@ that remains missing or unverified, even when a preview marks it pending.
 Each check carries its scope, so a negative report names the one command that settles it: `install` for a host prerequisite,
 and that context's own `apply --stage controller --context <name>` for anything
 its graph selects. A context whose graph selects no target client and no stage
-closure of the [host package](#host-packages) table has no controller stage,
-so its only context check, the binding, names `apply --context <name>`, whose
-first apply publishes it. The report's next command and the diagnostic's remedy are
+closure of the [host package](#host-packages) table still has a controller
+stage, so its only context check, the binding, names
+`apply --stage controller --context <name>` too. The report's next command and the diagnostic's remedy are
 that one decision. An unmet host prerequisite always wins, because the
 prerequisites a context adds cannot be prepared on an unprepared host. Global
 SSH flags remain unconsumed by these checks.
@@ -749,14 +750,14 @@ widening of [publisher authenticity](security.md#cryptography-and-supply-chain):
 | `govc` | the `vmware/govmomi` GitHub release | the release asset's digest, else the release's `checksums.txt` |
 | `virtctl` | the `kubevirt/kubevirt` GitHub release | the release asset's digest; a release without one refuses |
 
-A context that selects nothing beyond the host
-baseline contributes no block once its binding names no tool area; while its
-binding still names one, it contributes the block, which selects no tool,
-clears `tools` and retires what no binding names.
-
-Not yet met: a context whose binding names a tool area and whose selection
-drops to the host baseline runs no stage, so its binding keeps naming that area
-until the context is deleted; tracked as [B1781](milestones/m1.md#b1781).
+The stage is planned on every apply. A context that selects nothing beyond the
+host baseline contributes the one block with an empty request: no tool, no
+package, every closure off and the route. Its run clears `tools` on the
+binding and retires every sealed area no binding names, so a context whose
+selection drops to the baseline gives back the area its earlier clients held
+(`TestAnApplyDroppingToTheBaselineClearsTheBindingAndRetiresTheArea`). An area
+another context reserved and has not sealed is a running stage's intent and
+stays (`TestABaselineStageKeepsAnAreaAnotherContextReservedUnsealed`).
 
 The block first reads what is missing. Presence reads each selected host
 package requirement, and the target clients are recovered from retained

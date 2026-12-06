@@ -68,9 +68,6 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 			return empty, err
 		}
 	}
-	if !controller.HasStage(selection, requests) && len(prerequisites) == 0 {
-		return empty, nil
-	}
 	if selection.MachineName() != input.Controller {
 		return empty, clientsPlanDefect.Fail("the controller prerequisites block does not name the selected controller Machine", "use a compatible executable")
 	}
