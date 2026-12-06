@@ -93,6 +93,7 @@ type invocation struct {
 	gates          gateEntry
 	phases         removalPhases
 	clusterStarts  *sync.Map
+	readiness      *sync.Map
 	tx             Transaction
 	store          OperationStore
 	approved       approved

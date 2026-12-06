@@ -74,7 +74,7 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 	if err != nil {
 		return "", false, err
 	}
-	reread, err := rereads(ctx, store, operation, block)
+	reread, err := s.readyRereads(ctx, run, block, proved)
 	if err != nil {
 		return "", false, err
 	}
@@ -146,7 +146,7 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 		warn(warned)
 	}
 	s.report(ctx, ProgressEvent{Block: block.ID, Description: block.Description, Status: string(state), Position: position, Total: total})
-	return state, true, runErr
+	return s.servedHere(run, block, state), true, runErr
 }
 
 type retryHeld struct {

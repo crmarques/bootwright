@@ -343,6 +343,10 @@ remedy points to the retained run output, which lists every socket found
 (`TestAForeignListenerRefusalNamesTheSocketAndTheRemedy`,
 `TestAForeignListenerRemedyOffersOnlyWhatValidationAdmits`).
 
+Every managed service declares that it serves dependants: its apply
+observation is the [borrowed-readiness](state-reconciliation.md#dependency-safety-during-recovery)
+re-proof an apply runs before a step that borrows a done service starts, the
+Registry's lent its own client credential.
 Dependency readiness never establishes service ownership, and
 [controller setup](controller.md#host-identity-and-shared-prerequisites)
 reserves nothing.

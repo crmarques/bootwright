@@ -2242,6 +2242,23 @@ setup has not completed, or whose runtime for the running build is not
 prepared, refuses every verb that runs a block or registers, naming
 `run bootwright install`, and `status` offers it in their place.
 
+**Borrowed readiness.** Before an apply attempt starts, the engine re-proves
+each done step it borrows from (its frozen dependencies and lineage
+prerequisites) whose binding declares that it serves dependants, once per
+serving step per invocation, through that step's apply observation lent its
+own binding, the one its apply bound. A serving step done in the same
+invocation is proved by its attempt. Any answer but completion refuses
+`apply.serving-unready`, naming the borrowing step, the serving object, the
+Machine it runs on and what the observation read; the refusal records nothing
+and starts no step that borrows it, and the serving step's records are left
+as they were. Nothing is repaired (B106 stays parked), no destroy, resolution
+or abandonment re-proves, and the dry run shows no row for it, as it binds no
+credential. A server that stops after its re-proof fails its dependant as
+before, so the re-proof is a detection aid, not a promise
+(`TestADoneServingStepThatStoppedRefusesItsDependentBeforeAnyEffect`,
+`TestOneReadinessRunPerServingBlockPerInvocation`,
+`TestAServingStepDoneInThisInvocationIsNotReproved`).
+
 ## Capability contract
 
 A capability is one binding of an API kind and implementation. Beside the
@@ -2637,7 +2654,9 @@ The engine's own entry checks run at their own points:
 power reading binds no Secret, a libvirt guest on the controller's own host,
 and shows `deferred`, naming every other Machine, which the apply proves
 before its first effect), the removal [gates](#gates),
-including start access on every destroy invocation, and the [operation-area
+including start access on every destroy invocation, the
+[borrowed-readiness](#dependency-safety-during-recovery) re-proof before each
+borrowing apply attempt (no dry-run row), and the [operation-area
 admission](contexts.md#operation-area-admission) before each durable write.
 
 ## Attempts and unknown outcomes
