@@ -105,6 +105,41 @@ func TestAnInstallationThisContextDoesNotOwnProvesNothing(t *testing.T) {
 	}
 }
 
+func TestAHostKeyComesFromTheApplyACurrentDestroyTakesBack(t *testing.T) {
+	for _, test := range []struct {
+		name, state, life string
+		mixed             bool
+		want              bool
+	}{
+		{name: "failed removal", state: machine.BlockFailed, want: true},
+		{name: "running removal", state: machine.BlockRunning, want: true},
+		{name: "unproved removal", state: machine.BlockUnknown, want: true},
+		{name: "completed removal", state: machine.BlockDone},
+		{name: "mixed ownership", state: machine.BlockUnknown, mixed: true},
+		{name: "retained by a preceding removal", state: machine.BlockPending, life: machine.LifeRetained},
+		{name: "abandoned by a preceding removal", state: machine.BlockPending, life: machine.LifeAbandoned},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := newHarness(t, func(options *Options) {
+				options.Ownership = ownershipStub{"Machine/guest": {
+					Verb: machine.VerbDestroy, State: test.state, Life: test.life, MixedOwnership: test.mixed,
+				}}
+			})
+			_, err := exec(t, h, "guest", machine.SSHOptions{}, "true")
+			if test.want {
+				if err != nil || len(h.client.sessions) != 1 || h.client.sessions[0].HostKey.PublicKey != publicKey {
+					t.Fatalf("session did not use the recorded installation key: %+v, %v", h.client.sessions, err)
+				}
+			} else if code(t, err) != "access.target" || len(h.client.sessions) != 0 {
+				t.Fatalf("unowned installation admitted access: %+v, %v", h.client.sessions, err)
+			}
+			if h.observer.probes != 0 {
+				t.Fatal("installed access attempted first use")
+			}
+		})
+	}
+}
+
 func TestAnInstallationThatProvedNoKeyRefuses(t *testing.T) {
 	h := newHarness(t, func(o *Options) { o.Evidence = proof{found: false} })
 	if _, err := exec(t, h, "guest", machine.SSHOptions{}, "true"); code(t, err) != "access.target" {

@@ -149,9 +149,9 @@ func reachable(realized realizations, name string) (bool, bool, error) {
 	}
 	switch state.Verb {
 	case machine.VerbApply:
-		return state.State == machine.BlockDone, false, nil
+		return state.Held(), false, nil
 	case machine.VerbDestroy:
-		return state.State != machine.BlockDone, state.State == machine.BlockDone, nil
+		return state.Held(), state.State == machine.BlockDone, nil
 	}
 	return false, false, nil
 }

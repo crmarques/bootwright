@@ -90,6 +90,30 @@ func TestPowerEvidenceRefusesBeforeReadingADamagedFold(t *testing.T) {
 	}
 }
 
+func TestHeldApplyEvidenceRefusesACompletedOperationWithLostSteps(t *testing.T) {
+	h := newHarness(t, "artifact-server-lab")
+	applied := completeApply(t, h)
+	lose(h, path.Join(applied, "blocks", "artifact-server-lab")+"/")
+	found, err := h.service.HeldApplyEvidence(t.Context(), testContextName, "ArtifactServer", "artifact-server-lab", "artifact-server-nginx-v1")
+	if len(found) != 0 || !slices.ContainsFunc(diagnostics.Of(err), func(reported diagnostics.Diagnostic) bool {
+		return reported.Code == engineRecordsDamaged.Code
+	}) {
+		t.Fatalf("incomplete ownership records returned %+v, %v", found, err)
+	}
+}
+
+func TestHeldApplyEvidenceRefusesAnActiveMutation(t *testing.T) {
+	h := newHarness(t, "artifact-server-lab")
+	completeApply(t, h)
+	h.workspace.transacting = true
+	found, err := h.service.HeldApplyEvidence(t.Context(), testContextName, "ArtifactServer", "artifact-server-lab", "artifact-server-nginx-v1")
+	if len(found) != 0 || !slices.ContainsFunc(diagnostics.Of(err), func(reported diagnostics.Diagnostic) bool {
+		return reported.Code == "context.busy"
+	}) {
+		t.Fatalf("active mutation returned %+v, %v", found, err)
+	}
+}
+
 // A block whose last attempt failed still carries what that attempt observed,
 // and reports the state an operator must act on rather than a settled one.
 func TestEvidenceCarriesAFailedAttemptWithItsState(t *testing.T) {

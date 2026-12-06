@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -64,6 +65,101 @@ func (s Service) EvidenceForObjects(ctx context.Context, contextName, kind strin
 // AppliedEvidence reads the original apply lineage while a removal is current.
 func (s Service) AppliedEvidence(ctx context.Context, contextName, kind, object string) ([]BlockEvidence, error) {
 	return s.objectEvidence(ctx, contextName, kind, object, appliedOwners, false)
+}
+
+// HeldApplyEvidence reads the apply proof for the current incarnation of
+// steps whose effects the current lineage still holds. An installed host key
+// may belong to a step already taken back while the Machine itself remains.
+func (s Service) HeldApplyEvidence(ctx context.Context, contextName, kind, object, implementation string) ([]BlockEvidence, error) {
+	if err := s.available(ctx); err != nil {
+		return nil, err
+	}
+	if kind == "" || object == "" || implementation == "" {
+		return nil, engineRequestDefect.Fail("a held apply evidence read needs an exact binding and object", "")
+	}
+	name, err := s.resolve(ctx, contextName)
+	if err != nil {
+		return nil, err
+	}
+	var found []BlockEvidence
+	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
+		// The shared root read excludes a new mutation. An existing writer
+		// can hold the context lease after releasing the root.
+		if err := checkMutationLease(ctx, view); err != nil {
+			return err
+		}
+		store := s.store(view)
+		current, err := indexedInventoryMember(ctx, store)
+		if err != nil || current.operation.ID == "" {
+			return err
+		}
+		held, err := inventoryLineage(ctx, store, current)
+		if err != nil {
+			return err
+		}
+		if err := proveInventoryRecords(ctx, store, held); err != nil {
+			return err
+		}
+		fold := held.ownership()
+		inventory := fold.Inventory()
+		if inventory == nil {
+			return engineRecordsDamaged.Fail("the current operation's recorded ownership cannot be folded", "")
+		}
+		at := slices.IndexFunc(inventory, func(row reconciliation.OwnedObject) bool {
+			return row.Kind == kind && row.Object == object
+		})
+		if at < 0 {
+			return nil
+		}
+		row := inventory[at]
+		whole := machine.OwnershipState{
+			Verb: string(row.Verb), State: string(row.State), Life: string(row.Life), MixedOwnership: row.MixedOwnership,
+		}
+		if !whole.Held() {
+			return nil
+		}
+		holdings := fold.Holdings()
+		for _, holding := range holdings {
+			block := holding.Created
+			if block.Kind == kind && block.Object == object && held[holding.Holder].operation.Verb == reconciliation.Destroy {
+				switch holding.Life {
+				case reconciliation.LifeAbsent:
+					if fold.TakenBack(holding) {
+						return nil
+					}
+				case reconciliation.LifeRetained, reconciliation.LifeLeaving, reconciliation.LifeAbandoned:
+					return nil
+				}
+			}
+		}
+		for _, holding := range holdings {
+			block := holding.Created
+			if holding.Incarnation < 0 || block.Kind != kind || block.Object != object || block.Implementation != implementation {
+				continue
+			}
+			state := machine.OwnershipState{
+				Verb: string(held[holding.Holder].operation.Verb), State: string(holding.State), Life: string(holding.Life),
+			}
+			if !state.Held() {
+				continue
+			}
+			owner := held[holding.Incarnation].operation
+			if err := s.proveContracts(reconciliation.Plan{Blocks: []reconciliation.Block{block}}, owner.Contracts); err != nil {
+				return err
+			}
+			proof, err := blockEvidence(ctx, store, owner.ID, block, owner.Verb)
+			if err != nil {
+				return err
+			}
+			proof.Block = block
+			found = append(found, proof)
+		}
+		return checkMutationLease(ctx, view)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return found, nil
 }
 
 type ownersOf func(context.Context, recordReader, lineageMember) ([]lineageMember, error)

@@ -81,7 +81,7 @@ func (s Service) installedHostKey(ctx context.Context, contextName string, selec
 		return trust.HostKey{}, err
 	}
 	state := owned["Machine/"+selected.name]
-	if !state.Realized() {
+	if !state.Held() {
 		if state.Verb == machine.VerbDestroy {
 			var disposition string
 			switch state.Life {

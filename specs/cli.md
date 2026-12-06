@@ -1543,8 +1543,11 @@ the Machine's declaration selects; nothing falls through to another
 `access.ssh.knownHostsRef` `Secret` that is unavailable or empty refuses
 `access.unavailable`. A Bootwright-installed Machine uses the host key its
 [installation evidence](substrates.md#identity-and-power-operations) proves,
-which requires that this context currently owns that installation, so one it
-does not own, or one that proved no key, refuses `access.target`
+which requires that this context currently owns that installation. When a
+destroy is current, the key comes from the apply it takes back while the
+context still holds both the Machine and its installation step. The proof
+refuses during an active lifecycle mutation. An unowned
+installation or one that proved no key refuses `access.target`
 (`TestAnInstallationThisContextDoesNotOwnProvesNothing`), and the session must
 dial the address that installation proved, or it refuses `trust.identity`
 naming the proved one. Any other SSH Machine uses the

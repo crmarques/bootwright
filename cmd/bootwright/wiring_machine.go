@@ -30,7 +30,6 @@ import (
 	"github.com/crmarques/bootwright/internal/substrate/baremetal"
 	"github.com/crmarques/bootwright/internal/substrate/kubevirt"
 	"github.com/crmarques/bootwright/internal/substrate/vsphere"
-	"github.com/crmarques/bootwright/internal/trust"
 	"github.com/crmarques/bootwright/internal/trust/enrollment"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
@@ -229,28 +228,36 @@ func (o machineOwnership) Completed(ctx context.Context, contextName, kind, impl
 // machineHostKeys reads the host key one context's own installation proved.
 // Reconciliation never interprets a capability's evidence, so the capability
 // that wrote it decodes it here, and a session asks only for the answer.
-type machineHostKeys struct{ reconciler evidenceReader }
+type machineHostKeys struct{ reconciler heldApplyEvidence }
+
+type heldApplyEvidence interface {
+	HeldApplyEvidence(ctx context.Context, contextName, kind, object, implementation string) ([]lifecycle.BlockEvidence, error)
+}
 
 func (h machineHostKeys) HostKey(ctx context.Context, contextName, name string) (machine.HostKeyEvidence, bool, error) {
-	published, err := h.reconciler.Evidence(ctx, contextName, "Machine", name)
+	published, err := h.reconciler.HeldApplyEvidence(ctx, contextName, "Machine", name, installation.Implementation)
 	if err != nil {
 		return machine.HostKeyEvidence{}, false, err
 	}
+	completed := []lifecycle.BlockEvidence{}
 	for _, block := range published {
-		if block.Implementation != installation.Implementation || block.Verb != reconciliation.Apply || block.State != reconciliation.BlockDone || len(block.Evidence) == 0 {
-			continue
+		if block.Implementation == installation.Implementation && block.Verb == reconciliation.Apply &&
+			block.State == reconciliation.BlockDone && len(block.Evidence) != 0 {
+			completed = append(completed, block)
 		}
-		address, key, err := installation.HostKeyEvidence(block.Evidence)
-		if err != nil {
-			return machine.HostKeyEvidence{}, false, err
-		}
-		parsed, err := trust.ParseAuthorizedKey(key)
-		if err != nil {
-			return machine.HostKeyEvidence{}, false, err
-		}
-		return machine.HostKeyEvidence{Address: address, HostKey: parsed}, true, nil
 	}
-	return machine.HostKeyEvidence{}, false, nil
+	if len(completed) == 0 {
+		return machine.HostKeyEvidence{}, false, nil
+	}
+	address, _, err := installation.HostKeyEvidence(completed[0].Evidence)
+	if err != nil {
+		return machine.HostKeyEvidence{}, false, err
+	}
+	key, err := installation.ProvedHostKey(completed, name, address)
+	if err != nil {
+		return machine.HostKeyEvidence{}, false, err
+	}
+	return machine.HostKeyEvidence{Address: address, HostKey: key}, true, nil
 }
 
 // machineIdentities reads the identity a Machine's apply proved, the current one

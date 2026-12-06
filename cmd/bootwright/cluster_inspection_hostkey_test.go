@@ -123,7 +123,7 @@ func stretchSessions(t *testing.T, machines []api.Object, records trustRecords, 
 	reader := &readerFake{resources: &lifecycle.StorageResourcesResult{}}
 	service := inspection.New(catalogGraph{catalog: api.NewCatalog(append([]api.Object{cluster}, machines...))},
 		cephInspection{reconciler: reader}, installProofs{reconciler: reader},
-		hostKeyProofs{keys: machineHostKeys{reconciler: reader}, records: records},
+		hostKeyProofs{keys: machineHostKeys{reconciler: heldHostKeyReader{reader}}, records: records},
 		func(context.Context) (string, error) { return "lab", nil }, inspectionCustody{reader: &producedFake{}}).WithMembers(clusterMembers()).WithAdministrator(clusterAdministrator)
 	result, err := service.ClusterInfo(context.Background(), inspection.ClusterInfoRequest{Names: []string{"stretch"}})
 	if err != nil || len(result.Storage) != 1 {

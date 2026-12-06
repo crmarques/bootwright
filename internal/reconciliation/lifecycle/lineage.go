@@ -436,19 +436,26 @@ func ReadInventory(ctx context.Context, store OperationStore) ([]reconciliation.
 	if err != nil {
 		return nil, err
 	}
+	if err := proveInventoryRecords(ctx, store, held); err != nil {
+		return nil, err
+	}
+	return inventoryFromLineage(held)
+}
+
+func proveInventoryRecords(ctx context.Context, store OperationStore, held lineage) error {
 	for _, member := range held {
 		if member.operation.State == reconciliation.OperationDone && pendingRemains(member.plan, member.states) {
-			return nil, engineRecordsDamaged.Fail("a completed operation in the owned inventory has unfinished step records", "")
+			return engineRecordsDamaged.Fail("a completed operation in the owned inventory has unfinished step records", "")
 		}
 		lost, err := store.LostBlockRecords(ctx, member.operation.ID, member.plan)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if len(lost) != 0 {
-			return nil, engineRecordsDamaged.Fail("an operation in the owned inventory has attempts without step records", "")
+			return engineRecordsDamaged.Fail("an operation in the owned inventory has attempts without step records", "")
 		}
 	}
-	return inventoryFromLineage(held)
+	return nil
 }
 
 func indexedInventoryMember(ctx context.Context, store OperationStore) (lineageMember, error) {
