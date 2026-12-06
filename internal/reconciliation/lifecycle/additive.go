@@ -111,38 +111,19 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 	if len(fields.Objects) == 0 {
 		return nil, nil
 	}
+	judged, err := d.judgeAddition(ctx, view, store, operation, frozen, states, after, fields)
 	if !onlyAdds(fields) {
-		return nil, nil
+		if err != nil {
+			return nil, nil
+		}
+		return nil, d.narrowedChange(view, fields, judged)
 	}
-	unfinished, err := unfinishedOver(ctx, store, operation, frozen, states)
 	if err != nil {
 		return nil, err
 	}
-	if len(unfinished) != 0 {
-		return nil, refusal(applyRecordsMissing.Fail(
-			"the completed apply "+operation.ID+" records no block completion for these blocks, so nothing proves it applied before it adds to it: "+strings.Join(unfinished, ", "),
-			unfinishedApplyExits(view)))
-	}
-	if err := d.planner.refuseUnsupported(after, d.preparation); err != nil {
-		return nil, refusal(err)
-	}
-	fresh, planned, err := d.planner.planFrom(ctx, view, after, d.preparation)
-	if err != nil {
-		return nil, verdict(err)
-	}
-	chain, err := lineageOf(ctx, store, lineageMember{operation: operation, plan: frozen, states: states})
-	if err != nil {
-		return nil, err
-	}
-	held, err := chain.plan()
-	if err != nil {
-		return nil, err
-	}
-	delta := reconciliation.Compare(held, fresh)
-	owned := changeOwnership{states: chain.states(), claimed: append(d.additionClaims(fresh, delta), secretsClaimed(addedSecrets(fields))...)}
-	change := admitChange(held, owned, fresh, fields, changeAdditive)
+	chain, held, fresh, planned, delta, change := judged.chain, judged.held, judged.fresh, judged.planned, judged.delta, judged.change
 	if change.field != "" {
-		return nil, nil
+		return nil, d.narrowedChange(view, fields, judged)
 	}
 	if len(change.unclaimed) != 0 {
 		return nil, refusal(applyNotAnAddition.Fail(
@@ -170,6 +151,60 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 		return nil, err
 	}
 	return admission, nil
+}
+
+type judgedAddition struct {
+	chain   lineage
+	held    reconciliation.Plan
+	fresh   reconciliation.Plan
+	planned capabilityBinding
+	delta   reconciliation.Delta
+	claimed []AddedObject
+	change  changeAdmission
+}
+
+func (d decider) judgeAddition(ctx context.Context, view View, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, after *compilation.State, fields desiredstate.FieldDelta) (judgedAddition, error) {
+	unfinished, err := unfinishedOver(ctx, store, operation, frozen, states)
+	if err != nil {
+		return judgedAddition{}, err
+	}
+	if len(unfinished) != 0 {
+		return judgedAddition{}, refusal(applyRecordsMissing.Fail(
+			"the completed apply "+operation.ID+" records no block completion for these blocks, so nothing proves it applied before it adds to it: "+strings.Join(unfinished, ", "),
+			unfinishedApplyExits(view)))
+	}
+	if err := d.planner.refuseUnsupported(after, d.preparation); err != nil {
+		return judgedAddition{}, refusal(err)
+	}
+	fresh, planned, err := d.planner.planFrom(ctx, view, after, d.preparation)
+	if err != nil {
+		return judgedAddition{}, verdict(err)
+	}
+	chain, err := lineageOf(ctx, store, lineageMember{operation: operation, plan: frozen, states: states})
+	if err != nil {
+		return judgedAddition{}, err
+	}
+	held, err := chain.plan()
+	if err != nil {
+		return judgedAddition{}, err
+	}
+	delta := reconciliation.Compare(held, fresh)
+	claimed := append(d.additionClaims(fresh, delta), secretsClaimed(addedSecrets(fields))...)
+	change := admitChange(held, changeOwnership{states: chain.states(), claimed: claimed}, fresh, fields, changeAdditive)
+	return judgedAddition{chain: chain, held: held, fresh: fresh, planned: planned, delta: delta, claimed: claimed, change: change}, nil
+}
+
+func (d decider) narrowedChange(view View, fields desiredstate.FieldDelta, judged judgedAddition) error {
+	narrowed := narrowEdit(fields, judged.claimed)
+	if !narrowed.admits(judged.change) {
+		return nil
+	}
+	name := view.Identity().Name
+	exit := diagnostics.Exit{Kind: diagnostics.ExitChangeInput, Args: narrowed.edits}
+	return refusal(applyInputChanged.FailWith(changedInputMessage+": "+describeChanges(objectChanges(fields), fields.Overflow),
+		"narrow the edit to its claimed additions: "+renderExit(name, exit)+", keeping "+strings.Join(narrowed.kept, ", ")+" added, then run "+contextCommand(name, string(reconciliation.Apply))+
+			"; or "+d.changeRemedy(view)+"; "+contextCommand(name, "diff")+" shows each change",
+		[]diagnostics.Exit{exit, {Kind: diagnostics.ExitDestroy}}))
 }
 
 func (d decider) refuseNewReservations(ctx context.Context, view View, before *compilation.State, after capabilityBinding) error {

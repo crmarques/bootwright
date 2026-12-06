@@ -389,7 +389,14 @@ An unclaimed difference refuses with the flow's stop, unchanged:
 `apply.restore-adds-new` or `prepare.refused`; `records.lineage-reshaped`
 stays for a reshape the judge did not admit. An input whose bytes changed but
 that declares the same objects refuses `apply.input-changed` with the
-take-back remedy of any other change. A restoring apply whose selected input changes objects
+take-back remedy of any other change. An `apply.input-changed` refusal names a
+change-input exit only when the edit holds at least one claimed addition and
+every unclaimed block difference belongs to an object the unclaimed part of the
+edit touches: it first names the edit that narrows the input to its claimed
+additions (each unclaimed path to revert, remove or restore, and the claimed
+objects it keeps), then the take-back. An edit with no claimed addition names
+only the take-back, since a reverted input is a new revision refused the same
+way. A restoring apply whose selected input changes objects
 against the revision its lineage froze, while no step the staged destroy
 took back is planned differently (its request, its edges, or no more,
 which carries the drop of its own object), refuses

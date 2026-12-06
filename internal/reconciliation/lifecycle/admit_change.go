@@ -112,17 +112,7 @@ func unclaimedField(delta desiredstate.FieldDelta, claimed []AddedObject) string
 	if delta.Overflow {
 		return "the change list past its bound"
 	}
-	claims := func(object desiredstate.ObjectDelta, path []string) bool {
-		return slices.ContainsFunc(claimed, func(claim AddedObject) bool {
-			if claim.Kind != string(object.Kind) || claim.Name != object.Name {
-				return false
-			}
-			if path == nil {
-				return claim.Paths == nil
-			}
-			return slices.ContainsFunc(claim.Paths, func(claimed []string) bool { return slices.Equal(claimed, path) })
-		})
-	}
+	claims := func(object desiredstate.ObjectDelta, path []string) bool { return claimsPath(claimed, object, path) }
 	for _, object := range delta.Objects {
 		switch object.Action {
 		case desiredstate.DeltaAdd:
@@ -143,6 +133,71 @@ func unclaimedField(delta desiredstate.FieldDelta, claimed []AddedObject) string
 		}
 	}
 	return ""
+}
+
+func claimsPath(claimed []AddedObject, object desiredstate.ObjectDelta, path []string) bool {
+	return slices.ContainsFunc(claimed, func(claim AddedObject) bool {
+		if claim.Kind != string(object.Kind) || claim.Name != object.Name {
+			return false
+		}
+		if path == nil {
+			return claim.Paths == nil
+		}
+		return slices.ContainsFunc(claim.Paths, func(claimed []string) bool { return slices.Equal(claimed, path) })
+	})
+}
+
+type narrowedEdit struct {
+	edits   []string
+	kept    []string
+	touched []string
+}
+
+func narrowEdit(delta desiredstate.FieldDelta, claimed []AddedObject) narrowedEdit {
+	var narrowed narrowedEdit
+	if delta.Overflow {
+		return narrowed
+	}
+	unclaimed := func(object desiredstate.ObjectDelta, action, target string) {
+		narrowed.edits = append(narrowed.edits, inputEdit(action, target))
+		narrowed.touched = append(narrowed.touched, object.Identity())
+	}
+	for _, object := range delta.Objects {
+		switch {
+		case object.Action == desiredstate.DeltaAdd && claimsPath(claimed, object, nil):
+			narrowed.kept = append(narrowed.kept, object.Identity())
+		case object.Action == desiredstate.DeltaAdd:
+			unclaimed(object, inputRemove, object.Identity())
+		case object.Action == desiredstate.DeltaRemove:
+			unclaimed(object, inputRestore, object.Identity())
+		case object.Action != desiredstate.DeltaReplace || len(object.Fields) == 0:
+			unclaimed(object, inputRevert, object.Identity())
+		default:
+			for _, field := range object.Fields {
+				target := object.Identity() + " " + field.String()
+				switch {
+				case field.Action == desiredstate.DeltaAdd && claimsPath(claimed, object, field.Path):
+					narrowed.kept = append(narrowed.kept, target)
+				case field.Action == desiredstate.DeltaAdd:
+					unclaimed(object, inputRemove, target)
+				case field.Action == desiredstate.DeltaRemove:
+					unclaimed(object, inputRestore, target)
+				default:
+					unclaimed(object, inputRevert, target)
+				}
+			}
+		}
+	}
+	return narrowed
+}
+
+func (n narrowedEdit) admits(change changeAdmission) bool {
+	if len(n.edits) == 0 || len(n.kept) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(change.unclaimed, func(block reconciliation.BlockChange) bool {
+		return !slices.Contains(n.touched, block.Kind+"/"+block.Object)
+	})
 }
 
 func (a changeAdmission) warnings() []diagnostics.Diagnostic {

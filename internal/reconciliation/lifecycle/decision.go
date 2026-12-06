@@ -425,18 +425,20 @@ func inputDrift(view View, operation operationstore.Operation) string {
 	return ""
 }
 
+const changedInputMessage = "the desired state changed after this apply completed"
+
 func (d decider) changedInput(ctx context.Context, view View, operation operationstore.Operation) error {
-	const message = "the desired state changed after this apply completed"
 	name := view.Identity().Name
 	remedy := d.changeRemedy(view)
+	destroy := []diagnostics.Exit{{Kind: diagnostics.ExitDestroy}}
 	named, ok := d.namedChange(ctx, view, operation)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if !ok {
-		return applyInputChanged.Fail(message, remedy)
+		return applyInputChanged.FailWith(changedInputMessage, remedy, destroy)
 	}
-	return applyInputChanged.Fail(message+": "+named, remedy+"; "+contextCommand(name, "diff")+" shows each change")
+	return applyInputChanged.FailWith(changedInputMessage+": "+named, remedy+"; "+contextCommand(name, "diff")+" shows each change", destroy)
 }
 
 const sameObjects = "its bytes changed, but it declares the same objects"
