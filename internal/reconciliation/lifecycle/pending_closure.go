@@ -199,10 +199,7 @@ func (s engine) unreadFleet(ctx context.Context, view View, decided operationPla
 }
 
 func (s engine) steppedOver(ctx context.Context, view View, state *compilation.State, unread, owned map[string]bool, pendable []string) map[string]bool {
-	evidence := func(ctx context.Context, kind, object string) ([]BlockEvidence, error) {
-		return s.objectEvidenceAt(ctx, view, kind, object, planningOwners)
-	}
-	following, _, err := s.planWith(ctx, view.Identity(), state, nil, evidence, nil, pendable)
+	following, _, err := s.planWith(ctx, view.Identity(), state, nil, s.planningEvidence(view), nil, pendable)
 	if err != nil {
 		return map[string]bool{}
 	}
@@ -225,7 +222,40 @@ func (s engine) preparedClusters(ctx context.Context, view View, decided operati
 	return clusterMachineOwners(state.Effective()), nil
 }
 
-func scopedInstall(name string, decided operationPlan, blocked []string, clusters map[string][]string) string {
+func (s engine) planningEvidence(view View) func(context.Context, string, string) ([]BlockEvidence, error) {
+	return func(ctx context.Context, kind, object string) ([]BlockEvidence, error) {
+		return s.objectEvidenceAt(ctx, view, kind, object, planningOwners)
+	}
+}
+
+func (s engine) keepsStep(ctx context.Context, view View, decided operationPlan, clusters map[string][]string) func(string) bool {
+	var following OfflinePlan
+	var state *compilation.State
+	var err error
+	return func(cluster string) bool {
+		if state == nil && err == nil {
+			if state, err = s.compile(ctx, view); err == nil {
+				following, _, err = s.planWith(ctx, view.Identity(), state, nil, s.planningEvidence(view), nil, decided.removed().Preparation.Targets)
+			}
+		}
+		if err != nil {
+			return false
+		}
+		var waiting []reconciliation.BlockDefinition
+		for _, shape := range following.Pending {
+			if shape.Kind == string(api.Machine) && !slices.Contains(clusters[shape.Object], cluster) {
+				waiting = append(waiting, shape)
+			}
+		}
+		graph := append(slices.Clone(following.Definitions), following.Pending...)
+		plan, _, frozen := s.freezeTracedGraph(graph, nil, ExternalTargets(state.Effective()), nil, waiting, newGraphTrace(graph))
+		return frozen == nil && slices.ContainsFunc(plan.Blocks, func(block reconciliation.Block) bool {
+			return slices.Contains(reconciliation.ClusterOwners(plan, block), cluster)
+		})
+	}
+}
+
+func scopedInstall(name string, decided operationPlan, blocked []string, clusters map[string][]string, keeps func(string) bool) string {
 	if !automaticPreparation(decided) || len(blocked) == 0 || slices.ContainsFunc(blocked, func(machine string) bool { return !slices.Contains(decided.removed().Preparation.Targets, machine) }) {
 		return ""
 	}
@@ -237,7 +267,8 @@ func scopedInstall(name string, decided operationPlan, blocked []string, cluster
 		installable = slices.DeleteFunc(installable, func(cluster string) bool { return slices.Contains(clusters[machine], cluster) })
 	}
 	slices.Sort(installable)
-	if installable = slices.Compact(installable); len(installable) == 0 {
+	installable = slices.DeleteFunc(slices.Compact(installable), func(cluster string) bool { return !keeps(cluster) })
+	if len(installable) == 0 {
 		return ""
 	}
 	return "install what does not wait for Machine/" + strings.Join(blocked, ", Machine/") + " now with " + contextCommand(name, string(reconciliation.Apply), "--clusters", strings.Join(installable, ","))

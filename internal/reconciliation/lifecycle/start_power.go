@@ -193,7 +193,10 @@ func (s engine) startProof(ctx context.Context, view View, decided operationPlan
 			return err
 		}
 		return s.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
-			return s.proveStartPower(ctx, identity.Name, decided, targets, launch, clusters)
+			scoped := func(blocked []string) string {
+				return scopedInstall(identity.Name, decided, blocked, clusters, s.keepsStep(ctx, current, decided, clusters))
+			}
+			return s.proveStartPower(ctx, identity.Name, decided, targets, launch, scoped)
 		})
 	}
 }
@@ -204,7 +207,7 @@ type startReading struct {
 	err   error
 }
 
-func (s engine) proveStartPower(ctx context.Context, name string, decided operationPlan, targets []startTarget, launch prerequisites.PythonLaunch, clusters map[string][]string) error {
+func (s engine) proveStartPower(ctx context.Context, name string, decided operationPlan, targets []startTarget, launch prerequisites.PythonLaunch, scoped func([]string) string) error {
 	if s.options.BeginInvocation != nil {
 		var release func()
 		ctx, release = s.options.BeginInvocation(ctx)
@@ -289,8 +292,8 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 		if unproved {
 			remedies = append(remedies, unprovedPowerExit(name))
 		}
-		if scoped := scopedInstall(name, decided, machines, clusters); scoped != "" {
-			remedies = append(remedies, scoped)
+		if exit := scoped(machines); exit != "" {
+			remedies = append(remedies, exit)
 		}
 		return startPowerRefused.Fail("cannot start "+string(decided.verb)+": "+strings.Join(blocked, ", "), strings.Join(remedies, "; "))
 	}

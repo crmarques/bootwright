@@ -89,14 +89,21 @@ func TestAnUnreadablePreparationTargetNamesTheScopedInstall(t *testing.T) {
 		Preparation: &reconciliation.PreparationScope{Kind: "example-inventory", Command: string(reconciliation.Apply), Targets: []string{"ceph-1", "ceph-2"}}}}
 	clusters := map[string][]string{"ceph-1": {"ceph"}, "ceph-2": {"ceph"}, "node-e": {"east"}, "node-w": {"west"}}
 	want := "install what does not wait for Machine/ceph-1 now with bootwright apply --context lab --clusters east,west"
-	if got := scopedInstall(testContextName, decided, []string{"ceph-1"}, clusters); got != want {
+	kept := func(string) bool { return true }
+	if got := scopedInstall(testContextName, decided, []string{"ceph-1"}, clusters, kept); got != want {
 		t.Fatalf("the scoped install remedy reads %q", got)
 	}
-	if got := scopedInstall(testContextName, decided, []string{"ceph-1", "node-e"}, clusters); got != "" {
+	if got := scopedInstall(testContextName, decided, []string{"ceph-1", "node-e"}, clusters, kept); got != "" {
 		t.Fatalf("a blocked Machine outside the preparation names %q", got)
 	}
+	if got := scopedInstall(testContextName, decided, []string{"ceph-1"}, clusters, func(cluster string) bool { return cluster == "west" }); got != "install what does not wait for Machine/ceph-1 now with bootwright apply --context lab --clusters west" {
+		t.Fatalf("the scoped install remedy over a cluster with no step left reads %q", got)
+	}
+	if got := scopedInstall(testContextName, decided, []string{"ceph-1"}, clusters, func(string) bool { return false }); got != "" {
+		t.Fatalf("no cluster keeping a step names %q", got)
+	}
 	decided.plan.Preparation.Command = "machine discover"
-	if got := scopedInstall(testContextName, decided, []string{"ceph-1"}, clusters); got != "" {
+	if got := scopedInstall(testContextName, decided, []string{"ceph-1"}, clusters, kept); got != "" {
 		t.Fatalf("an explicit preparation names %q", got)
 	}
 }
@@ -155,5 +162,27 @@ func TestAnAutomaticPreparationReadsAnOwnedMachineOnlyWhenItsInstallationStepsOv
 				t.Fatalf("the plain apply after it read %v, want %v: %v", fleet.readings, test.want, diagnostics.Of(err))
 			}
 		})
+	}
+}
+
+// A cluster keeps a step for the scoped exit only when some step it owns does
+// not wait for the preparation's targets outside its nodes.
+func TestAScopedInstallNamesOnlyAClusterThatKeepsAStep(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	bindings := claimResolver{}.Bindings()
+	fleet := &fleetPower{testCapability: claimingCapability("machine-first-v1", "ceph-1")}
+	steps := claimingCapability("os-install-v1", "east-1", "west-1")
+	steps.definitions[0].ClusterOwners, steps.definitions[0].Dependencies = []string{"east"}, []string{"machine-first-v1-ceph-1"}
+	steps.definitions[1].ClusterOwners = []string{"west"}
+	steps.definitions[0].Stage, steps.definitions[1].Stage = reconciliation.StageClusters, reconciliation.StageClusters
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{bindings[0]: pendingFleet{preparedFleet{fleet}}, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: steps}
+	})
+	decided := operationPlan{verb: reconciliation.Apply, fresh: true, plan: reconciliation.Plan{Verb: reconciliation.Apply,
+		Preparation: &reconciliation.PreparationScope{Kind: "example-inventory", Command: string(reconciliation.Apply), Targets: []string{"ceph-1"}}}}
+	keeps := h.service.serving(command{}).keepsStep(context.Background(), h.workspace.view(), decided, map[string][]string{})
+	if keeps("east") || !keeps("west") {
+		t.Fatalf("east keeps a step: %v, west keeps a step: %v; want only west", keeps("east"), keeps("west"))
 	}
 }
