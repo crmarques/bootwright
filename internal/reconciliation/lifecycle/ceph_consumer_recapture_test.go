@@ -16,10 +16,14 @@ import (
 )
 
 // A Ceph consumer's external details present the cluster fsid and the
-// principals its evidence proved, so a recapture whose evidence names
-// another cluster refuses engine.recapture-mismatch and custody keeps the
-// details it held, while one of the same cluster replaces them.
-func TestACephConsumerRecaptureAgainstAnotherFSIDRefuses(t *testing.T) {
+// principals its evidence names, and custody refuses details presenting
+// another identity than it holds with engine.recapture-mismatch, keeping what
+// it held, while details of the same identity replace them. The observation
+// here is scripted: the consumer's own evaluation reads another fsid or
+// principal set unknown before it offers details, so in production the
+// identity is fixed by the owner, the cluster and the frozen request, and this
+// guard detects no cluster bootstrapped again under its derived fsid.
+func TestCustodyRefusesCephConsumerDetailsOfAnotherIdentity(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	block := ceph.ConsumerBlockID("df")

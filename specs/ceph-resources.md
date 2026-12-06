@@ -1692,9 +1692,12 @@ the external-details row of [Consumer refusals](#consumer-refusals), which
 `TestExportProducedDetailsValidator` holds for the checks. Observation compares
 each principal's key and capabilities privately and never writes. The offered
 details present as identity the cluster fsid, the consumer's name and its sorted
-principals and RGW user, all from the proved evidence, so a recapture against
-another cluster refuses instead of replacing them
-([produced material custody](state-reconciliation.md#produced-material-custody)).
+principals and RGW user, all from the proved evidence. Since the evaluation
+above already reads any other fsid or principal set unknown, that identity is
+fixed by the owner, the cluster and the frozen request; it names the cluster
+the details are for and does not detect a cluster bootstrapped again under
+the same derived fsid
+([recapture identity](state-reconciliation.md#recapture-identity)).
 
 The consumer block retires with its cluster under the two removal rows of
 [Consumer refusals](#consumer-refusals); the hosts' stop proof then stands in

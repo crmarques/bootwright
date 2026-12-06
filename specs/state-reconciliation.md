@@ -1719,8 +1719,13 @@ bootstrapped again under the same fsid relies on that creation time
 `TestARecordedRecaptureIdentityRefusesAnotherBetweenAttempts`). A Ceph
 consumer's `external-details` present its cluster's fsid, the consumer's name
 and, as principals, its sorted CephX entities and RGW user, each from its
-proved evidence, so a recapture whose evidence names another cluster refuses
-(`TestACephConsumerRecaptureAgainstAnotherFSIDRefuses`). An entry
+proved evidence, and custody refuses details presenting another identity
+(`TestCustodyRefusesCephConsumerDetailsOfAnotherIdentity`). Because the
+consumer's evaluation reads unknown, and offers no details, over evidence
+naming another fsid than the one its owner and cluster derive or another
+principal set than its frozen request, that identity never differs between
+its captures: it records which cluster the details are for, and detects no
+cluster bootstrapped again under the same derived fsid. An entry
 recorded with no identity is replaced and records the one presented; a
 recapture that presents none keeps the recorded one. An entry
 custody marks unproved is replaced by a proved capture whatever it presents.
