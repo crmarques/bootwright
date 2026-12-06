@@ -156,7 +156,6 @@ type docsSectionException struct {
 // specs/milestones/backlog.md owns the split.
 var docsSectionExceptions = map[string]docsSectionException{
 	"specs/managed-os.md ## Installation":                       {ceiling: 36796, since: "2026-10-27"},
-	"specs/ceph.md ## Resources, readiness and access":          {ceiling: 37832, since: "2026-10-27"},
 	"specs/cli.md ## Resource inspection and explicit access":   {ceiling: 38945, since: "2026-10-27"},
 	"specs/ceph-native-api.md ## Cluster and service ownership": {ceiling: 43942, since: "2026-10-27"},
 	"specs/openshift-clusters.md ## Installation":               {ceiling: 26826, since: "2026-10-27"},
