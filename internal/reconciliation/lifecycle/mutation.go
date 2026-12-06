@@ -105,8 +105,14 @@ func ObserveBlock[R any](ctx context.Context, m Mutation[R], execution Execution
 	if err != nil {
 		return unknown, err
 	}
-	effect, refused := ReadEffect(m.Reading(request, execution.Block.RequestDigest), verb, result.Evidence)
+	reading := m.Reading(request, execution.Block.RequestDigest)
+	effect, refused := ReadEffect(reading, verb, result.Evidence)
 	observation := Observation{Effect: effect, Evidence: result.Evidence}
+	if effect == reconciliation.EffectPartial && reading.Presence != nil {
+		if found := diagnostics.Of(reading.Presence(result.Evidence)); len(found) != 0 {
+			observation.Shortfall = found[0].Message
+		}
+	}
 	if effect == reconciliation.EffectUnknown && refused != nil {
 		observation.Unknown = &UnknownCause{Kind: UnknownContradictory, Subject: execution.Block.Description}
 		if found := diagnostics.Of(refused); len(found) != 0 {

@@ -159,7 +159,7 @@ func ValidateHostPresence(data []byte, request HostRequest, digest string) error
 	if err != nil {
 		return err
 	}
-	if !evidence.Postcondition || evidence.Absent {
+	if evidence.Absent {
 		return libvirtPostconditionUnproved.Fail("the provider host adapter did not prove its postcondition", "")
 	}
 	if !evidence.Hypervisor {
@@ -199,7 +199,13 @@ func ValidateHostPresence(data []byte, request HostRequest, digest string) error
 	if err := matchConnections(evidence, request); err != nil {
 		return err
 	}
-	return matchNetworks(evidence.Networks, request.Networks)
+	if err := matchNetworks(evidence.Networks, request.Networks); err != nil {
+		return err
+	}
+	if !evidence.Postcondition {
+		return libvirtPostconditionUnproved.Fail("the provider host adapter did not prove its postcondition", "")
+	}
+	return nil
 }
 
 const firewallUnitRemedy = "repeat the apply to restore the owned readiness unit; start firewalld first if it is not answering"
@@ -273,6 +279,14 @@ func matchNetworks(observed []NetworkEvidence, frozen []Network) error {
 	}
 	for index, network := range frozen {
 		entry := sorted[index]
+		if network.Managed {
+			if !entry.Answered {
+				return libvirtHostDrifted.Fail("the provider host did not answer for managed libvirt network "+network.Name, "")
+			}
+			if entry.State != "active" {
+				return libvirtHostDrifted.Fail("managed libvirt network "+network.Name+" is not active", "")
+			}
+		}
 		if !entry.Bridge {
 			return libvirtHostDrifted.Fail("a declared network bridge is not present on the provider host", "")
 		}
@@ -284,9 +298,6 @@ func matchNetworks(observed []NetworkEvidence, frozen []Network) error {
 		}
 		if !network.Managed {
 			continue
-		}
-		if !entry.Answered || entry.State != "active" {
-			return libvirtHostDrifted.Fail("a managed libvirt network is not active", "")
 		}
 		if !entry.Owned {
 			return libvirtHostDrifted.Fail("a managed libvirt network does not carry this context's ownership", "")

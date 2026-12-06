@@ -585,7 +585,7 @@ func TestAHostRemovalReadsWhatItTakesBackNotWhatTheApplyProves(t *testing.T) {
 		"daemon stopped":    {func(e *HostEvidence) { e.Services[0].State = "inactive" }, reconciliation.EffectNoEffect, reconciliation.EffectPartial},
 		"closure missing":   {func(e *HostEvidence) { e.Hypervisor = false }, reconciliation.EffectNoEffect, reconciliation.EffectPartial},
 		"bridge missing":    {func(e *HostEvidence) { e.Networks[0].Bridge = false }, reconciliation.EffectNoEffect, reconciliation.EffectPartial},
-		"network stopped":   {func(e *HostEvidence) { e.Networks[0].State = "inactive" }, reconciliation.EffectPartial, reconciliation.EffectPartial},
+		"network stopped":   {func(e *HostEvidence) { e.Networks[0].State, e.Networks[0].Bridge = "inactive", false }, reconciliation.EffectPartial, reconciliation.EffectPartial},
 		"network undefined": {func(e *HostEvidence) { e.Networks[0].State, e.Networks[0].Owned = "", false }, reconciliation.EffectPartial, reconciliation.EffectPartial},
 		"pool stopped":      {func(e *HostEvidence) { e.Pool = "inactive" }, reconciliation.EffectPartial, reconciliation.EffectPartial},
 		"directory gone":    {func(e *HostEvidence) { e.Directory = observed(false) }, reconciliation.EffectPartial, reconciliation.EffectCompleted},
@@ -609,6 +609,12 @@ func TestAHostRemovalReadsWhatItTakesBackNotWhatTheApplyProves(t *testing.T) {
 				observation, err := resolution.observe(context.Background(), execution)
 				if err != nil || observation.Effect != resolution.want {
 					t.Fatalf("the %s resolution read %s (%v), want %s", verb, observation.Effect, err, resolution.want)
+				}
+				if verb == "apply" && name == "network stopped" {
+					want := "managed libvirt network " + evidence.Networks[0].Name + " is not active"
+					if observation.Shortfall != want {
+						t.Fatalf("the inactive network's shortfall = %q, want %q", observation.Shortfall, want)
+					}
 				}
 				values := runner.requests[len(runner.requests)-1].MaterialValues
 				if (values["removalObservation"] == "true") != (verb == "destroy") {

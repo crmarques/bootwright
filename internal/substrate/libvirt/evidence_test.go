@@ -60,7 +60,9 @@ func TestHostPresenceRequiresEveryProof(t *testing.T) {
 		"pool unanswered":   func(e *HostEvidence) { e.PoolAnswered = false },
 		"network silent":    func(e *HostEvidence) { e.Networks[0].Answered = false },
 		"no postcondition":  func(e *HostEvidence) { e.Postcondition = false },
-		"network inactive":  func(e *HostEvidence) { e.Networks[0].State = "inactive" },
+		"network inactive": func(e *HostEvidence) {
+			e.Postcondition, e.Networks[0].State, e.Networks[0].Bridge = false, "inactive", false
+		},
 		"network unowned":   func(e *HostEvidence) { e.Networks[0].Owned = false },
 		"network drifted":   func(e *HostEvidence) { e.Networks[0].Definition = false },
 		"bridge missing":    func(e *HostEvidence) { e.Networks[0].Bridge = false },
@@ -72,8 +74,15 @@ func TestHostPresenceRequiresEveryProof(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			evidence := complete()
 			damage(&evidence)
-			if err := ValidateHostPresence(encode(t, evidence), request, "digest"); err == nil {
+			err := ValidateHostPresence(encode(t, evidence), request, "digest")
+			if err == nil {
 				t.Fatal("incomplete evidence was accepted")
+			}
+			if name == "network inactive" {
+				want := "managed libvirt network " + evidence.Networks[0].Name + " is not active"
+				if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != want {
+					t.Fatalf("inactive network reported %+v, want %q", reported, want)
+				}
 			}
 		})
 	}

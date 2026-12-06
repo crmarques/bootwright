@@ -1027,6 +1027,8 @@ type Observation struct {
 	Evidence json.RawMessage
 	Produced []Produced
 	Unknown  *UnknownCause
+	// Shortfall describes the first failed presence check of a partial observation.
+	Shortfall string
 }
 
 type UnknownKind string

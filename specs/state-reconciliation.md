@@ -4590,7 +4590,7 @@ their cluster's host reads this way
 | an error, a runner refusal or a cancellation | unknown |
 | `unknown`, or an effect outside the four | unknown |
 | `no-effect` | absent, with the note `<block>: its observation proves none of this effect exists` |
-| `partial` | partial, with the note `<block>: part of this effect is realized as its frozen request states` |
+| `partial` | partial, with the note `<block>: part of this effect is realized as its frozen request states` and a safe diagnostic note from the presence check when available |
 | `completed` | present |
 
 A [suspended sign-on](cli/cluster-sign-on.md#while-suspended) block reads its

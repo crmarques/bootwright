@@ -330,6 +330,63 @@ func TestMixedBlocksFoldUnknownBeforePartialBeforePresent(t *testing.T) {
 	}
 }
 
+func TestAnObservedDiffKeepsThePartialShortfallWithoutAProjector(t *testing.T) {
+	t.Parallel()
+	f := newDiffHarness(t, "alpha")
+	operation := f.apply(t)
+	f.capability.observations = []Observation{{
+		Effect: reconciliation.EffectPartial, Shortfall: "managed libvirt network fixture is not active",
+	}}
+	result := f.observe(t)
+	alpha := objectOf(t, result, api.ArtifactServer, "alpha")
+	want := []string{
+		"alpha: part of this effect is realized as its frozen request states",
+		"alpha: managed libvirt network fixture is not active",
+		"observed partial; artifact-server-nginx-v1 renders no field, so the fields shown are what apply " + operation + " applied",
+	}
+	if alpha.Real.State != "partial" || alpha.Real.Source != "applied" || !slices.Equal(alpha.Real.Notes, want) {
+		t.Fatalf("observed side = %+v, want the notes %v", alpha.Real, want)
+	}
+}
+
+type borrowedShortfallCapability struct{ *lendingCapability }
+
+func (c borrowedShortfallCapability) Observe(ctx context.Context, execution Execution) (Observation, error) {
+	refs := c.references[execution.Block.ID]
+	if len(refs) == 0 {
+		return Observation{Effect: reconciliation.EffectCompleted}, nil
+	}
+	material, err := execution.LendProduced(ctx, refs[0])
+	if err != nil {
+		return Observation{}, err
+	}
+	shortfall := materialText(material)
+	material.Clear()
+	return Observation{Effect: reconciliation.EffectPartial, Shortfall: shortfall}, nil
+}
+
+func TestAPartialObservationCannotDiscloseItsProducedInput(t *testing.T) {
+	f := newDiffHarness(t, "producer-a", "consumer")
+	const value = "synthetic-produced-material"
+	f.binder.produced = map[string]string{"producer-a/access": value}
+	capability := borrowedShortfallCapability{&lendingCapability{
+		testCapability: f.capability,
+		references: map[string][]ProducedInput{
+			"consumer": {{Kind: string(api.ArtifactServer), Object: "producer-a", Output: "access"}},
+		},
+	}}
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: capability} })
+	f.apply(t)
+	consumer := objectOf(t, f.observe(t), api.ArtifactServer, "consumer")
+	if consumer.Real.State != "partial" ||
+		!slices.Contains(consumer.Real.Notes, "consumer: part of this effect is realized as its frozen request states") {
+		t.Fatalf("consumer reads %+v without its generic partial note", consumer.Real)
+	}
+	if slices.ContainsFunc(consumer.Real.Notes, func(note string) bool { return strings.Contains(note, value) }) {
+		t.Fatal("an observation disclosed its produced input")
+	}
+}
+
 func TestAPartialEffectStillProjects(t *testing.T) {
 	t.Parallel()
 	f, projecting, _ := observedFixture(t, "alpha")
@@ -542,6 +599,7 @@ func TestAnObservationsWarningsReadAsItsBlocksNotes(t *testing.T) {
 	partial := imageObservation("v1", reconciliation.EffectPartial)
 	partial.warnings = []operationstore.Warning{{Code: "storage.not-ready", Message: "not ready: keepalived@ingress.rgw.objects.dc1"},
 		{Code: "storage.not-ready", Message: "not ready: lent-private-key-bytes"}}
+	partial.observation.Shortfall = "not ready: lent-private-key-bytes"
 	projecting.answers["alpha"] = partial
 	unknown := scriptedObservation{observation: Observation{Effect: reconciliation.EffectUnknown}, warnings: partial.warnings}
 	projecting.answers["bravo"] = unknown
@@ -551,7 +609,7 @@ func TestAnObservationsWarningsReadAsItsBlocksNotes(t *testing.T) {
 		t.Fatalf("a partial observation's warning is not its note: %+v", alpha.Real)
 	}
 	if rendered := fmt.Sprintf("%#v", result); strings.Contains(rendered, "lent-private-key-bytes") {
-		t.Fatal("a warning carrying lent material reached the result")
+		t.Fatal("a warning or shortfall carrying lent material reached the result")
 	}
 	if bravo.Real.State != "unknown" || slices.ContainsFunc(bravo.Real.Notes, func(note string) bool { return strings.Contains(note, "not ready") }) {
 		t.Fatalf("an unknown reading carries its warnings: %+v", bravo.Real)

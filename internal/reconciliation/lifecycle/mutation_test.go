@@ -209,6 +209,35 @@ func TestTheMutationSkeletonObservesForEachVerb(t *testing.T) {
 	}
 }
 
+func TestObserveBlockKeepsThePartialShortfall(t *testing.T) {
+	const message = "the declared network is inactive"
+	for _, test := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"typed", diagnostics.NewFailure("test.network", message, ""), message},
+		{"raw", errors.New("private runner error"), ""},
+		{"no presence check", nil, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			call := mutationCall{result: RunResult{Evidence: json.RawMessage(`{}`)}}
+			mutation := call.mutation(nil, nil)
+			mutation.Reading = func(string, string) EffectReading {
+				reading := EffectReading{Partial: func([]byte) error { return nil }}
+				if test.err != nil {
+					reading.Presence = func([]byte) error { return test.err }
+				}
+				return reading
+			}
+			observation, err := ObserveBlock(t.Context(), mutation, Execution{}, reconciliation.Apply)
+			if err != nil || observation.Effect != reconciliation.EffectPartial || observation.Shortfall != test.want {
+				t.Fatalf("observation = %+v (%v), want a partial reading with shortfall %q", observation, err, test.want)
+			}
+		})
+	}
+}
+
 func TestStepGroupsNameEveryStepOnTheSameMachines(t *testing.T) {
 	groups := StepGroups([][2]string{{"a", "first"}, {"b", "second"}}, []string{"m"})
 	if len(groups) != 2 || groups[0].ID != "a" || groups[1].Description != "second" || !slices.Equal(groups[1].Machines, []string{"m"}) {

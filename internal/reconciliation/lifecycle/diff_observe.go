@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
@@ -231,7 +232,14 @@ func (s Service) inspect(ctx context.Context, view RunView, store recordReader, 
 			return lendErr
 		}
 		defer release()
-		execution.LendProduced = lend
+		var borrowed atomic.Bool
+		execution.LendProduced = func(ctx context.Context, input ProducedInput) (secrets.Material, error) {
+			value, err := lend(ctx, input)
+			if err == nil {
+				borrowed.Store(true)
+			}
+			return value, err
+		}
 		execution.PreviousEvidence, err = previousBlockEvidence(ctx, store, execution.ApplyOperation, block.ID)
 		if err != nil {
 			return err
@@ -240,6 +248,11 @@ func (s Service) inspect(ctx context.Context, view RunView, store recordReader, 
 		observed = acceptedObservation(capability, block, reconciliation.Apply, observed, err)
 		ClearProduced(observed.Produced)
 		observed.Produced = nil
+		// A capability may already have cleared its produced loan. Keep only
+		// the generic partial note if it borrowed material we cannot check.
+		if observed.Shortfall != "" && (borrowed.Load() || carriesLent([][]byte{[]byte(observed.Shortfall)}, material)) {
+			observed.Shortfall = ""
+		}
 		observation = observed
 		return err
 	})
@@ -288,7 +301,11 @@ func (s Service) reading(ctx context.Context, store recordReader, read *diffRead
 		case reconciliation.EffectNoEffect:
 			return blockReading{state: sideAbsent, notes: []string{block.ID + ": its observation proves none of this effect exists"}}
 		case reconciliation.EffectPartial:
-			return blockReading{state: sidePartial, evidence: observation.Evidence, notes: []string{block.ID + ": part of this effect is realized as its frozen request states"}}
+			notes := []string{block.ID + ": part of this effect is realized as its frozen request states"}
+			if observation.Shortfall != "" {
+				notes = append(notes, block.ID+": "+observation.Shortfall)
+			}
+			return blockReading{state: sidePartial, evidence: observation.Evidence, notes: notes}
 		case reconciliation.EffectCompleted:
 			return blockReading{state: sidePresent, evidence: observation.Evidence}
 		}
