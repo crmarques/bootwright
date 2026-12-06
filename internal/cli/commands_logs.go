@@ -7,6 +7,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation/logview"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -18,13 +19,14 @@ func logsCommandSpec() commandSpec {
 			stringFlag("block", "Keep one block's events, or name the block whose output --raw prints"),
 			boolFlag("raw", "Print the block's newest retained adapter output instead of events"),
 			stringFlag("attempt", "Print attempt N's output with --raw (default: the newest)"),
+			stringFlag("resolution", "Print resolution M of --attempt N's output with --raw"),
 			boolFlag("tools", "Follow operation logs, including supported installer progress"),
 			boolFlag("follow", "Stream new events and running blocks' output until the operation, run or install ends"),
 			stringFlag("run", "Print a bounded run's output, named run-NNNNNN"),
 			optionalValueFlag("install", logview.NewestInstall, "Print the newest install's output, or one named as --install=install-NNNNNN"),
 		},
 		long: "Render the events of a context's current operation, or of --operation, as lines oldest first: the operation log merged with every attempt log." +
-			" --block keeps one block's events; --raw prints that block's newest retained adapter output instead, or attempt N's with --attempt." +
+			" --block keeps one block's events; --raw prints that block's newest retained adapter output instead, or attempt N's with --attempt. --resolution M selects that attempt's resolution output." +
 			" --follow streams operation events, running blocks' output and safe OpenShift installer and cephadm bootstrap progress until the operation ends." +
 			" --tools is another way to follow an operation." +
 			" --run prints a bounded run's output and --install the host's newest install output, or one named as --install=install-NNNNNN; either follows with --follow." +
@@ -45,9 +47,8 @@ func (s Services) invokeLogs(ctx context.Context, values *requestValues, _ []str
 		Raw: values.boolean("raw"), Tools: values.boolean("tools"), Run: values.text("run"), Install: values.text("install"),
 		FullTimes: stringValue(values.flags, "detail") == "full",
 	}
-	if attempt := values.text("attempt"); attempt != "" {
-		selection.Attempt, _ = strconv.Atoi(attempt)
-	}
+	selection.Attempt = logNumber(values.flags, "attempt")
+	selection.Resolution = logNumber(values.flags, "resolution")
 	if values.boolean("follow") || selection.Tools {
 		summary, err := invokeResult(ctx, values, selection, func(ctx context.Context, selection logview.Selection) (*logview.Summary, error) {
 			return s.Logs.Follow(ctx, selection, newLogsPresenter(s.logOutput))
@@ -62,12 +63,8 @@ func validateLogsFlags(command *cobra.Command) string {
 	flags := command.Flags()
 	selection := logview.Selection{Context: stringValue(flags, "context"), Operation: stringValue(flags, "operation"), Block: stringValue(flags, "block"),
 		Raw: boolValue(flags, "raw"), Tools: boolValue(flags, "tools"), Run: stringValue(flags, "run"), Install: stringValue(flags, "install")}
-	if attempt := stringValue(flags, "attempt"); attempt != "" {
-		selection.Attempt = -1
-		if number, err := strconv.Atoi(attempt); err == nil && number > 0 && strconv.Itoa(number) == attempt {
-			selection.Attempt = number
-		}
-	}
+	selection.Attempt = logNumber(flags, "attempt")
+	selection.Resolution = logNumber(flags, "resolution")
 	if err := logview.Validate(selection); err != nil {
 		if reported := diagnostics.Of(err); len(reported) == 1 {
 			return reported[0].Message
@@ -83,6 +80,17 @@ func validateLogsFlags(command *cobra.Command) string {
 		return "--follow streams lines and has no " + structuredLabel(command) + " form; drop --follow or --output"
 	}
 	return ""
+}
+
+func logNumber(flags *pflag.FlagSet, name string) int {
+	if !flags.Changed(name) {
+		return 0
+	}
+	value := stringValue(flags, name)
+	if number, err := strconv.Atoi(value); err == nil && number > 0 && strconv.Itoa(number) == value {
+		return number
+	}
+	return -1
 }
 
 func logsOperandRemedy(flags *pflag.FlagSet) string {
@@ -103,11 +111,11 @@ func logsCommand(hint logsHint) string {
 	var command string
 	switch {
 	case hint.Install != "":
-		command, hint.Context = "bootwright logs --install="+hint.Install, ""
+		command = logview.Command(operationstore.OutputRef{Kind: operationstore.OutputInstall, Install: hint.Install}, "")
 	case !dnsLabel(hint.Context):
 		return ""
 	case hint.Run != "":
-		command, hint.Operation = "bootwright logs --context "+hint.Context+" --run "+hint.Run, ""
+		command = logview.Command(operationstore.OutputRef{Kind: operationstore.OutputRun, Run: hint.Run}, hint.Context)
 	case hint.Running:
 		command, hint.Operation = "bootwright logs --context "+hint.Context, ""
 	case hint.Operation != "":
@@ -115,7 +123,7 @@ func logsCommand(hint logsHint) string {
 	default:
 		return ""
 	}
-	if logview.Validate(logview.Selection{Context: hint.Context, Operation: hint.Operation, Run: hint.Run, Install: hint.Install}) != nil {
+	if command == "" || hint.Run == "" && hint.Install == "" && logview.Validate(logview.Selection{Context: hint.Context, Operation: hint.Operation}) != nil {
 		return ""
 	}
 	if hint.Running {

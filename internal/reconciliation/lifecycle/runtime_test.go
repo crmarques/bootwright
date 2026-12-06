@@ -247,7 +247,7 @@ func TestWithRuntimeRetainsWhatItsAdapterPrinted(t *testing.T) {
 			if runtime.Run != "run-000001" {
 				t.Fatalf("the run is named %q, want run-000001", runtime.Run)
 			}
-			if runtime.OutputRemediation != "read the adapter output retained in this run's Logs file" {
+			if runtime.OutputRemediation != "run bootwright logs --context "+testContextName+" --run run-000001" {
 				t.Fatalf("an adapter failure is pointed at %q", runtime.OutputRemediation)
 			}
 			if _, found, err := h.workspace.runArea.Read(ctx, file, 16); err != nil || !found {

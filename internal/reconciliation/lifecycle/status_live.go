@@ -33,9 +33,9 @@ func liveBlocks(ctx context.Context, store OperationStore, reference, id string,
 }
 
 func pendingOutput(reference, id, block string, attempt int) (string, error) {
-	named, err := operationstore.AttemptLogPath(id, block, attempt, 0)
+	named, err := (operationstore.OutputRef{Kind: operationstore.OutputAttempt, Operation: id, Block: block, Attempt: attempt}).Path()
 	if err != nil {
 		return "", err
 	}
-	return path.Join(reference, named[:len(named)-len("jsonl")]+"output"), nil
+	return path.Join(reference, named), nil
 }

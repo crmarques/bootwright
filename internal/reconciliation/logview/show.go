@@ -73,11 +73,13 @@ func (s Service) showRaw(ctx context.Context, name string, selection Selection) 
 				return err
 			}
 		} else {
-			logPath, err := operationstore.AttemptLogPath(session.operation, selection.Block, selection.Attempt, 0)
+			ref := operationstore.OutputRef{Kind: operationstore.OutputAttempt, Operation: session.operation,
+				Block: selection.Block, Attempt: selection.Attempt, Resolution: selection.Resolution}
+			outputPath, err := ref.Path()
 			if err != nil {
 				return err
 			}
-			chosen.Attempt, chosen.Path, found = selection.Attempt, strings.TrimSuffix(logPath, ".jsonl")+".output", true
+			chosen.Attempt, chosen.Resolution, chosen.Path, found = selection.Attempt, selection.Resolution, outputPath, true
 		}
 		if found {
 			if output, found, err = view.Open(ctx, chosen.Path); err != nil {
@@ -104,7 +106,7 @@ func (s Service) showRaw(ctx context.Context, name string, selection Selection) 
 		return nil, err
 	}
 	raw := &Raw{
-		Source:  Source{Kind: SourceAttempt, Operation: session.operation, Block: selection.Block, Attempt: chosen.Attempt, Resolution: chosen.Resolution},
+		Source:  operationstore.OutputRef{Kind: operationstore.OutputAttempt, Operation: session.operation, Block: selection.Block, Attempt: chosen.Attempt, Resolution: chosen.Resolution},
 		Path:    path.Join(session.reference, chosen.Path),
 		Bytes:   int64(len(content)),
 		Content: content,
@@ -122,7 +124,11 @@ func (s Service) showRaw(ctx context.Context, name string, selection Selection) 
 
 func retainedNothing(operation string, selection Selection) string {
 	if selection.Attempt != 0 {
-		return "attempt " + strconv.Itoa(selection.Attempt) + " of block " + selection.Block + " of operation " + operation + " retained no output"
+		attempt := "attempt " + strconv.Itoa(selection.Attempt)
+		if selection.Resolution != 0 {
+			attempt += " resolution " + strconv.Itoa(selection.Resolution)
+		}
+		return attempt + " of block " + selection.Block + " of operation " + operation + " retained no output"
 	}
 	return "block " + selection.Block + " of operation " + operation + " retained no output"
 }
@@ -159,7 +165,7 @@ func (s Service) openStream(ctx context.Context, selection Selection) (Stream, s
 		if setup == NewestInstall {
 			setup = ""
 		}
-		if validInstallID(setup) {
+		if setup != "" && !validNumbered(setup, "install-") {
 			return nil, "", notFound("install "+setup+" retained no output", "run bootwright logs --install to read the newest install's output")
 		}
 		stream, found, err := s.workspace.OpenSetup(ctx, setup)
@@ -196,9 +202,9 @@ func (s Service) showStream(ctx context.Context, selection Selection) (*Result, 
 	if err != nil {
 		return nil, err
 	}
-	source := Source{Kind: SourceRun, Run: stream.Name()}
+	source := operationstore.OutputRef{Kind: operationstore.OutputRun, Run: stream.Name()}
 	if selection.Install != "" {
-		source = Source{Kind: SourceInstall, Install: stream.Name()}
+		source = operationstore.OutputRef{Kind: operationstore.OutputInstall, Install: stream.Name()}
 	}
 	return &Result{Context: name, Raw: &Raw{Source: source, Path: stream.Reference(), Bytes: int64(len(content)), Content: content}}, nil
 }

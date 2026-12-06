@@ -4,6 +4,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/logview"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 const logsOperation = "op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a"
@@ -22,7 +23,7 @@ func logsEvents() *logview.Result {
 func logsRaw() *logview.Result {
 	return &logview.Result{Context: "lab", Operation: logsOperation, Verb: "apply", State: "failed",
 		Raw: &logview.Raw{
-			Source: logview.Source{Kind: logview.SourceAttempt, Operation: logsOperation, Block: "machine-rhel-01", Attempt: 2},
+			Source: operationstore.OutputRef{Kind: operationstore.OutputAttempt, Operation: logsOperation, Block: "machine-rhel-01", Attempt: 2},
 			Path:   "contexts/lab/operations/" + logsOperation + "/blocks/machine-rhel-01/attempt-000002.output",
 			Bytes:  56, Truncated: true, Content: []byte("TASK [define the domain]\r\n\x1b[31mfatal: no such pool\x1b[0m\nok\n"),
 		},
@@ -32,9 +33,9 @@ func logsRaw() *logview.Result {
 }
 
 func logsStream(kind, name, reference string) *logview.Result {
-	source := logview.Source{Kind: kind, Run: name}
-	if kind == logview.SourceInstall {
-		source = logview.Source{Kind: kind, Install: name}
+	source := operationstore.OutputRef{Kind: kind, Run: name}
+	if kind == operationstore.OutputInstall {
+		source = operationstore.OutputRef{Kind: kind, Install: name}
 	}
 	return &logview.Result{Raw: &logview.Raw{Source: source, Path: reference, Bytes: 27, Content: []byte("PLAY [power]\nok: [rhel-01]\n")}}
 }
@@ -89,10 +90,10 @@ func logsGoldens() []cliGolden {
 			record: func(r *dispatchRecord) { r.result.logs = logsRaw() }},
 		{golden: "cli-logs-raw-json", args: "logs --context lab --block machine-rhel-01 --raw --output json", record: func(r *dispatchRecord) { r.result.logs = logsRaw() }},
 		{golden: "cli-logs-run", args: "logs --context lab --run run-000003", record: func(r *dispatchRecord) {
-			r.result.logs = logsStream(logview.SourceRun, "run-000003", "contexts/lab/runs/run-000003.output")
+			r.result.logs = logsStream(operationstore.OutputRun, "run-000003", "contexts/lab/runs/run-000003.output")
 		}},
 		{golden: "cli-logs-install", args: "logs --install", record: func(r *dispatchRecord) {
-			r.result.logs = logsStream(logview.SourceInstall, "install-000003", "controller/install-000003.output")
+			r.result.logs = logsStream(operationstore.OutputInstall, "install-000003", "controller/install-000003.output")
 		}},
 		{golden: "cli-logs-follow", args: "logs --context lab --follow",
 			stderr: "  warning  logs.detached\n    operation " + logsOperation + " is running but no apply or destroy holds\n    context lab\n    Next: continue it with bootwright apply --context lab\n",

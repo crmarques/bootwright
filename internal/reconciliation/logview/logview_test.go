@@ -187,7 +187,7 @@ func TestRawPicksTheNewestOutputOrTheNamedAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newest = %#v", diagnostics.Of(err))
 	}
-	want := &Raw{Source: Source{Kind: SourceAttempt, Operation: operationID, Block: "dns", Attempt: 2, Resolution: 1},
+	want := &Raw{Source: operationstore.OutputRef{Kind: operationstore.OutputAttempt, Operation: operationID, Block: "dns", Attempt: 2, Resolution: 1},
 		Path: "contexts/lab/operations/" + operationID + "/blocks/dns/attempt-000002-resolution-000001.output", Bytes: 9, Content: []byte("resolved\n")}
 	if !reflect.DeepEqual(newest.Raw, want) || len(newest.Warnings) != 0 {
 		t.Fatalf("newest = %+v %+v", newest.Raw, newest.Warnings)
@@ -198,6 +198,19 @@ func TestRawPicksTheNewestOutputOrTheNamedAttempt(t *testing.T) {
 	}
 	if len(first.Warnings) != 1 || first.Warnings[0].Code != "logs.truncated" || first.Warnings[0].Severity != "warning" {
 		t.Fatalf("a cut output's warnings = %+v", first.Warnings)
+	}
+	for _, test := range []struct {
+		resolution int
+		content    string
+	}{
+		{0, "two\n"},
+		{1, "resolved\n"},
+	} {
+		ref := operationstore.OutputRef{Kind: operationstore.OutputAttempt, Operation: operationID, Block: "dns", Attempt: 2, Resolution: test.resolution}
+		output, err := service.Show(f.ctx, Select(ref, "lab"))
+		if err != nil || string(output.Raw.Content) != test.content || output.Raw.Source != ref {
+			t.Fatalf("retained output at %+v = %+v (%v)", ref, output, diagnostics.Of(err))
+		}
 	}
 	if _, err := service.Show(f.ctx, Selection{Context: "lab", Block: "dns", Raw: true, Attempt: 3}); !slices.Equal(codes(err), []string{"logs.not-found"}) {
 		t.Fatalf("an attempt with no output = %#v", diagnostics.Of(err))
@@ -423,7 +436,7 @@ func TestFollowStreamsARunUntilItIsNoLongerHeld(t *testing.T) {
 		t.Fatalf("followed %q", sink.lines)
 	}
 	shown, err := New(ws, Options{Operations: stores}).Show(context.Background(), Selection{Context: "lab", Run: "run-000003"})
-	if err != nil || shown.Raw.Source != (Source{Kind: SourceRun, Run: "run-000003"}) || string(shown.Raw.Content) != "powering\non\nstopped" || shown.Raw.Path != "contexts/lab/runs/run-000003.output" {
+	if err != nil || shown.Raw.Source != (operationstore.OutputRef{Kind: operationstore.OutputRun, Run: "run-000003"}) || string(shown.Raw.Content) != "powering\non\nstopped" || shown.Raw.Path != "contexts/lab/runs/run-000003.output" {
 		t.Fatalf("show = %+v %v", shown, err)
 	}
 	if _, err := New(ws, Options{Operations: stores}).Show(context.Background(), Selection{Context: "lab", Run: "run-000004"}); !slices.Equal(codes(err), []string{"logs.not-found"}) {
@@ -431,7 +444,7 @@ func TestFollowStreamsARunUntilItIsNoLongerHeld(t *testing.T) {
 	}
 	ws.setups = []*stream{{name: "install-000001", data: []byte("old\n")}, {name: "install-000002", data: []byte("new\n")}}
 	setup, err := New(ws, Options{Operations: stores}).Show(context.Background(), Selection{Install: NewestInstall})
-	if err != nil || setup.Raw.Source != (Source{Kind: SourceInstall, Install: "install-000002"}) || setup.Raw.Path != "controller/install-000002.output" || setup.Context != "" {
+	if err != nil || setup.Raw.Source != (operationstore.OutputRef{Kind: operationstore.OutputInstall, Install: "install-000002"}) || setup.Raw.Path != "controller/install-000002.output" || setup.Context != "" {
 		t.Fatalf("the newest setup = %+v %v", setup, err)
 	}
 	if _, err := New(ws, Options{Operations: stores}).Show(context.Background(), Selection{Install: "install-" + strings.Repeat("ab", 16)}); !slices.Equal(codes(err), []string{"logs.not-found"}) {

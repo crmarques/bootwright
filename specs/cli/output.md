@@ -1752,7 +1752,7 @@ no `logs` member names it.
 never writes. Its [flags and refusals](commands.md) select one of three things:
 a context's operation, the current one unless `--operation` names another, as
 events, or with `--raw --block` one block's newest retained output, `--attempt`
-naming an earlier attempt; a context's bounded run, `--run`; or the host's
+naming one attempt and `--resolution` selecting its resolution output; a context's bounded run, `--run`; or the host's
 setup, `--install` for the newest or `--install=install-NNNNNN`. `--block` keeps one
 block's events. `--detail full` prints each time as the full RFC 3339 UTC stamp.
 

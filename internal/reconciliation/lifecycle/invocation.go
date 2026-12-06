@@ -5,14 +5,13 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/logview"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -265,32 +264,14 @@ func lend(bound map[string]secrets.Material, files []MaterialFile) map[string]se
 	return lent
 }
 
-// attemptOutputRemediation points an adapter failure at the output this
-// attempt keeps beside its own log, by its path in the operation's Logs
-// directory, which only root reads. An execution that names no attempt of a
-// block, as a probe does, names the output as the retained one.
+// attemptOutputRemediation names the retained output for the attempt or its resolution.
 func attemptOutputRemediation(execution Execution) string {
-	retained := "read the adapter output retained beside this attempt's log"
-	if execution.Operation == "" || execution.Block.ID == "" {
-		return retained
+	ref := operationstore.OutputRef{Kind: operationstore.OutputAttempt, Operation: execution.Operation,
+		Block: execution.Block.ID, Attempt: execution.Attempt, Resolution: execution.Resolution}
+	if command := logview.Command(ref, execution.Context); command != "" {
+		return "run " + command + " for why block " + execution.Block.ID + " failed"
 	}
-	log, err := operationstore.AttemptLogPath(execution.Operation, execution.Block.ID, execution.Attempt, execution.Resolution)
-	if err != nil {
-		return retained
-	}
-	output, err := operationstore.AdapterOutputPath(log)
-	if err != nil {
-		return retained
-	}
-	relative, found := strings.CutPrefix(output, execution.Operation+"/")
-	if !found {
-		return retained
-	}
-	if execution.Context == "" {
-		return "read " + relative + " in this operation's Logs directory, as root, for why block " + execution.Block.ID + " failed"
-	}
-	return "run bootwright logs --context " + execution.Context + " --operation " + execution.Operation + " --block " + execution.Block.ID +
-		" --raw --attempt " + strconv.Itoa(execution.Attempt) + " for why block " + execution.Block.ID + " failed"
+	return "read the adapter output retained beside this attempt's log"
 }
 
 // Materials lists exactly which bound parts a placement needs on disk. A local

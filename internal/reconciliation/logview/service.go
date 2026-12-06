@@ -9,6 +9,7 @@ import (
 	"github.com/crmarques/bootwright/internal/availability"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 const (
@@ -95,14 +96,18 @@ func validate(selection Selection) error {
 		return usage("--tools follows an operation and takes no --raw, --run or --install")
 	case selection.Run != "" && selection.Install != "":
 		return usage("--run and --install select different outputs; name one")
-	case stream && (selection.Operation != "" || selection.Block != "" || selection.Raw || selection.Attempt != 0):
-		return usage("--run and --install select one whole output and take no --operation, --block, --raw or --attempt")
+	case stream && (selection.Operation != "" || selection.Block != "" || selection.Raw || selection.Attempt != 0 || selection.Resolution != 0):
+		return usage("--run and --install select one whole output and take no --operation, --block, --raw, --attempt or --resolution")
 	case selection.Install != "" && selection.Context != "":
 		return usage("--install reads the host's install output and takes no --context")
 	case selection.Raw && selection.Block == "":
 		return usage("--raw needs the --block whose output it reads")
 	case selection.Attempt != 0 && !selection.Raw:
 		return usage("--attempt selects the output --raw reads")
+	case selection.Resolution != 0 && selection.Attempt == 0:
+		return usage("--resolution selects a resolution of the --attempt --raw reads")
+	case selection.Resolution < 0 || selection.Resolution > reconciliation.MaxAttempt:
+		return usage("--resolution is a number from 1 to " + strconv.Itoa(reconciliation.MaxAttempt))
 	case selection.Attempt < 0 || selection.Attempt > reconciliation.MaxAttempt:
 		return usage("--attempt is a number from 1 to " + strconv.Itoa(reconciliation.MaxAttempt))
 	case selection.Operation != "" && !reconciliation.ValidOperationID(selection.Operation):
@@ -111,7 +116,7 @@ func validate(selection Selection) error {
 		return usage("--block names a block of the operation's plan")
 	case selection.Run != "" && !validNumbered(selection.Run, "run-"):
 		return usage("--run names a bounded run as run-NNNNNN")
-	case selection.Install != "" && selection.Install != NewestInstall && !validNumbered(selection.Install, "install-") && !validInstallID(selection.Install):
+	case selection.Install != "" && selection.Install != NewestInstall && !operationstore.ValidInstallOutput(selection.Install):
 		return usage("--install names a install as newest or install-NNNNNN")
 	}
 	return nil
@@ -121,11 +126,6 @@ func validNumbered(value, prefix string) bool {
 	digits, found := strings.CutPrefix(value, prefix)
 	_, err := reconciliation.ParseNumber(digits)
 	return found && err == nil
-}
-
-func validInstallID(value string) bool {
-	digits, found := strings.CutPrefix(value, "install-")
-	return found && len(digits) == 32 && strings.Trim(digits, "0123456789abcdef") == ""
 }
 
 func notFound(message, remediation string) error {

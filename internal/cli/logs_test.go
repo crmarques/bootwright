@@ -14,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/machine/power"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/logview"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 func runLogs(t *testing.T, record *dispatchRecord, args ...string) (int, string, string) {
@@ -41,6 +42,8 @@ func TestLogsRefusesConflictingSelections(t *testing.T) {
 		{[]string{"--operation", "op-0123456789abcdef0123456789abcdef", "--run", "run-000001"}, "--run and --install select one whole output"},
 		{[]string{"--install", "--context", "lab"}, "--install reads the host's install output and takes no --context"},
 		{[]string{"--raw"}, "--raw needs the --block"},
+		{[]string{"--resolution", "1", "--raw", "--block", "b"}, "--resolution selects a resolution"},
+		{[]string{"--resolution", "01", "--attempt", "1", "--raw", "--block", "b"}, "--resolution is a number from 1 to 999999"},
 		{[]string{"--attempt", "2"}, "--attempt selects the output --raw reads"},
 		{[]string{"--attempt", "0", "--raw", "--block", "b"}, "--attempt is a number from 1 to 999999"},
 		{[]string{"--attempt", "two", "--raw", "--block", "b"}, "--attempt is a number from 1 to 999999"},
@@ -100,7 +103,7 @@ func TestInstallOptionalValueNeedsEquals(t *testing.T) {
 		args []string
 		want string
 	}{{[]string{"logs", "--install"}, logview.NewestInstall}, {[]string{"logs", "--install=install-000003"}, "install-000003"}} {
-		record := &dispatchRecord{result: commandResult{logs: logsStream(logview.SourceInstall, "install-000003", "controller/install-000003.output")}}
+		record := &dispatchRecord{result: commandResult{logs: logsStream(operationstore.OutputInstall, "install-000003", "controller/install-000003.output")}}
 		if code, _, errOut := runLogs(t, record, test.args...); code != 0 || record.request.(logview.Selection).Install != test.want {
 			t.Fatalf("%v: exit %d (%q), selection %+v, want install %q", test.args, code, errOut, record.request, test.want)
 		}
@@ -130,7 +133,7 @@ func TestLogLinesEscapeTerminalSequences(t *testing.T) {
 	if want := "[machine-rhel-01] \\u001b[31mred\n12:00:00  -  opened  \\u001b]0;title\\u0007\n"; code != 0 || out != want {
 		t.Fatalf("followed exit %d %q, want %q", code, out, want)
 	}
-	raw := logsStream(logview.SourceRun, "run-000003", "contexts/lab/runs/run-000003.output")
+	raw := logsStream(operationstore.OutputRun, "run-000003", "contexts/lab/runs/run-000003.output")
 	raw.Raw.Content = []byte("\x1b[31mred\r\nkeep\rcr\nlast")
 	code, out, _ = runLogs(t, &dispatchRecord{result: commandResult{logs: raw}}, "logs", "--run", "run-000003")
 	if want := "[run-000003] \\u001b[31mred\n[run-000003] keep\\rcr\n[run-000003] last\n"; code != 0 || out != want {
@@ -144,7 +147,7 @@ func TestRawStructuredOutputIsBase64WhenItCarriesControls(t *testing.T) {
 	for _, test := range []struct {
 		content, encoding string
 	}{{"PLAY [power]\nok\n", "utf-8"}, {"\x1b[31mred\r\n", "base64"}, {"\xff\xfe", "base64"}} {
-		result := logsStream(logview.SourceRun, "run-000003", "contexts/lab/runs/run-000003.output")
+		result := logsStream(operationstore.OutputRun, "run-000003", "contexts/lab/runs/run-000003.output")
 		result.Raw.Content = []byte(test.content)
 		code, out, _ := runLogs(t, &dispatchRecord{result: commandResult{logs: result}}, "logs", "--run", "run-000003", "--output", "json")
 		var envelope struct {
@@ -242,5 +245,25 @@ func TestRootHelpListsLogsWithTroubleshooting(t *testing.T) {
 	status, logs, diff, resources := strings.Index(out, "\n  status "), strings.Index(out, "\n  logs "), strings.Index(out, "\n  diff "), strings.Index(out, "\n  Prepare Bootwright and its inputs\n")
 	if context < 0 || !(context < status && status < logs && logs < diff && diff < resources) {
 		t.Fatalf("logs is not listed after status in the troubleshooting group:\n%s", out)
+	}
+}
+
+func TestEveryOutputRefRoundTripsThroughTheLogsCommand(t *testing.T) {
+	for _, ref := range []operationstore.OutputRef{
+		{Kind: operationstore.OutputAttempt, Operation: logsOperation, Block: "dns", Attempt: 2},
+		{Kind: operationstore.OutputAttempt, Operation: logsOperation, Block: "dns", Attempt: 2, Resolution: 1},
+		{Kind: operationstore.OutputAttempt, Operation: logsOperation, Block: "dns", Attempt: 2, Resolution: 2},
+		{Kind: operationstore.OutputRun, Run: "run-000017"},
+		{Kind: operationstore.OutputInstall, Install: "install-000003"},
+	} {
+		command := logview.Command(ref, "lab")
+		args := strings.Fields(command)
+		if len(args) < 2 {
+			t.Fatalf("%+v has no command", ref)
+		}
+		record := &dispatchRecord{result: commandResult{logs: &logview.Result{}}}
+		if code, _, errOut := runLogs(t, record, args[1:]...); code != 0 || record.request != logview.Select(ref, "lab") {
+			t.Fatalf("%q received %+v (exit %d, %q)", command, record.request, code, errOut)
+		}
 	}
 }

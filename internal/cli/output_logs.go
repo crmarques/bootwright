@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation/logview"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 type logsResult struct {
@@ -56,7 +57,7 @@ func displayLogs(result *logview.Result) jsonResult {
 				Attempt: source.Attempt, Resolution: source.Resolution, Run: escapeDisplayLine(source.Run), Install: escapeDisplayLine(source.Install)},
 			Path: escapeDisplayLine(raw.Path), Bytes: raw.Bytes, Output: exportedResult("text/plain", raw.Content).Export,
 		}
-		if source.Kind == logview.SourceAttempt {
+		if source.Kind == operationstore.OutputAttempt {
 			shown.Truncated = &raw.Truncated
 		}
 		return shown
@@ -79,9 +80,9 @@ func writeLogs(out, errOut io.Writer, result *logview.Result, structured bool) e
 	if raw := result.Raw; raw != nil {
 		source := raw.Source.Block
 		switch raw.Source.Kind {
-		case logview.SourceRun:
+		case operationstore.OutputRun:
 			source = raw.Source.Run
-		case logview.SourceInstall:
+		case operationstore.OutputInstall:
 			source = raw.Source.Install
 		}
 		for _, line := range outputLines(raw.Content) {

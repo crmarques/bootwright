@@ -10,6 +10,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/logview"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
@@ -117,15 +118,14 @@ func (s Service) WithRuntime(ctx context.Context, request RuntimeRequest, call f
 				return err
 			}
 			defer func() { _ = output.Close(ctx) }()
-			runtime.Output, runtime.LogLocation, runtime.Logs, runtime.OutputRemediation, runtime.Run = output, directory, logs, runOutputRemediation, run
+			runtime.Output, runtime.LogLocation, runtime.Logs, runtime.Run = output, directory, logs, run
+			if command := logview.Command(operationstore.OutputRef{Kind: operationstore.OutputRun, Run: run}, view.Identity().Name); command != "" {
+				runtime.OutputRemediation = "run " + command
+			}
 			return call(ctx, runtime)
 		})
 	})
 }
-
-// runOutputRemediation points an adapter failure at the one file a bounded run
-// keeps, which has no attempt log to sit beside.
-const runOutputRemediation = "read the adapter output retained in this run's Logs file"
 
 // retain opens the file this run's adapter output is kept in, the next one its
 // run area numbers, and names it relative to the log root. The run view

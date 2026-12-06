@@ -26,11 +26,7 @@ func TestRunForCarriesTheInvocationsDeadline(t *testing.T) {
 	}
 }
 
-// An attempt keeps its adapter's output beside its own log, so a failure that
-// output explains names the block and that output's file in the operation's
-// Logs directory, which only root reads, whatever the capability asked for. An
-// execution that names no attempt of a block, as a quiescence probe does,
-// points beside the attempt's log.
+// The remedy identifies the retained output of the failed attempt or resolution.
 func TestAFailedAttemptNamesItsBlockAndOutputFile(t *testing.T) {
 	t.Parallel()
 	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "os-install-rhel-01"}}
@@ -39,13 +35,13 @@ func TestAFailedAttemptNamesItsBlockAndOutputFile(t *testing.T) {
 		execution Execution
 		want      string
 	}{
-		{Execution{Operation: "op-x", Attempt: 2, Block: block},
-			"read blocks/os-install-rhel-01/attempt-000002.output in this operation's Logs directory, as root, for why block os-install-rhel-01 failed"},
-		{Execution{Operation: "op-x", Attempt: 2, Resolution: 1, Block: block},
-			"read blocks/os-install-rhel-01/attempt-000002-resolution-000001.output in this operation's Logs directory, as root, for why block os-install-rhel-01 failed"},
-		{Execution{Context: "lab", Operation: "op-x", Attempt: 2, Resolution: 1, Block: block},
-			"run bootwright logs --context lab --operation op-x --block os-install-rhel-01 --raw --attempt 2 for why block os-install-rhel-01 failed"},
-		{Execution{Operation: "op-x", Block: block}, retained},
+		{Execution{Context: "lab", Operation: "op-0123456789abcdef0123456789abcdef", Attempt: 2, Block: block},
+			"run bootwright logs --context lab --operation op-0123456789abcdef0123456789abcdef --block os-install-rhel-01 --raw --attempt 2 for why block os-install-rhel-01 failed"},
+		{Execution{Context: "lab", Operation: "op-0123456789abcdef0123456789abcdef", Attempt: 2, Resolution: 1, Block: block},
+			"run bootwright logs --context lab --operation op-0123456789abcdef0123456789abcdef --block os-install-rhel-01 --raw --attempt 2 --resolution 1 for why block os-install-rhel-01 failed"},
+		{Execution{Operation: "op-0123456789abcdef0123456789abcdef", Attempt: 2, Block: block}, retained},
+		{Execution{Context: "lab", Operation: "op-x", Attempt: 2, Block: block}, retained},
+		{Execution{Operation: "op-0123456789abcdef0123456789abcdef", Block: block}, retained},
 		{Execution{}, retained},
 	} {
 		if got := RunFor(test.execution, Invocation{}).OutputRemediation; got != test.want {

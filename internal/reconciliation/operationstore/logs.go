@@ -92,6 +92,58 @@ func AttemptLogPath(id, block string, attempt, resolution int) (string, error) {
 	return path.Join(id, "blocks", block, file+".jsonl"), nil
 }
 
+const (
+	OutputAttempt = "attempt"
+	OutputRun     = "run"
+	OutputInstall = "install"
+)
+
+// OutputRef identifies one retained output within the area that owns it.
+type OutputRef struct {
+	Kind                string
+	Operation, Block    string
+	Attempt, Resolution int
+	Run, Install        string
+}
+
+func (r OutputRef) Path() (string, error) {
+	switch r.Kind {
+	case OutputAttempt:
+		if reconciliation.ValidOperationID(r.Operation) && reconciliation.ValidSegment(r.Block) && r.Run == "" && r.Install == "" {
+			log, err := AttemptLogPath(r.Operation, r.Block, r.Attempt, r.Resolution)
+			if err != nil {
+				return "", err
+			}
+			return AdapterOutputPath(log)
+		}
+	case OutputRun, OutputInstall:
+		if r.Operation != "" || r.Block != "" || r.Attempt != 0 || r.Resolution != 0 {
+			break
+		}
+		if r.Kind == OutputRun && r.Install == "" && validOutputNumber(r.Run, "run-") {
+			return r.Run + ".output", nil
+		}
+		if r.Kind == OutputInstall && r.Run == "" && ValidInstallOutput(r.Install) {
+			return r.Install + ".output", nil
+		}
+	}
+	return "", defectError("a retained output must name a valid attempt, run or install")
+}
+
+func ValidInstallOutput(value string) bool {
+	if validOutputNumber(value, "install-") {
+		return true
+	}
+	digits, found := strings.CutPrefix(value, "install-")
+	return found && len(digits) == 32 && strings.Trim(digits, "0123456789abcdef") == ""
+}
+
+func validOutputNumber(value, prefix string) bool {
+	digits, found := strings.CutPrefix(value, prefix)
+	_, err := reconciliation.ParseNumber(digits)
+	return found && err == nil
+}
+
 // AdapterOutput retains what one adapter process printed on its own standard
 // output and error, raw and unparsed. It is troubleshooting material only:
 // nothing reads it back, and neither a full buffer nor a failed write ever
