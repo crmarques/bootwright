@@ -502,7 +502,7 @@ func (s Service) List(ctx context.Context, _ ListRequest) (*ListResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	reg, _, err := s.repository.View(ctx)
+	reg, damage, err := s.repository.View(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -512,7 +512,8 @@ func (s Service) List(ctx context.Context, _ ListRequest) (*ListResult, error) {
 	result := &ListResult{Contexts: []Summary{}}
 	for _, record := range reg.Contexts {
 		listed := summary(record, selected)
-		if record.Mode == Ready && s.options.Operations != nil {
+		listed.Damage = damageOf(damage, record.Name)
+		if record.Mode == Ready && listed.Damage == nil && s.options.Operations != nil {
 			unfinished, err := s.options.Operations.Unfinished(ctx, record.Name)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -538,7 +539,7 @@ func (s Service) Current(ctx context.Context, _ CurrentRequest) (*CurrentResult,
 	if selected.Name == "" {
 		return nil, NoSelection()
 	}
-	reg, _, err := s.repository.View(ctx)
+	reg, damage, err := s.repository.View(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -546,7 +547,19 @@ func (s Service) Current(ctx context.Context, _ CurrentRequest) (*CurrentResult,
 	if err != nil {
 		return nil, err
 	}
-	return &CurrentResult{Context: summary(record, selected)}, ctx.Err()
+	current := summary(record, selected)
+	current.Damage = damageOf(damage, record.Name)
+	return &CurrentResult{Context: current}, ctx.Err()
+}
+
+// damageOf is the damage a store view lists for one context, nil when none.
+func damageOf(damage []Damage, name string) *Damage {
+	for _, found := range damage {
+		if found.Scope == ContextDamage && found.Subject == name {
+			return &found
+		}
+	}
+	return nil
 }
 
 // deleteAction is what a deletion's confirmation asks, naming what it abandons:

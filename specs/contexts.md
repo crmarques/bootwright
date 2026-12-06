@@ -479,7 +479,9 @@ the refusal says that no supported command recovers it and asks the operator to
 keep the state root as it is and report the refusal. A commit proves in full
 every registry entry it rewrites, so one rewriting a damaged context's record
 refuses with that damage. The catalog purge reads every context's references,
-so it refuses beside any damaged context, naming each. The purge of a context verifies every other ready context and
+so it refuses beside any damaged context, naming each. `context list` and
+`context current` show a damaged context as a row with its damage
+([command results](#command-results-and-confirmation)). The purge of a context verifies every other ready context and
 admits exactly that one: its transaction serves only the registry, that
 context's mutation state and host reservations, and the deletion of its
 record, so it runs beside another damaged context, which stays listed as
@@ -1468,6 +1470,15 @@ operation cannot be read is listed as unreadable and never fails the listing
 (`TestReadUnfinishedNamesTheRegisteringBuild`,
 `TestContextListCarriesEachUnfinishedOperation`,
 `TestContextListMarksAnUnreadableOperationAndListsTheRest`).
+
+A [damaged context](#damaged-contexts) never fails `context list` or
+`context current`: its entry carries the damage, with its code, entry,
+message and exit, its current operation is not read, and human output adds a
+"Damaged contexts" table naming each context, its entry and its exit; `context
+current` shows the damage and names the exit as `Next`. A command that names
+the damaged context, `context policy` included, still refuses with it
+(`TestContextListShowsADamagedRow`, `TestContextCurrentShowsItsDamage`,
+`TestHealthyContextsRunBesideADamagedOne`).
 
 Fresh init and use need no confirmation. Init refuses an already-ready name
 and directs the user to update. Input update and deletion require

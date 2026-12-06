@@ -354,7 +354,8 @@ func TestAHandRemovedContextIsNamedAndAbandonedByItsPurge(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(root, "contexts", "beta")); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := contextRun(t, services, 0, "context", "list"); !strings.Contains(list, "alpha") || !strings.Contains(list, "beta") || strings.Contains(list, root) {
+	if list, _ := contextRun(t, services, 0, "context", "list"); !strings.Contains(list, "Damaged contexts") ||
+		!strings.Contains(humanContent(list), humanContent("contexts/beta")) || !strings.Contains(humanContent(list), humanContent("bootwright context delete --name beta --purge --allow-orphans")) || strings.Contains(list, root) {
 		t.Fatalf("list beside a removed beta is %q", list)
 	}
 	_, stderr := contextRun(t, services, 1, "context", "update", "--name", "beta", "--input-dir", input)
@@ -867,5 +868,54 @@ func TestDesiredSelectionHistoryShowsUnappliedEditsAndSurvivesCollection(t *test
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
 	if output := history("alpha"); strings.Contains(output, previous) || !strings.Contains(output, `"used":1`) {
 		t.Fatalf("recreated context inherited history: %s", output)
+	}
+}
+
+// A healthy context runs status, apply and destroy beside a context whose
+// configuration an operator's chmod left readable by others exactly as it
+// runs without it, and context list shows the damaged context as a row with
+// its exit.
+func TestHealthyContextsRunBesideADamagedOne(t *testing.T) {
+	t.Parallel()
+	services, _, input, root := contextFixture(t)
+	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
+	contextRun(t, services, 0, "context", "init", "--name", "beta", "--input-dir", input)
+	commands := [][]string{
+		{"status", "--context", "alpha"},
+		{"apply", "--context", "alpha", "--dry-run"},
+		{"destroy", "--context", "alpha", "--dry-run"},
+	}
+	run := func(args []string) (int, string, string) {
+		var out, errOut bytes.Buffer
+		code := runServices(t.Context(), args, &out, &errOut, services)
+		return code, out.String(), errOut.String()
+	}
+	type outcome struct {
+		code     int
+		out, err string
+	}
+	healthy := []outcome{}
+	for _, args := range commands {
+		code, out, err := run(args)
+		healthy = append(healthy, outcome{code, out, err})
+	}
+	if healthy[0].code != 0 {
+		t.Fatalf("the status of a healthy alpha = %+v", healthy[0])
+	}
+	if err := os.Chmod(filepath.Join(root, "contexts", "beta", "context.yaml"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for index, args := range commands {
+		if code, out, err := run(args); (outcome{code, out, err}) != healthy[index] {
+			t.Fatalf("%v beside a damaged beta = %d %q %q, want it as without the damage %+v", args, code, out, err, healthy[index])
+		}
+	}
+	list, _ := contextRun(t, services, 0, "context", "list")
+	if !strings.Contains(list, "Damaged contexts") || !strings.Contains(humanContent(list), humanContent("contexts/beta/context.yaml")) {
+		t.Fatalf("list beside a damaged beta is %q", list)
+	}
+	_, stderr := contextRun(t, services, 1, "status", "--context", "beta")
+	if !strings.Contains(stderr, "context beta cannot be verified: contexts/beta/context.yaml") || strings.Contains(stderr, root) {
+		t.Fatalf("the status of beta refused with %q", stderr)
 	}
 }

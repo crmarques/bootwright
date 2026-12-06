@@ -35,9 +35,14 @@ func (p policyCommands) selectedRecord(ctx context.Context, name string) (contex
 	if err != nil {
 		return contexts.Record{}, err
 	}
-	registry, _, err := p.repository.View(ctx)
+	registry, damage, err := p.repository.View(ctx)
 	if err != nil {
 		return contexts.Record{}, err
+	}
+	for _, found := range damage {
+		if found.Subject == contextName {
+			return contexts.Record{}, found.Refusal()
+		}
 	}
 	for _, record := range registry.Contexts {
 		if record.Name == contextName {

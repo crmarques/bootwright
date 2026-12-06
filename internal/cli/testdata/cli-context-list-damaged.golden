@@ -1,0 +1,16 @@
+  NAME   MODE    CURRENT   INPUT
+  edge   ready   no        imported
+  lab    ready   yes       imported
+  old    ready   no        imported
+
+  Damaged contexts
+  ○ context | edge
+      ENTRY  contexts/edge
+      NEXT   abandon it with bootwright context delete --name edge --purge --allow-orphans: its
+             directory is gone, so what it owned cannot be listed
+
+  ○ context | old
+      ENTRY  contexts/old/context.yaml
+      NEXT   no supported command recovers it, because Bootwright supports no restore of its
+             store: keep the state root as it is and report the refusal: context delete refuses
+             an entry it cannot open safely

@@ -389,14 +389,19 @@ record names no executable. The member is omitted when the context holds no such
 operation. An entry whose current operation could not be read, because its
 directory is lost, its evidence is unreadable or its lock is busy, carries
 `operationsUnreadable: true` and no `unfinished`; the member is omitted
-otherwise, and such a read never fails the listing. The listing says nothing
+otherwise, and such a read never fails the listing. An entry whose context is
+[damaged](../contexts.md#damaged-contexts) carries `damage`, with its `code`,
+`entry` (relative to the state root), `message` and `exit`, and no
+`unfinished`; the member is omitted for a context with no damage. The listing says nothing
 of whether another build can continue the operation, which only that build's
 the lifecycle preview reports in its `Build` field. Human output adds an "Unfinished
 operations" table after the contexts, naming each such context, verb, state,
 build (`unrecorded` when the record names none) and operation, and each
 unreadable context with state `unreadable` and `unknown` elsewhere
 (`TestCommandOutputMatchesItsGoldens`, `cli-context-list-unfinished`,
-`TestContextListMarksAnUnreadableOperationAndListsTheRest`).
+`TestContextListMarksAnUnreadableOperationAndListsTheRest`). A "Damaged
+contexts" table follows, naming each damaged context, its entry and its exit
+(`cli-context-list-damaged`, `cli-context-current-damaged`).
 
 A step is one frozen block as a preview or result presents it, numbered by its
 place in plan order. In an `apply` or `destroy` result, `steps` lists the

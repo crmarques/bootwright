@@ -1821,3 +1821,46 @@ func TestContextListMarksAnUnreadableOperationAndListsTheRest(t *testing.T) {
 		}
 	}
 }
+
+func damagedExample() contexts.Damage {
+	return contexts.Damage{Scope: contexts.ContextDamage, Subject: "example", Entry: "contexts/example/context.yaml", Code: "context.state",
+		Message: "context example cannot be verified: contexts/example/context.yaml: no such file or directory",
+		Exit:    "delete it with bootwright context delete --name example --purge"}
+}
+
+// A damaged context is listed as a row carrying its damage, and its current
+// operation is not read; a healthy context beside it lists as before.
+func TestContextListShowsADamagedRow(t *testing.T) {
+	r := existingRepository(t)
+	r.registry.Contexts = append(r.registry.Contexts, contexts.Record{Name: "healthy", Mode: contexts.Ready})
+	r.damage = []contexts.Damage{damagedExample()}
+	configured := options(r)
+	read := []string{}
+	configured.Operations = operationsFunc(func(_ context.Context, name string) (*contexts.Unfinished, error) {
+		read = append(read, name)
+		return nil, nil
+	})
+	listed, err := contexts.New(nil, nil, r, guard{r}, confirmer{r}, configured).List(context.Background(), contexts.ListRequest{})
+	if err != nil || len(listed.Contexts) != 2 {
+		t.Fatalf("a listing beside a damaged context = %#v (%v)", listed, err)
+	}
+	for _, summary := range listed.Contexts {
+		damaged := summary.Name == "example"
+		if (summary.Damage != nil) != damaged || damaged && *summary.Damage != damagedExample() {
+			t.Fatalf("context %s listed damage %+v", summary.Name, summary.Damage)
+		}
+	}
+	if !slices.Equal(read, []string{"healthy"}) {
+		t.Fatalf("the listing read the operations of %v", read)
+	}
+}
+
+// The current context shows its damage instead of refusing.
+func TestContextCurrentShowsItsDamage(t *testing.T) {
+	r := existingRepository(t)
+	r.damage = []contexts.Damage{damagedExample()}
+	current, err := contexts.New(nil, nil, r, guard{r}, confirmer{r}, options(r)).Current(context.Background(), contexts.CurrentRequest{})
+	if err != nil || current.Context.Name != "example" || current.Context.Damage == nil || *current.Context.Damage != damagedExample() {
+		t.Fatalf("the current damaged context = %#v (%v)", current, err)
+	}
+}
