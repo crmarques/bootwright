@@ -744,10 +744,8 @@ inverse dependencies remove that publication only after every installation
 consumer has been removed, and before the artifact server is removed.
 The installed system leaves
 only when its disks are deleted or erased, so this block consumes no
-authorization of its own on removal. Destroy ejects media only on a vSphere or
-KubeVirt Machine, settling the frozen post-boot trust; what an interrupted
-attempt may have left on any arm is named by
-[installer media removal](#installer-media-removal).
+authorization of its own on removal. [Installer media removal](#installer-media-removal)
+states which arms eject media and settle post-boot trust.
 A registering installation uses the [pre-stop phase](state-reconciliation.md#quiescence-before-removal)
 and its frozen [removal shape](#registration-removal). Under `guest`, destroy
 starts the identified Machine, reads its marker through the identity channel,
@@ -814,11 +812,10 @@ not answer within the identity budget or answers with another marker fails,
 its state unknown, and is never installed again. A removal's resolution observes
 the published content, which the removal withdraws whatever the guest holds,
 and, for a registering request, the guest's registration through the identity
-channel and the worker's `inspect`; it never reads the BMC. No content
-left and no registration of this installation left, which is an `absent` or
-`foreign` registration or a Machine holding another marker or none, is its
-completion; the whole completion, which content alone never proves, is
-positive no effect; any content left, or this installation's own registration
+channel and the worker's `inspect`. The bare-metal resolution leaves the BMC
+unread pending [B2108](milestones/m3.md#b2108). Completion requires no content
+and no registration of this installation. An `absent` or `foreign`
+registration, another marker, or no marker proves that no registration is left. Full completion is positive no effect. any content left, or this installation's own registration
 left, is a positive partial realization; and an unread registration is never
 completion or no effect but inconclusive. The installation's removal declares
 itself replay-safe, so the inconclusive reading admits one retry, which reads
@@ -1440,15 +1437,20 @@ post-boot restore, the trust the BMC holds until the eject.
   `--unregistered` removal keeps both impacts
   (`TestAnUnregisteredRemovalEjectsTheMediaItNamesRemoved`).
 - libvirt: the emulated BMC leaves with the Machine.
-- Bare metal: the removal never reads the BMC, so both stay `retained`
-  `not-read` with the exit `a later apply of Machine/<m> ejects it and settles
-  its trust; or eject it with the BMC's own tools`; that apply's eject converges
-  to the frozen target. A removal that ejects its own bare-metal media replaces
-  this retained line with a removed one. When the same plan erases the Machine,
-  the erase releases the BMC's virtual optical media before it boots and ejects
-  with the trust it set after, so both leave with the erase step; under
-  `erase=<m>:retain` they stay retained `operator-waiver`
-  (`TestAnErasedBareMetalInstallsMediaLeavesWithItsErase`).
+- Bare metal: removal reads the BMC once. It ejects only media matching its
+  publication URL, including the port or its scheme default. It settles the
+  declared post-boot trust after eject or when the slot is empty. Foreign or
+  unknown media and its trust stay untouched. A foreign report names only the
+  scheme, host and any port. An erase releases the virtual optical media before
+  boot and ejects it with the trust it set. Under `erase=<m>:retain` both stay
+  retained `operator-waiver` (`TestAnErasedBareMetalInstallsMediaLeavesWithItsErase`).
+
+Until the bare-metal removal reads the BMC, it reports media and trust as
+`retained` with reason `not-read`. A later apply ejects it and settles trust
+to the frozen target, or the operator ejects it with the BMC's tools.
+
+Not yet met: the bare-metal removal leaves the BMC unread, tracked as
+[B2108](milestones/m3.md#b2108).
 
 An installation without a registration answers `skip` for these effects alone
 and reads no guest. A removal whose plan froze one answer and whose records now
