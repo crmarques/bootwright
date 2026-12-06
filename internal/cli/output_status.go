@@ -398,11 +398,15 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 		return
 	}
 	text.section("Lifecycle")
-	text.verbatimFields(
-		field{Label: "Operation", Value: displayValue(summary.Operation)},
-		field{Label: "Verb", Value: displayValue(summary.Verb)},
-		field{Label: "State", Value: displayValue(summary.State), Tone: "state"},
-	)
+	rows := []field{
+		{Label: "Operation", Value: displayValue(summary.Operation)},
+		{Label: "Verb", Value: displayValue(summary.Verb)},
+		{Label: "State", Value: displayValue(summary.State), Tone: "state"},
+	}
+	if summary.State == "running" && !result.MutationActive {
+		rows = append(rows, field{Label: "Process", Value: "interrupted: no process holds the context (at read time)"})
+	}
+	text.verbatimFields(rows...)
 	if summary.Floor != "" {
 		text.verbatimFields(field{Label: "Stage", Value: displayValue(summary.Floor) + " and every stage built on it, taking back " + displayValue(strings.Join(summary.TakenBack, ", "))})
 		if len(summary.Clusters) != 0 {

@@ -1128,7 +1128,9 @@ deletes their disks. It is absent without such a boundary.
 mutation lease. The human result labels the retained output of blocks
 recorded as running `Live` while the lease is held and `Recorded output` after
 its release. It offers to follow the current log while the record reads
-`running` and the lease is held. Its result orders these fields:
+`running` and the lease is held; when the record reads `running` and no process
+holds the lease, its `Lifecycle` section adds the row `Process  interrupted: no
+process holds the context (at read time)`. Its result orders these fields:
 
 | Field | Contract |
 | --- | --- |

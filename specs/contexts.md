@@ -434,6 +434,10 @@ then refuses `context.busy`; uninstall, a read command taking its shared hold an
 a lease refuse at once with a retry remedy; SSH session admission
 (`HoldSessionAdmission`) takes its shared hold with the mutators' wait; no lock or lease is ever taken over.
 Lifecycle admission and `status` use the same lease test as log following.
+`status` makes it once under its shared root hold, and an exclusive lease is taken only
+under the exclusive root lock, so none is acquired while it tests; its
+answer holds at read time. A view that already holds the lease answers from
+its own mode and never tests its own descriptor.
 A `logs --follow` takes no lease,
 and `logs --install` no root lock, so it lists the log `controller/` unlocked:
 whether a writer still holds the operation, run or setup it follows is a

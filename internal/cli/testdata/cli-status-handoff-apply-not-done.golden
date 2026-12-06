@@ -17,6 +17,7 @@
     Operation  op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
     Verb       apply
     State      running
+    Process    interrupted: no process holds the context (at read time)
 
   Clusters
     [DONE] install alpha
