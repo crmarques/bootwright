@@ -581,5 +581,37 @@ func TestComposedLifecycleHonoursFrozenDependenciesOverTheRealRunner(t *testing.
 			}
 		}
 	})
+	t.Run("a stopped artifact server refuses the tree that borrows it", func(t *testing.T) {
+		t.Parallel()
+		lab := newComposedLab(t, automation)
+		_, _, _, tree := lab.groups()
+		lab.script("apply", 0, nil, map[string]ledgeredAct{tree: {Fail: true}})
+		if _, err := lab.service.Apply(bounded(t), lifecycle.ApplyRequest{ContextName: composedExample, SkipConfirmation: true, Command: lifecycle.Command{Parallelism: 16}}); err == nil {
+			t.Fatal("an apply whose tree publication failed succeeded")
+		}
+		var server reconciliation.Block
+		for _, id := range lab.blocks[tree].Dependencies {
+			if lab.blocks[id].Implementation == "artifact-server-nginx-v1" {
+				server = lab.blocks[id]
+			}
+		}
+		if server.ID == "" || !lab.isPresent(server.ID) {
+			t.Fatalf("the tree publication %s borrows no present artifact server: %v", tree, lab.blocks[tree].Dependencies)
+		}
+		failed := len(lab.adapters.marks(t))
+		lab.setPresent(server.ID, false)
+		lab.script("apply", 0, nil, nil)
+		_, err := lab.service.Apply(bounded(t), lifecycle.ApplyRequest{ContextName: composedExample, SkipConfirmation: true, Command: lifecycle.Command{Parallelism: 16}})
+		refused := false
+		for _, reported := range diagnostics.Of(err) {
+			refused = refused || reported.Code == "apply.serving-unready" && strings.Contains(reported.Message, "ArtifactServer/"+server.Object) && strings.Contains(reported.Message, tree)
+		}
+		if !refused {
+			t.Fatalf("a continuation over a stopped artifact server = %+v", diagnostics.Of(err))
+		}
+		if marks := lab.adapters.marks(t)[failed:]; position(marks, "start", tree, "apply") >= 0 {
+			t.Fatalf("the tree publication started over a stopped artifact server:\n%v", marks)
+		}
+	})
 	t.Cleanup(func() { t.Logf("wall time %s", time.Since(began)) })
 }
