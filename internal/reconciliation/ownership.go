@@ -1,6 +1,7 @@
 package reconciliation
 
 import (
+	"cmp"
 	"slices"
 )
 
@@ -216,6 +217,128 @@ func (o Ownership) Holding(id string) (Holding, bool) {
 }
 
 func (o Ownership) Holdings() []Holding { return slices.Clone(o.holdings) }
+
+// OwnedObject projects the deciding step of an API object. Blocks remain
+// in the fold's member and plan order.
+type OwnedObject struct {
+	Kind      string
+	Object    string
+	Blocks    []string
+	Verb      Verb
+	Operation string
+	State     BlockState
+	Life      Life
+}
+
+const (
+	inventoryUnknown = iota
+	inventoryRunning
+	inventoryUnproved
+	inventoryWorking
+	inventoryFailed
+	inventoryPending
+	inventoryAbandoned
+	inventoryRetained
+	inventoryRealized
+	inventoryAbsent
+)
+
+type inventoryRow struct {
+	object  OwnedObject
+	rank    int
+	current int
+	done    bool
+	pending bool
+	removed bool
+	kept    bool
+}
+
+// Inventory groups the verified holdings by kind and object. A damaged
+// fold returns nil. A verified fold with no named holdings returns an
+// empty slice.
+func (o Ownership) Inventory() []OwnedObject {
+	if o.damage != nil {
+		return nil
+	}
+	rows := map[[2]string]*inventoryRow{}
+	for _, holding := range o.holdings {
+		block := holding.Block
+		if block.Kind == "" || block.Object == "" || IsStopGate(block.BlockDefinition) {
+			continue
+		}
+		holder := o.members[holding.Holder]
+		key := [2]string{block.Kind, block.Object}
+		row := rows[key]
+		if row == nil {
+			row = &inventoryRow{object: OwnedObject{Kind: block.Kind, Object: block.Object}, rank: inventoryAbsent + 1, current: -1}
+			rows[key] = row
+		}
+		row.object.Blocks = append(row.object.Blocks, block.ID)
+		if rank := inventoryRank(holding); rank < row.rank ||
+			rank == inventoryPending && row.rank == inventoryPending && holder.Plan.Verb == Destroy && row.object.Verb != Destroy {
+			row.rank = rank
+			row.object.Verb, row.object.Operation = holder.Plan.Verb, holder.Operation
+			row.object.State, row.object.Life = holding.State, holding.Life
+		}
+		if holder.Plan.Verb == Apply && holding.State != BlockPending {
+			row.kept = true
+		}
+		if holding.Holder > row.current {
+			row.current, row.done, row.pending, row.removed = holding.Holder, false, false, false
+		}
+		if holding.Holder == row.current && holder.Plan.Verb == Destroy &&
+			slices.ContainsFunc(holder.Plan.Blocks, func(next Block) bool { return next.ID == block.ID }) {
+			row.done = row.done || holding.State == BlockDone
+			row.pending = row.pending || holding.State == BlockPending
+			row.removed = row.removed || o.takenBack(holding)
+		}
+	}
+	out := make([]OwnedObject, 0, len(rows))
+	for _, row := range rows {
+		// A replacement can inherit a taken-back block that its own plan
+		// never names. Only partial progress in the same removal makes a
+		// pending sibling unknown. A staged removal that actually took
+		// back one effect also cannot prove the object fully realized
+		// from the other effects its apply still holds.
+		if (row.done && row.pending || row.removed && row.kept) && row.rank > inventoryFailed {
+			row.object.Verb, row.object.Operation = Destroy, o.members[row.current].Operation
+			row.object.State, row.object.Life = BlockUnknown, LifeUnproved
+		}
+		out = append(out, row.object)
+	}
+	slices.SortFunc(out, func(a, b OwnedObject) int {
+		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Object, b.Object))
+	})
+	return out
+}
+
+func inventoryRank(holding Holding) int {
+	switch {
+	case holding.State == BlockUnknown:
+		return inventoryUnknown
+	case holding.State == BlockRunning:
+		return inventoryRunning
+	case holding.Life == LifeUnproved:
+		return inventoryUnproved
+	case holding.Life == LifeRemoving || holding.Life == LifeRealizing:
+		return inventoryWorking
+	case holding.State == BlockFailed || holding.Life == LifePartial || holding.Life == LifeInconclusive || holding.Life == LifeNoEffect:
+		return inventoryFailed
+	// A pending removal takes precedence over settled siblings even when
+	// it inherits an earlier apply's life. Otherwise a multi-step Machine
+	// can appear as a completed apply while one of its steps is being removed.
+	case holding.State == BlockPending:
+		return inventoryPending
+	case holding.Life == LifeAbandoned:
+		return inventoryAbandoned
+	case holding.Life == LifeRetained || holding.Life == LifeLeaving:
+		return inventoryRetained
+	case holding.Life == LifeRealized:
+		return inventoryRealized
+	default:
+		return inventoryAbsent
+	}
+}
 
 func (o Ownership) Unfinished() []Holding {
 	var unfinished []Holding

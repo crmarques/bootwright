@@ -586,3 +586,90 @@ func TestFoldEndsTheTrimmedStateAfterAZeroBlockRestore(t *testing.T) {
 		}
 	}
 }
+
+func TestInventoryRanksEachObjectByItsLeastSettledBlock(t *testing.T) {
+	first, second := definition("first"), definition("second")
+	first.Object, second.Object = "service", "service"
+	plan := planOf(t, first, second)
+	apply := Member{Operation: "apply", Plan: plan, States: BlockStates{"first": BlockDone, "second": BlockDone}}
+	remove := func(states BlockStates, inverse *Inverse, effects map[string]EffectState) Member {
+		blocks := slices.Clone(plan.Blocks)
+		blocks[0].Inverse = inverse
+		blocks = append(blocks, Block{BlockDefinition: BlockDefinition{ID: "gate", Kind: StopGateKind, Object: "boundary"}})
+		return Member{Operation: "destroy", Plan: Plan{Verb: Destroy, Blocks: blocks}, States: states, Effects: effects}
+	}
+	for _, test := range []struct {
+		name    string
+		members []Member
+		verb    Verb
+		state   BlockState
+		life    Life
+	}{
+		{"pending apply", []Member{{Operation: "apply", Plan: plan, States: BlockStates{"first": BlockDone}}}, Apply, BlockPending, LifeAbsent},
+		{"failed apply", []Member{{Operation: "apply", Plan: plan, States: BlockStates{"first": BlockDone, "second": BlockFailed}}}, Apply, BlockFailed, LifeUnproved},
+		{"unknown before running", []Member{{Operation: "apply", Plan: plan, States: BlockStates{"first": BlockRunning, "second": BlockUnknown}}}, Apply, BlockUnknown, LifeUnproved},
+		{"pending removal of second step", []Member{apply, {
+			Operation: "destroy", Plan: Plan{Verb: Destroy, Blocks: plan.Blocks[1:]},
+		}}, Destroy, BlockPending, LifeRealized},
+		{"pending removal of first step", []Member{apply, {
+			Operation: "destroy", Plan: Plan{Verb: Destroy, Blocks: plan.Blocks[:1]},
+		}}, Destroy, BlockPending, LifeRealized},
+		{"pending removal of an absent step", []Member{
+			{Operation: "apply", Plan: plan, States: BlockStates{"first": BlockDone}},
+			{Operation: "destroy", Plan: Plan{Verb: Destroy, Blocks: plan.Blocks[1:]}},
+		}, Destroy, BlockPending, LifeAbsent},
+		{"staged partial take-back", []Member{apply, {
+			Operation: "destroy", Plan: Plan{Verb: Destroy, Blocks: plan.Blocks[1:]}, States: BlockStates{"second": BlockDone},
+		}}, Destroy, BlockUnknown, LifeUnproved},
+		{"restored take-back", []Member{apply, {
+			Operation: "destroy", Plan: Plan{Verb: Destroy, Blocks: plan.Blocks[1:]}, States: BlockStates{"second": BlockDone},
+		}, {
+			Operation: "restore", Restores: "destroy", Plan: Plan{Verb: Apply, Blocks: plan.Blocks[1:]}, States: BlockStates{"second": BlockDone},
+		}}, Apply, BlockDone, LifeRealized},
+		{"mixed removal", []Member{apply, remove(BlockStates{"first": BlockDone}, nil, nil)}, Destroy, BlockUnknown, LifeUnproved},
+		{"failed mixed removal", []Member{apply, remove(BlockStates{"first": BlockDone, "second": BlockFailed}, nil, map[string]EffectState{"second": EffectPartial})}, Destroy, BlockFailed, LifePartial},
+		{"retained", []Member{apply, remove(BlockStates{"first": BlockDone, "second": BlockDone}, &Inverse{Effects: []LocatedEffect{RetainedEffect(EffectData, "host", "surviving material", "kept by request")}}, nil)}, Destroy, BlockDone, LifeRetained},
+		{"abandoned", []Member{apply, remove(BlockStates{"first": BlockDone, "second": BlockDone}, nil, map[string]EffectState{"first": EffectNoEffect})}, Destroy, BlockDone, LifeAbandoned},
+		{"retained beside abandoned", []Member{apply, remove(
+			BlockStates{"first": BlockDone, "second": BlockDone},
+			&Inverse{Effects: []LocatedEffect{RetainedEffect(EffectData, "host", "surviving material", "kept by request")}},
+			map[string]EffectState{"second": EffectNoEffect},
+		)}, Destroy, BlockDone, LifeAbandoned},
+		{"leaving", []Member{apply, remove(BlockStates{"first": BlockDone, "second": BlockDone}, &Inverse{LeavesWith: []string{"not-yet-taken-back"}}, nil)}, Destroy, BlockDone, LifeLeaving},
+		{"replaced removal", []Member{
+			apply, remove(BlockStates{"first": BlockDone}, nil, nil),
+			{Operation: "replacement", Plan: Plan{Verb: Destroy, Blocks: plan.Blocks[1:]}, TakenBack: []string{"first", "outside-plan"}},
+		}, Destroy, BlockPending, LifeRealized},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := Fold(test.members...).Inventory()
+			if len(got) != 1 {
+				t.Fatalf("inventory = %+v, want one object", got)
+			}
+			object := got[0]
+			if object.Kind != first.Kind || object.Object != first.Object || !slices.Equal(object.Blocks, []string{"first", "second"}) ||
+				object.Verb != test.verb || object.State != test.state || object.Life != test.life {
+				t.Fatalf("inventory entry = %+v, want %s %s %s", object, test.verb, test.state, test.life)
+			}
+			want := test.members[len(test.members)-1].Operation
+			if test.name == "restored take-back" {
+				want = "apply"
+			}
+			if object.Operation != want {
+				t.Errorf("inventory route = %s, want %s", object.Operation, want)
+			}
+		})
+	}
+}
+
+func TestInventoryWithholdsEveryObjectWhenTheFoldIsDamaged(t *testing.T) {
+	plan := planOf(t, definition("service"))
+	added := planOf(t, definition("other"), definition("service"))
+	empty := Fold().Inventory()
+	if empty == nil || len(empty) != 0 {
+		t.Fatalf("empty fold inventory = %#v", empty)
+	}
+	if got := Fold(Member{Plan: plan}, Member{Plan: added}).Inventory(); got != nil {
+		t.Fatalf("damaged fold exposed objects: %+v", got)
+	}
+}
