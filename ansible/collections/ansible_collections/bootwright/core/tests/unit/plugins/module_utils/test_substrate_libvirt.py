@@ -458,6 +458,12 @@ def test_every_running_domain_plugged_into_the_network_is_named():
     assert guests_of(guests_answers(), bridge="virbr-new") == ["Machine rhel-01"]
 
 
+def test_copied_machine_metadata_does_not_name_a_different_domain_as_owned():
+    copied = RUNNING_MACHINE.replace("bootwright-lab-rhel-01", "workstation")
+    answers = guests_answers(**{"dumpxml workstation": (0, copied, "")})
+    assert guests_of(answers) == ["Machine rhel-01", "domain workstation"]
+
+
 def test_a_listing_or_definition_the_hypervisor_did_not_answer_proves_nothing_idle():
     for name, replaced in {
         "listing refused": {"list --name": (1, "", "error: failed to connect to the hypervisor\n")},

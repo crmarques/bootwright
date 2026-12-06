@@ -671,3 +671,11 @@ def test_the_foreign_read_is_bounded_in_one_argv_and_failure_is_unanswered():
     listing = [{"name": "external-%d" % index, "uuid": "ffffffff-0000-8000-8000-%012d" % index, "device": ""} for index in range(3)]
     assert nm.foreign_devices(runner, listing, []) is None and len(seen) == 1
     assert seen[0][-6:] == ["uuid", listing[0]["uuid"], "uuid", listing[1]["uuid"], "uuid", listing[2]["uuid"]]
+
+def test_quiet_names_each_guest_by_its_owner():
+    with pytest.raises(ValueError) as refusal:
+        nm.quiet({"device": "br-lab"}, ["Machine rhel-01", "domain stray"], "removing it", "lab")
+    message = str(refusal.value)
+    assert "bootwright machine stop --context lab --name rhel-01" in message
+    assert "stop or detach domain stray on the host" in message
+    assert "--name stray" not in message

@@ -281,10 +281,16 @@
     fail_msg: >-
       network {{ item.name }} runs a definition other than the one the request
       froze, and restarting it to apply that one would disconnect
-      {{ item.guests | join(', ') }}, which still run on it; stop each Machine
-      with bootwright machine stop --context
-      {{ bootwright_substrate_host_request.identity.context }} --name <machine>,
-      and any other domain named, then repeat the apply
+      {{ item.guests | join(', ') }}, which still run on it.
+      {% for guest in item.guests %}
+      {% if guest.startswith('Machine ') %}
+      Stop {{ guest }} with bootwright machine stop --context
+      {{ bootwright_substrate_host_request.identity.context }} --name {{ guest[8:] }}.
+      {% else %}
+      For {{ guest }}, stop or detach it on the host. It is no Machine of this context.
+      {% endif %}
+      {% endfor %}
+      Then repeat the apply.
     quiet: true
   loop: '{{ substrate_libvirt_host_restarted }}'
   loop_control:
@@ -313,10 +319,16 @@
       - item.guests | length == 0
     fail_msg: >-
       trunk {{ item.bridge }} runs a definition other than the one the request
-      froze, and reactivating it would disconnect {{ item.guests | join(', ') }};
-      stop each Machine with bootwright machine stop --context
-      {{ bootwright_substrate_host_request.identity.context }} --name <machine>,
-      and any other domain named, then repeat the apply
+      froze, and reactivating it would disconnect {{ item.guests | join(', ') }}.
+      {% for guest in item.guests %}
+      {% if guest.startswith('Machine ') %}
+      Stop {{ guest }} with bootwright machine stop --context
+      {{ bootwright_substrate_host_request.identity.context }} --name {{ guest[8:] }}.
+      {% else %}
+      For {{ guest }}, stop or detach it on the host. It is no Machine of this context.
+      {% endif %}
+      {% endfor %}
+      Then repeat the apply.
     quiet: true
   loop: '{{ substrate_libvirt_host_running.observation.trunks | selectattr("drifted") | list }}'
   loop_control:

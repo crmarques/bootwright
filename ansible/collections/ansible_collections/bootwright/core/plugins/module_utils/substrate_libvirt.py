@@ -32,6 +32,7 @@ MAX_OUTPUT = 1 << 20
 ATTACHED_DISK_LIMIT = 32
 # An attached disk is listed only under a short kernel-style target, the name diff gives it; libvirt accepts any string there.
 ATTACHED_TARGET = re.compile(r"[a-z]{1,8}[0-9a-z]{0,8}\Z")
+MACHINE_NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
 UNIT_STATES = ("active", "activating", "deactivating", "inactive", "failed")
 ENVIRONMENT = {"PATH": "/usr/bin:/usr/sbin", "LC_ALL": "C.UTF-8"}
 # COMMAND_SECONDS bounds one host command of a libvirt substrate module. Neither the request nor the task
@@ -346,7 +347,7 @@ def guest_name(root, name, context):
     owner = root.find("./metadata/{%s}owner" % OWNERSHIP)
     if owner is not None and (owner.findtext("{%s}context" % OWNERSHIP) or "").strip() == context:
         machine = (owner.findtext("{%s}machine" % OWNERSHIP) or "").strip()
-        if machine:
+        if MACHINE_NAME.fullmatch(machine) and name == "bootwright-%s-%s" % (context, machine):
             return "Machine " + machine
     return "domain " + name
 

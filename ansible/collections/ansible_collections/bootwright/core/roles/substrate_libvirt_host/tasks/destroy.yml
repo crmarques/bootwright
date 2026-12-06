@@ -168,10 +168,19 @@
       - item.guests | length == 0
     fail_msg: >-
       trunk {{ item.bridge }} still carries
-      {{ item.guests | join(', ') if item.guests else 'domains the hypervisor did not answer for' }};
-      stop each Machine with bootwright machine stop --context
-      {{ bootwright_substrate_host_request.identity.context }} --name <machine>,
-      and any other domain named, then repeat the removal
+      {{ item.guests | join(', ') if item.guests else 'domains the hypervisor did not answer for' }}.
+      {% for guest in item.guests %}
+      {% if guest.startswith('Machine ') %}
+      Stop {{ guest }} with bootwright machine stop --context
+      {{ bootwright_substrate_host_request.identity.context }} --name {{ guest[8:] }}.
+      {% else %}
+      For {{ guest }}, stop or detach it on the host. It is no Machine of this context.
+      {% endif %}
+      {% endfor %}
+      {% if not item.guestsAnswered %}
+      Restore the connection to the hypervisor.
+      {% endif %}
+      Then repeat the removal.
     quiet: true
   loop: '{{ substrate_libvirt_host_before.observation.trunks | selectattr("present") | list }}'
   loop_control:
@@ -187,10 +196,19 @@
       - item.guests | length == 0
     fail_msg: >-
       network {{ item.name }} still carries
-      {{ item.guests | join(', ') if item.guests else 'domains the hypervisor did not answer for' }};
-      stop each Machine with bootwright machine stop --context
-      {{ bootwright_substrate_host_request.identity.context }} --name <machine>,
-      and any other domain named, then repeat the removal
+      {{ item.guests | join(', ') if item.guests else 'domains the hypervisor did not answer for' }}.
+      {% for guest in item.guests %}
+      {% if guest.startswith('Machine ') %}
+      Stop {{ guest }} with bootwright machine stop --context
+      {{ bootwright_substrate_host_request.identity.context }} --name {{ guest[8:] }}.
+      {% else %}
+      For {{ guest }}, stop or detach it on the host. It is no Machine of this context.
+      {% endif %}
+      {% endfor %}
+      {% if not item.guestsAnswered %}
+      Restore the connection to the hypervisor.
+      {% endif %}
+      Then repeat the removal.
     quiet: true
   loop: '{{ substrate_libvirt_host_before.observation.networkGuests }}'
   loop_control:

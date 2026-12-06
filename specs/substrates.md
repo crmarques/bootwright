@@ -405,10 +405,10 @@ the network or the bridge it runs, so the apply restarts it only when the
 hypervisor answers for every domain that is not shut off and none is plugged
 into it. When one is, the apply refuses before it defines, stops or starts
 anything, naming the network and each such domain, a Machine of this context by
-its name and any other domain by its own, with
-`bootwright machine stop --context <context> --name <machine>` as the remedy
-before the apply is repeated; when the hypervisor does not answer which domains run on it, the
-apply refuses the same way and names the connection. Either refusal is the
+its name and any other domain by its own. The remedy gives the exact
+`bootwright machine stop` command for each Machine marked as this context's.
+Other domains must be stopped or detached on the host before repeating the
+apply. An unanswered guest listing names the connection to restore. Either refusal is the
 adapter's own: the operator receives `runner.task-failed` and finds the names in
 the adapter output retained beside the attempt's log.
 

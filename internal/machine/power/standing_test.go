@@ -2,11 +2,15 @@ package power
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle/lifecycletest"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -70,5 +74,29 @@ func TestVSphereIdentityRefusalNamesTheVCenterSelection(t *testing.T) {
 	if len(reported) != 1 || !strings.Contains(reported[0].Remediation, "spec.vsphere.vcenters") ||
 		strings.Contains(reported[0].Remediation, "hostClusterRef") {
 		t.Fatalf("vSphere identity refusal = %+v", reported)
+	}
+}
+
+func TestMachineStopIsAdmittedAfterARefusedHostBlockOfAReApply(t *testing.T) {
+	guest := lifecycletest.Block("guest", "realize the virtual Machine", "Machine", reconciliation.StageMachines)
+	host := lifecycletest.Block("host-refresh", "reconcile provider networking", "InfraProvider", reconciliation.StageClusters, guest.ID)
+	fixture := lifecycletest.New([]reconciliation.BlockDefinition{guest, host},
+		lifecycletest.Linking(guest.ID, lifecycle.HostLink{Machine: guest.Object, Relation: lifecycle.Realizes}))
+	request := lifecycle.ApplyRequest{ContextName: lifecycletest.ContextName, SkipConfirmation: true, Stages: []string{"machines"}}
+	ctx := t.Context()
+	if _, err := fixture.Service.Apply(ctx, request); err != nil {
+		t.Fatalf("initial realization: %+v", diagnostics.Of(err))
+	}
+	request.Stages = nil
+	fixture.Fail(host.ID, errors.New("a still-running domain prevents reconfiguring the network"))
+	if _, err := fixture.Service.Apply(ctx, request); err == nil {
+		t.Fatal("provider networking completed while the synthetic guest was still attached")
+	}
+	reader := NewEvidenceRealization(fixture.Service, func(implementation string) bool { return implementation == guest.Implementation })
+	runner := &adapter{machine: guest.Object, power: "off"}
+	result, err := New(stateSource{}, reader, &pins{}, &boundary{}, runner, nil, nil, nil, nil).
+		Stop(ctx, PowerRequest{ContextName: request.ContextName, Names: []string{guest.Object}, SkipConfirmation: true})
+	if err != nil || result == nil || len(result.Machines) != 1 || result.Machines[0].Power != machine.PowerOff || runner.seen.Operation != Operation {
+		t.Fatalf("stop = %+v, %+v", result, diagnostics.Of(err))
 	}
 }
