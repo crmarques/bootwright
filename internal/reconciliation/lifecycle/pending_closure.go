@@ -78,7 +78,7 @@ func (s Service) waitsOnHost(definition reconciliation.BlockDefinition, machines
 	return slices.ContainsFunc(facts.Hosts, func(link HostLink) bool { return slices.Contains(machines, link.Machine) }), nil
 }
 
-func (s Service) pendingBinding(name string, planned OfflinePlan, binding capabilityBinding) (capabilityBinding, error) {
+func (s Service) pendingBinding(name string, state *compilation.State, planned OfflinePlan, binding capabilityBinding) (capabilityBinding, error) {
 	shapes, plan := planned.Pending, planned.Plan
 	if len(shapes) == 0 {
 		return binding, nil
@@ -101,16 +101,21 @@ func (s Service) pendingBinding(name string, planned OfflinePlan, binding capabi
 		}
 	}
 	slices.Sort(binding.pending)
+	external := ExternalTargets(state.Effective())
+	full, _, err := s.freezeTracedGraph(slices.Clone(graph), nil, external, nil, nil, newGraphTrace(graph))
+	if err != nil {
+		return binding, err
+	}
 	for _, machine := range binding.pending {
 		own := slices.DeleteFunc(slices.Clone(shapes), func(shape reconciliation.BlockDefinition) bool {
 			return shape.Kind != string(api.Machine) || shape.Object != machine
 		})
-		left, err := s.pendingClosure(slices.Clone(graph), own)
+		left, _, err := s.freezeTracedGraph(slices.Clone(graph), nil, external, nil, own, newGraphTrace(graph))
 		if err != nil {
 			return binding, err
 		}
 		binding.warnings = append(binding.warnings, warned(applyInventoryPending,
-			strconv.Itoa(len(graph)-len(left))+" steps wait for the disk inventory of Machine/"+machine,
+			strconv.Itoa(len(full.Blocks)-len(left.Blocks))+" steps wait for the disk inventory of Machine/"+machine,
 			"a later apply adds them for review after "+contextCommand(name, "machine discover", "--name", machine, "--stage", "controller")+" or a plain "+contextCommand(name, string(reconciliation.Apply))+" completes that inventory"))
 	}
 	return binding, nil
@@ -148,7 +153,7 @@ func PlanScopedOffline(ctx context.Context, capabilities CapabilityResolver, opt
 	}
 	planned, binding, err := planner.planOffline(ctx, identity, state, evidence, pendable)
 	if err == nil {
-		binding, err = planner.pendingBinding(identity.Name, planned, binding)
+		binding, err = planner.pendingBinding(identity.Name, state, planned, binding)
 	}
 	if err == nil {
 		err = refuseWaitingTargets(identity.Name, planned.Plan, binding, selection)

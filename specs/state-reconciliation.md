@@ -4162,7 +4162,11 @@ explicitly named Machines or direct members of explicitly named clusters.
 Inventory missing outside that selection stays pending: the apply plans that
 Machine's steps as pending shapes, freezes the graph without them, without
 every step host-linked to the Machine and without their descendants, and warns
-`apply.inventory-pending` with the count of waiting steps. Pendingness is never
+`apply.inventory-pending` with the count of waiting steps: the steps of the
+resolved graph with nothing pending, less those left with that Machine's
+shapes pending
+(`TestTheEnvHaShapeScopedPlanInstallsBothClustersWithOneCephHostPending`).
+Pendingness is never
 stored; every plan recomputes it from the inventory records, and a Machine the
 lineage owns is never pending. A selected target every one of whose steps
 waits refuses `apply.target-before-preparation`, naming the Machines and

@@ -45,7 +45,7 @@ func (s engine) planFromEvidence(ctx context.Context, view View, state *compilat
 	}
 	planned, binding, err := s.planWith(ctx, view.Identity(), state, scope, evidence, retain, pendable)
 	if err == nil {
-		binding, err = s.pendingBinding(view.Identity().Name, planned, binding)
+		binding, err = s.pendingBinding(view.Identity().Name, state, planned, binding)
 	}
 	return planned.Plan, binding, err
 }

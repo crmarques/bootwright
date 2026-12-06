@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -676,10 +677,17 @@ func TestTheEnvHaShapeScopedPlanInstallsBothClustersWithOneCephHostPending(t *te
 	if !owners["ocp-east"] || !owners["ocp-west"] {
 		t.Errorf("the scoped plan installs the clusters %v", slices.Sorted(maps.Keys(owners)))
 	}
+	full, err := lifecycle.PlanOffline(ctx, resolver, options, identity, state, func(_ context.Context, kind, object string) ([]lifecycle.BlockEvidence, error) {
+		return slices.DeleteFunc(slices.Clone(records), func(r lifecycle.BlockEvidence) bool { return r.Kind != kind || r.Object != object }), nil
+	})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	waiting := strconv.Itoa(len(full.Plan.Blocks)-len(planned.Plan.Blocks)) + " steps wait for the disk inventory of Machine/" + withheld
 	if !slices.ContainsFunc(warnings, func(warning diagnostics.Diagnostic) bool {
-		return warning.Code == "apply.inventory-pending" && strings.HasSuffix(warning.Message, "Machine/"+withheld)
+		return warning.Code == "apply.inventory-pending" && warning.Message == waiting
 	}) {
-		t.Errorf("the scoped plan warns %+v", warnings)
+		t.Errorf("the scoped plan warns %+v, want %q", warnings, waiting)
 	}
 	entry, err := lifecycle.ContractEntry(ctx, resolver, planned.Plan, reconciliation.Plan{Verb: reconciliation.Destroy})
 	if err != nil {
