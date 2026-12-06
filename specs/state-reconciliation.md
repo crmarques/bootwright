@@ -1433,7 +1433,12 @@ so it captures nothing (`removalResolution`). A positive absence of effect
 needs a check that reads its target and a step that takes back everything it
 froze. A target neither observation resolves stays `unknown`, and the removal
 refuses, registering nothing. A continuation of the apply still resolves by
-the apply's check alone.
+the apply's check alone. A step that retires offline with its cluster's hosts,
+such as an add-on instance or the cluster networking, is no exception: its
+apply observation runs first as well, and one that cannot read the cluster
+falls to the removal's check
+(`TestAFreshDestroyReadsAnOfflineRetirementsApplyObservationFirst`,
+`TestNoResolutionReadsRetiresOffline`).
 
 | Removal's check proves, after an apply observation that did not prove completion | Frozen basis | Apply effect state | Block |
 | --- | --- | --- | --- |

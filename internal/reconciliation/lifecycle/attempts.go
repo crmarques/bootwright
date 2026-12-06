@@ -425,7 +425,7 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 		})
 		return observation, stageReading(runErr, target, as, tx.Identity().Name)
 	}
-	observation, byRemoval, declared, runErr := unknownReading(ctx, boundary, log, operation.Verb, block, observed, verb, removal, retiresOffline(capability), read)
+	observation, byRemoval, declared, runErr := unknownReading(ctx, boundary, log, operation.Verb, block, observed, verb, removal, read)
 	effect, unread := s.replayResolution(ctx, store, operation, block, capability, attemptNumber, observation, runErr, byRemoval || declared, declared, observed)
 	resolvedEffect, state, err := reconciliation.ResolutionTransition(effect)
 	if err != nil {
@@ -506,18 +506,18 @@ func logObservationFailures(ctx context.Context, boundary *logBoundary, log *ope
 
 // resolutionReading is the observation a resolution resolves block by, and
 // whether that is the removal's own check of observed, read for verb. A fresh
-// removal first reads the apply's own observation (D123), except an offline retirement:
-// one that proves it completed resolves it done, so what it produced is
-// captured before any inverse runs. Anything less, which the log records, is
-// resolved by the removal's own check (D119). Every other resolution reads
-// observed once, for verb.
-func resolutionReading(ctx context.Context, boundary *logBoundary, log *operationstore.Log, applied reconciliation.Verb, block, observed reconciliation.Block, verb reconciliation.Verb, removal, offline bool, read func(reconciliation.Block, reconciliation.Verb) (Observation, error)) (Observation, bool, error) {
+// removal first reads the apply's own observation (D123): one that proves it
+// completed resolves it done, so what it produced is captured before any
+// inverse runs. Anything less, which the log records, is resolved by the
+// removal's own check (D119). Every other resolution reads observed once, for
+// verb.
+func resolutionReading(ctx context.Context, boundary *logBoundary, log *operationstore.Log, applied reconciliation.Verb, block, observed reconciliation.Block, verb reconciliation.Verb, removal bool, read func(reconciliation.Block, reconciliation.Verb) (Observation, error)) (Observation, bool, error) {
 	if applied == reconciliation.Destroy && verb == reconciliation.Destroy && observed.Relaxation == Abandon {
 		return Observation{Effect: reconciliation.EffectNoEffect}, false, nil
 	}
-	if !removal || offline {
+	if !removal {
 		observation, err := read(observed, verb)
-		return observation, removal && offline, err
+		return observation, false, err
 	}
 	observation, err := read(block, applied)
 	if err == nil && observation.Effect == reconciliation.EffectCompleted {
@@ -1074,10 +1074,6 @@ func logFaultCause(err error) string {
 		return "the device reported an error (" + errno.Error() + ")"
 	}
 	return "the filesystem refused the write (" + errno.Error() + ")"
-}
-
-func retiresOffline(capability Capability) bool {
-	return contractOf(capability).RetiresOffline
 }
 
 var retriedEffect = map[reconciliation.EffectState]string{

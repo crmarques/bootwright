@@ -85,12 +85,12 @@ func declaredReading(ctx context.Context, boundary *logBoundary, log *operations
 	return Observation{Effect: reconciliation.EffectUnknown}, true, nil
 }
 
-func unknownReading(ctx context.Context, boundary *logBoundary, log *operationstore.Log, applied reconciliation.Verb, block, observed reconciliation.Block, verb reconciliation.Verb, removal, offline bool, read func(reconciliation.Block, reconciliation.Verb) (Observation, error)) (Observation, bool, bool, error) {
+func unknownReading(ctx context.Context, boundary *logBoundary, log *operationstore.Log, applied reconciliation.Verb, block, observed reconciliation.Block, verb reconciliation.Verb, removal bool, read func(reconciliation.Block, reconciliation.Verb) (Observation, error)) (Observation, bool, bool, error) {
 	if declaredBasis(observed) != "" && verb == reconciliation.Destroy {
 		observation, unread, err := declaredReading(ctx, boundary, log, applied, block, removal, read)
 		return observation, false, unread, err
 	}
-	observation, byRemoval, err := resolutionReading(ctx, boundary, log, applied, block, observed, verb, removal, offline, read)
+	observation, byRemoval, err := resolutionReading(ctx, boundary, log, applied, block, observed, verb, removal, read)
 	return observation, byRemoval, false, err
 }
 
