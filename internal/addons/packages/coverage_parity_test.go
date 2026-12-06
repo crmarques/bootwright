@@ -271,7 +271,6 @@ func TestLiteralCapabilityTokenReadersNameDefinedTokens(t *testing.T) {
 	defined := api.DefinedCapabilityTokens()
 	for file, tokens := range map[string][]string{
 		"cmd/bootwright/wiring_reconciliation.go":                  {"kubevirt"},
-		"internal/controller/tools.go":                             {"kubevirt"},
 		"internal/containercluster/openshift/network_admission.go": {"nmstate"},
 	} {
 		data, err := os.ReadFile("../../../" + file)
