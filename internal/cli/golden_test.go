@@ -1028,7 +1028,11 @@ func cliGoldens() []cliGolden {
 		{
 			golden: "cli-context-delete", args: "context delete --name retired --purge --allow-orphans --yes",
 			record: func(r *dispatchRecord) {
-				r.result.deletion = &contexts.DeleteResult{Name: "retired", Outcome: "deleted", OrphansAbandoned: true, ReleasedReservations: []string{"libvirt-domain:bootwright-lab-rhel-01", "socket:192.0.2.1:8000"}}
+				r.result.deletion = &contexts.DeleteResult{
+					Name: "retired", Outcome: "deleted", OrphansAbandoned: true,
+					Abandoned:            []contexts.OwnedObject{{Kind: "Machine", Name: "rhel-01", Life: "retained"}},
+					ReleasedReservations: []string{"libvirt-domain:bootwright-lab-rhel-01", "socket:192.0.2.1:8000"},
+				}
 			},
 			stderr: "  warning  context.orphaned\n" +
 				"    the objects this context owned were abandoned and are no longer managed\n",

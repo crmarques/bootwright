@@ -85,12 +85,16 @@ func heldUpdate(name string, held Disposition) error {
 	return diagnostics.NewFailureWithRemediation("context.state", cause, "", remedy+", then repeat the update")
 }
 
-func heldDeletion(name string, held Disposition) error {
+func heldDeletion(name string, held Disposition, owned []OwnedObject) error {
 	cause, remedy, named := heldCause(name, held)
 	if !named {
-		return orphanRefusal(name)
+		return orphanRefusal(name, owned)
 	}
-	return UnsafeDeleteWithRemediation(cause+"; deleting it would orphan what it owns",
+	message := cause + "; deleting it would orphan what it owns"
+	if list := DescribeOwnedObjects(name, owned); list != "" {
+		message += ". The inventory names " + list
+	}
+	return UnsafeDeleteWithRemediation(message,
 		remedy+", then repeat the deletion; where the records refuse, abandon what it owns with bootwright context delete --name "+name+" --purge --allow-orphans")
 }
 
@@ -159,8 +163,12 @@ func unreadableEvidenceRefusal(code, name string, cause error) error {
 
 // orphanRefusal is a default deletion's refusal of a context whose evidence
 // still attributes objects to it, naming status as their inventory.
-func orphanRefusal(name string) error {
-	return UnsafeDeleteWithRemediation("context "+name+" still owns realized objects; deleting it would orphan them",
+func orphanRefusal(name string, owned []OwnedObject) error {
+	message := "context " + name + " still owns realized objects; deleting it would orphan them"
+	if list := DescribeOwnedObjects(name, owned); list != "" {
+		message += ". The inventory names " + list
+	}
+	return UnsafeDeleteWithRemediation(message,
 		"review them with bootwright status --context "+name+" and bootwright diff --context "+name+
 			", which also lists what the selected input no longer declares, then remove them with bootwright destroy --context "+name+
 			"; where that destroy refuses over damaged records, abandon them with bootwright context delete --name "+name+" --purge --allow-orphans")

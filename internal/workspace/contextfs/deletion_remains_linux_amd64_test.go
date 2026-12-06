@@ -6,6 +6,7 @@ import (
 	"context"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -72,5 +73,51 @@ func TestTheDeletionReadsWhatTheLastDestroyLeftUnderItsLease(t *testing.T) {
 	}
 	if unleased != nil || opened != 1 || !reflect.DeepEqual(leased, want) {
 		t.Fatalf("the deletion read %+v before its lease and %+v under it, opening %d stores", unleased, leased, opened)
+	}
+}
+
+type ownedDeletionStore struct{ lastDestroyStore }
+
+func (ownedDeletionStore) BlockStates(context.Context, string, reconciliation.Plan) (reconciliation.BlockStates, error) {
+	return reconciliation.BlockStates{"cache": reconciliation.BlockDone}, nil
+}
+
+func (ownedDeletionStore) Block(context.Context, string, string) (operationstore.BlockRecord, error) {
+	return operationstore.BlockRecord{}, nil
+}
+
+func (ownedDeletionStore) LostBlockRecords(context.Context, string, reconciliation.Plan) ([]string, error) {
+	return nil, nil
+}
+
+func TestOwnedObjectsReadsUnderTheHeldLease(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	store, record := lifecycleFixture(t)
+	opened := 0
+	store.options.Operations = func(records, _ operationstore.Area) lifecycle.OperationStore {
+		opened++
+		return ownedDeletionStore{lastDestroyStore: lastDestroyStore{records: records}}
+	}
+	want := []contexts.OwnedObject{{Kind: "ArtifactServer", Name: "cache", Life: "retained"}}
+	err := store.TransactDeletion(ctx, record.Name, func(tx contexts.Transaction) error {
+		if objects, err := tx.OwnedObjects(ctx, record.Name); err == nil || objects != nil || opened != 0 {
+			t.Fatalf("inventory before the lease = %+v (%v), opened %d stores", objects, err, opened)
+		}
+		if _, err := tx.MutationState(ctx, record.Name); err != nil {
+			return err
+		}
+		if _, err := tx.OwnedObjects(ctx, "another"); err == nil {
+			t.Fatal("inventory read crossed the named context")
+		}
+		objects, err := tx.OwnedObjects(ctx, record.Name)
+		if err != nil || !reflect.DeepEqual(objects, want) || opened != 1 {
+			t.Fatalf("inventory under the lease = %+v (%v), opened %d stores", objects, err, opened)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

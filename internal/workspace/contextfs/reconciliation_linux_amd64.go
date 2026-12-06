@@ -355,6 +355,44 @@ func (t *transaction) Remains(ctx context.Context, name string) (reconciliation.
 	return lifecycle.LastRemains(ctx, t.store.options.Operations(records, logs))
 }
 
+func (t *transaction) OwnedObjects(ctx context.Context, name string) ([]contexts.OwnedObject, error) {
+	if err := t.available(ctx); err != nil {
+		return nil, err
+	}
+	dir := t.leases[name]
+	if _, read := t.indexes[name]; !read || dir == nil {
+		return nil, state("the owned inventory is read only with the context's mutation evidence")
+	}
+	active := true
+	defer func() { active = false }()
+	live := func() bool { return active }
+	records := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, active: live, readOnly: true}
+	logs := &operationArea{store: t.store, subtree: operationLogs, context: dir, name: name, active: live, readOnly: true, logged: true}
+	var store lifecycle.OperationStore
+	if makeStore := t.store.options.Operations; makeStore != nil {
+		store = makeStore(records, logs)
+	} else {
+		store = operationstore.New(records, logs, nil)
+	}
+	inventory, err := lifecycle.ReadInventory(ctx, store)
+	if err != nil {
+		if operationstore.RecordUnreadable(err) || slices.ContainsFunc(diagnostics.Of(err), func(reported diagnostics.Diagnostic) bool {
+			return reported.Cause == diagnostics.CauseRecords && reported.Recovery == diagnostics.RecoveryAbandonContext ||
+				reported.Code == "records.plan-invalid" || reported.Code == "records.plan-too-large"
+		}) {
+			err = errors.Join(contexts.ErrUnreadableEvidence, err)
+		}
+		return nil, err
+	}
+	var owned []contexts.OwnedObject
+	for _, object := range inventory {
+		if life := object.HeldLife(); life != reconciliation.LifeAbsent {
+			owned = append(owned, contexts.OwnedObject{Kind: object.Kind, Name: object.Object, Life: string(life)})
+		}
+	}
+	return owned, nil
+}
+
 func (t *transaction) CurrentOperation(ctx context.Context, name string) (*contexts.CurrentOperation, error) {
 	if err := t.available(ctx); err != nil {
 		return nil, err

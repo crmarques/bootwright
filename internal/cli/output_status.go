@@ -38,7 +38,7 @@ type statusOwned struct {
 	Kind     string `json:"kind"`
 	Name     string `json:"name"`
 	Life     string `json:"life"`
-	Declared bool   `json:"declared"`
+	Declared *bool  `json:"declared,omitempty"`
 }
 
 type statusHolder struct {
@@ -306,10 +306,14 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 		})
 	}
 	for _, owned := range result.Owned {
-		out.Owned = append(out.Owned, statusOwned{
+		row := statusOwned{
 			Kind: escapeDisplayLine(owned.Kind), Name: escapeDisplayLine(owned.Name),
-			Life: escapeDisplayLine(string(owned.Life)), Declared: owned.Declared,
-		})
+			Life: escapeDisplayLine(string(owned.Life)),
+		}
+		if !owned.DeclarationUnreadable {
+			row.Declared = &owned.Declared
+		}
+		out.Owned = append(out.Owned, row)
 	}
 	if summary := result.Lifecycle; summary != nil {
 		blocks := make([]statusBlock, 0, len(summary.Blocks))
@@ -507,7 +511,7 @@ func writeStatusOwned(text *display, objects []lifecycle.OwnedObjectSummary) {
 	rows := make([][]string, 0, len(objects))
 	for _, object := range objects {
 		name := object.Kind + "/" + object.Name
-		if !object.Declared {
+		if !object.DeclarationUnreadable && !object.Declared {
 			name += " (no longer declared)"
 		}
 		rows = append(rows, []string{string(object.Life), name})

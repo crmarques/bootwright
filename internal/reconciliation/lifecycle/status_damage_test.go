@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -95,4 +96,24 @@ func TestStatusReadsARevisionThatNoLongerCompiles(t *testing.T) {
 			t.Fatalf("status over a cancelled compile = %v", err)
 		}
 	})
+}
+
+func TestUnreadableSelectionStillListsEveryHeldObjectBeforeDeletion(t *testing.T) {
+	names := make([]string, 65)
+	for index := range names {
+		names[index] = fmt.Sprintf("object-%02d", index+1)
+	}
+	h := newHarness(t, names...)
+	completeApply(t, h)
+	uncompiled(h)
+	status, err := h.service.Status(t.Context(), StatusRequest{ContextName: testContextName})
+	if err != nil || status == nil || len(status.Damaged) != 1 || status.Damaged[0].Scope != contexts.RevisionDamage ||
+		len(status.Owned) != len(names) || len(status.Clusters) != 0 || len(status.StorageClusters) != 0 {
+		t.Fatalf("status over an unreadable selection omitted the owned inventory: %+v (%v)", status, diagnostics.Of(err))
+	}
+	for index, object := range status.Owned {
+		if object.Name != names[index] || !object.DeclarationUnreadable || object.Life != reconciliation.LifeRealized {
+			t.Errorf("owned row %d = %+v", index, object)
+		}
+	}
 }

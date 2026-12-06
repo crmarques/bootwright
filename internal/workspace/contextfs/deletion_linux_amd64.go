@@ -595,6 +595,13 @@ func (d *deletionTransaction) OperationIndex(ctx context.Context, name string) (
 	return d.tx.OperationIndex(ctx, name)
 }
 
+func (d *deletionTransaction) OwnedObjects(ctx context.Context, name string) ([]contexts.OwnedObject, error) {
+	if err := d.scoped(name); err != nil {
+		return nil, err
+	}
+	return d.tx.OwnedObjects(ctx, name)
+}
+
 func (d *deletionTransaction) CurrentOperation(ctx context.Context, name string) (*contexts.CurrentOperation, error) {
 	if err := d.scoped(name); err != nil {
 		return nil, err

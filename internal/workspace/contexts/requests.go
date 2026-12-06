@@ -91,6 +91,12 @@ const (
 // the objects it abandons, with why they cannot be listed when they cannot.
 // Lost reports a context whose directory, and the keyring in it, is gone
 // already.
+type OwnedObject struct {
+	Kind string
+	Name string
+	Life string
+}
+
 type DeletionPlan struct {
 	Context       string
 	Mode          Mode
@@ -98,6 +104,7 @@ type DeletionPlan struct {
 	Reservations  []string
 	Exclusive     []string
 	Abandons      Abandonment
+	Owned         []OwnedObject
 	Reason        string
 	Lost          bool
 	WorkAreas     []WorkArea
@@ -122,6 +129,7 @@ type DeleteResult struct {
 	Outcome          string
 	CurrentCleared   bool
 	OrphansAbandoned bool
+	Abandoned        []OwnedObject
 	// ReleasedReservations are the host resource keys the deleted context
 	// reserved, which another context may now reserve.
 	ReleasedReservations []string

@@ -628,3 +628,25 @@ func TestRemovalInventoryRefusesAnOversizedMergedSource(t *testing.T) {
 		t.Fatalf("oversized merged apply yielded inventory %+v and refusal %+v", read, diagnostics.Of(err))
 	}
 }
+
+func TestAbandonmentInventoryRefusesMissingRecordsRatherThanListingPartOfAnApply(t *testing.T) {
+	h := newHarness(t, "alpha", "bravo")
+	completeApply(t, h)
+	ctx := t.Context()
+	store := lineageReader(h)
+	complete, err := ReadInventory(ctx, store)
+	if err != nil || len(complete) != 2 {
+		t.Fatalf("inventory before damage = %+v (%v)", complete, diagnostics.Of(err))
+	}
+	operation := currentOperation(t, h)
+	lose(h, operation+"/blocks/bravo/")
+	objects, err := ReadInventory(ctx, lineageReader(h))
+	if firstCode(err) != "engine.records-damaged" || objects != nil {
+		t.Fatalf("inventory with a missing block = %+v (%v)", objects, diagnostics.Of(err))
+	}
+	lose(h, "index.json")
+	objects, err = ReadInventory(ctx, lineageReader(h))
+	if firstCode(err) != "engine.records-damaged" || objects != nil {
+		t.Fatalf("inventory with a missing current index = %+v (%v)", objects, diagnostics.Of(err))
+	}
+}

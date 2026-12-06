@@ -182,6 +182,14 @@ func writeContextDelete(out, errOut io.Writer, result *contexts.DeleteResult) er
 		fields = append(fields, field{Label: "Reservations released", Value: strings.Join(result.ReleasedReservations, ", ")})
 	}
 	text.fields(fields...)
+	if len(result.Abandoned) != 0 {
+		text.section("Abandoned objects")
+		rows := make([][]string, 0, len(result.Abandoned))
+		for _, object := range result.Abandoned {
+			rows = append(rows, []string{object.Life, object.Kind + "/" + object.Name})
+		}
+		text.resourceTable([]string{"Life", "Object"}, rows, tableStyle{Kind: "abandoned object", Identity: 1, States: []int{0}})
+	}
 	return text.writeTo(out)
 }
 

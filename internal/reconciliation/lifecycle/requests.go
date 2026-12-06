@@ -496,9 +496,10 @@ type ContextPath struct {
 }
 
 type OwnedObjectSummary struct {
-	Kind, Name string
-	Life       reconciliation.Life
-	Declared   bool
+	Kind, Name            string
+	Life                  reconciliation.Life
+	Declared              bool
+	DeclarationUnreadable bool
 }
 
 type StatusResult struct {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -129,6 +130,10 @@ func TestTheOrphanedDeletionInventoryGolden(t *testing.T) {
 		{Kind: "cluster", Object: "sno", Machine: "controller"},
 		{Kind: "machine", Object: "rhel-01"},
 	}}
+	r.owned = map[string][]contexts.OwnedObject{"example": {
+		{Kind: "Machine", Name: "rhel-01", Life: "abandoned"},
+		{Kind: "OpenShiftCluster", Name: "compact", Life: "retained"},
+	}}
 	edited := desiredstate.Sources{Roots: []string{"/synthetic/input"}, Files: []desiredstate.SourceFile{
 		desiredstate.NewSourceFile("/synthetic/input/environment.yaml", []byte(environmentInput)),
 	}}
@@ -148,4 +153,54 @@ func TestTheOrphanedDeletionInventoryGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	matchesTextGolden(t, "deletion-orphaned-inventory", append(data, '\n'))
+}
+
+func TestTheOrphanRefusalListsSixtyFourObjects(t *testing.T) {
+	r := existingRepository(t)
+	r.evidence["example"] = []byte(`{"version":1,"operation":"applied","ownership":"retained"}`)
+	owned := make([]contexts.OwnedObject, 70)
+	for index := range owned {
+		owned[index] = contexts.OwnedObject{
+			Kind: "Machine", Name: fmt.Sprintf("fixture-%02d", index+1), Life: "realized",
+		}
+	}
+	r.owned = map[string][]contexts.OwnedObject{"example": owned}
+	delete := service(t, r, sourceFixture("/synthetic/input"))
+	request := contexts.DeleteRequest{Name: "example", Purge: true}
+	_, err := delete.Delete(t.Context(), request)
+	requireCode(t, err, "context.unsafe-delete")
+	refused := diagnostics.Of(err)[0].Message
+	request.AllowOrphans = true
+	result, err := delete.Delete(t.Context(), request)
+	if err != nil || result == nil || !slices.Equal(result.Abandoned, owned) || r.deletionPlan == nil || !slices.Equal(r.deletionPlan.Owned, owned) {
+		t.Fatalf("acknowledged abandonment = %+v, plan = %+v, error = %v", result, r.deletionPlan, err)
+	}
+	preview := contexts.DescribeOwnedObjects("example", r.deletionPlan.Owned)
+	for _, text := range []string{refused, preview, r.confirmed} {
+		if !strings.Contains(text, "Machine/fixture-64 (realized)") || strings.Contains(text, "Machine/fixture-65") ||
+			!strings.Contains(text, "and 6 more, which bootwright status --context example lists") {
+			t.Fatalf("the bounded listing reads %q", text)
+		}
+	}
+	data, err := json.MarshalIndent(map[string]string{"refused": refused, "preview": preview, "confirmation": r.confirmed}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	matchesTextGolden(t, "deletion-orphaned-inventory-64", append(data, '\n'))
+}
+
+func TestTheAbandonedListConfirmedIsTheListDeleted(t *testing.T) {
+	r := existingRepository(t)
+	r.evidence["example"] = []byte(`{"version":1,"operation":"applied","ownership":"retained"}`)
+	r.owned = map[string][]contexts.OwnedObject{"example": {{Kind: "Machine", Name: "fixture", Life: "unproved"}}}
+	r.confirming = func() {
+		r.owned["example"][0].Life = "retained"
+	}
+	result, err := service(t, r, sourceFixture("/synthetic/input")).Delete(t.Context(), contexts.DeleteRequest{
+		Name: "example", Purge: true, AllowOrphans: true,
+	})
+	if err == nil || result != nil || slices.Contains(r.calls, "delete") ||
+		!strings.Contains(diagnostics.Of(err)[0].Message, "was being confirmed") {
+		t.Fatalf("changed inventory deletion = %+v, error = %v, calls = %v", result, diagnostics.Of(err), r.calls)
+	}
 }

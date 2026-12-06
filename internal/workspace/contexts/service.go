@@ -576,6 +576,9 @@ func deleteAction(plan DeletionPlan) string {
 	case plan.Abandons == AbandonsUnlisted:
 		return "delete with orphaned objects that cannot be listed (" + plan.Reason + "), removing" + custody + left
 	case plan.Abandons == AbandonsOwned:
+		if owned := DescribeOwnedObjects(plan.Context, plan.Owned); owned != "" {
+			return "delete, abandoning " + owned + ", freeing the exclusive keys the plan names, and removing" + custody + left
+		}
 		return "delete, abandoning the objects bootwright status --context " + plan.Context + " and bootwright diff --context " +
 			plan.Context + " list, freeing the exclusive keys the plan names, and removing" + custody + left
 	}
@@ -643,7 +646,7 @@ func (s Service) Delete(ctx context.Context, request DeleteRequest) (*DeleteResu
 		if err := tx.Delete(ctx, record); err != nil {
 			return err
 		}
-		result = &DeleteResult{Name: record.Name, Outcome: "deleted", OrphansAbandoned: plan.Abandons != AbandonsNone, ReleasedReservations: plan.Reservations}
+		result = &DeleteResult{Name: record.Name, Outcome: "deleted", OrphansAbandoned: plan.Abandons != AbandonsNone, Abandoned: plan.Owned, ReleasedReservations: plan.Reservations}
 		if selected.Name == record.Name {
 			if err := s.options.Selection.Clear(ctx, selected); err != nil {
 				return StateError("context was deleted, but its current selection could not be cleared")
@@ -717,7 +720,9 @@ func (s Service) confirmDeletion(ctx context.Context, request DeleteRequest) (*d
 		return nil, err
 	}
 	if _, err := s.confirmPresented(ctx, false, confirm.Question{Kind: confirm.DeleteContext, Context: decided.record.Name, Detail: deleteAction(decided.plan)}, func(presenter Presenter) error {
-		return presenter.PresentDeletion(ctx, decided.plan)
+		plan := decided.plan
+		plan.Owned = slices.Clone(plan.Owned)
+		return presenter.PresentDeletion(ctx, plan)
 	}); err != nil {
 		return nil, err
 	}
@@ -730,8 +735,7 @@ func (s Service) confirmDeletion(ctx context.Context, request DeleteRequest) (*d
 func (s Service) decideDeletion(ctx context.Context, tx Transaction, record Record, allowOrphans bool) (DeletionPlan, error) {
 	plan := DeletionPlan{Context: record.Name, Mode: record.Mode, Revision: record.Revision, Abandons: AbandonsNone}
 	if record.Mode == Ready {
-		var err error
-		if plan.Abandons, plan.Reason, plan.Lost, err = s.abandonment(ctx, tx, record.Name, allowOrphans); err != nil {
+		if err := s.abandonment(ctx, tx, &plan, allowOrphans); err != nil {
 			return DeletionPlan{}, err
 		}
 	}
@@ -765,26 +769,65 @@ func (s Service) decideDeletion(ctx context.Context, tx Transaction, record Reco
 // lease refuses before anything else, and whether the context is lost. A
 // context that owns objects, or whose directory or evidence leaves what it
 // owns unlisted, is deleted only with the orphan acknowledgement.
-func (s Service) abandonment(ctx context.Context, tx Transaction, name string, allowOrphans bool) (Abandonment, string, bool, error) {
+func (s Service) abandonment(ctx context.Context, tx Transaction, plan *DeletionPlan, allowOrphans bool) error {
+	name := plan.Context
 	disposition, err := s.disposition(ctx, tx, name)
 	switch {
 	case errors.Is(err, ErrLostContext):
 		if !allowOrphans {
-			return "", "", false, err
+			return err
 		}
-		return AbandonsUnlisted, "its directory is gone", true, nil
+		plan.Abandons, plan.Reason, plan.Lost = AbandonsUnlisted, "its directory is gone", true
+		return nil
 	case errors.Is(err, ErrUnreadableEvidence):
 		if !allowOrphans {
-			return "", "", false, unreadableEvidenceRefusal("context.unsafe-delete", name, err)
+			return unreadableEvidenceRefusal("context.unsafe-delete", name, err)
 		}
-		return AbandonsUnlisted, "its mutation evidence cannot be read", false, nil
-	case err != nil:
-		return "", "", false, err
-	case !disposition.Dispose:
-		if !allowOrphans {
-			return "", "", false, heldDeletion(name, disposition)
-		}
-		return AbandonsOwned, "", false, nil
+		plan.Abandons, plan.Reason = AbandonsUnlisted, "its mutation evidence cannot be read"
+		return nil
+	case err != nil || disposition.Dispose:
+		return err
 	}
-	return AbandonsNone, "", false, nil
+
+	if disposition.Hold == HoldUnregistered {
+		if !allowOrphans {
+			return heldDeletion(name, disposition, nil)
+		}
+		plan.Abandons, plan.Reason = AbandonsUnlisted, "the apply had not registered an operation"
+		return nil
+	}
+	owned, err := tx.OwnedObjects(ctx, name)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	if errors.Is(err, ErrUnreadableEvidence) {
+		if !allowOrphans {
+			return heldDeletion(name, disposition, nil)
+		}
+		plan.Abandons, plan.Reason = AbandonsUnlisted, "its owned inventory cannot be read"
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !allowOrphans {
+		return heldDeletion(name, disposition, owned)
+	}
+	plan.Abandons, plan.Owned = AbandonsOwned, owned
+	return nil
+}
+
+// DescribeOwnedObjects limits the deletion preview, refusal, and prompt to
+// 64 names. The deletion result retains every object in the checked list.
+func DescribeOwnedObjects(name string, owned []OwnedObject) string {
+	const visible = 64
+	entries := make([]string, 0, min(visible, len(owned)))
+	for _, object := range owned[:min(visible, len(owned))] {
+		entries = append(entries, object.Kind+"/"+object.Name+" ("+object.Life+")")
+	}
+	result := strings.Join(entries, ", ")
+	if remaining := len(owned) - visible; remaining > 0 {
+		result += " and " + strconv.Itoa(remaining) + " more, which bootwright status --context " + name + " lists"
+	}
+	return result
 }

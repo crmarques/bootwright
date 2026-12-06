@@ -126,23 +126,11 @@ func (s Service) Ownership(ctx context.Context, contextName string) (map[string]
 	owned := map[string]ObjectOwnership{}
 	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
 		store := s.store(view)
-		index, err := store.Index(ctx)
-		if err != nil || index.Current == "" {
+		current, err := indexedInventoryMember(ctx, store)
+		if err != nil || current.operation.ID == "" {
 			return err
 		}
-		operation, err := store.ReadOperation(ctx, index.Current)
-		if err != nil {
-			return err
-		}
-		plan, err := store.ReadPlan(ctx, operation.ID)
-		if err != nil {
-			return err
-		}
-		states, err := store.BlockStates(ctx, operation.ID, plan)
-		if err != nil {
-			return err
-		}
-		inventory, err := ownedInventory(ctx, store, lineageMember{operation: operation, plan: plan, states: states})
+		inventory, err := ownedInventory(ctx, store, current)
 		if err != nil {
 			return err
 		}
@@ -305,9 +293,11 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	result.Clusters = realizedClusters(result.Clusters, realized)
 	result.StorageClusters = realizedStorage(result.StorageClusters, realized)
 	result.Shared = realizedServices(result.Shared, realized)
-	if selected != nil && !damaged {
-		addOwnedStatusRows(result, *selected, read)
+	declarations := selected
+	if damaged {
+		declarations = nil
 	}
+	addOwnedStatusRows(result, declarations, read)
 	if slices.ContainsFunc(result.Damaged, func(damage contexts.Damage) bool { return damage.Scope == contexts.OperationRecordDamage }) {
 		return result, selected, nil
 	}
@@ -819,18 +809,21 @@ func refusedServices(services []ServiceSummary, refused []string) []ServiceSumma
 	return services
 }
 
-func addOwnedStatusRows(result *StatusResult, selected api.Catalog, read inventoryRead) {
+func addOwnedStatusRows(result *StatusResult, selected *api.Catalog, read inventoryRead) {
 	for _, object := range read.inventory {
 		life := object.HeldLife()
 		if life == reconciliation.LifeAbsent {
 			continue
 		}
 		kind := api.Kind(object.Kind)
-		_, declared := selected.Find(kind, object.Object)
+		declared := false
+		if selected != nil {
+			_, declared = selected.Find(kind, object.Object)
+		}
 		result.Owned = append(result.Owned, OwnedObjectSummary{
-			Kind: object.Kind, Name: object.Object, Life: life, Declared: declared,
+			Kind: object.Kind, Name: object.Object, Life: life, Declared: declared, DeclarationUnreadable: selected == nil,
 		})
-		if declared {
+		if declared || selected == nil {
 			continue
 		}
 		category, _ := api.CategoryOf(kind)

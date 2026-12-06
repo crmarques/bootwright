@@ -79,11 +79,18 @@ type contextAdmissionPresentation struct {
 func (contextAdmissionPresentation) resultKind() string { return "ContextAdmission" }
 
 type contextDeletionPresentation struct {
-	Name                 string   `json:"name"`
-	Outcome              string   `json:"outcome"`
-	CurrentCleared       bool     `json:"currentCleared"`
-	OrphansAbandoned     bool     `json:"orphansAbandoned"`
-	ReleasedReservations []string `json:"releasedReservations"`
+	Name                 string               `json:"name"`
+	Outcome              string               `json:"outcome"`
+	CurrentCleared       bool                 `json:"currentCleared"`
+	OrphansAbandoned     bool                 `json:"orphansAbandoned"`
+	Abandoned            []contextOwnedObject `json:"abandoned"`
+	ReleasedReservations []string             `json:"releasedReservations"`
+}
+
+type contextOwnedObject struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	Life string `json:"life"`
 }
 
 func (contextDeletionPresentation) resultKind() string { return "ContextDeletion" }

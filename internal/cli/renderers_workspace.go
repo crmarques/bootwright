@@ -103,6 +103,12 @@ func renderContextDelete() commandRenderer {
 			}
 			d := result.deletion
 			shown := contextDeletionPresentation{Name: escapeDisplayLine(d.Name), Outcome: escapeDisplayLine(d.Outcome), CurrentCleared: d.CurrentCleared, OrphansAbandoned: d.OrphansAbandoned, ReleasedReservations: displayLines(d.ReleasedReservations)}
+			shown.Abandoned = make([]contextOwnedObject, 0, len(d.Abandoned))
+			for _, object := range d.Abandoned {
+				shown.Abandoned = append(shown.Abandoned, contextOwnedObject{
+					Kind: escapeDisplayLine(object.Kind), Name: escapeDisplayLine(object.Name), Life: escapeDisplayLine(object.Life),
+				})
+			}
 			var reported []diagnostic
 			if d.OrphansAbandoned {
 				reported = []diagnostic{{Severity: "warning", Code: "context.orphaned", Message: "the objects this context owned were abandoned and are no longer managed"}}

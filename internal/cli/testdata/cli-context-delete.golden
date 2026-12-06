@@ -4,3 +4,7 @@
     Current cleared        false
     Orphans abandoned      true
     Reservations released  libvirt-domain:bootwright-lab-rhel-01, socket:192.0.2.1:8000
+
+  Abandoned objects
+  Life       Object
+  retained   Machine/rhel-01

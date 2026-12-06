@@ -98,6 +98,9 @@ func (p *ContextPlanPresenter) PresentDeletion(ctx context.Context, plan context
 func abandonedObjects(plan contexts.DeletionPlan) string {
 	switch plan.Abandons {
 	case contexts.AbandonsOwned:
+		if owned := contexts.DescribeOwnedObjects(plan.Context, plan.Owned); owned != "" {
+			return owned
+		}
 		return "abandoned unmanaged; bootwright status --context " + plan.Context + " and bootwright diff --context " + plan.Context +
 			" list them, diff also what the selected input no longer declares"
 	case contexts.AbandonsUnlisted:

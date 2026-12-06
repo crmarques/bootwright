@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -40,5 +42,26 @@ func TestPendingAndWarningsUseAmberDistinctFromErrors(t *testing.T) {
 	}
 	if got := styleState("[FAIL]", options); got != "\x1b[38;5;160m[FAIL]\x1b[0m" {
 		t.Errorf("[FAIL] uses %q, want red", got)
+	}
+}
+
+func TestStatusOmitsUnknownDeclarationMembership(t *testing.T) {
+	status := &lifecycle.StatusResult{
+		Context: lifecycle.ContextIdentity{Name: "synthetic"},
+		Owned:   []lifecycle.OwnedObjectSummary{{Kind: "Machine", Name: "fixture-65", Life: "realized", DeclarationUnreadable: true}},
+	}
+	var out bytes.Buffer
+	if err := writeLifecycleStatus(&out, status, false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Machine/fixture-65") || strings.Contains(out.String(), "no longer declared") {
+		t.Fatalf("status inferred declaration membership from unreadable input: %s", &out)
+	}
+	out.Reset()
+	if err := writeLifecycleStatus(&out, status, true); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"owned":[{"kind":"Machine","name":"fixture-65","life":"realized"}]`) {
+		t.Fatalf("status lost the owned object or added an unknown declaration value: %s", &out)
 	}
 }

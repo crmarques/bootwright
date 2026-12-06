@@ -5,9 +5,7 @@
     Keyring          removed with every secret version it holds
     Reservations     libvirt-domain:bootwright-lab-rhel-01, media:rhel-9.iso,
                      socket:192.0.2.1:8000
-    Owned objects    abandoned unmanaged; bootwright status --context retired and bootwright
-                     diff --context retired list them, diff also what the selected input no
-                     longer declares
+    Owned objects    Machine/rhel-01 (retained), OpenShiftCluster/sno (realized)
     Work areas       left in place with the material their installations were given: cluster
                      sno on Machine controller; machine rhel-01 on Machine controller
     Freed keys       libvirt-domain:bootwright-lab-rhel-01, socket:192.0.2.1:8000; another

@@ -294,3 +294,31 @@ func TestContextCheckReportsProposedInputWithoutClaimingPublication(t *testing.T
 		}
 	}
 }
+
+func TestStructuredDeletionReportsEveryAbandonedObject(t *testing.T) {
+	for _, owned := range [][]contexts.OwnedObject{
+		nil,
+		{{Kind: "Machine", Name: "synthetic", Life: "retained"}, {Kind: "OpenShiftCluster", Name: "sno", Life: "abandoned"}},
+	} {
+		var out, errOut bytes.Buffer
+		record := &dispatchRecord{result: commandResult{deletion: &contexts.DeleteResult{
+			Name: "example", Outcome: "deleted", OrphansAbandoned: len(owned) != 0, Abandoned: owned,
+		}}}
+		code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(t.Context(),
+			[]string{"context", "delete", "--name", "example", "--purge", "--allow-orphans", "--yes", "--output", "json"})
+		if code != 0 || errOut.Len() != 0 {
+			t.Fatalf("context delete exit %d, output %s, stderr %s", code, &out, &errOut)
+		}
+		result := structuredDocument(t, out.String())["result"].(map[string]any)
+		rows, array := result["abandoned"].([]any)
+		if !array || len(rows) != len(owned) {
+			t.Fatalf("abandoned inventory = %+v", result["abandoned"])
+		}
+		for i, object := range owned {
+			row := rows[i].(map[string]any)
+			if row["kind"] != object.Kind || row["name"] != object.Name || row["life"] != object.Life {
+				t.Fatalf("abandoned row = %+v, want %+v", row, object)
+			}
+		}
+	}
+}

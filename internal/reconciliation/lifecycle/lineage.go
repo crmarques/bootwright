@@ -422,9 +422,64 @@ func ownedLineage(ctx context.Context, store recordReader, current lineageMember
 	return lineage{current}, nil
 }
 
-// ownedInventory reads the recorded lineage and refuses to report partial
-// ownership if the fold cannot establish a valid sequence.
+// ReadInventory reads the indexed ownership for an abandonment preview.
+// Missing records prevent the caller from confirming a partial list.
+func ReadInventory(ctx context.Context, store OperationStore) ([]reconciliation.OwnedObject, error) {
+	current, err := indexedInventoryMember(ctx, store)
+	if err != nil {
+		return nil, err
+	}
+	if current.operation.ID == "" {
+		return nil, engineRecordsDamaged.Fail("the index names no current operation for the retained ownership", "")
+	}
+	held, err := inventoryLineage(ctx, store, current)
+	if err != nil {
+		return nil, err
+	}
+	for _, member := range held {
+		if member.operation.State == reconciliation.OperationDone && pendingRemains(member.plan, member.states) {
+			return nil, engineRecordsDamaged.Fail("a completed operation in the owned inventory has unfinished step records", "")
+		}
+		lost, err := store.LostBlockRecords(ctx, member.operation.ID, member.plan)
+		if err != nil {
+			return nil, err
+		}
+		if len(lost) != 0 {
+			return nil, engineRecordsDamaged.Fail("an operation in the owned inventory has attempts without step records", "")
+		}
+	}
+	return inventoryFromLineage(held)
+}
+
+func indexedInventoryMember(ctx context.Context, store OperationStore) (lineageMember, error) {
+	index, err := store.Index(ctx)
+	if err != nil || index.Current == "" {
+		return lineageMember{}, err
+	}
+	operation, err := store.ReadOperation(ctx, index.Current)
+	if err != nil {
+		return lineageMember{}, err
+	}
+	plan, err := store.ReadPlan(ctx, operation.ID)
+	if err != nil {
+		return lineageMember{}, err
+	}
+	states, err := store.BlockStates(ctx, operation.ID, plan)
+	if err != nil {
+		return lineageMember{}, err
+	}
+	return lineageMember{operation: operation, plan: plan, states: states}, nil
+}
+
 func ownedInventory(ctx context.Context, store recordReader, current lineageMember) ([]reconciliation.OwnedObject, error) {
+	held, err := inventoryLineage(ctx, store, current)
+	if err != nil {
+		return nil, err
+	}
+	return inventoryFromLineage(held)
+}
+
+func inventoryLineage(ctx context.Context, store recordReader, current lineageMember) (lineage, error) {
 	if current.operation.Verb == reconciliation.Destroy && current.operation.Source == "" {
 		effects, err := settledEffects(ctx, store, current.operation.ID, current.plan, current.states)
 		if err != nil {
@@ -432,10 +487,10 @@ func ownedInventory(ctx context.Context, store recordReader, current lineageMemb
 		}
 		current.effects = effects
 	}
-	held, err := ownedLineage(ctx, store, current)
-	if err != nil {
-		return nil, err
-	}
+	return ownedLineage(ctx, store, current)
+}
+
+func inventoryFromLineage(held lineage) ([]reconciliation.OwnedObject, error) {
 	inventory := held.ownership().Inventory()
 	if inventory == nil {
 		return nil, engineRecordsDamaged.Fail("the current operation's recorded ownership cannot be folded", "")

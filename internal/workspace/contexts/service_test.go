@@ -83,6 +83,8 @@ type repository struct {
 	confirmed      string
 	reservations   map[string][]string
 	workAreas      map[string][]contexts.WorkArea
+	owned          map[string][]contexts.OwnedObject
+	ownedErr       error
 	remains        map[string]reconciliation.Remains
 	remainsErr     error
 	deletion       string
@@ -374,6 +376,14 @@ func (tx transaction) ExclusiveHostReservations(_ context.Context, name string) 
 	return slices.DeleteFunc(slices.Clone(tx.r.reservations[name]), func(key string) bool { return strings.HasPrefix(key, "media:") }), nil
 }
 
+func (tx transaction) OwnedObjects(_ context.Context, name string) ([]contexts.OwnedObject, error) {
+	tx.requireLock()
+	if !tx.r.leased {
+		tx.r.t.Fatal("owned objects read without the context lease")
+	}
+	return slices.Clone(tx.r.owned[name]), tx.r.ownedErr
+}
+
 func (tx transaction) Remains(_ context.Context, name string) (reconciliation.Remains, error) {
 	tx.requireLock()
 	return tx.r.remains[name], tx.r.remainsErr
@@ -444,7 +454,8 @@ func (c confirmer) Confirm(ctx context.Context, asked confirm.Question) error {
 	if c.r.confirming != nil {
 		c.r.confirming()
 	}
-	named := len(c.r.workAreas) != 0 && strings.HasPrefix(action, "delete, abandoning") || len(c.r.remains) != 0 && strings.HasPrefix(action, "delete, leaving")
+	named := (len(c.r.workAreas) != 0 || len(c.r.owned[name]) != 0) && strings.HasPrefix(action, "delete, abandoning") || len(c.r.remains) != 0 && strings.HasPrefix(action, "delete, leaving")
+	named = named || errors.Is(c.r.ownedErr, contexts.ErrUnreadableEvidence) && strings.Contains(action, "its owned inventory cannot be read")
 	if name == "" || action != "update" && action != "delete" && action != orphanAction && action != unreadableAction && !lost && !named {
 		c.r.t.Fatal("unexpected confirmation request", action, name)
 	}
@@ -1917,5 +1928,26 @@ func TestContextCurrentShowsItsDamage(t *testing.T) {
 	current, err := contexts.New(nil, nil, r, guard{r}, confirmer{r}, options(r)).Current(context.Background(), contexts.CurrentRequest{})
 	if err != nil || current.Context.Name != "example" || current.Context.Damage == nil || *current.Context.Damage != damagedExample() {
 		t.Fatalf("the current damaged context = %#v (%v)", current, err)
+	}
+}
+
+func TestDeletionTreatsAnUnreadableOwnedInventoryAsUnlisted(t *testing.T) {
+	r := existingRepository(t)
+	r.evidence["example"] = []byte(`{"version":1,"operation":"applied","ownership":"retained"}`)
+	r.owned = map[string][]contexts.OwnedObject{"example": {{Kind: "Machine", Name: "partial-list", Life: "realized"}}}
+	r.ownedErr = contexts.ErrUnreadableEvidence
+	s := service(t, r, sourceFixture("/synthetic/input"))
+	request := contexts.DeleteRequest{Name: "example", Purge: true}
+	result, err := s.Delete(t.Context(), request)
+	requireCode(t, err, "context.unsafe-delete")
+	if result != nil || slices.Contains(r.calls, "delete") {
+		t.Fatalf("unacknowledged deletion = %+v, calls = %v", result, r.calls)
+	}
+	request.AllowOrphans = true
+	result, err = s.Delete(t.Context(), request)
+	if err != nil || result == nil || !result.OrphansAbandoned || len(result.Abandoned) != 0 ||
+		r.deletionPlan == nil || r.deletionPlan.Abandons != contexts.AbandonsUnlisted ||
+		!strings.Contains(r.confirmed, "its owned inventory cannot be read") || strings.Contains(r.confirmed, "partial-list") {
+		t.Fatalf("acknowledged unlisted deletion = %+v, plan = %+v, confirmation = %q (%v)", result, r.deletionPlan, r.confirmed, err)
 	}
 }

@@ -1286,7 +1286,13 @@ rules a row cannot hold.
 | an entry the walk cannot verify as the context's own | none | none | `context.state`, with or without `--allow-orphans` | remove it, or unmount a mount point, beneath the state root, then repeat |
 
 [Status](cli/output.md#status-results) lists the owned inventory and marks
-objects that the selected input no longer declares.
+objects outside the selected input. For a purge that would abandon ownership,
+the refusal, preview, and confirmation name the first 64 objects as
+`Kind/name (life)`. An overflow count points to status before deletion.
+The structured deletion result includes the full checked list as
+`abandoned` rows with `kind`, `name`, and `life`. It carries an empty array
+when no objects can be listed. If the list changes during confirmation, the
+deletion refuses.
 
 A default `--purge` after a completed destroy reads pristine evidence and
 abandons nothing, but the destroy may have left effects in place: released

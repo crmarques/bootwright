@@ -618,7 +618,7 @@ func TestOwnedStatusListsAStartedObjectWithAnAbsentSibling(t *testing.T) {
 				t.Fatalf("the absent sibling should decide the raw state: %+v", inventory)
 			}
 			status := &StatusResult{}
-			addOwnedStatusRows(status, api.Catalog{}, inventoryRead{
+			addOwnedStatusRows(status, &api.Catalog{}, inventoryRead{
 				inventory: inventory, objects: map[string]RealizationStatus{"OpenShiftCluster/sno": RealizationPending},
 			})
 			if !test.want {
