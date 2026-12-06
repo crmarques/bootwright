@@ -815,9 +815,9 @@ and, for a registering request, the guest's registration through the identity
 channel and the worker's `inspect`. The bare-metal resolution leaves the BMC
 unread pending [B2108](milestones/m3.md#b2108). Completion requires no content
 and no registration of this installation. An `absent` or `foreign`
-registration, another marker, or no marker proves that no registration is left. Full completion is positive no effect. any content left, or this installation's own registration
-left, is a positive partial realization; and an unread registration is never
-completion or no effect but inconclusive. The installation's removal declares
+registration, another marker, or no marker proves that no registration is left.
+Full completion is positive no effect. Content or an owned registration left
+is positive partial realization. An unread registration is inconclusive. The installation's removal declares
 itself replay-safe, so the inconclusive reading admits one retry, which reads
 the guest again before any effect, and a registration still unread then
 stays unknown ([resolution outcomes](state-reconciliation.md#resolution-outcomes)).
