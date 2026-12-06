@@ -26,6 +26,7 @@ type decider struct {
 	proofs       decisionProofs
 	changeRemedy func(View) string
 	command      command
+	selection    reconciliation.Selection
 }
 
 func (s engine) decider(scope *reconciliation.PreparationScope) decider {
@@ -76,6 +77,7 @@ func (d decider) decide(ctx context.Context, view View, verb reconciliation.Verb
 	if verb != reconciliation.Apply && verb != reconciliation.Destroy {
 		return operationPlan{}, engineRequestDefect.Fail("a decision was asked for no verb; only apply and destroy decide", "")
 	}
+	d.selection = selection
 	decided, err := d.decideFrom(ctx, view, verb, selection)
 	decided.basis.context = view.Identity().Name
 	decided, err = d.withPhases(ctx, d.store(view), decided, err)
@@ -622,7 +624,11 @@ func (d decider) freshApply(ctx context.Context, view View, selection reconcilia
 	if err := d.planner.refuseUnsupported(state, d.preparation); err != nil {
 		return operationPlan{}, err
 	}
-	plan, binding, err := d.planner.planFrom(ctx, view, state, d.preparation)
+	pendable, err := d.planner.pendable(ctx, view, state, selection, false, nil)
+	if err != nil {
+		return operationPlan{}, err
+	}
+	plan, binding, err := d.planner.planFrom(ctx, view, state, d.preparation, pendable)
 	if err != nil {
 		return operationPlan{}, err
 	}
@@ -631,6 +637,9 @@ func (d decider) freshApply(ctx context.Context, view View, selection reconcilia
 	}
 	if len(plan.Blocks) == 0 {
 		return operationPlan{}, applyNothingDeclared.Fail("the selected Environment declares nothing this executable would create", "declare a managed infrastructure service, or see "+supportedExample)
+	}
+	if err := refuseWaitingTargets(view.Identity().Name, plan, binding, selection); err != nil {
+		return operationPlan{}, err
 	}
 	selection, err = bindSelection(view.Identity().Name, plan, selection)
 	if err != nil {

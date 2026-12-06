@@ -16,9 +16,9 @@ type recordingPlanner struct {
 	refuse            error
 }
 
-func (p *recordingPlanner) planFrom(ctx context.Context, view View, state *compilation.State, scope *reconciliation.PreparationScope) (reconciliation.Plan, capabilityBinding, error) {
+func (p *recordingPlanner) planFrom(ctx context.Context, view View, state *compilation.State, scope *reconciliation.PreparationScope, pendable []string) (reconciliation.Plan, capabilityBinding, error) {
 	p.planned = append(p.planned, scope)
-	return p.decisionPlanner.planFrom(ctx, view, state, scope)
+	return p.decisionPlanner.planFrom(ctx, view, state, scope, pendable)
 }
 
 func (p *recordingPlanner) refuseUnsupported(state *compilation.State, scope *reconciliation.PreparationScope) error {

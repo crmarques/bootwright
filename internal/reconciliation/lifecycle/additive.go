@@ -126,13 +126,17 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 	if err := d.planner.refuseUnsupported(after, d.preparation); err != nil {
 		return nil, refusal(err)
 	}
-	fresh, planned, err := d.planner.planFrom(ctx, view, after, d.preparation)
-	if err != nil {
-		return nil, verdict(err)
-	}
 	chain, err := lineageOf(ctx, store, lineageMember{operation: operation, plan: frozen, states: states})
 	if err != nil {
 		return nil, err
+	}
+	pendable, err := d.planner.pendable(ctx, view, after, d.selection, false, chain.definitions())
+	if err != nil {
+		return nil, verdict(err)
+	}
+	fresh, planned, err := d.planner.planFrom(ctx, view, after, d.preparation, pendable)
+	if err != nil {
+		return nil, verdict(err)
 	}
 	held, err := chain.plan()
 	if err != nil {
@@ -152,7 +156,7 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 	if delta.Count(reconciliation.Added) == 0 {
 		return nil, nil
 	}
-	if err := d.refuseNewReservations(ctx, view, before, planned); err != nil {
+	if err := d.refuseNewReservations(ctx, view, before, planned, pendable); err != nil {
 		return nil, err
 	}
 	admission, err := d.admission(ctx, view, chain, held, fresh)
@@ -172,8 +176,8 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 	return admission, nil
 }
 
-func (d decider) refuseNewReservations(ctx context.Context, view View, before *compilation.State, after capabilityBinding) error {
-	_, held, err := d.planner.planFrom(ctx, view, before, d.preparation)
+func (d decider) refuseNewReservations(ctx context.Context, view View, before *compilation.State, after capabilityBinding, pendable []string) error {
+	_, held, err := d.planner.planFrom(ctx, view, before, d.preparation, pendable)
 	if err != nil {
 		return verdict(err)
 	}

@@ -3,8 +3,9 @@ package lifecycle
 import (
 	"context"
 	"slices"
-	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
@@ -17,7 +18,6 @@ func (s Service) automaticPreparation(ctx context.Context, name string, selectio
 		return nil, false, nil
 	}
 	var scope *reconciliation.PreparationScope
-	var outside []string
 	err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {
 		if !preview {
 			if err := checkMutationLease(ctx, view); err != nil {
@@ -45,16 +45,11 @@ func (s Service) automaticPreparation(ctx context.Context, name string, selectio
 				return nil
 			}
 		}
-		scope, outside, err = s.automaticScope(ctx, view, selection)
+		scope, _, err = s.automaticScope(ctx, view, selection)
 		return err
 	})
 	if err != nil || scope == nil {
 		return nil, false, err
-	}
-	if len(outside) != 0 {
-		return nil, false, applyTargetBeforePreparation.Fail(
-			"missing inventory for Machines outside the selected targets: "+strings.Join(outside, ", "),
-			"complete inventory for those Machines with "+contextCommand(name, "machine discover", "--name", strings.Join(outside, ","), "--stage", "controller")+" and review the scoped apply again")
 	}
 	if selection.Until != "" {
 		return nil, false, applyUntilBeforePreparation.Fail("the add-on boundary cannot be planned before preparation completes", "run "+contextCommand(name, "apply")+" to complete preparation and review the resolved installation plan before selecting --until")
@@ -92,16 +87,59 @@ func (s Service) automaticScope(ctx context.Context, view View, selection reconc
 		}
 		targets = slices.Clone(targets)
 		slices.Sort(targets)
-		scope = &reconciliation.PreparationScope{Kind: definition.Kind, Command: string(reconciliation.Apply), Targets: slices.Compact(targets), PreparePrerequisites: true}
 		if selection.Targeted() {
-			for _, target := range scope.Targets {
-				if !slices.Contains(selection.Machines, target) && !slices.ContainsFunc(members[target], func(owner string) bool { return slices.Contains(selection.Clusters, owner) }) {
-					outside = append(outside, target)
-				}
-			}
+			outside = outsideOf(slices.Compact(targets), selection, members)
 		}
+		scope = &reconciliation.PreparationScope{Kind: definition.Kind, Command: string(reconciliation.Apply), PreparePrerequisites: true,
+			Targets: slices.DeleteFunc(slices.Compact(targets), func(target string) bool { return slices.Contains(outside, target) })}
+	}
+	if scope != nil && len(scope.Targets) == 0 {
+		return nil, outside, nil
 	}
 	return scope, outside, nil
+}
+
+func outsideOf(targets []string, selection reconciliation.Selection, members map[string][]string) []string {
+	var outside []string
+	for _, target := range targets {
+		if !slices.Contains(selection.Machines, target) && !slices.ContainsFunc(members[target], func(owner string) bool { return slices.Contains(selection.Clusters, owner) }) {
+			outside = append(outside, target)
+		}
+	}
+	return outside
+}
+
+func (s engine) pendable(ctx context.Context, view View, state *compilation.State, selection reconciliation.Selection, every bool, owned []reconciliation.BlockDefinition) ([]string, error) {
+	if len(s.options.Preparations) == 0 || !every && !selection.Targeted() {
+		return nil, nil
+	}
+	controller, err := controllerMachine(state)
+	if err != nil {
+		return nil, err
+	}
+	return s.pendableIn(ctx, s.planInput(view, state, controller, nil), selection, owned)
+}
+
+func (s Service) pendableIn(ctx context.Context, input PlanInput, selection reconciliation.Selection, owned []reconciliation.BlockDefinition) ([]string, error) {
+	members := clusterMachineOwners(input.State.Effective())
+	var pendable []string
+	for _, definition := range s.options.Preparations {
+		if definition.Automatic == nil {
+			continue
+		}
+		targets, err := definition.Automatic(ctx, input, selection)
+		if err != nil {
+			return nil, err
+		}
+		pendable = append(pendable, outsideOf(targets, selection, members)...)
+	}
+	pendable = slices.DeleteFunc(pendable, func(machine string) bool {
+		return slices.ContainsFunc(owned, func(block reconciliation.BlockDefinition) bool {
+			return block.Kind == string(api.Machine) && block.Object == machine
+		})
+	})
+	slices.Sort(pendable)
+	return slices.Compact(pendable), nil
 }
 
 func (s engine) applyPrepared(ctx context.Context, request ApplyRequest, selection reconciliation.Selection, scope *reconciliation.PreparationScope) (*OperationResult, error) {

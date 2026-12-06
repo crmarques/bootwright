@@ -618,3 +618,74 @@ func TestEveryPendingClosureIsAComparedPartOfTheFullPlan(t *testing.T) {
 		}
 	})
 }
+
+// With one Ceph Machine's inventory missing, the plan of a scoped apply of
+// both OpenShift clusters of env-ha-shape holds both clusters' steps and no
+// step of that Machine or of either fdf add-on, runs no Ceph step, warns for
+// the Machine, and its entry check never reads the Machine.
+func TestTheEnvHaShapeScopedPlanInstallsBothClustersWithOneCephHostPending(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	state := envHaShapeDiscovery(t)
+	resolver, options, identity, scope := automaticPreparation(t, "env-ha-shape+discovery", state)
+	if scope == nil {
+		t.Fatal("env-ha-shape+discovery needs no preparation")
+	}
+	prepared, err := lifecycle.PlanPreparationOffline(ctx, resolver, options, identity, state, nil, *scope)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	var discovered []reconciliation.Block
+	for _, block := range prepared.Plan.Blocks {
+		if block.Implementation == diskdiscovery.DiscoveryImplementation {
+			discovered = append(discovered, block)
+		}
+	}
+	withheld := scope.Targets[0]
+	records := refinementInventories(t, state.Effective(), reconciliation.Plan{Verb: reconciliation.Apply, Blocks: discovered}, identity)
+	evidence := func(_ context.Context, kind, object string) ([]lifecycle.BlockEvidence, error) {
+		return slices.DeleteFunc(slices.Clone(records), func(r lifecycle.BlockEvidence) bool {
+			return r.Kind != kind || r.Object != object || r.Object == withheld
+		}), nil
+	}
+	selection, err := reconciliation.ParseSelection(nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection.Clusters = []string{"ocp-east", "ocp-west"}
+	planned, warnings, err := lifecycle.PlanScopedOffline(ctx, resolver, options, identity, state, evidence, selection)
+	if err != nil {
+		t.Fatalf("the scoped plan refuses: %v", diagnostics.Of(err))
+	}
+	bound, ok := selection.Bind(planned.Plan)
+	if !ok {
+		t.Fatal("the selection does not bind the scoped plan")
+	}
+	owners := map[string]bool{}
+	for _, block := range planned.Plan.Blocks {
+		if block.Kind == "CephCluster" && bound.Admits(block) {
+			t.Errorf("the scoped apply runs the Ceph step %s", block.ID)
+		}
+		for _, owner := range reconciliation.ClusterOwners(planned.Plan, block) {
+			owners[owner] = true
+		}
+		if block.Object == withheld || strings.Contains(block.ID, "fdf") {
+			t.Errorf("the scoped plan freezes %s (%s/%s), which waits for Machine/%s", block.ID, block.Kind, block.Object, withheld)
+		}
+	}
+	if !owners["ocp-east"] || !owners["ocp-west"] {
+		t.Errorf("the scoped plan installs the clusters %v", slices.Sorted(maps.Keys(owners)))
+	}
+	if !slices.ContainsFunc(warnings, func(warning diagnostics.Diagnostic) bool {
+		return warning.Code == "apply.inventory-pending" && strings.HasSuffix(warning.Message, "Machine/"+withheld)
+	}) {
+		t.Errorf("the scoped plan warns %+v", warnings)
+	}
+	entry, err := lifecycle.ContractEntry(ctx, resolver, planned.Plan, reconciliation.Plan{Verb: reconciliation.Destroy})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if slices.Contains(entry.Apply, withheld) || slices.ContainsFunc(entry.ApplyPreview, func(stop string) bool { return strings.Contains(stop, withheld) }) {
+		t.Errorf("the scoped apply's entry reads %v and previews %v, naming Machine/%s", entry.Apply, entry.ApplyPreview, withheld)
+	}
+}

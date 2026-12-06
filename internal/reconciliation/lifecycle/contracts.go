@@ -789,8 +789,9 @@ type decisionRecords interface {
 }
 
 type decisionPlanner interface {
-	planFrom(context.Context, View, *compilation.State, *reconciliation.PreparationScope) (reconciliation.Plan, capabilityBinding, error)
-	planFromEvidence(context.Context, View, *compilation.State, *reconciliation.PreparationScope, ownersOf) (reconciliation.Plan, capabilityBinding, error)
+	planFrom(context.Context, View, *compilation.State, *reconciliation.PreparationScope, []string) (reconciliation.Plan, capabilityBinding, error)
+	planFromEvidence(context.Context, View, *compilation.State, *reconciliation.PreparationScope, ownersOf, []string) (reconciliation.Plan, capabilityBinding, error)
+	pendable(context.Context, View, *compilation.State, reconciliation.Selection, bool, []reconciliation.BlockDefinition) ([]string, error)
 	planInput(View, *compilation.State, string, *reconciliation.PreparationScope) PlanInput
 	refuseUnsupported(*compilation.State, *reconciliation.PreparationScope) error
 	refuseUnremovable(reconciliation.Plan) error

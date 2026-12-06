@@ -1751,7 +1751,10 @@ check cover selection.
 The [automatic selector](api/machines.md#automatic-root-disk-discovery) obtains
 disk identities from the BMC's drive inventory, or from Linux through a
 confirmed inventory boot when the BMC cannot answer. `apply`
-automatically prepares missing inventory before it plans installation; the
+automatically prepares missing inventory before it plans installation; a
+scoped `apply` leaves inventory outside its selection
+[pending](state-reconciliation.md#selecting-apply-targets), and a later apply
+adds its steps. The
 explicit `machine discover` command runs the same preparation independently.
 An operator collecting facts for another context uses the explicit command and
 adds `--stage controller` when discovery needs its controller and infrastructure

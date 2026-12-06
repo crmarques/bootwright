@@ -24,14 +24,16 @@ type capabilityBinding struct {
 	controller string
 	// warnings are the capabilities' preview rows, shown and never stored.
 	warnings []diagnostics.Diagnostic
+	pending  []string
+	waiting  []string
 }
 
 // planFrom asks every resolvable capability for its blocks; planning opens no payload, contacts nothing and materializes no Secret.
-func (s engine) planFrom(ctx context.Context, view View, state *compilation.State, scope *reconciliation.PreparationScope) (reconciliation.Plan, capabilityBinding, error) {
-	return s.planFromEvidence(ctx, view, state, scope, planningOwners)
+func (s engine) planFrom(ctx context.Context, view View, state *compilation.State, scope *reconciliation.PreparationScope, pendable []string) (reconciliation.Plan, capabilityBinding, error) {
+	return s.planFromEvidence(ctx, view, state, scope, planningOwners, pendable)
 }
 
-func (s engine) planFromEvidence(ctx context.Context, view View, state *compilation.State, scope *reconciliation.PreparationScope, owners ownersOf) (reconciliation.Plan, capabilityBinding, error) {
+func (s engine) planFromEvidence(ctx context.Context, view View, state *compilation.State, scope *reconciliation.PreparationScope, owners ownersOf, pendable []string) (reconciliation.Plan, capabilityBinding, error) {
 	evidence := func(ctx context.Context, kind, object string) ([]BlockEvidence, error) {
 		return s.objectEvidenceAt(ctx, view, kind, object, owners)
 	}
@@ -41,7 +43,10 @@ func (s engine) planFromEvidence(ctx context.Context, view View, state *compilat
 			return s.retainPreparedOwnership(ctx, view, definitions, scope)
 		}
 	}
-	planned, binding, err := s.planWith(ctx, view.Identity(), state, scope, evidence, retain, nil)
+	planned, binding, err := s.planWith(ctx, view.Identity(), state, scope, evidence, retain, pendable)
+	if err == nil {
+		binding, err = s.pendingBinding(view.Identity().Name, planned, binding)
+	}
 	return planned.Plan, binding, err
 }
 

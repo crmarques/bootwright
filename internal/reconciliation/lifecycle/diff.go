@@ -303,7 +303,11 @@ func (s engine) planSelected(ctx context.Context, view View, state *compilation.
 	if err := s.refuseUnsupported(state, nil); err != nil {
 		return reconciliation.Plan{}, err
 	}
-	plan, _, err := s.planFromEvidence(ctx, view, state, nil, owners)
+	pendable, err := s.pendable(ctx, view, state, reconciliation.Selection{}, true, nil)
+	if err != nil {
+		return reconciliation.Plan{}, err
+	}
+	plan, _, err := s.planFromEvidence(ctx, view, state, nil, owners, pendable)
 	return plan, err
 }
 

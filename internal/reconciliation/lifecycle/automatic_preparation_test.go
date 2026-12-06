@@ -43,7 +43,15 @@ func (c automaticCapability) Plan(ctx context.Context, input PlanInput) (Capabil
 			return p, err
 		}
 		if !slices.ContainsFunc(records, func(r BlockEvidence) bool { return r.State == reconciliation.BlockDone }) {
-			return p, errors.New("fixture installation needs inventory")
+			if !slices.Contains(input.Pendable, c.inventory.Object) {
+				return p, errors.New("fixture installation needs inventory")
+			}
+			for _, definition := range p.Definitions {
+				if definition.ID == "installation" {
+					p.Pending = append(p.Pending, definition)
+				}
+			}
+			p.Definitions = slices.DeleteFunc(slices.Clone(p.Definitions), func(d reconciliation.BlockDefinition) bool { return d.ID == "installation" })
 		}
 	}
 	return p, nil
@@ -197,7 +205,7 @@ func TestScopedPreparationPreservesClusterMachineOwnershipAcrossPhases(t *testin
 	h.reconfigure(func(c *TestConfig) { c.Options.Preparations[0].Bearing = h.service.options.EffectBearing })
 	request := ApplyRequest{ContextName: testContextName, Clusters: []string{"another"}, SkipConfirmation: true, Unattended: true}
 	ctx := context.Background()
-	if _, err := h.service.Apply(ctx, request); firstCode(err) != "apply.target-before-preparation" || len(h.capability.applies) != 0 {
+	if _, err := h.service.Apply(ctx, request); firstCode(err) != "apply.target-unknown" || len(h.capability.applies) != 0 {
 		t.Fatalf("unrelated discovery ran or reported another failure: %v (%+v), %v", err, diagnostics.Of(err), h.capability.applies)
 	}
 	request.Clusters = []string{"storage"}

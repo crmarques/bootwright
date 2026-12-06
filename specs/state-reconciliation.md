@@ -1858,7 +1858,8 @@ binding; this contract is its lifecycle consumer, through the
 
 Planning is pure and read-only. It performs no downloads, remote mutations,
 cache or registry writes, cleanup, lock takeover, or secret materialization.
-A fresh mutation validates the complete graph, freezes input and non-secret
+A fresh mutation validates the complete graph (a targeted apply the closure
+its [pending Machines](#selecting-apply-targets) do not hold), freezes input and non-secret
 external content, binds each consumed secret to confidential immutable material
 or an immutable external version, and durably publishes the immutable plan and
 pending registry before its first platform side effect.
@@ -4158,10 +4159,20 @@ effects the operation started.
 
 During automatic disk preparation, a scoped apply can freeze discovery for
 explicitly named Machines or direct members of explicitly named clusters.
-When a fresh preparation needs inventory outside that selection, apply
-refuses before effects and names the missing Machines. The operator reviews and
-authorizes the resolved install in a separate apply that selects those
-Machines.
+Inventory missing outside that selection stays pending: the apply plans that
+Machine's steps as pending shapes, freezes the graph without them, without
+every step host-linked to the Machine and without their descendants, and warns
+`apply.inventory-pending` with the count of waiting steps. Pendingness is never
+stored; every plan recomputes it from the inventory records, and a Machine the
+lineage owns is never pending. A selected target every one of whose steps
+waits refuses `apply.target-before-preparation`, naming the Machines and
+`machine discover`. Once a preparation completes that inventory, the apply
+after it adds the waiting steps for review under their own authorization
+(`TestAScopedApplyInstallsWhatNoMissingInventoryHolds`,
+`TestASelectionWhoseEveryStepIsPendingNamesTheMissingInventory`,
+`TestTheEnvHaShapeScopedPlanInstallsBothClustersWithOneCephHostPending`).
+`diff` plans with every unowned Machine missing its inventory pending
+(`TestDiffOverAPendingInstallDoesNotRefuse`).
 
 ## Ready-work priority
 
