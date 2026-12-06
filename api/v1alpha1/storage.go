@@ -67,7 +67,7 @@ func storageClusterSchema() *Shape {
 		field("entitlementRef", ref(Entitlement)),
 		field("cephadm", record(field("addressRef", nestedIn(Scope{Noun: "address", Each: []string{"topology", "nodes"}, Owner: []string{"machineRef"}, Kind: Machine, Entries: []string{"network", "addresses"}})), field("ansible", record(field("packageVersion", lexical(LexicalNativeVersion)))), field("clusterSSH", record(field("user", lexical(LexicalPOSIXUser)), field("keyRef", secret("sshKeyPair")), field("transport", enumeration("native", "verifiedTunnel")))), required("bootstrap", record(required("nodeRef", nestedIn(Scope{Noun: "topology node", Entries: []string{"topology", "nodes"}})), field("addressRef", nestedIn(Scope{Noun: "address", Each: []string{"topology", "nodes"}, Select: []string{"cephadm", "bootstrap", "nodeRef"}, Owner: []string{"machineRef"}, Kind: Machine, Entries: []string{"network", "addresses"}})), field("singleHostDefaults", boolean()))))),
 		field("networks", record(field("publicCIDRs", set(cidr())), field("clusterCIDRs", set(cidr())))), field("security", record(field("fips", record(field("enabled", boolean()))), field("cephx", record(required("keyType", enumeration("aes256k")))))), field("config", config), field("mgrModules", set(nonempty())), field("services", nonemptyArray(array(storageNativeService()))), field("serviceBindings", storageServiceBindings()), field("managementGateway", record(field("fqdn", dns()))),
-		field("topology", record(required("nodes", nonemptyArray(named(record(required("name", name()), field("fqdn", dns()), required("machineRef", ref(Machine)), field("site", name()), field("labels", set(lexical(LexicalCephHostLabel))), field("location", stringsMap()), field("fips", record(field("subpolicies", set(lexical(LexicalCryptoSubpolicy))))))))), field("stretch", record(required("failureDomain", nonempty()), field("dataSites", set(name())), field("tiebreaker", record(field("node", text()), field("site", text()))), defaulted("ruleName", nonempty(), StringValue("stretch-rule")))))),
+		field("topology", record(required("nodes", nonemptyArray(named(record(required("name", name()), field("fqdn", dns()), required("machineRef", ref(Machine)), classed(FieldIdentity, field("site", name())), field("labels", set(lexical(LexicalCephHostLabel))), field("location", stringsMap()), field("fips", record(field("subpolicies", set(lexical(LexicalCryptoSubpolicy))))))))), classed(FieldIdentity, field("stretch", record(required("failureDomain", nonempty()), field("dataSites", set(name())), field("tiebreaker", record(field("node", text()), field("site", text()))), defaulted("ruleName", nonempty(), StringValue("stretch-rule"))))))),
 	)
 	s.Suppress = []Suppression{{Field: "distribution.oss", Fields: []string{"entitlementRef", "packageVersion"}},
 		{Field: "management", Value: StringValue("external"), Fields: CephManagedFields()}}
@@ -96,13 +96,14 @@ func storagePoolSchema() *Shape {
 
 func storageFilesystemSchema() *Shape {
 	dataPool := &Shape{Alternatives: []*Shape{ref(CephPool), record(required("name", ref(CephPool)), field("default", boolean()))}}
-	mds := record(field("activeCount", integer("1", "256")), field("standbyReplay", boolean()), field("standbyCountWanted", integer("0", "2147483647")))
-	group := record(required("name", nonempty()), field("poolLayoutRef", ref(CephPool)), field("mode", nonempty()), field("uid", integer("0", "2147483647")), field("gid", integer("0", "2147483647")), field("sizeBytes", integer("1", "9223372036854775807")))
+	mds := record(classify(FieldAttribute, []Field{field("activeCount", integer("1", "256")), field("standbyReplay", boolean()), field("standbyCountWanted", integer("0", "2147483647"))})...)
+	group := record(required("name", nonempty()), classed(FieldAttribute, field("poolLayoutRef", ref(CephPool))), classed(FieldAttribute, field("mode", nonempty())), classed(FieldAttribute, field("uid", integer("0", "2147483647"))), classed(FieldAttribute, field("gid", integer("0", "2147483647"))), classed(FieldAttribute, field("sizeBytes", integer("1", "9223372036854775807"))))
 	return record(required("clusterRef", ref(CephCluster)), field("mdsServiceRef", nativeServiceOf("clusterRef")), required("metadataPoolRef", ref(CephPool)), required("dataPoolRefs", nonemptyArray(array(dataPool))), field("mds", mds), field("subvolumeGroups", named(group)))
 }
 
 func storageSubvolumeSchema() *Shape {
-	return record(required("clusterRef", ref(CephCluster)), required("filesystemRef", ref(CephFilesystem)), field("group", nonempty()), field("sizeBytes", integer("1", "9223372036854775807")), field("poolLayoutRef", ref(CephPool)), field("uid", integer("0", "2147483647")), field("gid", integer("0", "2147483647")), field("mode", nonempty()))
+	return record(append([]Field{required("clusterRef", ref(CephCluster)), required("filesystemRef", ref(CephFilesystem)), field("group", nonempty())},
+		classify(FieldAttribute, []Field{field("sizeBytes", integer("1", "9223372036854775807")), field("poolLayoutRef", ref(CephPool)), field("uid", integer("0", "2147483647")), field("gid", integer("0", "2147483647")), field("mode", nonempty())})...)...)
 }
 
 func storageObjectGatewaySchema() *Shape {

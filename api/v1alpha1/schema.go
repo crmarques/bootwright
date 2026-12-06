@@ -10,6 +10,8 @@ type Field struct {
 	Shape    *Shape
 	Required bool
 	Default  Value
+	Class    FieldClass
+	Rule     FieldRule
 }
 
 type Shape struct {
@@ -89,9 +91,25 @@ func set(element *Shape) *Shape {
 func named(element *Shape) *Shape {
 	return &Shape{Type: Sequence, Element: element, NameKey: "name", Atomic: true}
 }
-func native() *Shape                       { return &Shape{Type: Mapping, Open: true, Atomic: true} }
-func stringsMap() *Shape                   { return &Shape{Type: Mapping, Open: true, Element: text(), Atomic: true} }
-func field(name string, s *Shape) Field    { return Field{Name: name, Shape: s} }
+func native() *Shape                    { return &Shape{Type: Mapping, Open: true, Atomic: true} }
+func stringsMap() *Shape                { return &Shape{Type: Mapping, Open: true, Element: text(), Atomic: true} }
+func field(name string, s *Shape) Field { return Field{Name: name, Shape: s} }
+func classed(class FieldClass, f Field) Field {
+	f.Class = class
+	return f
+}
+func inert(f Field, id string, revision int) Field {
+	f.Class, f.Rule = FieldInert, FieldRule{ID: id, Revision: revision}
+	return f
+}
+func classify(class FieldClass, fields []Field) []Field {
+	for i := range fields {
+		if fields[i].Class == "" {
+			fields[i].Class = class
+		}
+	}
+	return fields
+}
 func required(name string, s *Shape) Field { return Field{Name: name, Shape: s, Required: true} }
 func defaulted(name string, s *Shape, value Value) Field {
 	return Field{Name: name, Shape: s, Default: value}

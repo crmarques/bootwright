@@ -469,6 +469,25 @@ ceiling is zero: a `cluster-media` claim records the API kind of the cluster it
 reserves for ([controller record](contexts/controller-record.md#record)), and
 the controller's conflict diagnostics read it.
 
+### Field classes
+
+Each schema field may declare a class, which says what a change of it after
+an apply means; a field that declares none takes its nearest declaring
+ancestor's, and one no ancestor classifies counts as `identity`.
+
+| Class | A change after an apply | Declared on |
+| --- | --- | --- |
+| `identity` | names a different realized object, so it is made again or refused | the `Network` and `Environment` fields beside their inert ones; the `CephCluster` stretch fields (`spec.topology.stretch` and `spec.topology.nodes[].site`); every `CephSMBResource` field; the libvirt `InfraProvider` connection (`spec.libvirt.machineRef`, `spec.libvirt.uri`) |
+| `attribute` | a value readiness proves, so drift reads not ready | the `CephFilesystem` `spec.mds` counts and group owner, mode, layout pool and quota; the `CephSubvolume` size, layout pool, uid, gid and mode |
+| `inert` | reaches no host and plans nothing | `Network.spec.description` (rule `network.description`, revision 1); `Environment.spec.sites[].description` (rule `environment.site-description`, revision 1) |
+
+An inert field names its rule and revision, which are the rules
+[`diff --update-policy`](state-reconciliation.md#inspecting-the-field-update-policy)
+shows, ordered by rule ID; no other class names a rule. Every field of a kind
+that declares an inert field has a class
+(`TestEveryFieldOfAKindWithAnUpdateRuleIsClassified`). A class is schema
+metadata: it is no request or evidence member and moves no request schema.
+
 ## Graph validation
 
 Exactly one `Environment` is required. Reference resolution and validation use

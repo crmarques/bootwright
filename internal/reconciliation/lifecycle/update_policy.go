@@ -5,6 +5,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
@@ -41,14 +42,22 @@ type UpdatePolicy struct {
 }
 
 func updateRules() []UpdateRule {
-	return []UpdateRule{{
-		ID: NetworkDescriptionRule, Revision: 1, Kind: api.Network,
-		Path: []string{"spec", "description"}, Action: "replace", Scope: "completed-apply",
-	}, {
-		ID: "environment.site-description", Revision: 1, Kind: api.Environment,
-		Path:   []string{"spec", "sites", desiredstate.NamedMemberSegment, "description"},
-		Action: "replace", Scope: "completed-apply", memberKey: "name",
-	}}
+	rules := []UpdateRule{}
+	for _, declared := range api.ClassifiedFields() {
+		if declared.Class != api.FieldInert {
+			continue
+		}
+		path := slices.Clone(declared.Path)
+		for i, segment := range path {
+			if segment == api.ElementSegment {
+				path[i] = desiredstate.NamedMemberSegment
+			}
+		}
+		rules = append(rules, UpdateRule{ID: declared.Rule.ID, Revision: declared.Rule.Revision, Kind: declared.Kind, Path: path,
+			Action: "replace", Scope: "completed-apply", memberKey: declared.MemberKey})
+	}
+	slices.SortFunc(rules, func(a, b UpdateRule) int { return strings.Compare(a.ID, b.ID) })
+	return rules
 }
 
 func (s Service) classifyUpdate(ctx context.Context, selected, frozen desiredstate.Sources, read diffRead) *UpdatePolicy {

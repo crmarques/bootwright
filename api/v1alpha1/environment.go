@@ -1,9 +1,9 @@
 package v1alpha1
 
 func environmentSchema() *Shape {
-	return record(
+	s := record(
 		required("domains", record(required("base", dns()), field("machines", dns()), field("clusters", dns()), field("containerClusters", dns()), field("storageClusters", dns()))),
-		field("sites", named(record(required("name", name()), field("description", text())))),
+		field("sites", named(record(required("name", name()), inert(field("description", text()), "environment.site-description", 1)))),
 		field("containerClusters", nonemptyArray(set(nonempty()))), field("storageClusters", nonemptyArray(set(nonempty()))),
 		field("remoteMachinesAccessKey", record(required("keyRef", secret("sshKeyPair")))),
 		field("defaults", &Shape{Type: Mapping, KindDefaults: true}),
@@ -12,6 +12,8 @@ func environmentSchema() *Shape {
 		required("controller", record(required("machineRef", ref(Machine)))),
 		field("lifecycle", record(field("rescue", record(required("imageRef", ref(MachineImage)), required("os", record(required("family", enumeration("rhel")), required("version", nonempty()), required("architecture", enumeration("x86_64", "aarch64")))), required("artifactServerEndpoint", artifactEndpoint()))))),
 	)
+	s.Fields = classify(FieldIdentity, s.Fields)
+	return s
 }
 
 // dependencyVersions declares only the prerequisites a context selects. The

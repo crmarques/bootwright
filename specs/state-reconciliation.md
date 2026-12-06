@@ -4282,12 +4282,12 @@ decides what a drifted target means for its block.
 ### Inspecting the field update policy
 
 `diff --update-policy` classifies a proposal offline against the owning
-apply's frozen input and shows the build's field rules.
-Authored and effective changes show apart. The classifier
+apply's frozen input and shows the build's [inert field](api.md#field-classes) rules.
+Authored and effective changes show apart. It
 reports changed schema fields by path; an atomic mapping, or a container it cannot
 key safely, changes as a unit. A named list names a changed
 member by its key (`sites[west]`). Values from inputs and native
-objects stay out of this result. The classifier detects changed source bytes,
+objects stay out of this result. It detects changed source bytes,
 paths and acquisition markers beyond the compiled catalog. A comparison past its
 limit says so and stays blocked.
 
