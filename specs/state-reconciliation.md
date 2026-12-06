@@ -2452,6 +2452,11 @@ precedence. A completed live reading of the owning block covers its proved
 fields without a projection. Completion means an answering read proved
 the frozen request present. Readiness remains a note. A comparable reading
 that proves a frozen field differs reads unknown with cause `drifted-frozen`.
+The OpenShift installation proof checks the release and every declared node
+name. The placement projection can use those same names to address labels and
+taints once it repeats the applied list's complete key set. A partial reading
+can name an answering cluster's reported release or the declared nodes the
+read could not confirm.
 Diff lists other uncompared paths by class and reason, shallowest first.
 The composition checks enumerate the kinds each binding claims and pin the
 rows in `cmd/bootwright/testdata/coverage/fields.golden`.
@@ -4734,7 +4739,7 @@ projection claiming any other field is refused as above.
 | --- | --- | --- | --- |
 | `machine-libvirt-v1` | `Machine` | `spec.hardware.providerRef` | domain state; emulated BMC power |
 | `machine-libvirt-v1` | `InfraProvider` | `spec.libvirt.machineProfiles[].name`, `[].diskGiB`, `[].dataDisks[].name`, `[].dataDisks[].sizeGiB`, `[].dataDisks[].media` | missing disks; a data disk attached by hand beside a profile that declares none |
-| `cluster-install-agent-v1` | `OpenShiftCluster` | `spec.nodes[].name`, `[].labels`, `[].taints` | declared labels and taints a node lacks |
+| `cluster-install-agent-v1` | `OpenShiftCluster` | `spec.nodes[].labels`, `[].taints` | declared labels and taints a node lacks |
 | `os-install-anaconda-v1` | `MachineInstallProfile` | `spec.os.version`, held by the `Machine` whose `spec.os.install.profileRef` names it | `ID` and `VERSION_ID` of `/etc/os-release`, projected as the major alone with a note naming the minor under [`toLatest`](managed-os.md#to-latest); the running kernel |
 | `storage-ceph-core-v1` | `CephPool` | `spec.replicated.size`, `spec.replicated.minSize`, `spec.application`, `spec.autoscale.mode`, `spec.quota.maxBytes`, `spec.quota.maxObjects` | a pool's own block |
 | `storage-ceph-core-v1` | `CephPool`, discovered | `spec.clusterRef`, `spec.nativeName` and the fields above | the cluster block's pools that no applied object declares or derives, each named `<cluster>-<pool>` when the applied revision declares several clusters |

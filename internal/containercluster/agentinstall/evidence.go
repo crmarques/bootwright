@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
@@ -225,6 +227,42 @@ func ValidateInstallPresence(data []byte, request InstallRequest, digest string)
 		return openshiftEvidenceMismatch.Fail("node "+unplaced[0]+" does not carry the labels and taints its request declares", "")
 	}
 	return nil
+}
+
+// The cluster reader uses the declared node names as the missing set when it
+// cannot list nodes. Its result can name which nodes it did not confirm.
+func installReadDetail(data []byte, request InstallRequest, digest string) string {
+	evidence, err := decodeInstallEvidence(data, digest)
+	if err != nil || evidence.Absent || evidence.Identity == "" || evidence.Cluster != evidence.Identity {
+		return ""
+	}
+	if evidence.Release != request.Release.Version {
+		if api.ValidLexical(api.LexicalClusterRelease, evidence.Release) {
+			return "reported release " + evidence.Release
+		}
+		return ""
+	}
+	return unconfirmedInstallNodes(request, evidence.Missing)
+}
+
+func unconfirmedInstallNodes(request InstallRequest, reported []string) string {
+	reported = slices.Sorted(slices.Values(reported))
+	var missing []string
+	for _, node := range request.Nodes {
+		if _, absent := slices.BinarySearch(reported, node.Name); absent && api.ValidLexical(api.LexicalName, node.Name) {
+			missing = append(missing, node.Name)
+		}
+	}
+	slices.Sort(missing)
+	missing = slices.Compact(missing)
+	const maxShown = 4
+	if len(missing) == 0 {
+		return ""
+	}
+	if len(missing) > maxShown {
+		return "unconfirmed nodes " + strings.Join(missing[:maxShown], ", ") + ", and " + strconv.Itoa(len(missing)-maxShown) + " more"
+	}
+	return "unconfirmed nodes " + strings.Join(missing, ", ")
 }
 
 // ValidateInstallAbsence accepts evidence only when it positively proves no

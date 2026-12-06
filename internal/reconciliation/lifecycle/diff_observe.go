@@ -35,7 +35,7 @@ type blockReading struct {
 	identity       string
 	owner          string
 	coverage       []FieldCoverage
-	provedPaths    map[string]string
+	provedPaths    map[string]bool
 }
 
 type fragment struct {

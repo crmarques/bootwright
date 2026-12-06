@@ -418,6 +418,78 @@ func TestEvidenceThatProvesAnotherClusterIsRefused(t *testing.T) {
 	}
 }
 
+func TestTheInstallationObservationNamesTheReportedReleaseAndUnconfirmedNodes(t *testing.T) {
+	execution, request := installExecution(t, singleNodeCatalog(), testDigest)
+	execution.Block.Object = request.Identity.Cluster
+	node := request.Nodes[0].Name
+	for _, test := range []struct {
+		name   string
+		mutate func(*InstallEvidence)
+		effect reconciliation.EffectState
+		detail string
+	}{
+		{"release differs", func(e *InstallEvidence) { e.Release, e.Postcondition, e.Completed = "4.20.0", false, false },
+			reconciliation.EffectPartial, "reported release 4.20.0"},
+		{"release value fails validation", func(e *InstallEvidence) {
+			e.Release, e.Postcondition, e.Completed = "unrecognized adapter output", false, false
+		},
+			reconciliation.EffectPartial, ""},
+		{"declared node unconfirmed", func(e *InstallEvidence) { e.Missing, e.Postcondition = []string{node, "foreign-node"}, false },
+			reconciliation.EffectPartial, "unconfirmed nodes " + node},
+		{"only unrecognized node names", func(e *InstallEvidence) { e.Missing, e.Postcondition = []string{"foreign-node"}, false },
+			reconciliation.EffectPartial, ""},
+		{"an API rejected the cluster identity", func(e *InstallEvidence) { e.Cluster, e.Postcondition = foreignAnswer, false },
+			reconciliation.EffectUnknown, ""},
+		{"completion contradicts the observed release", func(e *InstallEvidence) { e.Release = "4.20.0" },
+			reconciliation.EffectUnknown, "reported release 4.20.0"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			data := installEvidence(t, testDigest, test.mutate)
+			runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: data}}
+			install := NewInstall(runner)
+			observation, err := install.Observe(context.Background(), execution)
+			if err != nil || observation.Effect != test.effect || !slices.Equal(observation.Evidence, data) {
+				t.Fatalf("installation observed %+v (%v)", observation, err)
+			}
+			if test.effect == reconciliation.EffectPartial || test.detail == "" {
+				if observation.Shortfall != test.detail || observation.Unknown != nil {
+					t.Fatalf("observation did not restrict detail to %q: %+v", test.detail, observation)
+				}
+				return
+			}
+			recorded, explains := install.Unresolved(reconciliation.Apply, execution.Block, data, nil)
+			if observation.Unknown == nil || !explains ||
+				observation.Unknown.Kind != recorded.Cause || observation.Unknown.Unresolved().Subject != recorded.Subject ||
+				observation.Unknown.Detail != test.detail || strings.Contains(recorded.Reason, test.detail) {
+				t.Fatalf("live diagnosis %+v, recorded explanation %+v", observation.Unknown, recorded)
+			}
+		})
+	}
+}
+
+func TestAnInstallationObservationKeepsReturnedOutputOutOfItsDiagnosis(t *testing.T) {
+	execution, _ := installExecution(t, singleNodeCatalog(), testDigest)
+	const generated = "generated-console-password"
+	material := secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(generated)})
+	data := installEvidence(t, testDigest, func(e *InstallEvidence) { e.Release = "4.20.0-" + generated })
+	runner := &fakeRunner{result: lifecycle.RunResult{
+		Outcome: "unchanged", Evidence: data, Produced: []lifecycle.Produced{{Name: "console-password", Material: material}},
+	}}
+	observation, err := NewInstall(runner).Observe(context.Background(), execution)
+	if err != nil || observation.Effect != reconciliation.EffectUnknown || observation.Shortfall != "" ||
+		observation.Unknown != nil || len(observation.Produced) != 0 {
+		t.Fatal("an incomplete installation exposed returned output in its diagnosis")
+	}
+}
+
+func TestUnconfirmedInstallationNodeNamesAreSortedUniqueAndBounded(t *testing.T) {
+	request := InstallRequest{Nodes: []Node{{Name: "worker-e"}, {Name: "worker-d"}, {Name: "worker-c"}, {Name: "worker-b"}, {Name: "worker-a"}}}
+	reported := []string{"worker-e", "worker-b", "worker-b", "worker-d", "worker-a", "worker-c"}
+	if got := unconfirmedInstallNodes(request, reported); got != "unconfirmed nodes worker-a, worker-b, worker-c, worker-d, and 1 more" {
+		t.Fatalf("unconfirmed nodes read %q", got)
+	}
+}
+
 // An observation classifies what it found, and never converges a cluster that
 // is not this operation's own.
 func TestInstallObservationClassifiesWhatItFound(t *testing.T) {

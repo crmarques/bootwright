@@ -20,7 +20,7 @@ var inertFieldPaths = sync.OnceValue(func() map[api.Kind][]string {
 	return paths
 })
 
-func retainedProofPaths(rows []FieldCoverage, block reconciliation.Block, frozen, applied api.Catalog) map[string]string {
+func retainedProofPaths(rows []FieldCoverage, block reconciliation.Block, frozen, applied api.Catalog) map[string]bool {
 	kind := api.Kind(block.Kind)
 	original, found := frozen.Find(kind, block.Object)
 	current, retained := applied.Find(kind, block.Object)
@@ -28,16 +28,26 @@ func retainedProofPaths(rows []FieldCoverage, block reconciliation.Block, frozen
 		return nil
 	}
 	shape := api.Schema(kind)
-	paths := map[string]string{}
+	paths := map[string]bool{}
 	for _, row := range rows {
 		if row.Kind != kind || row.Class != CoverageProved || row.WholeSet {
+			continue
+		}
+		if list, key := provedListKey(row.Path, shape); key != "" {
+			appliedList := current.Spec().Get(list...)
+			for _, item := range original.Spec().Get(list...).Items() {
+				name := item.Get(key).Text()
+				if _, kept := appliedList.Named(key, name); kept && name != "" {
+					paths[itemPath("spec."+strings.Join(list, "."), name)+"."+key] = true
+				}
+			}
 			continue
 		}
 		if row.SelectedBy == "" {
 			proved, present := valueAt(original.Spec(), shape, "spec", row.Path)
 			appliedValue, retained := valueAt(current.Spec(), shape, "spec", row.Path)
 			if present && retained && proved.Equal(appliedValue) {
-				paths[row.Path] = row.Path
+				paths[row.Path] = true
 			}
 			continue
 		}
@@ -63,7 +73,7 @@ func retainedProofPaths(rows []FieldCoverage, block reconciliation.Block, frozen
 		leaf := strings.Split(strings.TrimPrefix(suffix, "."), ".")
 		proved, appliedValue := frozenItem.Get(leaf...), appliedItem.Get(leaf...)
 		if proved.Present() && proved.Equal(appliedValue) {
-			paths[row.Path] = itemPath(list, selection) + suffix
+			paths[itemPath(list, selection)+suffix] = true
 		}
 	}
 	return paths
@@ -159,7 +169,7 @@ func comparisonField(identity string, kind api.Kind, path, pattern string, readi
 					field.Reason = "the observation did not prove this field"
 				case row.WholeSet:
 					field.Reason = "the presence check compares the set without matching individual entries"
-				case reading.provedPaths[row.Path] == path:
+				case reading.provedPaths[path]:
 					return field, true
 				case row.SelectedBy != "":
 					field.Reason = "the presence check covers only the frozen selection"

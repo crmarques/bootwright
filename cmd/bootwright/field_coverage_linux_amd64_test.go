@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -54,12 +55,13 @@ type authoredPaths struct {
 	fields          map[string]bool
 	leaves          map[string]bool
 	localReferences map[string]string
+	namedKeys       map[string]bool
 }
 
 func schemaCoveragePaths(kind api.Kind) authoredPaths {
 	paths := authoredPaths{
 		fields: map[string]bool{}, leaves: map[string]bool{},
-		localReferences: map[string]string{},
+		localReferences: map[string]string{}, namedKeys: map[string]bool{},
 	}
 	schema := api.Schema(kind)
 	if schema == nil {
@@ -83,6 +85,9 @@ func addCoveragePaths(paths authoredPaths, path string, shape *api.Shape) {
 			addCoveragePaths(paths, path+"."+field.Name, field.Shape)
 		}
 	case shape != nil && shape.Type == api.Sequence && shape.NameKey != "" && shape.Element != nil:
+		if !strings.Contains(path, "[]") {
+			paths.namedKeys[path+"[]."+shape.NameKey] = true
+		}
 		addCoveragePaths(paths, path+"[]", shape.Element)
 	default:
 		paths.leaves[path] = true
@@ -149,7 +154,7 @@ func checkFieldCoverage(t *testing.T, kind api.Kind, paths authoredPaths, rows [
 		if row.WholeSet && (row.Class != lifecycle.CoverageProved || strings.Count(row.Path, "[]") != 1) {
 			t.Errorf("%s %s declares set proof outside a proved list field", kind, row.Path)
 		}
-		if row.Class == lifecycle.CoverageProved && strings.Contains(row.Path, "[]") && row.SelectedBy == "" && !row.WholeSet {
+		if row.Class == lifecycle.CoverageProved && strings.Contains(row.Path, "[]") && row.SelectedBy == "" && !row.WholeSet && !paths.namedKeys[row.Path] {
 			t.Errorf("%s %s needs a selected-entry or set proof", kind, row.Path)
 		}
 
@@ -187,8 +192,9 @@ func checkFieldCoverage(t *testing.T, kind api.Kind, paths authoredPaths, rows [
 
 func TestEveryProvedRowNamesAStopItsCheckRaises(t *testing.T) {
 	catalogs := map[string][]diagnostics.Stop{
-		baremetal.Implementation:    baremetal.Stops(),
-		installation.Implementation: installation.Stops(),
+		agentinstall.InstallImplementation: agentinstall.Stops(),
+		baremetal.Implementation:           baremetal.Stops(),
+		installation.Implementation:        installation.Stops(),
 	}
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 	for _, bound := range resolver {

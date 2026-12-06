@@ -8,13 +8,30 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
+func TestAProvedNameCoversEachRetainedMemberOfItsFrozenList(t *testing.T) {
+	catalog := func(names ...string) api.Catalog {
+		var nodes []api.Value
+		for _, name := range names {
+			nodes = append(nodes, api.MapValue(field("name", api.StringValue(name))))
+		}
+		spec := api.MapValue(field("nodes", api.ListValue(nodes...)))
+		return api.NewCatalog([]api.Object{api.NewObject(api.OpenShiftCluster, "cluster", api.Value{}, spec)})
+	}
+	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: string(api.OpenShiftCluster), Object: "cluster"}}
+	rows := []FieldCoverage{{Kind: api.OpenShiftCluster, Path: "spec.nodes[].name", Class: CoverageProved}}
+	selected := retainedProofPaths(rows, block, catalog("alpha", "bravo"), catalog("bravo", "alpha", "charlie"))
+	if len(selected) != 2 || !selected["spec.nodes[alpha].name"] || !selected["spec.nodes[bravo].name"] {
+		t.Fatalf("the frozen membership proof covered %v", selected)
+	}
+}
+
 func TestNotComparedFieldsNameTheirClassAndReason(t *testing.T) {
 	network := api.NewObject(api.Network, "fixture", api.Value{}, api.MapValue(
 		text("description", "observation fixture"), field("mtu", api.IntegerValue("1500")), field("vlan", api.IntegerValue("24")),
 	))
 	reading := blockReading{
 		state: sidePresent, identity: network.Identity(), owner: "apply-one",
-		provedPaths: map[string]string{"spec.vlan": "spec.vlan"}, coverage: []FieldCoverage{
+		provedPaths: map[string]bool{"spec.vlan": true}, coverage: []FieldCoverage{
 			{Kind: api.Network, Path: "spec.mtu", Class: CoverageUnobserved, Reason: "no projected bridge configuration"},
 			{Kind: api.Network, Path: "spec.vlan", Class: CoverageProved, Check: "fixture-proof"},
 		},
@@ -49,7 +66,7 @@ func TestOnlyTheFrozenCompletedInstallationProvesItsSelectedAddress(t *testing.T
 	originalInput := api.NewCatalog([]api.Object{original})
 	appliedInput := api.NewCatalog([]api.Object{applied})
 	selected := retainedProofPaths(rows, block, originalInput, appliedInput)
-	if len(selected) != 1 || selected[rows[0].Path] != "spec.network.addresses[primary].address" {
+	if len(selected) != 1 || !selected["spec.network.addresses[primary].address"] {
 		t.Fatalf("selected proof = %v, want the frozen primary IP", selected)
 	}
 	changedInput := api.NewCatalog([]api.Object{machine("secondary", "192.0.2.23")})

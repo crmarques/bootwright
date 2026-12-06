@@ -408,7 +408,19 @@ func (c InstallCapability) observe(ctx context.Context, execution lifecycle.Exec
 	}
 	effect, _ := installEffect(verb, result.Evidence, request, execution.Block.RequestDigest, len(execution.ApplyPreparations) != 0, kept(execution.Block))
 	produced := offered(result.Produced, len(outputs) != 0 && effect == reconciliation.EffectCompleted)
-	return lifecycle.Observation{Effect: effect, Evidence: result.Evidence, Produced: produced}, nil
+	observation := lifecycle.Observation{Effect: effect, Evidence: result.Evidence, Produced: produced}
+	if verb == reconciliation.Apply && len(result.Produced) == 0 && (effect == reconciliation.EffectPartial || effect == reconciliation.EffectUnknown) {
+		detail := installReadDetail(result.Evidence, request, execution.Block.RequestDigest)
+		if effect == reconciliation.EffectPartial {
+			observation.Shortfall = detail
+		} else if detail != "" {
+			observation.Unknown = &lifecycle.UnknownCause{
+				Kind: lifecycle.UnknownDriftedFrozen, Subject: "the installation of OpenShiftCluster " + execution.Block.Object,
+				Host: lifecycle.PlacedOn(request.Placement), Detail: detail,
+			}
+		}
+	}
+	return observation, nil
 }
 
 // Quiescent is derived rather than probed. This block owns the media each node

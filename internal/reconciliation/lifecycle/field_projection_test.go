@@ -147,6 +147,44 @@ func TestClaimedPathsGeneralizeNamedItemsThatValueAtAddressesByKey(t *testing.T)
 	}
 }
 
+func TestAProjectionCanUseProvedListKeysOnlyForTheAppliedMembers(t *testing.T) {
+	t.Parallel()
+	node := func(name string) api.Value { return api.MapValue(field("name", api.StringValue(name))) }
+	nodes := func(names ...string) api.Value {
+		items := make([]api.Value, 0, len(names))
+		for _, name := range names {
+			items = append(items, node(name))
+		}
+		return api.MapValue(field("nodes", api.ListValue(items...)))
+	}
+	applied := api.NewCatalog([]api.Object{api.NewObject(api.OpenShiftCluster, "cluster", api.Value{}, nodes("alpha", "bravo"))})
+	coverage := []FieldCoverage{
+		{Kind: api.OpenShiftCluster, Path: "spec.nodes[].name", Class: CoverageProved},
+		{Kind: api.OpenShiftCluster, Path: "spec.nodes[].labels", Class: CoverageObserved},
+	}
+	for _, test := range []struct {
+		names   []string
+		allowed bool
+	}{
+		{[]string{"bravo", "alpha"}, true},
+		{[]string{"alpha", "charlie"}, false},
+		{[]string{"alpha", "alpha"}, false},
+		{[]string{"alpha"}, false},
+		{nil, false},
+	} {
+		projection := Projection{Kind: api.OpenShiftCluster, Name: "cluster", Observed: nodes(test.names...)}
+		if err := admissible(coverage, nil, applied, projection); (err == nil) != test.allowed {
+			t.Fatalf("projected names %v, allowed %t: %v", test.names, test.allowed, err)
+		}
+	}
+	for _, unkeyed := range []api.Value{api.MapValue(), api.MapValue(field("labels", api.MapValue()))} {
+		projection := Projection{Kind: api.OpenShiftCluster, Name: "cluster", Observed: api.MapValue(field("nodes", api.ListValue(node("alpha"), unkeyed)))}
+		if err := admissible(coverage, nil, applied, projection); err == nil {
+			t.Fatal("an unkeyed member bypassed proved list membership")
+		}
+	}
+}
+
 // A free map such as a node's labels is one field: a projection claims it
 // whole and the observed map replaces the applied one, so a label removed
 // after it was applied shows as a difference rather than as a field left

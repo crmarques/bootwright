@@ -64,7 +64,7 @@ const (
 
 func admissible(coverage []FieldCoverage, discovers []api.Kind, applied api.Catalog, projection Projection) error {
 	identity := string(projection.Kind) + "/" + projection.Name
-	_, declared := applied.Find(projection.Kind, projection.Name)
+	recorded, declared := applied.Find(projection.Kind, projection.Name)
 	holder := projection.Holder
 	switch {
 	case projection.Kind == api.Secret || !slices.Contains(api.Kinds(), projection.Kind):
@@ -91,14 +91,57 @@ func admissible(coverage []FieldCoverage, discovers []api.Kind, applied api.Cata
 			return planCapabilityDefect.Fail("its projection of "+identity+" carries a note longer than "+strconv.Itoa(maxProjectionNote)+" bytes or holding a control character", "")
 		}
 	}
-	for _, path := range claimedPaths(projection.Observed, api.Schema(projection.Kind), "spec") {
-		if !slices.ContainsFunc(coverage, func(field FieldCoverage) bool {
+	shape := api.Schema(projection.Kind)
+	repeated := map[string]bool{}
+	for _, field := range coverage {
+		if field.Kind != projection.Kind || field.Class != CoverageProved {
+			continue
+		}
+		parts, key := provedListKey(field.Path, shape)
+		next := projection.Observed.Get(parts...)
+		if key == "" || !next.Present() {
+			continue
+		}
+		if !declared || !repeatsAppliedKeys(key, recorded.Spec().Get(parts...), next) {
+			return planCapabilityDefect.Fail("its projection does not repeat the applied list keys for "+field.Path, "")
+		}
+		repeated[field.Path] = true
+	}
+	for _, path := range claimedPaths(projection.Observed, shape, "spec") {
+		if !repeated[path] && !slices.ContainsFunc(coverage, func(field FieldCoverage) bool {
 			return field.Kind == projection.Kind && field.Path == path && field.Class == CoverageObserved
 		}) {
 			return planCapabilityDefect.Fail("its projection claims a field its implementation does not observe: "+path, "")
 		}
 	}
 	return nil
+}
+
+func provedListKey(path string, shape *api.Shape) ([]string, string) {
+	list, key, named := strings.Cut(strings.TrimPrefix(path, "spec."), "[].")
+	if !named || key == "" {
+		return nil, ""
+	}
+	parts := strings.Split(list, ".")
+	for _, part := range parts {
+		shape = childShape(shape, part)
+	}
+	if key != nameKey(shape) {
+		return nil, ""
+	}
+	return parts, key
+}
+
+// A projector can address observed fields by a list key whose full set the
+// presence check proved. Every projected member must name one applied member.
+func repeatsAppliedKeys(key string, previous, next api.Value) bool {
+	if previous.Type() != api.Sequence || next.Type() != api.Sequence || previous.Len() != next.Len() {
+		return false
+	}
+	appliedKeys, projectedKeys := itemKeys(key, previous), itemKeys(key, next)
+	slices.Sort(appliedKeys)
+	slices.Sort(projectedKeys)
+	return len(projectedKeys) == next.Len() && !slices.Contains(projectedKeys, "") && slices.Equal(appliedKeys, projectedKeys)
 }
 
 func declaredIn(catalog api.Catalog, kind api.Kind, name string) bool {

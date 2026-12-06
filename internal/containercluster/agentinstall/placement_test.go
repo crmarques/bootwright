@@ -210,6 +210,40 @@ func TestInstallProjectionRefusesAnotherCluster(t *testing.T) {
 	}
 }
 
+func TestInstallProjectionRefusesNodesOutsideTheFrozenRequest(t *testing.T) {
+	install := placedNodes(t)
+	data, _ := json.Marshal(placedEvidence(install))
+	objects := placementCatalog().Objects()
+	for i, object := range objects {
+		if object.Kind() != api.OpenShiftCluster {
+			continue
+		}
+		nodes := object.Spec().Get("nodes").Items()
+		nodes[0] = nodes[0].With("name", api.StringValue("outside-the-request"))
+		objects[i] = object.WithSpec(object.Spec().With("nodes", api.ListValue(nodes...)))
+	}
+	projections, err := NewInstall(nil).Project(api.NewCatalog(objects), placementExecution(t, install).Block, data)
+	if err == nil || len(projections) != 0 {
+		t.Fatal("a node outside the frozen request was projected")
+	}
+}
+
+func TestInstallProjectionDoesNotDescribeUnreadLabelsAndTaintsAsMissing(t *testing.T) {
+	install := placedNodes(t)
+	evidence := placedEvidence(install)
+	evidence.Missing, evidence.Postcondition = []string{"master-3"}, false
+	evidence.Placement = evidence.Placement[1:]
+	data, _ := json.Marshal(evidence)
+	projections, err := NewInstall(nil).Project(placementCatalog(), placementExecution(t, install).Block, data)
+	if err != nil || len(projections) != 1 {
+		t.Fatalf("projection = %+v (%v)", projections, err)
+	}
+	node := projections[0].Observed.Get("nodes").Items()[3]
+	if node.Get("name").Text() != "master-3" || node.Has("labels") || node.Has("taints") {
+		t.Fatalf("unread placement projected as %+v", node)
+	}
+}
+
 // The projection claims exactly the fields the spec's observable-field table
 // names for this implementation.
 func TestInstallObservableFieldTableMatchesProjector(t *testing.T) {
@@ -217,7 +251,7 @@ func TestInstallObservableFieldTableMatchesProjector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := "| `" + InstallImplementation + "` | `OpenShiftCluster` | `spec.nodes[].name`, `[].labels`, `[].taints` |"
+	row := "| `" + InstallImplementation + "` | `OpenShiftCluster` | `spec.nodes[].labels`, `[].taints` |"
 	if !strings.Contains(string(data), row) {
 		t.Fatalf("the observable-field table has no row %q", row)
 	}
@@ -227,7 +261,7 @@ func TestInstallObservableFieldTableMatchesProjector(t *testing.T) {
 			paths = append(paths, string(path.Kind)+" "+path.Path)
 		}
 	}
-	if want := []string{"OpenShiftCluster spec.nodes[].name", "OpenShiftCluster spec.nodes[].labels", "OpenShiftCluster spec.nodes[].taints"}; !slices.Equal(paths, want) {
+	if want := []string{"OpenShiftCluster spec.nodes[].labels", "OpenShiftCluster spec.nodes[].taints"}; !slices.Equal(paths, want) {
 		t.Fatalf("paths = %v", paths)
 	}
 }
