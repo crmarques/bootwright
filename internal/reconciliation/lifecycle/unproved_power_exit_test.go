@@ -450,6 +450,9 @@ func (tx *purgeTransaction) ExclusiveHostReservations(context.Context, string) (
 func (tx *purgeTransaction) Remains(context.Context, string) (reconciliation.Remains, error) {
 	return nil, nil
 }
+func (tx *purgeTransaction) OwnedObjects(context.Context, string) ([]contexts.OwnedObject, error) {
+	return nil, contexts.ErrUnreadableEvidence
+}
 func (tx *purgeTransaction) InstallerWorkAreas(context.Context, string) ([]contexts.WorkArea, error) {
 	return nil, nil
 }
