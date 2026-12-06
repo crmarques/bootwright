@@ -823,7 +823,7 @@ func TestAnUnobservedProfileIsKeptAsAppliedAndNotCompared(t *testing.T) {
 	}
 }
 
-func TestAnObservedDiffReportsOneObservationCheckRow(t *testing.T) {
+func TestAnObservedDiffNamesEachBlockInItsCheckRows(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct {
 		bravo  scriptedObservation
@@ -843,13 +843,26 @@ func TestAnObservedDiffReportsOneObservationCheckRow(t *testing.T) {
 			if len(events) != 3 {
 				t.Fatalf("events = %+v", events)
 			}
+			blocks := map[string]string{}
+			for _, definition := range f.capability.definitions {
+				blocks[definition.ID] = definition.Description
+			}
 			for index, event := range events {
 				status, completed := "running", index+1
 				if index == len(events)-1 {
 					status, completed = tt.status, 2
+					if event.Group != "" || event.Detail != "" {
+						t.Fatalf("summary included block details: %+v", event)
+					}
+				} else {
+					description, found := blocks[event.Group]
+					if !found || event.Detail != description {
+						t.Fatalf("check did not name one remaining block %v: %+v", blocks, event)
+					}
+					delete(blocks, event.Group)
 				}
 				if event.Phase != CheckPhase || event.Block != "observation" || event.Description != "read what this context's apply realized, changing nothing" ||
-					event.Group != "" || event.Detail != "" || event.Status != status || event.Completed != completed || event.Declared != 2 {
+					event.Status != status || event.Completed != completed || event.Declared != 2 {
 					t.Fatalf("event %d = %+v", index, event)
 				}
 			}

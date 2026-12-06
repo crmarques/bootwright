@@ -93,6 +93,27 @@ func TestTerminalProgressKeepsDiscoveryPhaseVisibleBesideALongBlockLabel(t *test
 	presenter.finish()
 }
 
+func TestAPipedObservationCheckNamesEachBlockOnce(t *testing.T) {
+	clock := newManualClock()
+	var out bytes.Buffer
+	presenter := &LifecycleProgressPresenter{progress: progressPresenter{out: &out, clock: clock.clock()}}
+	const summary = "read what this context's apply realized, changing nothing"
+	event := lifecycle.ProgressEvent{Phase: lifecycle.CheckPhase, Block: "observation", Description: summary, Status: "running", Declared: 2}
+	for i, block := range []struct{ id, description string }{{"alpha", "serve the alpha artifacts"}, {"bravo", "serve the bravo artifacts"}} {
+		event.Group, event.Detail, event.Completed = block.id, block.description, i+1
+		presenter.ReportProgress(t.Context(), event)
+	}
+	event.Group, event.Detail, event.Status = "", "", "ok"
+	presenter.ReportProgress(t.Context(), event)
+	presenter.Finish()
+	for _, description := range []string{"serve the alpha artifacts", "serve the bravo artifacts"} {
+		if strings.Count(out.String(), description) != 1 {
+			t.Fatalf("progress must name %q once, got:\n%s", description, out.String())
+		}
+	}
+	matchesTextGolden(t, "cli-diff-observe-progress-piped", out.Bytes())
+}
+
 func TestProgressRowsAlignAndCloseWithElapsedTime(t *testing.T) {
 	presenter, clock, out := newTestProgress()
 	ctx := context.Background()

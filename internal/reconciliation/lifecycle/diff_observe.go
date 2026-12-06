@@ -124,7 +124,9 @@ func (s engine) inspectAll(ctx context.Context, view RunView, store recordReader
 	settle := func(block reconciliation.Block, reading blockReading) {
 		reading.implementation = block.Implementation
 		readings[block.ID] = reading
-		s.reportObservation(ctx, ProgressEvent{Status: "running", Completed: len(readings), Declared: len(blocks)})
+		s.reportObservation(ctx, ProgressEvent{
+			Group: block.ID, Detail: block.Description, Status: "running", Completed: len(readings), Declared: len(blocks),
+		})
 	}
 	canceled := blockReading{state: sideUnknown, reason: "the observation was canceled", remedy: repeatObserved(read.context.Name)}
 	var waiting []reconciliation.Block
