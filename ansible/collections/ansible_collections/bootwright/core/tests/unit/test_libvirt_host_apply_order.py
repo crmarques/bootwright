@@ -340,3 +340,14 @@ def test_carrier_policy_is_guarded_before_any_provider_effect():
         first = min(index for index, task in enumerate(tasks)
                     if "ansible.builtin.command" in task or CONNECTIONS in task or ROUTING in task)
         assert guard < first
+
+
+def test_bridge_netfilter_refusal_is_apply_only_and_precedes_the_first_effect():
+    apply, destroy = apply_tasks(), destroy_tasks()
+    check = asserting(apply, "substrate_libvirt_host_before.observation.routingApplyRefusals | length == 0")
+    observed = index_of(apply, lambda task: task.get("register") == "substrate_libvirt_host_before", "observes before effects")
+    installed = index_of(apply, lambda task: task.get("register") == "substrate_libvirt_host_packages", "installs the closure")
+    assert observed < check < installed
+    assert apply[observed]["bootwright.core.libvirt_host_inspect"]["check_routing_apply"] is True
+    assert not any(task.get("bootwright.core.libvirt_host_inspect", {}).get("check_routing_apply") for task in destroy)
+    assert "routingApplyRefusals" not in str(destroy)

@@ -316,6 +316,7 @@ def host(tmp_path, monkeypatch):
     forwarding = tmp_path / "ip_forward"
     monkeypatch.setattr(routing, "FORWARDING", str(forwarding))
     monkeypatch.setattr(routing, "executable", lambda path: True)
+    monkeypatch.setattr(routing, "bridge_netfilter", lambda table: [])
     systemd = tmp_path / "systemd"
     systemd.mkdir()
     (tmp_path / "etc").mkdir()
@@ -727,3 +728,63 @@ def test_legs_without_a_routing_table_or_a_table_without_legs_is_refused():
         routing.model(dict(REQUEST, routing=None))
     with pytest.raises(ValueError):
         routing.model({"identity": REQUEST["identity"], "routing": REQUEST["routing"]})
+
+
+@pytest.mark.parametrize(("namespace", "per_bridge", "trunks", "expected"), [
+    (("0", "0"), None, ["br-lab"], ""),
+    (("1", "0"), None, ["br-lab"], "bridge-nf-call-iptables=1"),
+    (("0", "1"), None, ["br-lab"], "bridge-nf-call-ip6tables=1"),
+    (("0", "0"), ("1", "0"), ["br-lab"], "nf_call_iptables=1"),
+    (("0", "0"), ("0", "1"), ["br-lab"], "nf_call_ip6tables=1"),
+    (("0", "0"), ("0", "0"), ["br-lab"], ""),
+    (("0", None), None, ["br-lab"], "cannot prove whether"),
+    (("0        garbage", "0"), None, ["br-lab"], "cannot prove whether"),
+    (("0", "0"), (None, "0"), ["br-lab"], "cannot prove whether"),
+    (None, None, ["br-lab"], ""),
+    (("1", "1"), None, [], ""),
+])
+def test_trunks_refuse_while_br_netfilter_passes_bridged_frames(tmp_path, namespace, per_bridge, trunks, expected):
+    proc, interfaces = tmp_path / "proc", tmp_path / "net"
+    interfaces.mkdir()
+    if namespace is not None:
+        proc.mkdir()
+        for family, value in zip(("iptables", "ip6tables"), namespace, strict=True):
+            if value is not None:
+                (proc / ("bridge-nf-call-" + family)).write_text(value + "\n")
+    if per_bridge is not None:
+        path = interfaces / "br-lab" / "bridge"
+        path.mkdir(parents=True)
+        for family, value in zip(("iptables", "ip6tables"), per_bridge, strict=True):
+            if value is not None:
+                (path / ("nf_call_" + family)).write_text(value + "\n")
+    refused = routing.bridge_netfilter({"trunks": trunks}, proc, interfaces)
+    if expected:
+        assert len(refused) == 1 and "br-lab" in refused[0] and expected in refused[0]
+    else:
+        assert refused == []
+
+
+
+def test_a_missing_parent_cannot_prove_bridge_hooks_off(tmp_path):
+    proc, interfaces = tmp_path / "proc" / "bridge", tmp_path / "net"
+    table = {"trunks": ["br-lab"]}
+    assert any("network sysctl directory" in refusal for refusal in routing.bridge_netfilter(table, proc, interfaces))
+    proc.mkdir(parents=True)
+    for family in ("iptables", "ip6tables"):
+        (proc / ("bridge-nf-call-" + family)).write_text("0")
+    assert any("network interfaces directory" in refusal for refusal in routing.bridge_netfilter(table, proc, interfaces))
+    interfaces.mkdir()
+    assert routing.bridge_netfilter(table, proc, interfaces) == []
+
+def test_a_removal_never_reads_br_netfilter(monkeypatch):
+    reads = []
+    monkeypatch.setattr(routing, "bridge_netfilter", lambda table: reads.append(table) or ["br_netfilter enabled"])
+    monkeypatch.setattr(routing, "inspect_table", lambda *_: {})
+    monkeypatch.setattr(routing, "refusals", lambda *_: [])
+    monkeypatch.setattr(routing, "settle", lambda *_: pytest.fail("changed the host despite the refused bridge check"))
+    monkeypatch.setattr(routing, "retire", lambda *_: True)
+    assert routing.manage(None, REQUEST, "absent")
+    assert reads == []
+    with pytest.raises(ValueError, match="br_netfilter enabled"):
+        routing.manage(None, REQUEST, "present")
+    assert len(reads) == 1

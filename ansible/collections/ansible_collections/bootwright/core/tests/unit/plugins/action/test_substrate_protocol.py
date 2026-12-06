@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +12,7 @@ from ansible_collections.bootwright.core.plugins.action import (
     substrate_host_protocol,
     substrate_libvirt_machine_protocol,
 )
-from ansible_collections.bootwright.core.plugins.module_utils import substrate_libvirt
+from ansible_collections.bootwright.core.plugins.module_utils import libvirt_nm_connections, libvirt_vlan_refusal, substrate_libvirt
 from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt import observe_host
 
 DIGEST = "a" * 64
@@ -574,6 +575,17 @@ def test_a_provider_host_observation_is_absence_only_when_the_uri_answered(monke
 # the lookup it failed exactly as one that found nothing, so a removal over it
 # is never proved and its observation never reads as absence.
 def test_a_provider_host_a_driver_did_not_answer_for_proves_no_removal(monkeypatch, tmp_path):
+    carrier = tmp_path / "carrier"
+    units = tmp_path / "units"
+    carrier.mkdir()
+    units.mkdir()
+    monkeypatch.setattr(libvirt_nm_connections, "CARRIER_CONFIG", str(carrier))
+    monkeypatch.setattr(substrate_libvirt, "observe_connections", lambda runner, request: libvirt_nm_connections.observe(
+        runner, request, root=str(tmp_path / "connections"), owner=os.getuid(),
+    ))
+    monkeypatch.setattr(substrate_libvirt, "observe_vlan_refusal", lambda runner, request: libvirt_vlan_refusal.observe(
+        runner, request, root=str(units), owner=os.getuid(),
+    ))
     silent = (1, "", "error: failed to get network 'bootwright-lab-guests'\n"
               "error: Failed to connect socket to '/var/run/libvirt/virtnetworkd-sock': No such file or directory\n")
     undefined = (1, "", "error: failed to get pool 'bootwright-lab-p-vmedia'\nerror: Storage pool not found\n")
@@ -743,7 +755,7 @@ def test_the_provider_host_evidence_carries_every_field_the_observation_proves(t
                "uri": "qemu:///system", "identity": {"context": "lab", "object": "host"}}
     observation = observe_host(run, request)
     observation_only = {"collisions", "collisionsAnswered", "connectionRefusals", "drifted", "networkGuests", "routingForwarding",
-                        "routingRefusals", "shadows", "trunks"}
+                        "routingRefusals", "routingApplyRefusals", "shadows", "trunks"}
     framing = {"absent", "postcondition", "request"}
     for form in (substrate_host_protocol.presence, substrate_host_protocol.absence):
         assert set(form(observation, DIGEST)) == set(observation) - observation_only | framing

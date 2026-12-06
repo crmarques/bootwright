@@ -1375,3 +1375,17 @@ def test_definition_fields_reads_the_closed_set():
 def test_an_unread_persistent_definition_returns_none(reply):
     runner = runner_for({"dumpxml --inactive guest": reply})
     assert definition_fields(runner, "qemu:///system", "guest") is None
+
+
+def test_only_an_apply_observation_reads_the_bridge_hooks(monkeypatch, tmp_path, nft_installed):
+    from ansible_collections.bootwright.core.plugins.module_utils import libvirt_routing
+
+    checks = []
+    monkeypatch.setattr(libvirt_routing, "bridge_netfilter", lambda table: checks.append(table) or ["trunk br-lab enables a bridge hook"])
+    request = dict(TAGGED, poolPath=str(tmp_path / "pool"))
+    runner = tagged_answers()
+    assert observe_host(runner, request)["routingApplyRefusals"] == []
+    assert checks == []
+    checked = observe_host(runner, request, check_routing_apply=True)
+    assert checked["routingApplyRefusals"] == ["trunk br-lab enables a bridge hook"]
+    assert len(checks) == 1 and checked["routingRefusals"] == []

@@ -17,7 +17,7 @@ from xml.etree import ElementTree
 from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, held_directory
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_firewall_ready import observe as observe_firewall_ready
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import observe as observe_connections
-from ansible_collections.bootwright.core.plugins.module_utils.libvirt_routing import forwarding_required
+from ansible_collections.bootwright.core.plugins.module_utils.libvirt_routing import forwarding_required, routing_apply_refusals
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_routing import observe as observe_routing
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_vlan_refusal import observe as observe_vlan_refusal
 
@@ -865,7 +865,7 @@ def listening(address, port, read=None):
     return False
 
 
-def observe_host(runner, request):
+def observe_host(runner, request, check_routing_apply=False):
     """Bounded read-only observation of everything the host block owns.
 
     `uri` reports whether the connection answered. Without an answer no
@@ -957,6 +957,7 @@ def observe_host(runner, request):
         "routing": routing,
         "routingForwarding": forwarding_required(request),
         "routingRefusals": routing_refusals,
+        "routingApplyRefusals": routing_apply_refusals(request) if check_routing_apply else [],
         "services": services,
         "shadows": shadows,
         "trunks": trunk_guests(runner, request, connections["trunks"], answers, context),

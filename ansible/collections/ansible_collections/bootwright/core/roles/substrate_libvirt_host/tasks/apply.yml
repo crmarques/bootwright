@@ -27,7 +27,15 @@
 - name: Observe the provider host before changing it
   bootwright.core.libvirt_host_inspect:
     request: '{{ bootwright_substrate_host_request }}'
+    check_routing_apply: true
   register: substrate_libvirt_host_before
+
+- name: Refuse unsupported bridge netfilter settings before applying
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_host_before.observation.routingApplyRefusals | length == 0
+    fail_msg: '{{ substrate_libvirt_host_before.observation.routingApplyRefusals | join(". ") }}'
+    quiet: true
 
 - name: Refuse to change a foreign or unknown VLAN carrier policy
   ansible.builtin.assert:

@@ -888,14 +888,14 @@ chain is final, so traffic into a leg is refused before libvirt's own rules
 would accept it. Traffic into a libvirt NAT or isolated network stays refused
 by libvirt.
 
-The chains judge routed traffic. Bootwright assumes `br_netfilter` does not
-pass bridged frames to the inet hooks, as on a host where libvirt's bridges
-carry guest traffic, and it neither loads nor configures that module.
-
-Not yet met: the host's `br_netfilter` setting is neither observed nor refused,
-so where the module passes bridged frames, a frame bridged between two ports of
-one trunk meets these chains with the trunk as its interfaces and no in-tree
-test proves the outcome; tracked as [B1778](milestones/m1.md#b1778).
+The chains judge routed traffic. Before any effect, an apply with trunks
+refuses if the provider's `bridge-nf-call-iptables` or
+`bridge-nf-call-ip6tables` setting is enabled, or an existing trunk's
+`nf_call_iptables` or `nf_call_ip6tables` flag is enabled. An unreadable
+setting refuses too. An absent bridge sysctl directory is accepted.
+Bootwright leaves these settings to the administrator. Removal skips this
+check. The routing evidence omits these flags, so an observed diff cannot
+report drift in them.
 
 #### Routing apply, removal and observation
 

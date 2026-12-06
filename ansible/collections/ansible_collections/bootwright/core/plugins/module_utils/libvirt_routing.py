@@ -30,6 +30,9 @@ from ansible_collections.bootwright.core.plugins.module_utils.libvirt_vlan_refus
 NFT = "/usr/sbin/nft"
 SYSCTL = "/usr/sbin/sysctl"
 FORWARDING = "/proc/sys/net/ipv4/ip_forward"
+BRIDGE_SYSCTLS = "/proc/sys/net/bridge"
+BRIDGE_INTERFACES = "/sys/class/net"
+BRIDGE_FILTERS = ("iptables", "ip6tables")
 MARK = "# Bootwright owned routing: "
 RULES = "/etc/bootwright/routing"
 MAX_RULES = 1 << 16
@@ -536,6 +539,87 @@ def inspect_table(runner, table, root=SYSTEMD, owner=0, rules=RULES):
     return result
 
 
+def bridge_netfilter(table, proc=BRIDGE_SYSCTLS, interfaces=BRIDGE_INTERFACES):
+    """Refuse an enabled or unproved bridge hook before a routing apply.
+
+    Linux calls an IP hook if either the network namespace or the bridge has
+    its flag set. See br_nf_pre_routing in
+    https://github.com/torvalds/linux/blob/v6.18/net/bridge/br_netfilter_hooks.c.
+    A missing sysctl directory means the module is unavailable. A new trunk
+    has no bridge directory yet, so only the namespace flags apply to it.
+    """
+    if table is None or not table["trunks"]:
+        return []
+    trunks = table["trunks"]
+    if not _directory_available(os.path.dirname(proc)):
+        return [f"cannot read the network sysctl directory for trunk {trunks[0]}"]
+    try:
+        if not stat.S_ISDIR(os.stat(proc).st_mode):
+            return [f"cannot read br_netfilter settings at {proc}"]
+    except FileNotFoundError:
+        return []
+    except OSError:
+        return [f"cannot read br_netfilter settings at {proc}"]
+
+    for family in BRIDGE_FILTERS:
+        flag = "bridge-nf-call-" + family
+        refusal = _bridge_filter_refusal(os.path.join(proc, flag), flag, trunks[0])
+        if refusal:
+            return [refusal]
+    if not _directory_available(interfaces):
+        return [f"cannot read the network interfaces directory for trunk {trunks[0]}"]
+    for trunk in trunks:
+        bridge = os.path.join(interfaces, trunk, "bridge")
+        try:
+            if not stat.S_ISDIR(os.stat(bridge).st_mode):
+                return [f"cannot read br_netfilter settings for trunk {trunk}"]
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return [f"cannot read br_netfilter settings for trunk {trunk}"]
+        for family in BRIDGE_FILTERS:
+            flag = "nf_call_" + family
+            refusal = _bridge_filter_refusal(os.path.join(bridge, flag), flag, trunk)
+            if refusal:
+                return [refusal]
+    return []
+
+
+def _directory_available(path):
+    try:
+        return stat.S_ISDIR(os.stat(path).st_mode)
+    except OSError:
+        return False
+
+
+def _bridge_filter_refusal(path, flag, trunk):
+    try:
+        with open(path, encoding="ascii") as stream:
+            raw = stream.read(8)
+            value = raw.strip() if len(raw) < 8 else ""
+    except (OSError, UnicodeError):
+        value = ""
+    if value == "0":
+        return ""
+    if value != "1":
+        return f"cannot prove whether br_netfilter passes bridged frames of trunk {trunk}: read {path} on the provider host"
+    return (
+        f"br_netfilter passes bridged frames of trunk {trunk} to the routing chains ({flag}=1). "
+        "Set net.bridge.bridge-nf-call-iptables, net.bridge.bridge-nf-call-ip6tables and enabled per-bridge flags to 0, "
+        "or unload br_netfilter, then repeat the apply after correcting the host."
+    )
+
+
+def routing_apply_refusals(request):
+    if not request.get("trunks"):
+        return []
+    try:
+        table = model(request)
+    except (ValueError, KeyError, TypeError):
+        return ["the frozen routing table could not be read"]
+    return bridge_netfilter(table)
+
+
 def forwarding_required(request):
     """Whether the frozen table needs IPv4 forwarding; a request that does not validate needs none it can prove."""
     try:
@@ -655,6 +739,8 @@ def manage(runner, request, state, root=SYSTEMD, owner=0, rules=RULES):
         return False
     result = inspect_table(runner, table, root, owner, rules)
     found = refusals(result, table)
+    if state == "present":
+        found += bridge_netfilter(table)
     if found:
         raise ValueError("the routing table refuses before any change: %s" % "; ".join(found))
     if state == "absent":

@@ -18,6 +18,10 @@ description:
     directory is observed by its path either way.
   - Performs no change and is safe to repeat.
 options:
+  check_routing_apply:
+    description: Read apply-only routing prerequisites, including the bridge netfilter flags.
+    type: bool
+    default: false
   request:
     description: The frozen provider host request.
     type: dict
@@ -44,6 +48,8 @@ observation:
       whether it starts with the host, each network's owned key whether its
       metadata names this context and that network, and the poolOwned key
       whether the pool targets the frozen directory.
+    - The routingApplyRefusals key reports apply-only prerequisites when
+      O(check_routing_apply=true).
   returned: always
   type: dict
 """
@@ -54,11 +60,14 @@ from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt 
 
 def main():
     module = AnsibleModule(
-        argument_spec={"request": {"type": "dict", "required": True}},
+        argument_spec={
+            "request": {"type": "dict", "required": True},
+            "check_routing_apply": {"type": "bool", "default": False},
+        },
         supports_check_mode=True,
     )
     try:
-        observation = observe_host(command_runner(), module.params["request"])
+        observation = observe_host(command_runner(), module.params["request"], module.params["check_routing_apply"])
     except (OSError, ValueError, KeyError) as failure:
         module.fail_json(msg="the provider host could not be observed: %s" % type(failure).__name__)
         return
