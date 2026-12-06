@@ -161,12 +161,17 @@ func PlanScopedOffline(ctx context.Context, capabilities CapabilityResolver, opt
 
 func (s engine) unreadFleet(ctx context.Context, view View, decided operationPlan, targets []string) (map[string]bool, error) {
 	unread := map[string]bool{}
-	chain, err := startOwners(ctx, s.store(view), decided)
+	store := s.store(view)
+	chain, err := startOwners(ctx, store, decided)
 	if err != nil {
 		return nil, err
 	}
-	states := chain.states()
+	if chain, err = chain.recordedHead(ctx, store); err != nil {
+		return nil, err
+	}
+	states, owned := chain.states(), map[string]bool{}
 	for _, definition := range chain.definitions() {
+		owned[definition.ID] = true
 		if link, own := s.ownHost(reconciliation.Block{BlockDefinition: definition}); own && link.Relation == Realizes && states.Of(definition.ID) != reconciliation.BlockPending {
 			unread[link.Machine] = true
 		}
@@ -176,10 +181,32 @@ func (s engine) unreadFleet(ctx context.Context, view View, decided operationPla
 		return nil, err
 	}
 	pendable, err := s.pendable(ctx, view, state, decided.selection, false, chain.definitions())
+	if err != nil {
+		return nil, err
+	}
+	if len(unread) != 0 {
+		unread = s.steppedOver(ctx, view, state, unread, owned, slices.Concat(pendable, targets))
+	}
 	for _, machine := range pendable {
 		unread[machine] = unread[machine] || !slices.Contains(targets, machine)
 	}
-	return unread, err
+	return unread, nil
+}
+
+func (s engine) steppedOver(ctx context.Context, view View, state *compilation.State, unread, owned map[string]bool, pendable []string) map[string]bool {
+	evidence := func(ctx context.Context, kind, object string) ([]BlockEvidence, error) {
+		return s.objectEvidenceAt(ctx, view, kind, object, planningOwners)
+	}
+	following, _, err := s.planWith(ctx, view.Identity(), state, nil, evidence, nil, pendable)
+	if err != nil {
+		return map[string]bool{}
+	}
+	for _, definition := range slices.Concat(following.Definitions, following.Pending) {
+		if link, own := s.ownHost(reconciliation.Block{BlockDefinition: definition}); own && !owned[definition.ID] {
+			unread[link.Machine] = false
+		}
+	}
+	return unread
 }
 
 func (s engine) preparedClusters(ctx context.Context, view View, decided operationPlan) (map[string][]string, error) {

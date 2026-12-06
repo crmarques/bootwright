@@ -4722,15 +4722,20 @@ at either power state. If interrupted bookkeeping must finish before a different
 new operation can start, the command checks the targets, finishes that bookkeeping
 and names the next command. That command makes its own entry proof. A settled verb needs no reading.
 
+#### Entry set
+
 The decision computes the entry set once, and admission, the plan's
 `Stop before running` field and an interrupted bookkeeping's guard all read
 it (`TestThePreviewStopsTheEntrySetAdmissionReads`). Automatic preparation
 proves off the managed Machines its following installation (which shares
-that check) can realize: none pending outside a scoped selection, none whose
-realizing step the lineage started. When it cannot prove off only its own
+that check) can realize: none pending outside a scoped selection, and none
+whose realizing step the lineage started unless that installation, planned
+with the targets still pending, adds a step over it (or cannot be planned
+yet, when it reads them all). When it cannot prove off only its own
 targets, the refusal also names `apply --clusters` of each cluster none of
 them is a node of
 (`TestAnAutomaticPreparationReadsOnlyTheMachinesItsInstallationCanRealize`,
+`TestAnAutomaticPreparationReadsAnOwnedMachineOnlyWhenItsInstallationStepsOverIt`,
 `TestAnUnreadablePreparationTargetNamesTheScopedInstall`). An explicit `machine discover` proves off the
 Machines it names before it registers, refusing a running one with
 `lifecycle.start-power` and leaving no record; the refusal names the same
@@ -4752,6 +4757,8 @@ destroy stops every managed target before its first effect
 ([quiescence before removal](#quiescence-before-removal)); nothing else
 re-reads a released bare-metal node's power, and a continuation resumes at
 the power state the failed run left.
+
+#### Power after admission
 
 After admission a registered attempt may start an identified Machine to reach
 a guest or cluster that its work needs. Each capability declares its steps'

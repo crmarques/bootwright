@@ -76,6 +76,8 @@ func TestAnAutomaticPreparationReadsOnlyTheMachinesItsInstallationCanRealize(t *
 	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil || !slices.Equal(slices.Compact(slices.Sorted(slices.Values(fleet.readings))), []string{"node-c"}) {
 		t.Fatalf("the plain apply after it read %v: %v", fleet.readings, diagnostics.Of(err))
 	}
+	_, p2 := headPlan(t, h)
+	t.Logf("then read %v and froze %v", fleet.readings, planIDs(p2))
 }
 
 // When every Machine an automatic preparation cannot prove off is one of its
@@ -96,5 +98,62 @@ func TestAnUnreadablePreparationTargetNamesTheScopedInstall(t *testing.T) {
 	decided.plan.Preparation.Command = "machine discover"
 	if got := scopedInstall(testContextName, decided, []string{"ceph-1"}, clusters); got != "" {
 		t.Fatalf("an explicit preparation names %q", got)
+	}
+}
+
+type installAfterFleet struct {
+	*testCapability
+	cut bool
+}
+
+func (c installAfterFleet) Plan(ctx context.Context, input PlanInput) (CapabilityPlan, error) {
+	p, err := c.testCapability.Plan(ctx, input)
+	p.Definitions = slices.Clone(p.Definitions)
+	for index, definition := range p.Definitions {
+		if c.cut && definition.Object == "node-c" {
+			p.Definitions[index].Dependencies = append(slices.Clone(definition.Dependencies), "machine-first-v1-node-a")
+		}
+	}
+	return p, err
+}
+
+// After a scoped apply that installed only node-c, the automatic preparation
+// of node-a never reads the running node-c the lineage owns, unless the
+// following installation adds a step over node-c that the scoped apply cut.
+func TestAnAutomaticPreparationReadsAnOwnedMachineOnlyWhenItsInstallationStepsOverIt(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		cut  bool
+		want []string
+	}{
+		"installed": {want: []string{"node-a"}},
+		"cut":       {cut: true, want: []string{"node-a", "node-c"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			h := newHarness(t)
+			bindings := claimResolver{}.Bindings()
+			fleet := &fleetPower{testCapability: claimingCapability("machine-first-v1", "node-a", "node-c"), live: map[string]bool{}}
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = claimResolver{bindings[0]: pendingFleet{preparedFleet{fleet}}, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: installAfterFleet{claimingCapability("os-install-v1", "node-a", "node-c"), test.cut}}
+				c.Options.Preparations = []PreparationDefinition{{
+					Kind: "example-inventory", Command: "machine discover", Bindings: bindings[:1],
+					Bearing:  func(api.Object) (Bearing, bool) { return Bearing{}, false },
+					Validate: func(context.Context, PlanInput, reconciliation.PreparationScope) error { return nil },
+					Advance:  func(context.Context, PreparationAdvance) error { return nil },
+					Automatic: func(context.Context, PlanInput, reconciliation.Selection) ([]string, error) {
+						return []string{"node-a"}, nil
+					},
+				}}
+			})
+			if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, Machines: []string{"node-c"}, SkipConfirmation: true}); err != nil {
+				t.Fatalf("the scoped apply: %v", diagnostics.Of(err))
+			}
+			fleet.live, fleet.readings = map[string]bool{"node-c": !test.cut}, nil
+			if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil || !slices.Equal(slices.Compact(slices.Sorted(slices.Values(fleet.readings))), test.want) {
+				t.Fatalf("the plain apply after it read %v, want %v: %v", fleet.readings, test.want, diagnostics.Of(err))
+			}
+		})
 	}
 }
