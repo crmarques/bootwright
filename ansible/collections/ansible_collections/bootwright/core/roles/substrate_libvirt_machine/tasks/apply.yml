@@ -33,6 +33,7 @@
 
 - name: Observe the machine before changing it
   bootwright.core.libvirt_domain_inspect:
+    definition: true
     request: '{{ bootwright_substrate_machine_request }}'
   register: substrate_libvirt_machine_before
 
@@ -121,7 +122,18 @@
           - '{{ bootwright_substrate_machine_request.uri }}'
           - define
           - '{{ substrate_libvirt_machine_domain_xml }}'
-      changed_when: substrate_libvirt_machine_before.observation.domain | length == 0
+      changed_when: false
+
+    - name: Compare the persistent definition the define left
+      bootwright.core.libvirt_domain_inspect:
+        definition_only: true
+        request: '{{ bootwright_substrate_machine_request }}'
+      register: substrate_libvirt_machine_defined
+      changed_when: >-
+        substrate_libvirt_machine_before.observation.domain | length == 0
+        or substrate_libvirt_machine_before.definition is none
+        or substrate_libvirt_machine_defined.definition is none
+        or substrate_libvirt_machine_before.definition != substrate_libvirt_machine_defined.definition
   always:
     - name: Remove the private definition directory
       bootwright.core.lifecycle_scratch:
@@ -429,7 +441,7 @@
              or substrate_libvirt_machine_restart is changed
              or substrate_libvirt_machine_pull is changed
              or substrate_libvirt_machine_missing_disks | length > 0
-             or substrate_libvirt_machine_before.observation.domain | length == 0
+             or substrate_libvirt_machine_defined is changed
              or substrate_libvirt_machine_before.observation.unit != 'active')
          else 'unchanged' }}
     digest: '{{ bootwright_substrate_machine_digest }}'

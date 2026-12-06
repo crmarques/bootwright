@@ -10,6 +10,7 @@ import pytest
 from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt import (
     MAX_OUTPUT,
     collisions,
+    definition_fields,
     host_conflicts,
     domain_metadata,
     domain_state,
@@ -1320,3 +1321,35 @@ def test_a_refused_uuid_lookup_proves_no_holder_only_beside_a_listing_without_th
     if listing is not None:
         answers["list --all --uuid"] = listing
     assert uuid_holder(runner_for(answers), "qemu:///system", DOMAIN_UUID, "bootwright-lab-rhel-01") is None
+
+def test_definition_fields_reads_the_closed_set():
+    xml = """<domain>
+      <memory unit='KiB'>1048576</memory><vcpu placement='static'>2</vcpu>
+      <os><boot dev='hd'/><boot dev='cdrom'/></os>
+      <devices>
+        <disk><source file='/opaque/root.img'/><target dev='vda'/><boot order='7'/></disk>
+        <tpm model='tpm-crb'><backend type='emulator'/></tpm>
+        <interface type='network'><mac address='52:54:00:12:34:56'/><source network='guests'/></interface>
+        <interface type='bridge'><mac address='52:54:00:12:34:57'/><source bridge='uplink'/><boot order='3'/></interface>
+      </devices>
+    </domain>"""
+    runner = runner_for({"dumpxml --inactive guest": (0, xml, "")})
+    assert definition_fields(runner, "qemu:///system", "guest") == {
+        "vcpu": "2", "memory": {"size": "1048576", "unit": "KiB"},
+        "interfaces": [
+            {"mac": "52:54:00:12:34:56", "type": "network", "network": "guests", "bridge": ""},
+            {"mac": "52:54:00:12:34:57", "type": "bridge", "network": "", "bridge": "uplink"},
+        ],
+        "tpm": "tpm-crb",
+        "boot": {"os": ["hd", "cdrom"], "devices": [[3, "interface", "52:54:00:12:34:57"], [7, "disk", "vda"]]},
+    }
+
+
+@pytest.mark.parametrize("reply", [
+    (1, "", "domain unavailable"), (0, "not XML", ""),
+    (0, "<domain/>" + " " * MAX_OUTPUT, ""), (0, "<!DOCTYPE domain><domain/>", ""),
+    (0, "<domain><vcpu>1</vcpu></domain>", ""),
+])
+def test_an_unread_persistent_definition_returns_none(reply):
+    runner = runner_for({"dumpxml --inactive guest": reply})
+    assert definition_fields(runner, "qemu:///system", "guest") is None

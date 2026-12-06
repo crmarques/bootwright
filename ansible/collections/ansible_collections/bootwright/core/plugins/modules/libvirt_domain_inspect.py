@@ -38,6 +38,16 @@ options:
         observation unanswered.
     type: bool
     default: false
+  definition:
+    description:
+      - Also read the persistent domain definition fields used to compare an
+        apply before and after redefining the domain.
+    type: bool
+    default: false
+  definition_only:
+    description: Read just the persistent definition, without the full Machine observation.
+    type: bool
+    default: false
   power_only:
     description: Read only the native domain identity and power for lifecycle admission.
     type: bool
@@ -65,34 +75,57 @@ observation:
     - Each disk's present key is whether anything exists at its path.
     - The listener key is whether anything listens on the controller's
       address and port, in the kernel's socket tables in /proc/1/net.
-  returned: always
+  returned: unless O(definition_only=true)
+  type: dict
+definition:
+  description:
+    - The persistent vCPU, memory, network interfaces, TPM and boot order.
+    - Null when the inactive definition could not be read.
+  returned: when O(definition=true) or O(definition_only=true)
   type: dict
 """
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt import command_runner, observe_machine, observe_machine_power, uuid_holder
+from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt import (
+    command_runner, definition_fields, observe_machine, observe_machine_power, uuid_holder,
+)
 
 
 def main():
     module = AnsibleModule(
-        argument_spec={"request": {"type": "dict", "required": True}, "power_only": {"type": "bool", "default": False},
-                       "bootstrap": {"type": "bool", "default": False}, "uuid_holder": {"type": "bool", "default": False}},
+        argument_spec={
+            "request": {"type": "dict", "required": True},
+            "power_only": {"type": "bool", "default": False},
+            "bootstrap": {"type": "bool", "default": False},
+            "uuid_holder": {"type": "bool", "default": False},
+            "definition": {"type": "bool", "default": False},
+            "definition_only": {"type": "bool", "default": False},
+        },
+        mutually_exclusive=[
+            ("definition_only", "definition"), ("definition_only", "uuid_holder"), ("definition_only", "power_only"),
+        ],
         supports_check_mode=True,
     )
+    runner, request = command_runner(), module.params["request"]
     try:
-        if module.params["power_only"]:
-            observation = observe_machine_power(command_runner(), module.params["request"], bootstrap=module.params["bootstrap"])
+        if module.params["definition_only"]:
+            result = {}
         else:
-            observation = observe_machine(command_runner(), module.params["request"])
-        if module.params["uuid_holder"]:
-            request = module.params["request"]
-            holder = uuid_holder(command_runner(), request["uri"], request["uuid"], request["domain"])
-            observation["uuidHolder"] = holder or ""
-            observation["answered"] = observation["answered"] and holder is not None
+            if module.params["power_only"]:
+                observation = observe_machine_power(runner, request, bootstrap=module.params["bootstrap"])
+            else:
+                observation = observe_machine(runner, request)
+            if module.params["uuid_holder"]:
+                holder = uuid_holder(runner, request["uri"], request["uuid"], request["domain"])
+                observation["uuidHolder"] = holder or ""
+                observation["answered"] = observation["answered"] and holder is not None
+            result = {"observation": observation}
+        if module.params["definition"] or module.params["definition_only"]:
+            result["definition"] = definition_fields(runner, request["uri"], request["domain"])
     except (OSError, ValueError, KeyError) as failure:
         module.fail_json(msg="the machine could not be observed: %s" % type(failure).__name__)
         return
-    module.exit_json(changed=False, observation=observation)
+    module.exit_json(changed=False, **result)
 
 
 if __name__ == "__main__":

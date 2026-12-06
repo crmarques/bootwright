@@ -1123,16 +1123,16 @@ that carries this Machine's installation refuses while another context holds
 it, as a physical Machine's registration refuses while this one holds it
 shared.
 
-**Evidence.** Completion requires the domain defined with the frozen definition
-and ownership metadata, every disk present at its frozen size, the BMC unit
-active running the pinned image, and the ComputerSystem answering with the
-bound credential and a reported power state. Replay reports `completed` with no
-change when live state matches; the differences it converges are a missing
-disk, domain definition or BMC unit, each realized again; a bound
-password the published hash no longer verifies, which is hashed again; and a
-running BMC whose container label does not name the content of its unit,
-configuration, password and TLS files on the host, or cannot be read, which is
-restarted ([rule](infrastructure-services.md#managed-artifact-serving)),
+**Evidence.** Completion proves the domain name, ownership, UUID, frozen disk
+sizes, the active BMC unit on its pinned image, and the ComputerSystem answering
+with the bound credential and power state. Each apply rewrites the persistent
+definition, which a running domain takes at its next power cycle. It reports
+`changed` when inactive reads differ in vCPU, memory, interface MAC or network
+source, TPM model, or boot order, or either read cannot answer. Replay restores
+a missing disk, domain or BMC unit. A bound
+password the published hash no longer verifies is hashed again. A running BMC
+whose container label cannot be read or does not name the content of its unit,
+configuration, password and TLS files on the host is restarted ([rule](infrastructure-services.md#managed-artifact-serving)),
 because the BMC reads only what it started with. An apply stopped between
 publishing a file and restarting the BMC is therefore completed by the
 next one. An owned domain with an owned disk, root or data, whose size differs
@@ -1203,9 +1203,9 @@ listens on. The removal stops the BMC unit first, so a unit that is not active
 may be its first effect. The adapter's postcondition is the apply's, so it
 plays no part in a removal.
 
-Not yet met: completion evidence proves the domain name, ownership, unit,
-image, system UUID, power state and disks but not vCPU, memory, interfaces, TPM
-or boot order, and a redefinition reports unchanged; tracked as
+Not yet met: completion evidence and later observations omit vCPU, memory,
+interfaces, TPM and boot order. A hand edit to those fields can still read
+done and is absent from the observed diff, tracked as
 [B576](milestones/backlog.md#b576).
 
 **Unresolved.** An observation that proves nothing

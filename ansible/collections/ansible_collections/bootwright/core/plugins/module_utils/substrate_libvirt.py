@@ -571,6 +571,47 @@ def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=No
     return result
 
 
+def definition_fields(runner, uri, name):
+    """Read the bounded persistent definition fields an apply's define can change."""
+    try:
+        code, output, _ = virsh_reason(runner, uri, "dumpxml", "--inactive", name)
+        if code != 0 or len(output) >= MAX_OUTPUT or "<!DOCTYPE" in output:
+            return None
+        root = ElementTree.fromstring(output)
+        memory = root.find("memory")
+        vcpu = (root.findtext("vcpu") or "").strip()
+        if root.tag != "domain" or memory is None or not vcpu:
+            return None
+        memory_size = (memory.text or "").strip()
+        if not memory_size:
+            return None
+        return {
+            "vcpu": vcpu,
+            "memory": {"size": memory_size, "unit": memory.get("unit", "")},
+            "interfaces": [
+                {"mac": _attribute(interface, "mac", "address"), "type": interface.get("type", ""),
+                 "network": _attribute(interface, "source", "network"), "bridge": _attribute(interface, "source", "bridge")}
+                for interface in root.findall("./devices/interface")
+            ],
+            "tpm": _attribute(root, "./devices/tpm", "model"),
+            "boot": {
+                "os": [element.get("dev", "") for element in root.findall("./os/boot")],
+                "devices": sorted(
+                    [int(order), device.tag, _attribute(device, "target", "dev") or _attribute(device, "mac", "address")]
+                    for device in root.findall("./devices/*")
+                    if (order := _attribute(device, "boot", "order"))
+                ),
+            },
+        }
+    except (OSError, ValueError, ElementTree.ParseError):
+        return None
+
+
+def _attribute(parent, path, name):
+    element = parent.find(path)
+    return "" if element is None else element.get(name, "")
+
+
 def uuid_listed(runner, uri, uuid):
     """Report whether the hypervisor's complete domain listing names the UUID, or None when it is silent."""
     code, output = virsh(runner, uri, "list", "--all", "--uuid")

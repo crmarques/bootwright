@@ -31,7 +31,7 @@ import sys
 
 import pytest
 from ansible.template import Templar, trust_as_template
-from ansible_collections.bootwright.core.plugins.module_utils import unit_content
+from ansible_collections.bootwright.core.plugins.module_utils import substrate_libvirt, unit_content
 from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 
 ROLES = pathlib.Path(__file__).resolve().parents[2] / "roles"
@@ -467,7 +467,7 @@ def measured(paths, newer):
         (path + ("new" if paths[path] in newer else "")).encode()).hexdigest())} for path in paths]
 
 
-def controller_attempt(material, newer=(), changed=(), start=None, unit="active"):
+def controller_attempt(material, newer=(), changed=(), start=None, unit="active", definitions=({}, {})):
     """Whether an apply over the controller restarts it, and the outcome it publishes.
 
     Every step reports no change unless `changed` names its file; `newer`
@@ -483,7 +483,13 @@ def controller_attempt(material, newer=(), changed=(), start=None, unit="active"
     variables.update({task["register"]: {"changed": False} for task in tasks if task.get("register")})
     variables["substrate_libvirt_machine_before"] = {
         "observation": {"controller": IMAGE, "disks": [], "domain": "bootwright-lab-rhel-01", "unit": unit},
+        "definition": definitions[0],
     }
+    comparison = only(tasks, lambda task: task.get("register") == "substrate_libvirt_machine_defined",
+                      "compares the persistent definition")
+    after_definition = {"definition": definitions[1]}
+    variables[comparison["register"]] = after_definition
+    after_definition["changed"] = Templar(loader=LOADER, variables=variables).evaluate_conditional(comparison["changed_when"])
     templar = Templar(loader=LOADER, variables=variables)
     paths = {Templar(loader=LOADER, variables=dict(variables, item={"name": file})).template(destination(task)): file
              for file, task in publishers.items()}
@@ -514,6 +520,67 @@ def controller_attempt(material, newer=(), changed=(), start=None, unit="active"
     )
     outcome = Templar(loader=LOADER, variables=variables).template(completion["bootwright.core.substrate_libvirt_machine_protocol"]["outcome"])
     return restarted, outcome
+
+
+DOMAIN_DEFINITION = """<domain>
+  <memory unit="MiB">2048</memory>
+  <vcpu>2</vcpu>
+  <os><boot dev="hd"/><boot dev="cdrom"/></os>
+  <devices>
+    <interface type="network"><mac address="52:54:00:00:00:01"/><source network="before"/></interface>
+    <interface type="bridge"><mac address="52:54:00:00:00:02"/><source bridge="virbr-before"/><boot order="2"/></interface>
+    <disk device="cdrom"><target dev="sda"/><boot order="1"/></disk>
+    <tpm model="tpm-crb"/>
+  </devices>
+</domain>"""
+
+
+def fields_from(xml):
+    def runner(argv, **_options):
+        assert argv[-3:] == ["dumpxml", "--inactive", "guest"]
+        return 0, xml, ""
+
+    return substrate_libvirt.definition_fields(runner, "qemu:///system", "guest")
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ("<vcpu>2", "<vcpu>4"),
+    (">2048</memory>", ">4096</memory>"),
+    ("00:00:01", "00:00:03"),
+    ('network="before"', 'network="after"'),
+    ('bridge="virbr-before"', 'bridge="virbr-after"'),
+    ('<tpm model="tpm-crb"/>', ""),
+    ('<boot dev="hd"/><boot dev="cdrom"/>', '<boot dev="cdrom"/><boot dev="hd"/>'),
+    ('<boot order="2"/>', '<boot order="3"/>'),
+], ids=["vcpu", "memory", "mac", "network", "bridge", "tpm", "firmware-boot", "device-boot"])
+def test_a_redefine_that_changes_the_definition_reports_changed(material, before, after):
+    definitions = fields_from(DOMAIN_DEFINITION), fields_from(DOMAIN_DEFINITION.replace(before, after))
+    assert controller_attempt(material, definitions=definitions) == (False, "changed")
+
+
+def test_a_redefine_over_an_identical_definition_reports_unchanged(material):
+    before = fields_from(DOMAIN_DEFINITION)
+    assert controller_attempt(material, definitions=(before, before)) == (False, "unchanged")
+
+
+@pytest.mark.parametrize("definitions", [(None, {}), ({}, None), (None, None)])
+def test_an_unanswered_definition_read_reports_changed(material, definitions):
+    assert controller_attempt(material, definitions=definitions) == (False, "changed")
+
+
+def test_the_published_observation_carries_no_definition():
+    tasks = load(MACHINE, "apply.yml")
+    before = only(tasks, lambda task: task.get("register") == "substrate_libvirt_machine_before", "reads the original domain")
+    define = only(tasks, lambda task: "define" in argv_of(task), "defines the domain")
+    compared = only(tasks, lambda task: task.get("register") == "substrate_libvirt_machine_defined", "reads the new definition")
+    after = only(tasks, lambda task: task.get("register") == "substrate_libvirt_machine_after", "reads completion evidence")
+    publish = only(tasks, lambda task: (task.get("bootwright.core.substrate_libvirt_machine_protocol") or {}).get("phase") == "completed",
+                   "publishes completion")
+    assert in_order(tasks, before, define, compared, after, publish)
+    assert before["bootwright.core.libvirt_domain_inspect"]["definition"] is True
+    assert compared["bootwright.core.libvirt_domain_inspect"]["definition_only"] is True
+    assert "definition" not in after["bootwright.core.libvirt_domain_inspect"]
+    assert publish["bootwright.core.substrate_libvirt_machine_protocol"]["observation"] == "{{ substrate_libvirt_machine_after.observation }}"
 
 
 # Every file time is later than the start, so a replay that compared them

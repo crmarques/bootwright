@@ -102,3 +102,31 @@ def test_the_guest_agent_read_is_bounded_and_an_unfinished_one_is_unanswered(mon
     answer["failure"] = "timeout"
     result = result_of(guest_agent_read, arguments, capsys)
     assert (result["answered"], result["reason"]) == (False, "the guest agent answer could not be read")
+
+
+def test_opt_in_persistent_definition_is_bounded_and_outside_observation(monkeypatch, capsys, bounded):
+    calls, answer = bounded
+    observation = {"domain": "guest", "answered": True}
+    monkeypatch.setattr(libvirt_domain_inspect, "observe_machine", lambda *_args: observation)
+    arguments = {"request": {"uri": "qemu:///system", "domain": "guest"}}
+    original = result_of(libvirt_domain_inspect, arguments, capsys)
+    assert "definition" not in original and original["observation"] == observation and calls == []
+    arguments["definition"] = True
+    answer["result"] = bounded_process.Result(0, b'<domain><memory unit="KiB">1024</memory><vcpu>2</vcpu></domain>', b"")
+    inspected = result_of(libvirt_domain_inspect, arguments, capsys)
+    assert inspected["observation"] == observation and inspected["definition"]["vcpu"] == "2"
+    assert calls[0]["argv"] == [substrate_libvirt.VIRSH, "--connect", "qemu:///system", "dumpxml", "--inactive", "guest"]
+    assert calls[0]["timeout"] == substrate_libvirt.COMMAND_SECONDS and calls[0]["limit"] == 4 * substrate_libvirt.MAX_OUTPUT
+    answer["failure"] = "timeout"
+    unavailable = result_of(libvirt_domain_inspect, arguments, capsys)
+    assert unavailable["observation"] == observation and unavailable["definition"] is None
+
+
+def test_comparison_reads_only_the_definition_after_a_define(monkeypatch, capsys, bounded):
+    calls, answer = bounded
+    monkeypatch.setattr(libvirt_domain_inspect, "observe_machine", lambda *_args: pytest.fail("ran the full observation"))
+    arguments = {"definition_only": True, "request": {"uri": "qemu:///system", "domain": "guest"}}
+    answer["failure"] = "timeout"
+    inspected = result_of(libvirt_domain_inspect, arguments, capsys)
+    assert not inspected.get("failed") and "observation" not in inspected and inspected["definition"] is None
+    assert [call["argv"][-3:] for call in calls] == [["dumpxml", "--inactive", "guest"]]
