@@ -13,9 +13,10 @@
     [DONE] install the add-on gitops on ocp-01 (changed)
     [PENDING] install the add-on logging on ocp-01 (pending)
 
-    Logs    /var/log/bootwright/contexts/lab/operations/op-01010101010101010101010101010101
-    Follow  bootwright logs --context lab --operation op-01010101010101010101010101010101
-    Next    bootwright apply --dry-run --context lab
+    Logs       /var/log/bootwright/contexts/lab/operations/op-01010101010101010101010101010101
+    Follow     bootwright logs --context lab --operation op-01010101010101010101010101010101
+    Remaining  1 step in stage add-ons
+    Next       bootwright apply --context lab
 operation: op-01010101010101010101010101010101
 verb: apply
 state: paused

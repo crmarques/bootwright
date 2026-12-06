@@ -26,6 +26,14 @@ type contextSummaryPresentation struct {
 	Configured bool                      `json:"configured"`
 	Unfinished *unfinishedOperationShown `json:"unfinished,omitempty"`
 	Unreadable bool                      `json:"operationsUnreadable,omitempty"`
+	Damage     *contextDamageShown       `json:"damage,omitempty"`
+}
+
+type contextDamageShown struct {
+	Refusal string `json:"code"`
+	Entry   string `json:"entry"`
+	Message string `json:"message"`
+	Exit    string `json:"exit"`
 }
 
 type unfinishedOperationShown struct {
@@ -40,6 +48,10 @@ func contextSummary(summary contexts.Summary) contextSummaryPresentation {
 	if unfinished := summary.Unfinished; unfinished != nil {
 		shown.Unfinished = &unfinishedOperationShown{ID: escapeDisplayLine(unfinished.Operation), Verb: escapeDisplayLine(unfinished.Verb),
 			State: escapeDisplayLine(unfinished.State), Build: escapeDisplayLine(unfinished.Build)}
+	}
+	if damage := summary.Damage; damage != nil {
+		shown.Damage = &contextDamageShown{Refusal: escapeDisplayLine(damage.Code), Entry: escapeDisplayLine(damage.Entry),
+			Message: escapeDisplayLine(damage.Message), Exit: escapeDisplayLine(damage.Exit)}
 	}
 	return shown
 }

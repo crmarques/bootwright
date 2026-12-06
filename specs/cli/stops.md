@@ -11,7 +11,9 @@ is declared once, beside the code that raises it, as a
 diagnostic's `code`; this catalog registers it, and the
 [diagnostic registry](output.md#diagnostic-taxonomy-and-order) does not list it
 again. [`bootwright explain`](commands.md#command-and-flag-catalog) prints
-the catalog, or one row with `--code`. A firing's message is composed where it is raised; its remedy defaults
+the catalog, or one row with `--code`. A row's certainty names the worst a
+firing of its code may leave; an `apply`, `destroy` or `diff`
+[exit status](../cli.md#lifecycle-exit-status) names what one firing did. A firing's message is composed where it is raised; its remedy defaults
 to the row's when the raising code has none. The
 [stop vocabulary](#stop-vocabulary) says what an attempt records when a stop
 fires inside it. A stop's remedy follows the [remediation rule](output.md#json-output). Codes not yet moved onto a declared stop remain in the registry, and
@@ -67,7 +69,11 @@ whose only exit repeats the same command has a cause that moves by itself
 (concurrency, interrupt, deadline, environment or target), so no exit set
 returns to the same stop (`TestEveryStopExitIsAdmitted`). A raise site replaces
 an engine stop's declared Remedy only when the stop is a variable row
-(`TestOnlyAVariableStopTakesARaiseSiteRemedy`). The
+(`TestOnlyAVariableStopTakesARaiseSiteRemedy`), and a variable row whose remedy
+names another exit raises it with that exit. A raised diagnostic carries its
+exits, never in its JSON; `status` offers a refused verb's exit from them
+alone, never from the remedy's words: `delete-context` as the deletion the
+context guard admits, and no step for the others. The
 [accepted terminals](../state-reconciliation.md#accepted-terminals) and
 [defect stops](../state-reconciliation.md#defect-stops) tables list every
 `abandon-context` and `none` row.

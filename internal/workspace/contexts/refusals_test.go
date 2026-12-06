@@ -2,6 +2,7 @@ package contexts_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -48,7 +49,7 @@ func TestContextRefusalsNameTheContextAndTheNextCommand(t *testing.T) {
 			"replace its input with bootwright context update --name example --input-dir <dir>, or delete it with bootwright context delete --name example --purge")
 		requireRefusal(t, contexts.AlreadyExists(example(contexts.Deleting)), "context.state", deleting, finish+", then repeat the init")
 		requireRefusal(t, contexts.IncompleteOperation("example"), "context.state", "context example has an incomplete operation, which continues from the input it froze",
-			"continue it with the command bootwright status --context example names, or take back what it owns with bootwright destroy --context example, then repeat the update")
+			"take back what it owns with bootwright destroy --context example, which plans from the frozen plan, or continue it with the build that registered it, which bootwright context list names, then repeat the update")
 		requireRefusal(t, contexts.NoContexts(), "context.state", "no context exists on this host yet", "create one with bootwright context init --name <name>")
 	})
 	t.Run("init over an existing name", func(t *testing.T) {
@@ -99,9 +100,10 @@ func TestContextRefusalsNameTheContextAndTheNextCommand(t *testing.T) {
 			requireRefusal(t, err, "context.state", want[0], want[1])
 		}
 	})
-	t.Run("update over pending evidence", func(t *testing.T) {
+	t.Run("update over pending evidence whose operation record cannot be read", func(t *testing.T) {
 		r := existingRepository(t)
 		r.evidence["example"] = []byte(`{"version":1,"operation":"pending","ownership":"retained"}`)
+		r.current = map[string]contexts.CurrentOperation{"example": {}}
 		_, err := service(t, r, sourceFixture("/synthetic/input")).Update(context.Background(), contexts.UpdateRequest{Name: "example", InputDirectory: "/synthetic/input", SkipConfirmation: true})
 		want := diagnostics.Of(contexts.IncompleteOperation("example"))[0]
 		requireRefusal(t, err, want.Code, want.Message, want.Remediation)
@@ -128,4 +130,15 @@ func TestContextRefusalsNameTheContextAndTheNextCommand(t *testing.T) {
 			})
 		}
 	})
+}
+
+// An update over an incomplete operation names the removal that plans from the
+// frozen plan and the build that registered the operation, never a status that
+// may not compile the input.
+func TestAnUpdateOverAnIncompleteOperationNamesItsBuild(t *testing.T) {
+	reported := diagnostics.Of(contexts.IncompleteOperation("example"))
+	if len(reported) != 1 || !strings.Contains(reported[0].Remediation, "bootwright destroy --context example") ||
+		!strings.Contains(reported[0].Remediation, "the build that registered it, which bootwright context list names") || strings.Contains(reported[0].Remediation, "status") {
+		t.Fatalf("the update refusal = %#v", reported)
+	}
 }

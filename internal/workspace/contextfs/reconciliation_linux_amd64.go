@@ -5,9 +5,11 @@ package contextfs
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -249,7 +251,7 @@ func (s *Store) readLifecycle(ctx context.Context, name string, bounded bool, ca
 	if !contextName(name) {
 		return state("lifecycle inspection requires an explicit context name")
 	}
-	return s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name), registered: true}, func(root *directory, registry contexts.Registry) error {
+	return s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name), registered: true, name: name}, func(root *directory, registry contexts.Registry) error {
 		return s.readLifecycleContext(ctx, root, registry, name, bounded, callback)
 	})
 }
@@ -347,6 +349,50 @@ func (t *transaction) Remains(ctx context.Context, name string) (reconciliation.
 	return lifecycle.LastRemains(ctx, t.store.options.Operations(records, logs))
 }
 
+func (t *transaction) CurrentOperation(ctx context.Context, name string) (*contexts.CurrentOperation, error) {
+	if err := t.available(ctx); err != nil {
+		return nil, err
+	}
+	data, read := t.indexes[name]
+	dir := t.leases[name]
+	if !read || dir == nil {
+		return nil, state("the current operation is read only with the context's mutation evidence")
+	}
+	var index operationstore.Index
+	if len(data) == 0 {
+		return nil, nil
+	}
+	if err := json.Unmarshal(data, &index); err != nil || index.Current == "" {
+		return nil, err
+	}
+	active := true
+	defer func() { active = false }()
+	area := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, active: func() bool { return active }, readOnly: true}
+	record, found, err := area.Read(ctx, path.Join(index.Current, "operation.json"), operationstore.MaxOperationBytes)
+	if err != nil || !found {
+		return nil, errors.Join(err, state("the current operation record is absent"))
+	}
+	var operation operationstore.Operation
+	if err := json.Unmarshal(record, &operation); err != nil {
+		return nil, err
+	}
+	if operation.ID != index.Current || operation.Verb != reconciliation.Apply && operation.Verb != reconciliation.Destroy || !reconciliation.ValidOperationState(operation.State) {
+		return nil, state("the current operation record does not name the operation its index names")
+	}
+	current := &contexts.CurrentOperation{Operation: operation.ID, Verb: string(operation.Verb), State: string(operation.State),
+		Staged: operation.Verb == reconciliation.Destroy && operation.Stage != nil}
+	if current.Staged && operation.State == reconciliation.OperationDone {
+		stored, err := readControllerStored(ctx, t.root, t.registry)
+		if err != nil {
+			return nil, err
+		}
+		current.Releasing = stored.data != nil && slices.ContainsFunc(stored.value.Reservations, func(reservation infrastructureservices.HostReservation) bool {
+			return reservation.Context == name && reservation.Releasing
+		})
+	}
+	return current, nil
+}
+
 func (s *Store) readOperationIndex(ctx context.Context, dir *directory, name string) ([]byte, error) {
 	active := true
 	defer func() { active = false }()
@@ -389,6 +435,9 @@ func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lif
 		mode = collectAfterAdmission
 	}
 	err := s.transactHeld(ctx, false, mode, nil, "", func(t *transaction) error {
+		if err := t.undamaged(name); err != nil {
+			return err
+		}
 		record, err := lifecycleRecord(t.registry, name)
 		if err != nil {
 			return err

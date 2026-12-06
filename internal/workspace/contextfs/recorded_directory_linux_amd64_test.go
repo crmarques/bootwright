@@ -98,7 +98,7 @@ func TestAStoreWhoseRecordedDevicesARebootRenumberedOpens(t *testing.T) {
 	if count := renumberRecordedDevices(t, store); count < 4 {
 		t.Fatalf("renumbered %d recorded devices, want the controller's, the context's and both tool areas'", count)
 	}
-	if _, err := store.View(ctx); err != nil {
+	if _, _, err := store.View(ctx); err != nil {
 		t.Fatalf("the registry view refused: %#v", diagnostics.Of(err))
 	}
 	if after, want := incarnationOf(t, store, record.Name), strconv.FormatUint(record.DirectoryDevice+2, 10)+before[len(strconv.FormatUint(record.DirectoryDevice, 10)):]; after != want {
@@ -180,7 +180,7 @@ func TestEveryRecordedDirectorySiteOpensAfterARenumbering(t *testing.T) {
 		if err == nil {
 			t.Fatal("the interrupted first attempt succeeded")
 		}
-		registry, err := store.View(ctx)
+		registry, _, err := store.View(ctx)
 		if err != nil || len(registry.Contexts) != 1 || registry.Contexts[0].Mode != contexts.Initializing || registry.Contexts[0].DirectoryInode == 0 {
 			t.Fatalf("the first attempt left %#v (%v), want an initializing context with a recorded directory", registry, err)
 		}
@@ -222,7 +222,7 @@ func TestADirectoryWithAnotherInodeStillRefusesAsReplaced(t *testing.T) {
 			t.Fatal(err)
 		}
 		copyTree(t, kept, controllerDir)
-		_, err := store.View(context.Background())
+		_, _, err := store.View(context.Background())
 		refusedWith(t, err, "controller directory was replaced")
 	})
 }

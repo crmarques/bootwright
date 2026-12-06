@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -920,7 +921,7 @@ func cliGoldens() []cliGolden {
 				"    Next: continue it with bootwright apply --context lab\n",
 		},
 		{
-			args: "apply --yes --stage machines", code: 1, record: func(r *dispatchRecord) { r.err = unauthorized },
+			args: "apply --yes --stage machines", code: 4, record: func(r *dispatchRecord) { r.err = unauthorized },
 			stderr: "  error  authorize.missing\n" +
 				"    this plan has data-loss consequences that are not authorized: step 3 (install the operating\n" +
 				"    system of metal-01)\n" +
@@ -1019,6 +1020,11 @@ func cliGoldens() []cliGolden {
 		{golden: "cli-context-list-unfinished-json", args: "context list --output json", record: unfinishedContexts},
 		{golden: "cli-context-current", args: "context current", record: func(r *dispatchRecord) { r.result.current = &contexts.CurrentResult{Context: lab} }},
 		{golden: "cli-context-current-short", args: "context current --short", record: func(r *dispatchRecord) { r.result.current = &contexts.CurrentResult{Context: lab} }},
+		{golden: "cli-context-list-damaged", args: "context list", record: damagedContexts},
+		{golden: "cli-context-list-damaged-json", args: "context list --output json", record: damagedContexts},
+		{golden: "cli-context-current-damaged", args: "context current", record: func(r *dispatchRecord) {
+			r.result.current = &contexts.CurrentResult{Context: contexts.Summary{Name: "lab", Mode: contexts.Ready, Current: true, Configured: true, Damage: damagedContext("lab")}}
+		}},
 		{
 			golden: "cli-context-delete", args: "context delete --name retired --purge --allow-orphans --yes",
 			record: func(r *dispatchRecord) {
@@ -1372,7 +1378,7 @@ func TestSuccessfulValidateWritesExactlyOneSummaryLine(t *testing.T) {
 // lost an outcome or stopped running; a completed apply names none.
 func TestPausedFailedUnknownAndRunningResultsNameTheNextCommand(t *testing.T) {
 	const resume = "bootwright apply --context lab"
-	names := map[string]string{"cli-apply": "", "cli-apply-paused": "bootwright apply --dry-run --context lab", "cli-apply-failed": resume, "cli-apply-unknown": resume, "cli-apply-running": resume}
+	names := map[string]string{"cli-apply": "", "cli-apply-paused": "bootwright apply --context lab", "cli-apply-failed": resume, "cli-apply-unknown": resume, "cli-apply-running": resume}
 	for _, test := range cliGoldens() {
 		want, listed := names[test.golden]
 		if !listed {
@@ -1384,7 +1390,7 @@ func TestPausedFailedUnknownAndRunningResultsNameTheNextCommand(t *testing.T) {
 			test.record(record)
 			var out bytes.Buffer
 			New(Config{Out: &out, Services: dispatchSpies(record)}).Run(context.Background(), strings.Fields(test.args))
-			named := strings.Contains(out.String(), "\n    Next    "+want+"\noperation: ")
+			named := regexp.MustCompile(`\n    Next +` + regexp.QuoteMeta(want) + `\noperation: `).MatchString(out.String())
 			if named != (want != "") || strings.Contains(out.String(), "Next ") != (want != "") {
 				t.Fatalf("the result names a next command: %t, want %q: %q", named, want, out.String())
 			}
@@ -1497,6 +1503,28 @@ func unfinishedContexts(r *dispatchRecord) {
 		{Name: "lost", Mode: contexts.Ready, Configured: true, OperationsUnreadable: true},
 		{Name: "old", Mode: contexts.Ready, Configured: true, Unfinished: &contexts.Unfinished{
 			Operation: "op-" + strings.Repeat("02", 16), Verb: "destroy", State: "unknown"}},
+	}}
+}
+
+// damagedContext is the damage of a context whose configuration an operator's
+// chmod left readable by others.
+func damagedContext(name string) *contexts.Damage {
+	entry := "contexts/" + name + "/context.yaml"
+	return &contexts.Damage{Scope: contexts.ContextDamage, Subject: name, Entry: entry, Code: "context.state",
+		Message: "context " + name + " cannot be verified: " + entry + ": state file type, owner, permissions, links or size is unsafe",
+		Exit:    "no supported command recovers it, because Bootwright supports no restore of its store: keep the state root as it is and report the refusal: context delete refuses an entry it cannot open safely"}
+}
+
+// damagedContexts lists a healthy context beside one whose directory is gone
+// and one whose configuration is unsafe.
+func damagedContexts(r *dispatchRecord) {
+	gone := &contexts.Damage{Scope: contexts.ContextDamage, Subject: "edge", Entry: "contexts/edge", Code: "context.state",
+		Message: "context edge cannot be verified: contexts/edge: no such file or directory",
+		Exit:    "abandon it with bootwright context delete --name edge --purge --allow-orphans: its directory is gone, so what it owned cannot be listed"}
+	r.result.list = &contexts.ListResult{Contexts: []contexts.Summary{
+		{Name: "lab", Mode: contexts.Ready, Current: true, Configured: true},
+		{Name: "edge", Mode: contexts.Ready, Configured: true, Damage: gone},
+		{Name: "old", Mode: contexts.Ready, Configured: true, Damage: damagedContext("old")},
 	}}
 }
 

@@ -110,6 +110,18 @@ func ReadEvidence(data []byte) (Evidence, bool) {
 	return evidence, evidence.Valid()
 }
 
+func EvidenceOwed(verb Verb, staged bool, data []byte) (bool, error) {
+	implied, err := EvidenceFor(verb, OperationDone, staged)
+	if err != nil {
+		return false, err
+	}
+	bytes, err := implied.Bytes()
+	if err != nil {
+		return false, err
+	}
+	return string(data) != string(bytes), nil
+}
+
 // EvidenceFor maps an operation to the evidence its context must carry before
 // the next effect. A whole destroy that completed releases ownership, a staged
 // one keeps what it left, and every other state retains it.

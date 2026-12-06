@@ -438,6 +438,9 @@ func (tx *purgeTransaction) MutationState(context.Context, string) ([]byte, erro
 	return tx.evidence, nil
 }
 func (tx *purgeTransaction) OperationIndex(context.Context, string) ([]byte, error) { return nil, nil }
+func (tx *purgeTransaction) CurrentOperation(context.Context, string) (*contexts.CurrentOperation, error) {
+	return nil, nil
+}
 func (tx *purgeTransaction) HostReservations(context.Context, string) ([]string, error) {
 	return nil, nil
 }

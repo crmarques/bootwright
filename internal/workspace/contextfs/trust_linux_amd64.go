@@ -75,7 +75,7 @@ func (t trustStore) withTrustArea(ctx context.Context, name string, mutation boo
 	if mutation {
 		how = syscall.LOCK_EX
 	}
-	return t.store.withRead(ctx, how, readScope{absent: contexts.AbsentContext(name), registered: true}, func(root *directory, registry contexts.Registry) error {
+	return t.store.withRead(ctx, how, readScope{absent: contexts.AbsentContext(name), registered: true, name: name}, func(root *directory, registry contexts.Registry) error {
 		record, err := lifecycleRecord(registry, name)
 		if err != nil {
 			return err

@@ -50,7 +50,7 @@ func TestAStateRootBehindALinkNamesTheAncestorAndItsExit(t *testing.T) {
 					", but the store reaches its root only through directories and never follows a symbolic link",
 				Remediation: "replace " + ancestor + " with a directory, such as the directory a symbolic link there names or a mount of that storage, then repeat the command",
 			}}
-			_, viewErr := store.View(ctx)
+			_, _, viewErr := store.View(ctx)
 			_, openErr := store.openRoot(ctx, true, nil)
 			for name, err := range map[string]error{"view": viewErr, "create": openErr} {
 				if got := diagnostics.Of(err); !reflect.DeepEqual(got, want) {
@@ -78,7 +78,7 @@ func TestAStateRootBehindALinkNamesTheAncestorAndItsExit(t *testing.T) {
 			t.Fatal(err)
 		}
 		store := New(testOptions(root))
-		_, viewErr := store.View(ctx)
+		_, _, viewErr := store.View(ctx)
 		want := diagnostics.Of(unsafeRoot(lstat, uid, gid))
 		if len(want) == 1 {
 			want[0].Remediation = "replace " + root + " with a directory, such as the directory the link names or a mount of that storage, then repeat the command"

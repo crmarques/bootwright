@@ -80,7 +80,7 @@ func (s *Store) inspectStateRoot(ctx context.Context, path string, uid, gid uint
 		inspection.Observed, inspection.Status = held+"; setup verifies its contents", "ready"
 		return inspection, nil
 	}
-	if _, err := s.View(ctx); err != nil {
+	if _, _, err := s.View(ctx); err != nil {
 		if canceled := ctx.Err(); canceled != nil {
 			return prerequisites.StateRootInspection{}, canceled
 		}

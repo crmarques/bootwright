@@ -3,20 +3,6 @@
       Mode  ready
       Active mutation  no
 
-  Setup
-  [OK]   Controller binding
-  [OK]   Controller setup
-
-  Desired
-      Revision         rev-0123456789abcdef0123456789abcdef
-      Environment      lab
-      Files seen       0
-      Objects decoded  0
-
-  Secrets
-    Declared  0
-    Bindings  1
-
   Next steps
     bootwright apply --dry-run --context lab
     bootwright apply --context lab
@@ -26,6 +12,7 @@
     Operation  op-02020202020202020202020202020202
     Verb       destroy
     State      done
+    Restore    admitted
     Stage  machines and every stage built on it, taking back addon-gitops-ocp-01, addon-logging-ocp-01, cluster-install-ocp-01, machine-rhel-01
 
   Add-ons
@@ -43,6 +30,20 @@
   Handoff
     not ready
     the latest operation is a destroy
+
+  Setup
+  [OK]   Controller binding
+  [OK]   Controller setup
+
+  Desired
+      Revision         rev-0123456789abcdef0123456789abcdef
+      Environment      lab
+      Files seen       0
+      Objects decoded  0
+
+  Secrets
+    Declared  0
+    Bindings  1
 
   Capacity
     Apply invocations         1 of 256

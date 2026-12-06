@@ -100,7 +100,7 @@ func TestTheDeletionWalkNamesItsContextEntryAndExit(t *testing.T) {
 				t.Fatal(err)
 			}
 			contextRun(t, services, 0, "context", "delete", "--name", "alpha", "--purge", "--yes")
-			registry, err := repository.View(context.Background())
+			registry, _, err := repository.View(context.Background())
 			if err != nil || len(registry.Contexts) != 0 {
 				t.Fatalf("the registry still holds %+v (%v)", registry.Contexts, err)
 			}

@@ -138,7 +138,7 @@ func TestControllerAbsentReadsAndTheFirstBindingCreatesTheRecord(t *testing.T) {
 	record := publish(t, store, "example", sources)
 	recordPreparedSetup(t, store)
 	bind(t, store, record.Name)
-	registry, err := store.View(context.Background())
+	registry, _, err := store.View(context.Background())
 	if err != nil || registry.Version != contexts.RegistryVersion || registry.Controller.Mode != "ready" || registry.Controller.DirectoryInode == 0 {
 		t.Fatalf("the first binding did not attribute a ready controller (%v): %+v", err, registry.Controller)
 	}
@@ -238,7 +238,7 @@ func TestTheStoreAdmitsControllerWithOnlyInstallAndRecord(t *testing.T) {
 	if err := syscall.Stat(filepath.Join(root, "controller/record"), &stat); err != nil {
 		t.Fatal(err)
 	}
-	registry, err := store.View(ctx)
+	registry, _, err := store.View(ctx)
 	if err != nil || registry.Controller.DirectoryInode != stat.Ino || registry.Controller.DirectoryDevice != stat.Dev {
 		t.Fatalf("the descriptor %+v does not name controller/record (%v)", registry.Controller, err)
 	}
@@ -259,7 +259,7 @@ func TestTheStoreAdmitsControllerWithOnlyInstallAndRecord(t *testing.T) {
 			record := publish(t, store, "example", sources)
 			test.arrange(t, store.options.Root)
 			for operation, err := range map[string]error{
-				"view":            func() error { _, err := store.View(ctx); return err }(),
+				"view":            func() error { _, _, err := store.View(ctx); return err }(),
 				"controller read": store.ReadController(ctx, record.Name, func(prerequisites.StorageView) error { return nil }),
 				"lifecycle read":  store.ReadLifecycle(ctx, record.Name, func(lifecycle.View) error { return nil }),
 			} {
@@ -294,7 +294,7 @@ func TestControllerReadDeclaresNothingAndContextWritesPreserveTheDescriptor(t *t
 	if err := replaceInput(store, record, sources); err != nil {
 		t.Fatal(err)
 	}
-	registry, err := store.View(context.Background())
+	registry, _, err := store.View(context.Background())
 	if err != nil || registry.Contexts[0].Name != record.Name || registry.Controller.Mode != "ready" {
 		t.Fatal("ordinary update discarded the enclosing controller descriptor")
 	}
@@ -329,7 +329,7 @@ func TestControllerBindingSurvivesUpdateAndDisposableDeletionRetainsHost(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	registry, err := store.View(context.Background())
+	registry, _, err := store.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

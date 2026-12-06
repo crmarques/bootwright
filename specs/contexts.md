@@ -436,6 +436,10 @@ then refuses `context.busy`; uninstall, a read command taking its shared hold an
 a lease refuse at once with a retry remedy; SSH session admission
 (`HoldSessionAdmission`) takes its shared hold with the mutators' wait; no lock or lease is ever taken over.
 Lifecycle admission and `status` use the same lease test as log following.
+`status` makes it once under its shared root hold, and an exclusive lease is taken only
+under the exclusive root lock, so none is acquired while it tests; its
+answer holds at read time. A view that already holds the lease answers from
+its own mode and never tests its own descriptor.
 A `logs --follow` takes no lease,
 and `logs --install` no root lock, so it lists the log `controller/` unlocked:
 whether a writer still holds the operation, run or setup it follows is a
@@ -454,9 +458,15 @@ setup subtree when missing, then holds only `controller/install/lock`
 Revalidate target, identity and evidence under those locks. Read-only
 operations perform no repair, initialization or publication.
 
+### Damaged contexts
+
 Every read and every registry transaction verifies the mapping of every ready
 context: its directory and recorded identity, its reservation, its
-configuration and the manifest of its selected revision. A failure refuses
+configuration and the manifest of its selected revision. The context is the
+fault domain: a failure of one context's mapping refuses only the commands
+that name that context, and every command naming another context runs beside
+it. Damage to the registry, a root entry, the controller record or the
+`contexts` container still refuses every command. A context's damage refuses
 `context.state` naming the context, the entry relative to the state root and
 the kernel's answer or the store's own refusal, with that damage's exit: a
 context directory that is gone is abandoned with `bootwright context delete
@@ -468,11 +478,18 @@ refuses to open, for its type, owner, permissions or link count or a kernel
 error, has no supported exit: the purge refuses each of them too, and
 Bootwright supports no [restore](#format-and-restore-boundary) of its store, so
 the refusal says that no supported command recovers it and asks the operator to
-keep the state root as it is and report the refusal. The purge of a context
-verifies every other ready context and admits exactly that one: its
-transaction serves only the registry, that context's mutation state and host
-reservations, and the deletion of its record, so another damaged context still
-refuses, named.
+keep the state root as it is and report the refusal. A commit proves in full
+every registry entry it rewrites, so one rewriting a damaged context's record
+refuses with that damage. The catalog purge reads every context's references,
+so it refuses beside any damaged context, naming each. `context list` and
+`context current` show a damaged context as a row with its damage
+([command results](#command-results-and-confirmation)). The purge of a context verifies every other ready context and
+admits exactly that one: its transaction serves only the registry, that
+context's mutation state and host reservations, and the deletion of its
+record, so it runs beside another damaged context, which stays listed as
+damaged. A damaged context's manifest counts at the 4 MiB manifest bound toward
+the total that every read verifies, so near that total one damaged context
+can make every context read refuse, `context list` included.
 
 ### Snapshots and init
 
@@ -632,7 +649,9 @@ tmpfs and overlayfs serve only isolated test roots injected at composition
 Unsupported containment or durability primitives fail closed.
 
 Bounds apply before allocation/traversal: registry 8 MiB; manifest 4 MiB and
-32 MiB aggregate referenced manifests; paths 4096 bytes; mutation records
+32 MiB aggregate referenced manifests, where a context whose mapping cannot be
+verified counts at the 4 MiB manifest bound and the refusal names each context
+so counted with its exit; paths 4096 bytes; mutation records
 64 KiB, with at most 16 abandoned publication stages beside a context's state
 entries; media records 4 KiB; and the operator-visible bounds below. Input and
 Secrets limits additionally bound their trees.
@@ -1240,7 +1259,7 @@ Records Bootwright keeps on a managed host are the
 | Record | Owner | Bound | Retired by | Exit at its bound | Exit when damaged |
 | --- | --- | --- | --- | --- | --- |
 | Registry, `registry.json` | the state root | 8 MiB; 4096 context names | a context's deletion drops its record | `bootwright context delete` of a context no longer needed | none: no supported command recovers it |
-| Context record and directory identity | the context | 4096 contexts | `bootwright context delete --purge` | as the registry | a gone directory: `context delete --purge --allow-orphans`; a replaced directory or damaged reservation: none, and the refusal says so |
+| Context record and directory identity | the context | 4096 contexts | `bootwright context delete --purge` | as the registry | a gone directory: `context delete --purge --allow-orphans`; a replaced directory or damaged reservation: none, and the refusal says so; each refuses only the context's own commands |
 | Context configuration, `context.yaml` | the context | 64 KiB | written once by `context init`; the context's deletion removes it | - | as the context record |
 | Mutation evidence, `state/mutation.json` | the context | 64 KiB | each lifecycle publication replaces it; the context's deletion removes it | - | the [unsafe-evidence](#permanent-deletion) exit, then `context delete --purge --allow-orphans` |
 | Desired revisions | the context | 4096 revisions, 4 MiB a manifest | an input update collects every revision no operation needs | `bootwright destroy`, then the update again, or `context delete --purge` | a missing entry: `context delete --purge` |
@@ -1306,7 +1325,15 @@ evidence, or any required recovery material. A default refusal over evidence
 that still attributes objects to the context names
 `bootwright status --context <name>` and `bootwright diff --context <name>` as
 their inventory, `destroy` as the way to remove them before deletion, and the
-acknowledged deletion. `diff` lists what the owning apply realized,
+acknowledged deletion. Where the current operation is interrupted, failed or
+unknown, a completed operation's finalization is owed, a completed staged
+destroy still marks host reservations releasing, or an apply had not
+registered, each at read time, the refusal of an update or a default deletion
+names that cause and the command that resolves it (the `status` step or
+`destroy`, the operation's own verb, `status`, which tells whether the staged
+destroy's finalization is owed, or the `destroy` that releases the
+registration's reservations, and the orphan deletion where that destroy refuses
+operation records no index names) before its exit. `diff` lists what the owning apply realized,
 including what the selected input no longer declares; the deletion plan and
 the orphan confirmation name those two commands as the listing of the
 abandoned objects, with the keys they free and the native-side material the
@@ -1501,6 +1528,15 @@ operation cannot be read is listed as unreadable and never fails the listing
 (`TestReadUnfinishedNamesTheRegisteringBuild`,
 `TestContextListCarriesEachUnfinishedOperation`,
 `TestContextListMarksAnUnreadableOperationAndListsTheRest`).
+
+A [damaged context](#damaged-contexts) never fails `context list` or
+`context current`: its entry carries the damage, with its code, entry,
+message and exit, its current operation is not read, and human output adds a
+"Damaged contexts" table naming each context, its entry and its exit; `context
+current` shows the damage and names the exit as `Next`. A command that names
+the damaged context, `context policy` included, still refuses with it
+(`TestContextListShowsADamagedRow`, `TestContextCurrentShowsItsDamage`,
+`TestHealthyContextsRunBesideADamagedOne`).
 
 Fresh init and use need no confirmation. Init refuses an already-ready name
 and directs the user to update. Input update and deletion require

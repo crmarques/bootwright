@@ -94,7 +94,7 @@ func TestDirectNamedLayoutAndPermanentDeletion(t *testing.T) {
 	if _, err := os.Stat(base); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("deleted context tree remains")
 	}
-	registry, err := store.View(context.Background())
+	registry, _, err := store.View(context.Background())
 	if err != nil || registry.Version != contexts.RegistryVersion || len(registry.Contexts) != 0 {
 		t.Fatalf("deletion registry state: %#v %v", registry, err)
 	}
@@ -130,7 +130,7 @@ func TestInterruptedDeletionResumesOnlyRecordedIdentity(t *testing.T) {
 			}
 			expectState(t, deleteContext(t, store, record))
 			store.fail = nil
-			registry, err := store.View(context.Background())
+			registry, _, err := store.View(context.Background())
 			if err != nil || len(registry.Contexts) != 1 || registry.Contexts[0].Mode != contexts.Deleting {
 				t.Fatalf("pending deletion: %#v %v", registry, err)
 			}
@@ -185,7 +185,7 @@ func TestDeletedNameIsReservableAgainWithAFreshDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	registry, err := store.View(context.Background())
+	registry, _, err := store.View(context.Background())
 	if err != nil || len(registry.Contexts) != 1 || registry.Contexts[0].Name != "example" || registry.Contexts[0].Revision != "" {
 		t.Fatalf("reserved name after deletion: %#v %v", registry, err)
 	}
@@ -249,7 +249,7 @@ func TestPendingInitializationDoesNotPoisonUnrelatedContexts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	registry, err := store.View(context.Background())
+	registry, _, err := store.View(context.Background())
 	if err != nil || len(registry.Contexts) != 2 {
 		t.Fatalf("pending list: %v", err)
 	}
@@ -320,7 +320,7 @@ func TestInitializationInterruptionReservesExactIdentity(t *testing.T) {
 			})
 			expectState(t, err)
 			store.fail = nil
-			registry, err := store.View(context.Background())
+			registry, _, err := store.View(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -400,7 +400,7 @@ func TestInterruptedReservationWriteRemainsResumable(t *testing.T) {
 				if err != nil {
 					t.Fatalf("the retry refused the interrupted reservation: %#v", diagnostics.Of(err))
 				}
-				registry, err := store.View(context.Background())
+				registry, _, err := store.View(context.Background())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -500,7 +500,7 @@ func TestInterruptedInitializationCanBePurgedBeforeIdentityPublication(t *testin
 			if err != nil {
 				t.Fatal(diagnostics.Of(err))
 			}
-			registry, err := store.View(ctx)
+			registry, _, err := store.View(ctx)
 			if err != nil || len(registry.Contexts) != 0 {
 				t.Fatalf("purge left registry %+v: %v", registry, err)
 			}

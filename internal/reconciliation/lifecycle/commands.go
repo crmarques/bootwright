@@ -48,11 +48,7 @@ func (s engine) resolutionRemedy(contextName string, verb reconciliation.Verb, f
 	}
 	continuation := s.preparationRetry(contextName, planCommand(contextName, frozen, authorizing(frozen)...))
 	if !selection.Empty() {
-		continuation = contextCommand(contextName, "apply --dry-run", invocationFlags(stagedFloor{}, selection, nil)...)
-		if partial {
-			return "review the continuation with " + continuation + ", or take back what it owns with " + contextCommand(contextName, string(reconciliation.Destroy))
-		}
-		return "review the continuation with " + continuation
+		continuation = selectedContinuation(contextName, frozen, nil, selection)
 	}
 	if partial {
 		return "repeat " + continuation + " to converge it, or take back what it owns with " + contextCommand(contextName, string(reconciliation.Destroy))

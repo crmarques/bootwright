@@ -84,11 +84,11 @@ func TestAnApplyPreviewNamesTheExternalTargetsNoStepWaitsFor(t *testing.T) {
 	external := "apiVersion: bootwright.io/v1alpha1\nkind: DNSServer\nmetadata:\n  name: site-dns\n\nspec:\n  management: external\n  address: 198.51.100.53\n"
 	sources.Files = append(sources.Files, desiredstate.NewSourceFile(filepath.Join(base, "infra", "components", "site-dns.yaml"), []byte(external)))
 	services, _ := productionSourcesContext(t, "lab-compact-df", "lab-compact-df", sources)
-	out, errOut := contextRun(t, services, 1, "apply", "--dry-run", "--context", "lab-compact-df")
+	out, errOut := contextRun(t, services, 4, "apply", "--dry-run", "--context", "lab-compact-df")
 	if !strings.Contains(out, "DNSServer/site-dns, run outside this context; no step waits for them") {
 		t.Fatalf("the preview does not name the external DNSServer:\n%s\n%s", out, errOut)
 	}
-	plain, _ := contextRun(t, services, 1, "apply", "--dry-run", "--context", "lab-compact-df", "--output", "json")
+	plain, _ := contextRun(t, services, 4, "apply", "--dry-run", "--context", "lab-compact-df", "--output", "json")
 	if strings.Contains(plain, "site-dns") {
 		t.Fatalf("the structured preview gained the external target:\n%s", plain)
 	}

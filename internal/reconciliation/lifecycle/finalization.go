@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"slices"
 
@@ -86,17 +85,22 @@ func finalState(frozen reconciliation.Plan, states reconciliation.BlockStates) (
 // bindings are released, so its pristine evidence proves those released too.
 func finalized(ctx context.Context, view View, store recordReader, operation operationstore.Operation) (bool, error) {
 	operation.State = reconciliation.OperationDone
-	implied, err := impliedEvidence(operation.Verb, operation.State, staged(operation))
-	if err != nil {
+	owed, err := reconciliation.EvidenceOwed(operation.Verb, staged(operation), view.Evidence())
+	if err != nil || owed {
 		return false, err
-	}
-	if !bytes.Equal(view.Evidence(), implied) {
-		return false, nil
 	}
 	if staged(operation) {
 		return stagedFinalized(ctx, view, store, operation)
 	}
 	return operation.Verb != reconciliation.Destroy || !holdsReservation(view), nil
+}
+
+func finalizationOwed(ctx context.Context, view View, store recordReader, operation operationstore.Operation) (bool, error) {
+	if operation.State != reconciliation.OperationDone {
+		return false, nil
+	}
+	finished, err := finalized(ctx, view, store, operation)
+	return err == nil && !finished, err
 }
 
 func holdsReservation(view View) bool {

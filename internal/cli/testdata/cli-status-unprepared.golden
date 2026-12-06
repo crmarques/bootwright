@@ -3,6 +3,13 @@
       Mode  ready
       Active mutation  no
 
+  Next steps
+    bootwright install
+
+  Handoff
+    not ready
+    no apply is recorded
+
   Setup
   [PENDING]   Controller binding   bound by the first apply
   [FAIL]      Controller setup
@@ -20,10 +27,3 @@
   Secrets
     Declared  3
     Bindings  0
-
-  Next steps
-    bootwright install
-
-  Handoff
-    not ready
-    no apply is recorded

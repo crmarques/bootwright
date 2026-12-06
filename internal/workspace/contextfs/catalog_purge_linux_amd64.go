@@ -56,7 +56,7 @@ func (s *Store) catalogPurge(ctx context.Context, kind catalogpurge.Kind, force 
 		lock = syscall.LOCK_EX
 	}
 	absent := catalogpurge.Failure(kind, "this host has no prepared catalog store", "run bootwright install first")
-	return s.withRead(ctx, lock, readScope{absent: absent, registered: true}, func(root *directory, registry contexts.Registry) error {
+	return s.withRead(ctx, lock, readScope{absent: absent, registered: true, every: true}, func(root *directory, registry contexts.Registry) error {
 		stored, err := readControllerStored(ctx, root, registry)
 		if err != nil {
 			return safeError(err)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -133,13 +134,33 @@ func (d decider) restorePreparation(ctx context.Context, view View) (*reconcilia
 	return d.planner.admitPreparation(*scope)
 }
 
-func (d decider) restorable(ctx context.Context, view View, store recordReader, removal operationstore.Operation) (bool, error) {
+func (d decider) restorable(ctx context.Context, view View, store recordReader, removal operationstore.Operation) (RestoreVerdict, error) {
 	planned, err := d.planRestore(ctx, view, store, removal)
 	if err != nil {
-		return false, err
+		return RestoreVerdict{}, err
 	}
-	_, refused := d.admitRestore(view.Identity().Name, removal, planned)
-	return refused == nil, nil
+	kept, refused := d.admitRestore(view.Identity().Name, removal, planned)
+	switch {
+	case refused == nil:
+		return RestoreVerdict{Admitted: true}, nil
+	case kept.Unchecked != "":
+		return RestoreVerdict{Unchecked: kept.Unchecked}, nil
+	}
+	first := diagnostics.Of(refused)[0]
+	return RestoreVerdict{Refused: &RestoreRefusal{Code: first.Code, Message: first.Message, Remedy: first.Remediation, Floor: kept.Floor}}, nil
+}
+
+type RestoreVerdict struct {
+	Admitted  bool
+	Refused   *RestoreRefusal
+	Unchecked string
+}
+
+type RestoreRefusal struct {
+	Code    string
+	Message string
+	Remedy  string
+	Floor   string
 }
 
 func (d decider) admitRestore(name string, removal operationstore.Operation, planned restorePlan) (KeptChange, error) {
@@ -150,7 +171,7 @@ func (d decider) admitRestore(name string, removal operationstore.Operation, pla
 	change := planned.change(restorable)
 	changed := slices.DeleteFunc(slices.Clone(change.unclaimed), func(change reconciliation.BlockChange) bool { return change.Change == reconciliation.Added })
 	if len(changed) != 0 {
-		remedy := d.planner.keptChanges(name, planned.live, changed)
+		remedy, floor := d.planner.keptChanges(name, planned.live, changed)
 		why := "would freeze it differently"
 		switch {
 		case changed[0].Change == reconciliation.Removed:
@@ -158,7 +179,7 @@ func (d decider) admitRestore(name string, removal operationstore.Operation, pla
 		case !changed[0].Request:
 			why = "would order it differently"
 		}
-		kept := KeptChange{Removal: removal.ID, Remedy: remedy}
+		kept := KeptChange{Removal: removal.ID, Remedy: remedy, Floor: string(floor)}
 		for _, change := range changed {
 			kept.Steps = append(kept.Steps, change.Block)
 		}
@@ -310,7 +331,7 @@ func (s Service) addedSecrets(added reconciliation.Plan, binding capabilityBindi
 	return binding, nil
 }
 
-func (s Service) keptChanges(name string, live reconciliation.Plan, changed []reconciliation.BlockChange) string {
+func (s Service) keptChanges(name string, live reconciliation.Plan, changed []reconciliation.BlockChange) (string, reconciliation.Stage) {
 	var floor reconciliation.Stage
 	whole := false
 	for _, change := range changed {
@@ -324,9 +345,9 @@ func (s Service) keptChanges(name string, live reconciliation.Plan, changed []re
 		}
 	}
 	if whole || floor == "" {
-		return "take back the whole context with " + contextCommand(name, "destroy --dry-run") + ", then apply again"
+		return "take back the whole context with " + contextCommand(name, "destroy --dry-run") + ", then apply again", ""
 	}
-	return "take it back with " + contextCommand(name, "destroy --dry-run", "--from-stage", string(floor)) + ", then apply again"
+	return "take it back with " + contextCommand(name, "destroy --dry-run", "--from-stage", string(floor)) + ", then apply again", floor
 }
 
 type KeptChange struct {
@@ -338,6 +359,7 @@ type KeptChange struct {
 	Uncarried string
 	Remedy    string
 	Unchecked string
+	Floor     string
 }
 
 func (s Service) KeptChanges(ctx context.Context, name string, candidate desiredstate.Sources) (KeptChange, error) {

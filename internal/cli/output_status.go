@@ -6,10 +6,12 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 type statusResult struct {
 	Context         resultContext          `json:"context"`
+	Verdict         string                 `json:"verdict,omitempty"`
 	MutationActive  bool                   `json:"mutationActive"`
 	SetupChecks     []statusCheck          `json:"setupChecks"`
 	Desired         statusDesired          `json:"desired"`
@@ -20,11 +22,35 @@ type statusResult struct {
 	Readiness       []statusReadiness      `json:"readiness"`
 	NextSteps       []string               `json:"nextSteps"`
 	Lifecycle       *statusLifecycle       `json:"lifecycle"`
+	Registration    *statusRegistration    `json:"registration,omitempty"`
 	Handoff         statusHandoff          `json:"handoff"`
 	Contradictions  []string               `json:"contradictions"`
+	Damaged         []statusDamage         `json:"damaged,omitempty"`
 	Capacity        *statusCapacity        `json:"capacity,omitempty"`
 	OutdatedClients []outdatedClient       `json:"outdatedClients,omitempty"`
 	Paths           []statusPath           `json:"paths,omitempty"`
+}
+
+type statusDamage struct {
+	Scope   string `json:"scope"`
+	Subject string `json:"subject"`
+	Refusal string `json:"code"`
+	Message string `json:"message"`
+	Exit    string `json:"exit"`
+}
+
+func displayStatusDamage(damaged []contexts.Damage) []statusDamage {
+	if len(damaged) == 0 {
+		return nil
+	}
+	out := make([]statusDamage, 0, len(damaged))
+	for _, damage := range damaged {
+		out = append(out, statusDamage{
+			Scope: escapeDisplayLine(string(damage.Scope)), Subject: escapeDisplayLine(damage.Subject), Refusal: escapeDisplayLine(damage.Code),
+			Message: escapeDisplayLine(damage.Message), Exit: escapeDisplayLine(damage.Exit),
+		})
+	}
+	return out
 }
 
 type outdatedClient struct {
@@ -114,9 +140,59 @@ type statusLifecycle struct {
 	AnotherBuild bool            `json:"anotherBuild"`
 	Lineage      []statusLineage `json:"lineage,omitempty"`
 	Stage        *statusStage    `json:"stage,omitempty"`
+	Finalization string          `json:"finalization,omitempty"`
+	Restore      *statusRestore  `json:"restore,omitempty"`
 	Blocks       []statusBlock   `json:"blocks"`
 	Logs         []string        `json:"logs"`
 	Live         []statusLive    `json:"live"`
+}
+
+type statusRestore struct {
+	Admitted  bool                  `json:"admitted"`
+	Refused   *statusRestoreRefusal `json:"refused,omitempty"`
+	Unchecked *statusRestoreReason  `json:"unchecked,omitempty"`
+}
+
+type statusRestoreRefusal struct {
+	Stop    string `json:"code"`
+	Message string `json:"message"`
+	Remedy  string `json:"remedy"`
+	Floor   string `json:"floor,omitempty"`
+}
+
+type statusRestoreReason struct {
+	Reason string `json:"reason"`
+}
+
+func displayRestore(verdict *lifecycle.RestoreVerdict) *statusRestore {
+	if verdict == nil {
+		return nil
+	}
+	shown := &statusRestore{Admitted: verdict.Admitted}
+	if verdict.Refused != nil {
+		shown.Refused = &statusRestoreRefusal{Stop: escapeDisplayLine(verdict.Refused.Code), Message: escapeDisplayLine(verdict.Refused.Message), Remedy: escapeDisplayLine(verdict.Refused.Remedy), Floor: escapeDisplayLine(verdict.Refused.Floor)}
+	}
+	if verdict.Unchecked != "" {
+		shown.Unchecked = &statusRestoreReason{Reason: escapeDisplayLine(verdict.Unchecked)}
+	}
+	return shown
+}
+
+func restoreRows(verdict *lifecycle.RestoreVerdict) []field {
+	switch {
+	case verdict == nil:
+		return nil
+	case verdict.Refused != nil:
+		return []field{{Label: "Restore", Value: "refused (" + displayValue(verdict.Refused.Code) + "): " + displayValue(verdict.Refused.Message)}, {Label: "Remedy", Value: displayValue(verdict.Refused.Remedy)}}
+	case verdict.Unchecked != "":
+		return []field{{Label: "Restore", Value: "unchecked: " + displayValue(verdict.Unchecked)}}
+	}
+	return []field{{Label: "Restore", Value: "admitted"}}
+}
+
+type statusRegistration struct {
+	State        string `json:"state"`
+	Reservations int    `json:"reservations"`
 }
 
 type statusStage struct {
@@ -163,6 +239,7 @@ func displayFailure(failure *lifecycle.BlockFailure) *statusFailure {
 func displayStatus(result *lifecycle.StatusResult) statusResult {
 	out := statusResult{
 		Context:        resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)},
+		Verdict:        lifecycle.StatusVerdict(result),
 		MutationActive: result.MutationActive,
 		SetupChecks:    make([]statusCheck, 0, len(result.SetupChecks)),
 		Desired: statusDesired{
@@ -177,6 +254,7 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 		NextSteps:       displayLines(result.NextSteps),
 		Handoff:         statusHandoff{Ready: result.Handoff.Ready, Reasons: displayLines(result.Handoff.Reasons)},
 		Contradictions:  displayLines(result.Contradictions),
+		Damaged:         displayStatusDamage(result.Damaged),
 		Capacity:        displayStatusCapacity(result.Capacity),
 		OutdatedClients: displayOutdatedClients(result.OutdatedClients),
 		Paths:           displayPaths(result.Paths),
@@ -208,6 +286,7 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 			Operation: escapeDisplayLine(summary.Operation), Verb: escapeDisplayLine(summary.Verb),
 			State: escapeDisplayLine(summary.State), Next: escapeDisplayLine(summary.Next),
 			AnotherBuild: summary.AnotherBuild, Blocks: blocks, Logs: displayLines(summary.Logs), Live: displayLive(summary.Live),
+			Finalization: escapeDisplayLine(summary.Finalization), Restore: displayRestore(summary.Restore),
 		}
 		if summary.Floor != "" {
 			out.Lifecycle.Stage = &statusStage{Floor: escapeDisplayLine(summary.Floor), Clusters: displayLines(summary.Clusters), TakenBack: displayLines(summary.TakenBack)}
@@ -217,6 +296,9 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 				Operation: escapeDisplayLine(entry.Operation), Verb: escapeDisplayLine(entry.Verb), State: escapeDisplayLine(entry.State),
 			})
 		}
+	}
+	if registration := result.Registration; registration != nil {
+		out.Registration = &statusRegistration{State: escapeDisplayLine(registration.State), Reservations: registration.Reservations}
 	}
 	return out
 }
@@ -266,7 +348,7 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 		})
 	}
 	var text display
-	text.headline("OK", "Context "+result.Context.Name)
+	text.headline(statusHeadline(result))
 	text.section("")
 	mutation := "no"
 	if result.MutationActive {
@@ -274,6 +356,24 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 	}
 	text.mutedFields(field{Label: "Mode", Value: displayValue(result.Context.Mode), Tone: "state"})
 	text.mutedFields(field{Label: "Active mutation", Value: mutation, Tone: "state"})
+	writeStatusCause(&text, result)
+	if len(result.NextSteps) != 0 {
+		title := "Next steps"
+		if result.MutationActive {
+			title = "Next steps after the mutation ends"
+		}
+		text.section(title)
+		text.commands(result.NextSteps)
+	}
+	writeStatusLifecycle(&text, result)
+	writeStatusRegistration(&text, result.Registration)
+	text.section("Handoff")
+	if result.Handoff.Ready {
+		text.statusLine("ready", "ready")
+	} else {
+		text.statusLine("not ready", "pending")
+		text.lines(result.Handoff.Reasons)
+	}
 	writeStatusSetup(&text, result.SetupChecks)
 	writeStatusDesired(&text, result.Desired)
 	writeStatusClusters(&text, "Clusters", result.Clusters)
@@ -286,26 +386,6 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 		field{Label: "Bindings", Value: strconv.Itoa(result.Secrets.Bindings)},
 	)
 	writeStatusReadiness(&text, result.Readiness)
-	if len(result.NextSteps) != 0 {
-		title := "Next steps"
-		if result.MutationActive {
-			title = "Next steps after the mutation ends"
-		}
-		text.section(title)
-		text.commands(result.NextSteps)
-	}
-	writeStatusLifecycle(&text, result)
-	text.section("Handoff")
-	if result.Handoff.Ready {
-		text.statusLine("ready", "ready")
-	} else {
-		text.statusLine("not ready", "pending")
-		text.lines(result.Handoff.Reasons)
-	}
-	if len(result.Contradictions) != 0 {
-		text.section("Contradictions")
-		text.lines(result.Contradictions)
-	}
 	writeStatusCapacity(&text, result.Capacity)
 	writeStatusPaths(&text, result.Paths)
 	return text.writeTo(out)
@@ -398,11 +478,19 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 		return
 	}
 	text.section("Lifecycle")
-	text.verbatimFields(
-		field{Label: "Operation", Value: displayValue(summary.Operation)},
-		field{Label: "Verb", Value: displayValue(summary.Verb)},
-		field{Label: "State", Value: displayValue(summary.State), Tone: "state"},
-	)
+	rows := []field{
+		{Label: "Operation", Value: displayValue(summary.Operation)},
+		{Label: "Verb", Value: displayValue(summary.Verb)},
+		{Label: "State", Value: displayValue(summary.State), Tone: "state"},
+	}
+	if summary.State == "running" && !result.MutationActive {
+		rows = append(rows, field{Label: "Process", Value: "interrupted at read time: no process held the context; a command between its transactions reads the same"})
+	}
+	if summary.Finalization == lifecycle.FinalizationOwed {
+		rows = append(rows, field{Label: "Finalization", Value: "owed at read time: the " + displayValue(summary.Verb) + " completed and its finalization did not, or a later apply had not registered; the next step finishes it without effects, and over a changed input then also plans the change"})
+	}
+	rows = append(rows, restoreRows(summary.Restore)...)
+	text.verbatimFields(rows...)
 	if summary.Floor != "" {
 		text.verbatimFields(field{Label: "Stage", Value: displayValue(summary.Floor) + " and every stage built on it, taking back " + displayValue(strings.Join(summary.TakenBack, ", "))})
 		if len(summary.Clusters) != 0 {
@@ -436,11 +524,59 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 		text.mutedVerbatimFields(tail...)
 	}
 	writeStatusLive(text, summary, result.Context.Name, result.MutationActive)
-	for _, block := range summary.Blocks {
+}
+
+func statusHeadline(result *lifecycle.StatusResult) (string, string) {
+	title := "Context " + result.Context.Name
+	summary := result.Lifecycle
+	state := ""
+	switch {
+	case summary != nil && summary.State == "running" && result.MutationActive:
+		state = "running at read time"
+	case summary != nil && summary.State == "running":
+		state = "interrupted at read time"
+	case summary != nil && (lifecycle.StatusVerdict(result) == lifecycle.VerdictWarn || summary.State == "failed" || summary.State == "unknown"):
+		state = summary.State
+	}
+	if state != "" {
+		title += ": " + strings.ToUpper(summary.Verb[:1]) + summary.Verb[1:] + " " + state
+	}
+	switch lifecycle.StatusVerdict(result) {
+	case lifecycle.VerdictFail:
+		if state == "" && len(result.Contradictions) != 0 {
+			title += ": its records contradict"
+		} else if state == "" && len(result.Damaged) != 0 {
+			title += ": damaged"
+		}
+		return "FAIL", title
+	case lifecycle.VerdictWarn:
+		return "WARN", title
+	}
+	return "OK", title
+}
+
+func writeStatusCause(text *display, result *lifecycle.StatusResult) {
+	if len(result.Contradictions) != 0 {
+		text.section("Contradictions")
+		text.lines(result.Contradictions)
+	}
+	if len(result.Damaged) != 0 {
+		text.section("Damaged")
+		for _, damage := range result.Damaged {
+			text.lines([]string{damage.Message, "Next: " + damage.Exit})
+		}
+	}
+	if result.Lifecycle == nil {
+		return
+	}
+	for _, block := range result.Lifecycle.Blocks {
 		if block.Failure != nil && block.Unresolved == nil {
 			failed := []field{{Label: "Code", Value: block.Failure.Code}, {Label: "Reason", Value: block.Failure.Message}}
 			if block.Failure.Remedy != "" {
 				failed = append(failed, field{Label: "Remedy", Value: block.Failure.Remedy})
+			}
+			if block.Failure.Code != "" {
+				failed = append(failed, field{Label: "Explain", Value: "bootwright explain --code " + block.Failure.Code})
 			}
 			text.section("Failed " + block.ID)
 			text.fields(failed...)
@@ -454,6 +590,18 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 			field{Label: "Remedy", Value: block.Unresolved.Remedy},
 		)
 	}
+}
+
+func writeStatusRegistration(text *display, registration *lifecycle.RegistrationSummary) {
+	if registration == nil {
+		return
+	}
+	text.section("Registration")
+	if registration.State == lifecycle.RegistrationRegistering {
+		text.lines([]string{"another process held the context's lease at read time, such as an apply that is registering"})
+		return
+	}
+	text.lines([]string{"no operation was registered at read time; the context holds what an apply takes before it registers, " + strconv.Itoa(registration.Reservations) + " host reservations, and a command between its transactions reads the same"})
 }
 
 // serviceStatusToken presents a cluster or shared service status. A value

@@ -180,7 +180,7 @@ func diffSummaryLine(result *lifecycle.DiffResult, objects, partial int) string 
 	summary := diffSummary(result.Summary)
 	differing := summary.Changed + summary.Added + summary.Removed + summary.Unmanaged + summary.Unknown
 	var line string
-	if !lifecycle.SummaryDiffers(result.Summary) {
+	if differing == 0 {
 		line = "No differences"
 		if partial > 0 {
 			line += " in compared fields"

@@ -384,8 +384,10 @@ execute; and the sudoers policy refusing to set the forwarded
 variables points to the `SETENV` tag on the sudoers rule that runs Bootwright,
 or running as root. Any other held line keeps the remedy to authenticate to sudo
 or run as root. A report the supervisor writes replaces the held
-lines and exits `130` after an interrupt and `1` otherwise, as
-[streams and exit status](cli/output.md#streams-and-exit-status) requires;
+lines and exits `130` after an interrupt, `4` for an `apply`, `destroy` or
+`diff` whose child never started, and `1` otherwise, as
+[streams and exit status](cli/output.md#streams-and-exit-status) requires (an
+interactive sudo refusal keeps sudo's `1`);
 every other ending forwards a human invocation's held lines and exits with the
 child's status, never `0` when sudo could not be waited for. A child that
 ends after the supervisor relayed an interrupt to it chose that status, so it
@@ -767,7 +769,7 @@ create no log, and consume no authorization. Previews include available read-onl
 as the effectful command. It shows the order of cleanup, names previous
 failures as retry history and identifies the proofs deferred to execution.
 The dependencies show what would remain if a retry fails again. A failed
-global check identifies the refusal and exits `1`. A successful preview
+global check identifies the refusal and exits `4`. A successful preview
 exits `0` and execution makes its own proofs. `--keep-going` uses the
 [removal admission policy](state-reconciliation.md#keep-going-removal)
 and leaves the existing confirmation and token requirements in force. A
@@ -819,6 +821,12 @@ and they close with the ordered result, the safe log reference with its
 `Follow` command, `Next` (the
 exact command, with `--context`, that continues a `paused`, `failed`,
 `unknown` or `running` operation) and the [receipt](#lifecycle-receipt). An
+apply paused under a selection or `--until`, a stop the operator chose, names
+the plain continuation, and above `Next` a `Remaining` line counts its frozen
+steps not `done` and names their stages in plan order (`remainingSteps` in
+JSON). An apply that failed, went unknown or was cut under a selection names
+that same selection without `--dry-run`, whose continuation still resolves
+every unproved block first, inside the selection or not. An
 interrupt after registration writes that result and receipt, then
 `runtime.interrupted` naming the same command, and exits `130`. A refusal
 before registration reports its diagnostics and no receipt. A root lock or
@@ -859,8 +867,8 @@ after its controller process exits. While the lease is held,
 If the operator needs to interrupt a still-running invocation, the original
 terminal's interrupt or `SIGTERM` to its verified Bootwright supervisor starts
 [normal cancellation](#sudo-output-and-signals). Wait for lease release, then use
-the continuation `status` names, with any required authorizations. Pass the
-original selectors to keep that invocation's scope. The continuation uses
+the continuation `status` names, with any required authorizations; it carries
+the selectors of the invocation that left the apply running. The continuation uses
 the frozen operation and observes uncertain effects before retrying them.
 The kernel releases the lease when its holder exits. Keep the context's state
 intact for continuation.
@@ -876,6 +884,25 @@ defines admission, pauses and refusals. The preview identifies immediately
 ready work, work that can follow it, blocked work and work outside the
 selection. An apply's [authorization](state-reconciliation.md#confirmation-and-authorization)
 covers the destructive effects that invocation could execute.
+
+### Outdated clients
+
+Over an apply, `status` and [`diff`](#desired-and-realized-state-comparison)
+also report each client the apply's controller stage proved at a release below
+this build's [minimum](controller.md#the-tool-table), which a settling apply
+and a removal keep running. They read it from that stage block's completed
+proof alone, contacting no host, and report each such client as an
+`outdatedClients` row of their [results](cli/output.md#lifecycle-and-status-results)
+and a `controller.outdated-client` warning naming the client, the proved
+release and the minimum, whose remedy is a destroy and a fresh apply, which
+install this build's default, or keeping the build that applied it. A client
+at or above the minimum, or one the table gives no minimum, adds nothing.
+
+## Lifecycle next steps and exits
+
+An `apply` or `destroy` result, its terminal diagnostic, its receipt and the
+steps `status` offers name one next command, built by one map over the
+operation's records and the invocation's selection.
 
 ### Lifecycle receipt
 
@@ -896,9 +923,11 @@ the steps `status` offers name the command the token maps to:
 
 | Token | Command |
 | --- | --- |
-| `apply`, `continue-apply` | `bootwright apply --context <name>` |
+| `apply`, `continue-apply` | `bootwright apply --context <name>`, with the selection of the invocation that left the operation failed, unknown or running |
 | `destroy`, `continue-destroy` | `bootwright destroy --context <name>`, with `--from-stage <floor>` when the operation froze one ([staged destroy](state-reconciliation.md#staged-destroy)) |
 | `resolve` | the operation's own verb: `bootwright apply --context <name>` or `bootwright destroy --context <name>` |
+| `install` | `bootwright install` (status only, where the controller setup gates the step) |
+| `delete-context` | `bootwright context delete --name <name> --purge`, with `--allow-orphans` unless the evidence reads pristine (status only) |
 | `none` | no step |
 
 The labels, order, enum values, escaping, and final LF are stable. Every lifecycle preview
@@ -925,6 +954,10 @@ proved gone once the whole run settles. A
 failed attempt's adapter diagnostic names its block and the
 `blocks/<block-id>/attempt-NNNNNN.output` file to read in the operation's
 [log directory](cli/output.md#private-operation-logs).
+
+`status`'s `lifecycle.next` is the token of the first step it offers, so it
+always names the command `nextSteps` lists first, and `none` when it offers
+none; an executed verb's receipt keeps the rule below.
 
 `next` names what the operation's own records call for, by one rule the
 receipt, lifecycle preview and `status` share over the operation the result reports, for a preview
@@ -986,10 +1019,13 @@ by running its verb over the records and holds the steps to exactly them):
   deletion their refusal names,
   `bootwright context delete --name <name> --purge`, with `--allow-orphans`
   unless the evidence reads pristine, which over evidence the guard cannot
-  read abandons what it cannot list;
+  read abandons what it cannot list; where the context holds what an apply
+  interrupted before registration leaves (the `registration` member), also
+  `bootwright destroy --context <name>`, which releases it;
 - over an apply that has not completed, its continuation, which only
   [finalizes](state-reconciliation.md#lifecycle-unit) an apply whose blocks are
-  all `done`, a `failed` one included, unless a lost block record refuses it
+  all `done`, a `failed` one included, unless a lost block record refuses it,
+  which offers the deletion that refusal's exit names in its place,
   or its re-proof refuses on what `status` reads,
   and `bootwright destroy --context <name>`, unless `status` names a
   contradiction of the apply's
@@ -1007,8 +1043,9 @@ by running its verb over the records and holds the steps to exactly them):
   same blocks ([dependency safety](state-reconciliation.md#dependency-safety-during-recovery)),
   or when the controller state records no binding for the context; the
   destroy that supersedes an incomplete apply stays
-  offered, and over a running, paused or unknown removal the deletion that
-  refusal names is offered where it names one, and otherwise no step. `status`
+  offered, and the deletion is offered where that refusal's typed exits name
+  `delete-context` (an unbound context whose operation no removal supersedes),
+  and otherwise no step. `status`
   probes no host, so a binding recorded for another host is left to the
   continuation's own refusal;
 - over either incomplete operation, `install` in place of a
@@ -1021,7 +1058,17 @@ by running its verb over the records and holds the steps to exactly them):
   and stays offered;
 - over a completed staged destroy, `apply --dry-run`, `apply` and `destroy`,
   or `destroy --dry-run` and `destroy` where the restoring apply's admission
-  refuses the selected input;
+  refuses the selected input; where that refusal names a lower floor
+  (`apply.kept-block-changed` over a kept step a staged destroy takes back),
+  `apply --dry-run`, which shows the refusal, then
+  `destroy --dry-run --from-stage <floor>`, `destroy --from-stage <floor>`
+  and only then the whole `destroy`; the result's `lifecycle.restore` names
+  the verdict;
+- over a completed operation whose finalization is owed and whose blocks are
+  all `done`, its own verb alone, which finalizes it without effects;
+- over a completed whole destroy, what `status` offers beside no operation
+  (`apply --dry-run` and `apply`, the readiness remedies before them, or
+  `install` or the deletion where those gate the apply);
 - over another completed operation, nothing, except over a completed destroy holding
   a block that is not `done`, which both verbs refuse: there the deletion of
   the context, as beside unindexed records, which abandons what the operation
@@ -1067,6 +1114,20 @@ continuing. A completed apply is the exception, for the reason above. These are
 next steps only; the receipt's `next` still names what the operation's own
 records call for.
 
+### Status over damaged records
+
+Over a selected revision this build no longer compiles, `status` still reads
+the operation and derives its steps by the same rule, leaving out every step
+that compiles the input (an `apply` and a preparation), which would refuse with
+the compiler's diagnostics; idle, it offers the input update
+`context update --name <name> --input-dir <dir>` in place of `apply --dry-run`
+and `apply`, and otherwise keeps the idle steps (the `destroy` that releases an
+unregistered apply's reservations, which the update would refuse, or the
+deletion), and the damage's exit names the first of them. Over operation
+records status reads past as damaged, every verb refuses as those records do,
+so the one step is the deletion the damage names, and a revision's damage
+names that deletion as its exit too.
+
 ### The receipt's stop
 
 An `apply` or `destroy` that registered its operation and then failed ends its
@@ -1076,18 +1137,43 @@ receipt carries it as `stop`; any other result writes no such line. A script
 reads the first four lines as before, and `bootwright explain --code <code>`
 prints the stop's meaning and recovery.
 
-### Outdated clients
+### Lifecycle exit status
 
-Over an apply, `status` and [`diff`](#desired-and-realized-state-comparison)
-also report each client the apply's controller stage proved at a release below
-this build's [minimum](controller.md#the-tool-table), which a settling apply
-and a removal keep running. They read it from that stage block's completed
-proof alone, contacting no host, and report each such client as an
-`outdatedClients` row of their [results](cli/output.md#lifecycle-and-status-results)
-and a `controller.outdated-client` warning naming the client, the proved
-release and the minimum, whose remedy is a destroy and a fresh apply, which
-install this build's default, or keeping the build that applied it. A client
-at or above the minimum, or one the table gives no minimum, adds nothing.
+`apply`, `destroy` and `diff` number their ending by one function
+(`exitFor`): `0` for a done, settled or previewed result and a pause the
+operator chose; `1` once the invocation registered or ran work that failed,
+went unknown, is still running or waits on the operator, and for a
+cancellation, a deadline, an internal failure or an output failure; `2` for
+usage; `3` for a `diff --exit-code` that found a difference or drift and `5`
+for one that could not read an object and found no difference
+([observation and exit status](#observation-and-exit-status)); `4` for a
+refusal before anything started, a declined confirmation and a refused preview
+included, so nothing changed; `130` for an interrupt. A
+stop's `certainty` names the worst a firing of its code may leave; the exit
+status names what this firing did, so a `context.busy` before registration
+exits `4` with certainty `possible`. Every other command keeps `1` for a
+refusal and an SSH session `255`.
+
+Each ending's receipt, exit status and next step
+(`TestTheExitTableIsTheExitFunction`); the next step is the command the
+receipt's token maps to in the [token table](#lifecycle-receipt):
+
+| Ending | Receipt `state` | Receipt `next` | Exit | Next step |
+| --- | --- | --- | --- | --- |
+| successful preview | `preview` | by the operation it would continue | `0` | the previewed command |
+| apply or destroy done | `done` | `none` | `0` | none |
+| settled (nothing to do) | `done` | `none` | `0` | none |
+| apply paused at a chosen stop (`--stage`, `--until`, a selection) | `paused` | `continue-apply` | `0` | the plain continuation; `Remaining` counts what is left |
+| destroy paused awaiting the operator (stop gate) | `paused` | `continue-destroy` | `1` | the stop's remedy, then the continuation |
+| apply failed | `failed` | `continue-apply` | `1` | the continuation, with the invocation's selection |
+| destroy failed | `failed` | `destroy` | `1` | a fresh removal |
+| unknown | `unknown` | `resolve` | `1` | the operation's own verb, which observes first |
+| interrupted while running | `running` | `continue-<verb>` | `130` | the continuation |
+| canceled or past a deadline | as recorded | as recorded | `1` | as the receipt's token maps |
+| refused before start, a declined confirmation included | no receipt | no receipt | `4` | the refusal's remedy |
+| diff rendered | no receipt | no receipt | `0` | none |
+| diff `--exit-code`, a difference or drift | no receipt | no receipt | `3` | an apply that converges it |
+| diff `--exit-code`, only unread objects | no receipt | no receipt | `5` | each unknown object's remedy |
 
 ## Desired and realized state comparison
 
@@ -1127,11 +1213,15 @@ comparison found, unless `--exit-code` is set, and writes no
 
 `--exit-code` changes nothing about the comparison or what it writes. It makes
 the exit status say whether the comparison found anything: `3` when any object
-is `changed`, `added`, `removed`, `unmanaged` or `unknown`, and `0` when none is, so a script
-can test for drift. Status `3` is not a failure: standard error holds only the
+is `changed`, `added`, `removed` or `unmanaged`, or its real side is
+`partial`; otherwise `5` when any object is `unknown`, since the comparison
+could not read it; and `0` when none is, so a script can tell drift from what
+it could not read. A found difference wins over an unread object. Neither
+status is a failure: standard error holds only the
 [outdated client](#outdated-clients) warnings it holds without the flag,
 the result is the one the command writes without the flag, and a structured
-result carries `ok` `false` and `exitCode` `3` with no other diagnostic.
+result carries `ok` `false` and `exitCode` `3` or `5` with no other
+diagnostic.
 
 ### Comparison header
 
@@ -1209,7 +1299,7 @@ never a difference.
 A partial realization is separate from an encoded field difference: its
 compared fields can be equal while its real state is `partial`. When the
 encoded fields are equal, the object has difference `none`; its partial state
-alone does not make `--exit-code` return `3`.
+still counts as drift for `--exit-code`.
 
 The result closes after a blank line with
 `<d> objects differ: <c> changed, <a> added, <r> removed, <m> unmanaged, <u> unknown; <n> unchanged`,

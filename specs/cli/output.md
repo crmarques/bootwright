@@ -10,12 +10,12 @@ output.
 | Condition | Standard output | Standard error | Exit status |
 | --- | --- | --- | --- |
 | Human success | result or help, LF-terminated | ordered warnings, and the prompt of an interactive confirmation or input | `0` |
-| `diff --exit-code` that found a difference ([exit status](../cli.md#observation-and-exit-status)) | the comparison, as without the flag | only its outdated-client warnings | `3` |
-| Human operational or validation failure | empty, except a complete negative secret check, controller readiness report, a `diff` comparison followed by a `runtime.tool` failure, or already presented setup plan/progress or lifecycle state | ordered diagnostics, each LF-terminated | `1` |
+| `diff --exit-code` that found a difference, or (`5`) only objects it could not read ([exit status](../cli.md#observation-and-exit-status)) | the comparison, as without the flag | only its outdated-client warnings | `3` or `5` |
+| Human operational or validation failure | empty, except a complete negative secret check, controller readiness report, a `diff` comparison followed by a `runtime.tool` failure, or already presented setup plan/progress or lifecycle state | ordered diagnostics, each LF-terminated | `1`, or `4` for an `apply`, `destroy` or `diff` [refused before it started](../cli.md#lifecycle-exit-status) |
 | Human usage failure | empty | usage diagnostic and concise help, LF-terminated | `2` |
 | JSON or YAML success or failure | exactly one document in the selected format followed by one LF | empty | the document's required `exitCode` |
 | Effective-state text | exact canonical effective YAML with its required final LF | empty | `0` |
-| Human effectful outcome | ordered plan, progress, status and result | ordered warnings and diagnostics, and the prompt of an interactive confirmation or input | `0`, `1`, or `130` |
+| Human effectful outcome | ordered plan, progress, status and result | ordered warnings and diagnostics, and the prompt of an interactive confirmation or input | `0`, `1`, `4` or `130` |
 | Explicit sensitive result in default text mode | exact requested bytes, with no added LF | diagnostics only on failure | `0` or `1` |
 | Completion script in default text mode | exact script with its required final LF | empty | `0` |
 | Access handoff | one bounded, escaped descriptor followed by one LF | ordered diagnostics only | `0` or `1` |
@@ -78,8 +78,9 @@ and the next safe action. Successful headlines use `✓`, pending or unchanged
 headlines use `○`, and failed or unknown headlines use `!`; `--ascii` selects
 ASCII equivalents. An operation that paused and also failed, as a destroy that
 pauses for its Machines to stop does, reads `○ <Verb> paused until the operator
-acts on the error below` and exits `1`; only a pause the operator selected reads
-as success. Diagnostics use explicit `error` or `warning` severity with the safe subject
+acts on the error below`; only a pause the operator selected reads as success.
+Each lifecycle ending's exit status is in
+[one table](../cli.md#lifecycle-exit-status). Diagnostics use explicit `error` or `warning` severity with the safe subject
 and its detail group. Progress retains explicit state words such as `[RUNNING]`, `[DONE]`,
 `[SKIPPED]`, `[FAIL]`, `[CANCELED]` and `[UNKNOWN]`.
 
@@ -263,8 +264,14 @@ Context identity is presented by the commands that own it. `context init`,
 `context update`, `context use`, `context current`, `context list`, and
 `context delete` present the selected context's name, and its mode where
 [their results](../contexts.md#command-results-and-confirmation) show one.
-`status` reports on one context, so it opens with that context as its headline,
-`✓ Context <name>`, followed by its `Mode` and `Active mutation`.
+`status` reports on one context, so it opens with that context and its
+`verdict` as its headline: `✓ Context <name>` when it is `ok`,
+`○ Context <name>: <Verb> <state>` when it is `warn` (`paused`, or
+`running at read time` while a process holds the context), and
+`! Context <name>: <Verb> <state>` when it is `fail` (`failed`, `unknown`,
+or `interrupted at read time` for a `running` record no process holds), or
+`: its records contradict` or `: damaged` over an operation that is
+otherwise sound; then its `Mode` and `Active mutation`.
 Every other human result omits
 the context block; the selected context is already addressable through
 `context current`. JSON results keep their `context` field.
@@ -316,7 +323,7 @@ sessions refuse this representation before dispatch.
 | `schemaVersion` | Exact string `v1alpha1`; changing it is a public output-version change. |
 | `command` | Canonical resolved command path without the executable. |
 | `ok` | `true` if and only if `exitCode` is `0`. |
-| `exitCode` | Exact Bootwright process exit status: `0`, `1`, `2`, or `130`, and `3` only for a `diff --exit-code` that found a difference, whose `result` is the comparison and whose `diagnostics` hold only its `controller.outdated-client` warnings. |
+| `exitCode` | Exact Bootwright process exit status: `0`, `1`, `2`, or `130`, `4` only for an `apply`, `destroy` or `diff` [refused before it started](../cli.md#lifecycle-exit-status), and `3` or `5` only for a `diff --exit-code` that found a difference or only objects it could not read, whose `result` is the comparison and whose `diagnostics` hold only its `controller.outdated-client` warnings. |
 | `result` | Command-specific object, or JSON `null` when no trustworthy result exists. |
 | `diagnostics` | Ordered diagnostic objects; empty when none. |
 | `logs` | Ordered safe paths relative to the [log root](../contexts/log-root.md) for private logs actually created; empty when none. |
@@ -331,7 +338,7 @@ and their output goldens:
 
 | Command | Result fields |
 | --- | --- |
-| `apply`, `destroy`, `machine enroll` | optional `keepGoing`, optional `remaining`, optional `retiringWithHosts`, `context`, `verb`, `steps`, optional `blocks`, optional `settled`, optional `recovered`, optional `next`, optional `scope`, optional `remains`, `receipt`, optional `checks`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `releases`, optional `takesBack`, optional `powersOn`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `plan` |
+| `apply`, `destroy`, `machine enroll` | optional `keepGoing`, optional `remaining`, optional `retiringWithHosts`, `context`, `verb`, `steps`, optional `blocks`, optional `settled`, optional `recovered`, optional `next`, optional `remainingSteps`, optional `scope`, optional `remains`, `receipt`, optional `checks`, optional `stages`, optional `clusters`, optional `machines`, optional `until`, optional `waves`, optional `widest`, optional `bound`, optional `startable`, optional `later`, optional `blocked`, optional `excluded`, optional `deferred`, optional `continuation`, optional `finalizes`, optional `addsTo`, optional `restores`, optional `releases`, optional `takesBack`, optional `powersOn`, optional `widens`, optional `anotherBuild`, optional `stops`, optional `stopsAfterOnline`, optional `authorizationSteps`, optional `authorizations`, optional `plan` |
 | `catalog add-ons info` | `package` |
 | `catalog add-ons list` | `addOns` |
 | `catalog artifact add`, `catalog artifact delete` | `name`, `outcome`, `size`, `sha256` |
@@ -376,7 +383,7 @@ and their output goldens:
 | `secret delete`, `secret generate`, `secret set` | `context`, optional `name`, `changed`, `unchanged`, `changedNames`, `unchangedNames`, `parts` |
 | `secret encryption init`, `secret encryption rotate` | `context`, `implementation`, `activeKey`, `changed`, `retiredKeys`, `reencryptedVersions`, `reencryptedParts` |
 | `secret encryption status` | `initialized`, `implementation`, `activeKey`, `keys`, `items` |
-| `status` | `context`, optional `mutationActive`, optional `setupChecks`, optional `desired`, optional `clusters`, optional `storageClusters`, optional `shared`, optional `secrets`, optional `readiness`, optional `nextSteps`, optional `lifecycle`, optional `handoff`, optional `contradictions`, optional `capacity`, optional `outdatedClients`, optional `paths`, optional `selectedRevision`, optional `currentOperation`, optional `coverage`, optional `operations`, optional `desiredSelections`, optional `applyInvocations`, optional `applyInvocationLimit` |
+| `status` | `context`, optional `verdict`, optional `mutationActive`, optional `setupChecks`, optional `desired`, optional `clusters`, optional `storageClusters`, optional `shared`, optional `secrets`, optional `readiness`, optional `nextSteps`, optional `lifecycle`, optional `registration`, optional `handoff`, optional `contradictions`, optional `damaged`, optional `capacity`, optional `outdatedClients`, optional `paths`, optional `selectedRevision`, optional `currentOperation`, optional `coverage`, optional `operations`, optional `desiredSelections`, optional `applyInvocations`, optional `applyInvocationLimit` |
 | `uninstall` | `outcome`, `packages`, `paths`, `kept`, optional `actions` |
 | `validate` | `counts`, `excludedContainerClusters`, `excludedStorageClusters`, `advisories` |
 | `version` | `version`, `commit`, `source`, `go`, `target`, `dependencyBundle`, `vulnerabilityCheck` |
@@ -389,14 +396,19 @@ record names no executable. The member is omitted when the context holds no such
 operation. An entry whose current operation could not be read, because its
 directory is lost, its evidence is unreadable or its lock is busy, carries
 `operationsUnreadable: true` and no `unfinished`; the member is omitted
-otherwise, and such a read never fails the listing. The listing says nothing
+otherwise, and such a read never fails the listing. An entry whose context is
+[damaged](../contexts.md#damaged-contexts) carries `damage`, with its `code`,
+`entry` (relative to the state root), `message` and `exit`, and no
+`unfinished`; the member is omitted for a context with no damage. The listing says nothing
 of whether another build can continue the operation, which only that build's
 the lifecycle preview reports in its `Build` field. Human output adds an "Unfinished
 operations" table after the contexts, naming each such context, verb, state,
 build (`unrecorded` when the record names none) and operation, and each
 unreadable context with state `unreadable` and `unknown` elsewhere
 (`TestCommandOutputMatchesItsGoldens`, `cli-context-list-unfinished`,
-`TestContextListMarksAnUnreadableOperationAndListsTheRest`).
+`TestContextListMarksAnUnreadableOperationAndListsTheRest`). A "Damaged
+contexts" table follows, naming each damaged context, its entry and its exit
+(`cli-context-list-damaged`, `cli-context-current-damaged`).
 
 A step is one frozen block as a preview or result presents it, numbered by its
 place in plan order. In an `apply` or `destroy` result, `steps` lists the
@@ -591,8 +603,9 @@ are never `null`, except that every `error` diagnostic other than `cli.usage`
 carries `remediation`. When the remedy is a Bootwright command, `remediation` is
 exactly that command, with `--context` for a context-backed one. An error
 diagnostic raised from a [stop](stops.md) also carries, after `remediation`,
-`cause` and `recovery`, its row's classes, so a script acts on them without
-parsing the code; any other diagnostic, a warning included, omits both. A present source orders `path`, `document`, `line`, and
+`cause`, `recovery` and `certainty`, its row's classes, so a script acts on
+them without parsing the code; any other diagnostic, a warning included, omits
+them. A present source orders `path`, `document`, `line`, and
 `column`; positive coordinates are one-based and `0` means unavailable.
 Sensitive explicit-result bytes never appear in this structure.
 
@@ -1144,23 +1157,30 @@ deletes their disks. It is absent without such a boundary.
 mutation lease. The human result labels the retained output of blocks
 recorded as running `Live` while the lease is held and `Recorded output` after
 its release. It offers to follow the current log while the record reads
-`running` and the lease is held. Its result orders these fields:
+`running` and the lease is held; when the record reads `running` and no process
+holds the lease, its `Lifecycle` section adds the row `Process  interrupted at
+read time: no process held the context; a command between its transactions
+reads the same`, because a live command holds the lease only inside its
+transactions. Its result orders these fields:
 
 | Field | Contract |
 | --- | --- |
 | `context` | `name`, `mode` of the resolved context. `mode` is the context record's mode, which a lifecycle read admits only as `ready`. |
+| `verdict` | `ok`, `warn` or `fail`, derived from the standing alone: `fail` over a contradiction, an unlistable keyring or a damage, a `failed` or `unknown` operation, or a `running` one no process holds; `warn` over a `paused` one or a `running` one a process holds; `ok` otherwise. Absent from a `--history` result. |
 | `mutationActive` | Boolean. An exclusive context lease was held when sampled, independently of the recorded lifecycle state. A shared lease held by a bounded run does not count. |
 | `setupChecks` | `{id, status}` rows derived from stored controller evidence alone, without host probes: `controller-binding`, the identity [controller readiness](../controller.md#results-and-qualification) gives the same prerequisite, then `execution-bundle` (shown to humans as "Controller setup"), a check only `status` reports. `execution-bundle` is `ready` when the setup subtree holds a receipt and no interrupted setup, which is what an apply needs before it claims the host, and `not-ready` otherwise. `controller-binding` is `ready` when that record binds this context, `pending` when it does not and the context holds no operation, because the first apply publishes it, and `not-ready` when it does not while an operation exists. Readiness itself never reports `pending`. |
-| `desired` | `revision`, `environment` and admission `counts` of the selected immutable input. `counts` holds `filesSeen` and `objectsDecoded`, and an input that does not compile fails `status` with its diagnostics, so `desired` is always an object. |
+| `desired` | `revision`, `environment` and admission `counts` of the selected immutable input. `counts` holds `filesSeen` and `objectsDecoded`, and `desired` is always an object. A selected revision this build no longer compiles keeps only its `revision`, with an empty `environment` and zero `counts`, and the clusters, storage clusters, shared services and declared Secrets it would summarize are empty; `damaged` names it. |
 | `clusters` | Ordered `{name, kind, status}` rows for selected OpenShiftCluster roots, `status` in the realization vocabulary below. |
 | `storageClusters` | Ordered `{name, kind, status, resources}` rows for selected CephClusters. `resources` holds one `{kind, name, status}` row for each selected storage child object (a kind whose `clusterRef` names a CephCluster) whose `clusterRef` names this cluster, ordered by API kind order then name, `status` in the realization vocabulary below; it is `[]` for an external CephCluster and for one with no such object. |
 | `shared` | Ordered `{kind, name, machine, status}` rows for selected managed shared services, `status` in the realization vocabulary below. |
 | `secrets` | `declared`, the Secret objects the selected input declares, and `bindings`, the Secret bindings the current operation's record holds: one per operation however many Secrets it covers, and 0 beside no operation and once a completed removal finalized, which its pristine evidence proves without reading the keyring. |
 | `readiness` | Ordered `{kind, name, state, remedy}` rows for what the next `apply --dry-run` and `apply` read from the selected input and the host does not hold: each declared Secret whose material is `missing` or `stale` as [`secret check`](../secrets.md) reports it (`kind` `secret`, ordered by name), then each installer image a MachineImage's `bootMedia` or a MachineInstallProfile's `hostedTree.fromMedia` names that [`catalog media list`](../managed-os.md) does not show (`kind` `media`, `state` `missing`, ordered by name). `remedy` is the command that supplies it: `bootwright secret set --context <name> --name <secret> ...` or `bootwright secret generate ...` as `secret check` names it, and `bootwright catalog media add --name <image> --from-file <path>`, with `<path>` left for the operator. The rows come from the keyring's metadata and the media store's records alone, never from Secret material or image bytes, under the shared reads those commands take, and run no effect. `[]` beside an operation, where the frozen plan and its Secret binding decide, while a deletion or `bootwright install` is the only step, when nothing is missing, and when a read fails (`secret check` and `catalog media list` report the failure); a failed read leaves only its own rows out. Human output has a Recorded prerequisites section listing each row's state and `Kind/name`, omitted when empty. |
 | `nextSteps` | Ordered command strings whose decision would pass over the records `status` read, as the [lifecycle receipt](../cli.md#lifecycle-receipt) states; empty when none would. Each `readiness` remedy, in row order, precedes the `apply --dry-run` step. Where the operation area would refuse a fresh `apply` at the retained-operation, entry or byte bound, `nextSteps` offers in its place the exit that refusal names: the `destroy` over evidence that is not pristine or a claim that holds nothing, when a removal still fits the area, and otherwise the deletion the context guard admits. |
-| `lifecycle` | `null` when no operation exists, else `operation`, `verb`, `state`, `next` (the receipt's action token, which the human Lifecycle `Next` row prints as the receipt does; the command it maps to is in `nextSteps`), `anotherBuild` (boolean: the build in hand is not the one that registered the operation, by the rule of [another build](../state-reconciliation.md#dependency-safety-during-recovery)), `lineage` (present only when the operation is an [additive apply](../state-reconciliation.md#additive-apply): the applies it adds to, root first and itself last, each `{operation, verb, state}`), ordered `blocks` of `{id, description, stage, state, outcome, attempts}` with the `failure` a result block carries, `logs` of safe paths relative to the log root, in the order and form the envelope's [`logs`](#private-operation-logs) list them, and `live`, each block the records hold `running` in plan order as `{block, attempt, resolution, output, present, bytes}`, its newest output relative to the log root, `present` false and `bytes` 0 while that file is not yet written, `[]` when none runs. A block that is `unknown` or `running` adds `unresolved`, `{reason, remedy}`: why its outcome is unproved and what the operator does, which for a block no resolution observed is the exact command, with `--context` and the frozen plan's `--authorize` tokens, that observes it, as its [resolution](../state-reconciliation.md#attempts-and-unknown-outcomes) names them; every other block omits it. |
+| `lifecycle` | `null` when no operation exists, else `operation`, `verb`, `state`, `next` (the [action token](../cli.md#lifecycle-receipt) of the first step `nextSteps` lists, `none` when it lists none), `anotherBuild` (boolean: the build in hand is not the one that registered the operation, by the rule of [another build](../state-reconciliation.md#dependency-safety-during-recovery)), `lineage` (present only when the operation is an [additive apply](../state-reconciliation.md#additive-apply): the applies it adds to, root first and itself last, each `{operation, verb, state}`), ordered `blocks` of `{id, description, stage, state, outcome, attempts}` with the `failure` a result block carries, `logs` of safe paths relative to the log root, in the order and form the envelope's [`logs`](#private-operation-logs) list them, and `live`, each block the records hold `running` in plan order as `{block, attempt, resolution, output, present, bytes}`, its newest output relative to the log root, `present` false and `bytes` 0 while that file is not yet written, `[]` when none runs, and `restore`, present only over a completed staged destroy, the restoring apply's admission verdict `{admitted, refused, unchecked}`: `refused` `{code, message, remedy, floor}` where it refuses (`floor` only when the refusal names a lower staged destroy; the human Lifecycle section prints `Restore  refused (<code>): <message>` and its `Remedy`), `unchecked` `{reason}` where the input cannot be planned, `admitted` true otherwise; `finalization`, `owed` when the evidence is not what the completed operation implies, because its [finalization](../state-reconciliation.md#state-machine) did not complete or a later apply had not registered at read time, absent otherwise; `nextSteps` then names the operation's own verb, which finishes it without effects and, as an apply over a changed input, then also plans the change. A block that is `unknown` or `running` adds `unresolved`, `{reason, remedy}`: why its outcome is unproved and what the operator does, which for a block no resolution observed is the exact command, with `--context` and the frozen plan's `--authorize` tokens, that observes it, as its [resolution](../state-reconciliation.md#attempts-and-unknown-outcomes) names them; every other block omits it. |
+| `registration` | Present only beside no operation when the context holds what an apply interrupted before its index named an operation leaves, the claim the [unclaimed destroy](../state-reconciliation.md#state-machine) releases: `{state, reservations}`, `state` `interrupted`, or `registering` while another process holds the lease (any exclusive holder, an apply that is registering among them), both at read time, since a command between its transactions reads the same, and `reservations` the host reservations the context holds. The human result adds a Registration section, and `nextSteps` adds `destroy`. |
 | `handoff` | `{ready, reasons}` derived from the [handoff predicate](../state-reconciliation.md#bootstrap-completion-and-gitops-readiness), with a boolean `ready` and ordered reason strings; `reasons` is `[]` when ready. Human output has a Handoff section with `ready`, or `not ready` followed by each reason. A completed apply with a latched log fault over unchanged input offers the settled apply in `nextSteps` as the invocation that [restores](../state-reconciliation.md#converging-an-effect) that boundary. |
 | `contradictions` | Ordered strings naming what the context's durable records contradict, each worded as the [refusal](../state-reconciliation.md#continuation-and-removal) over those records names it, and last an operation whose continuation or removal reopens a frozen Secret binding the context's keyring no longer lists, or whose keyring listing fails, by why the binding is lost or by the listing failure's code; empty when nothing does. |
+| `damaged` | Omitted when nothing is damaged. Otherwise one `{scope, subject, code, message, exit}` per damage status read past: scope `revision` for a selected revision this build no longer compiles, its subject the revision, its code and message the compiler's first diagnostic, and its exit the removal, which plans from the frozen plan, and the build that registered the incomplete operation, or, when none is incomplete, the input update or the first idle step the update does not replace, and beside operation-record damage that damage's deletion; scope `operation-record` for operation records the realization rows, removal lineage or frozen Secret bindings need but cannot read (a refusal whose cause is records and whose recovery abandons the context), its subject the current operation, or the source operation of a removal whose own records read while its source's do not, its code the record refusal's, its message naming that operation, and its exit the refusal's, the rows it would explain `unknown`. Human output has a Damaged section of each message and its exit. |
 | `capacity` | `{limits, warnings}`: `limits` holds one `{resource, unit, used, limit}` row per retained bound, in this order, `unit` `bytes` for the two byte rows and `count` otherwise: `applyInvocations` (every retained receipt, continuations included, against the limit of new work), `invocationReceipts` (the continuation ceiling), `invocationBytes`, `selections`, `revisions`, `operations`, `operationEntries` and `operationBytes`. Limits are the [operator-visible bounds](../contexts.md#storage-locking-and-publication), except that the last two are the area bounds less what admission keeps free for a fresh apply, so a fresh apply is refused at or before a row's limit. `warnings` holds one sentence naming each row at 80 percent or more of its `limit` and its percentage, none for `revisions` while the evidence is pristine, where the next update collects them; `[]` when none is. It is omitted when a record it reads cannot be read, which never fails `status`. Human output has a Capacity section of `used of limit` rows, then the warnings. |
 | `outdatedClients` | Present only over an apply whose controller stage proved a client below this build's minimum ([outdated clients](../cli.md#outdated-clients)): one `{kind, release, minimum, apply}` row for each such client in `kind` order, `apply` the operation whose stage proved it; each also adds a `controller.outdated-client` warning. |
 | `paths` | Only with `--paths`: `{kind, path, present}` for `store`, `logs`, `hosted` and `libvirt-images` in that order, each the context's entry under that root on this host; `present` says an entry exists, examined without following a link or reading it, and a path the host will not answer reads absent with a `context.state` warning. |
@@ -1203,7 +1223,12 @@ and any other value as `[UNKNOWN]`.
 Rows sort by their documented key: checks in the order above, blocks in frozen
 order, contradictions in the order their refusal names them, resources in API
 kind order then name, everything else in ascending bytewise name order. Human
-`status` presents the same membership and order, omitting empty sections. Its
+`status` presents the same membership, omitting empty sections, in its own
+order: the headline, `Mode` and `Active mutation`; the cause
+(`Contradictions`, `Damaged`, then each `Failed <block>` and
+`Unresolved <block>` section); `Next steps`; `Lifecycle`; `Registration`;
+`Handoff`; and then the inventory (setup, desired state, clusters, shared
+services, Secrets, readiness, capacity, paths), each in JSON order. Its
 Setup rows name each check by the label controller readiness gives it, and a
 `pending` controller binding adds `bound by the first apply`. A `Storage
 resources` section follows `Storage clusters`, with `State`, `Resource`
@@ -1225,14 +1250,15 @@ omitted when no block runs, with a row for each block the records hold
 interrupted invocation left running is listed too, because `status` probes no
 process and says what the records hold. Where the width cannot hold the four
 columns the section shows one stacked record per block, as every table does.
-A `Failed <block>` section follows for each block that carries `failure` and
-no `unresolved`, with its `Code`, `Reason` and, when one was recorded,
-`Remedy`. An `Unresolved <block>` section follows for each block that
+A `Failed <block>` section, part of the cause before `Next steps`, names each
+block that carries `failure` and no `unresolved`, with its `Code`, `Reason`,
+when one was recorded, `Remedy`, and `Explain`, `bootwright explain --code
+<code>`. An `Unresolved <block>` section follows for each block that
 carries `unresolved`, with its
 `Reason` and `Remedy`. A `Lineage` section follows the Lifecycle fields when
 `lineage` is present, one `Operation` row of the id, verb and state of each apply.
 
-With `--paths`, a last `Paths` section follows `Handoff`: `Kind`, `Path` and
+With `--paths`, a last `Paths` section closes the result: `Kind`, `Path` and
 `State`, `present` or `absent`, for each root in JSON order. Each path is
 examined with one no-follow existence test on this host, reading nothing and
 contacting no managed target, so it is no probe; hosted content on an SSH

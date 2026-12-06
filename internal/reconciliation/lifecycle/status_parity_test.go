@@ -22,6 +22,10 @@ type candidateVerdict struct {
 // decides; one that refuses names the exits its remedies give, which are the
 // only exits status offers in its place.
 func decideCandidate(h *harness, verb reconciliation.Verb) candidateVerdict {
+	deletion := "bootwright context delete --name " + testContextName + " --purge"
+	if evidence, readable := reconciliation.ReadEvidence(h.workspace.evidence); !readable || evidence != reconciliation.PristineEvidence() {
+		deletion += " --allow-orphans"
+	}
 	var err error
 	if verb == reconciliation.Apply {
 		_, err = h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
@@ -32,12 +36,9 @@ func decideCandidate(h *harness, verb reconciliation.Verb) candidateVerdict {
 		return candidateVerdict{decided: true}
 	}
 	var verdict candidateVerdict
-	deletion := "bootwright context delete --name " + testContextName + " --purge"
 	for _, reported := range diagnostics.Of(err) {
 		switch {
-		case strings.Contains(reported.Remediation, deletion+" --allow-orphans"):
-			verdict.exits = append(verdict.exits, deletion+" --allow-orphans")
-		case strings.Contains(reported.Remediation, deletion):
+		case slices.ContainsFunc(reported.Exits, func(exit diagnostics.Exit) bool { return exit.Kind == diagnostics.ExitDeleteContext }):
 			verdict.exits = append(verdict.exits, deletion)
 		case strings.Contains(reported.Remediation, "bootwright install"):
 			verdict.exits = append(verdict.exits, "bootwright install")
@@ -153,6 +154,16 @@ func TestStatusStepsAreExactlyWhatTheVerbsDecisionsDerive(t *testing.T) {
 		"a failed destroy and a failed receipt":    unprepared(chained(func(t *testing.T, h *harness) { failedChainedRemoval(t, h) })),
 		"an unknown apply whose blocks are done":   unknownApplyWithEveryBlockDone,
 		"an unknown destroy whose blocks are done": unknownDestroyWithEveryBlockDone,
+		"a completed apply whose finalization is owed": chained(func(t *testing.T, h *harness) {
+			completeApply(t, h)
+			h.workspace.evidence = evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
+		}),
+		"a completed destroy whose finalization is owed": chained(func(t *testing.T, h *harness) {
+			completeRemoval(t, h)
+			h.workspace.evidence = evidenceBytes(t, reconciliation.Destroy, reconciliation.OperationRunning)
+		}),
+		"an interrupted registration": interruptedRegistration,
+		"a completed destroy":         chained(func(t *testing.T, h *harness) { completeRemoval(t, h) }),
 	}
 	for name, arrange := range rows {
 		t.Run(name, func(t *testing.T) {
@@ -161,7 +172,10 @@ func TestStatusStepsAreExactlyWhatTheVerbsDecisionsDerive(t *testing.T) {
 				t.Fatal(err)
 			}
 			candidates := []reconciliation.Verb{reconciliation.Apply}
-			idle := status.Lifecycle == nil
+			idle := status.Lifecycle == nil || status.Lifecycle.Verb == "destroy" && status.Lifecycle.State == "done" && status.Lifecycle.Floor == "" && status.Lifecycle.Finalization == ""
+			if idle && status.Registration != nil {
+				candidates = append(candidates, reconciliation.Destroy)
+			}
 			if !idle {
 				candidates = []reconciliation.Verb{reconciliation.Verb(status.Lifecycle.Verb)}
 				if candidates[0] == reconciliation.Apply && status.Lifecycle.State != "done" {

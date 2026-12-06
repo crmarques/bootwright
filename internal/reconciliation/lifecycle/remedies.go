@@ -61,6 +61,13 @@ func registeredWith(executable operationstore.Executable) string {
 // supersedes the operation takes back what it owns where one may, and the
 // apply after it binds again. Otherwise only the context's deletion remains,
 // because the controller state has no supported restore.
+func unboundExits(takesBack bool) []diagnostics.Exit {
+	if takesBack {
+		return []diagnostics.Exit{{Kind: diagnostics.ExitDestroy}}
+	}
+	return []diagnostics.Exit{{Kind: diagnostics.ExitDeleteContext}}
+}
+
 func (s engine) unboundExit(view View, operation operationstore.Operation, takesBack bool) string {
 	if takesBack {
 		name := view.Identity().Name

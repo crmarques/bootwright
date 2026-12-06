@@ -88,7 +88,7 @@ func TestAStagedDestroyTrimsTheContextAndAWholeDestroyFinishesIt(t *testing.T) {
 	if !bytes.Equal(h.workspace.evidence, trimmedEvidence(t)) {
 		t.Fatalf("the trimmed context's evidence reads %s", h.workspace.evidence)
 	}
-	if disposition, err := (contextguard.Guard{}).Check(ctx, h.workspace.evidence); err != nil || !disposition.Update || disposition.Dispose {
+	if disposition, err := (contextguard.Guard{}).Check(ctx, h.workspace.evidence, nil); err != nil || !disposition.Update || disposition.Dispose {
 		t.Fatalf("the context guard grants the trimmed context %+v (%v), want update and no disposal", disposition, err)
 	}
 	if len(h.binder.released) != 0 {

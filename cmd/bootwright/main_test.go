@@ -165,7 +165,7 @@ func TestCompositionWiresEveryApplicationCommand(t *testing.T) {
 				}
 				return
 			}
-			want := 1
+			want := refusalStatus(args[0])
 			if (args[0] == "machine" || args[0] == "cluster") && (args[1] == "rsh" || args[1] == "exec") {
 				want = 255
 			}

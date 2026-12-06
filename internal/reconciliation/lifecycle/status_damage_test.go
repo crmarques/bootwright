@@ -1,0 +1,98 @@
+package lifecycle
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
+)
+
+// retiredField is the refusal a later build's compiler gives a revision that
+// still holds a field the build retired.
+var retiredField = diagnostics.NewFailure("input.unknown-field", "field spec.retired is not part of this build's API", "")
+
+func uncompiled(h *harness) {
+	h.service = h.service.reconfigured(func(c *TestConfig) { c.Compiler = testCompiler{err: retiredField} })
+}
+
+// Status over a revision this build no longer compiles still reads the
+// operation, its records and its next steps, and names the revision's damage
+// with the removal that plans from the frozen plan and the build that
+// registered the operation; idle, it names the update, and a fresh apply
+// refuses with the compiler's diagnostics.
+func TestStatusReadsARevisionThatNoLongerCompiles(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	t.Run("over an incomplete operation", func(t *testing.T) {
+		h := newPlannedHarness(t, chainedDefinitions())
+		applyChained(t, h, map[string]Result{"charlie": {Outcome: reconciliation.OutcomeFailed}})
+		uncompiled(h)
+		status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+		if err != nil {
+			t.Fatalf("status over a revision that no longer compiles failed: %#v", diagnostics.Of(err))
+		}
+		if status.Lifecycle == nil || status.Lifecycle.Verb != string(reconciliation.Apply) || len(status.Lifecycle.Blocks) == 0 || !slices.Equal(status.NextSteps, []string{"bootwright destroy --context lab"}) {
+			t.Fatalf("status lost the operation or offers a step that compiles the input: %+v next %q", status.Lifecycle, status.NextSteps)
+		}
+		if status.Desired.Revision == "" || status.Desired.Environment != "" || len(status.Clusters) != 0 {
+			t.Fatalf("status kept the desired summaries of a revision it cannot compile: %+v", status.Desired)
+		}
+		if len(status.Damaged) != 1 {
+			t.Fatalf("status names damage %+v", status.Damaged)
+		}
+		damage := status.Damaged[0]
+		if damage.Scope != contexts.RevisionDamage || damage.Subject != status.Desired.Revision || damage.Code != "input.unknown-field" ||
+			!strings.Contains(damage.Message, "field spec.retired is not part of this build's API") ||
+			!strings.Contains(damage.Exit, "bootwright destroy --context lab") || !strings.Contains(damage.Exit, status.Lifecycle.Executable) {
+			t.Fatalf("the revision's damage = %+v", damage)
+		}
+	})
+	t.Run("idle", func(t *testing.T) {
+		h := newPlannedHarness(t, chainedDefinitions())
+		uncompiled(h)
+		status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+		if err != nil {
+			t.Fatalf("status over a revision that no longer compiles failed: %#v", diagnostics.Of(err))
+		}
+		update := "bootwright context update --name lab --input-dir <dir>"
+		if len(status.Damaged) != 1 || status.Damaged[0].Exit != "replace its input with "+update || !slices.Equal(status.NextSteps, []string{update}) {
+			t.Fatalf("idle status names damage %+v and steps %q", status.Damaged, status.NextSteps)
+		}
+		_, err = h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+		if reported := diagnostics.Of(err); len(reported) == 0 || !slices.ContainsFunc(reported, func(d diagnostics.Diagnostic) bool { return d.Code == "input.unknown-field" }) {
+			t.Fatalf("the apply over the revision = %v %#v, want the compiler's refusal", err, reported)
+		}
+	})
+	t.Run("idle beside an interrupted registration", func(t *testing.T) {
+		h := interruptedRegistration(t)
+		uncompiled(h)
+		status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+		destroy := "bootwright destroy --context lab"
+		if err != nil || len(status.Damaged) != 1 || status.Damaged[0].Exit != "run "+destroy+", then replace its input with bootwright context update --name lab --input-dir <dir>" || !slices.Equal(status.NextSteps, []string{destroy}) {
+			t.Fatalf("status names damage %+v and steps %q (%v)", status.Damaged, status.NextSteps, err)
+		}
+	})
+	t.Run("idle beside unindexed records", func(t *testing.T) {
+		h := newHarness(t, "alpha")
+		completeApply(t, h)
+		lose(h, "index.json")
+		uncompiled(h)
+		deletion := "bootwright context delete --name lab --purge --allow-orphans"
+		status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+		if err != nil || len(status.Damaged) != 1 || !slices.Equal(status.NextSteps, []string{deletion}) || status.Damaged[0].Exit != "delete it with "+deletion {
+			t.Fatalf("status names damage %+v and steps %q (%v)", status.Damaged, status.NextSteps, err)
+		}
+	})
+	t.Run("a cancelled compile still fails", func(t *testing.T) {
+		h := newPlannedHarness(t, chainedDefinitions())
+		h.service = h.service.reconfigured(func(c *TestConfig) { c.Compiler = testCompiler{err: context.Canceled} })
+		if _, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName}); !errors.Is(err, context.Canceled) {
+			t.Fatalf("status over a cancelled compile = %v", err)
+		}
+	})
+}

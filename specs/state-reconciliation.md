@@ -270,7 +270,8 @@ edge into an owned step frozen as a `prerequisite`.
   whole destroy when none does, as for a DNS record, the controller's client
   selection or a mirror copy a cluster's values reach. Added steps freeze the
   new requests, and the restore freezes the selected revision as its input,
-  so a repeated `apply` settles over it.
+  so a repeated `apply` settles over it. [`status`](cli.md#status-next-steps)
+  reports this verdict and the floor.
   An added step is only one the staged destroy's cumulative taken-back set
   holds or no member started; any other refuses `apply.restore-adds-new`,
   naming it, with the additive apply after the restore for what it admits, an
@@ -446,7 +447,12 @@ Reconciliation owns a closed version-1 mutation record initialized with
 `operation: none` and `ownership: none`. Recognized operation states are `none`,
 `pending`, `failed`, `unknown` and `applied`; ownership is `none` or `retained`.
 The record has three roles. It is the input the context guard grants
-`context update` and deletion from ([evidence states](#evidence-states)). It
+`context update` and deletion from ([evidence states](#evidence-states)); the
+guard also reads the operation record the index names current, which never
+changes a verdict and names why a refusal holds: an interrupted (running or
+paused), failed or unknown operation, a completed one whose finalization is
+owed, a completed staged destroy whose host reservations still read releasing,
+a registration no index named at read time, or objects the context still owns. It
 marks a [finalization](#lifecycle-unit) the next verb owes: evidence that is
 not the implied evidence of the operation the index names is a finalization that did
 not complete, or a fresh apply over it that has not registered, which the next
@@ -4693,12 +4699,16 @@ Not yet met: a guest whose profile declares data disks and also holds a disk att
 State reconciliation owns the complete-environment GitOps-readiness predicate.
 An apply is ready for handoff exactly when:
 
-- the context's latest operation is an apply, that apply is `done`, and every
-  block in its immutable plan is `done`;
-- every completion, readiness, access, and ownership requirement frozen in
-  that plan has positive durable evidence;
+- the context's latest operation, the one its index names current, is an
+  apply that is not a [preparation](managed-os.md#automatic-root-disk-discovery) alone, that apply is
+  `done`, and every block in its immutable plan is `done`, which also
+  discharges every completion, readiness, access, and ownership requirement
+  frozen for that block (below);
 - no effect attempt remains unresolved `unknown`;
-- no latched required-log fault (`logFault`) still blocks work; and
+- no latched required-log fault (`logFault`) still blocks work;
+- that apply's [finalization](#state-machine) is complete;
+- no cluster sign-on the apply realized is
+  [suspended](cli/cluster-sign-on.md), or left suspending or resuming; and
 - the context's selected input is the revision, with the bytes, that apply
   froze, so ready never describes an input the apply did not realize.
 
@@ -4726,14 +4736,19 @@ transfers no ownership.
 
 `status` reports the predicate as its handoff section: ready, or each reason it
 is not, in this order: no apply recorded or a destroy as the latest operation,
-the apply not `done`, each block not `done` in plan order, each `unknown` block,
-a latched log fault, and a selected input that is not the revision the apply
-froze, which names that revision and `bootwright diff --context <name>`, whose
-comparison names what changed. A block recorded `done` discharges the completion,
-readiness, access and ownership requirements frozen for it, because the engine
-records `done` only after its capability validated positive evidence and
-captured the material the block produces, so the second condition holds
-whenever the first does. A latched log fault clears only through
+an apply that only prepared its kind and targets, the apply not `done`, each
+block not `done` in plan order, each `unknown` block once, a latched log fault,
+an owed finalization naming the command that finishes it without effects (and,
+as an apply over a changed input, then also plans the change), each
+cluster whose sign-on reads suspended, suspending or resuming naming the
+`bootwright cluster sign-on resume` that restores it (for suspending, after the
+`suspend` that finishes the suspension), or unknown when its suspension record cannot be read, and a selected input
+that is not the revision the apply froze, which names that revision and
+`bootwright diff --context <name>`, whose comparison names what changed. A block
+recorded `done` discharges the completion, readiness, access and ownership
+requirements frozen for it, because the engine records `done` only after its
+capability validated positive evidence and captured the material the block
+produces. A latched log fault clears only through
 [restoration](#converging-an-effect), which a settled `apply` over
 unchanged input performs before it reports; `status` never clears it.
 

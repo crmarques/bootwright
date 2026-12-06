@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "status",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "context": {
+      "name": "lab",
+      "mode": "ready"
+    },
+    "verdict": "ok",
+    "mutationActive": false,
+    "setupChecks": [
+      {
+        "id": "controller-binding",
+        "status": "ready"
+      }
+    ],
+    "desired": {
+      "revision": "rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f",
+      "environment": "lab",
+      "counts": {
+        "filesSeen": 6,
+        "objectsDecoded": 6
+      }
+    },
+    "clusters": [],
+    "storageClusters": [],
+    "shared": [],
+    "secrets": {
+      "declared": 1,
+      "bindings": 0
+    },
+    "readiness": [],
+    "nextSteps": [
+      "bootwright apply --dry-run --context lab",
+      "bootwright apply --context lab",
+      "bootwright destroy --context lab"
+    ],
+    "lifecycle": null,
+    "registration": {
+      "state": "interrupted",
+      "reservations": 2
+    },
+    "handoff": {
+      "ready": false,
+      "reasons": [
+        "no apply is recorded"
+      ]
+    },
+    "contradictions": []
+  },
+  "diagnostics": [],
+  "logs": []
+}

@@ -3,23 +3,6 @@
       Mode  ready
       Active mutation  no
 
-  Setup
-  [OK]   Controller binding
-
-  Desired
-      Revision         rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f
-      Environment      lab
-      Files seen       6
-      Objects decoded  6
-
-  Clusters
-  State   Cluster
-  [OK]    OpenShiftCluster/ocp-01
-
-  Secrets
-    Declared  1
-    Bindings  1
-
   Next steps
     bootwright destroy --context lab
 
@@ -41,3 +24,20 @@
 
   Handoff
     ready
+
+  Setup
+  [OK]   Controller binding
+
+  Desired
+      Revision         rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f
+      Environment      lab
+      Files seen       6
+      Objects decoded  6
+
+  Clusters
+  State   Cluster
+  [OK]    OpenShiftCluster/ocp-01
+
+  Secrets
+    Declared  1
+    Bindings  1

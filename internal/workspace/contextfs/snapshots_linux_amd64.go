@@ -214,6 +214,9 @@ func (t *transaction) Unchanged(ctx context.Context, name, environment string, s
 	if err := t.available(ctx); err != nil {
 		return false, err
 	}
+	if err := t.undamaged(name); err != nil {
+		return false, err
+	}
 	record, err := t.record(name)
 	if err != nil || record.Revision == "" {
 		return false, err

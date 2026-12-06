@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "context list",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "contexts": [
+      {
+        "name": "edge",
+        "mode": "ready",
+        "current": false,
+        "configured": true,
+        "damage": {
+          "code": "context.state",
+          "entry": "contexts/edge",
+          "message": "context edge cannot be verified: contexts/edge: no such file or directory",
+          "exit": "abandon it with bootwright context delete --name edge --purge --allow-orphans: its directory is gone, so what it owned cannot be listed"
+        }
+      },
+      {
+        "name": "lab",
+        "mode": "ready",
+        "current": true,
+        "configured": true
+      },
+      {
+        "name": "old",
+        "mode": "ready",
+        "current": false,
+        "configured": true,
+        "damage": {
+          "code": "context.state",
+          "entry": "contexts/old/context.yaml",
+          "message": "context old cannot be verified: contexts/old/context.yaml: state file type, owner, permissions, links or size is unsafe",
+          "exit": "no supported command recovers it, because Bootwright supports no restore of its store: keep the state root as it is and report the refusal: context delete refuses an entry it cannot open safely"
+        }
+      }
+    ]
+  },
+  "diagnostics": [],
+  "logs": []
+}

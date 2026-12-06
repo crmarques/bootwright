@@ -93,8 +93,18 @@ func TestJudgeSummarizesAndDecidesWhetherTheStateDiffers(t *testing.T) {
 	}
 	quiet := &DiffResult{Objects: []ObjectDiff{{Desired: client, Real: RealSide{State: "present", Object: verdictClient("readWrite")}}}}
 	Judge(quiet)
-	if SummaryDiffers(quiet.Summary) || quiet.Summary.None != 1 {
+	if SummaryDiffers(quiet.Summary) || quiet.Summary.None != 1 || Verdict(quiet) != DiffSame || Verdict(result) != DiffDiffers {
 		t.Fatalf("summary = %+v, want no difference", quiet.Summary)
+	}
+	unread := &DiffResult{Objects: []ObjectDiff{{Desired: client, Real: RealSide{State: "unknown"}}}}
+	Judge(unread)
+	if SummaryDiffers(unread.Summary) || Verdict(unread) != DiffUnread {
+		t.Fatalf("an unread object = %+v, %s; want no difference and unread", unread.Summary, Verdict(unread))
+	}
+	partial := &DiffResult{Observed: true, Objects: []ObjectDiff{{Desired: client, Real: RealSide{Source: "observed", State: "partial", Object: verdictClient("readWrite")}}}}
+	Judge(partial)
+	if Verdict(partial) != DiffDiffers {
+		t.Fatalf("a partial object reads %s, want drift", Verdict(partial))
 	}
 	if DifferenceDiffers(DifferenceNone) || DifferenceDiffers(DifferenceUnknown) || !DifferenceDiffers(DifferenceChanged) || !DifferenceDiffers(DifferenceUnmanaged) {
 		t.Fatal("DifferenceDiffers disagrees with the verdict values")

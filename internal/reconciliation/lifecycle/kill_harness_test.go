@@ -130,12 +130,6 @@ const (
 // passes all fail, so it only shrinks.
 func killLedger() map[string]string {
 	return map[string]string{
-		// A staged destroy that keeps its Machine running, killed before it
-		// publishes its trimmed evidence, leaves status offering a whole
-		// destroy, which refuses destroy.in-use for the Machine it kept
-		// running on purpose; its remedy repeats the same destroy, and status
-		// does not offer the --stage clusters repeat.
-		"exit staged-kept-online/publish evidence#2": "B2045",
 		// A rebind continuation stopped after its custody issued the new
 		// binding and before its resume transaction recorded it leaves that
 		// binding named by no operation; a continuation releases only what a
@@ -1751,6 +1745,9 @@ func killExitsOf(ctx context.Context, service Service, snapshot *killSnapshot, p
 			status, err := service.Status(ctx, StatusRequest{ContextName: testContextName})
 			if err != nil {
 				return nil, err
+			}
+			if status.Lifecycle != nil && status.Lifecycle.Finalization == FinalizationOwed && len(status.NextSteps) == 0 {
+				return nil, errors.New("status names an owed finalization and offers no step")
 			}
 			return status.NextSteps, nil
 		},

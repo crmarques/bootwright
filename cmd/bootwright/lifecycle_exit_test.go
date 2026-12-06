@@ -169,14 +169,14 @@ func TestAPlainDeleteClearsTheRefusedRecordStatesBesidePristineEvidence(t *testi
 				t.Fatalf("the evidence is not pristine: %s (%v)", mutation, err)
 			}
 			for _, verb := range []string{"apply", "destroy"} {
-				_, stderr := contextRun(t, services, 1, verb, "--context", "alpha", "--yes")
+				_, stderr := contextRun(t, services, 4, verb, "--context", "alpha", "--yes")
 				if !strings.Contains(stderr, "records-missing") && !strings.Contains(stderr, "engine.unindexed-records") || !strings.Contains(stderr, "bootwright context delete --name alpha --purge") ||
 					strings.Contains(stderr, "--allow-orphans") {
 					t.Fatalf("the %s refused with %s", verb, stderr)
 				}
 			}
 			contextRun(t, services, 0, "context", "delete", "--name", "alpha", "--purge", "--yes")
-			registry, err := repository.View(context.Background())
+			registry, _, err := repository.View(context.Background())
 			if err != nil || len(registry.Contexts) != 0 {
 				t.Fatalf("the registry still holds %+v (%v)", registry.Contexts, err)
 			}
@@ -217,7 +217,7 @@ func TestTheDeletionARefusalNamesOverUnrecognizedEvidenceRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, verb := range []string{"apply", "destroy"} {
-				_, stderr := contextRun(t, services, 1, verb, "--context", "alpha", "--yes")
+				_, stderr := contextRun(t, services, 4, verb, "--context", "alpha", "--yes")
 				var named []string
 				if found := namedDeletion.FindStringSubmatch(strings.Join(strings.Fields(stderr), " ")); found != nil {
 					named = strings.Fields(found[1])
@@ -231,7 +231,7 @@ func TestTheDeletionARefusalNamesOverUnrecognizedEvidenceRuns(t *testing.T) {
 			if abandoned := strings.Contains(out, "Orphans abandoned  true"); abandoned != slices.Contains(test.named, "--allow-orphans") {
 				t.Fatalf("the deletion reported abandonment %t: %s", abandoned, out)
 			}
-			registry, err := repository.View(context.Background())
+			registry, _, err := repository.View(context.Background())
 			if err != nil || len(registry.Contexts) != 0 {
 				t.Fatalf("the registry still holds %+v (%v)", registry.Contexts, err)
 			}
@@ -269,7 +269,7 @@ func TestAnUpdateOverACompletedApplyWarnsAndTheNextApplyRefuses(t *testing.T) {
 		t.Fatalf("the update over a completed apply: %s %q", out, stderr)
 	}
 	before := stateFingerprint(t, root)
-	_, stderr = contextRun(t, services, 1, "apply", "--context", "alpha", "--yes")
+	_, stderr = contextRun(t, services, 4, "apply", "--context", "alpha", "--yes")
 	const named = "the desired state changed after this apply completed: it changes Environment/synthetic (spec.domains.base, spec.domains.clusters and 3 more fields), " +
 		"Machine/service-host (spec.network.addresses[fqdn].address)"
 	const remedy = "take back what it owns with bootwright destroy --context alpha, then run bootwright apply --context alpha; bootwright diff --context alpha shows each change"

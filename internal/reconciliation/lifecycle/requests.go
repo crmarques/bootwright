@@ -6,6 +6,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
 type PlanRequest struct {
@@ -306,10 +307,16 @@ type OperationResult struct {
 	// NextCommand is the exact command an operator runs for an operation that
 	// is paused, failed, unknown or running, or to review a fresh start following recovered finalization.
 	NextCommand string
+	Remaining   *RemainingSteps
 	Warnings    []diagnostics.Diagnostic
 	Receipt     Receipt
 	Scope       *StagedScope
 	Remains     reconciliation.Remains
+}
+
+type RemainingSteps struct {
+	Count  int
+	Stages []string
 }
 
 // What a settled invocation may have done before it settled. Either performs
@@ -446,6 +453,20 @@ type LifecycleSummary struct {
 	Floor        string
 	Clusters     []string
 	TakenBack    []string
+	Finalization string
+	Restore      *RestoreVerdict
+}
+
+const FinalizationOwed = "owed"
+
+const (
+	RegistrationInterrupted = "interrupted"
+	RegistrationRegistering = "registering"
+)
+
+type RegistrationSummary struct {
+	State        string
+	Reservations int
 }
 
 // LiveBlock is a running block and its newest attempt's output, named relative
@@ -479,10 +500,12 @@ type StatusResult struct {
 	Readiness       []ReadinessGap
 	NextSteps       []string
 	Lifecycle       *LifecycleSummary
+	Registration    *RegistrationSummary
 	Handoff         HandoffSummary
 	// Contradictions names what the context's records contradict, in the
 	// words a refusal that points at status names each of them.
 	Contradictions  []string
+	Damaged         []contexts.Damage
 	OutdatedClients []OutdatedClient
 	Capacity        *Capacity
 	// Paths is set only when asked: store, logs, hosted, libvirt-images.

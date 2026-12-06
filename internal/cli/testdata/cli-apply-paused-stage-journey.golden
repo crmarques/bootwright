@@ -13,9 +13,10 @@
     [PENDING] install the add-on gitops on ocp-01 (pending), waiting for cluster-install-ocp-01
     [PENDING] install the add-on logging on ocp-01 (pending), waiting for addon-gitops-ocp-01
 
-    Logs    /var/log/bootwright/contexts/lab/operations/op-01010101010101010101010101010101
-    Follow  bootwright logs --context lab --operation op-01010101010101010101010101010101
-    Next    bootwright apply --dry-run --context lab
+    Logs       /var/log/bootwright/contexts/lab/operations/op-01010101010101010101010101010101
+    Follow     bootwright logs --context lab --operation op-01010101010101010101010101010101
+    Remaining  4 steps in stages machines, clusters, add-ons
+    Next       bootwright apply --context lab
 operation: op-01010101010101010101010101010101
 verb: apply
 state: paused

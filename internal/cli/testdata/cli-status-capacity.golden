@@ -3,6 +3,14 @@
       Mode  ready
       Active mutation  no
 
+  Next steps
+    bootwright apply --dry-run --context lab
+    bootwright apply --context lab
+
+  Handoff
+    not ready
+    no apply has run
+
   Setup
   [PENDING]   Controller binding   bound by the first apply
 
@@ -15,14 +23,6 @@
   Secrets
     Declared  0
     Bindings  0
-
-  Next steps
-    bootwright apply --dry-run --context lab
-    bootwright apply --context lab
-
-  Handoff
-    not ready
-    no apply has run
 
   Capacity
     Apply invocations         3 of 256

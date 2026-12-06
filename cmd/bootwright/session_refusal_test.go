@@ -14,7 +14,8 @@ import (
 
 // A refusal at the privilege boundary before an SSH session opens exits 255,
 // the client's own failure status, so a status from 0 to 254 is always the
-// remote command's. Every other command keeps 1, and an interrupt keeps 130.
+// remote command's. apply, destroy and diff refused before they start exit 4;
+// every other command keeps 1, and an interrupt keeps 130.
 func TestABoundaryRefusalOfASessionExitsTwoFiftyFive(t *testing.T) {
 	t.Parallel()
 	refusal := diagnostics.Diagnostic{Severity: "error", Code: "runtime.privilege", Message: "invoking account cannot be verified"}
@@ -27,13 +28,16 @@ func TestABoundaryRefusalOfASessionExitsTwoFiftyFive(t *testing.T) {
 		{args: []string{"machine", "rsh", "--name", "rhel-01"}, code: 1, want: 255, session: true},
 		{args: []string{"machine", "exec", "--name", "rhel-01", "uptime"}, code: 130, want: 130, session: true},
 		{args: []string{"machine", "stop", "--name", "rhel-01"}, code: 1, want: 1},
+		{args: []string{"apply", "--context", "lab"}, code: 1, want: 4},
+		{args: []string{"destroy", "--context", "lab"}, code: 1, want: 4},
+		{args: []string{"apply", "--context", "lab"}, code: 130, want: 130},
 	} {
 		classification := cli.ClassifyInvocation(test.args)
 		if !classification.RequiresRoot || sessionCommand(classification) != test.session {
 			t.Fatalf("%v classifies as %+v", test.args, classification)
 		}
 		var stdout, stderr bytes.Buffer
-		code := classification.Diagnostic(&stdout, &stderr, refusal, refusedStatus(classification, test.code))
+		code := classification.Diagnostic(&stdout, &stderr, refusal, refusedStatus(classification, refusal, test.code))
 		if code != test.want || stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), "  error  runtime.privilege\n    ") {
 			t.Fatalf("%v refused with %d = %d, stdout %q, stderr %q; want %d", test.args, test.code, code, stdout.String(), stderr.String(), test.want)
 		}

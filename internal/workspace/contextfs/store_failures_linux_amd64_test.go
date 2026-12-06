@@ -464,7 +464,7 @@ func TestAnotherBuildsRootRefusesWithTheLiveEnvironmentRemedy(t *testing.T) {
 			}
 			before := snapshotRootEntries(t, root)
 			ctx := context.Background()
-			_, err := store.View(ctx)
+			_, _, err := store.View(ctx)
 			requireOtherBuildRemedy(t, "view", err)
 			requireOtherBuildRemedy(t, "controller read", store.ReadController(ctx, "", func(prerequisites.StorageView) error { return nil }))
 			requireOtherBuildRemedy(t, "init", store.Transact(ctx, true, nil, func(contexts.Transaction) error {
@@ -507,7 +507,7 @@ func TestAStoreOfAnUnsupportedRegistryVersionIsAnotherBuilds(t *testing.T) {
 	}
 	writePrivate(t, path, unsupported)
 	before := snapshotRootEntries(t, root)
-	_, err = store.View(ctx)
+	_, _, err = store.View(ctx)
 	requireOtherBuildRemedy(t, "list", err)
 	requireOtherBuildRemedy(t, "init", store.Transact(ctx, true, nil, func(contexts.Transaction) error {
 		t.Fatal("init reached another build's store")
@@ -541,7 +541,7 @@ func TestARootThatIsNotPrivateNamesTheRequiredMode(t *testing.T) {
 	if err := os.Chmod(store.options.Root, 0755); err != nil {
 		t.Fatal(err)
 	}
-	_, err := store.View(context.Background())
+	_, _, err := store.View(context.Background())
 	reported := diagnostics.Of(err)
 	owner := ownerText(uint32(os.Geteuid()), uint32(os.Getegid()))
 	want := "the state root is a directory owned by " + owner + " with mode 0755, but it must be a directory owned by " + owner + " with mode 0700"

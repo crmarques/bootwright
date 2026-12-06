@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -53,6 +54,9 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 			return err
 		}
 		result.MutationActive = active
+		if active && result.Registration != nil {
+			result.Registration.State = RegistrationRegistering
+		}
 		if request.Paths {
 			var warnings []diagnostics.Diagnostic
 			if result.Paths, warnings, err = s.contextPaths(ctx, name); err != nil {
@@ -61,7 +65,10 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 			result.Warnings = append(result.Warnings, warnings...)
 		}
 		frozen, err = frozenReopenOf(ctx, s.store(view), s.capabilities)
-		return err
+		if result.Lifecycle == nil {
+			return err
+		}
+		return s.tolerated(ctx, view, operationstore.Operation{ID: result.Lifecycle.Operation}, result, err)
 	})
 	if err != nil {
 		return nil, err
@@ -69,6 +76,9 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 	s.nameBindingHealth(ctx, name, result, frozen)
 	if desired != nil {
 		s.nameReadiness(ctx, name, result, *desired)
+	}
+	if result.Lifecycle != nil {
+		result.Lifecycle.Next = stepToken(name, reconciliation.Verb(result.Lifecycle.Verb), result.NextSteps, result.Lifecycle.Next)
 	}
 	return result, nil
 }
@@ -202,27 +212,9 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 		Readiness:       []ReadinessGap{},
 		Contradictions:  []string{},
 	}
-	state, report, err := s.compiler.Compile(ctx, view.Inputs())
+	selected, uncompiled, damaged, err := s.desiredStatus(ctx, view, result)
 	if err != nil {
 		return nil, nil, err
-	}
-	var selected *api.Catalog
-	if state != nil && report != nil {
-		catalog := state.Effective()
-		selected = &catalog
-		environment := ""
-		if environments := catalog.OfKind(api.Environment); len(environments) == 1 {
-			environment = environments[0].Name()
-		}
-		result.Desired = DesiredSummary{
-			Revision: view.Identity().Revision, Environment: environment,
-			Files: report.Counts.FilesSeen, Objects: report.Counts.ObjectsDecoded,
-		}
-		claimed, refused := s.capabilityKinds(), Identities(s.unsupportedRefusals(state, nil))
-		result.Clusters = clusterSummaries(catalog, api.ContainerClusterCategory, claimed, refused)
-		result.StorageClusters = storageSummaries(catalog, claimed, refused)
-		result.Shared = refusedServices(serviceSummaries(catalog, claimed, s.options.EffectBearing), refused)
-		result.Secrets = SecretSummary{Declared: len(catalog.OfKind(api.Secret))}
 	}
 	store := s.store(view)
 	result.Capacity = capacity(ctx, view, store)
@@ -232,16 +224,21 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	}
 	result.SetupChecks = setupChecks(view, index.Current != "")
 	if index.Current == "" {
-		result.Handoff = handoff("", operationstore.Operation{}, reconciliation.Plan{}, nil, "")
-		if result.Contradictions, err = unindexed(ctx, view, store); err != nil {
-			return nil, nil, err
+		if err := s.idleStatus(ctx, view, store, result); err != nil || !damaged {
+			return result, selected, err
 		}
-		result.NextSteps = s.idleOffer(ctx, view, store, result.Contradictions)
+		uncompiled.Exit, result.NextSteps = idleDamageExit(view.Identity().Name, result.NextSteps, result.Registration == nil)
+		result.Damaged = append(result.Damaged, uncompiled)
 		return result, selected, nil
 	}
 	operation, err := store.ReadOperation(ctx, index.Current)
 	if err != nil {
 		return nil, nil, err
+	}
+	if damaged {
+		uncompiled.Exit = "take back what operation " + operation.ID + " owns with " + contextCommand(view.Identity().Name, string(reconciliation.Destroy)) +
+			", which plans from its frozen plan, or continue it with the build that registered it, " + buildIdentity(operation.Executable)
+		result.Damaged = append(result.Damaged, uncompiled)
 	}
 	plan, err := store.ReadPlan(ctx, operation.ID)
 	if err != nil {
@@ -253,7 +250,11 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if err != nil {
 		return nil, nil, err
 	}
-	result.Handoff = handoff(view.Identity().Name, operation, plan, states, inputDrift(view, operation))
+	held, err := s.handoffHeld(ctx, view, store, operation, plan, states)
+	if err != nil {
+		return nil, nil, err
+	}
+	result.Handoff = handoff(view.Identity().Name, operation, plan, states, inputDrift(view, operation), held)
 	if result.Contradictions, err = recordContradictions(ctx, store, operation, plan, states, attempts); err != nil {
 		return nil, nil, err
 	}
@@ -261,7 +262,7 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if err != nil {
 		logs = nil
 	}
-	blocks, err := s.recordedBlockResults(ctx, store, operation, plan, states, continuationCommand(view.Identity().Name, operation, plan, states))
+	blocks, err := s.recordedBlockResults(ctx, store, operation, plan, states, s.statusNext(ctx, view, store, operation, plan, states))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -281,16 +282,73 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 		return nil, nil, err
 	}
 	realized, err := realizations(ctx, store, operation, plan, states)
-	if err != nil {
+	if err = s.tolerated(ctx, view, operation, result, err); err != nil {
 		return nil, nil, err
+	} else if realized == nil {
+		realized = unknownRealizations(plan)
 	}
 	result.Clusters = realizedClusters(result.Clusters, realized)
 	result.StorageClusters = realizedStorage(result.StorageClusters, realized)
 	result.Shared = realizedServices(result.Shared, realized)
-	if result.NextSteps, err = s.offered(ctx, view, store, operation, plan, states, summary.Next, result.Contradictions); err != nil {
+	if slices.ContainsFunc(result.Damaged, func(damage contexts.Damage) bool { return damage.Scope == contexts.OperationRecordDamage }) {
+		return result, selected, nil
+	}
+	if result.NextSteps, err = s.offered(ctx, view, store, operation, plan, states, summary.Next, summary.Restore, result.Contradictions); err != nil {
 		return nil, nil, err
 	}
+	if damaged {
+		result.NextSteps = slices.DeleteFunc(result.NextSteps, compilesInput)
+	}
 	return result, selected, nil
+}
+
+func compilesInput(step string) bool {
+	return !strings.HasPrefix(step, "bootwright destroy ") && !strings.HasPrefix(step, "bootwright context delete ") && step != setupStep
+}
+
+func idleDamageExit(name string, steps []string, updatable bool) (string, []string) {
+	update := updateCommand(name)
+	offersApply := slices.Contains(steps, contextCommand(name, string(reconciliation.Apply)))
+	steps = slices.DeleteFunc(slices.Clone(steps), compilesInput)
+	switch {
+	case offersApply && updatable:
+		return "replace its input with " + update, []string{update}
+	case len(steps) != 0 && strings.HasPrefix(steps[0], "bootwright context delete "):
+		return "delete it with " + steps[0], steps
+	case len(steps) != 0:
+		return "run " + steps[0] + ", then replace its input with " + update, steps
+	}
+	return "replace its input with " + update, []string{update}
+}
+
+func (s engine) desiredStatus(ctx context.Context, view View, result *StatusResult) (*api.Catalog, contexts.Damage, bool, error) {
+	state, report, err := s.compiler.Compile(ctx, view.Inputs())
+	uncompiled, damaged := revisionDamage(ctx, view, err)
+	if err != nil && !damaged {
+		return nil, contexts.Damage{}, false, err
+	}
+	if damaged {
+		result.Desired.Revision = view.Identity().Revision
+	}
+	var selected *api.Catalog
+	if state != nil && report != nil {
+		catalog := state.Effective()
+		selected = &catalog
+		environment := ""
+		if environments := catalog.OfKind(api.Environment); len(environments) == 1 {
+			environment = environments[0].Name()
+		}
+		result.Desired = DesiredSummary{
+			Revision: view.Identity().Revision, Environment: environment,
+			Files: report.Counts.FilesSeen, Objects: report.Counts.ObjectsDecoded,
+		}
+		claimed, refused := s.capabilityKinds(), Identities(s.unsupportedRefusals(state, nil))
+		result.Clusters = clusterSummaries(catalog, api.ContainerClusterCategory, claimed, refused)
+		result.StorageClusters = storageSummaries(catalog, claimed, refused)
+		result.Shared = refusedServices(serviceSummaries(catalog, claimed, s.options.EffectBearing), refused)
+		result.Secrets = SecretSummary{Declared: len(catalog.OfKind(api.Secret))}
+	}
+	return selected, uncompiled, damaged, nil
 }
 
 func (s engine) lifecycleSummary(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates, blocks []BlockResult, logs []string) (*LifecycleSummary, error) {
@@ -305,6 +363,18 @@ func (s engine) lifecycleSummary(ctx context.Context, view View, store Operation
 	}
 	if summary.Logs == nil {
 		summary.Logs = []string{}
+	}
+	if owed, err := finalizationOwed(ctx, view, store, operation); err != nil {
+		return nil, err
+	} else if owed {
+		summary.Finalization = FinalizationOwed
+	}
+	if trimmed(operation) && !pendingRemains(plan, states) {
+		verdict, err := s.decider(nil).restorable(ctx, view, store, operation)
+		if err != nil {
+			return nil, err
+		}
+		summary.Restore = &verdict
 	}
 	if staged(operation) {
 		summary.Floor, summary.Clusters, summary.TakenBack = string(operation.Stage.Floor), slices.Clone(operation.Stage.Clusters), slices.Clone(operation.Stage.TakenBack)
@@ -348,12 +418,62 @@ func bindingsHeld(ctx context.Context, view View, store recordReader, operation 
 		return len(joinBindings(held.bindings(), replaced.bindings()...)), nil
 	}
 	if operation.Verb == reconciliation.Destroy && operation.State == reconciliation.OperationDone {
-		finished, err := finalized(ctx, view, store, operation)
-		if err != nil || finished {
+		owed, err := finalizationOwed(ctx, view, store, operation)
+		if err != nil || !owed {
 			return 0, err
 		}
 	}
 	return len(operation.Bindings), nil
+}
+
+func (s engine) handoffHeld(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) (handoffHeld, error) {
+	var held handoffHeld
+	owed, err := finalizationOwed(ctx, view, store, operation)
+	if err != nil {
+		return held, err
+	}
+	if owed {
+		held.finish = planCommand(view.Identity().Name, frozen, invocationFlags(frozenFloor(operation), reconciliation.Selection{}, frozenRelaxationFlags(frozen))...)
+	}
+	if operation.Verb != reconciliation.Apply || operation.State != reconciliation.OperationDone {
+		return held, nil
+	}
+	held.signOns, err = signOnStates(ctx, store, s.capabilities, operation, frozen, states)
+	return held, err
+}
+
+func (s engine) idleStatus(ctx context.Context, view View, store OperationStore, result *StatusResult) error {
+	result.Handoff = handoff("", operationstore.Operation{}, reconciliation.Plan{}, nil, "", handoffHeld{})
+	var err error
+	if result.Contradictions, err = unindexed(ctx, view, store); err != nil {
+		return err
+	}
+	if result.Registration, err = registrationSummary(view, result.Contradictions); err != nil {
+		return err
+	}
+	result.NextSteps = s.idleOffer(ctx, view, store, result.Contradictions)
+	if result.Registration != nil && slices.Contains(result.NextSteps, contextCommand(view.Identity().Name, string(reconciliation.Apply))) {
+		result.NextSteps = append(result.NextSteps, contextCommand(view.Identity().Name, string(reconciliation.Destroy)))
+	}
+	return nil
+}
+
+func registrationSummary(view View, unindexed []string) (*RegistrationSummary, error) {
+	if len(unindexed) != 0 {
+		return nil, nil
+	}
+	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
+	if err != nil || bytes.Equal(view.Evidence(), pristine) && !holdsReservation(view) {
+		return nil, err
+	}
+	name := view.Identity().Name
+	held := 0
+	for _, reservation := range view.Controller().State.Reservations {
+		if reservation.Context == name {
+			held++
+		}
+	}
+	return &RegistrationSummary{State: RegistrationInterrupted, Reservations: held}, nil
 }
 
 // idleSteps is what status offers beside no operation. Both verbs refuse what
@@ -386,7 +506,7 @@ func idleSteps(view View, unindexed []string, room bool) []string {
 // then that removal and the deletion its apply's refusal names are offered. A
 // completed removal holding such a block is refused by both verbs, which name
 // the deletion the context guard admits, so that deletion alone is offered.
-func (s engine) offered(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, next string, contradicted []string) ([]string, error) {
+func (s engine) offered(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, next string, restore *RestoreVerdict, contradicted []string) ([]string, error) {
 	steps := []string{}
 	if operation.State == reconciliation.OperationDone {
 		held, err := unfinishedOver(ctx, store, operation, frozen, states)
@@ -394,6 +514,13 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 			return nil, err
 		}
 		unfinished := len(held) != 0
+		owed, err := finalizationOwed(ctx, view, store, operation)
+		if err != nil {
+			return nil, err
+		}
+		if owed && !unfinished {
+			return []string{planCommand(view.Identity().Name, frozen, invocationFlags(frozenFloor(operation), reconciliation.Selection{}, frozenRelaxationFlags(frozen))...)}, nil
+		}
 		if operation.Verb == reconciliation.Apply && operation.LogFault && inputDrift(view, operation) == "" && !unfinished {
 			return []string{contextCommand(view.Identity().Name, string(reconciliation.Apply))}, nil
 		}
@@ -407,7 +534,10 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 			if next == string(reconciliation.Apply) && !s.operationRoom(ctx, store) {
 				return s.boundSteps(ctx, view, store), nil
 			}
-			return trimmedSteps(view.Identity().Name, next), nil
+			return trimmedSteps(view.Identity().Name, next, restore), nil
+		}
+		if !unfinished && operation.Verb == reconciliation.Destroy {
+			return s.idleOffer(ctx, view, store, nil), nil
 		}
 		if !unfinished {
 			return steps, nil
@@ -430,8 +560,8 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 		if operation.Verb == reconciliation.Apply && next != string(reconciliation.Destroy) && !s.ledgerRoom(ctx, store, operation.ID) {
 			return s.ledgerSteps(ctx, view), nil
 		}
-		steps = append(steps, s.continuation(ctx, view, operation, frozen, states, next)...)
-	} else if operation.Verb == reconciliation.Destroy {
+		steps = append(steps, s.continuation(ctx, view, store, operation, frozen, states, next)...)
+	} else {
 		command, _ := deletionCommand(view)
 		steps = append(steps, command)
 	}
@@ -445,6 +575,9 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 		if !slices.Contains(steps, removal) {
 			steps = append(steps, removal)
 		}
+	}
+	if command, _ := deletionCommand(view); operation.Verb == reconciliation.Apply && len(contradicted) != 0 && !slices.Contains(steps, command) {
+		steps = append(steps, command)
 	}
 	return steps, nil
 }
@@ -494,8 +627,12 @@ func (s Service) ledgerSteps(ctx context.Context, view View) []string {
 	return []string{removal, command}
 }
 
-func trimmedSteps(name, next string) []string {
+func trimmedSteps(name, next string, restore *RestoreVerdict) []string {
 	whole := []string{contextCommand(name, "destroy --dry-run"), contextCommand(name, string(reconciliation.Destroy))}
+	if restore != nil && restore.Refused != nil && restore.Refused.Floor != "" {
+		floor := stagedFloor{stage: reconciliation.Stage(restore.Refused.Floor)}
+		return []string{contextCommand(name, "apply --dry-run"), contextCommand(name, "destroy --dry-run", invocationFlags(floor, reconciliation.Selection{}, nil)...), contextCommand(name, string(reconciliation.Destroy), invocationFlags(floor, reconciliation.Selection{}, nil)...), whole[1]}
+	}
 	if next != string(reconciliation.Apply) {
 		return whole
 	}
@@ -531,8 +668,8 @@ func (s Service) setupGates(ctx context.Context, view View) bool {
 // replacement is a fresh removal, which is not held to that re-proof but
 // proves the host's setup like every transition that registers, so setup
 // takes its place while setup gates it.
-func (s engine) continuation(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, next string) []string {
-	command := continuationCommand(view.Identity().Name, operation, frozen, states)
+func (s engine) continuation(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, next string) []string {
+	command := s.statusNext(ctx, view, store, operation, frozen, states)
 	if !pendingRemains(frozen, states) {
 		return []string{command}
 	}
@@ -551,7 +688,7 @@ func (s engine) continuation(ctx context.Context, view View, operation operation
 	if !slices.ContainsFunc(view.Controller().State.Bindings, func(item prerequisites.ControllerBinding) bool {
 		return item.Context == view.Identity().Name
 	}) {
-		return refusalExit(view, engineControllerUnbound.Fail("this context is not bound to a controller host", s.unboundExit(view, operation, supersedable(operation, frozen, states))))
+		return refusalExit(view, engineControllerUnbound.FailWith("this context is not bound to a controller host", s.unboundExit(view, operation, supersedable(operation, frozen, states)), unboundExits(supersedable(operation, frozen, states))))
 	}
 	located, err := s.locateRuntime(ctx, false)
 	if err != nil {
@@ -563,17 +700,13 @@ func (s engine) continuation(ctx context.Context, view View, operation operation
 	return []string{command}
 }
 
-// refusalExit is the step status offers in place of a refused continuation:
-// the context's deletion when the refusal's remedy names it, and otherwise
-// none, because every other remedy names no command status runs.
 func refusalExit(view View, refusal error) []string {
 	var failed *diagnostics.Failure
 	if !errors.As(refusal, &failed) {
 		return nil
 	}
-	exit := deletionExit(view)
 	for _, diagnostic := range failed.Diagnostics {
-		if strings.Contains(diagnostic.Remediation, exit) {
+		if slices.ContainsFunc(diagnostic.Exits, func(exit diagnostics.Exit) bool { return exit.Kind == diagnostics.ExitDeleteContext }) {
 			command, _ := deletionCommand(view)
 			return []string{command}
 		}
@@ -894,4 +1027,81 @@ func ReadUnfinished(ctx context.Context, workspace Workspace, operations Operati
 		return nil
 	})
 	return found, unfinished, err
+}
+
+func revisionDamage(ctx context.Context, view View, err error) (contexts.Damage, bool) {
+	reported := diagnostics.Of(err)
+	if err == nil || ctx.Err() != nil || len(reported) == 0 {
+		return contexts.Damage{}, false
+	}
+	return contexts.Damage{
+		Scope: contexts.RevisionDamage, Subject: view.Identity().Revision, Code: reported[0].Code,
+		Message: "revision " + view.Identity().Revision + " of context " + view.Identity().Name + " no longer compiles: " + reported[0].Message,
+	}, true
+}
+
+func updateCommand(name string) string {
+	return "bootwright context update --name " + name + " --input-dir <dir>"
+}
+
+func recordsDamage(operation string, err error) (contexts.Damage, bool) {
+	var failure *diagnostics.Failure
+	if !errors.As(err, &failure) {
+		return contexts.Damage{}, false
+	}
+	for _, reported := range failure.Diagnostics {
+		if reported.Cause == diagnostics.CauseRecords && reported.Recovery == diagnostics.RecoveryAbandonContext {
+			return contexts.Damage{Scope: contexts.OperationRecordDamage, Subject: operation, Code: reported.Code, Message: "the records of operation " + operation + " cannot be read: " + reported.Message, Exit: reported.Remediation}, true
+		}
+	}
+	return contexts.Damage{}, false
+}
+
+func (s engine) tolerated(ctx context.Context, view View, operation operationstore.Operation, result *StatusResult, err error) error {
+	damage, damaged := recordsDamage(operation.ID, err)
+	if !damaged {
+		return err
+	}
+	if source := damagedSource(ctx, s.store(view), operation.ID); source != "" {
+		damage.Subject, damage.Message = source, strings.Replace(damage.Message, "the records of operation "+operation.ID, "the records of operation "+source+", the source of operation "+operation.ID+",", 1)
+	}
+	damage.Exit = strings.ReplaceAll(damage.Exit, "<context>", view.Identity().Name)
+	if !slices.Contains(result.Damaged, damage) {
+		result.Damaged = append(result.Damaged, damage)
+	}
+	for i := range result.Damaged {
+		if result.Damaged[i].Scope == contexts.RevisionDamage {
+			result.Damaged[i].Exit = damage.Exit
+		}
+	}
+	result.NextSteps = []string{}
+	if command, readable := deletionCommand(view); readable {
+		result.NextSteps = []string{command}
+	}
+	return nil
+}
+
+func damagedSource(ctx context.Context, store OperationStore, id string) string {
+	operation, err := store.ReadOperation(ctx, id)
+	if err != nil || operation.Source == "" {
+		return ""
+	}
+	if _, err := store.ReadPlan(ctx, id); err != nil {
+		return ""
+	}
+	if _, err := store.ReadOperation(ctx, operation.Source); err != nil {
+		return operation.Source
+	}
+	if _, err := store.ReadPlan(ctx, operation.Source); err != nil {
+		return operation.Source
+	}
+	return ""
+}
+
+func unknownRealizations(plan reconciliation.Plan) map[string]RealizationStatus {
+	realized := map[string]RealizationStatus{}
+	for _, block := range plan.Blocks {
+		realized[block.Kind+"/"+block.Object] = RealizationUnknown
+	}
+	return realized
 }

@@ -537,7 +537,7 @@ func TestLabRHELExampleContextAndControllerPreparationJourney(t *testing.T) {
 	}
 	// An unprepared host can still show the context's controller plan.
 	// It stops at the host readiness boundary before making further probes.
-	report, diagnostics := contextRun(t, services, 1, "apply", "--dry-run", "--context", "lab-rhel", "--stage", "controller")
+	report, diagnostics := contextRun(t, services, 4, "apply", "--dry-run", "--context", "lab-rhel", "--stage", "controller")
 	for _, expected := range []string{"Apply plan", "install the controller prerequisites"} {
 		if !strings.Contains(report, expected) {
 			t.Fatalf("context preflight lacks %q:\n%s", expected, report)
@@ -554,7 +554,7 @@ func TestLabRHELExampleContextAndControllerPreparationJourney(t *testing.T) {
 		!strings.Contains(baselineDiagnostics, "preflight.failed") {
 		t.Fatalf("controller check before setup must name setup:\nstdout=%s\nstderr=%s", baseline, baselineDiagnostics)
 	}
-	_, diagnostics = contextRun(t, services, 1, "apply", "--dry-run", "--context", "missing", "--stage", "controller")
+	_, diagnostics = contextRun(t, services, 4, "apply", "--dry-run", "--context", "missing", "--stage", "controller")
 	if !strings.Contains(diagnostics, "context") {
 		t.Fatal("unknown explicit context was not refused", diagnostics)
 	}
@@ -629,7 +629,7 @@ func TestLifecycleCommandsRequireAResolvedContext(t *testing.T) {
 		{"destroy", "--context", "missing", "--yes"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			_, errOut := contextRun(t, services, 1, args...)
+			_, errOut := contextRun(t, services, refusalStatus(args[0]), args...)
 			if errOut == "" {
 				t.Fatal("an unresolved context produced no diagnostic")
 			}
@@ -642,7 +642,7 @@ func TestLifecycleCommandsRequireAResolvedContext(t *testing.T) {
 func TestLifecycleReachesTheStoreForAnUnknownContext(t *testing.T) {
 	t.Parallel()
 	services := isolatedServices(t)
-	_, errOut := contextRun(t, services, 1, "apply", "--dry-run", "--context", "missing")
+	_, errOut := contextRun(t, services, 4, "apply", "--dry-run", "--context", "missing")
 	if !strings.Contains(errOut, "context.state") {
 		t.Fatalf("plan for an unknown context = %q", errOut)
 	}

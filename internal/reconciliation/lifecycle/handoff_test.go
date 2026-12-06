@@ -114,7 +114,7 @@ func TestStatusHandoffReadsRecordsWithoutWriting(t *testing.T) {
 		{"running", func(t *testing.T, h *harness) {
 			id := completeApply(t, h)
 			rewriteState(t, h, path.Join(id, "blocks", "alpha", "state.json"), "running")
-		}, []string{"block alpha is running, not done", "block alpha has an unresolved unknown outcome"}},
+		}, []string{"block alpha is running, not done"}},
 		{"log fault", func(t *testing.T, h *harness) {
 			id := completeApply(t, h)
 			changeOperation(t, h, id, func(record *operationstore.Operation) { record.LogFault = true })

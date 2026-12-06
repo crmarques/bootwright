@@ -28,7 +28,7 @@ type Diagnostic struct {
 	Remediation string          `json:"remediation,omitempty"`
 	Cause       Cause           `json:"cause,omitempty"`
 	Recovery    Recovery        `json:"recovery,omitempty"`
-	Certainty   Certainty       `json:"-"`
+	Certainty   Certainty       `json:"certainty,omitempty"`
 	Exits       []Exit          `json:"-"`
 }
 

@@ -46,12 +46,52 @@ func AlreadyExists(record Record) error {
 		"replace its input with bootwright context update --name "+record.Name+" --input-dir <dir>, or delete it with bootwright context delete --name "+record.Name+" --purge")
 }
 
-// IncompleteOperation refuses an update while an operation is incomplete. Its
-// destroy is named outright, because it plans from the frozen plan and so
-// still runs when status cannot compile the stored input.
+// IncompleteOperation refuses an update while an operation is incomplete: it
+// names the destroy, which plans from the frozen plan, and where the build
+// that registered the operation is listed.
 func IncompleteOperation(name string) error {
 	return diagnostics.NewFailureWithRemediation("context.state", "context "+name+" has an incomplete operation, which continues from the input it froze", "",
-		"continue it with the command bootwright status --context "+name+" names, or take back what it owns with bootwright destroy --context "+name+", then repeat the update")
+		"take back what it owns with bootwright destroy --context "+name+", which plans from the frozen plan, or continue it with the build that registered it, which bootwright context list names, then repeat the update")
+}
+
+func heldCause(name string, held Disposition) (string, string, bool) {
+	current := held.Current
+	switch held.Hold {
+	case HoldInterrupted, HoldFailed, HoldUnknown:
+		reads := current.State
+		if current.State == "running" {
+			reads = "running at read time, interrupted or between two of its transactions"
+		}
+		return "context " + name + "'s " + current.Verb + " " + current.Operation + " is " + reads + ", and a change would alter the input it continues from",
+			"bootwright status --context " + name + " names the command that continues or resolves it, or bootwright destroy --context " + name + " takes back what it owns", true
+	case HoldFinalizationOwed:
+		return "context " + name + "'s " + current.Verb + " " + current.Operation + " completed and its finalization is owed, or a later apply had not registered at read time",
+			"bootwright " + current.Verb + " --context " + name + " finishes it without effects, and an apply over a changed input then also plans the change", true
+	case HoldStagedReleasing:
+		return "context " + name + "'s staged destroy " + current.Operation + " completed and the controller record still marks its host reservations releasing",
+			"bootwright status --context " + name + " says whether its finalization is owed and names the step that finishes it", true
+	case HoldUnregistered:
+		return "an apply of context " + name + " had not registered an operation at read time and the context holds what it reserved; a command between its transactions reads the same",
+			"bootwright destroy --context " + name + " releases what it reserved, or, where destroy refuses operation records no index names, bootwright context delete --name " + name + " --purge --allow-orphans abandons them", true
+	}
+	return "", "", false
+}
+
+func heldUpdate(name string, held Disposition) error {
+	cause, remedy, named := heldCause(name, held)
+	if !named {
+		return IncompleteOperation(name)
+	}
+	return diagnostics.NewFailureWithRemediation("context.state", cause, "", remedy+", then repeat the update")
+}
+
+func heldDeletion(name string, held Disposition) error {
+	cause, remedy, named := heldCause(name, held)
+	if !named {
+		return orphanRefusal(name)
+	}
+	return UnsafeDeleteWithRemediation(cause+"; deleting it would orphan what it owns",
+		remedy+", then repeat the deletion; where the records refuse, abandon what it owns with bootwright context delete --name "+name+" --purge --allow-orphans")
 }
 
 // absentWhenEmpty reports a store that holds no context yet as the absence of

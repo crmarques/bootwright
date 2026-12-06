@@ -237,7 +237,7 @@ func TestCompleteContextJourney(t *testing.T) {
 	}
 	contextRun(t, services, 1, "context", "current", "--short")
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestCompleteContextJourney(t *testing.T) {
 	}
 	contextRun(t, services, 1, "context", "init", "--name", "alpha", "--input-dir", input)
 	contextRun(t, services, 0, "context", "init", "--name", "other", "--input-dir", input)
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestCompleteContextJourney(t *testing.T) {
 		t.Fatal("second context from one input directory", registry)
 	}
 	identical, _ := contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input)
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestCompleteContextJourney(t *testing.T) {
 	}
 	contextRun(t, services, 1, "context", "update", "--name", "alpha", "--input-dir", input)
 	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func TestCompleteContextJourney(t *testing.T) {
 	}
 	addSecretInput(t, other, "controller.yaml", serviceHost)
 	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", other, "--yes")
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestCompleteContextJourney(t *testing.T) {
 	contextRun(t, services, 1, "context", "current", "--short")
 	contextRun(t, services, 1, "validate", "--context", "alpha")
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,8 +343,9 @@ func TestMissingContextRegistryExplainsSafeRecovery(t *testing.T) {
 }
 
 // A context directory removed by hand refuses every store command naming the
-// context, its entry and the kernel's answer; its purge refuses naming the
-// orphan acknowledgement, which then abandons exactly that context.
+// context, its entry and the kernel's answer, while the store still lists it;
+// its purge refuses naming the orphan acknowledgement, which then abandons
+// exactly that context.
 func TestAHandRemovedContextIsNamedAndAbandonedByItsPurge(t *testing.T) {
 	t.Parallel()
 	services, _, input, root := contextFixture(t)
@@ -353,10 +354,14 @@ func TestAHandRemovedContextIsNamedAndAbandonedByItsPurge(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(root, "contexts", "beta")); err != nil {
 		t.Fatal(err)
 	}
-	_, stderr := contextRun(t, services, 1, "context", "list")
+	if list, _ := contextRun(t, services, 0, "context", "list"); !strings.Contains(list, "Damaged contexts") ||
+		!strings.Contains(humanContent(list), humanContent("contexts/beta")) || !strings.Contains(humanContent(list), humanContent("bootwright context delete --name beta --purge --allow-orphans")) || strings.Contains(list, root) {
+		t.Fatalf("list beside a removed beta is %q", list)
+	}
+	_, stderr := contextRun(t, services, 1, "context", "update", "--name", "beta", "--input-dir", input)
 	if !strings.Contains(stderr, "context.state\n    context beta cannot be verified: contexts/beta: no such file or directory") ||
 		!strings.Contains(stderr, "--allow-orphans") || strings.Contains(stderr, root) {
-		t.Fatalf("list refused with %q", stderr)
+		t.Fatalf("the update of beta refused with %q", stderr)
 	}
 	_, stderr = contextRun(t, services, 1, "context", "delete", "--name", "beta", "--purge", "--yes")
 	if !strings.Contains(stderr, "context.unsafe-delete\n    context beta has lost its directory") ||
@@ -377,7 +382,7 @@ func TestContextInitWithoutInputCreatesSelectableEncryptedContext(t *testing.T) 
 	if stderr != "" || !strings.Contains(out, "Input    not imported") || strings.Contains(out, "Files copied") {
 		t.Fatal("unexpected empty context result", out, stderr)
 	}
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil || len(registry.Contexts) != 1 {
 		t.Fatal(registry, err)
 	}
@@ -432,7 +437,7 @@ func TestContextInitWithoutInputCreatesSelectableEncryptedContext(t *testing.T) 
 	}
 	contextRun(t, services, 0, "context", "update", "--name", "test", "--input-dir", input, "--yes")
 	contextRun(t, services, 0, "validate")
-	updated, err := repository.View(context.Background())
+	updated, _, err := repository.View(context.Background())
 	if err != nil || updated.Contexts[0].Name != record.Name || updated.Contexts[0].Revision == "" {
 		t.Fatal("first import did not preserve the context identity", updated, err)
 	}
@@ -496,7 +501,7 @@ func TestContextReplayAndReadOnlyEffects(t *testing.T) {
 	if explicit != frozen {
 		t.Fatalf("frozen admission changed results:\n%s\n%s", explicit, frozen)
 	}
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -560,7 +565,7 @@ func TestInvalidAdmissionAndUnavailableRoutesDoNotWrite(t *testing.T) {
 	// An implemented lifecycle route validates the context instead, and a
 	// failed admission still leaves no state behind.
 	for _, args := range [][]string{{"apply", "--context", "alpha", "--yes"}, {"destroy", "--context", "alpha", "--yes"}, {"status", "--context", "alpha"}, {"apply", "--dry-run", "--context", "alpha"}, {"machine", "list", "--context", "alpha"}, {"machine", "trust", "--context", "alpha", "--yes"}} {
-		_, stderr := contextRun(t, services, 1, args...)
+		_, stderr := contextRun(t, services, refusalStatus(args[0]), args...)
 		if !strings.Contains(stderr, "context.state") {
 			t.Fatal(stderr)
 		}
@@ -585,7 +590,7 @@ func TestProtectedContextCannotBeDeleted(t *testing.T) {
 	t.Parallel()
 	services, repository, input, root := contextFixture(t)
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -596,7 +601,7 @@ func TestProtectedContextCannotBeDeleted(t *testing.T) {
 	contextRun(t, services, 1, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
 	contextRun(t, services, 1, "context", "delete", "--name", "alpha", "--purge", "--yes")
 	contextRun(t, services, 2, "context", "delete", "--name", "alpha", "--purge", "--yes", "--abandon-resources")
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -641,7 +646,7 @@ func TestMissingEvidenceIsRefusedAndAbandonedAsCorruptEvidenceIs(t *testing.T) {
 				!strings.Contains(out, "Contradictions\n    "+test.entry+"\n") {
 				t.Fatalf("status named no orphan acknowledgement or not %q:\n%s", test.entry, out)
 			}
-			if _, stderr := contextRun(t, services, 1, "apply", "--context", "alpha", "--yes"); !strings.Contains(stderr, "engine.unindexed-records") || !strings.Contains(humanContent(stderr), humanContent(test.entry)) {
+			if _, stderr := contextRun(t, services, 4, "apply", "--context", "alpha", "--yes"); !strings.Contains(stderr, "engine.unindexed-records") || !strings.Contains(humanContent(stderr), humanContent(test.entry)) {
 				t.Fatalf("the apply refused with %q, want it to name %q", stderr, test.entry)
 			}
 			if _, stderr := contextRun(t, services, 1, "context", "update", "--name", "alpha", "--input-dir", input, "--yes"); humanContent(stderr) != humanContent("  error  context.state"+refusal) {
@@ -653,7 +658,7 @@ func TestMissingEvidenceIsRefusedAndAbandonedAsCorruptEvidenceIs(t *testing.T) {
 			if out, _ := contextRun(t, services, 0, append(strings.Fields(strings.TrimPrefix(exit, "bootwright ")), "--yes")...); !strings.Contains(out, "Orphans abandoned  true") {
 				t.Fatalf("the acknowledged deletion reported %s", out)
 			}
-			registry, err := repository.View(context.Background())
+			registry, _, err := repository.View(context.Background())
 			if err != nil || len(registry.Contexts) != 0 {
 				t.Fatalf("the registry still holds %+v (%v)", registry.Contexts, err)
 			}
@@ -743,7 +748,7 @@ func TestAnIdenticalReimportOverACompletedApplyPublishesNothing(t *testing.T) {
 	if !strings.HasPrefix(out, "  ✓ Context unchanged\n") || stderr != "" || !sameFingerprints(before, stateFingerprint(t, root)) {
 		t.Fatalf("the identical re-import changed the store or asked: %s %s", out, stderr)
 	}
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -760,7 +765,7 @@ func TestAnIdenticalReimportOverACompletedApplyPublishesNothing(t *testing.T) {
 	if !strings.HasPrefix(out, "  ✓ Context updated\n") || humanContent(stderr) != humanContent(want) {
 		t.Fatalf("changed input over a completed apply: %s %q", out, stderr)
 	}
-	registry, err = repository.View(context.Background())
+	registry, _, err = repository.View(context.Background())
 	if err != nil || registry.Contexts[0].Revision == selected {
 		t.Fatalf("changed input kept the revision %+v (%v)", registry.Contexts, err)
 	}
@@ -815,7 +820,7 @@ func TestDesiredSelectionHistoryShowsUnappliedEditsAndSurvivesCollection(t *test
 	}
 	writeNetwork(original)
 	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
-	registry, err := repository.View(t.Context())
+	registry, _, err := repository.View(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -864,4 +869,60 @@ func TestDesiredSelectionHistoryShowsUnappliedEditsAndSurvivesCollection(t *test
 	if output := history("alpha"); strings.Contains(output, previous) || !strings.Contains(output, `"used":1`) {
 		t.Fatalf("recreated context inherited history: %s", output)
 	}
+}
+
+// A healthy context runs status, apply and destroy beside a context whose
+// configuration an operator's chmod left readable by others exactly as it
+// runs without it, and context list shows the damaged context as a row with
+// its exit.
+func TestHealthyContextsRunBesideADamagedOne(t *testing.T) {
+	t.Parallel()
+	services, _, input, root := contextFixture(t)
+	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
+	contextRun(t, services, 0, "context", "init", "--name", "beta", "--input-dir", input)
+	commands := [][]string{
+		{"status", "--context", "alpha"},
+		{"apply", "--context", "alpha", "--dry-run"},
+		{"destroy", "--context", "alpha", "--dry-run"},
+	}
+	run := func(args []string) (int, string, string) {
+		var out, errOut bytes.Buffer
+		code := runServices(t.Context(), args, &out, &errOut, services)
+		return code, out.String(), errOut.String()
+	}
+	type outcome struct {
+		code     int
+		out, err string
+	}
+	healthy := []outcome{}
+	for _, args := range commands {
+		code, out, err := run(args)
+		healthy = append(healthy, outcome{code, out, err})
+	}
+	if healthy[0].code != 0 {
+		t.Fatalf("the status of a healthy alpha = %+v", healthy[0])
+	}
+	if err := os.Chmod(filepath.Join(root, "contexts", "beta", "context.yaml"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for index, args := range commands {
+		if code, out, err := run(args); (outcome{code, out, err}) != healthy[index] {
+			t.Fatalf("%v beside a damaged beta = %d %q %q, want it as without the damage %+v", args, code, out, err, healthy[index])
+		}
+	}
+	list, _ := contextRun(t, services, 0, "context", "list")
+	if !strings.Contains(list, "Damaged contexts") || !strings.Contains(humanContent(list), humanContent("contexts/beta/context.yaml")) {
+		t.Fatalf("list beside a damaged beta is %q", list)
+	}
+	_, stderr := contextRun(t, services, 1, "status", "--context", "beta")
+	if !strings.Contains(stderr, "context beta cannot be verified: contexts/beta/context.yaml") || strings.Contains(stderr, root) {
+		t.Fatalf("the status of beta refused with %q", stderr)
+	}
+}
+
+func refusalStatus(command string) int {
+	if cli.RefusedBeforeStart(command) {
+		return 4
+	}
+	return 1
 }

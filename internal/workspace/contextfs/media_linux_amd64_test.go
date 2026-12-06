@@ -471,7 +471,7 @@ func TestMediaAddHoldsNoRootLockWhileItAcquires(t *testing.T) {
 				}
 				return err
 			}))
-			_, err := store.View(ctx)
+			_, _, err := store.View(ctx)
 			during = append(during, err)
 		}}
 	}}
@@ -1024,7 +1024,7 @@ func (*mediaPrompt) Interactive() bool { return true }
 
 func (p *mediaPrompt) Confirm(ctx context.Context, _ confirm.Question) error {
 	p.during = append(p.during, p.store.MutateMedia(ctx, func(media.Transaction) error { return nil }))
-	_, err := p.store.View(ctx)
+	_, _, err := p.store.View(ctx)
 	p.during = append(p.during, err)
 	return nil
 }

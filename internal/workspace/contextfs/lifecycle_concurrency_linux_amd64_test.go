@@ -47,7 +47,7 @@ func TestLifecycleEffectsAllowReadersAndAnotherContext(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	if _, err := other.View(ctx); err != nil {
+	if _, _, err := other.View(ctx); err != nil {
 		t.Fatal("context list/current blocked", err)
 	}
 	if _, err := other.ReadInputs(ctx, "example"); err != nil {

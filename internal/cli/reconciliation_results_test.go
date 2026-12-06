@@ -554,7 +554,7 @@ func TestRefusedOperationPresentsOnlyItsDiagnostic(t *testing.T) {
 	record := &dispatchRecord{err: failure}
 	var out, errOut bytes.Buffer
 	code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(context.Background(), []string{"apply", "--stage", "substrates", "--yes"})
-	if code != 1 || out.String() != "" {
+	if code != 4 || out.String() != "" {
 		t.Fatalf("refusal code=%d stdout=%q", code, out.String())
 	}
 	if errOut.String() != "  error  logs.not-found\n    no block carries the selected stage\n    Next: run bootwright status --context <context> to see the operation records that remain\n" {
@@ -637,7 +637,7 @@ func TestStatusTextEscapesOnce(t *testing.T) {
 		t.Fatalf("status text escaped a value twice: %q", text.String())
 	}
 	for _, want := range []string{
-		"  ✓ Context " + shown("ctx") + "\n", "  Mode  " + shown("mode") + "\n", "  [UNKNOWN]   " + shown("check") + "\n",
+		"  ! Context " + shown("ctx") + ": its records contradict\n", "  Mode  " + shown("mode") + "\n", "  [UNKNOWN]   " + shown("check") + "\n",
 		"  Revision         " + shown("rev") + "\n", "  Environment      " + shown("env") + "\n",
 		"  [UNKNOWN]   " + shown("ckind") + "/" + shown("cname") + "\n", "  [UNKNOWN]   " + shown("skind") + "/" + shown("sname") + "\n",
 		"  [UNKNOWN]   " + shown("vkind") + "/" + shown("vname") + "   " + shown("machine") + "\n", "  " + shown("step") + "\n",
@@ -690,6 +690,7 @@ func TestStatusTextEscapesOnce(t *testing.T) {
 	} {
 		want[path] = shown(label)
 	}
+	want["verdict"] = lifecycle.VerdictFail
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("status JSON strings = %q, want %q", got, want)
 	}

@@ -1,0 +1,33 @@
+  ✓ Context example
+
+      Mode  ready
+      Active mutation  no
+
+  Next steps
+    bootwright apply --context example
+
+  Lifecycle
+    Operation     op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
+    Verb          apply
+    State         done
+    Finalization  owed at read time: the apply completed and its finalization did not, or a later apply had not registered; the next step finishes it without effects, and over a changed input then also plans the change
+
+  Clusters
+    [DONE] install alpha
+    [DONE] install bravo
+
+  Handoff
+    not ready
+    the apply's finalization is owed at read time, or a later apply had not registered;
+    bootwright apply --context example finishes it without effects, and over a changed input
+    then also plans the change
+
+  Desired
+      Revision         -
+      Environment      -
+      Files seen       0
+      Objects decoded  0
+
+  Secrets
+    Declared  0
+    Bindings  0

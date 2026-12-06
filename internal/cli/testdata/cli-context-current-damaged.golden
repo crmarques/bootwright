@@ -1,0 +1,9 @@
+    Name     lab
+    Mode     ready
+    Current  yes
+    Input    imported
+    Damage   context lab cannot be verified: contexts/lab/context.yaml: state file type, owner,
+             permissions, links or size is unsafe
+    Next     no supported command recovers it, because Bootwright supports no restore of its
+             store: keep the state root as it is and report the refusal: context delete refuses
+             an entry it cannot open safely

@@ -117,14 +117,12 @@ func TestMachineTargetsKeepAuthorizationAndRecoveryWithinTheFrozenGraph(t *testi
 	request.Authorizations = preview("first")
 	h.capability.outcomeFor = map[string]Result{"first": {Outcome: reconciliation.OutcomeFailed}}
 	result, err := h.service.Apply(ctx, request)
-	want := "bootwright apply --dry-run --context lab --machines first"
+	want := "bootwright apply --context lab --machines first --authorize " + strings.Join(preview("first"), " ")
 	if err == nil || result.Receipt.State != "failed" || result.NextCommand != want {
-		t.Fatalf("scoped failure = %+v, %v", result, err)
+		t.Fatalf("scoped failure = %+v, %v, want %q", result, err, want)
 	}
-	for _, diagnostic := range diagnostics.Of(err) {
-		if strings.Contains(diagnostic.Remediation, "--authorize") {
-			t.Fatalf("a scoped failure proposed an executable grant: %+v", diagnostic)
-		}
+	if reported := diagnostics.Of(err); !strings.Contains(reported[len(reported)-1].Remediation, want) {
+		t.Fatalf("the scoped failure's remedy names %+v, not %q", reported, want)
 	}
 	if _, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName, Machines: []string{"second"}}); firstCode(err) != "apply.stage-excludes-retry" {
 		t.Fatalf("preview skipped an unrelated failed attempt: %+v", diagnostics.Of(err))

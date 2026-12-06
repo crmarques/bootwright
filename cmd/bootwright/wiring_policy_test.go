@@ -26,8 +26,37 @@ import (
 
 type policyRegistry func(context.Context) (contexts.Registry, error)
 
-func (view policyRegistry) View(ctx context.Context) (contexts.Registry, error) {
-	return view(ctx)
+func (view policyRegistry) View(ctx context.Context) (contexts.Registry, []contexts.Damage, error) {
+	registry, err := view(ctx)
+	return registry, nil, err
+}
+
+type damagedPolicyRegistry struct {
+	registry contexts.Registry
+	damage   []contexts.Damage
+}
+
+func (view damagedPolicyRegistry) View(context.Context) (contexts.Registry, []contexts.Damage, error) {
+	return view.registry, view.damage, nil
+}
+
+// A policy command refuses with the selected context's damage, and runs for
+// a healthy context beside it.
+func TestPolicyCommandsRefuseADamagedSelectedContext(t *testing.T) {
+	damage := contexts.Damage{Scope: contexts.ContextDamage, Subject: "lab", Entry: "contexts/lab/context.yaml", Code: "context.state",
+		Message: "context lab cannot be verified: contexts/lab/context.yaml: no such file or directory", Exit: "delete it with bootwright context delete --name lab --purge"}
+	registry := contexts.Registry{Contexts: []contexts.Record{{Name: "edge", Mode: contexts.Ready}, {Name: "lab", Mode: contexts.Ready}}}
+	commands := policyCommands{
+		selection:  func(context.Context) (string, error) { return "lab", nil },
+		repository: damagedPolicyRegistry{registry: registry, damage: []contexts.Damage{damage}},
+	}
+	_, err := commands.selectedRecord(t.Context(), "")
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != damage.Message || reported[0].Remediation != damage.Exit {
+		t.Fatalf("the policy of a damaged lab = %v %#v", err, reported)
+	}
+	if record, err := commands.selectedRecord(t.Context(), "edge"); err != nil || record.Name != "edge" {
+		t.Fatalf("the policy of a healthy edge = %+v (%v)", record, err)
+	}
 }
 
 type policyGraph func(context.Context, compilation.EffectiveRequest) (*compilation.EffectiveResult, error)

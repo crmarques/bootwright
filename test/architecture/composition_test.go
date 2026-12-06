@@ -25,7 +25,7 @@ func (s packageSymbols) add(owner, name string) bool {
 func applicationValues() packageSymbols {
 	return packageSymbols{
 		"internal/desiredstate/compilation": {"State": true},
-		"internal/workspace/contexts":       {"Configuration": true},
+		"internal/workspace/contexts":       {"Configuration": true, "Damage": true},
 		"internal/workspace/catalogpurge":   {"Kind": true, "Entry": true},
 		// A frozen installation request owns bytes and derivations, with no service.
 		"internal/managedos/installation": {"Request": true, "DetailRefusal": true},

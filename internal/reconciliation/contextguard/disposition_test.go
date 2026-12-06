@@ -15,7 +15,7 @@ import (
 // completed apply reads as applied.
 func TestUnreadableEvidenceIsToldApartAndOnlyACompletedApplyReadsApplied(t *testing.T) {
 	for _, data := range []string{"", "{", `{"version":2,"operation":"none","ownership":"none"}`} {
-		_, err := (Guard{}).Check(context.Background(), []byte(data))
+		_, err := (Guard{}).Check(context.Background(), []byte(data), nil)
 		reported := diagnostics.Of(err)
 		if !errors.Is(err, contexts.ErrUnreadableEvidence) || len(reported) != 1 || reported[0].Code != "context.state" ||
 			reported[0].Message != "context mutation evidence is missing, corrupt or unsupported" {
@@ -27,7 +27,7 @@ func TestUnreadableEvidenceIsToldApartAndOnlyACompletedApplyReadsApplied(t *test
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := (Guard{}).Check(context.Background(), data)
+		got, err := (Guard{}).Check(context.Background(), data, nil)
 		if err != nil || got.Applied != (operation == reconciliation.MutationApplied) {
 			t.Fatalf("%s reads %+v (%v)", operation, got, err)
 		}

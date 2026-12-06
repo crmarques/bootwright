@@ -41,6 +41,7 @@ type Summary struct {
 	Configured           bool
 	Unfinished           *Unfinished
 	OperationsUnreadable bool
+	Damage               *Damage
 }
 
 type Unfinished struct {

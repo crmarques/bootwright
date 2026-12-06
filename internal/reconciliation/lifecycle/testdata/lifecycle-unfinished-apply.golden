@@ -4,7 +4,7 @@
       "operation": "operation-1",
       "verb": "apply",
       "state": "done",
-      "next": "none",
+      "next": "destroy",
       "blocks": [
         "alpha (done, 1 attempts)",
         "bravo (pending, 0 attempts)"
@@ -48,7 +48,7 @@
       "operation": "operation-1",
       "verb": "apply",
       "state": "done",
-      "next": "none",
+      "next": "destroy",
       "blocks": [
         "alpha (done, 1 attempts)",
         "bravo (pending, 0 attempts)"

@@ -17,7 +17,7 @@ type ReadinessGap struct {
 type Readiness func(ctx context.Context, contextName string, catalog api.Catalog) ([]ReadinessGap, error)
 
 func (s Service) nameReadiness(ctx context.Context, name string, result *StatusResult, catalog api.Catalog) {
-	if s.options.Readiness == nil || result.Lifecycle != nil {
+	if s.options.Readiness == nil {
 		return
 	}
 	first := slices.Index(result.NextSteps, contextCommand(name, "apply --dry-run"))

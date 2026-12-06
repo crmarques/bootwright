@@ -80,7 +80,7 @@ func TestSelectedRevisionRequiresASelectionReceiptPointer(t *testing.T) {
 	if err := store.ReadLifecycle(ctx, record.Name, func(lifecycle.View) error { return nil }); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "context.state" {
 		t.Fatalf("a lifecycle read of the legacy context = %v", err)
 	}
-	if _, err := store.View(ctx); err != nil {
+	if _, _, err := store.View(ctx); err != nil {
 		t.Fatalf("the registry with a legacy context refuses: %v", err)
 	}
 	if page, err := selectionPage(store, other.Name, ""); err != nil || page.Used != 1 {
@@ -104,14 +104,14 @@ func TestSelectedRevisionRequiresASelectionReceiptPointer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("deleting the legacy context: %v", diagnostics.Of(err))
 	}
-	if registry, err := store.View(ctx); err != nil || len(registry.Contexts) != 2 {
+	if registry, _, err := store.View(ctx); err != nil || len(registry.Contexts) != 2 {
 		t.Fatalf("after the deletion the registry reads %+v (%v)", registry, err)
 	}
 }
 
 func selectBeforeHistory(t *testing.T, store *Store, name string) {
 	t.Helper()
-	registry, err := store.View(context.Background())
+	registry, _, err := store.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestEveryCommandNamingAContextSelectedBeforeHistoryRefusesButDeletion(t *te
 	if err != nil || result.Outcome != "deleted" || !result.CurrentCleared {
 		t.Fatalf("deleting the legacy context = %+v (%v)", result, diagnostics.Of(err))
 	}
-	if registry, err := store.View(ctx); err != nil || len(registry.Contexts) != 0 {
+	if registry, _, err := store.View(ctx); err != nil || len(registry.Contexts) != 0 {
 		t.Fatalf("after the deletion the registry reads %+v (%v)", registry, err)
 	}
 }
@@ -283,7 +283,7 @@ func TestSelectionReceiptCapacityLeavesLifecycleAvailable(t *testing.T) {
 	t.Parallel()
 	store, sources := fixture(t)
 	record := publish(t, store, "example", sources)
-	registry, err := store.View(t.Context())
+	registry, _, err := store.View(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -183,7 +183,7 @@ func (s engine) proveHostBinding(ctx context.Context, tx Transaction, previous o
 	if err != nil {
 		return err
 	}
-	return verifyHostBinding(tx.Controller(), tx.Identity(), host, s.unboundExit(tx, previous, replaces(previous.Verb, previous.State)), false)
+	return verifyHostBinding(tx.Controller(), tx.Identity(), host, s.unboundExit(tx, previous, replaces(previous.Verb, previous.State)), unboundExits(replaces(previous.Verb, previous.State)), false)
 }
 
 // reserve claims the exclusive host resources the plan needs before any effect.

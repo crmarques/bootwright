@@ -114,7 +114,7 @@ func (s Service) reproveDiff(ctx context.Context, view RunView, store recordRead
 	if err != nil {
 		return err
 	}
-	return verifyHostBinding(view.Controller(), view.Identity(), host, unobservedDiff(read.context.Name), false)
+	return verifyHostBinding(view.Controller(), view.Identity(), host, unobservedDiff(read.context.Name), nil, false)
 }
 
 // inspectAll starts observations in frozen order, a full throttle never holding back a later block that may run.

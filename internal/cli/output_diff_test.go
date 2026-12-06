@@ -170,8 +170,12 @@ func TestDiffReportsPartialRealizationWithoutComparedFieldDifferences(t *testing
 			}
 			var out bytes.Buffer
 			status, err := writeDiffStatus(context.Background(), &out, result, diffOptions{json: true, exitCode: true, yamlEncode: stateencoding.YAML, jsonEncode: stateencoding.JSON})
-			if err != nil || status != 0 {
-				t.Fatalf("JSON status = %d (%v), want 0", status, err)
+			drift := 0
+			if state == "partial" {
+				drift = 3
+			}
+			if err != nil || status != drift {
+				t.Fatalf("JSON status = %d (%v), want %d", status, err, drift)
 			}
 			var envelope struct {
 				Result diffResult
@@ -321,7 +325,7 @@ func TestDiffInputNeverNamesAnApplyAsTheNextStep(t *testing.T) {
 	}
 }
 
-func TestDiffExitCodeExitsThreeOnlyOnADifferingOrUnknownObject(t *testing.T) {
+func TestDiffExitCodeTellsDriftFromAnUnreadObject(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		result func() *lifecycle.DiffResult
@@ -330,13 +334,16 @@ func TestDiffExitCodeExitsThreeOnlyOnADifferingOrUnknownObject(t *testing.T) {
 	}{
 		{"differences without the flag", diffRecorded, []string{"diff"}, 0},
 		{"differences with the flag", diffRecorded, []string{"diff", "--exit-code"}, 3},
-		{"an unknown object with the flag", diffUnknown, []string{"diff", "--exit-code"}, 3},
+		{"an unknown object with the flag", diffUnknown, []string{"diff", "--exit-code"}, 5},
+		{"a difference beside an unknown object", diffMixed, []string{"diff", "--exit-code"}, 3},
+		{"an unknown object without the flag", diffUnknown, []string{"diff"}, 0},
 		{"no difference with the flag", diffNone, []string{"diff", "--exit-code"}, 0},
-		{"partial with equal compared fields", diffPartial, []string{"diff", "--observe", "--exit-code"}, 0},
+		{"partial with equal compared fields", diffPartial, []string{"diff", "--observe", "--exit-code"}, 3},
+		{"an unknown object in JSON with the flag", diffUnknown, []string{"diff", "--exit-code", "--output", "json"}, 5},
 		{"differences in JSON with the flag", diffRecorded, []string{"diff", "--exit-code", "--output", "json"}, 3},
 		{"differences in JSON without the flag", diffRecorded, []string{"diff", "--output", "json"}, 0},
 		{"no difference in JSON with the flag", diffNone, []string{"diff", "--exit-code", "--output", "json"}, 0},
-		{"partial with equal compared fields in JSON", diffPartial, []string{"diff", "--observe", "--exit-code", "--output", "json"}, 0},
+		{"partial with equal compared fields in JSON", diffPartial, []string{"diff", "--observe", "--exit-code", "--output", "json"}, 3},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			record := &dispatchRecord{}

@@ -78,7 +78,14 @@ func (s Service) disposition(ctx context.Context, tx Transaction, name string) (
 	if err != nil {
 		return Disposition{}, err
 	}
-	result, err := s.guard.Check(ctx, data)
+	current, err := tx.CurrentOperation(ctx, name)
+	if canceled := ctx.Err(); canceled != nil {
+		return Disposition{}, canceled
+	}
+	if err != nil {
+		current = &CurrentOperation{}
+	}
+	result, err := s.guard.Check(ctx, data, current)
 	if canceled := ctx.Err(); canceled != nil {
 		return Disposition{}, canceled
 	}
@@ -438,7 +445,7 @@ func (s Service) decideUpdate(ctx context.Context, tx Transaction, reg Registry,
 	case err != nil:
 		return false, nil, err
 	case !disposition.Update:
-		return false, nil, IncompleteOperation(record.Name)
+		return false, nil, heldUpdate(record.Name, disposition)
 	}
 	unchanged, err := tx.Unchanged(ctx, record.Name, admitted.environment, admitted.sources)
 	if err != nil || unchanged {
@@ -496,7 +503,7 @@ func (s Service) List(ctx context.Context, _ ListRequest) (*ListResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	reg, err := s.repository.View(ctx)
+	reg, damage, err := s.repository.View(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -506,7 +513,8 @@ func (s Service) List(ctx context.Context, _ ListRequest) (*ListResult, error) {
 	result := &ListResult{Contexts: []Summary{}}
 	for _, record := range reg.Contexts {
 		listed := summary(record, selected)
-		if record.Mode == Ready && s.options.Operations != nil {
+		listed.Damage = damageOf(damage, record.Name)
+		if record.Mode == Ready && listed.Damage == nil && s.options.Operations != nil {
 			unfinished, err := s.options.Operations.Unfinished(ctx, record.Name)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -532,7 +540,7 @@ func (s Service) Current(ctx context.Context, _ CurrentRequest) (*CurrentResult,
 	if selected.Name == "" {
 		return nil, NoSelection()
 	}
-	reg, err := s.repository.View(ctx)
+	reg, damage, err := s.repository.View(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -540,7 +548,18 @@ func (s Service) Current(ctx context.Context, _ CurrentRequest) (*CurrentResult,
 	if err != nil {
 		return nil, err
 	}
-	return &CurrentResult{Context: summary(record, selected)}, ctx.Err()
+	current := summary(record, selected)
+	current.Damage = damageOf(damage, record.Name)
+	return &CurrentResult{Context: current}, ctx.Err()
+}
+
+func damageOf(damage []Damage, name string) *Damage {
+	for _, found := range damage {
+		if found.Scope == ContextDamage && found.Subject == name {
+			return &found
+		}
+	}
+	return nil
 }
 
 // deleteAction is what a deletion's confirmation asks, naming what it abandons:
@@ -763,7 +782,7 @@ func (s Service) abandonment(ctx context.Context, tx Transaction, name string, a
 		return "", "", false, err
 	case !disposition.Dispose:
 		if !allowOrphans {
-			return "", "", false, orphanRefusal(name)
+			return "", "", false, heldDeletion(name, disposition)
 		}
 		return AbandonsOwned, "", false, nil
 	}

@@ -240,7 +240,7 @@ func (i *interrupt) release(t *testing.T, store *Store) {
 
 func readable(t *testing.T, store *Store, when string) {
 	t.Helper()
-	if _, err := store.View(context.Background()); err != nil {
+	if _, _, err := store.View(context.Background()); err != nil {
 		t.Fatalf("context inspection broken %s: %v", when, err)
 	}
 	if err := store.ReadController(context.Background(), "", func(prerequisites.StorageView) error { return nil }); err != nil {

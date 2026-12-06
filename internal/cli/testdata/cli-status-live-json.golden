@@ -8,6 +8,7 @@
       "name": "lab",
       "mode": "ready"
     },
+    "verdict": "warn",
     "mutationActive": true,
     "setupChecks": [
       {

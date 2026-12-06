@@ -595,6 +595,13 @@ func (d *deletionTransaction) OperationIndex(ctx context.Context, name string) (
 	return d.tx.OperationIndex(ctx, name)
 }
 
+func (d *deletionTransaction) CurrentOperation(ctx context.Context, name string) (*contexts.CurrentOperation, error) {
+	if err := d.scoped(name); err != nil {
+		return nil, err
+	}
+	return d.tx.CurrentOperation(ctx, name)
+}
+
 // lostRefusal classifies a lease that found nothing: the contexts container
 // gone, which only a restore resolves, or the context's own directory gone
 // from a container that still verifies, which is recorded as lost.

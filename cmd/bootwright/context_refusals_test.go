@@ -36,8 +36,8 @@ func contextRefusal(t *testing.T, services cli.Services, args ...string) (int, s
 func requireContextRefusal(t *testing.T, services cli.Services, want string, args ...string) {
 	t.Helper()
 	code, out, errOut := contextRefusal(t, services, args...)
-	if code != 1 || out != "" || humanContent(errOut) != humanContent(want) {
-		t.Fatalf("%v: code=%d stdout=%q\nstderr=%q\nwant code 1 and stderr %q", args, code, out, errOut, want)
+	if code != refusalStatus(args[0]) || out != "" || humanContent(errOut) != humanContent(want) {
+		t.Fatalf("%v: code=%d stdout=%q\nstderr=%q\nwant code %d and stderr %q", args, code, out, errOut, refusalStatus(args[0]), want)
 	}
 }
 

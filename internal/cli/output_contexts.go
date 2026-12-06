@@ -11,6 +11,9 @@ import (
 )
 
 func validContextSummary(summary contexts.Summary) bool {
+	if damage := summary.Damage; damage != nil && (damage.Scope != contexts.ContextDamage || damage.Subject != summary.Name || damage.Code == "" || damage.Message == "" || damage.Exit == "") {
+		return false
+	}
 	return summary.Name != "" && (summary.Mode == contexts.Ready || summary.Mode == contexts.Initializing || summary.Mode == contexts.Deleting)
 }
 
@@ -38,13 +41,17 @@ func writeContextSummary(out io.Writer, summary contexts.Summary) error {
 
 func contextSummaryFields(text *display, summary contexts.Summary) {
 	text.section("")
-	text.fields(
-		field{Label: "Name", Value: summary.Name},
-		field{Label: "Mode", Value: string(summary.Mode), Tone: "state"},
-		field{Label: "Current", Value: contextCurrent(summary.Current)},
-		field{Label: "Input", Value: contextInput(summary.Configured)},
-		field{Label: "Next", Value: contextNext(summary), Tone: "command"},
-	)
+	fields := []field{
+		{Label: "Name", Value: summary.Name},
+		{Label: "Mode", Value: string(summary.Mode), Tone: "state"},
+		{Label: "Current", Value: contextCurrent(summary.Current)},
+		{Label: "Input", Value: contextInput(summary.Configured)},
+	}
+	if damage := summary.Damage; damage != nil {
+		text.fields(append(fields, field{Label: "Damage", Value: damage.Message}, field{Label: "Next", Value: damage.Exit})...)
+		return
+	}
+	text.fields(append(fields, field{Label: "Next", Value: contextNext(summary), Tone: "command"})...)
 }
 
 // writeAdmission reports an admission. Its warnings appear once on standard
@@ -132,6 +139,16 @@ func writeContextList(out io.Writer, result *contexts.ListResult) error {
 	if len(unfinished) != 0 {
 		text.section("Unfinished operations")
 		text.resourceTable([]string{"CONTEXT", "VERB", "STATE", "BUILD", "OPERATION"}, unfinished, tableStyle{Kind: "context", Identity: 0, States: []int{2}})
+	}
+	damaged := [][]string{}
+	for _, summary := range summaries {
+		if damage := summary.Damage; damage != nil {
+			damaged = append(damaged, []string{summary.Name, damage.Entry, damage.Exit})
+		}
+	}
+	if len(damaged) != 0 {
+		text.section("Damaged contexts")
+		text.resourceTable([]string{"CONTEXT", "ENTRY", "NEXT"}, damaged, tableStyle{Kind: "context", Identity: 0})
 	}
 	return text.writeTo(out)
 }

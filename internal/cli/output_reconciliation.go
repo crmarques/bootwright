@@ -439,6 +439,9 @@ func writeLifecycleOperationAs(out io.Writer, result *lifecycle.OperationResult,
 		writeRemains(&text, result.Remains, remainsTitle)
 	}
 	closing := logFields(result.LogLocation, logsHint{Context: result.Context.Name, Operation: result.Receipt.Operation, Running: result.Receipt.State == "running"})
+	if result.Remaining != nil {
+		closing = append(closing, field{Label: "Remaining", Value: remainingLine(result.Remaining)})
+	}
 	if result.NextCommand != "" {
 		closing = append(closing, field{Label: "Next", Value: result.NextCommand, Tone: "command"})
 	}

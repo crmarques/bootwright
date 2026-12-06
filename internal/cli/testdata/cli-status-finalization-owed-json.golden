@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "status",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "context": {
+      "name": "lab",
+      "mode": "ready"
+    },
+    "verdict": "ok",
+    "mutationActive": false,
+    "setupChecks": [
+      {
+        "id": "controller-binding",
+        "status": "ready"
+      }
+    ],
+    "desired": {
+      "revision": "rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f",
+      "environment": "lab",
+      "counts": {
+        "filesSeen": 6,
+        "objectsDecoded": 6
+      }
+    },
+    "clusters": [],
+    "storageClusters": [],
+    "shared": [],
+    "secrets": {
+      "declared": 1,
+      "bindings": 1
+    },
+    "readiness": [],
+    "nextSteps": [
+      "bootwright apply --context lab"
+    ],
+    "lifecycle": {
+      "operation": "op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a",
+      "verb": "apply",
+      "state": "done",
+      "next": "none",
+      "anotherBuild": false,
+      "finalization": "owed",
+      "blocks": [
+        {
+          "id": "artifact-server-lab-artifacts",
+          "description": "serve artifacts for lab-artifacts on controller",
+          "stage": "infrastructure-services",
+          "state": "done",
+          "attempts": 1
+        },
+        {
+          "id": "machine-rhel-01",
+          "description": "realize the virtual machine rhel-01 and its emulated BMC",
+          "stage": "machines",
+          "state": "done",
+          "attempts": 2
+        },
+        {
+          "id": "machine-rhel-02",
+          "description": "realize the virtual machine rhel-02 and its emulated BMC",
+          "stage": "machines",
+          "state": "done",
+          "attempts": 1
+        }
+      ],
+      "logs": [
+        "contexts/lab/operations/op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a/operation.jsonl"
+      ],
+      "live": []
+    },
+    "handoff": {
+      "ready": false,
+      "reasons": [
+        "the apply's finalization is owed at read time, or a later apply had not registered; bootwright apply --context lab finishes it without effects, and over a changed input then also plans the change"
+      ]
+    },
+    "contradictions": []
+  },
+  "diagnostics": [],
+  "logs": []
+}

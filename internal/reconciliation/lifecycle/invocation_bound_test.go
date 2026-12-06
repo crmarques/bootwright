@@ -145,7 +145,7 @@ func TestStatusOffersAContinuationUntilTheLedgerCeiling(t *testing.T) {
 // it reads as pristine.
 func requireGuardAdmitsAs(t *testing.T, h *harness, command string) {
 	t.Helper()
-	disposition, err := (contextguard.Guard{}).Check(context.Background(), h.workspace.evidence)
+	disposition, err := (contextguard.Guard{}).Check(context.Background(), h.workspace.evidence, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -44,7 +44,7 @@ func revisionDirectory(store *Store, record contexts.Record) string {
 
 func requireSelectedInput(t *testing.T, store *Store, record contexts.Record, content []byte, retained int) contexts.Record {
 	t.Helper()
-	registry, err := store.View(context.Background())
+	registry, _, err := store.View(context.Background())
 	if err != nil || len(registry.Contexts) != 1 {
 		t.Fatalf("context publication: %#v %v", registry, err)
 	}

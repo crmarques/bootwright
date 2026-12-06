@@ -228,7 +228,7 @@ func secretCommandAndBindingJourney(t *testing.T, implementation string) {
 			clear(value)
 		}
 	}
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +297,7 @@ func TestSecretContextReplacementAndProtectedDeletion(t *testing.T) {
 		t.Fatal("changed generation not stale")
 	}
 	contextRun(t, services, 0, "secret", "generate")
-	registry, err := repository.View(context.Background())
+	registry, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestSecretNameReuseCannotExposeAnotherContextIdentity(t *testing.T) {
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
 	contextRun(t, services, 0, "secret", "encryption", "init")
 	contextRun(t, services, 0, "secret", "generate")
-	before, err := repository.View(context.Background())
+	before, _, err := repository.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func TestSecretNameReuseCannotExposeAnotherContextIdentity(t *testing.T) {
 	addSecretInput(t, newInput, "controller.yaml", serviceHost)
 	addSecretInput(t, newInput, "secret.yaml", declaration)
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", newInput)
-	after, err := repository.View(context.Background())
+	after, _, err := repository.View(context.Background())
 	if err != nil || len(after.Contexts) != 1 || before.Contexts[0].Revision == after.Contexts[0].Revision {
 		t.Fatal("context name reuse did not establish new durable state", err)
 	}

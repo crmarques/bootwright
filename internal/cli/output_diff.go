@@ -20,7 +20,6 @@ const (
 	sidePresent          = "present"
 	devNull              = "/dev/null"
 	diffContextLines     = 3
-	diffDiffersStatus    = 3
 	diffNotComparedLimit = 12
 )
 
@@ -151,8 +150,8 @@ func writeDiffStatus(ctx context.Context, out io.Writer, result *lifecycle.DiffR
 		return 0, encodingFailure(ctx, err)
 	}
 	status := 0
-	if options.exitCode && lifecycle.SummaryDiffers(result.Summary) {
-		status = diffDiffersStatus
+	if options.exitCode {
+		status = exitFor(ending{path: "diff", diff: lifecycle.Verdict(result)})
 	}
 	var directory string
 	if options.outputDir != "" {

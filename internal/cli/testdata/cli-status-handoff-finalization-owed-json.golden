@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "status",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "context": {
+      "name": "example",
+      "mode": "ready"
+    },
+    "verdict": "ok",
+    "mutationActive": false,
+    "setupChecks": [],
+    "desired": {
+      "revision": "",
+      "environment": "",
+      "counts": {
+        "filesSeen": 0,
+        "objectsDecoded": 0
+      }
+    },
+    "clusters": [],
+    "storageClusters": [],
+    "shared": [],
+    "secrets": {
+      "declared": 0,
+      "bindings": 0
+    },
+    "readiness": [],
+    "nextSteps": [
+      "bootwright apply --context example"
+    ],
+    "lifecycle": {
+      "operation": "op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a",
+      "verb": "apply",
+      "state": "done",
+      "next": "none",
+      "anotherBuild": false,
+      "finalization": "owed",
+      "blocks": [
+        {
+          "id": "alpha",
+          "description": "install alpha",
+          "stage": "clusters",
+          "state": "done",
+          "attempts": 1
+        },
+        {
+          "id": "bravo",
+          "description": "install bravo",
+          "stage": "clusters",
+          "state": "done",
+          "attempts": 1
+        }
+      ],
+      "logs": [],
+      "live": []
+    },
+    "handoff": {
+      "ready": false,
+      "reasons": [
+        "the apply's finalization is owed at read time, or a later apply had not registered; bootwright apply --context example finishes it without effects, and over a changed input then also plans the change"
+      ]
+    },
+    "contradictions": []
+  },
+  "diagnostics": [],
+  "logs": []
+}

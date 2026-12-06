@@ -1,7 +1,50 @@
-  ✓ Context lab
+  ! Context lab: Apply unknown
 
       Mode  ready
       Active mutation  no
+
+  Failed proxy-lab-proxy
+    Code     lifecycle.state
+    Reason   the adapter operation did not complete
+    Remedy   run bootwright logs --context lab --operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
+             --block proxy-lab-proxy --raw --attempt 1 for why block proxy-lab-proxy failed
+    Explain  bootwright explain --code lifecycle.state
+
+  Unresolved machine-rhel-01
+    Reason  domain bootwright-lab-rhel-01 on Machine hypervisor at 192.0.2.5 does not carry
+            this context's ownership
+    Remedy  remove or rename domain bootwright-lab-rhel-01 on Machine hypervisor at 192.0.2.5,
+            which this context does not own
+
+  Next steps
+    bootwright apply --context lab
+    bootwright destroy --context lab
+
+  Lifecycle
+    Operation  op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
+    Verb       apply
+    State      unknown
+
+  Infrastructure
+    [DONE] serve artifacts for lab-artifacts on controller
+    [FAIL] proxy egress for lab-proxy on controller
+  Substrates
+    [DONE] realize the libvirt host of lab-libvirt on controller
+  Machines
+    [UNKNOWN] realize the virtual machine rhel-01 and its emulated BMC
+    [PENDING] install the operating system of rhel-01
+
+      Registered by  1.4.0 (9f2c1ab)
+      Logs           /var/log/bootwright/contexts/lab/operations/op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
+      Follow         bootwright logs --context lab --operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
+
+  Handoff
+    not ready
+    the apply is unknown, not done
+    block proxy-lab-proxy is failed, not done
+    block machine-rhel-01 is unknown, not done
+    block os-install-rhel-01 is pending, not done
+    block machine-rhel-01 has an unresolved unknown outcome
 
   Setup
   [OK]   Controller binding
@@ -35,45 +78,3 @@
   Secrets
     Declared  3
     Bindings  1
-
-  Next steps
-    bootwright apply --context lab
-    bootwright destroy --context lab
-
-  Lifecycle
-    Operation  op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
-    Verb       apply
-    State      unknown
-
-  Infrastructure
-    [DONE] serve artifacts for lab-artifacts on controller
-    [FAIL] proxy egress for lab-proxy on controller
-  Substrates
-    [DONE] realize the libvirt host of lab-libvirt on controller
-  Machines
-    [UNKNOWN] realize the virtual machine rhel-01 and its emulated BMC
-    [PENDING] install the operating system of rhel-01
-
-      Registered by  1.4.0 (9f2c1ab)
-      Logs           /var/log/bootwright/contexts/lab/operations/op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
-      Follow         bootwright logs --context lab --operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
-
-  Failed proxy-lab-proxy
-    Code    lifecycle.state
-    Reason  the adapter operation did not complete
-    Remedy  run bootwright logs --context lab --operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
-            --block proxy-lab-proxy --raw --attempt 1 for why block proxy-lab-proxy failed
-
-  Unresolved machine-rhel-01
-    Reason  domain bootwright-lab-rhel-01 on Machine hypervisor at 192.0.2.5 does not carry
-            this context's ownership
-    Remedy  remove or rename domain bootwright-lab-rhel-01 on Machine hypervisor at 192.0.2.5,
-            which this context does not own
-
-  Handoff
-    not ready
-    the apply is unknown, not done
-    block proxy-lab-proxy is failed, not done
-    block machine-rhel-01 is unknown, not done
-    block os-install-rhel-01 is pending, not done
-    block machine-rhel-01 has an unresolved unknown outcome

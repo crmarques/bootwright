@@ -216,7 +216,7 @@ func refuseAtBoundary(classification cli.InvocationClass, stdout, stderr io.Writ
 	classification.Presentation.Columns = terminalColumns(stderr)
 	classification.Presentation.NoColor = noColor
 	classification.Presentation.Dumb = os.Getenv("TERM") == "dumb"
-	return classification.Diagnostic(stdout, stderr, refusal, refusedStatus(classification, code))
+	return classification.Diagnostic(stdout, stderr, refusal, refusedStatus(classification, refusal, code))
 }
 
 // sessionCommand reports an invocation whose exit status is an SSH session's.
@@ -228,11 +228,11 @@ func sessionCommand(classification cli.InvocationClass) bool {
 // session's status from 0 to 254 is the remote command's, so a refusal before
 // it opens exits 255, the SSH client's own failure status; an interrupt keeps
 // 130.
-func refusedStatus(classification cli.InvocationClass, code int) int {
+func refusedStatus(classification cli.InvocationClass, refusal diagnostics.Diagnostic, code int) int {
 	if code == 1 && sessionCommand(classification) {
 		return 255
 	}
-	return code
+	return cli.BoundaryExit(classification.Command, refusal, code)
 }
 
 // interactiveProcess builds what an interactive invocation reports through. A

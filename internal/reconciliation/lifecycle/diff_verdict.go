@@ -26,7 +26,28 @@ type DiffSummary struct {
 }
 
 func SummaryDiffers(s DiffSummary) bool {
-	return s.Changed+s.Added+s.Removed+s.Unmanaged+s.Unknown != 0
+	return s.Changed+s.Added+s.Removed+s.Unmanaged != 0
+}
+
+type DiffVerdict string
+
+const (
+	DiffSame    DiffVerdict = "same"
+	DiffDiffers DiffVerdict = "differs"
+	DiffUnread  DiffVerdict = "unread"
+)
+
+func Verdict(r *DiffResult) DiffVerdict {
+	verdict := DiffSame
+	for _, object := range r.Objects {
+		switch {
+		case DifferenceDiffers(object.Difference) || object.Real.State == sidePartial:
+			return DiffDiffers
+		case object.Difference == DifferenceUnknown:
+			verdict = DiffUnread
+		}
+	}
+	return verdict
 }
 
 func Judge(r *DiffResult) {

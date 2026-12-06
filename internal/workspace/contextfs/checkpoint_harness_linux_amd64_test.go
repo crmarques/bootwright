@@ -422,7 +422,7 @@ func checkpointRestoreRefused(t *testing.T, ctx context.Context, scenario checkp
 		reported := diagnostics.Of(err)
 		return len(reported) == 1 && reported[0].Code == "context.state" && reported[0].Message == missingRegistryMessage && reported[0].Remediation == storeRecoveryRemediation
 	}
-	if _, err := store.View(ctx); !guided(err) {
+	if _, _, err := store.View(ctx); !guided(err) {
 		return fmt.Errorf("the view did not refuse with the complete-store restore guidance: %v %#v", err, diagnostics.Of(err))
 	}
 	if err := scenario.retry(t, ctx, store); !guided(err) {
@@ -439,7 +439,7 @@ func checkpointReads(t *testing.T, ctx context.Context, scenario checkpointScena
 	view := scenario.view
 	if view == nil {
 		view = func(_ *testing.T, ctx context.Context, store *Store) error {
-			_, err := store.View(ctx)
+			_, _, err := store.View(ctx)
 			return err
 		}
 	}
@@ -1054,7 +1054,7 @@ func checkpointSources(root, content string) desiredstate.Sources {
 
 // checkpointRecord returns the named context's registry record, if it has one.
 func checkpointRecord(ctx context.Context, store *Store, name string) (contexts.Record, bool, error) {
-	registry, err := store.View(ctx)
+	registry, _, err := store.View(ctx)
 	if err != nil {
 		return contexts.Record{}, false, err
 	}
@@ -1166,7 +1166,7 @@ func checkpointPendingRegistry(err error) bool {
 // initial registry, which admits nothing but the recovery init runs.
 func checkpointTolerant(step func(context.Context, *Store) error) checkpointStep {
 	return func(_ *testing.T, ctx context.Context, store *Store) error {
-		if _, err := store.View(ctx); checkpointPendingRegistry(err) {
+		if _, _, err := store.View(ctx); checkpointPendingRegistry(err) {
 			return nil
 		}
 		return step(ctx, store)
@@ -1176,7 +1176,7 @@ func checkpointTolerant(step func(context.Context, *Store) error) checkpointStep
 // checkpointTolerantView reads the registry, accepting the refusal that
 // directs the operator to repeat init.
 func checkpointTolerantView(_ *testing.T, ctx context.Context, store *Store) error {
-	if _, err := store.View(ctx); err != nil && !checkpointPendingRegistry(err) {
+	if _, _, err := store.View(ctx); err != nil && !checkpointPendingRegistry(err) {
 		return err
 	}
 	return nil
@@ -1248,7 +1248,7 @@ func checkpointRecoveryScenario() checkpointScenario {
 		// anything else, and inspection never does.
 		retry: recoverRegistry,
 		settled: func(_ *testing.T, ctx context.Context, store *Store) error {
-			registry, err := store.View(ctx)
+			registry, _, err := store.View(ctx)
 			if err != nil || len(registry.Contexts) != 0 {
 				return fmt.Errorf("the recovered registry is %+v (%v)", registry, err)
 			}
@@ -1350,7 +1350,7 @@ func checkpointDeleteScenario() checkpointScenario {
 			return checkpointDelete(ctx, store)
 		},
 		settled: func(_ *testing.T, ctx context.Context, store *Store) error {
-			registry, err := store.View(ctx)
+			registry, _, err := store.View(ctx)
 			if err != nil || len(registry.Contexts) != 0 {
 				return fmt.Errorf("registry after deletion: %+v (%v)", registry, err)
 			}
@@ -1708,7 +1708,7 @@ func checkpointControllerRecordScenario() checkpointScenario {
 		operate: bind,
 		retry:   bind,
 		settled: func(_ *testing.T, ctx context.Context, store *Store) error {
-			registry, err := store.View(ctx)
+			registry, _, err := store.View(ctx)
 			if err != nil || registry.Controller.Mode != "ready" || registry.Controller.DirectoryInode == 0 {
 				return fmt.Errorf("controller descriptor is %+v (%v)", registry.Controller, err)
 			}
@@ -2605,7 +2605,7 @@ func checkpointInitPurgeScenario() checkpointScenario {
 		},
 		retry: purge,
 		settled: func(_ *testing.T, ctx context.Context, store *Store) error {
-			registry, err := store.View(ctx)
+			registry, _, err := store.View(ctx)
 			if err != nil {
 				return err
 			}
@@ -2614,7 +2614,7 @@ func checkpointInitPurgeScenario() checkpointScenario {
 			}
 			return nil
 		},
-		reads: func(_ *testing.T, ctx context.Context, store *Store) error { _, err := store.View(ctx); return err },
+		reads: func(_ *testing.T, ctx context.Context, store *Store) error { _, _, err := store.View(ctx); return err },
 		mutate: func(_ *testing.T, ctx context.Context, store *Store) error {
 			return store.Transact(ctx, false, nil, func(contexts.Transaction) error { return nil })
 		},

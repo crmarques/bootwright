@@ -1,0 +1,47 @@
+  ! Context lab: Apply interrupted at read time
+
+      Mode  ready
+      Active mutation  no
+
+  Damaged
+    revision rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f of context lab no longer compiles: field
+    spec.retired is not part of this build's API
+    Next: take back what operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a owns with bootwright
+    destroy --context lab, which plans from its frozen plan, or continue it with the build that
+    registered it, 1.4.0 (9f2c1ab)
+
+  Next steps
+    bootwright destroy --context lab
+
+  Lifecycle
+    Operation  op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
+    Verb       apply
+    State      running
+    Process    interrupted at read time: no process held the context; a command between its transactions reads the same
+
+  Infrastructure
+    [DONE] serve artifacts for lab-artifacts on controller
+  Machines
+    [RUNNING] realize the virtual machine rhel-01 and its emulated BMC
+    [RUNNING] realize the virtual machine rhel-02 and its emulated BMC
+
+      Registered by  1.4.0 (9f2c1ab)
+      Logs           /var/log/bootwright/contexts/lab/operations/op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
+      Follow         bootwright logs --context lab --operation op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a
+
+  Handoff
+    not ready
+    the apply is running, not done
+
+  Setup
+  [OK]   Controller binding
+
+  Desired
+      Revision         rev-3b8d0f5a9c1e4d7b2a6f8c0e1d3b5a7f
+      Environment      -
+      Files seen       0
+      Objects decoded  0
+
+  Secrets
+    Declared  0
+    Bindings  0

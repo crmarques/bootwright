@@ -32,7 +32,7 @@ func TestAControllerShapeThisBuildCannotRealizeIsRefusedByThePlanAndTheApplyAsTh
 		{"apply", "--dry-run", "--context", "lab-rhel", "--output", "json"},
 		{"apply", "--yes", "--context", "lab-rhel", "--output", "json"},
 	} {
-		stdout, stderr := contextRun(t, services, 1, args...)
+		stdout, stderr := contextRun(t, services, 4, args...)
 		var reported struct {
 			Diagnostics []struct {
 				Code, Message, Remediation string

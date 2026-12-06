@@ -25,7 +25,7 @@ func TestAnInspectionHoldsTheSharedLockAndWritesNothing(t *testing.T) {
 			if _, err := tx.MutationState(ctx, "alpha"); err != nil {
 				t.Fatalf("the inspection could not read the evidence: %v", err)
 			}
-			if _, err := store.View(ctx); err != nil {
+			if _, _, err := store.View(ctx); err != nil {
 				t.Fatalf("a reader beside the inspection refused: %v", err)
 			}
 			mutated := store.Transact(ctx, false, nil, func(contexts.Transaction) error {
@@ -58,7 +58,7 @@ func TestAnInspectionHoldsTheSharedLockAndWritesNothing(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("the transaction after the inspection refused: %v", err)
 	}
-	if view, err := store.View(ctx); err != nil || len(view.Contexts) != 1 || view.Contexts[0] != record {
+	if view, _, err := store.View(ctx); err != nil || len(view.Contexts) != 1 || view.Contexts[0] != record {
 		t.Fatalf("the inspections changed the registry: %#v (%v)", view, err)
 	}
 }

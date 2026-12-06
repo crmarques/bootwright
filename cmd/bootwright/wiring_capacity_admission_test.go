@@ -36,7 +36,7 @@ func TestComposedApplyRefusesAtTheLibvirtCapacityGateBeforeRegistration(t *testi
 	copySources(t, exampleDirectory(t, "lab-sno"), input)
 	contextRun(t, services, 0, "context", "init", "--name", "lab-sno", "--input-dir", input)
 	before := stateFingerprint(t, root)
-	_, stderr := contextRun(t, services, 1, "apply", "--context", "lab-sno", "--yes")
+	_, stderr := contextRun(t, services, 4, "apply", "--context", "lab-sno", "--yes")
 	if asked != 1 || !strings.Contains(stderr, "declared guests exceed available memory") {
 		t.Fatalf("the composed apply asked the gate %d times and refused with %s", asked, stderr)
 	}
