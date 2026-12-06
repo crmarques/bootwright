@@ -64,6 +64,13 @@
       stage) first, then this tree
     quiet: true
 
+- name: Read the shared tree before publication
+  bootwright.core.managedos_tree_inspect:
+    request: '{{ bootwright_os_tree_request }}'
+  register: managedos_package_tree_observed
+
+# The source image is proved immediately before the extraction that reads it:
+# a complete tree naming an identity needs nothing from the image.
 - name: Read the frozen source media
   ansible.builtin.stat:
     path: '{{ managedos_package_tree_media }}'
@@ -71,12 +78,15 @@
     get_checksum: true
     checksum_algorithm: sha256
   register: managedos_package_tree_source
+  when: managedos_package_tree_reads_media | bool
 
 - name: Name source media that changed after planning
   bootwright.core.managedos_tree_protocol:
     phase: refused
     reason: media-changed-tree
-  when: not (managedos_package_tree_media_unchanged | bool)
+  when:
+    - managedos_package_tree_reads_media | bool
+    - not (managedos_package_tree_media_unchanged | bool)
   no_log: true
 
 - name: Refuse source media that changed after planning
@@ -84,11 +94,7 @@
     that:
       - managedos_package_tree_media_unchanged | bool
     quiet: true
-
-- name: Read the shared tree before publication
-  bootwright.core.managedos_tree_inspect:
-    request: '{{ bootwright_os_tree_request }}'
-  register: managedos_package_tree_observed
+  when: managedos_package_tree_reads_media | bool
 
 - name: Name an existing tree from another source
   bootwright.core.managedos_tree_protocol:

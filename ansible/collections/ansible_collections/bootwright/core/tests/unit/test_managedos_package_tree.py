@@ -77,6 +77,7 @@ class Host:
         self.source.parent.mkdir(parents=True)
         self.source.write_bytes(SOURCE)
         self.extracts, self.kill, self.evidence, self.proofs, self.modes = 0, False, [], [], None
+        self.checksummed = []
         self.values = role_tasks.role_defaults(ROLE)
         self.values.update({"bootwright_os_tree_digest": "1" * 64, "bootwright_os_tree_material": {},
                             "bootwright_os_tree_request": {
@@ -183,6 +184,7 @@ class Host:
                   "wgrp": bool(info.st_mode & stat.S_IWGRP), "woth": bool(info.st_mode & stat.S_IWOTH)}
         if args.get("get_checksum") and result["isreg"]:
             assert args.get("checksum_algorithm") == "sha256", args
+            self.checksummed.append(path)
             result["checksum"] = hashlib.sha256(path.read_bytes()).hexdigest()
         return result
 
@@ -300,6 +302,38 @@ def test_apply_refuses_source_media_changed_after_planning_before_extraction(tmp
     assert host.refusals() == ["media-changed-tree"]
     assert host.extracts == 0 and not host.tree.exists() and not host.stage.exists()
     assert not host.completed()
+
+
+def test_a_replay_over_a_complete_tree_reads_no_dvd(tmp_path, monkeypatch):
+    host = Host(tmp_path, monkeypatch)
+    host.run("apply.yml")
+    assert host.checksummed == [host.source]
+    host.checksummed.clear()
+    host.run("apply.yml")
+    assert host.checksummed == [] and host.extracts == 1
+    assert host.evidence[-1]["outcome"] == "unchanged"
+
+
+def test_a_pruned_dvd_with_a_complete_tree_succeeds(tmp_path, monkeypatch):
+    host = Host(tmp_path, monkeypatch)
+    host.run("apply.yml")
+    host.source.unlink()
+    host.run("apply.yml")
+    assert not host.refusals() and host.extracts == 1
+    assert host.evidence[-1]["outcome"] == "unchanged"
+
+
+@pytest.mark.parametrize("partial", ["staging", "unmarked"])
+def test_an_incomplete_tree_with_a_changed_dvd_still_refuses(tmp_path, monkeypatch, partial):
+    host = Host(tmp_path, monkeypatch)
+    path = host.stage if partial == "staging" else host.tree
+    path.mkdir(parents=True)
+    (path / "partial").write_text("partial")
+    host.source.write_bytes(SOURCE + b"appended")
+    with pytest.raises(TaskFailed, match="Refuse source media that changed after planning"):
+        host.run("apply.yml")
+    assert host.refusals() == ["media-changed-tree"]
+    assert host.extracts == 0 and not host.completed()
 
 
 def test_apply_from_the_frozen_source_names_no_refusal(tmp_path, monkeypatch):

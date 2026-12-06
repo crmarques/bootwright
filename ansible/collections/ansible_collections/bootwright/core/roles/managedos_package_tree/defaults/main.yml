@@ -20,6 +20,11 @@ managedos_package_tree_server_applied: >-
 managedos_package_tree_staging: '{{ bootwright_os_tree_request.publication.path }}.staging'
 managedos_package_tree_media: '/var/lib/bootwright/media/{{ bootwright_os_tree_request.media.name }}'
 managedos_package_tree_served_root: '{{ bootwright_os_tree_request.servedRoot }}'
+# Whether this apply reads the source image: only a tree that is not complete,
+# or that names no source identity, is published from it.
+managedos_package_tree_reads_media: >-
+  {{ not (managedos_package_tree_observed.observation.tree | bool)
+     or managedos_package_tree_observed.observation.identity == '' }}
 # Whether the source image is still the regular file of the size and SHA-256
 # the operation froze, read from the stat taken before extraction.
 managedos_package_tree_media_unchanged: >-
