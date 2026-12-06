@@ -212,6 +212,26 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 		hostnameUnproved.Fail("Machine/"+block.Object+" did not prove its hostname "+request.Hostname, "check the host's hostname before repeating the operation"))
 }
 
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := decodeBlock(block)
+	if err != nil {
+		return err
+	}
+	mismatch := hostnameUnproved.Fail("Machine/"+block.Object+" holds hostname evidence that does not match its request", "")
+	if verb != reconciliation.Apply {
+		if len(data) != 0 {
+			return mismatch
+		}
+		return nil
+	}
+	evidence, err := reconciliation.DecodeEvidence[Evidence](data, 4096, "provided OS hostname")
+	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != block.RequestDigest ||
+		evidence.Hostname != request.Hostname || evidence.State != "complete" || !evidence.Postcondition {
+		return mismatch
+	}
+	return nil
+}
+
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
 }

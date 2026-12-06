@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	machineref "github.com/crmarques/bootwright/internal/machine"
@@ -66,18 +67,20 @@ func RetirementRequirements(policies []RetirementPolicy, catalog api.Catalog, ma
 
 // DiscoveredRoots resolves exact selected disks only from durable owner-validated
 // discovery reports. Its result is frozen into the installation request.
-type DiscoveredRoots func(context.Context, lifecycle.PlanInput) (map[string]diskselection.Proof, error)
+type DiscoveredRoots func(context.Context, lifecycle.PlanInput) (map[string]diskselection.Proof, []string, error)
 
-func ResolvedRequests(ctx context.Context, input lifecycle.PlanInput, roots DiscoveredRoots) ([]Request, []Requirements, error) {
+func ResolvedRequests(ctx context.Context, input lifecycle.PlanInput, roots DiscoveredRoots) ([]Request, []Requirements, []string, error) {
 	var proofs map[string]diskselection.Proof
+	var pending []string
 	if roots != nil {
 		var err error
-		proofs, err = roots(ctx, input)
+		proofs, pending, err = roots(ctx, input)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
-	return plannedRequests(input, proofs, true)
+	requests, requirements, err := plannedRequests(input, proofs, pending, true)
+	return requests, requirements, pending, err
 }
 
 type derivedRequests struct {
@@ -85,10 +88,10 @@ type derivedRequests struct {
 	requirements []Requirements
 }
 
-func plannedRequests(input lifecycle.PlanInput, proofs map[string]diskselection.Proof, complete bool) ([]Request, []Requirements, error) {
-	key := "managedos/installation.requests\x00" + strconv.FormatBool(complete) + "\x00" + fmt.Sprintf("%#v", proofs)
+func plannedRequests(input lifecycle.PlanInput, proofs map[string]diskselection.Proof, pending []string, complete bool) ([]Request, []Requirements, error) {
+	key := "managedos/installation.requests\x00" + strconv.FormatBool(complete) + "\x00" + fmt.Sprintf("%#v", proofs) + "\x00" + strings.Join(pending, "\x00")
 	derived, err := lifecycle.Derived(input, key, func() (derivedRequests, error) {
-		requests, requirements, err := requestsFor(input.State.Effective(), input.Controller, input.Context.Name, proofs, complete)
+		requests, requirements, err := requestsFor(input.State.Effective(), input.Controller, input.Context.Name, proofs, pending, complete)
 		return derivedRequests{requests: requests, requirements: requirements}, err
 	})
 	if err != nil {

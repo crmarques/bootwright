@@ -60,7 +60,7 @@ func TestTheEnvHaShapeDestroyNamesWhatRemains(t *testing.T) {
 		"cluster/ocp-east \"the installed cluster ocp-east on its nodes' disks\" (released, left as it is)",
 		"cluster/ocp-west \"the installed cluster ocp-west on its nodes' disks\" (released, left as it is)",
 		"machine/ceph-dc2-03/root \"the installed operating system of ceph-dc2-03\"",
-		"machine/ceph-dc1-01/disk/serial:EXAMPLE-CEPH-DC1-01-D01 \"serial:EXAMPLE-CEPH-DC1-01-D01\" (cleared, not sanitized)",
+		"machine/ceph-dc1-01/disk/EXAMPLE-CEPH-DC1-01-D01 \"serial:EXAMPLE-CEPH-DC1-01-D01\" (cleared, not sanitized)",
 		"(kept by erase=ceph-dc1-01:retain)",
 		"Machine ceph-dc3-arbiter\n",
 		"(your host; Bootwright did not install it)",

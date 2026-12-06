@@ -134,7 +134,7 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 	if delta.Count(reconciliation.Added) == 0 {
 		return nil, nil
 	}
-	if err := d.refuseNewReservations(ctx, view, before, planned); err != nil {
+	if err := d.refuseNewReservations(ctx, view, before, planned, judged.pendable); err != nil {
 		return nil, err
 	}
 	admission, err := d.admission(ctx, view, chain, held, fresh)
@@ -155,13 +155,14 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 }
 
 type judgedAddition struct {
-	chain   lineage
-	held    reconciliation.Plan
-	fresh   reconciliation.Plan
-	planned capabilityBinding
-	delta   reconciliation.Delta
-	claimed []AddedObject
-	change  changeAdmission
+	chain    lineage
+	held     reconciliation.Plan
+	fresh    reconciliation.Plan
+	planned  capabilityBinding
+	pendable []string
+	delta    reconciliation.Delta
+	claimed  []AddedObject
+	change   changeAdmission
 }
 
 func (d decider) judgeAddition(ctx context.Context, view View, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, after *compilation.State, fields desiredstate.FieldDelta) (judgedAddition, error) {
@@ -177,13 +178,17 @@ func (d decider) judgeAddition(ctx context.Context, view View, store recordReade
 	if err := d.planner.refuseUnsupported(after, d.preparation); err != nil {
 		return judgedAddition{}, refusal(err)
 	}
-	fresh, planned, err := d.planner.planFrom(ctx, view, after, d.preparation)
-	if err != nil {
-		return judgedAddition{}, verdict(err)
-	}
 	chain, err := lineageOf(ctx, store, lineageMember{operation: operation, plan: frozen, states: states})
 	if err != nil {
 		return judgedAddition{}, err
+	}
+	pendable, err := d.planner.pendable(ctx, view, after, d.selection, false, chain.definitions())
+	if err != nil {
+		return judgedAddition{}, verdict(err)
+	}
+	fresh, planned, err := d.planner.planFrom(ctx, view, after, d.preparation, pendable)
+	if err != nil {
+		return judgedAddition{}, verdict(err)
 	}
 	held, err := chain.plan()
 	if err != nil {
@@ -192,7 +197,7 @@ func (d decider) judgeAddition(ctx context.Context, view View, store recordReade
 	delta := reconciliation.Compare(held, fresh)
 	claimed := append(d.additionClaims(fresh, delta), secretsClaimed(addedSecrets(fields))...)
 	change := admitChange(held, changeOwnership{states: chain.states(), claimed: claimed}, fresh, fields, changeAdditive)
-	return judgedAddition{chain: chain, held: held, fresh: fresh, planned: planned, delta: delta, claimed: claimed, change: change}, nil
+	return judgedAddition{chain: chain, held: held, fresh: fresh, planned: planned, pendable: pendable, delta: delta, claimed: claimed, change: change}, nil
 }
 
 func (d decider) narrowing(ctx context.Context, view View, read facts) error {
@@ -289,8 +294,8 @@ func (d decider) keptOverEdit(judged judgedAddition, narrowed narrowedEdit) bool
 	return false
 }
 
-func (d decider) refuseNewReservations(ctx context.Context, view View, before *compilation.State, after capabilityBinding) error {
-	_, held, err := d.planner.planFrom(ctx, view, before, d.preparation)
+func (d decider) refuseNewReservations(ctx context.Context, view View, before *compilation.State, after capabilityBinding, pendable []string) error {
+	_, held, err := d.planner.planFrom(ctx, view, before, d.preparation, pendable)
 	if err != nil {
 		return verdict(err)
 	}
@@ -366,6 +371,9 @@ func (d decider) admission(ctx context.Context, view View, chain lineage, held, 
 	merged, err := chain.merged(added)
 	if err != nil {
 		return nil, unremovable(chain.head().operation, err)
+	}
+	if err := d.planner.refuseUnfitRemoval(ctx, merged); err != nil {
+		return nil, err
 	}
 	return &additiveAdmission{plan: added, merged: merged, secrets: references}, nil
 }

@@ -322,6 +322,21 @@ func (s Service[R, E]) Unresolved(verb reconciliation.Verb, block reconciliation
 	return lifecycle.Drifted(verb, block.Kind+" "+block.Object, lifecycle.PlacedOn(request.Frame().Placement), refused)
 }
 
+func (s Service[R, E]) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
+	return s.ValidateServedEvidence(block, verb, evidence, AnyCertificate)
+}
+
+func (s Service[R, E]) ValidateServedEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage, fingerprint string) error {
+	if verb == reconciliation.Destroy {
+		return Absence[R, E](s.port.Noun, evidence, block.RequestDigest)
+	}
+	request, err := s.decode(block, "")
+	if err != nil {
+		return err
+	}
+	return Presence[R, E](s.port.Noun, evidence, request, block.RequestDigest, fingerprint)
+}
+
 func (s Service[R, E]) prepare(ctx context.Context, execution lifecycle.Execution, verify bool) (R, string, error) {
 	var none R
 	if err := ctx.Err(); err != nil {

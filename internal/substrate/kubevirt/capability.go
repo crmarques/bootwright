@@ -212,6 +212,17 @@ func (c HostCapability) ObserveRemoval(ctx context.Context, execution lifecycle.
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: evidence}, nil
 }
 
+func (HostCapability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
+	if verb == reconciliation.Destroy {
+		return ValidateHostAbsence(evidence, block.RequestDigest)
+	}
+	request, err := DecodeHostRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	return ValidateHostPresence(evidence, request, block.RequestDigest)
+}
+
 func (c HostCapability) released(ctx context.Context, execution lifecycle.Execution) ([]byte, error) {
 	if _, err := c.prepare(ctx, execution); err != nil {
 		return nil, err
@@ -510,6 +521,17 @@ func machineReading(request MachineRequest, digest string) lifecycle.EffectReadi
 		Unremoved:  func(evidence []byte) error { return ValidateMachineUnremoved(evidence, request, digest) },
 		Unfinished: func(evidence []byte) error { return ValidateMachineRemovalUnfinished(evidence, request, digest) },
 	}
+}
+
+func (MachineCapability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
+	request, err := DecodeMachineRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	if verb == reconciliation.Destroy {
+		return ValidateMachineAbsence(evidence, block.RequestDigest)
+	}
+	return ValidateMachinePresence(evidence, request, block.RequestDigest)
 }
 
 func (c MachineCapability) observe(ctx context.Context, execution lifecycle.Execution, verb reconciliation.Verb) (lifecycle.Observation, error) {

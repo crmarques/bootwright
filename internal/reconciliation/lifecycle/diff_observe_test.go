@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -253,6 +254,23 @@ func TestAnObservationNeedingAnOperationNamesThatInsteadOfARestore(t *testing.T)
 	}
 }
 
+func TestACompletedObservationWithRejectedEvidenceRendersUnknown(t *testing.T) {
+	t.Parallel()
+	f, projecting, _ := observedFixture(t, "alpha")
+	projecting.answers["alpha"] = imageObservation("v2", reconciliation.EffectCompleted)
+	f.capability.rejects = func(block reconciliation.Block, verb reconciliation.Verb, _ json.RawMessage) error {
+		if block.ID != "alpha" || verb != reconciliation.Apply {
+			t.Errorf("the diff validated %s as %s", block.ID, verb)
+		}
+		return errors.New("the evidence names another target")
+	}
+	result := f.observe(t)
+	alpha := objectOf(t, result, api.ArtifactServer, "alpha")
+	if alpha.Real.State != "unknown" || alpha.Real.Source != "observed" || alpha.Real.Object != nil || len(projecting.projected) != 0 || result.Blocks.Unknown != 1 {
+		t.Fatalf("alpha reads %+v, projected %v", alpha.Real, projecting.projected)
+	}
+}
+
 func TestNoEffectRendersAbsentOnlyWhenObserved(t *testing.T) {
 	t.Parallel()
 	f, projecting, _ := observedFixture(t, "alpha", "bravo")
@@ -348,6 +366,10 @@ func TestAnObjectWithoutAProjectorFallsBackToTheAppliedSide(t *testing.T) {
 type plainObserver struct{ observer *projectingCapability }
 
 func (p plainObserver) Contract() capability.Contract { return p.observer.Contract() }
+
+func (p plainObserver) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
+	return p.observer.ValidateEvidence(block, verb, evidence)
+}
 
 func (p plainObserver) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, owned []OwnedBlock) (Unresolved, bool) {
 	return p.observer.Unresolved(verb, block, evidence, owned)

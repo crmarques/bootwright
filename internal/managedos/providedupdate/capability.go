@@ -295,6 +295,27 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 		updateUnproved.Fail("Machine/"+block.Object+" did not prove its release-scoped update and any required reboot", "check the host's installed release and boot before repeating the operation"))
 }
 
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := decodeBlock(block)
+	if err != nil {
+		return err
+	}
+	mismatch := updateUnproved.Fail("Machine/"+block.Object+" holds update evidence that does not match its request", "")
+	if verb != reconciliation.Apply {
+		if len(data) != 0 {
+			return mismatch
+		}
+		return nil
+	}
+	evidence, err := reconciliation.DecodeEvidence[Evidence](data, 4096, "provided OS update")
+	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != block.RequestDigest ||
+		!validReleaseEvidence(request, evidence) || evidence.Packages < 0 || !validPinEvidence(request, evidence) ||
+		evidence.State != "complete" || !evidence.Postcondition || evidence.Rebooted != (evidence.Packages > 0) {
+		return mismatch
+	}
+	return nil
+}
+
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
 }

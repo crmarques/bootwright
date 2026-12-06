@@ -102,6 +102,16 @@ func appliedLineage(ctx context.Context, store recordReader, operation operation
 
 func (l lineage) head() lineageMember { return l[len(l)-1] }
 
+func (l lineage) recordedHead(ctx context.Context, store recordReader) (lineage, error) {
+	if len(l) == 0 || l.head().states != nil {
+		return l, nil
+	}
+	head := l.head()
+	states, err := store.BlockStates(ctx, head.operation.ID, head.plan)
+	head.states = states
+	return append(slices.Clone(l[:len(l)-1]), head), err
+}
+
 func (l lineage) members() []reconciliation.Member {
 	members := make([]reconciliation.Member, 0, len(l))
 	for _, member := range l {

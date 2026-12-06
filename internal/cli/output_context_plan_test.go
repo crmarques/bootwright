@@ -122,6 +122,12 @@ func TestTheDeletionPlanPrintsWhatTheLastDestroyLeft(t *testing.T) {
 	if err := NewContextPlanPresenter(&out, &errOut).PresentDeletion(context.Background(), plan); err != nil || strings.Contains(out.String(), lastRemainsTitle) {
 		t.Fatalf("a plan with no Remains prints %q (%v)", out.String(), err)
 	}
+	plan.RemainsUnread = true
+	out.Reset()
+	if err := NewContextPlanPresenter(&out, &errOut).PresentDeletion(context.Background(), plan); err != nil || !strings.Contains(out.String(), lastRemainsTitle) ||
+		!strings.Contains(out.String(), "What the last destroy left could not be read; bootwright status --context lab --history") {
+		t.Fatalf("a plan whose Remains could not be read prints %q (%v)", out.String(), err)
+	}
 }
 
 // A plan that did not reach the operator must not be followed by its prompt,

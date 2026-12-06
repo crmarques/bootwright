@@ -152,6 +152,17 @@ func (d contractDouble) doubleMutate(ctx context.Context, execution lifecycle.Ex
 	return lifecycle.Result{Outcome: reconciliation.Outcome(result.Outcome), Evidence: result.Evidence}, nil
 }
 
+func (contractDouble) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	evidence, err := reconciliation.DecodeEvidence[contractDoubleEvidence](data, 1<<10, "contract double")
+	switch {
+	case err != nil:
+		return err
+	case evidence.Request != block.RequestDigest, verb == reconciliation.Apply && !evidence.doubleRealized(), verb == reconciliation.Destroy && !evidence.doubleRemoved():
+		return contractUnproved.Fail("the contract double's evidence proves nothing of its request", "")
+	}
+	return nil
+}
+
 func (d contractDouble) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	return d.doubleMutate(ctx, execution, "apply")
 }

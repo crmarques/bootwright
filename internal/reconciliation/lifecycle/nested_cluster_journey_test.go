@@ -918,3 +918,7 @@ func (c nestedHostBlocks) Facts(block reconciliation.Block) (lifecycle.Facts, er
 	nodes, err := c.nodeMachines(block)
 	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval), Hosts: lifecycle.LinkHosts(lifecycle.NodeOf, nodes)}, err
 }
+
+func (nestedHostBlocks) ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error {
+	return nil
+}

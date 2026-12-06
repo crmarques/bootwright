@@ -495,11 +495,11 @@ func TestPlanTooLargeNamesItsCountLimitAndLargestFamilies(t *testing.T) {
 	for index := range MaxBlocks + 1 {
 		d := definition("block-" + ordinal(index))
 		switch {
-		case index < 150:
+		case index < MaxBlocks/2:
 			d.Family = "ceph-host"
-		case index < 230:
+		case index < MaxBlocks*3/4:
 			d.Family = "substrate-machine"
-		case index < 250:
+		case index < MaxBlocks*9/10:
 			d.Family = "physical-erase"
 		default:
 			d.Family = ""
@@ -509,8 +509,9 @@ func TestPlanTooLargeNamesItsCountLimitAndLargestFamilies(t *testing.T) {
 	_, err := NewPlan(Apply, definitions)
 	issues := diagnostics.Of(err)
 	if len(issues) != 1 || issues[0].Code != "records.plan-too-large" ||
-		issues[0].Message != "lifecycle plan has 257 blocks, over its limit of 256; its largest families are ceph-host 150, substrate-machine 80, physical-erase 20" ||
-		!strings.Contains(issues[0].Remediation, "one Ceph cluster cannot be split") {
+		issues[0].Message != fmt.Sprintf("lifecycle plan has %d blocks, over its limit of %d; its largest families are ceph-host %d, substrate-machine %d, physical-erase %d",
+			MaxBlocks+1, MaxBlocks, MaxBlocks/2, MaxBlocks*3/4-MaxBlocks/2, MaxBlocks*9/10-MaxBlocks*3/4) ||
+		!strings.Contains(issues[0].Remediation, "the Ceph hosts of one context are bounded by the supported context size in ceph.md") {
 		t.Fatalf("refusal = %+v", issues)
 	}
 	if _, err := NewPlan(Apply, definitions[:MaxBlocks]); err != nil {

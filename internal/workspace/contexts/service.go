@@ -734,6 +734,8 @@ func (s Service) decideDeletion(ctx context.Context, tx Transaction, record Reco
 		}
 		if err == nil {
 			plan.Remains = remains
+		} else {
+			plan.RemainsUnread = true
 		}
 	}
 	return plan, nil

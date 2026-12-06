@@ -250,12 +250,13 @@ func TestALostPredecessorRecordRefusesTheRemovalBeforeAnythingRuns(t *testing.T)
 	h.workspace.area.mutex.Lock()
 	delete(h.workspace.area.files, path.Join(f.root.ID, "operation.json"))
 	h.workspace.area.mutex.Unlock()
+	planned := len(h.capability.removals)
 	_, err := destroy(h)
 	if len(diagnostics.Of(err)) == 0 {
 		t.Fatalf("destroy = %v, want a refusal", err)
 	}
-	if len(h.capability.destroys) != 0 || len(h.binder.released) != 0 || len(h.capability.removals) != 0 {
-		t.Fatalf("a refused removal destroyed %v, planned %v and released %v", h.capability.destroys, h.capability.removals, h.binder.released)
+	if len(h.capability.destroys) != 0 || len(h.binder.released) != 0 || len(h.capability.removals) != planned {
+		t.Fatalf("a refused removal destroyed %v, planned %v and released %v", h.capability.destroys, h.capability.removals[planned:], h.binder.released)
 	}
 }
 

@@ -141,7 +141,7 @@ func UseDiagnostic(c Conflict) diagnostics.Diagnostic {
 		", so this context may not drive that machine and nothing was sent to it"
 	remediation := "act on the machine through context " + c.Held.Context + ", or run bootwright destroy --context " + c.Held.Context + " first" + conflictField(c.Wanted, class)
 	diagnostic := diagnostics.Diagnostic{Severity: "error", Code: "controller.conflict", Message: message, Remediation: remediation}
-	if kind, ok := claimObjectKind(c.Wanted); ok {
+	if kind, ok := ClaimObjectKind(c.Wanted); ok {
 		diagnostic.Object = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: kind, Name: c.Wanted.Service}
 	}
 	return diagnostic
@@ -215,7 +215,12 @@ func ClaimKindNamesObject(kind string) bool {
 	return named
 }
 
-func claimObjectKind(claim HostReservation) (string, bool) {
+func ClaimedMachine(claim HostReservation) (string, bool) {
+	kind, ok := ClaimObjectKind(claim)
+	return claim.Service, ok && kind == string(api.Machine)
+}
+
+func ClaimObjectKind(claim HostReservation) (string, bool) {
 	if claim.ObjectKind != "" {
 		return claim.ObjectKind, true
 	}
@@ -247,7 +252,7 @@ func ConflictDiagnostic(c Conflict) diagnostics.Diagnostic {
 		remediation += "; if the two contexts reach two hosts, give each its own SSH host key, since a pinned host key names one host"
 	}
 	diagnostic := diagnostics.Diagnostic{Severity: "error", Code: "controller.conflict", Message: message, Remediation: remediation}
-	if kind, ok := claimObjectKind(c.Wanted); ok {
+	if kind, ok := ClaimObjectKind(c.Wanted); ok {
 		diagnostic.Object = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: kind, Name: c.Wanted.Service}
 	}
 	return diagnostic
@@ -258,7 +263,7 @@ func releasingDiagnostic(c Conflict) diagnostics.Diagnostic {
 		" holds, so " + conflictObject(c.Wanted) + " of this context cannot claim it until that removal completes"
 	remediation := "complete that removal with bootwright destroy --context " + c.Held.Context + ", then repeat this operation"
 	diagnostic := diagnostics.Diagnostic{Severity: "error", Code: "controller.conflict", Message: message, Remediation: remediation}
-	if kind, ok := claimObjectKind(c.Wanted); ok {
+	if kind, ok := ClaimObjectKind(c.Wanted); ok {
 		diagnostic.Object = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: kind, Name: c.Wanted.Service}
 	}
 	return diagnostic
@@ -272,7 +277,7 @@ func releasedResource(key string) string {
 }
 
 func conflictObject(claim HostReservation) string {
-	if kind, ok := claimObjectKind(claim); ok {
+	if kind, ok := ClaimObjectKind(claim); ok {
 		return kind + "/" + claim.Service
 	}
 	return claim.Kind + " " + claim.Service
@@ -446,7 +451,7 @@ func NamesObject(reservation HostReservation, kind, object string) bool {
 }
 
 func releasedBy(reservation HostReservation, kind, object string) bool {
-	claimed, _ := claimObjectKind(reservation)
+	claimed, _ := ClaimObjectKind(reservation)
 	return kind == "" || claimed == kind && reservation.Service == object
 }
 
@@ -483,7 +488,7 @@ func ReleaseDiagnostic(c Conflict) diagnostics.Diagnostic {
 		" of this context holds, through " + conflictObject(c.Held) + ", so this removal would take it from under that context"
 	diagnostic := diagnostics.Diagnostic{Severity: "error", Code: "controller.conflict", Message: message,
 		Remediation: "run bootwright destroy --context " + c.Held.Context + " first"}
-	if kind, ok := claimObjectKind(c.Wanted); ok {
+	if kind, ok := ClaimObjectKind(c.Wanted); ok {
 		diagnostic.Object = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: kind, Name: c.Wanted.Service}
 	}
 	return diagnostic

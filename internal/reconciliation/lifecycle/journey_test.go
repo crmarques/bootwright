@@ -1018,7 +1018,9 @@ type testCapability struct {
 	calls        []string
 	outcomes     []Result
 	observations []Observation
-	planErr      error
+	// rejects, when set, is the capability's evidence validator.
+	rejects func(reconciliation.Block, reconciliation.Verb, json.RawMessage) error
+	planErr error
 	// planned runs first in every plan, so a test can see where planning ran.
 	planned func()
 	// removed is the same moment of a removal.
@@ -1324,6 +1326,16 @@ func (c *testCapability) ProvedClaim(contextName string, block reconciliation.Bl
 	defer c.mutex.Unlock()
 	keys, found := c.claims[block.ID]
 	return infrastructureservices.HostReservation{Context: contextName, Kind: "substrate-physical", Service: block.ID, Keys: keys}, found, nil
+}
+
+func (c *testCapability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
+	c.mutex.Lock()
+	rejects := c.rejects
+	c.mutex.Unlock()
+	if rejects == nil {
+		return nil
+	}
+	return rejects(block, verb, evidence)
 }
 
 func (c *testCapability) Apply(ctx context.Context, execution Execution) (Result, error) {

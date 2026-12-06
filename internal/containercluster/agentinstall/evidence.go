@@ -434,6 +434,32 @@ func decodeInstallEvidence(data []byte, digest string) (InstallEvidence, error) 
 	return evidence, nil
 }
 
+func (MediaCapability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := DecodeMediaRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	return settledReading(mediaEffect(verb, data, request, block.RequestDigest))
+}
+
+func (InstallCapability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := DecodeInstallRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	return settledReading(installEffect(verb, data, request, block.RequestDigest, false, kept(block)))
+}
+
+func settledReading(effect reconciliation.EffectState, err error) error {
+	if err != nil {
+		return err
+	}
+	if effect != reconciliation.EffectCompleted {
+		return openshiftEvidenceUnsettled.Fail("the evidence proves no completed effect of this block", "")
+	}
+	return nil
+}
+
 const maxPreparationBytes = 4096
 
 type bootPreparation struct {

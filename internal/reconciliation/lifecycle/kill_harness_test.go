@@ -160,6 +160,8 @@ type killHost struct {
 	mutex       sync.Mutex
 	definitions []reconciliation.BlockDefinition
 	realized    map[string]bool
+	// rejected names each block whose evidence its validator refuses.
+	rejected map[string]bool
 	// effects counts every apply and destroy the host received, by verb and
 	// block, whatever it did.
 	effects map[string]int
@@ -212,7 +214,7 @@ func (h *killHost) clone() *killHost {
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 	return &killHost{
-		definitions: h.definitions, realized: maps.Clone(h.realized), effects: maps.Clone(h.effects), failures: maps.Clone(h.failures),
+		definitions: h.definitions, realized: maps.Clone(h.realized), rejected: maps.Clone(h.rejected), effects: maps.Clone(h.effects), failures: maps.Clone(h.failures),
 		lost: maps.Clone(h.lost), partial: maps.Clone(h.partial), foreign: maps.Clone(h.foreign), silent: maps.Clone(h.silent), online: maps.Clone(h.online), runsOn: h.runsOn, preStop: maps.Clone(h.preStop),
 		claims: h.claims, marks: maps.Clone(h.marks), keptOnline: h.keptOnline, local: h.local, abandonable: h.abandonable, declared: h.declared,
 	}
@@ -1229,6 +1231,19 @@ func killJourneys() []killJourney {
 			t.Fatal("the apply a continuation starts from did not fail b")
 		}
 	}
+	rejectedOnce := func(ctx context.Context, t *testing.T, rig *killRig) {
+		t.Helper()
+		rig.host.mutex.Lock()
+		rig.host.rejected = map[string]bool{"b": true}
+		rig.host.mutex.Unlock()
+		err := killInvoke(ctx, rig.harness.service, reconciliation.Apply)
+		rig.host.mutex.Lock()
+		rig.host.rejected = nil
+		rig.host.mutex.Unlock()
+		if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "engine.evidence-rejected" {
+			t.Fatalf("the apply a continuation starts from did not reject b's receipt: %v", err)
+		}
+	}
 	claimed := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
 		killApplyAt(ctx, t, rig, killClaimed)
@@ -1402,6 +1417,7 @@ func killJourneys() []killJourney {
 		{name: "a", bound: killBoundFreshApply, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "b", bound: killBoundDestroy, start: applied, run: reconciliation.Destroy, retry: reconciliation.Destroy},
 		{name: "c", bound: killBoundContinuation, start: failedOnce, run: reconciliation.Apply, retry: reconciliation.Apply},
+		{name: "c-rejected-receipt", bound: killBoundContinuation, start: rejectedOnce, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "d", bound: killBoundSupersede, run: reconciliation.Apply, retry: reconciliation.Destroy, finish: reconciliation.Destroy},
 		{name: "e", bound: killBoundSettled, run: reconciliation.Apply, retry: reconciliation.Apply, completed: true},
 		{name: "f", bound: killBoundReclaim, start: claimed, run: reconciliation.Apply, retry: reconciliation.Destroy, finish: reconciliation.Destroy, reaches: killReclaim()},
@@ -1989,4 +2005,13 @@ func (c killNodes) Facts(block reconciliation.Block) (Facts, error) { return dou
 
 func (m killNodeMachines) Facts(block reconciliation.Block) (Facts, error) {
 	return realizedFacts(m.killNodes.Facts(block))
+}
+
+func (h *killHost) ValidateEvidence(block reconciliation.Block, _ reconciliation.Verb, _ json.RawMessage) error {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	if h.rejected[block.ID] {
+		return errors.New("the evidence of " + block.ID + " names another target")
+	}
+	return nil
 }

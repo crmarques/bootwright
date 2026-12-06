@@ -21,7 +21,7 @@ import (
 const (
 	MaxIndexBytes     = 256 << 10
 	MaxOperationBytes = 1 << 20
-	MaxPlanBytes      = 6 << 20
+	MaxPlanBytes      = 10 << 20
 	MaxAttemptBytes   = 64 << 10
 	MaxOperations     = 1024
 	MaxBindings       = 64
@@ -33,7 +33,7 @@ const (
 // directory and record beneath it, the index included. The Workspace area
 // refuses a write unless the entries it creates are free, and admission keeps
 // what a new operation needs within it.
-const MaxEntries = 8192
+const MaxEntries = 12288
 
 // ReservedEntries is what admission leaves free beyond the first passes the
 // removal room holds, for the index and later attempts and resolutions.
@@ -69,15 +69,15 @@ func AdmissionOperations(plan reconciliation.Plan) int {
 // MaxBytes bounds the bytes one context's operation area holds in its records.
 // The Workspace area refuses a write that would take it past them, and
 // admission keeps what a new operation needs within them.
-const MaxBytes = 64 << 20
+const MaxBytes = 160 << 20
 
 // ReservedBytes is what the removal room holds beyond the plans and first
 // passes of its two removals: their operation records, the index and later
 // records. Logs and adapter output lie in the log area.
-const ReservedBytes = 16 << 20
+const ReservedBytes = 24 << 20
 
-// FirstPassBlockBytes is ReservedBytes shared by two first passes of MaxBlocks.
-const FirstPassBlockBytes = ReservedBytes / (2 * reconciliation.MaxBlocks)
+// FirstPassBlockBytes is what one removal block's first pass may write.
+const FirstPassBlockBytes = 32 << 10
 
 // AdmissionBytes is what the area must hold free to admit an operation of
 // plan: an apply the room of a removal whose plan encodes in registration

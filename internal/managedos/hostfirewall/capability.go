@@ -435,6 +435,56 @@ func decodeFirewallEvidence(data []byte, digest string) (FirewallEvidence, error
 	return evidence, nil
 }
 
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := DecodeFirewallRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	mismatch := firewallEvidenceMismatch.Fail("the host firewall evidence of Machine/"+request.Identity.Object+" names another request or version", "")
+	if verb == reconciliation.Destroy && request.Preparation {
+		if len(data) != 0 {
+			return mismatch
+		}
+		return nil
+	}
+	evidence, err := reconciliation.DecodeEvidence[FirewallEvidence](data, installation.MaxEvidenceBytes, "host firewall")
+	if err != nil || evidence.Request != block.RequestDigest || evidence.Version != FirewallEvidenceVersion ||
+		evidence.Retired && (verb != reconciliation.Destroy || !evidence.Absent || !evidence.Postcondition) ||
+		!settledFirewall(evidence, request, verb) {
+		return mismatch
+	}
+	return nil
+}
+
+func settledFirewall(evidence FirewallEvidence, request FirewallRequest, verb reconciliation.Verb) bool {
+	removal := verb == reconciliation.Destroy
+	policy := ""
+	switch {
+	case evidence.Retired:
+	case len(request.SSHSources) != 0 && removal:
+		policy = firewallAbsent
+	case len(request.SSHSources) != 0:
+		policy = "ready"
+	}
+	if evidence.SSHPolicy != policy || len(evidence.Services) != len(request.Services) {
+		return false
+	}
+	if removal && !request.Direct && !(evidence.Absent && evidence.Postcondition) ||
+		!removal && !(evidence.Ready && !evidence.Absent && evidence.Postcondition) {
+		return false
+	}
+	for index, service := range evidence.Services {
+		if service.Name != request.Services[index].Name {
+			return false
+		}
+		if removal && (service.State != firewallAbsent || len(service.Memberships) != 0) ||
+			!removal && (service.State != firewallOwned || !service.Covered || len(service.Memberships) == 0) {
+			return false
+		}
+	}
+	return true
+}
+
 func firewallEffect(evidence FirewallEvidence, request FirewallRequest, digests map[string]string, removal bool) reconciliation.EffectState {
 	effect, _ := readFirewall(evidence, request, digests, removal)
 	return effect

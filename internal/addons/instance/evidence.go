@@ -22,3 +22,13 @@ func effectOf(data []byte, request Request, digest string) (reconciliation.Effec
 func retirement(digest string) (json.RawMessage, error) {
 	return driver.Retirement(digest, EvidenceVersion)
 }
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	evidence, err := decodeEvidence(data, block.RequestDigest)
+	if err != nil {
+		return err
+	}
+	if evidence.Retired != (verb == reconciliation.Destroy) {
+		return addonCompletionUnproved.Fail("add-on evidence records the effect of another verb", "")
+	}
+	return nil
+}

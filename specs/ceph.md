@@ -405,16 +405,25 @@ address, to equal its fleet SSH address; separate native enrollment addresses
 have no qualified implementation.
 
 One managed Ceph cluster plans in one context, because its cluster block
-requires every node Machine in the same plan, and that plan holds at most the
-blocks the [bounds table](contexts.md#storage-locking-and-publication) allows.
-That bound is the supported cluster size: each managed physical Ceph host
-costs six blocks (its Machine, disk discovery, physical erase, OS
-installation, firewall and Ceph host), a provided host up to nine, the cluster
-seven plus one per pool, filesystem, consumer and sign-on, and each object
-gateway eight. Beside the other objects of the ha-reference template, about
-34 managed physical hosts fit. A larger plan refuses `records.plan-too-large`
+requires every node Machine in the same plan. One cluster is bounded by its
+[run deadline](#cluster-execution-budget), not by the plan: 11 hosts, 7
+stretched, beyond which planning refuses `ceph.budget-exceeded`
+(`TestHostPastTheBoundRefusesClusterAndDependentResources`). One context
+plans at most the blocks the
+[bounds table](contexts.md#storage-locking-and-publication) allows, a limit
+derived from the operation area's bytes and sized for 64 managed physical
+Ceph hosts in one context, in several clusters, beside the other objects of
+the environment-ha template: each managed physical Ceph host costs about six
+blocks (its Machine, disk discovery, physical erase, OS installation,
+firewall and Ceph host), a provided host up to nine, a cluster seven plus one
+per pool, filesystem, consumer and sign-on, and each object gateway eight.
+That template grown to 64 such hosts plans 402 blocks, and with one 11-host
+cluster more, 75 hosts, 462; it plans up to 110 hosts, and at 111 hosts it
+refuses `records.plan-too-large`
 before registration, naming its block count, the limit and its largest
-families.
+families (`TestTheTemplateGrownToSixtyFourCephHostsPlans`). The removal of
+the 110-host plan plans and fits what its apply kept
+(`TestTheLargestAdmittedTemplatePlansAndFitsItsRemovalInLinearReads`).
 
 The graph includes the following dependencies where the desired graph needs
 them; the [reference edges](state-reconciliation.md#reference-edges) catalog

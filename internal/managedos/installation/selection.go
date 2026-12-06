@@ -179,14 +179,14 @@ type Requirements struct {
 // Requests derives one frozen request per Bootwright-installed Machine, in
 // canonical object order. It reads no host, endpoint or Secret material.
 func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Request, []Requirements, error) {
-	return requestsFor(catalog, controllerMachine, contextName, nil, true)
+	return requestsFor(catalog, controllerMachine, contextName, nil, nil, true)
 }
 
 func IntentRequests(catalog api.Catalog, controllerMachine, contextName string) ([]Request, []Requirements, error) {
-	return requestsFor(catalog, controllerMachine, contextName, nil, false)
+	return requestsFor(catalog, controllerMachine, contextName, nil, nil, false)
 }
 
-func requestsFor(catalog api.Catalog, controllerMachine, contextName string, proofs map[string]diskselection.Proof, complete bool) ([]Request, []Requirements, error) {
+func requestsFor(catalog api.Catalog, controllerMachine, contextName string, proofs map[string]diskselection.Proof, pending []string, complete bool) ([]Request, []Requirements, error) {
 	if !api.ValidLexical(api.LexicalName, contextName) {
 		return nil, nil, installRequestInvalid.Fail("the lifecycle context identity is invalid", "")
 	}
@@ -197,9 +197,13 @@ func requestsFor(catalog api.Catalog, controllerMachine, contextName string, pro
 		if found, ok := proofs[machine.Name()]; ok {
 			proof = &found
 		}
-		request, needs, err := DeriveRequest(catalog, machine, controllerMachine, contextName, proof, complete)
+		waits := slices.Contains(pending, machine.Name())
+		request, needs, err := DeriveRequest(catalog, machine, controllerMachine, contextName, proof, complete && !waits)
 		if err != nil {
 			return nil, nil, err
+		}
+		if waits {
+			needs = sortedNeeds(needs)
 		}
 		requests = append(requests, request)
 		requirements = append(requirements, needs)
@@ -356,9 +360,13 @@ func finishInstallationRequest(request Request, needs Requirements, install Inst
 		return Request{}, Requirements{}, err
 	}
 	request.Kickstart = kickstart
+	return request, sortedNeeds(needs), nil
+}
+
+func sortedNeeds(needs Requirements) Requirements {
 	needs.ArtifactServers = SortedUnique(needs.ArtifactServers)
 	needs.DNSServers, needs.NTPServers = SortedUnique(needs.DNSServers), SortedUnique(needs.NTPServers)
-	return request, needs, nil
+	return needs
 }
 
 // installUser is the product-owned account every installed Machine carries.

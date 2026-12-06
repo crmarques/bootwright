@@ -1,6 +1,7 @@
 package artifactserver
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -29,6 +30,23 @@ func New(runner Runner, clock lifecycle.Clock) Capability {
 func (c Capability) WithInstalledHostKeys(hostKeys lifecycle.InstalledHostKey) Capability {
 	c.Service = c.Service.WithInstalledHostKeys(hostKeys)
 	return c
+}
+
+func (c Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
+	return c.ValidateServedEvidence(block, verb, evidence, servedFingerprint(evidence))
+}
+
+func servedFingerprint(data []byte) string {
+	evidence, err := managedservice.DecodeKindEvidence[Evidence](noun, data)
+	if err != nil {
+		return ""
+	}
+	for _, listener := range evidence.Listeners {
+		if listener.Protocol == "https" {
+			return listener.Fingerprint
+		}
+	}
+	return ""
 }
 
 func port() managedservice.KindPort[Request] {

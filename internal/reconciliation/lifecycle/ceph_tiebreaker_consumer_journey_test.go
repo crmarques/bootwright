@@ -79,6 +79,10 @@ func (appliedCluster) Apply(context.Context, lifecycle.Execution) (lifecycle.Res
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"applied":true}`)}, nil
 }
 
+func (appliedCluster) ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error {
+	return nil
+}
+
 func (appliedCluster) Observe(context.Context, lifecycle.Execution) (lifecycle.Observation, error) {
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"applied":true}`)}, nil
 }
@@ -89,6 +93,10 @@ func (appliedConsumer) Apply(context.Context, lifecycle.Execution) (lifecycle.Re
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"applied":true}`)}, nil
 }
 
+func (appliedConsumer) ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error {
+	return nil
+}
+
 func (appliedConsumer) Observe(context.Context, lifecycle.Execution) (lifecycle.Observation, error) {
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"applied":true}`)}, nil
 }
@@ -97,6 +105,10 @@ type appliedReplication struct{ ceph.ReplicationCapability }
 
 func (appliedReplication) Apply(context.Context, lifecycle.Execution) (lifecycle.Result, error) {
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"applied":true}`)}, nil
+}
+
+func (appliedReplication) ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error {
+	return nil
 }
 
 func (appliedReplication) Observe(context.Context, lifecycle.Execution) (lifecycle.Observation, error) {

@@ -129,7 +129,7 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 		bad := owner.WithProtections(func(api.Catalog, api.Object) ([]diskselection.DiskIdentity, error) {
 			return []diskselection.DiskIdentity{{SerialNumber: data.SerialNumber, SizeBytes: 4096}}, nil
 		})
-		_, err := bad.Roots(ctx, input)
+		_, _, err := bad.Roots(ctx, input)
 		reports := diagnostics.Of(err)
 		if len(reports) != 1 || reports[0].Code != discoveryRootUnprovable.Code ||
 			!strings.Contains(reports[0].Message, data.SerialNumber) || !strings.Contains(reports[0].Message, "4096 bytes") ||
@@ -155,7 +155,7 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 			t.Fatalf("valid inventory booted again: %v %v", pending, err)
 		}
 		ambiguous := owner.WithProtections()
-		if _, err := ambiguous.Roots(ctx, input); err == nil {
+		if _, _, err := ambiguous.Roots(ctx, input); err == nil {
 			t.Fatal("ambiguous inventory selected a root")
 		}
 		pending, err = ambiguous.AutomaticPreparation(ctx, input, reconciliation.Selection{})
@@ -183,7 +183,7 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 			}
 		}
 	})
-	proofs, err := owner.Roots(ctx, input)
+	proofs, _, err := owner.Roots(ctx, input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,6 +306,82 @@ func TestDiscoveryInventoryBecomesAnExactInstallerTarget(t *testing.T) {
 			t.Fatalf("the frozen nothing = %+v (%v)", result, err)
 		}
 	})
+	t.Run("the capability validates its own evidence", func(t *testing.T) {
+		current := execution
+		current.Incarnation = input.Context.Incarnation
+		validateDiscoveryEvidence(t, owner, runner, current, prepared, result.Evidence)
+	})
+}
+
+func validateDiscoveryEvidence(t *testing.T, owner Capability, runner *inventoryRunner, execution lifecycle.Execution, prepared []json.RawMessage, applied json.RawMessage) {
+	ctx := context.Background()
+	written := map[reconciliation.Verb]map[string]json.RawMessage{reconciliation.Apply: {"apply": applied}, reconciliation.Destroy: {}}
+	observing := execution
+	observing.ApplyPreparations = prepared
+	observation, err := owner.Observe(ctx, observing)
+	if err != nil || observation.Effect != reconciliation.EffectCompleted {
+		t.Fatalf("observation = %+v, %v", observation, err)
+	}
+	written[reconciliation.Apply]["observe"] = observation.Evidence
+	kept, err := owner.Destroy(ctx, lifecycle.Execution{Block: execution.Block, PreviousEvidence: applied})
+	if err != nil || kept.Outcome != reconciliation.OutcomeUnchanged {
+		t.Fatalf("destroy of a completed discovery = %+v, %v", kept, err)
+	}
+	written[reconciliation.Destroy]["completed destroy"] = kept.Evidence
+	removed, err := owner.ObserveRemoval(ctx, lifecycle.Execution{Block: execution.Block, PreviousEvidence: applied})
+	if err != nil || removed.Effect != reconciliation.EffectCompleted {
+		t.Fatalf("removal observation of a completed discovery = %+v, %v", removed, err)
+	}
+	written[reconciliation.Destroy]["completed removal observation"] = removed.Evidence
+	var unfinishedEvidence json.RawMessage
+	before := runner.evidence
+	runner.unfinished = true
+	unfinished, err := owner.ObserveRemoval(ctx, observing)
+	runner.unfinished, runner.evidence = false, before
+	if err != nil || unfinished.Effect != reconciliation.EffectPartial {
+		t.Fatalf("removal observation of an unfinished discovery = %+v, %v", unfinished, err)
+	}
+	unfinishedEvidence = unfinished.Evidence
+	for verb, records := range written {
+		for name, data := range records {
+			if err := owner.ValidateEvidence(execution.Block, verb, data); err != nil {
+				t.Fatalf("%s evidence refused for %s: %v", name, verb, err)
+			}
+		}
+	}
+	proof, err := reconciliation.DecodeEvidence[DiscoveryEvidence](applied, diskselection.MaxReportBytes+4096, "disk discovery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := func(edit func(*DiscoveryEvidence)) json.RawMessage {
+		changed := proof
+		edit(&changed)
+		data, err := json.Marshal(changed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	for _, test := range []struct {
+		name string
+		verb reconciliation.Verb
+		data json.RawMessage
+	}{
+		{"undecodable", reconciliation.Apply, json.RawMessage("[")},
+		{"unknown member", reconciliation.Apply, append(json.RawMessage(`{"extra":true,`), applied[1:]...)},
+		{"another request", reconciliation.Apply, edited(func(e *DiscoveryEvidence) { e.Request = strings.Repeat("0", 64) })},
+		{"another version", reconciliation.Destroy, edited(func(e *DiscoveryEvidence) { e.Version = "other" })},
+		{"completed without cleanup", reconciliation.Apply, edited(func(e *DiscoveryEvidence) { e.Cleaned = false })},
+		{"completed without a report", reconciliation.Apply, edited(func(e *DiscoveryEvidence) { e.Report = nil })},
+		{"unfinished apply", reconciliation.Apply, unfinishedEvidence},
+		{"unfinished removal", reconciliation.Destroy, unfinishedEvidence},
+		{"no apply evidence", reconciliation.Apply, nil},
+		{"no removal evidence", reconciliation.Destroy, nil},
+	} {
+		if reports := diagnostics.Of(owner.ValidateEvidence(execution.Block, test.verb, test.data)); len(reports) != 1 || reports[0].Code != discoveryEvidenceMismatch.Code {
+			t.Errorf("%s: validation = %+v, want %s", test.name, reports, discoveryEvidenceMismatch.Code)
+		}
+	}
 }
 
 func TestDiscoveryRefinementChangesOnlyUninstalledSelectionPolicy(t *testing.T) {
@@ -574,7 +650,7 @@ func TestABMCInventoryFreezesASerialRootTheInstallerReproves(t *testing.T) {
 	wwnClaim := owner.WithProtections(func(api.Catalog, api.Object) ([]diskselection.DiskIdentity, error) {
 		return []diskselection.DiskIdentity{{WWN: "0x5000000000000002"}}, nil
 	})
-	_, err = wwnClaim.Roots(ctx, input)
+	_, _, err = wwnClaim.Roots(ctx, input)
 	if found := diagnostics.Of(err); len(found) != 1 || !strings.Contains(found[0].Message, "inventory to boot") || !strings.Contains(found[0].Remediation, "rootDisk.discover.inventory to boot") {
 		t.Fatalf("a WWN-named claim was decided against a BMC inventory: %v", found)
 	}
@@ -615,4 +691,28 @@ func (discoveryResolver) Agree() error { return nil }
 func recordsNoAction(owner Capability, block reconciliation.Block, records lifecycle.RemovalRecords) bool {
 	shape, err := owner.RecordedShape(block, records)
 	return err == nil && shape.Answer == reconciliation.RecordedNoAction
+}
+
+func TestTheDiskDiscoveryValidatorRefusesAnIncompleteApply(t *testing.T) {
+	digest := strings.Repeat("b", 64)
+	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Object: "example"}, RequestDigest: digest}
+	evidence := func(cleaned bool) json.RawMessage {
+		data, err := json.Marshal(DiscoveryEvidence{Version: DiscoveryVersion, Request: digest, Cleaned: cleaned})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	owner := New(nil)
+	for _, cleaned := range []bool{false, true} {
+		if err := owner.ValidateEvidence(block, reconciliation.Apply, evidence(cleaned)); err == nil {
+			t.Errorf("an apply receipt that never completed (cleaned=%v) validated", cleaned)
+		}
+	}
+	if err := owner.ValidateEvidence(block, reconciliation.Destroy, evidence(false)); err == nil {
+		t.Error("a removal receipt that never cleaned up validated")
+	}
+	if err := owner.ValidateEvidence(block, reconciliation.Destroy, evidence(true)); err != nil {
+		t.Errorf("a cleaned removal receipt is refused: %v", err)
+	}
 }

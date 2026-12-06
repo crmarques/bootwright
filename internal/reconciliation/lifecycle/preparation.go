@@ -298,13 +298,17 @@ func (d decider) preparationAddition(ctx context.Context, view View, store recor
 	if err := d.planner.refuseUnsupported(state, d.preparation); err != nil {
 		return nil, refusal(err)
 	}
-	fresh, binding, err := d.planner.planFrom(ctx, view, state, d.preparation)
-	if err != nil {
-		return nil, verdict(err)
-	}
 	chain, err := lineageOf(ctx, store, lineageMember{operation: operation, plan: frozen, states: states})
 	if err != nil {
 		return nil, err
+	}
+	pendable, err := d.planner.pendable(ctx, view, state, d.selection, false, chain.definitions())
+	if err != nil {
+		return nil, verdict(err)
+	}
+	fresh, binding, err := d.planner.planFrom(ctx, view, state, d.preparation, pendable)
+	if err != nil {
+		return nil, verdict(err)
 	}
 	owned, err := chain.plan()
 	if err != nil {
@@ -337,6 +341,9 @@ func (d decider) preparationAddition(ctx context.Context, view View, store recor
 	}
 	merged, err := chain.merged(added)
 	if err != nil {
+		return nil, err
+	}
+	if err := d.planner.refuseUnfitRemoval(ctx, merged); err != nil {
 		return nil, err
 	}
 	admission := &additiveAdmission{plan: added, merged: merged, secrets: binding.secrets, controller: binding.controller, preparedBinding: &binding, warnings: change.warnings()}

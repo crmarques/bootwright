@@ -2,10 +2,13 @@ package lifecycle
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -29,6 +32,51 @@ func RemovalPreview(ctx context.Context, capabilities CapabilityResolver, applie
 func RecordedRemovalPreview(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, relaxations map[string]string, unregistered map[string]bool, records func(context.Context, string) (RemovalRecords, error)) (PreviewedRemoval, error) {
 	planner := Service{capabilities: capabilities}
 	return removalPreview(ctx, planner, applied, removalInputs{relaxations: relaxations, unregistered: unregistered, recorded: planner.recordedShape(records)})
+}
+
+type removalSizes struct {
+	fit     map[string]error
+	planned int
+}
+
+func (s engine) refuseUnfitRemoval(ctx context.Context, applied reconciliation.Plan) error {
+	if len(applied.Blocks) == 0 {
+		return nil
+	}
+	limit := s.options.PlanBytes
+	if limit == 0 {
+		limit = operationstore.MaxPlanBytes
+	}
+	if s.removals == nil {
+		return s.unfitRemoval(ctx, applied, limit)
+	}
+	digest, err := applied.Digest()
+	if err != nil {
+		return s.unfitRemoval(ctx, applied, limit)
+	}
+	key := digest + "/" + strconv.Itoa(limit)
+	if refusal, found := s.removals.fit[key]; found {
+		return refusal
+	}
+	refusal := s.unfitRemoval(ctx, applied, limit)
+	s.removals.fit[key] = refusal
+	s.removals.planned++
+	return refusal
+}
+
+func (s Service) unfitRemoval(ctx context.Context, applied reconciliation.Plan, limit int) error {
+	removal, err := s.removalOf(ctx, applied, operationstore.Executable{}, removalInputs{})
+	if err != nil {
+		return nil
+	}
+	encoded, err := canonicaljson.Encode(removal, canonicaljson.Line)
+	if err != nil {
+		return err
+	}
+	if len(encoded)-1 >= limit {
+		return reconciliation.PlanTooLarge(fmt.Sprintf("the removal this apply leaves holds %d blocks and encodes in %d bytes, over the encoded plan limit of %d", len(removal.Blocks), len(encoded)-1, limit))
+	}
+	return nil
 }
 
 func removalPreview(ctx context.Context, planner Service, applied reconciliation.Plan, inputs removalInputs) (PreviewedRemoval, error) {

@@ -64,7 +64,7 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		return lifecycle.CapabilityPlan{}, installUnconfigured.Fail("lifecycle planning requires compiled desired state", "")
 	}
 	catalog := input.State.Effective()
-	requests, requirements, err := ResolvedRequests(ctx, input, c.discoveredRoots)
+	requests, requirements, pending, err := ResolvedRequests(ctx, input, c.discoveredRoots)
 	if err != nil {
 		return lifecycle.CapabilityPlan{}, err
 	}
@@ -108,7 +108,8 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 			ContentDigest:  digest,
 			Request:        canonical,
 		}
-		if request.DiscoveryProof != nil {
+		waits := slices.Contains(pending, request.Identity.Object)
+		if request.DiscoveryProof != nil || waits {
 			definition.Requires = append(definition.Requires, reconciliation.ObjectRef{Kind: Kind, Object: request.Identity.Object, Family: DiscoveryFamily})
 		}
 		retirement, err := c.retirementRequires(catalog, request)
@@ -123,6 +124,10 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		// acknowledgement belongs to the apply that erases it.
 		if request.Target.Physical && input.Verb == reconciliation.Apply {
 			definition.Consumes = []string{reconciliation.AuthorizationDataLoss}
+		}
+		if waits {
+			plan.Pending = append(plan.Pending, definition)
+			continue
 		}
 		plan.Definitions = append(plan.Definitions, definition)
 		plan.Secrets = append(plan.Secrets, request.SecretReferences()...)
@@ -450,6 +455,23 @@ const observesRemoval = "removal"
 // positive partial removal; an unread registration is inconclusive (Q65).
 func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
 	return c.observe(ctx, execution, reconciliation.Destroy)
+}
+
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := DecodeRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	marker, err := MarkerFor(request, block.RequestDigest)
+	if err != nil {
+		return err
+	}
+	mismatch := installEvidenceInvalid.Fail("the installation evidence of Machine/"+block.Object+" names another request, marker or state than the block froze", "")
+	evidence, err := decodeEvidence(data, block.RequestDigest)
+	if err != nil || verb != reconciliation.Destroy && evidence.Marker != "" && evidence.Marker != string(marker) {
+		return mismatch
+	}
+	return nil
 }
 
 // installationEffect is the one reading of an installation observation for

@@ -1362,7 +1362,12 @@ error, whether its capability or the engine's own effect inside the attempt
 raised it (moving produced material into custody before a removal, the
 readiness and power-off of a removal's stop step, block admission, the
 power-on before an added block): a failure is recorded `failed` only when none
-of its stops is of certainty `unproved`, and `unknown` otherwise. A
+of its stops is of certainty `unproved`, and `unknown` otherwise. An attempt
+that reports `changed` or `unchanged` with evidence its capability's own
+validator rejects records `failed` with effect `unknown`, or `unknown` with
+effect `unknown` for an apply of a block that produces material, the reported bytes kept,
+and stops `engine.evidence-rejected` joined to any error its run returned
+([capability contract](#capability-contract)). A
 capability's refused proof of a finished run (its postcondition, its
 `Proved` check or an unusable outcome) returns `unknown`, unless every stop it
 raised is a declared retry boundary, which records `failed`
@@ -1736,7 +1741,11 @@ among the blocks it takes back and, if staged, those the context keeps outside
 its frozen taken-back set, over any lineage, and lend the entry while custody
 holds it, which is until the removal completes. A consumer reaches the cluster only at the server the entry
 names, verifies it against the entry's authority, and reads a foreign or
-silent answer as `unknown`. Because a consumer reads the entry again at each
+silent answer as `unknown`.
+
+#### Recapture identity
+
+Because a consumer reads the entry again at each
 attempt, a producer's recapture keeps the identity of the effect it proved,
 such as a cluster's authority or a principal, as the dashboard credential's
 recapture without rotation does, and a recapture that presents another
@@ -1754,12 +1763,23 @@ records that identity with the entry, so a recapture of another cluster's
 material under the same principal refuses, and the detection of a cluster
 bootstrapped again under the same fsid relies on that creation time
 (`TestEveryCephOutputPresentsItsClusterFSIDAndPrincipal`,
-`TestARecordedRecaptureIdentityRefusesAnotherBetweenAttempts`). An entry
+`TestARecordedRecaptureIdentityRefusesAnotherBetweenAttempts`). A Ceph
+consumer's `external-details` present its cluster's fsid, the consumer's name
+and, as principals, its sorted CephX entities and RGW user, each from its
+proved evidence, and custody refuses details presenting another identity
+(`TestCustodyRefusesCephConsumerDetailsOfAnotherIdentity`). Because the
+consumer's evaluation reads unknown, and offers no details, over evidence
+naming another fsid than the one its owner and cluster derive or another
+principal set than its frozen request, that identity never differs between
+its captures: it records which cluster the details are for, and detects no
+cluster bootstrapped again under the same derived fsid. An entry
 recorded with no identity is replaced and records the one presented; a
 recapture that presents none keeps the recorded one. An entry
 custody marks unproved is replaced by a proved capture whatever it presents.
 Custody is the context's: a block of an additive apply borrows the entry a block
 of its lineage captured, and never captures, copies or replaces it.
+
+#### Lent access
 
 A capability whose runs must not hold a produced entry itself borrows it for
 a *lend*: a run of operation `lend` that is handed the entry alone, mints from
@@ -1884,7 +1904,8 @@ binding; this contract is its lifecycle consumer, through the
 
 Planning is pure and read-only. It performs no downloads, remote mutations,
 cache or registry writes, cleanup, lock takeover, or secret materialization.
-A fresh mutation validates the complete graph, freezes input and non-secret
+A fresh mutation validates the complete graph (a targeted apply the closure
+its [pending Machines](#selecting-apply-targets) do not hold), freezes input and non-secret
 external content, binds each consumed secret to confidential immutable material
 or an immutable external version, and durably publishes the immutable plan and
 pending registry before its first platform side effect.
@@ -2325,6 +2346,30 @@ engine finds each port by type assertion and reads it at one step; a
 capability that lacks a port gets the engine's default for that facet. Each
 row names one facet, its ports, the rule, and the engine step that reads it.
 
+**Evidence validation.** Every capability validates its own evidence through
+the required `ValidateEvidence(block, verb, evidence)`: it decodes it through
+`reconciliation.DecodeEvidence` at its own bound and checks the closed values
+it writes (version, request digest, states) for the half that wrote it,
+`apply` for its apply and a completed apply observation, `destroy` for its
+removal and a completed removal observation; it reads no target and no other
+record. The engine calls it and never reads evidence fields: an attempt that
+settles with evidence it rejects keeps the bytes, captures nothing and stops
+`engine.evidence-rejected`. For a block that produces nothing it records the
+typed-failure row (effect `unknown`, block `failed`), so the next verb retries
+the block without an observation. For an apply of a block that produces
+material (its capability names produced outputs for it, or the attempt offered
+some) it records outcome and effect `unknown`, so the next verb observes the block
+first and that observation decides it and recaptures the material, which a
+blind retry of a once-only producer, such as a generated credential, could
+not make again. A resolution whose observation reads completed with evidence it
+rejects stays `unknown` (cause `undecodable`)
+(`TestARejectedReceiptRecordsUnknownAndFailedAndIsRetried`,
+`TestARejectedReceiptOfAProducerIsObservedNotRetried`,
+`TestARejectedReceiptKeepsTheRunError`,
+`TestARejectedDestroyReceiptOfAProducerIsRetried`,
+`TestARejectedObservationStaysUnknown`,
+`TestEveryCapabilityValidatesItsOwnFixtures`).
+
 **Contract record.** `Contract()` returns one closed value per binding,
 declared in `internal/reconciliation/capability`: its role (realizes-machine,
 claims-machine, prepares-host, runs-on-host, cluster, service or
@@ -2401,7 +2446,7 @@ link its role gives, and the guard keeps realizes-machine to the
 
 | Facet | Ports | Rule | Read by |
 | --- | --- | --- | --- |
-| Graph | block definition fields; `StageTailConsumer`, `ControllerIndependent`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). | planning, before the graph freezes |
+| Graph | block definition fields; `StageTailConsumer`, `ControllerIndependent`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). For a Machine the planning input names pendable and whose inventory is missing, an inventory capability returns a pending shape of each block it would plan, with the same identity, stage and requirements and never frozen. | planning, before the graph freezes |
 | Host relations | `Hosts` (every capability), `RetainedRootRelease`, `SurvivorCleanup`, `HostedConsumer`, `HostRetirement` | Through the port's facts and these, a block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, whether it powers those Machines itself or needs them [running at entry](#power-before-a-new-apply-or-destroy), the power its removal needs on each and its influence (the [removal power column](#removal-power-column)), what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
 | Machine power | `MachineStartPower`, `PowerContainment`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A block that realizes its Machine is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment, whose node Machines its online removal needs `on`; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
 | Removal phase | `RemovalPrerequisites` | Through the port's facts, a removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
@@ -4165,10 +4210,24 @@ effects the operation started.
 
 During automatic disk preparation, a scoped apply can freeze discovery for
 explicitly named Machines or direct members of explicitly named clusters.
-When a fresh preparation needs inventory outside that selection, apply
-refuses before effects and names the missing Machines. The operator reviews and
-authorizes the resolved install in a separate apply that selects those
-Machines.
+Inventory missing outside that selection stays pending: the apply plans that
+Machine's steps as pending shapes, freezes the graph without them, without
+every step host-linked to the Machine and without their descendants, and warns
+`apply.inventory-pending` with the count of waiting steps: the steps of the
+resolved graph with nothing pending, less those left with that Machine's
+shapes pending
+(`TestTheEnvHaShapeScopedPlanInstallsBothClustersWithOneCephHostPending`).
+Pendingness is never
+stored; every plan recomputes it from the inventory records, and a Machine the
+lineage owns is never pending. A selected target every one of whose steps
+waits refuses `apply.target-before-preparation`, naming the Machines and
+`machine discover`. Once a preparation completes that inventory, the apply
+after it adds the waiting steps for review under their own authorization
+(`TestAScopedApplyInstallsWhatNoMissingInventoryHolds`,
+`TestASelectionWhoseEveryStepIsPendingNamesTheMissingInventory`,
+`TestTheEnvHaShapeScopedPlanInstallsBothClustersWithOneCephHostPending`).
+`diff` plans with every unowned Machine missing its inventory pending
+(`TestDiffOverAPendingInstallDoesNotRefuse`).
 
 ## Ready-work priority
 
@@ -4719,11 +4778,21 @@ at either power state. If interrupted bookkeeping must finish before a different
 new operation can start, the command checks the targets, finishes that bookkeeping
 and names the next command. That command makes its own entry proof. A settled verb needs no reading.
 
+#### Entry set
+
 The decision computes the entry set once, and admission, the plan's
 `Stop before running` field and an interrupted bookkeeping's guard all read
 it (`TestThePreviewStopsTheEntrySetAdmissionReads`). Automatic preparation
-proves off every Machine of the managed fleet, and its immediately following
-installation shares that check. An explicit `machine discover` proves off the
+proves off the managed Machines its following installation (which shares
+that check) can realize: none pending outside a scoped selection, and none
+whose realizing step the lineage started unless that installation, planned
+with the targets still pending, adds a step over it (or cannot be planned
+yet, when it reads them all). When it cannot prove off only its own
+targets, the refusal also names `apply --clusters` of each cluster none of
+them is a node of
+(`TestAnAutomaticPreparationReadsOnlyTheMachinesItsInstallationCanRealize`,
+`TestAnAutomaticPreparationReadsAnOwnedMachineOnlyWhenItsInstallationStepsOverIt`,
+`TestAnUnreadablePreparationTargetNamesTheScopedInstall`). An explicit `machine discover` proves off the
 Machines it names before it registers, refusing a running one with
 `lifecycle.start-power` and leaving no record; the refusal names the same
 `machine discover --name` command
@@ -4744,6 +4813,8 @@ destroy stops every managed target before its first effect
 ([quiescence before removal](#quiescence-before-removal)); nothing else
 re-reads a released bare-metal node's power, and a continuation resumes at
 the power state the failed run left.
+
+#### Power after admission
 
 After admission a registered attempt may start an identified Machine to reach
 a guest or cluster that its work needs. Each capability declares its steps'
@@ -5782,9 +5853,12 @@ erase=<m>:retain", `operator-abandonment` "left by abandon=<m>",
 (`TestEveryRemainsReasonHasOnePhrase`). A cluster object every node Machine of
 which a staged destroy keeps reads "stays on <c>, which this destroy keeps"
 (`TestAStagedDestroyNamesTheClusterItKeeps`). A Machine step's frozen
-`metadata-clear <target>` impact adds the line "<target> (cleared, not
-sanitized)", and a `root-cleared` coverage the line "root disk (cleared, not
-sanitized)": a metadata clear counts a disk gone only where the plan says so.
+`metadata-clear <target>` impact, declared or relaxed from
+`logical-overwrite`, adds the line "<target> (cleared, not sanitized)" at the
+location of the step's disk-overwrite effect on that target, and a
+`root-cleared` coverage the line "root disk (cleared, not sanitized)" in place
+of its root target's line: a metadata clear counts a disk gone only where the
+plan says so (`TestRemainsNameEveryClearedDiskOnceAtItsPlannedLocation`).
 The confirmation adds how many Machines keep effects named under Remains; the
 count is outside the plan digest. A partial or keep-going result names
 `Remaining cleanup` instead. The environment-ha shape pins it

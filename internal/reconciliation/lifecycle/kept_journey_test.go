@@ -429,3 +429,7 @@ func TestARefusedKeepLeavesTheWorkAreaInPlace(t *testing.T) {
 func (clusterCapabilities) Facts(reconciliation.Block) (lifecycle.Facts, error) {
 	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
 }
+
+func (c clusterCapabilities) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
+	return c.pick(block).ValidateEvidence(block, verb, evidence)
+}

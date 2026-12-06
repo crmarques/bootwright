@@ -527,3 +527,92 @@ func TestMachineEvidenceClaimingAPostconditionWithoutAnAnswerIsRefused(t *testin
 		t.Fatalf("evidence an earlier build stored reads %+v (%v), want its receipts kept without its postcondition", stored, diagnostics.Of(err))
 	}
 }
+
+func TestTheProofAndMachineValidateTheirOwnEvidence(t *testing.T) {
+	host := hostBlock(t)
+	proved := provedHostEvidence(t, host, "cluster-1")
+	released := encoded(t, HostEvidence{Absent: true, Failures: []string{}, Networks: []NetworkEvidence{}, Postcondition: true, Request: host.RequestDigest})
+	hostExecution := lifecycle.Execution{Block: host, ApplyOperation: "op-1", ApplyRegistered: "2026-10-28T10:00:00Z", Context: testContext}
+	machine := machineBlock(t)
+	request := machineRequest(t)
+	gone := machineFixture(t, machine.RequestDigest, func(e *MachineEvidence) {
+		e.Absent, e.Owned, e.VirtualMachine, e.Volumes = true, false, "", []VolumeEvidence{{Kind: "DataVolume", Name: request.RootVolume}, {Kind: "DataVolume", Name: request.MediaVolume}}
+	})
+	machineExecution := lifecycle.Execution{Block: machine, ApplyOperation: "op-1", ApplyRegistered: "2026-10-28T10:00:00Z", Context: testContext,
+		ApplyProved: []lifecycle.BlockEvidence{proved}, PreviousEvidence: machineFixture(t, machine.RequestDigest, nil)}
+	type written struct {
+		verb reconciliation.Verb
+		data json.RawMessage
+	}
+	result := func(r lifecycle.Result, err error) json.RawMessage {
+		t.Helper()
+		if err != nil || !r.Outcome.Settled() {
+			t.Fatalf("result %+v (%v)", r, diagnostics.Of(err))
+		}
+		return r.Evidence
+	}
+	observation := func(o lifecycle.Observation, err error) json.RawMessage {
+		t.Helper()
+		if err != nil || o.Effect != reconciliation.EffectCompleted {
+			t.Fatalf("observation %+v (%v)", o, diagnostics.Of(err))
+		}
+		return o.Evidence
+	}
+	present := func(data json.RawMessage) *runner {
+		return &runner{result: lifecycle.RunResult{Outcome: "changed", Evidence: data}}
+	}
+	ctx := context.Background()
+	for _, target := range []struct {
+		name      string
+		block     reconciliation.Block
+		validator func(reconciliation.Block, reconciliation.Verb, json.RawMessage) error
+		own       []written
+		applied   json.RawMessage
+		other     json.RawMessage
+		removed   json.RawMessage
+	}{
+		{
+			name: "proof", block: host, validator: NewHost(nil, nil).ValidateEvidence,
+			own: []written{
+				{reconciliation.Apply, result(NewHost(present(proved.Evidence), nil).Apply(ctx, hostExecution))},
+				{reconciliation.Apply, observation(NewHost(present(proved.Evidence), nil).Observe(ctx, hostExecution))},
+				{reconciliation.Destroy, result(NewHost(present(released), nil).Destroy(ctx, hostExecution))},
+				{reconciliation.Destroy, observation(NewHost(present(released), nil).ObserveRemoval(ctx, hostExecution))},
+			},
+			applied: proved.Evidence, removed: released,
+			other: provedHostEvidence(t, reconciliation.Block{RequestDigest: strings.Repeat("c", 64)}, "cluster-1").Evidence,
+		},
+		{
+			name: "machine", block: machine, validator: NewMachine(nil).ValidateEvidence,
+			own: []written{
+				{reconciliation.Apply, result(NewMachine(present(machineFixture(t, machine.RequestDigest, nil))).Apply(ctx, machineExecution))},
+				{reconciliation.Apply, observation(NewMachine(present(machineFixture(t, machine.RequestDigest, nil))).Observe(ctx, machineExecution))},
+				{reconciliation.Destroy, result(NewMachine(present(gone)).Destroy(ctx, machineExecution))},
+				{reconciliation.Destroy, observation(NewMachine(present(gone)).ObserveRemoval(ctx, machineExecution))},
+			},
+			applied: machineFixture(t, machine.RequestDigest, nil), removed: gone,
+			other: machineFixture(t, strings.Repeat("c", 64), nil),
+		},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			for _, own := range target.own {
+				if err := target.validator(target.block, own.verb, own.data); err != nil {
+					t.Fatalf("own %s evidence refused: %v", own.verb, diagnostics.Of(err))
+				}
+			}
+			for name, c := range map[string]written{
+				"undecodable":        {reconciliation.Apply, json.RawMessage("[")},
+				"unknown member":     {reconciliation.Apply, append(target.applied[:len(target.applied)-1:len(target.applied)-1], `,"extra":1}`...)},
+				"another request":    {reconciliation.Apply, target.other},
+				"a removal applied":  {reconciliation.Apply, target.removed},
+				"a presence removed": {reconciliation.Destroy, target.applied},
+				"nil apply":          {reconciliation.Apply, nil},
+				"nil destroy":        {reconciliation.Destroy, nil},
+			} {
+				if target.validator(target.block, c.verb, c.data) == nil {
+					t.Fatalf("%s evidence accepted", name)
+				}
+			}
+		})
+	}
+}

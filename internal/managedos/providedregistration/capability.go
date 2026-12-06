@@ -3,6 +3,7 @@ package providedregistration
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -246,6 +247,25 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 	}
 	return lifecycle.Drifted(verb, subject, lifecycle.PlacedOn(request.Placement),
 		registrationUnproved.Fail("Machine/"+block.Object+" did not prove its Satellite registration", "check the host's subscription configuration before repeating the operation"))
+}
+
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	if _, err := decodeBlock(block); err != nil {
+		return err
+	}
+	mismatch := registrationUnproved.Fail("Machine/"+block.Object+" holds registration evidence that does not match its request", "")
+	if verb != reconciliation.Apply {
+		if len(data) != 0 {
+			return mismatch
+		}
+		return nil
+	}
+	evidence, err := reconciliation.DecodeEvidence[Evidence](data, 4096, "provided registration")
+	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != block.RequestDigest ||
+		!slices.Contains([]string{"converged", "unchanged"}, evidence.State) || evidence.Consumer == "" || !evidence.Postcondition {
+		return mismatch
+	}
+	return nil
 }
 
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {

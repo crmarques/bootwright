@@ -235,6 +235,26 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 		timeUnproved.Fail("Machine/"+block.Object+" did not prove its clock synchronized with "+strings.Join(request.Servers, ", "), "check the host's chrony configuration and /etc/bootwright/provided-time.json before repeating the operation"))
 }
 
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := decodeBlock(block)
+	if err != nil {
+		return err
+	}
+	mismatch := timeUnproved.Fail("Machine/"+block.Object+" holds time synchronization evidence that does not match its request", "")
+	if verb != reconciliation.Apply {
+		if len(data) != 0 {
+			return mismatch
+		}
+		return nil
+	}
+	evidence, err := reconciliation.DecodeEvidence[Evidence](data, 4096, "provided time synchronization")
+	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != block.RequestDigest ||
+		!slices.Equal(evidence.Servers, request.Servers) || evidence.State != "complete" || !evidence.Postcondition {
+		return mismatch
+	}
+	return nil
+}
+
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
 }

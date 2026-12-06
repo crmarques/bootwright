@@ -674,3 +674,48 @@ func declaredDefect(err error) bool {
 	found := diagnostics.Of(err)
 	return len(found) == 1 && found[0].Code == "engine.request-defect"
 }
+
+func TestTheMachineValidatesItsOwnEvidence(t *testing.T) {
+	frozen, err := reconciliation.NewPlan(reconciliation.Apply, planOf(t, reconciliation.Apply).Definitions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := lifecycle.Execution{Operation: "op-1", ApplyOperation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}
+	digest := call.Block.RequestDigest
+	addresses := fixtureRequest(t).Addresses()
+	proved := encode(t, Evidence{Addresses: addresses, Postcondition: true, Power: "On", Request: digest, Serial: "SN1", UUID: "uuid-1"})
+	runner := &scriptedRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: proved}}
+	applied, err := NewMachine(runner).Apply(context.Background(), call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed, err := NewMachine(runner).Observe(context.Background(), call)
+	if err != nil || observed.Effect != reconciliation.EffectCompleted {
+		t.Fatalf("observation = %+v (%v)", observed, err)
+	}
+	capability := NewMachine(nil)
+	for name, data := range map[string]json.RawMessage{"apply": applied.Evidence, "observe": observed.Evidence} {
+		if err := capability.ValidateEvidence(call.Block, reconciliation.Apply, data); err != nil {
+			t.Fatalf("own %s evidence refused: %v", name, err)
+		}
+	}
+	if err := capability.ValidateEvidence(call.Block, reconciliation.Destroy, nil); err != nil {
+		t.Fatalf("the declared release's empty evidence refused: %v", err)
+	}
+	for name, c := range map[string]struct {
+		verb reconciliation.Verb
+		data json.RawMessage
+	}{
+		"undecodable":     {reconciliation.Apply, json.RawMessage("[")},
+		"unknown member":  {reconciliation.Apply, append(proved[:len(proved)-1:len(proved)-1], `,"extra":1}`...)},
+		"another request": {reconciliation.Apply, encode(t, Evidence{Addresses: addresses, Postcondition: true, Power: "On", Request: "another", Serial: "SN1", UUID: "uuid-1"})},
+		"another machine": {reconciliation.Apply, encode(t, Evidence{Addresses: addresses[:1], Postcondition: true, Power: "On", Request: digest, Serial: "SN1", UUID: "uuid-1"})},
+		"a release":       {reconciliation.Apply, encode(t, Evidence{Absent: true, Postcondition: true, Request: digest})},
+		"nil apply":       {reconciliation.Apply, nil},
+		"release proof":   {reconciliation.Destroy, encode(t, Evidence{Absent: true, Postcondition: true, Request: digest})},
+	} {
+		if capability.ValidateEvidence(call.Block, c.verb, c.data) == nil {
+			t.Fatalf("%s evidence accepted", name)
+		}
+	}
+}

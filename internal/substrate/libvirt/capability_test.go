@@ -898,3 +898,94 @@ func TestStartPowerRequiresAPositiveDomainInventoryOrAnIdentifiedStoppedDomain(t
 		})
 	}
 }
+
+type evidenceValidator interface {
+	Apply(context.Context, lifecycle.Execution) (lifecycle.Result, error)
+	Destroy(context.Context, lifecycle.Execution) (lifecycle.Result, error)
+	Observe(context.Context, lifecycle.Execution) (lifecycle.Observation, error)
+	ObserveRemoval(context.Context, lifecycle.Execution) (lifecycle.Observation, error)
+	ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error
+}
+
+func TestTheHostAndMachineValidateTheirOwnEvidence(t *testing.T) {
+	hosts, _ := HostRequests(labCatalog(), "controller", testContext)
+	machines, _ := MachineRequests(labCatalog(), "controller", testContext)
+	hostCanonical, _ := hosts[0].Canonical()
+	machineCanonical, _ := machines[0].Canonical()
+	block := func(id string, canonical []byte) reconciliation.Block {
+		return reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: id, Request: canonical}, RequestDigest: "digest"}
+	}
+	for _, target := range []struct {
+		name            string
+		block           reconciliation.Block
+		capability      func(Runner) evidenceValidator
+		present, absent json.RawMessage
+		other           json.RawMessage
+	}{
+		{
+			name: "host", block: block("substrate-host-lab-libvirt", hostCanonical),
+			capability: func(runner Runner) evidenceValidator { return NewHost(runner) },
+			present:    hostEvidence(hosts[0], "digest"),
+			absent:     encode(t, HostEvidence{CarrierPolicy: CarrierPolicyEvidence{Answered: true}, Absent: true, ConnectionsAnswered: true, FirewallReady: FirewallReadyEvidence{Answered: true}, Directory: observed(false), PoolAnswered: true, Postcondition: true, Request: "digest", URI: true}),
+			other:      hostEvidence(hosts[0], "other"),
+		},
+		{
+			name: "machine", block: block("machine-rhel-01", machineCanonical),
+			capability: func(runner Runner) evidenceValidator { return NewMachine(runner) },
+			present:    machineEvidence(machines[0], "digest"),
+			absent:     encode(t, MachineEvidence{Absent: true, Answered: true, Listener: observed(false), Postcondition: true, Request: "digest"}),
+			other:      machineEvidence(machines[0], "other"),
+		},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			execution := lifecycle.Execution{Block: target.block}
+			present := target.capability(&fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: target.present}})
+			absent := target.capability(&fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: target.absent}})
+			applied, err := present.Apply(context.Background(), execution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			observed, err := present.Observe(context.Background(), execution)
+			if err != nil || observed.Effect != reconciliation.EffectCompleted {
+				t.Fatalf("observation %+v (%v)", observed, err)
+			}
+			destroyed, err := absent.Destroy(context.Background(), execution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			removed, err := absent.ObserveRemoval(context.Background(), execution)
+			if err != nil || removed.Effect != reconciliation.EffectCompleted {
+				t.Fatalf("removal observation %+v (%v)", removed, err)
+			}
+			validator := target.capability(nil)
+			for name, c := range map[string]struct {
+				verb reconciliation.Verb
+				data json.RawMessage
+			}{
+				"apply": {reconciliation.Apply, applied.Evidence}, "observe": {reconciliation.Apply, observed.Evidence},
+				"destroy": {reconciliation.Destroy, destroyed.Evidence}, "observe removal": {reconciliation.Destroy, removed.Evidence},
+			} {
+				if err := validator.ValidateEvidence(target.block, c.verb, c.data); err != nil {
+					t.Fatalf("own %s evidence refused: %v", name, err)
+				}
+			}
+			own := target.present
+			for name, c := range map[string]struct {
+				verb reconciliation.Verb
+				data json.RawMessage
+			}{
+				"undecodable":        {reconciliation.Apply, json.RawMessage("[")},
+				"unknown member":     {reconciliation.Apply, append(own[:len(own)-1:len(own)-1], `,"extra":1}`...)},
+				"another request":    {reconciliation.Apply, target.other},
+				"a removal applied":  {reconciliation.Apply, target.absent},
+				"a presence removed": {reconciliation.Destroy, target.present},
+				"nil apply":          {reconciliation.Apply, nil},
+				"nil destroy":        {reconciliation.Destroy, nil},
+			} {
+				if validator.ValidateEvidence(target.block, c.verb, c.data) == nil {
+					t.Fatalf("%s evidence accepted", name)
+				}
+			}
+		})
+	}
+}

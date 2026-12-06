@@ -1604,19 +1604,19 @@ func TestAdmissionKeepsTheFirstPassWithinTheAreaEntries(t *testing.T) {
 	other.ID = "op-" + strings.Repeat("cd", 16)
 	err = registerFixture(store, ctx, other, plan)
 	refusedAtTheBound(err, other.ID)
-	if message := diagnostics.Of(err)[0].Message; !strings.Contains(message, "holds 7152 of its 8192 entries") ||
+	if message := diagnostics.Of(err)[0].Message; !strings.Contains(message, fmt.Sprintf("holds %d of its %d entries", MaxEntries-1040, MaxEntries)) ||
 		!strings.Contains(message, "this apply needs 1045 more: 7 for its first attempts, 14 for those of the removal that takes back what the context would own and of one removal that replaces it, and the 1024") {
 		t.Fatalf("the refusal reads %q, want what the area holds and what the apply needs", message)
 	}
 	removal := testOperation(t, removalPlan)
 	removal.ID, removal.Source = other.ID, operation.ID
-	held := 7152
+	held := MaxEntries - 1040
 	for index := range MaxEntries - AdmissionEntries(removalPlan) - held {
 		area.files["filled/record-"+FormatIndex(index)] = []byte("{}\n")
 	}
 	err = registerFixture(store, ctx, removal, removalPlan)
 	refusedAtTheBound(err, removal.ID)
-	if message := diagnostics.Of(err)[0].Message; !strings.Contains(message, "holds 8185 of its 8192 entries") ||
+	if message := diagnostics.Of(err)[0].Message; !strings.Contains(message, fmt.Sprintf("holds %d of its %d entries", MaxEntries-7, MaxEntries)) ||
 		!strings.Contains(message, "this removal needs 8 more for its first attempts and the writes that complete them") {
 		t.Fatalf("the refusal reads %q, want what the area holds and what the removal needs", message)
 	}
@@ -1717,8 +1717,8 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 	}
 	err = store.Claim(ctx, operation.ID, plan)
 	if refused := diagnostics.Of(err); len(refused) != 1 || refused[0].Code != "operations.retention-full" ||
-		!strings.Contains(refused[0].Message, fmt.Sprintf("retained the maximum number of lifecycle operations: its operation area holds %d of its 67108864 bytes, and this apply needs %d more: %d for the plans and first attempts of the removal that takes back what the context would own and of one removal that replaces it, and the 16777216 it keeps for later records",
-			line+1, room.Bytes, room.Bytes-ReservedBytes)) {
+		!strings.Contains(refused[0].Message, fmt.Sprintf("retained the maximum number of lifecycle operations: its operation area holds %d of its %d bytes, and this apply needs %d more: %d for the plans and first attempts of the removal that takes back what the context would own and of one removal that replaces it, and the %d it keeps for later records",
+			line+1, MaxBytes, room.Bytes, room.Bytes-ReservedBytes, ReservedBytes)) {
 		t.Fatalf("an apply one byte past the line reported %+v (%v)", refused, err)
 	}
 	if areadouble.IsDirectory(area.files, area.directories, operation.ID) {
@@ -1756,7 +1756,7 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 	area.files["filled/records"] = make([]byte, MaxBytes-held-int64(registration)+1)
 	err = registerFixture(store, ctx, removal, removalPlan)
 	if refused := diagnostics.Of(err); len(refused) != 1 || refused[0].Code != "operations.retention-full" ||
-		!strings.Contains(refused[0].Message, fmt.Sprintf("holds %d of its 67108864 bytes, and this removal needs %d more for the records its registration writes", MaxBytes-int64(registration)+1, registration)) {
+		!strings.Contains(refused[0].Message, fmt.Sprintf("holds %d of its %d bytes, and this removal needs %d more for the records its registration writes", MaxBytes-int64(registration)+1, MaxBytes, registration)) {
 		t.Fatalf("a removal one byte short of its registration reported %+v (%v)", refused, err)
 	}
 	if areadouble.IsDirectory(area.files, area.directories, removal.ID) {

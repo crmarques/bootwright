@@ -239,6 +239,7 @@ type Capability interface {
 	// tell the removal's postcondition from a target it could not read reports
 	// inconclusive, never completed or no-effect; a failed read stays unknown.
 	ObserveRemoval(context.Context, Execution) (Observation, error)
+	ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error
 	// Unresolved says, with its closed cause and subject, why an observation of
 	// a frozen block proved nothing, from only the evidence it recorded, for the
 	// verb the operation froze. owned lists the lineage's blocks for a block of
@@ -788,11 +789,13 @@ type decisionRecords interface {
 }
 
 type decisionPlanner interface {
-	planFrom(context.Context, View, *compilation.State, *reconciliation.PreparationScope) (reconciliation.Plan, capabilityBinding, error)
-	planFromEvidence(context.Context, View, *compilation.State, *reconciliation.PreparationScope, ownersOf) (reconciliation.Plan, capabilityBinding, error)
+	planFrom(context.Context, View, *compilation.State, *reconciliation.PreparationScope, []string) (reconciliation.Plan, capabilityBinding, error)
+	planFromEvidence(context.Context, View, *compilation.State, *reconciliation.PreparationScope, ownersOf, []string) (reconciliation.Plan, capabilityBinding, error)
+	pendable(context.Context, View, *compilation.State, reconciliation.Selection, bool, []reconciliation.BlockDefinition) ([]string, error)
 	planInput(View, *compilation.State, string, *reconciliation.PreparationScope) PlanInput
 	refuseUnsupported(*compilation.State, *reconciliation.PreparationScope) error
 	refuseUnremovable(reconciliation.Plan) error
+	refuseUnfitRemoval(context.Context, reconciliation.Plan) error
 	freshDestroy(context.Context, string, operationstore.Executable, string, removalScope, bool) (operationPlan, error)
 	computePhases(reconciliation.Plan) removalPhases
 	proveEffects(context.Context, reconciliation.Plan, removalPhases, operationstore.Operation) error
@@ -868,6 +871,7 @@ type PlanInput struct {
 	State           *compilation.State
 	Controller      string
 	Derived         *Derivations
+	Pendable        []string
 }
 
 // CapabilityPlan is what one capability contributes to an operation: its
@@ -882,6 +886,7 @@ type CapabilityPlan struct {
 	SSHReservations []SSHReservation
 	Secrets         []string
 	Warnings        []diagnostics.Diagnostic
+	Pending         []reconciliation.BlockDefinition
 }
 
 // SSHReservation is one block's claim on the SSH host its placement names,

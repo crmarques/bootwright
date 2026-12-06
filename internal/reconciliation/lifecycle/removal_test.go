@@ -32,7 +32,7 @@ func TestARemovalPlansTheBlocksItsApplyFrozeAndNotWhatThisBuildDerives(t *testin
 	}
 	frozen := slices.Clone(h.capability.executions)
 	h.capability.definitions = []reconciliation.BlockDefinition{moved("artifacts"), moved("network")}
-	h.capability.executions = nil
+	h.capability.executions, h.capability.removals = nil, nil
 	result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true})
 	if err != nil {
 		t.Fatalf("a moved derivation refused to remove what it created: %v", err)

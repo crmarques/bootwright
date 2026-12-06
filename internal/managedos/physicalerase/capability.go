@@ -62,7 +62,7 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 	if len(selected) == 0 {
 		return plan, nil
 	}
-	installs, requirements, err := installation.ResolvedRequests(ctx, input, c.discoveredRoots)
+	installs, requirements, pending, err := installation.ResolvedRequests(ctx, input, c.discoveredRoots)
 	if err != nil {
 		return plan, err
 	}
@@ -83,7 +83,13 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		if err != nil {
 			return plan, err
 		}
-		request, err := eraseRequest(machine, install)
+		waits := slices.Contains(pending, machine.Name())
+		request := EraseRequest{Version: EraseRequestVersion, Install: install, DeadlineSeconds: eraseDeadlineSeconds}
+		if waits {
+			_, err = declaredEraseTargets(machine)
+		} else {
+			request, err = eraseRequest(machine, install)
+		}
 		if err != nil {
 			return plan, err
 		}
@@ -105,6 +111,10 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 			definition.Consumes = []string{reconciliation.AuthorizationDataLoss}
 			definition.Impacts = eraseImpacts(request)
 			definition.Groups = eraseGroups(request)
+		}
+		if waits {
+			plan.Pending = append(plan.Pending, definition)
+			continue
 		}
 		plan.Definitions = append(plan.Definitions, definition)
 		plan.Secrets = append(plan.Secrets, install.SecretReferences()...)
@@ -275,6 +285,28 @@ func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Exec
 		}
 	}
 	return observation, nil
+}
+
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := DecodeEraseRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	mismatch := stopEvidenceMismatch.Fail("the physical erase evidence of "+block.Object+" does not prove its frozen request", "")
+	if verb != reconciliation.Destroy {
+		if eraseEvidence(data, request, block.RequestDigest, false) != nil {
+			return mismatch
+		}
+		return nil
+	}
+	if (block.Relaxation == lifecycle.EraseRetain || lifecycle.RecordedNoAction(block)) && waivedRetention(data, block.RequestDigest) {
+		return nil
+	}
+	effective, err := relaxedRequest(request, block.Relaxation)
+	if err != nil || eraseEvidence(data, effective, block.RequestDigest, true) != nil {
+		return mismatch
+	}
+	return nil
 }
 
 func observedRemoval(effective EraseRequest, waived bool, digest string, evidence json.RawMessage) lifecycle.Observation {

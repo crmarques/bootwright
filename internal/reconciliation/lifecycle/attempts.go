@@ -131,6 +131,7 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 	if runErr != nil && errors.Is(runErr, context.Canceled) {
 		outcome = reconciliation.OutcomeCanceled
 	}
+	outcome, runErr = acceptedReceipt(capability, block, operation.Verb, outcome, &result, runErr)
 	// What the attempt produced is in custody before its record says done.
 	outcome, runErr = s.capturedAttempt(ctx, tx, boundary, log, operation.Verb, block, outcome, result.Produced, runErr)
 	outcome, failure := logOutcome(ctx, boundary, log, block.ID, outcome, runErr)
@@ -207,6 +208,51 @@ func retryWaiting(ctx context.Context, store OperationStore, operation operation
 	}
 	return last.Phase != "observed" || state != record.State ||
 		last.Removal && last.Outcome == reconciliation.OutcomeFailed && last.Effect == reconciliation.EffectUnknown, false
+}
+
+func acceptedReceipt(capability Capability, block reconciliation.Block, verb reconciliation.Verb, outcome reconciliation.Outcome, result *Result, runErr error) (reconciliation.Outcome, error) {
+	if !outcome.Settled() {
+		return outcome, runErr
+	}
+	err := capability.ValidateEvidence(block, verb, result.Evidence)
+	if err == nil {
+		return outcome, runErr
+	}
+	rejected := errors.Join(engineEvidenceRejected.Fail("block "+block.ID+" reported "+string(outcome)+" with evidence its capability does not accept: "+rejectedReason(err), ""), runErr)
+	if verb == reconciliation.Apply && (len(result.Produced) != 0 || producesMaterial(capability, block)) {
+		return reconciliation.OutcomeUnknown, rejected
+	}
+	return reconciliation.OutcomeFailed, rejected
+}
+
+func producesMaterial(capability Capability, block reconciliation.Block) bool {
+	provider, ok := capability.(ProducedOutputProvider)
+	if !ok {
+		return false
+	}
+	outputs, err := provider.ProducedOutputs(block)
+	return err != nil || len(outputs) != 0
+}
+
+func acceptedObservation(capability Capability, block reconciliation.Block, verb reconciliation.Verb, observation Observation, err error) Observation {
+	if err != nil || observation.Effect != reconciliation.EffectCompleted {
+		return observation
+	}
+	rejected := capability.ValidateEvidence(block, verb, observation.Evidence)
+	if rejected == nil {
+		return observation
+	}
+	ClearProduced(observation.Produced)
+	observation.Effect, observation.Produced = reconciliation.EffectUnknown, nil
+	observation.Unknown = Undecodable(block.Kind+"/"+block.Object, rejected)
+	return observation
+}
+
+func rejectedReason(err error) string {
+	if found := diagnostics.Of(err); len(found) != 0 {
+		return found[0].Message
+	}
+	return err.Error()
 }
 
 func joinedOutcome(outcome reconciliation.Outcome, err error) reconciliation.Outcome {
@@ -392,7 +438,7 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 				}
 			}
 			value, err := observe(inner, execution)
-			observation = value
+			observation = acceptedObservation(capability, target, as, value, err)
 			return Result{Outcome: reconciliation.OutcomeUnknown}, err
 		})
 		return observation, stageReading(runErr, target, as, tx.Identity().Name)

@@ -16,13 +16,13 @@ import (
 )
 
 const (
-	MaxBlocks           = 256
+	MaxBlocks           = 654
 	MaxGroups           = 32
 	MaxMachines         = 512
-	MaxImpacts          = 256
+	MaxImpacts          = MaxBlocks
 	MaxExclusive        = 64
 	MaxRequestBytes     = 256 << 10
-	MaxPlanRequestBytes = 4 << 20
+	MaxPlanRequestBytes = 8 << 20
 	maxDescription      = 200
 	maxIdentifier       = 63
 )
@@ -254,7 +254,7 @@ func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
 			requestBytes += len(definition.Request)
 		}
 		if requestBytes > MaxPlanRequestBytes {
-			return Plan{}, recordsPlanTooLarge.Fail("lifecycle plan exceeds its 4 MiB aggregate request limit", "")
+			return Plan{}, recordsPlanTooLarge.Fail(fmt.Sprintf("lifecycle plan exceeds its %d MiB aggregate request limit", MaxPlanRequestBytes>>20), "")
 		}
 	}
 	resolved, err := ResolveRequirements(definitions)

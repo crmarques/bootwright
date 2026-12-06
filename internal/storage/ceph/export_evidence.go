@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -96,6 +97,29 @@ func readExportEvidence(e ConsumerEvidence, r ConsumerRequest, owner, digest str
 	}
 	return reconciliation.EffectCompleted, evidenceRefusal{}
 }
+
+func IdentifyConsumerDetails(produced []lifecycle.Produced, name string, evidence []byte) error {
+	e, err := decodeConsumerEvidence(evidence)
+	if err != nil {
+		return cephEvidenceMismatch.Fail("Ceph consumer evidence does not name the cluster and principals of its external details", "")
+	}
+	principals := slices.Sorted(maps.Keys(e.Principals))
+	if e.RGWUser != "" {
+		principals = append(principals, "object user "+e.RGWUser)
+	}
+	identity := "cluster fsid " + e.FSID + " consumer " + name + " as " + strings.Join(principals, ", ")
+	if e.FSID == "" || len(principals) == 0 || len(identity) > maxConsumerIdentity || strings.IndexFunc(identity, func(c rune) bool { return c < 0x20 || c > 0x7e }) >= 0 {
+		return cephEvidenceMismatch.Fail("Ceph consumer evidence does not name the cluster and principals of its external details", "")
+	}
+	for i := range produced {
+		if produced[i].Name == ConsumerOutput {
+			produced[i].Identity = identity
+		}
+	}
+	return nil
+}
+
+const maxConsumerIdentity = 512
 
 func ConsumerPrincipalPrefix(owner, name string) string {
 	sum := sha256.Sum256([]byte("bootwright.storage-export.principal-v1\x00" + owner + "\x00" + name))
@@ -200,6 +224,9 @@ func (c ConsumerCapability) Apply(ctx context.Context, e lifecycle.Execution) (l
 	if err == nil && effect == reconciliation.EffectCompleted {
 		err = validateExportProduced(result.Produced, r, e.ApplyOperation)
 	}
+	if err == nil && effect == reconciliation.EffectCompleted {
+		err = IdentifyConsumerDetails(result.Produced, r.Name, result.Evidence)
+	}
 	outcome, ok := result.Outcome, result.Outcome.Settled()
 	if err != nil || effect != reconciliation.EffectCompleted || !ok {
 		lifecycle.ClearProduced(result.Produced)
@@ -226,6 +253,10 @@ func (c ConsumerCapability) Observe(ctx context.Context, e lifecycle.Execution) 
 	}
 	if effect == reconciliation.EffectCompleted {
 		if err := validateExportProduced(result.Produced, r, e.ApplyOperation); err != nil {
+			lifecycle.ClearProduced(result.Produced)
+			return unknown, nil
+		}
+		if err := IdentifyConsumerDetails(result.Produced, r.Name, result.Evidence); err != nil {
 			lifecycle.ClearProduced(result.Produced)
 			return unknown, nil
 		}

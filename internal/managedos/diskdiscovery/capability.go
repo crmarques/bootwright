@@ -258,31 +258,36 @@ func (Capability) SecretReferences(block reconciliation.Block) ([]string, error)
 }
 
 // Roots validates historical proof without live probing or substituting reports.
-func (c Capability) Roots(ctx context.Context, input lifecycle.PlanInput) (map[string]diskselection.Proof, error) {
+func (c Capability) Roots(ctx context.Context, input lifecycle.PlanInput) (map[string]diskselection.Proof, []string, error) {
 	requests, _, err := c.requests(ctx, input, false)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	proofs := map[string]diskselection.Proof{}
+	var pending []string
 	for _, r := range requests {
 		if r.Agent != nil || agentInventory(r) {
 			continue
 		}
 		report, found, err := c.completedInventory(ctx, input, r)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if !found && slices.Contains(input.Pendable, r.Identity.Object) {
+			pending = append(pending, r.Identity.Object)
+			continue
 		}
 		if !found {
-			return nil, discoveryInventoryMissing.Fail("Machine/"+r.Identity.Object+" has no completed disk discovery for the current policy and media", "run bootwright apply --context "+input.Context.Name+" to prepare inventory, or bootwright machine discover --context "+input.Context.Name+" --name "+r.Identity.Object+" --stage controller")
+			return nil, nil, discoveryInventoryMissing.Fail("Machine/"+r.Identity.Object+" has no completed disk discovery for the current policy and media", "run bootwright apply --context "+input.Context.Name+" to prepare inventory, or bootwright machine discover --context "+input.Context.Name+" --name "+r.Identity.Object+" --stage controller")
 		}
 		m, _ := input.State.Effective().Find(api.Machine, r.Identity.Object)
 		policy, err := diskselection.PolicyFromValue(substrate.MachineDiscoveryPolicy(m))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		protected, err := c.protectedClaims(input.State.Effective(), m)
 		if err != nil {
-			return nil, refusal("api.invariant", err.Error(), "select stable explicit Ceph data, DB and WAL paths from the recorded inventory")
+			return nil, nil, refusal("api.invariant", err.Error(), "select stable explicit Ceph data, DB and WAL paths from the recorded inventory")
 		}
 		proof, err := diskselection.Prove(report, report.Binding, policy, protected)
 		if err != nil {
@@ -295,11 +300,11 @@ func (c Capability) Roots(ctx context.Context, input lifecycle.PlanInput) (map[s
 			if report.Source == diskselection.SourceBMC {
 				remedy += ". If the BMC report omits needed facts, set spec.hardware.rootDisk.discover.inventory to boot after removing the current lifecycle ownership with destroy"
 			}
-			return nil, discoveryRootUnprovable.Fail("Machine/"+r.Identity.Object+": "+err.Error(), remedy)
+			return nil, nil, discoveryRootUnprovable.Fail("Machine/"+r.Identity.Object+": "+err.Error(), remedy)
 		}
 		proofs[r.Identity.Object] = proof
 	}
-	return proofs, nil
+	return proofs, pending, nil
 }
 
 func (c Capability) completedInventory(ctx context.Context, input lifecycle.PlanInput, r DiscoveryRequest) (diskselection.Report, bool, error) {
@@ -574,6 +579,15 @@ func completedDiscovery(block reconciliation.Block, evidence json.RawMessage) bo
 	}
 	proof, _, err := discoveryEvidence(evidence, block.RequestDigest)
 	return err == nil && proof.Completed && proof.Cleaned
+}
+
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	proof, report, err := discoveryEvidence(data, block.RequestDigest)
+	settled := proof.Cleaned && (verb == reconciliation.Destroy || proof.Completed)
+	if err != nil || !settled || proof.Completed && report.Validate() != nil {
+		return discoveryEvidenceMismatch.Fail("the disk discovery evidence of "+block.Object+" does not match its request", "")
+	}
+	return nil
 }
 
 func frozenCompletion(block reconciliation.Block) error {

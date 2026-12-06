@@ -1,6 +1,7 @@
 package ceph
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -245,14 +246,20 @@ func (PhysicalRetirementCapability) Quiescent(ctx context.Context, _ lifecycle.P
 }
 
 func (PhysicalRetirementCapability) RetiresHost(block, dependent reconciliation.Block, machine string) bool {
+	if !namesMachine(block.Request, machine) {
+		return false
+	}
 	request, err := DecodePhysicalRetirementRequest(block.Request)
-	if err != nil || block.ID != PhysicalRetirementBlockID(request.Cluster) || block.Object != request.Cluster ||
-		!usesPhysicalRetirement(dependent, request.Cluster) {
+	if err != nil || block.ID != PhysicalRetirementBlockID(request.Cluster) || block.Object != request.Cluster {
 		return false
 	}
 	return slices.ContainsFunc(request.Hosts, func(host PhysicalRetirementHost) bool {
 		return host.Machine == machine && host.RetainRoot && len(host.EraseTargets) == 0 && (len(host.Devices) == 0 || waivedDisks(block, machine))
-	})
+	}) && usesPhysicalRetirement(dependent, request.Cluster)
+}
+
+func namesMachine(request []byte, machine string) bool {
+	return strings.Trim(machine, "abcdefghijklmnopqrstuvwxyz0123456789-.") != "" || bytes.Contains(request, []byte(`"`+machine+`"`))
 }
 
 func waivedDisks(block reconciliation.Block, machine string) bool {

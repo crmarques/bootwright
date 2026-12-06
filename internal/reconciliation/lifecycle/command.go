@@ -38,10 +38,11 @@ type engine struct {
 	Service
 	command    command
 	invocation *applyInvocation
+	removals   *removalSizes
 }
 
 func (s Service) serving(c command) engine {
-	return engine{Service: s, command: c}
+	return engine{Service: s, command: c, removals: &removalSizes{fit: map[string]error{}}}
 }
 
 func planCommandOf(verb reconciliation.Verb, asked Command) (command, error) {

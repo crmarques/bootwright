@@ -189,6 +189,20 @@ func (MachineCapability) ObserveRemoval(_ context.Context, execution lifecycle.E
 	return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, lifecycle.DeclaredRemovalDefect(execution.Block)
 }
 
+func (MachineCapability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {
+	if verb == reconciliation.Destroy {
+		if len(evidence) != 0 {
+			return baremetalEvidenceMismatch.Fail("the machine release records evidence, but it is settled by declaration", "")
+		}
+		return nil
+	}
+	request, err := DecodeRequest(block.Request)
+	if err != nil {
+		return err
+	}
+	return ValidatePresence(evidence, request, block.RequestDigest)
+}
+
 // Quiescent is derived rather than probed. The removal takes back a claim,
 // which nothing reads, and leaves the machine and whatever runs on it exactly
 // as they are, so there is nothing a removal here could interrupt.

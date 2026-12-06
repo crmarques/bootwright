@@ -54,7 +54,7 @@ func TestRemainsGroupsRetainedEffectsByMachineAndPlace(t *testing.T) {
 	want := Remains{
 		{Machine: "a", Lines: []RemainsLine{
 			{Object: "the installed cluster c", Location: "cluster/c", Why: "released, left as it is"},
-			{Object: "serial:D1", Location: "machine/a/disk/serial:D1", Why: RemainsCleared},
+			{Object: "serial:D1", Location: "machine/a/disk/D1", Why: RemainsCleared},
 			{Object: "the server", Location: "machine/a/root", Why: "released, left as it is"},
 		}},
 		{Place: LocationController, Lines: []RemainsLine{
@@ -77,5 +77,41 @@ func TestRemainsGroupsRetainedEffectsByMachineAndPlace(t *testing.T) {
 	rooted.Impacts = nil
 	if lines := RemainsOf(Plan{Verb: Destroy, Blocks: []Block{rooted}})[0].Lines; len(lines) != 1 || lines[0].Object != RemainsRootDisk || lines[0].Why != RemainsCleared {
 		t.Fatalf("a root-cleared Machine reads %+v", lines)
+	}
+}
+
+func TestRemainsNameEveryClearedDiskOnceAtItsPlannedLocation(t *testing.T) {
+	relaxed := Block{BlockDefinition: BlockDefinition{ID: "machine-a", Kind: "Machine", Object: "a", Relaxation: RelaxMetadataClear,
+		Impacts: []string{"boot-offline-erase a", "relax-erase a (--authorize erase=a:metadataClear)", "metadata-clear serial:D1 (relaxed from logical-overwrite)", "metadata-clear /dev/sdb (relaxed from logical-overwrite)"},
+		Inverse: &Inverse{Covers: CoverageDataDisks, Effects: []LocatedEffect{
+			RemovedEffect(EffectDiskOverwrite, "machine/a/disk/D1", "the metadata regions of serial:D1"),
+			RemovedEffect(EffectDiskOverwrite, "machine/a/disk/hex:2f6465762f736462", "the metadata regions of /dev/sdb"),
+		}}}}
+	want := []RemainsLine{
+		{Object: "serial:D1", Location: "machine/a/disk/D1", Why: RemainsCleared},
+		{Object: "/dev/sdb", Location: "machine/a/disk/hex:2f6465762f736462", Why: RemainsCleared},
+	}
+	if got := RemainsOf(Plan{Verb: Destroy, Blocks: []Block{relaxed}}); len(got) != 1 || !reflect.DeepEqual(got[0].Lines, want) {
+		t.Fatalf("a destroy relaxed to metadataClear names its cleared data disks as %+v", got)
+	}
+	unplanned := relaxed
+	unplanned.Inverse = &Inverse{Covers: CoverageDataDisks}
+	for _, line := range RemainsOf(Plan{Verb: Destroy, Blocks: []Block{unplanned}})[0].Lines {
+		if _, err := ParseLocation(line.Location); err != nil {
+			t.Fatalf("a cleared disk without a planned effect is located outside the grammar: %+v", line)
+		}
+	}
+	rooted := relaxed
+	rooted.Impacts = []string{"metadata-clear /dev/sda", "metadata-clear serial:D1"}
+	rooted.Inverse = &Inverse{Covers: CoverageRootCleared, Effects: []LocatedEffect{
+		RemovedEffect(EffectDiskOverwrite, RootOf("a"), "the metadata regions of /dev/sda"),
+		RemovedEffect(EffectDiskOverwrite, "machine/a/disk/D1", "the metadata regions of serial:D1"),
+	}}
+	want = []RemainsLine{
+		{Object: "serial:D1", Location: "machine/a/disk/D1", Why: RemainsCleared},
+		{Object: RemainsRootDisk, Location: RootOf("a"), Why: RemainsCleared},
+	}
+	if got := RemainsOf(Plan{Verb: Destroy, Blocks: []Block{rooted}}); len(got) != 1 || !reflect.DeepEqual(got[0].Lines, want) {
+		t.Fatalf("a cleared root is named %+v, not once", got)
 	}
 }

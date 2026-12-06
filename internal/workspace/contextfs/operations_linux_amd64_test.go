@@ -379,7 +379,7 @@ func TestTheOperationAreaKeepsTheReservedBytesForTheLastRemoval(t *testing.T) {
 			return err
 		}
 		refused := diagnostics.Of(operations.Claim(ctx, applied, plan))
-		if len(refused) != 1 || refused[0].Code != "operations.retention-full" || !strings.Contains(refused[0].Message, fmt.Sprintf("retained the maximum number of lifecycle operations: its operation area holds %d of its 67108864 bytes", line+1)) {
+		if len(refused) != 1 || refused[0].Code != "operations.retention-full" || !strings.Contains(refused[0].Message, fmt.Sprintf("retained the maximum number of lifecycle operations: its operation area holds %d of its %d bytes", line+1, operationstore.MaxBytes)) {
 			t.Fatalf("a claim one byte past the line reported %+v, want its lifecycle.state refusal", refused)
 		}
 		if _, err := os.Stat(filepath.Join(area, applied)); !os.IsNotExist(err) {

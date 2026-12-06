@@ -680,3 +680,68 @@ func TestStandaloneEnrollmentPlansAClaimWithItsBoundBootstrapKey(t *testing.T) {
 		t.Fatal("the claim did not bind the bootstrap credential")
 	}
 }
+
+func TestTheHardwareClaimValidatesItsOwnEvidence(t *testing.T) {
+	block := servicesBlock(t)
+	execution := lifecycle.Execution{Block: block, Context: "lab", Attempt: 1}
+	runner := &scripted{result: lifecycle.RunResult{Outcome: "changed", Evidence: evidenceOf(t, block.RequestDigest, "52:54:00:9a:1b:01")}}
+	applied, err := New(runner).Apply(context.Background(), execution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed, err := New(runner).Observe(context.Background(), execution)
+	if err != nil || observed.Effect != reconciliation.EffectCompleted {
+		t.Fatalf("observed %+v (%v)", observed, err)
+	}
+	bootstrapped := block
+	request, err := DecodeRequest(block.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Bootstrap = &machine.Bootstrap{Auth: "askPassword", Sudo: true, SudoPrompt: true}
+	request.Placement.User, request.Placement.Privilege = "automation", "sudo"
+	if bootstrapped.Request, err = request.Canonical(); err != nil {
+		t.Fatal(err)
+	}
+	reader := func(context.Context, string, machine.Placement, machine.Bootstrap, map[string]secrets.Material) ([]string, error) {
+		return []string{"52:54:00:9a:1b:01"}, nil
+	}
+	borrowed, err := New(nil).WithBootstrap(reader, nil).Apply(context.Background(), lifecycle.Execution{Block: bootstrapped, Context: "lab", Attempt: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	capability := New(nil)
+	for name, data := range map[string]json.RawMessage{"apply": applied.Evidence, "observe": observed.Evidence, "bootstrap": borrowed.Evidence} {
+		if err := capability.ValidateEvidence(block, reconciliation.Apply, data); err != nil {
+			t.Fatalf("own %s evidence refused: %v", name, err)
+		}
+	}
+	if err := capability.ValidateEvidence(block, reconciliation.Destroy, nil); err != nil {
+		t.Fatalf("the declared release's empty evidence refused: %v", err)
+	}
+	own := applied.Evidence
+	incomplete, err := json.Marshal(Evidence{Addresses: []string{}, Absent: true, Request: block.RequestDigest, Version: EvidenceVersion})
+	if err != nil {
+		t.Fatal(err)
+	}
+	versioned, err := json.Marshal(Evidence{Addresses: []string{}, Postcondition: true, Request: block.RequestDigest, Version: "machine-hardware-evidence-v0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		verb reconciliation.Verb
+		data json.RawMessage
+	}{
+		"undecodable":      {reconciliation.Apply, json.RawMessage("[")},
+		"unknown member":   {reconciliation.Apply, append(own[:len(own)-1:len(own)-1], `,"extra":1}`...)},
+		"another request":  {reconciliation.Apply, evidenceOf(t, strings.Repeat("b", 64), "52:54:00:9a:1b:01")},
+		"no read":          {reconciliation.Apply, incomplete},
+		"another version":  {reconciliation.Apply, versioned},
+		"nil apply":        {reconciliation.Apply, nil},
+		"release evidence": {reconciliation.Destroy, own},
+	} {
+		if capability.ValidateEvidence(block, c.verb, c.data) == nil {
+			t.Fatalf("%s evidence accepted", name)
+		}
+	}
+}

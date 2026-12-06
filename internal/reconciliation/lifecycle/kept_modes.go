@@ -9,7 +9,7 @@ import (
 type keptMode struct{ onKept, onReleased, reason string }
 
 func (s Service) keptModes(plan reconciliation.Plan, phases removalPhases) (map[string]keptMode, error) {
-	roles, waived := s.survivorRoles(plan), waivedRoots(plan)
+	roles, waived, steps := s.survivorRoles(plan), waivedRoots(plan), s.candidateSteps(plan)
 	modes := map[string]keptMode{}
 	for _, block := range plan.Blocks {
 		if reconciliation.IsStopGate(block.BlockDefinition) {
@@ -20,7 +20,7 @@ func (s Service) keptModes(plan reconciliation.Plan, phases removalPhases) (map[
 			return nil, err
 		}
 		seen := withWaivedRoots(block, waived)
-		modes[block.ID] = keptMode{onKept: onKept, reason: reason, onReleased: s.onReleased(plan, seen, phases.needs[block.ID], s.survivingHosts(seen, roles))}
+		modes[block.ID] = keptMode{onKept: onKept, reason: reason, onReleased: s.onReleased(plan, steps, seen, phases.needs[block.ID], s.survivingHosts(seen, roles))}
 	}
 	return modes, nil
 }
@@ -68,7 +68,7 @@ func (s Service) runsWhileKept(block reconciliation.Block, facts Facts) bool {
 	return slices.ContainsFunc(rows, func(row reconciliation.HostNeed) bool { return row.Power == reconciliation.PowerOn })
 }
 
-func (s Service) onReleased(plan reconciliation.Plan, block reconciliation.Block, need string, survives map[string]bool) string {
+func (s Service) onReleased(plan reconciliation.Plan, steps map[string]candidateStep, block reconciliation.Block, need string, survives map[string]bool) string {
 	if need == "" {
 		return reconciliation.OnReleasedLeaves
 	}
@@ -79,10 +79,10 @@ func (s Service) onReleased(plan reconciliation.Plan, block reconciliation.Block
 		}
 		met, erased := false, true
 		for _, candidate := range plan.Blocks {
-			if candidate.ID == block.ID || reconciliation.IsStopGate(candidate.BlockDefinition) || !s.meetsNeed(candidate, block, need, machine) {
+			if candidate.ID == block.ID || reconciliation.IsStopGate(candidate.BlockDefinition) || !s.meetsNeed(steps[candidate.ID], candidate, block, need, machine) {
 				continue
 			}
-			met, erased = true, erased && s.erases(candidate, block, need, machine)
+			met, erased = true, erased && s.erases(steps[candidate.ID], candidate, block, need, machine)
 		}
 		switch {
 		case !met:
@@ -94,13 +94,13 @@ func (s Service) onReleased(plan reconciliation.Plan, block reconciliation.Block
 	return mode
 }
 
-func (s Service) erases(candidate, block reconciliation.Block, need, machine string) bool {
-	if terminal, retires := s.capabilityOf(candidate).(HostRetirement); retires && need == reconciliation.NeedHostReleased && terminal.RetiresHost(candidate, block, machine) {
+func (s Service) erases(step candidateStep, candidate, block reconciliation.Block, need, machine string) bool {
+	if step.retiresHost(candidate, block, need, machine) {
 		return !slices.ContainsFunc(relaxedLoci(candidate), func(part reconciliation.RelaxedLocus) bool {
 			return part.Machine == machine && part.Method == EraseRetain
 		})
 	}
-	return slices.Contains([]string{reconciliation.CoverageRootErased, reconciliation.CoverageRootCleared, reconciliation.CoverageDataDisks}, s.coverage(candidate))
+	return slices.Contains([]string{reconciliation.CoverageRootErased, reconciliation.CoverageRootCleared, reconciliation.CoverageDataDisks}, step.coverage)
 }
 
 func withModes(inverse *reconciliation.Inverse, mode keptMode) *reconciliation.Inverse {

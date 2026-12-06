@@ -27,6 +27,7 @@ type Capability struct {
 	consumes    map[string][]string
 	effects     map[string][]reconciliation.LocatedEffect
 	impacts     map[string][]string
+	rejects     map[string]error
 }
 
 func (c *Capability) Plan(context.Context, lifecycle.PlanInput) (lifecycle.CapabilityPlan, error) {
@@ -142,6 +143,21 @@ func (c *Capability) Observe(_ context.Context, _ lifecycle.Execution) (lifecycl
 
 func (c *Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
 	return c.Observe(ctx, execution)
+}
+
+func (c *Capability) ValidateEvidence(block reconciliation.Block, _ reconciliation.Verb, _ json.RawMessage) error {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return c.rejects[block.ID]
+}
+
+func (c *Capability) RejectEvidence(block string, err error) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if c.rejects == nil {
+		c.rejects = map[string]error{}
+	}
+	c.rejects[block] = err
 }
 
 type deleting struct {

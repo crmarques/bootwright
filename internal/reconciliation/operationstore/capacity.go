@@ -30,6 +30,20 @@ func RemovalBlocks(plan reconciliation.Plan) int {
 	return len(plan.Blocks) + reconciliation.StopGateBound(plan)
 }
 
+func LargestAdmittedPlan() int {
+	blocks := 0
+	for worstCaseFits(blocks + 1) {
+		blocks++
+	}
+	return blocks
+}
+
+func worstCaseFits(blocks int) bool {
+	registration := MaxPlanBytes + MaxOperationBytes + MaxIndexBytes
+	own, room := removalPass(blocks, registration), RoomOf(2*blocks, registration)
+	return own.entries-1+room.Entries <= MaxEntries && own.bytes+room.Bytes <= MaxBytes
+}
+
 func removalPass(blocks, registration int) reservation {
 	return reservation{entries: 4 + 3*blocks + 1, bytes: int64(registration) + int64(blocks)*FirstPassBlockBytes}
 }

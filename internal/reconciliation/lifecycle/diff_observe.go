@@ -237,6 +237,7 @@ func (s Service) inspect(ctx context.Context, view RunView, store recordReader, 
 			return err
 		}
 		observed, err := capability.Observe(ctx, execution)
+		observed = acceptedObservation(capability, block, reconciliation.Apply, observed, err)
 		ClearProduced(observed.Produced)
 		observed.Produced = nil
 		observation = observed

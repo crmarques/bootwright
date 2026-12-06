@@ -25,6 +25,7 @@ type fillCapability interface {
 	ObserveRemoval(context.Context, lifecycle.Execution) (lifecycle.Observation, error)
 	Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error)
 	Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool)
+	ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error
 	SecretReferences(reconciliation.Block) ([]string, error)
 	SecretClasses(reconciliation.Block) (secrets.Classes, error)
 	ProveBinding(context.Context, string, reconciliation.Block, map[string]secrets.Material) error
@@ -243,6 +244,28 @@ func (c fill[R, E]) Unresolved(verb reconciliation.Verb, block reconciliation.Bl
 		return lifecycle.Unresolved{}, false
 	}
 	return lifecycle.Drifted(verb, c.subject(request), lifecycle.PlacedOn(c.placement(request)), c.drift(evidence, request))
+}
+
+func (c fill[R, E]) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	removal := verb == reconciliation.Destroy
+	if removal && c.takenBack != nil {
+		if len(data) != 0 {
+			return mirrorEvidenceMismatch.Fail("the "+c.noun+" is taken back by its registry and records no removal evidence", "")
+		}
+		return nil
+	}
+	request, err := c.decode(block.Request)
+	if err != nil {
+		return err
+	}
+	evidence, err := c.decodeProof(data, block.RequestDigest)
+	if err != nil {
+		return err
+	}
+	if c.effect(evidence, request, removal) != reconciliation.EffectCompleted {
+		return mirrorEvidenceMismatch.Fail("the "+c.noun+" evidence does not prove its "+string(verb)+" complete", "")
+	}
+	return nil
 }
 
 func (c fill[R, E]) ProveBinding(_ context.Context, contextName string, block reconciliation.Block, material map[string]secrets.Material) error {

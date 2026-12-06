@@ -1,6 +1,7 @@
 package hardware
 
 import (
+	"encoding/json"
 	"regexp"
 	"slices"
 
@@ -46,4 +47,15 @@ func presence(data []byte, digest string) (Evidence, error) {
 		return Evidence{}, hardwareEvidenceIncomplete.Fail("the machine hardware evidence proves no complete read of its host's permanent hardware addresses", "")
 	}
 	return evidence, nil
+}
+
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	if verb == reconciliation.Destroy {
+		if len(data) != 0 {
+			return hardwareEvidenceMalformed.Fail("the machine hardware release records evidence, but it is settled by declaration", "")
+		}
+		return nil
+	}
+	_, err := presence(data, block.RequestDigest)
+	return err
 }

@@ -61,8 +61,12 @@ func (d decider) planRestore(ctx context.Context, view View, store recordReader,
 	if err == nil {
 		err = d.planner.refuseUnsupported(state, scope)
 	}
+	var pendable []string
 	if err == nil {
-		planned.fresh, planned.binding, err = d.planner.planFrom(ctx, view, state, scope)
+		pendable, err = d.planner.pendable(ctx, view, state, d.selection, false, chain.definitions())
+	}
+	if err == nil {
+		planned.fresh, planned.binding, err = d.planner.planFrom(ctx, view, state, scope, pendable)
 	}
 	planned.judged = planned.fresh
 	if err == nil {
@@ -72,7 +76,7 @@ func (d decider) planRestore(ctx context.Context, view View, store recordReader,
 		taken := func(ctx context.Context, store recordReader, _ lineageMember) ([]lineageMember, error) {
 			return sourceLineage(ctx, store, removal.Source)
 		}
-		planned.judged, _, err = d.planner.planFromEvidence(ctx, view, state, nil, taken)
+		planned.judged, _, err = d.planner.planFromEvidence(ctx, view, state, nil, taken, pendable)
 	}
 	planned.unplanned = err
 	return planned, nil
@@ -258,6 +262,9 @@ func (d decider) restoring(ctx context.Context, view View, store decisionRecords
 	merged, err := chain.merged(added)
 	if err != nil {
 		return operationPlan{}, unremovable(head, err)
+	}
+	if err := d.planner.refuseUnfitRemoval(ctx, merged); err != nil {
+		return operationPlan{}, err
 	}
 	if err := d.proofs.restoreProved(ctx, view, chain, live, added); err != nil {
 		return operationPlan{}, err

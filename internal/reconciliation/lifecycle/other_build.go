@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
-
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -104,7 +103,7 @@ func (s Service) freshApply(ctx context.Context, view View, operation operations
 	if err != nil {
 		return frozen
 	}
-	fresh, _, err := s.serving(command{}).planFrom(ctx, view, state, nil)
+	fresh, _, err := s.serving(command{}).planFrom(ctx, view, state, nil, nil)
 	if err != nil {
 		return frozen
 	}

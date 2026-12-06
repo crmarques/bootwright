@@ -21,6 +21,13 @@ const (
 	Implementation = "machine-enrollment-v1"
 )
 
+const (
+	stateCreated = "created"
+	stateFound   = "found"
+	stateRemoved = "removed"
+	stateAbsent  = "absent"
+)
+
 type Request struct {
 	Bootstrap     machine.Bootstrap `json:"bootstrap"`
 	ClusterKeyRef string            `json:"clusterKeyRef,omitempty"`
@@ -244,14 +251,18 @@ func (c Capability) CheckStart(ctx context.Context, p lifecycle.Probe) error {
 }
 
 func (c Capability) Apply(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	return c.effect(ctx, e, "apply", "ready")
+	return c.effect(ctx, e, "apply", "ready", stateCreated, stateFound)
 }
 
 func (c Capability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	return c.effect(ctx, e, "destroy", "absent")
+	return c.effect(ctx, e, "destroy", "absent", stateRemoved, stateAbsent)
 }
 
-func (c Capability) effect(ctx context.Context, e lifecycle.Execution, mode, want string) (lifecycle.Result, error) {
+func (c Capability) effect(ctx context.Context, e lifecycle.Execution, mode, want, wrote, found string) (lifecycle.Result, error) {
+	before, err := c.run(ctx, e, "observe", false)
+	if err != nil {
+		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
+	}
 	observed, err := c.run(ctx, e, mode, mode == "apply")
 	if err != nil {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
@@ -259,7 +270,10 @@ func (c Capability) effect(ctx context.Context, e lifecycle.Execution, mode, wan
 	if observed != want {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, fmt.Errorf("enrollment postcondition was not proved")
 	}
-	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: evidence(e, observed)}, nil
+	if before == want {
+		return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: evidence(e, found)}, nil
+	}
+	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: evidence(e, wrote)}, nil
 }
 
 func (c Capability) Observe(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
@@ -322,6 +336,25 @@ type Evidence struct {
 func evidence(e lifecycle.Execution, condition string) json.RawMessage {
 	data, _ := json.Marshal(Evidence{e.Block.RequestDigest, condition})
 	return data
+}
+
+func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, data json.RawMessage) error {
+	request, err := decode(block)
+	if err != nil {
+		return err
+	}
+	recorded, err := reconciliation.DecodeEvidence[Evidence](data, 1<<10, "machine enrollment")
+	if err != nil {
+		return err
+	}
+	states := []string{stateCreated, stateFound, "ready"}
+	if verb == reconciliation.Destroy {
+		states = []string{stateRemoved, stateAbsent}
+	}
+	if recorded.Request != block.RequestDigest || !slices.Contains(states, recorded.State) {
+		return refused(request.Placement, "its recorded enrollment evidence", "report the refusal as a defect: the evidence names another request or a state its "+string(verb)+" never records")
+	}
+	return nil
 }
 
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
