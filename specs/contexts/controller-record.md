@@ -132,9 +132,15 @@ identities, 4096 bindings and 256 reservations of at most 128 keys of 256 bytes
 each: a claim holds at most 64 keys, and an SSH-placed claim publishes each in
 both its address and its host-key form (D188). The 4 MiB state bound is reached
 before 256 reservations of 128 maximal keys, and a publication past it
-refuses `context.state`, "persisted record exceeds its encoding limit", before
-it writes anything
-(`TestAReservationSetPastTheRecordByteBoundRefusesWritingNothing`). Controller records allow nesting depth 16 and 32 fields per object;
+refuses `controller.conflict` before it writes anything, naming the bytes it
+would need and the part it grew (host reservations, bindings, tool sources or
+tool areas) with that part's exit below, and for reservations and bindings the
+contexts holding the most entries
+(`TestAReservationSetPastTheRecordByteBoundRefusesWritingNothing`). Only
+reservations and tool sources reach the byte bound alone; 4096 bindings and 16
+tool areas at their longest fit with room
+(`TestEachCountedBoundAtItsWorstCaseFitsOrRefusesWithItsPartsExit`). The
+initialization and rebind publications stay `context.state`. Controller records allow nesting depth 16 and 32 fields per object;
 other durable records keep their own bounds. An apply whose reservations would
 take the record past 256 entries refuses with `controller.conflict` before it
 publishes them, naming that bound, the entries it needs and those other
@@ -166,10 +172,6 @@ package installed as the discard above does, and `bootwright install`
 (`TestToolSourcesPastTheBoundNameTheFreshStoreExit`). The
 [uninstall flow](../controller.md#the-uninstall-flow) owns what uninstall
 refuses.
-
-Not yet met: the byte-bound refusal names no operator remedy, as the entry,
-area and tool-source bounds do; tracked as
-[B1782](../milestones/m1.md#b1782).
 
 A tool area is bounded to 8 GiB total,
 1 GiB per file, 32768 entries and depth 32. Symlinks, hard links, nested
@@ -255,7 +257,9 @@ NEVRA, its repository and `installedBy`, a setup run ID or
 `present before bootwright`, and `added`, the
 [packages its install transactions added](../controller.md#host-packages),
 each `{nevra, installTime}`, sorted by NEVRA and at most 1024, which alone
-decides what uninstall removes; `pending.added` holds the set of a package
+decides what uninstall removes; past 1024 the set is empty and the optional
+`addedOverflow` member, true, is present on the receipt and on the pending
+intent, and uninstall then removes no package; `pending.added` holds the set of a package
 step that completed before the receipt. `pending.transaction`,
 `{start, held}`, is written before dnf runs: the transaction's start in Unix
 seconds and the sorted, distinct `name.arch` of every package held before it,

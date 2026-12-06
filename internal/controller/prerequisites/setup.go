@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
 const (
@@ -196,14 +198,16 @@ func (s Service) apply(ctx context.Context, tx SetupTransaction, current *inspec
 	var added []InstalledPackage
 	var transaction *PendingTransaction
 	var interrupted []string
+	overflowed := false
 	if state.Pending != nil {
 		id, started, added, transaction, interrupted = state.Pending.ID, state.Pending.StartedAt, state.Pending.Added, state.Pending.Transaction, slices.Clone(state.Pending.Requested)
+		overflowed = state.Pending.AddedOverflow
 		requested = append(requested, state.Pending.Requested...)
 	}
 	slices.Sort(requested)
 	requested = slices.Compact(requested)
 	state.Pending = &PendingSetup{ID: id, PlanDigest: current.planDigest(s.ports.Lock), Actions: slices.Clone(steps), StartedAt: started, Requested: requested,
-		Added: MergeAdded(added), Transaction: transaction}
+		Added: MergeAdded(added), Transaction: transaction, AddedOverflow: overflowed}
 	current.report.Progress = make([]ActionProgress, len(steps))
 	for index, step := range steps {
 		current.report.Progress[index] = ActionProgress{ID: step, Phase: "planned"}
@@ -292,7 +296,8 @@ func (s Service) install(ctx context.Context, tx SetupTransaction, current *insp
 	if err != nil {
 		return nil, err
 	}
-	return evidence, closeTransaction(state.Pending, own)
+	closeTransaction(state.Pending, own)
+	return evidence, nil
 }
 
 func (s Service) settleTransaction(ctx context.Context, tx SetupTransaction, state *SetupState, requested []string) error {
@@ -309,19 +314,13 @@ func (s Service) settleTransaction(ctx context.Context, tx SetupTransaction, sta
 	if err != nil {
 		return err
 	}
-	if err := closeTransaction(state.Pending, resumed); err != nil {
-		return err
-	}
+	closeTransaction(state.Pending, resumed)
 	return tx.Record(ctx, *state)
 }
 
-func closeTransaction(pending *PendingSetup, transaction []InstalledPackage) error {
-	added := MergeAdded(transaction, pending.Added)
-	if err := addedBound(added); err != nil {
-		return err
-	}
-	pending.Added, pending.Transaction = added, nil
-	return nil
+func closeTransaction(pending *PendingSetup, transaction []InstalledPackage) {
+	pending.Added, pending.AddedOverflow = boundedAdded(MergeAdded(transaction, pending.Added), pending.AddedOverflow)
+	pending.Transaction = nil
 }
 
 func (s Service) prepareRuntime(ctx context.Context, tx SetupTransaction, current *inspection) error {
@@ -383,14 +382,16 @@ func (s Service) recordReceipt(ctx context.Context, tx SetupTransaction, current
 		return err
 	}
 	var added []InstalledPackage
+	overflowed := false
 	if state.Pending != nil {
-		added = StillInstalled(state.Pending.Added, snapshot)
+		added, overflowed = StillInstalled(state.Pending.Added, snapshot), state.Pending.AddedOverflow
 	}
 	if previous != nil {
-		added = MergeAdded(added, StillInstalled(previous.Added, snapshot))
+		added, overflowed = MergeAdded(added, StillInstalled(previous.Added, snapshot)), overflowed || previous.AddedOverflow
 	}
-	if err := addedBound(added); err != nil {
-		return err
+	added, overflowed = boundedAdded(added, overflowed)
+	if overflowed {
+		current.report.Warnings = append(current.report.Warnings, diagnostics.Diagnostic{Severity: "warning", Code: AddedOverflowCode, Message: addedOverflowText})
 	}
 	interpreter, release := current.interpreter, current.release
 	receipt := HostReceipt{
@@ -401,7 +402,7 @@ func (s Service) recordReceipt(ctx context.Context, tx SetupTransaction, current
 			ABI: interpreter.ABI, AnsibleCore: current.runtime.AnsibleCore},
 		Closure:  RuntimeClosureDigest(s.ports.Lock.Digest, interpreter.ABI),
 		Packages: packages,
-		Added:    MergeAdded(added),
+		Added:    added, AddedOverflow: overflowed,
 	}
 	if state.Runtimes.Current != current.runtime.Digest {
 		if state.Runtimes.Current != "" {
@@ -482,10 +483,14 @@ func setupOutput(ctx context.Context, tx SetupTransaction) (string, SetupRun, er
 	return id, discardedSetupRun{}, nil
 }
 
-func addedBound(added []InstalledPackage) error {
-	if len(added) > MaxAddedPackages {
-		return failure("controller.install", "the install transactions added more than "+strconv.Itoa(MaxAddedPackages)+" packages, which the install record cannot hold",
-			"run "+uninstallInvocation+" --keep-packages, which leaves every host package and removes Bootwright's state on this host, then run bootwright install again")
+const AddedOverflowCode = "controller.added-set-overflow"
+
+var addedOverflowText = "the install record cannot hold the set of packages Bootwright added (more than " + strconv.Itoa(MaxAddedPackages) +
+	"), so it records none and uninstall keeps every host package"
+
+func boundedAdded(added []InstalledPackage, overflowed bool) ([]InstalledPackage, bool) {
+	if overflowed || len(added) > MaxAddedPackages {
+		return []InstalledPackage{}, true
 	}
-	return nil
+	return MergeAdded(added), false
 }

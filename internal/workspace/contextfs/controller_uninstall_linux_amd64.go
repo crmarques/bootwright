@@ -155,6 +155,7 @@ func (s *Store) Uninstall(ctx context.Context, callback func(prerequisites.Unins
 		for _, file := range held {
 			kernel.UnlockAndClose(file)
 		}
+		s.removeIdleHolders()
 	}()
 	parents, err := s.uninstallParents(tx, &view, uid, gid, &held)
 	if err != nil {
@@ -244,9 +245,14 @@ func (s *Store) inspectStoreForUninstall(ctx context.Context, tx *uninstallTrans
 	}
 	*releases = append(*releases, func() { root.File.Close() })
 	if err := kernel.Lock(root); err != nil {
+		var busy *kernel.BusyError
+		if errors.As(err, &busy) {
+			return kernel.Busy("context state is held by another command, " + s.rootHolder(root))
+		}
 		return safeError(err)
 	}
 	*releases = append(*releases, func() { syscall.Flock(int(root.File.Fd()), syscall.LOCK_UN) })
+	*releases = append(*releases, s.recordHolder(holderRootLock, holderExclusive, "", root.Identity.Ino))
 	release, err := s.inspectRootForUninstall(ctx, parent, root, view)
 	*releases = append(*releases, release)
 	if err != nil {

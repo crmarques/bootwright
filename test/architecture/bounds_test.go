@@ -88,6 +88,8 @@ func documentedBounds() []documentedBound {
 		{contexts, "| Bytes one client source declares | %s |", "internal/controller/bundlelocal/tools.go", "maxToolSourceBytes", nil, true},
 		{contexts, "| [Bounded runs](cli/output.md#bounded-run-output) one context's runs area keeps | %s |", boundedRuns, "maxBoundedRuns", nil, false},
 		{contexts, "| Root lock wait of a mutator | %s |", "internal/workspace/contextfs/files_linux_amd64.go", "rootLockWait", &application{runner: "awaitRoot"}, false},
+		{contexts, "| [Lease wait](contexts/locks.md#lease-waits) of a transaction after effects | %s |", "internal/workspace/contextfs/files_linux_amd64.go", "leaseLockWait", &application{runner: "awaitLease"}, false},
+		{contexts, "| [Read wait](contexts/locks.md#read-waits) for the shared root hold | %s |", "internal/workspace/contextfs/files_linux_amd64.go", "readLockWait", &application{runner: "awaitRead"}, false},
 		{contexts, "| Lifecycle operations one context retains | %s |", operations, "MaxOperations", nil, false},
 		{contexts, "| Apply invocations, continuation ceiling, ledger bytes | %s, 4096 and 2 MiB |", invocations, "MaxApplyInvocations", nil, false},
 		{contexts, "| Apply invocations, continuation ceiling, ledger bytes | 256, %s and 2 MiB |", invocations, "MaxInvocationReceipts", nil, false},

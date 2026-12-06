@@ -26,9 +26,10 @@ packages already present ([D178](milestones/backlog.md#d178)).
 | Context | The binding between this context and this host ([binding](contexts.md#controller-relationship-and-host-binding)). | the context's first `apply` |
 | Context | A positive kernel FIPS mode, when the graph selects a FIPS cluster ([adapter boundary](openshift-clusters.md#adapter-boundary)). | the operator; `apply --dry-run` and `apply` refuse `controller.unsupported` without it |
 
-A host prepared once therefore serves every context later created on it, and a
-context that selects nothing beyond the baseline, and whose binding names no
-tool area, needs no controller stage.
+A host prepared once therefore serves every context later created on it. Every
+context's apply still plans its controller stage: one that selects nothing
+beyond the baseline runs it with an empty request, which binds the host and
+names no tool area.
 The [Environment-selected controller Machine](api/environment.md#controller-machine)
 names the host a context expects to run on; `install` never reads it.
 
@@ -87,11 +88,12 @@ host's OpenSSL and crypto-policy and the runtime carries no OpenSSL of its own
 `install --check` and the controller checks of `apply --dry-run` report the
 kernel's FIPS mode as the informational `fips-mode` check, with that statement
 when it is enabled. With no selected FIPS cluster, values of 0 and 1 and an
-absent flag leave readiness, the plan and the next command unchanged; a
-selected FIPS cluster requires the flag to be 1
-([adapter boundary](openshift-clusters.md#adapter-boundary)). An unreadable or invalid flag refuses with
-`controller.unsupported`, which [B414](milestones/backlog.md#b414) would report
-as not verified instead. Bootwright claims no FIPS compliance; a
+absent flag leave readiness, the plan and the next command unchanged, and so
+does an unreadable or invalid flag, which the check reports as `not verified`
+with Bootwright's own bounded reason and never the flag's text; a selected FIPS
+cluster requires the flag to be 1 and refuses an unreadable or invalid one with
+`controller.unsupported`
+([adapter boundary](openshift-clusters.md#adapter-boundary)). Bootwright claims no FIPS compliance; a
 FIPS-qualified runtime is parked as [B331](milestones/backlog.md#b331).
 
 ## The runtime lock
@@ -240,6 +242,21 @@ setup remedy. Each refusal keeps that code and remedy whatever the setup store
 reports for the transaction it ran in. `status` changes nothing: it never rebuilds, and offers
 `bootwright install` while the directory is missing.
 
+**Continuation runtime.** A continuation runs in the runtime of the
+[execution closure](state-reconciliation.md#dependency-safety-during-recovery)
+its operation froze, not the receipt's: under this build's lock a closure of
+another locked ABI names the runtime on `/usr/bin/python<ABI>`, which the
+continuation locates and rebuilds from the cache under the same conditions,
+that interpreter qualifying in place of the receipt's. Apply never rewrites
+the receipt. When that interpreter no longer qualifies or the cache lacks one
+of its wheels, it refuses `engine.runtime-unprepared` naming the Python it
+registered with and the reason, with the exits that remain (the removal that
+takes back what it owns, or the deletion that abandons it), never an install,
+which keeps only the Python it selects. Setup keeps the current and previous
+runtimes and their wheels, so one install that moves the receipt to another
+ABI leaves a frozen runtime in place; setup keeps an ABI an unfinished
+operation froze only while its runtime is the current or previous one.
+
 **Automation.** The automation is no part of any setup identity. Each
 invocation that launches Ansible extracts the embedded tree once into
 root-owned staging under `/var/lib/bootwright-staging`, reads it back against
@@ -359,18 +376,16 @@ forward every earlier install's set beside this one's, keeping only the
 members a fresh listing still reports with the recorded install time, so a
 package removed, or removed and installed again, drops out
 (`TestACarriedAddedSetDropsWhatIsGone`). The set holds at most 1024 packages;
-past it the install refuses `controller.install` with the remedy of running
-`uninstall --keep-packages`, which leaves every host package and
-works while a pending intent remains, then `install` again
-(`TestTheAddedSetBoundNamesARemedy`). That remedy needs a host that holds no
-context, because uninstall refuses a registry that names one
-([uninstall refusals](#the-uninstall-flow)).
+past it setup goes on and records an empty set with the `addedOverflow` flag
+on the pending intent and the receipt, reports the informational
+`controller.added-set-overflow` line, and never records a partial set again,
+because the flag stays once set and every later install carries it. Uninstall
+then removes no package, with or without `--keep-packages`, and its plan and
+result say the install record could not hold the set, so it keeps every host
+package (`TestTheAddedSetPastItsBoundIsRecordedAsOverflowAndStaysSo`,
+`TestAnUninstallOfAnOverflowedAddedSetKeepsEveryPackageAndSaysWhy`).
 A package another tool installs in its own rpm transaction during the dnf
 transaction therefore refuses the install rather than counting as added. The set is never read from dnf's output.
-
-Not yet met: a host that holds a context and carries an added set past the
-bound has no exit short of destroying every environment and deleting every
-context; tracked as [B1780](milestones/m1.md#b1780).
 
 `rpm` and `dnf` get a clean environment, `LC_ALL=C` and
 `PATH=/usr/sbin:/usr/bin`, stdin from `/dev/null`, a bounded run time and
@@ -407,9 +422,9 @@ that remains missing or unverified, even when a preview marks it pending.
 Each check carries its scope, so a negative report names the one command that settles it: `install` for a host prerequisite,
 and that context's own `apply --stage controller --context <name>` for anything
 its graph selects. A context whose graph selects no target client and no stage
-closure of the [host package](#host-packages) table has no controller stage,
-so its only context check, the binding, names `apply --context <name>`, whose
-first apply publishes it. The report's next command and the diagnostic's remedy are
+closure of the [host package](#host-packages) table still has a controller
+stage, so its only context check, the binding, names
+`apply --stage controller --context <name>` too. The report's next command and the diagnostic's remedy are
 that one decision. An unmet host prerequisite always wins, because the
 prerequisites a context adds cannot be prepared on an unprepared host. Global
 SSH flags remain unconsumed by these checks.
@@ -465,8 +480,9 @@ this host, whole ([D244](milestones/backlog.md#d244)): the store
 `/var/lib/bootwright`, the staging directory `/var/lib/bootwright-staging`,
 the [log root](contexts.md#log-root) `/var/log/bootwright`, the
 [hosted root](contexts.md#hosted-root) `/var/lib/bootwright-hosted` with any
-physical-erase receipts under `machines/<machine>/erase/<op>`, and the libvirt
-image prefix `/var/lib/libvirt/images/bootwright` when it is empty, so the
+physical-erase receipts under `machines/<machine>/erase/<op>`, the
+[holder root](contexts/locks.md#holder-records) `/run/bootwright-holders` when
+no live record remains, and the libvirt image prefix `/var/lib/libvirt/images/bootwright` when it is empty, so the
 host is as it was before its first install apart from what the operator or a
 context's controller stage added. No context remains, so no operation can
 read what those roots hold again. It never removes the Bootwright executable,
@@ -675,11 +691,14 @@ requirement by name, `install-host-package <requirement>`; planning reads no
 host, so it names what the closures require, and a requirement the host
 already provides is left as it is.
 
-Target clients are selected by the admitted graph: OpenShift/OKD clients
+Target clients are selected only by the steps that run them: a container
+cluster's install and a provider arm's Machines
+(`TestEveryToolConsumerIsAStepOwningObject`). OpenShift/OKD clients
 (`oc`, `kubectl`) and installer match the selected release; Kubernetes
 consumers select Helm. A vSphere provider uses pyVmomi in the locked Python runtime;
-a referenced KubeVirt provider, and an add-on or package providing `kubevirt`
-on a bound cluster, select upstream `virtctl`. They resolve under the version
+a KubeVirt provider some Machine references selects upstream `virtctl`. An
+add-on or package providing `kubevirt` selects nothing, since no add-on step
+runs `virtctl`. They resolve under the version
 intent the Environment's [`dependencyVersions`](api/environment.md#dependency-versions)
 declares. OpenShift/OKD installer and clients remain tied to the target
 release. A cluster pinned to a release image still selects its clients from
@@ -731,14 +750,14 @@ widening of [publisher authenticity](security.md#cryptography-and-supply-chain):
 | `govc` | the `vmware/govmomi` GitHub release | the release asset's digest, else the release's `checksums.txt` |
 | `virtctl` | the `kubevirt/kubevirt` GitHub release | the release asset's digest; a release without one refuses |
 
-A context that selects nothing beyond the host
-baseline contributes no block once its binding names no tool area; while its
-binding still names one, it contributes the block, which selects no tool,
-clears `tools` and retires what no binding names.
-
-Not yet met: a context whose binding names a tool area and whose selection
-drops to the host baseline runs no stage, so its binding keeps naming that area
-until the context is deleted; tracked as [B1781](milestones/m1.md#b1781).
+The stage is planned on every apply. A context that selects nothing beyond the
+host baseline contributes the one block with an empty request: no tool, no
+package, every closure off and the route. Its run clears `tools` on the
+binding and retires every sealed area no binding names, so a context whose
+selection drops to the baseline gives back the area its earlier clients held
+(`TestAnApplyDroppingToTheBaselineClearsTheBindingAndRetiresTheArea`). An area
+another context reserved and has not sealed is a running stage's intent and
+stays (`TestABaselineStageKeepsAnAreaAnotherContextReservedUnsealed`).
 
 The block first reads what is missing. Presence reads each selected host
 package requirement, and the target clients are recovered from retained
@@ -751,10 +770,11 @@ Before any effect the attempt records its intent, the
 [preparation](state-reconciliation.md#state-machine) of its running attempt:
 the requirements it is about to ask dnf for and the exact tool source
 identities it is about to add, which are first retained in the shared
-controller record. A declared `spec.dependencyVersions.libvirt` other than
-`latest` refuses at plan, and in a frozen request before anything is read,
-naming the Environment and the remedy of removing it: the host's repositories
-decide the libvirt release.
+controller record. The host's repositories decide the libvirt release: the
+Environment names none, and the frozen request's `libvirt` member is the
+constant `latest` when the libvirt client or the hypervisor is selected and
+empty otherwise. A frozen request with any other value refuses before
+anything is read.
 
 Missing host packages are installed as root under `controller/install/lock`, so setup and
 another context's stage never run dnf beside it; a busy lock refuses rather
@@ -964,6 +984,26 @@ a destroy is declined ([D257](milestones/backlog.md#d257) (1)).
 
 Not yet met: the tool table pins a standalone `kubectl` that no graph shape
 selects; tracked as [B1783](milestones/m1.md#b1783).
+
+What each client kind is, beside its releases, has one owner: the descriptor
+table `tooltable.Descriptors` in
+`internal/controller/tooltable/descriptors.go`, a Go literal and no format.
+Each descriptor names the kind, the compatibilities a request may name
+(`openshift-install-fips` only `openshift`, `virtctl` only `kubevirt`, the
+generic clients none), the archive (`tar.gz` or `binary`), the members a tool
+area holds, whether the publisher's origin is public (an `okd` compatibility
+always is), and the publisher's location, filename, release repository and
+checksum location. Request admission, source URLs, archives, members, mirror
+paths, origins, checksum locations and the release metadata contacts derive
+from it, byte for byte as before
+(`TestEveryDescriptorDerivesTheDefinitionsTheSwitchesBuilt`). The collection
+keeps its own copy of the vocabulary in `tool_files`, which a collection test
+holds to `testdata/tool_vocabulary.golden`
+(`TestTheCollectionAcceptsTheToolVocabularyGoFreezes`). A tool the collection
+refuses before any acquisition (its identity, release, source, kind,
+compatibility or projection) is named to the runner by that closed reason and
+the tool's source, and refuses `controller.unsupported` naming the kind and
+release, with the remedy "use one Bootwright build; report this as a defect".
 
 A declared release is compared by its leading `MAJOR.MINOR.PATCH`, a
 prerelease suffix ranking below the release it precedes; one below the

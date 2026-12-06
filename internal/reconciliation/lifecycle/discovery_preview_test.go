@@ -20,6 +20,11 @@ func (w previewOnlyWorkspace) MutateLifecycle(context.Context, string, func(Tran
 	return errors.New("preview mutation")
 }
 
+func (w previewOnlyWorkspace) AwaitLifecycle(context.Context, string, func(Transaction) error) error {
+	w.t.Fatal("preview acquired a mutable workspace")
+	return errors.New("preview mutation")
+}
+
 func (w previewOnlyWorkspace) RunLifecycle(context.Context, string, func(RunView) error) error {
 	w.t.Fatal("preview acquired an execution workspace")
 	return errors.New("preview execution")

@@ -841,7 +841,7 @@ The context root lock's and lease's stops (`internal/workspace/contextfs/kernel`
 
 | Code | Level | Certainty | Cause | Fault | Recovery | Meaning | Remedy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `context.busy` | context | possible | concurrency | - | wait | another Bootwright command holds the context's root lock or lease, so this command stopped where it needed it | repeat the command once the other command on the context has finished |
+| `context.busy` | context | possible | concurrency | - | wait | another Bootwright command, on this context or, for the host-wide root lock, on any context, holds the lock this command needed, so it stopped there | repeat the command once the other Bootwright command, on this context or, for the host-wide root lock, on any context, has finished |
 
 ## Log stops
 

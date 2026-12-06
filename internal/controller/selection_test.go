@@ -46,9 +46,6 @@ func TestOnlyAContainerTheControllerRunsSelectsTheContainerRuntime(t *testing.T)
 			if err != nil || selected.ContainerRuntime() != test.want || selected.MachineName() != "controller" || !selected.Route().Direct() {
 				t.Fatal(selected, err)
 			}
-			if controller.HasStage(selected, nil) != test.want {
-				t.Fatal("the container runtime alone must decide whether this graph has a controller stage", selected)
-			}
 		})
 	}
 	if controller.Baseline().ContainerRuntime() {
@@ -341,9 +338,6 @@ func TestTheImageMirrorCopyToolFollowsTheMirrorRegistrysMachine(t *testing.T) {
 			selection, err := controller.Select(api.NewCatalog(test.objects))
 			if err != nil || selection.ImageMirror() != test.want {
 				t.Fatalf("the copy tool selected %v (%v)", selection.ImageMirror(), diagnostics.Of(err))
-			}
-			if test.want && !controller.HasStage(selection, nil) {
-				t.Fatal("the copy tool alone gives the graph a controller stage")
 			}
 		})
 	}

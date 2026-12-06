@@ -1399,7 +1399,7 @@ func checkpointOperationHolds(ctx context.Context, store *Store, target string, 
 }
 
 func checkpointMutateLifecycle(ctx context.Context, store *Store, callback func(lifecycle.Transaction) error) error {
-	return store.MutateLifecycle(ctx, checkpointContext, callback)
+	return store.AwaitLifecycle(ctx, checkpointContext, callback)
 }
 
 // checkpointLifecycleScenario fills the reads and mutation every lifecycle

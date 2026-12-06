@@ -114,6 +114,7 @@ type Workspace interface {
 	ReadLifecycle(context.Context, string, func(View) error) error
 	RunLifecycle(context.Context, string, func(RunView) error) error
 	MutateLifecycle(context.Context, string, func(Transaction) error) error
+	AwaitLifecycle(context.Context, string, func(Transaction) error) error
 }
 
 type Compiler interface {

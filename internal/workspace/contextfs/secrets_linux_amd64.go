@@ -145,9 +145,10 @@ func (s *Store) MutateSecrets(ctx context.Context, expected secretstore.Context,
 		defer container.File.Close()
 		defer dir.File.Close()
 		if err := kernel.Lock(dir); err != nil {
-			return secretLockFailure(ctx, "secret context is held by another mutator", err)
+			return secretLockFailure(ctx, "secret context is held by another mutator", s.namedBusy(err, record.Name, dir))
 		}
 		defer syscall.Flock(int(dir.File.Fd()), syscall.LOCK_UN)
+		defer s.recordHolder(holderLeaseLock, holderExclusive, record.Name, dir.Identity.Ino)()
 		if err := s.collectContextStages(ctx, dir, false); err != nil {
 			return safeError(err)
 		}

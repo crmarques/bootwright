@@ -317,3 +317,26 @@ func TestTheBoundOpenerServesInputAndSecretFiles(t *testing.T) {
 		t.Fatalf("secret value = %q", got)
 	}
 }
+
+// TestOneProcessResolvesTheInvokingAccountThroughOneResolver holds the shipped
+// graph to one account snapshot per process: the privilege boundary and the
+// services it wires share one memoizing resolver, and a process that is handed
+// none builds one for its services.
+func TestOneProcessResolvesTheInvokingAccountThroughOneResolver(t *testing.T) {
+	t.Parallel()
+	boundary := processBoundary()
+	shared, ok := boundary.accounts.(*privilege.ProcessAccount)
+	if !ok {
+		t.Fatalf("the privilege boundary resolves through %T", boundary.accounts)
+	}
+	deps, release := localServiceDependencies(processDependencies{Account: shared})
+	defer release()
+	if deps.PolicyAccount != accountResolver(shared) {
+		t.Fatalf("the services resolve through %T, not the boundary's resolver", deps.PolicyAccount)
+	}
+	own, release := localServiceDependencies(processDependencies{})
+	defer release()
+	if _, ok := own.PolicyAccount.(*privilege.ProcessAccount); !ok {
+		t.Fatalf("a process handed no resolver resolves through %T", own.PolicyAccount)
+	}
+}

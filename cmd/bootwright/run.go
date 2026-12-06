@@ -48,8 +48,9 @@ type privilegeBoundary struct {
 }
 
 func processBoundary() privilegeBoundary {
-	elevator := privilege.Elevator{Executable: privilege.ReexecutionPath, Sudo: privilege.QualifiedSudo, Executor: privilege.ProcessExecutor{}, Delay: privilege.Timer{}}
-	return privilegeBoundary{lookupEnv: os.LookupEnv, accounts: privilege.Resolver{}, guard: privilege.GuardParent, euid: os.Geteuid, elevate: elevator.Run, inputTerminal: stdinTerminal,
+	accounts := privilege.NewProcessAccount(privilege.Resolver{})
+	elevator := privilege.Elevator{Executable: privilege.ReexecutionPath, Sudo: privilege.QualifiedSudo, Executor: privilege.ProcessExecutor{}, Delay: privilege.Timer{}, Accounts: accounts}
+	return privilegeBoundary{lookupEnv: os.LookupEnv, accounts: accounts, guard: privilege.GuardParent, euid: os.Geteuid, elevate: elevator.Run, inputTerminal: stdinTerminal,
 		sudoEnviron: privilege.ConfirmSudoEnvironment, directRoot: privilege.DirectRootInput, restrict: restrictCreationMask,
 		sweep: ansiblerunner.New(nil, nil).Sweep, wire: wireServices}
 }
@@ -116,6 +117,8 @@ func (b privilegeBoundary) run(ctx context.Context, args []string, stdout, stder
 	b.enterRoot(classification)
 	process, hooks := interactiveProcess(classification, args, stdout, stderr, route)
 	process.Delegated = delegated
+	process.Account = b.accounts
+	process.Command = classification.Command
 	sudoCommand, _ := b.lookupEnv("SUDO_COMMAND")
 	if !delegated && classification.EnrollmentInput && (verifiedInput || sudoCommand == "" && privilege.DirectRootInput()) {
 		process.EnrollmentTerminal = process.SecretTerminal

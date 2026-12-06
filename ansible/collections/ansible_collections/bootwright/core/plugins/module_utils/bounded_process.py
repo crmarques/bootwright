@@ -41,14 +41,17 @@ def require(condition, kind):
         raise Failure(kind)
 
 
-def run(argv, data=b"", timeout=60, limit=MAX_OUTPUT, *, environment, cwd=None, session=True, capture_stderr=True, cancel=None, umask=-1, observe=None):
+def run(
+    argv, data=b"", timeout=60, limit=MAX_OUTPUT, *, environment, cwd=None, session=True, capture_stderr=True, cancel=None, umask=-1, observe=None, pass_fds=()
+):
     """Run argv once with exactly the environment mapping given, which a caller states and never inherits.
     A session owns its process group, which is killed before the leader is reaped; without one, only
     the direct child is killed. Stdout and stderr together stay within limit bytes. Once the leader
     exits, a descendant holding a pipe delays the result by at most DRAIN seconds.
     A bad argument is a command failure before any process starts. A set cancel event, which another
     thread may set, ends the run as a timeout within a second, so the same cleanup stops the process.
-    A umask other than -1 is the child's file mode creation mask. An optional
+    A umask other than -1 is the child's file mode creation mask. Each descriptor of pass_fds stays
+    open in the child, which is how a held host lock reaches it. An optional
     observer receives each bounded chunk with its pipe, without consuming it."""
     data = b"" if data is None else data
     require(argv and os.path.isabs(argv[0]) and all(isinstance(value, str) and "\x00" not in value for value in argv), "command")
@@ -58,13 +61,14 @@ def run(argv, data=b"", timeout=60, limit=MAX_OUTPUT, *, environment, cwd=None, 
     require(isinstance(environment, dict) and all(isinstance(key, str) and isinstance(value, str) for key, value in environment.items()), "command")
     require(cancel is None or callable(getattr(cancel, "is_set", None)), "command")
     require(isinstance(umask, int) and not isinstance(umask, bool) and -1 <= umask <= 0o777, "command")
+    require(isinstance(pass_fds, (tuple, list)) and all(isinstance(fd, int) and not isinstance(fd, bool) and fd > 2 for fd in pass_fds), "command")
     require(cancel is None or not cancel.is_set(), "timeout")
     try:
         # The bounded fixed-argv runner every caller shares; run_command offers neither group kill nor a byte bound.
         # pylint: disable-next=ansible-bad-function
         process = subprocess.Popen(
             argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE if capture_stderr else subprocess.DEVNULL,
-            env=environment, cwd=cwd, close_fds=True, start_new_session=session, umask=umask,
+            env=environment, cwd=cwd, close_fds=True, pass_fds=tuple(pass_fds), start_new_session=session, umask=umask,
         )
     except (OSError, ValueError):
         raise Failure("command") from None

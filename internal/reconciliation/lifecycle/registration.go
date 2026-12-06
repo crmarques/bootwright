@@ -273,7 +273,7 @@ func (s Service) unregistered(ctx context.Context, name string, decided operatio
 			_, _ = s.binder.Release(recording, custody.BindingRequest{ContextName: name, BindingID: binding})
 		}
 	}
-	return beside(cause, s.restoreEvidence(recording, name, record))
+	return beside(cause, s.restoreEvidence(ctx, name, record))
 }
 
 // restoreEvidence publishes, in its own transaction, the evidence the index
@@ -290,7 +290,8 @@ func (s Service) restoreEvidence(ctx context.Context, name string, record *regis
 	if !record.raised {
 		return nil
 	}
-	return s.workspace.MutateLifecycle(ctx, name, func(tx Transaction) error {
+	wait, ctx := ctx, recordingContext(ctx)
+	return s.workspace.AwaitLifecycle(wait, name, func(tx Transaction) error {
 		store := s.store(tx)
 		claimed, err := store.Claimed(ctx)
 		if err != nil || record.newer(claimed) {

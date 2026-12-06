@@ -273,9 +273,14 @@ func (s *Store) readLifecycleContext(ctx context.Context, root *directory, regis
 	defer dir.File.Close()
 	if bounded {
 		if err := kernel.LockShared(dir); err != nil {
+			var busy *kernel.BusyError
+			if errors.As(err, &busy) {
+				return kernel.Busy("context " + record.Name + " is held by another command, " + s.leaseHolder(record.Name, dir))
+			}
 			return err
 		}
 		defer syscall.Flock(int(dir.File.Fd()), syscall.LOCK_UN)
+		defer s.recordHolder(holderLeaseLock, holderShared, record.Name, dir.Identity.Ino)()
 	}
 	inputs, err := readSnapshot(ctx, root, record)
 	if err != nil {
@@ -412,7 +417,13 @@ func (s *Store) readOperationIndex(ctx context.Context, dir *directory, name str
 
 // MutateLifecycle snapshots under the root lock, then holds only its context lease during effects.
 func (s *Store) MutateLifecycle(ctx context.Context, name string, callback func(lifecycle.Transaction) error) error {
-	return s.mutateLifecycle(ctx, name, nil, callback)
+	return s.mutateLifecycle(ctx, name, nil, callback, nil)
+}
+
+func (s *Store) AwaitLifecycle(ctx context.Context, name string, callback func(lifecycle.Transaction) error) error {
+	return awaitLease(ctx, s, name, func(attempt context.Context, held *leaseHeld) error {
+		return s.mutateLifecycle(attempt, name, nil, callback, held)
+	})
 }
 
 // AdmitLifecycle holds the context lease through inspection, collection and mutation.
@@ -420,10 +431,10 @@ func (s *Store) AdmitLifecycle(ctx context.Context, name string, admit func(life
 	if admit == nil {
 		return state("lifecycle admission callback is missing")
 	}
-	return s.mutateLifecycle(ctx, name, admit, callback)
+	return s.mutateLifecycle(ctx, name, admit, callback, nil)
 }
 
-func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lifecycle.View) error, callback func(lifecycle.Transaction) error) error {
+func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lifecycle.View) error, callback func(lifecycle.Transaction) error, held *leaseHeld) error {
 	if callback == nil {
 		return state("lifecycle mutation callback is missing")
 	}
@@ -450,7 +461,10 @@ func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lif
 		if err != nil {
 			var busy *kernel.BusyError
 			if errors.As(err, &busy) {
-				return &kernel.BusyError{Failure: contexts.MutationBusy(record.Name)}
+				if held != nil {
+					*held = leaseHeld{held: true, inode: record.DirectoryInode}
+				}
+				return &kernel.BusyError{Failure: contexts.MutationBusyHeld(record.Name, s.contextHolder(record))}
 			}
 			return err
 		}
@@ -492,9 +506,7 @@ func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lif
 		// Every publication this transaction performs is independently atomic
 		// and verified, so it needs no registry commit: a lifecycle operation
 		// changes no context record.
-		if err := syscall.Flock(int(t.root.File.Fd()), syscall.LOCK_UN); err != nil {
-			return err
-		}
+		t.unlockRoot()
 		if admit != nil {
 			if err := leased.admit(ctx, admit); err != nil {
 				return err
@@ -676,7 +688,7 @@ func (t *lifecycleTransaction) ReproveReservations(ctx context.Context, check fu
 	if !marked {
 		return nil
 	}
-	return t.publishControllerState(ctx, value, t.stored.bundles, destroyRetry(t.identity.Name), checkpointBeforeReservation)
+	return t.publishControllerState(ctx, value, t.stored.bundles, destroyRetry(t.identity.Name), partReservations, checkpointBeforeReservation)
 }
 
 // Bind records this context's controller relationship on the prepared host.
@@ -722,7 +734,7 @@ func (t *lifecycleTransaction) Bind(ctx context.Context, machine string, host ev
 	slices.SortFunc(bindings, func(x, y prerequisites.ControllerBinding) int { return strings.Compare(x.Context, y.Context) })
 	value := cloneControllerState(t.stored.value)
 	value.Bindings = bindings
-	return t.publishControllerState(ctx, value, t.stored.bundles, applyRetry(t.identity.Name), checkpointBeforeBinding)
+	return t.publishControllerState(ctx, value, t.stored.bundles, applyRetry(t.identity.Name), partBindings, checkpointBeforeBinding)
 }
 
 // initializeController creates the controller record holding only this host's
@@ -763,8 +775,7 @@ func (t *lifecycleTransaction) publishReservations(ctx context.Context, next []i
 	}
 	if len(retained)+len(next) > maxControllerReservations {
 		return controllerFailure("controller.conflict", fmt.Sprintf("the controller record holds at most %d host reservations: this apply needs %d and other contexts hold %d",
-			maxControllerReservations, len(next), len(retained)),
-			"take back a context this host no longer needs with bootwright destroy --context <name>, or delete it with bootwright context delete --name <name> --purge, then repeat the apply")
+			maxControllerReservations, len(next), len(retained)), reservationsRemedy)
 	}
 	combined := append(retained, next...)
 	slices.SortFunc(combined, func(x, y infrastructureservices.HostReservation) int {
@@ -781,13 +792,13 @@ func (t *lifecycleTransaction) publishReservations(ctx context.Context, next []i
 	}
 	value := cloneControllerState(t.stored.value)
 	value.Reservations = combined
-	return t.publishControllerState(ctx, value, t.stored.bundles, retry, checkpointBeforeReservation)
+	return t.publishControllerState(ctx, value, t.stored.bundles, retry, partReservations, checkpointBeforeReservation)
 }
 
 // publishControllerState replaces the shared record atomically under the held
 // root lock, then re-reads it so the transaction keeps working from exactly
 // what is durable.
-func (t *lifecycleTransaction) publishControllerState(ctx context.Context, value prerequisites.HostState, bundles []controllerBundleReservation, retry string, point checkpoint) error {
+func (t *lifecycleTransaction) publishControllerState(ctx context.Context, value prerequisites.HostState, bundles []controllerBundleReservation, retry string, part recordPart, point checkpoint) error {
 	if err := t.base.store.checkpoint(ctx, point); err != nil {
 		return err
 	}
@@ -796,7 +807,7 @@ func (t *lifecycleTransaction) publishControllerState(ctx context.Context, value
 		return err
 	}
 	defer dir.Close()
-	data, err := encodeRecord(controllerRecord(value, bundles), maxControllerState)
+	data, err := encodeControllerRecord(value, bundles, part)
 	if err != nil {
 		return err
 	}

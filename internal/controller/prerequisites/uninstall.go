@@ -76,6 +76,7 @@ type uninstallInspection struct {
 	before   []string
 	kept     []InstalledPackage
 	replaced []string
+	overflow bool
 }
 
 func (i uninstallInspection) empty() bool {
@@ -204,6 +205,8 @@ func (s Service) inspectUninstall(ctx context.Context, view UninstallView, reque
 			"they may hold data: copy what you need from them, then run "+discardInvocation+" to remove them with the rest")
 	}
 	inspection.before = before
+	inspection.overflow = view.Setup.Foreign == "" && (view.Setup.State.Receipt != nil && view.Setup.State.Receipt.AddedOverflow ||
+		view.Setup.State.Pending != nil && view.Setup.State.Pending.AddedOverflow)
 	switch {
 	case request.KeepPackages:
 		inspection.kept = added
@@ -419,6 +422,9 @@ func (i uninstallInspection) keptText() []string {
 	}
 	for _, argument := range i.replaced {
 		kept = append(kept, argument+" (installed again or updated since install added it, so no longer the package it added)")
+	}
+	if i.overflow {
+		kept = append(kept, "every host package: "+addedOverflowText)
 	}
 	if i.discard {
 		kept = append(kept, "every host package: --discard-unreadable removes none")

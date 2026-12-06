@@ -135,6 +135,8 @@ func boundedJSONLimits(data []byte, maxItems, maxDepth, maxFields int) error {
 	return nil
 }
 
+var errEncodingLimit = state("persisted record exceeds its encoding limit")
+
 func encodeRecord(value any, maximum int) ([]byte, error) {
 	switch registry := value.(type) {
 	case contexts.Registry:
@@ -148,11 +150,11 @@ func encodeRecord(value any, maximum int) ([]byte, error) {
 		depth = 20
 	}
 	if _, fits := canonicaljson.Size(value, maximum-1, depth); maximum < 1 || !fits {
-		return nil, state("persisted record exceeds its encoding limit")
+		return nil, errEncodingLimit
 	}
 	data, err := canonicaljson.Encode(value, canonicaljson.Line)
 	if err != nil || len(data)-1 >= maximum {
-		return nil, state("persisted record exceeds its encoding limit")
+		return nil, errEncodingLimit
 	}
 	return data, nil
 }

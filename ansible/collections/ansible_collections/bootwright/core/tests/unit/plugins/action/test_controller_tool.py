@@ -129,6 +129,13 @@ class NamedRefusal(unittest.TestCase):
         self.assertTrue(result["failed"])
         self.assertEqual(records, [({"phase": "refused", "reason": "dns", "source": "tool-helm"}, False)])
 
+    def test_a_projection_refusal_emits_a_named_record(self):
+        result, records = run(files.VocabularyRefused("tool projection"), source="tool-helm")
+        self.assertTrue(result["failed"])
+        self.assertEqual(records, [({"phase": "refused", "reason": "tool-projection", "source": "tool-helm"}, False)])
+        _result, records = run(files.VocabularyRefused("tool projection"), source=None)
+        self.assertEqual(records, [])
+
     def test_a_refusal_before_any_tool_names_nothing(self):
         refusal = files.AcquisitionRefused("acquisition deadline", reason="dns")
         result, records = run(refusal, source=None)

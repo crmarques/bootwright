@@ -372,91 +372,9 @@ build keeps on the host, under [the uninstall flow](controller.md#the-uninstall-
 
 ### Locks and waits
 
-Two advisory locks guard the store:
-
-- the host-wide **root lock** on the verified, never-replaced root inode,
-  shared for a read and exclusive for any command that may publish; and
-- a context's **lease**, exclusive for mutation and shared for a bounded run,
-  acquired on that context's directory while the root lock is held.
-
-A media stage's own lock marks a live [acquisition](#media-acquisition) or the
-add adopting a retained stage, and guards only that stage and the record
-retained beside it.
-
-| Class | Root lock | Lease | What it may do |
-| --- | --- | --- | --- |
-| read | shared | none | Publish and repair nothing. |
-| short publication | exclusive | none | Publish one record; every other command that may publish is one. |
-| leased publication | exclusive | held | Publish a context's state. |
-| lease-holding effect | none between short root transactions | exclusive | Execute a lifecycle effect. |
-| bounded run | shared during admission, none during effects | shared | Excludes lifecycle mutation of its context. |
-| unlocked acquisition | none | none | Copy, hash, read or prompt between holds. |
-| setup lock | none | none, or the caller's | Prepare the controller runtime under [`controller/install/lock`](contexts/controller-record.md#the-setup-subtree), which the controller stage and a launch's rebuild also take. |
-
-A lease, a bundle lease and a media stage's lock are acquired only while the
-root lock is held, and never wait; a lease holder later waits for the root lock
-in short transactions. `uninstall` alone takes the setup lock under the root
-lock, without waiting.
-
-| Command or phase | Class |
-| --- | --- |
-| `context list` and `current`, `status`, `diff`; `apply --dry-run`; the reads that precede `apply` and `destroy`; SSH-trust and input reads | read |
-| `logs`, at each operation poll and as it opens a run's output; `secret check`, `list` and `show`; `secret encryption status` | read |
-| the state-root admission of an elevated `install --dry-run` and `install --check`; `catalog media list`, with each image `--checksums` opens | read |
-| the admission a `catalog media add` or `catalog media delete` without `--yes` reviews, and the plan a `context update` or `context delete` without `--yes` presents, before its confirmation; the store check a `secret set` from standard input makes before it reads | read |
-| `context use`; a `context update` that imports no input | short publication |
-| `catalog media delete`; the admission and publication of `catalog media add` | short publication |
-| the SSH trust that `machine trust` or a confirmed first use records | short publication |
-| the registry transaction in which `install` creates a missing setup subtree | short publication |
-| `context init`; a `context update` that imports input; `context delete` of a ready context | leased publication |
-| `secret set` (from standard input, only to write what it read), `generate` and `delete`; `secret encryption init` and `rotate` | leased publication |
-| the Secret binding `apply` and `destroy` take before they execute; their short shared-state publications | leased publication |
-| the execution of `apply` and `destroy`, between short root transactions | lease-holding effect |
-| [bounded runs](cli/output.md#bounded-run-output), including Machine power and `diff --observe` | bounded run |
-| the [acquisition](#media-acquisition) of `catalog media add` between its holds: its copy or download, or its re-read of a stage it adopts, its digest verification, and the record it retains beside a stage whose publication met another's lock | unlocked acquisition |
-| the full read of each image by `catalog media list --checksums`, through the descriptor its shared hold opened | unlocked acquisition |
-| the confirmation prompt of `catalog media add`, `catalog media delete`, `context update` and `context delete` | unlocked acquisition |
-| the [read of standard input](secrets.md#acquisition-and-commands) by `secret set --value-stdin` or `--password-stdin`, including its terminal prompt | unlocked acquisition |
-| every other part of `install` | setup lock |
-
-A read holds its lock until all stored input or secret-session files have been
-consumed, and a mutator holds its locks until it finishes, except that
-lifecycle effects and bounded runs release the root lock after admission
-while retaining their context lease;
-`catalog media add` releases the root lock while it acquires,
-`catalog media list --checksums` releases its shared hold before it reads any image
-in full, neither `catalog media add`, `catalog media delete`, `context update` nor
-`context delete` holds one while it prompts, and a `secret set` from
-standard input holds none while it reads, then takes the exclusive root lock
-and the lease to write and re-proves its
-[replacement decision](secrets.md#acquisition-and-commands) there. Every
-mutator except `uninstall` waits, unlocked, while anything holds
-the root lock, shared or exclusive, up to the root lock wait or cancellation,
-then refuses `context.busy`; uninstall, a read command taking its shared hold and
-a lease refuse at once with a retry remedy; SSH session admission
-(`HoldSessionAdmission`) takes its shared hold with the mutators' wait; no lock or lease is ever taken over.
-Lifecycle admission and `status` use the same lease test as log following.
-`status` makes it once under its shared root hold, and an exclusive lease is taken only
-under the exclusive root lock, so none is acquired while it tests; its
-answer holds at read time. A view that already holds the lease answers from
-its own mode and never tests its own descriptor.
-A `logs --follow` takes no lease,
-and `logs --install` no root lock, so it lists the log `controller/` unlocked:
-whether a writer still holds the operation, run or setup it follows is a
-non-blocking lock test released at once. That probe of the setup lock is a
-shared test, and `install` takes the setup lock without waiting, so
-an install that starts at the instant of a probe is refused as busy with
-`context.busy` and repeats at once. A lease is held
-only once its stage collection, layout verification and reservation check
-succeed; a lease that refuses is released at once. `install`
-[selects no context](controller.md#the-setup-flow), so it
-takes no lease and collects no stage in a context's `state/` subtree. Its
-reads take no root lock beyond that admission, and its run holds none exclusively: it opens
-one exclusive registry transaction only to create the root, `controller/` and its
-setup subtree when missing, then holds only `controller/install/lock`
-([controller](controller.md#host-identity-and-shared-prerequisites)).
-Revalidate target, identity and evidence under those locks. Read-only
-operations perform no repair, initialization or publication.
+[Locks and waits](contexts/locks.md) owns the host-wide root lock, each
+context's lease, the class of every command and phase, how long each waits
+and what it refuses.
 
 ### Damaged contexts
 
@@ -693,6 +611,8 @@ Secrets limits additionally bound their trees.
 | Desired selection receipts per context | 4096 | `MaxSelectionReceipts` in `internal/workspace/contexts/selection_history.go` | the context | only `bootwright context delete`, which starts a new history |
 | Bytes per desired selection receipt | 1 KiB | `maxSelectionReceipt` in `internal/workspace/contextfs/selection_history_linux_amd64.go` | - | - |
 | Root lock wait of a mutator | 1 minute | `rootLockWait` in `internal/workspace/contextfs/files_linux_amd64.go` | - | - |
+| [Lease wait](contexts/locks.md#lease-waits) of a transaction after effects | 2 minutes | `leaseLockWait` in `internal/workspace/contextfs/files_linux_amd64.go` | - | - |
+| [Read wait](contexts/locks.md#read-waits) for the shared root hold | 5 seconds | `readLockWait` in `internal/workspace/contextfs/files_linux_amd64.go` | - | - |
 
 `TestDocumentedBoundsMatchCode` compares each value with its code, and each
 deadline with the one its runner passes to `context.WithTimeout`: the lifecycle
@@ -1217,8 +1137,9 @@ check; tracked as [B1346](milestones/backlog.md#b1346) and
 
 ## Roots beside the store
 
-Two roots beside the store hold what is no evidence of it: what a context
-realizes on a host as a workload host, and troubleshooting output.
+Three roots beside the store hold what is no evidence of it: what a context
+realizes on a host as a workload host, troubleshooting output, and the
+per-boot records that name a busy lock's holder.
 
 ### Hosted root
 
@@ -1244,6 +1165,16 @@ and losing it changes no outcome. No lifecycle decision reads it; `bootwright
 logs` and `status` read it as the
 [log root contract](contexts/log-root.md#writers-readers-and-bounds) states.
 Its layout, modes, writers, bounds, retention and lifetime are that contract.
+
+### Holder root
+
+The holder root `/run/bootwright-holders` is per boot: a root-owned `0700`
+directory with one advisory record per holder of the root lock or a lease, as
+[holder records](contexts/locks.md#holder-records) state. A record is never
+evidence and never a lock, so it is no durable record and the record catalog
+names none; a reboot loses it with the locks it names.
+[`uninstall`](controller.md#the-uninstall-flow) removes the root when no live
+record remains.
 
 ## Durable records
 

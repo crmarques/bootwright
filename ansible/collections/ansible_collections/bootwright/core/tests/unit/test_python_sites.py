@@ -1,4 +1,4 @@
-"""Each Python site encodes canonical JSON and starts processes in one module.
+"""Each Python site encodes canonical JSON, starts processes and takes host locks in one module.
 
 The collection's controller and managed-host code encodes canonical JSON only
 in module_utils/canonical_json.py and starts a process only in
@@ -8,7 +8,10 @@ subprocess runner, os.system, os.popen, os.fork, os.forkpty, any os.exec* or
 os.spawn* function, posix_spawn, pty.spawn, asyncio's subprocess starters or
 Ansible's run_command on any object, found in the syntax tree through any
 import alias; a command string inside a SOURCE constant is not a reach, so such
-a file is named only when it also reaches one. A file that runs alone (a script shipped as source, a worker in
+a file is named only when it also reaches one. Taking a lock means reaching fcntl.flock, fcntl.lockf, os.lockf or fcntl.fcntl
+with any command but a known non-lock one, or a star import of fcntl, found the same way, and only
+module_utils/host_lock.py takes one; a lock under a persisted or classified place, a lock on a directory and a
+controller-side lock are the named exceptions of today's sites. A file that runs alone (a script shipped as source, a worker in
 an image), a supervisor that forks or replaces itself on purpose, and an encoding
 that differs on purpose are named exceptions below, each with its reason. The
 lists only shrink: a file leaves its list with the change that makes it use the
@@ -51,6 +54,25 @@ PROCESS_EXCEPTIONS = {
     "plugins/module_utils/ceph_package_worker.py": "os.fork makes the fixed package worker's session leader in a supervisor that starts collection-free",
     "plugins/module_utils/containercluster_oc_route.py": "its source is the image build's oc wrapper, written alone and run by the installer, which bounds it",
 }
+
+LOCK_OWNER = "plugins/module_utils/host_lock.py"
+
+LOCK_EXCEPTIONS = {
+    "plugins/module_utils/ceph_packages.py": "a persistent journal lock under /var/lib/bootwright/ceph-packages, not a /run lock",
+    "plugins/module_utils/managedos_firewall_worker.py": "the guest worker is one source run alone; its lock is the ssh ingress lock under /run",
+    "plugins/module_utils/managedos_provided_update.py": "a lock on the receipts directory shared with DNF owners, exclusive to apply and shared to read",
+    "plugins/module_utils/managedos_release_index.py": "an exclusive lock on the native DNF plugin directory while the package list is published",
+    "plugins/module_utils/dnf_release_policy.py": "a shared lock on the native DNF plugin directory held for one DNF transaction",
+    "plugins/module_utils/discovery_capacity.py": "controller-side directory locks of the discovery build area, shared for a build, exclusive for the walk",
+    "plugins/module_utils/disk_discovery_controller.py": "a controller-side lock on one discovery operation's hosted directory",
+    "plugins/module_utils/physical_erase_controller.py": "a controller-side lock on one erase operation's hosted directory",
+    "plugins/modules/lifecycle_scratch.py": "a lock on one invocation's scratch directory, rechecked against the named entry",
+    "plugins/module_utils/native_resolution.py": "an open-file-description read lock on the native RPM database's own lock file, as RPM defines it",
+}
+
+NON_LOCK_COMMANDS = frozenset(("F_GETFD", "F_SETFD", "F_GETFL", "F_SETFL", "F_DUPFD", "F_DUPFD_CLOEXEC", "F_GETPIPE_SZ", "F_SETPIPE_SZ",
+                               "F_GETOWN", "F_SETOWN", "F_GETSIG", "F_SETSIG", "F_NOTIFY", "F_ADD_SEALS", "F_GET_SEALS"))
+LOCK_CALLS = frozenset(("flock", "lockf", "fcntl"))
 
 PROCESS_CALLS = frozenset(("Popen", "run", "call", "check_call", "check_output", "getoutput", "getstatusoutput"))
 OS_PROCESS_CALLS = frozenset(("system", "popen", "fork", "forkpty", "posix_spawn", "posix_spawnp",
@@ -116,6 +138,19 @@ def starts_process(tree):
             + reaches(tree, "asyncio", ASYNCIO_PROCESS_CALLS) + runs_ansible_command(tree))
 
 
+def takes_lock(tree):
+    """Each reach for fcntl.flock, fcntl.lockf or fcntl.fcntl, called or passed on, through any alias, except an
+    fcntl.fcntl call whose command is a known non-lock constant; a star import of fcntl is a reach."""
+    modules = names_of(tree, "fcntl")[0]
+    harmless = {id(node.func) for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and lookup_name(node.func) == "fcntl" and len(node.args) >= 2
+                and isinstance(node.args[1], ast.Attribute) and isinstance(node.args[1].value, ast.Name)
+                and node.args[1].value.id in modules and node.args[1].attr in NON_LOCK_COMMANDS}
+    found = [node for node in reaches(tree, "fcntl", LOCK_CALLS) if id(node) not in harmless] + reaches(tree, "os", ("lockf",))
+    return found + [node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module == "fcntl"
+                    and any(alias.name == "*" for alias in node.names)]
+
+
 def scan(finder):
     """The relative path of each plugin file the finder matches."""
     found = set()
@@ -143,6 +178,37 @@ def test_canonical_json_is_encoded_in_one_module_per_site():
 def test_processes_start_in_one_runner_per_site():
     check(scan(starts_process), RUNNER_OWNER, PROCESS_EXCEPTIONS, "starts a process",
           "run it through module_utils/bounded_process.py")
+
+
+def test_a_host_lock_is_taken_in_one_module_per_site():
+    check(scan(takes_lock), LOCK_OWNER, LOCK_EXCEPTIONS, "takes a host lock", "take it through module_utils/host_lock.py")
+
+
+def test_the_lock_finder_sees_aliases_members_and_lock_commands_only():
+    taken = ast.parse("import fcntl as f\nf.flock(1, f.LOCK_EX)\nfrom fcntl import lockf as l\nl(1, 2)\nfcntl2 = f.flock\n"
+                      "f.fcntl(1, 37, b'')\nf.fcntl(1, f.F_SETLK, b'')\nfrom fcntl import *\n"
+                      "import os\nos.lockf(1, 1, 0)\nf.fcntl(1, f.F_SETLEASE, 1)\n")
+    assert len(takes_lock(taken)) == 8
+    quiet = ast.parse("import fcntl\nfcntl.fcntl(1, fcntl.F_GETFD)\nfcntl.fcntl(1, fcntl.F_SETFL, 0)\nfcntl.ioctl(1, 2)\n"
+                      "SOURCE = 'fcntl.flock(1, 2)'\ndef flock(a):\n    pass\nflock(1)\n")
+    assert takes_lock(quiet) == []
+
+
+def test_a_lock_off_its_site_module_and_off_the_list_is_refused():
+    found = {LOCK_OWNER} | {path for path in ("plugins/module_utils/new_lock.py",)
+                            if takes_lock(ast.parse("import fcntl\ndef take(fd):\n    fcntl.flock(fd, fcntl.LOCK_EX)\n"))}
+    try:
+        check(found, LOCK_OWNER, {}, "takes a host lock", "take it through module_utils/host_lock.py")
+    except AssertionError as refused:
+        assert "new_lock.py takes a host lock" in str(refused)
+    else:
+        raise AssertionError("a new ad hoc lock was accepted")
+    try:
+        check({LOCK_OWNER}, LOCK_OWNER, {"plugins/module_utils/gone.py": "was a lock"}, "takes a host lock", "take it")
+    except AssertionError as refused:
+        assert "gone.py no longer takes a host lock" in str(refused)
+    else:
+        raise AssertionError("a stale lock exception was accepted")
 
 
 def test_the_finders_see_aliases_members_and_nothing_in_strings():

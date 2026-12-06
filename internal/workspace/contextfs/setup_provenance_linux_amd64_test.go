@@ -5,6 +5,7 @@ package contextfs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -47,6 +48,43 @@ func TestSetupPackageIntentGoldenAndUnloggedIdentityRoundTrip(t *testing.T) {
 	state.Pending.Transaction.Held = []string{"openssh-clients.x86_64", "glibc.x86_64"}
 	if _, err := encodeSetupState(state); err == nil {
 		t.Fatal("encoded an unsorted held set")
+	}
+}
+
+func TestAnOverflowedAddedSetIsRecordedOnlyEmpty(t *testing.T) {
+	t.Parallel()
+	state := setupReceiptState()
+	state.Receipt.Added, state.Receipt.AddedOverflow = []prerequisites.InstalledPackage{}, true
+	data, err := encodeSetupState(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, foreign := decodeSetupState(data)
+	if foreign != "" || !decoded.Receipt.AddedOverflow || decoded.Receipt.Added == nil || len(decoded.Receipt.Added) != 0 {
+		t.Fatalf("round trip = %+v (%s)", decoded, foreign)
+	}
+	state.Receipt.Added = []prerequisites.InstalledPackage{{NEVRA: "podman-5:5.8.1-1.fc44.x86_64", InstallTime: 1760432400}}
+	if _, err := encodeSetupState(state); err == nil {
+		t.Fatal("encoded an overflowed added set that names a package")
+	}
+	state.Receipt.AddedOverflow = false
+	for index := range prerequisites.MaxAddedPackages {
+		state.Receipt.Added = append(state.Receipt.Added, prerequisites.InstalledPackage{NEVRA: fmt.Sprintf("p%05d-0:1-1.fc44.x86_64", index), InstallTime: 1760432400})
+	}
+	if _, err := encodeSetupState(state); err == nil {
+		t.Fatal("encoded an added set past its bound without the overflow flag")
+	}
+	state.Pending = &prerequisites.PendingSetup{
+		ID: "install-" + strings.Repeat("a", 32), PlanDigest: setupDigest(4), Actions: []string{"runtime"}, StartedAt: "2026-10-14T09:00:00Z",
+		Requested: []string{"podman"}, Added: []prerequisites.InstalledPackage{}, AddedOverflow: true,
+	}
+	state.Receipt.Added = []prerequisites.InstalledPackage{}
+	if _, err := encodeSetupState(state); err != nil {
+		t.Fatal(err)
+	}
+	state.Pending.Added = []prerequisites.InstalledPackage{{NEVRA: "podman-5:5.8.1-1.fc44.x86_64", InstallTime: 1760432400}}
+	if _, err := encodeSetupState(state); err == nil {
+		t.Fatal("encoded an overflowed pending set that names a package")
 	}
 }
 

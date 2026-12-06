@@ -62,15 +62,12 @@ an external service forbids
 | ClusterAddon | `spec.olm.namespace.management: external` | [B90](milestones/m4.md#b90) |
 | ClusterAddon | `spec.steps` | [B1349](milestones/backlog.md#b1349) |
 | CustomPlaybook | `spec.enabled: true` | [B102](milestones/backlog.md#b102) |
-| Environment | `spec.dependencyVersions.libvirt other than latest` | [B676](milestones/backlog.md#b676) |
 
 An install-profile row is refused on each Machine that selects the profile.
 A `ClusterAddon` row is refused on each binding that selects it, directly or
 through a profile. The OperatorGroup shapes of a `ClusterAddon` that no
 declaration path names, none and other target namespaces, are refused at planning
-by the [refusal table](add-ons.md#refusal-table) only. The
-`dependencyVersions.libvirt` row is refused when the controller selects the
-libvirt client.
+by the [refusal table](add-ons.md#refusal-table) only.
 Other plan-time refusals, such as bounds, placements and trust shapes, stay in
 their capabilities' refusal tables and raise no warning here. `api.deferred`
 is the warning for an admitted declaration that plans but changes nothing; the

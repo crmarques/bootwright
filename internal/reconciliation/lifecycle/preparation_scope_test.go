@@ -195,6 +195,10 @@ func TestPreparationAdditionRefusesIncompleteOwner(t *testing.T) {
 type conflictingPreparationWorkspace struct{ Workspace }
 type conflictingPreparationTransaction struct{ Transaction }
 
+func (w conflictingPreparationWorkspace) AwaitLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
+	return w.MutateLifecycle(ctx, name, callback)
+}
+
 func (w conflictingPreparationWorkspace) MutateLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
 	return w.Workspace.MutateLifecycle(ctx, name, func(tx Transaction) error { return callback(conflictingPreparationTransaction{tx}) })
 }

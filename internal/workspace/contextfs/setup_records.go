@@ -79,7 +79,10 @@ func addedSet(values []prerequisites.InstalledPackage) []prerequisites.Installed
 	return slices.Clone(values)
 }
 
-func validAddedSet(values []prerequisites.InstalledPackage) bool {
+func validAddedSet(values []prerequisites.InstalledPackage, overflowed bool) bool {
+	if overflowed {
+		return values != nil && len(values) == 0
+	}
 	if values == nil || len(values) > prerequisites.MaxAddedPackages {
 		return false
 	}
@@ -146,7 +149,7 @@ func validatePendingSetup(pending prerequisites.PendingSetup) error {
 			return state("pending package requirement is invalid")
 		}
 	}
-	if !validAddedSet(pending.Added) {
+	if !validAddedSet(pending.Added, pending.AddedOverflow) {
 		return state("pending setup added packages are invalid")
 	}
 	if transaction := pending.Transaction; transaction != nil && !validHeldSet(*transaction) {
@@ -171,7 +174,7 @@ func validateHostReceipt(receipt prerequisites.HostReceipt) error {
 	if receipt.Packages == nil || len(receipt.Packages) > maxSetupPackages {
 		return state("setup receipt package count is invalid")
 	}
-	if !validAddedSet(receipt.Added) {
+	if !validAddedSet(receipt.Added, receipt.AddedOverflow) {
 		return state("setup receipt added packages are invalid")
 	}
 	for _, item := range receipt.Packages {

@@ -690,7 +690,7 @@ func (s engine) continuation(ctx context.Context, view View, store OperationStor
 	}) {
 		return refusalExit(view, engineControllerUnbound.FailWith("this context is not bound to a controller host", s.unboundExit(view, operation, supersedable(operation, frozen, states)), unboundExits(supersedable(operation, frozen, states))))
 	}
-	located, err := s.locateRuntime(ctx, false)
+	located, _, err := s.frozenLocation(ctx, operation.Closure)
 	if err != nil {
 		return []string{setupStep}
 	}

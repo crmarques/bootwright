@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/controller/evidence"
+	"github.com/crmarques/bootwright/internal/controller/tooltable"
 )
 
 // ToolsDigest names a host tool area by its exact closure, so contexts with
@@ -45,11 +46,8 @@ type ToolFile struct {
 func ToolFiles(request evidence.ToolRequest) []ToolFile {
 	prefix := path.Join("tools", request.Kind, request.Compatibility, request.Version)
 	members := []string{request.Kind}
-	switch request.Kind {
-	case "helm":
-		members = []string{"linux-amd64/helm"}
-	case "openshift-clients":
-		members = []string{"oc", "kubectl"}
+	if descriptor, known := tooltable.DescriptorOf(request.Kind); known {
+		members = descriptor.Members
 	}
 	files := make([]ToolFile, 0, len(members))
 	for _, member := range members {
@@ -100,6 +98,21 @@ func ToolFilePresence(ctx context.Context, area BundleArea, tools []ToolDefiniti
 func UnreleasedClient(tool ToolDefinition) error {
 	return failure("controller.install", "the oc of OpenShift client release "+tool.Version+" does not name its frozen release",
 		"declare a release.version whose oc passes the release-stamp check; the same release reuses the retained source and refuses again")
+}
+
+var vocabularyReasons = map[string]string{
+	"tool-identity": "names fields outside a tool definition", "tool-version": "names an unsafe release",
+	"tool-source": "names a source outside its kind and release", "tool-vocabulary": "names a kind outside its vocabulary",
+	"tool-compatibility": "names a compatibility its kind does not admit", "tool-projection": "names another archive or members than its kind publishes",
+}
+
+func VocabularyRefusal(reason string, tool ToolDefinition) (error, bool) {
+	text, known := vocabularyReasons[reason]
+	if !known {
+		return nil, false
+	}
+	return failure("controller.unsupported", "the collection refused the "+tool.Kind+" "+tool.Version+" client this build froze: its definition "+text,
+		"use one Bootwright build; report this as a defect"), true
 }
 
 // LocateInstalledTool returns an absolute executable path in the caller's

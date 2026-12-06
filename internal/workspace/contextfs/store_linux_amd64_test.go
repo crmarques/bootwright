@@ -113,7 +113,7 @@ func expectBusy(t *testing.T, err error) {
 	var held *kernel.BusyError
 	reported := diagnostics.Of(err)
 	if !errors.As(err, &held) || len(reported) != 1 || reported[0].Code != "context.busy" ||
-		reported[0].Remediation != "retry after the running Bootwright command finishes" {
+		reported[0].Remediation != "repeat the command once the other Bootwright command, on this context or, for the host-wide root lock, on any context, has finished" {
 		t.Fatalf("expected a context.busy busy refusal, got %v %#v", err, reported)
 	}
 }

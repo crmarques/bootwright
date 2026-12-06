@@ -244,7 +244,7 @@ func (s *Store) ReadController(ctx context.Context, name string, callback func(p
 		return safeError(err)
 	}
 	defer root.File.Close()
-	if err := kernel.LockShared(root); err != nil {
+	if err := awaitRead(ctx, s, root); err != nil {
 		return err
 	}
 	defer syscall.Flock(int(root.File.Fd()), syscall.LOCK_UN)

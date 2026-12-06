@@ -92,7 +92,7 @@ func TestNameServiceAnswersThatAreAmbiguousOrInconsistentRefuse(t *testing.T) {
 		script  string
 		reason  string
 	}{
-		{name: "two passwd lines", answers: map[string]string{"passwd 1152": printed(carol) + "; " + printed(carol)}, reason: "the account database answered ambiguously for UID 1152"},
+		{name: "two passwd lines", answers: map[string]string{"passwd 1152": printed(carol) + "; " + printed(carol)}, reason: "the account database returned 2 lines for the passwd lookup of UID 1152, not one"},
 		{name: "an entry for another UID", answers: map[string]string{"passwd 1152": printed("carol:*:1153:1022:Carol:/home/carol:/bin/bash")}, reason: "the account database answered ambiguously for UID 1152"},
 		{name: "the name with another UID", answers: map[string]string{"passwd carol": printed("carol:*:1153:1022:Carol:/home/carol:/bin/bash")}, reason: "the account database answered inconsistently for carol"},
 		{name: "the name with another GID", answers: map[string]string{"passwd carol": printed("carol:*:1152:1023:Carol:/home/carol:/bin/bash")}, reason: "the account database answered inconsistently for carol"},
@@ -104,7 +104,7 @@ func TestNameServiceAnswersThatAreAmbiguousOrInconsistentRefuse(t *testing.T) {
 		{name: "a name with a terminal escape", answers: map[string]string{"passwd 1152": printed("car\x1b]0;x\x07ol:*:1152:1022:Carol:/home/carol:/bin/bash")}, reason: "the account database answered ambiguously for UID 1152"},
 		{name: "a name that is not UTF-8", answers: map[string]string{"passwd 1152": printed("car\x9bol:*:1152:1022:Carol:/home/carol:/bin/bash")}, reason: "the account database answered ambiguously for UID 1152"},
 		{name: "a name over 256 bytes", answers: map[string]string{"passwd 1152": printed(strings.Repeat("c", 257) + ":*:1152:1022:Carol:/home/carol:/bin/bash")}, reason: "the account database answered ambiguously for UID 1152"},
-		{name: "a field too many", answers: map[string]string{"passwd 1152": printed("carol:*:1152:1022:Carol:x:/home/carol:/bin/bash")}, reason: "the account database answered ambiguously for UID 1152"},
+		{name: "a field too many", answers: map[string]string{"passwd 1152": printed("carol:*:1152:1022:Carol:x:/home/carol:/bin/bash")}, reason: "the account database returned a passwd entry for UID 1152 with 8 fields, not 7; a GECOS field holding ':' or a line break is refused"},
 		{name: "a non-decimal primary GID", answers: map[string]string{"passwd 1152": printed("carol:*:1152:+1022:Carol:/home/carol:/bin/bash")}, reason: "the account database answered ambiguously for UID 1152"},
 		{name: "groups of another name", answers: map[string]string{"initgroups carol": initgroups("dave", "1000")}, reason: "the account database answered inconsistently for carol"},
 		{name: "groups of a name it begins", answers: map[string]string{"initgroups carol": printed("carol1 1000")}, reason: "the account database answered inconsistently for carol"},

@@ -24,22 +24,24 @@ type SetupState struct {
 }
 
 type PendingSetup struct {
-	Requested   []string            `json:"requested"`
-	ID          string              `json:"id"`
-	PlanDigest  string              `json:"planDigest"`
-	Actions     []string            `json:"actions"`
-	StartedAt   string              `json:"startedAt"`
-	Added       []InstalledPackage  `json:"added"`
-	Transaction *PendingTransaction `json:"transaction,omitempty"`
+	Requested     []string            `json:"requested"`
+	ID            string              `json:"id"`
+	PlanDigest    string              `json:"planDigest"`
+	Actions       []string            `json:"actions"`
+	StartedAt     string              `json:"startedAt"`
+	Added         []InstalledPackage  `json:"added"`
+	Transaction   *PendingTransaction `json:"transaction,omitempty"`
+	AddedOverflow bool                `json:"addedOverflow,omitempty"`
 }
 
 type HostReceipt struct {
-	Platform ReceiptPlatform    `json:"platform"`
-	Lock     string             `json:"lock"`
-	Runtime  ReceiptRuntime     `json:"runtime"`
-	Closure  string             `json:"closure"`
-	Packages []ReceiptPackage   `json:"packages"`
-	Added    []InstalledPackage `json:"added"`
+	Platform      ReceiptPlatform    `json:"platform"`
+	Lock          string             `json:"lock"`
+	Runtime       ReceiptRuntime     `json:"runtime"`
+	Closure       string             `json:"closure"`
+	Packages      []ReceiptPackage   `json:"packages"`
+	Added         []InstalledPackage `json:"added"`
+	AddedOverflow bool               `json:"addedOverflow,omitempty"`
 }
 
 type ReceiptPlatform struct {

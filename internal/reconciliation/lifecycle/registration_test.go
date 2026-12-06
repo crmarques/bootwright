@@ -70,6 +70,10 @@ type journalingWorkspace struct {
 	journal *journal
 }
 
+func (w journalingWorkspace) AwaitLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
+	return w.MutateLifecycle(ctx, name, callback)
+}
+
 func (w journalingWorkspace) MutateLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
 	return w.testWorkspace.MutateLifecycle(ctx, name, func(tx Transaction) error {
 		return callback(journalingTransaction{Transaction: tx, journal: w.journal})
@@ -1735,6 +1739,10 @@ type pristineFails struct {
 	*testWorkspace
 	pristine []byte
 	err      error
+}
+
+func (w pristineFails) AwaitLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
+	return w.MutateLifecycle(ctx, name, callback)
 }
 
 func (w pristineFails) MutateLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {

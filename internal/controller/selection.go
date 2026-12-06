@@ -9,7 +9,6 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/containercluster"
-	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/tooltable"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	machineref "github.com/crmarques/bootwright/internal/machine"
@@ -44,14 +43,6 @@ func (s Selection) NMState() bool                          { return s.nmstate }
 func (s Selection) InstallerMedia() bool                   { return s.installerMedia }
 func (s Selection) Route() Route                           { return s.route }
 func (s Selection) Versions() tooltable.DependencyVersions { return s.versions }
-
-// HasStage reports whether a context selecting this graph has a controller
-// stage: only that stage installs a target client, the container runtime, the
-// libvirt client, the hypervisor closure or the installer-media tooling, and a
-// context selecting none of them has nothing for it to run.
-func HasStage(selection Selection, tools []evidence.ToolRequest) bool {
-	return len(tools) != 0 || selection.ContainerRuntime() || selection.LibvirtClient() || selection.Hypervisor() || selection.InstallerMedia() || selection.NMState() || selection.IPUtils() || selection.ImageMirror()
-}
 
 // Route contains explicit setup acquisition policy without Secret references or
 // material. A route grants no authority to change the host's network settings.
@@ -301,13 +292,6 @@ func Unsupported(catalog api.Catalog) []UnsupportedShape {
 
 func unsupported(machine api.Object, catalog api.Catalog) []UnsupportedShape {
 	shapes := []UnsupportedShape{}
-	if environments := catalog.OfKind(api.Environment); len(environments) == 1 && requiresLibvirtClient(catalog, machine) {
-		if versions, err := tooltable.SelectDependencyVersions(environments[0]); err == nil && versions.Libvirt != tooltable.DefaultDependencyVersions().Libvirt {
-			shapes = append(shapes, UnsupportedShape{Object: environments[0], Field: "$.spec.dependencyVersions.libvirt",
-				Reason:      "this executable's controller stage installs the libvirt release the host's repositories provide, and " + environments[0].Identity() + " pins spec.dependencyVersions.libvirt",
-				Remediation: "remove spec.dependencyVersions.libvirt from " + environments[0].Identity()})
-		}
-	}
 	if environments := catalog.OfKind(api.Environment); len(environments) == 1 {
 		shapes = append(shapes, releasesBelowMinimum(environments[0], catalog)...)
 		shapes = append(shapes, mirrorShapes(environments[0], catalog)...)

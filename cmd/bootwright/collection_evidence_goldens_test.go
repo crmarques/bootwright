@@ -62,6 +62,7 @@ func collectionEvidenceExclusions() map[string]string {
 		"cluster_objects_ownership.json":            "ownership vectors, decoded by the clusterobjects vectors test",
 		"cluster_objects_vocabulary.json":           "the check vocabulary, decoded by the clusterobjects vocabulary test",
 		"containercluster_wildcard_labels.json":     "a label table, read by the openshift endpoints test",
+		"controller_tool_vocabulary.json":           "the tool vocabulary, written by the tooltable vocabulary test and read by the controller files test",
 		"disk_identity_trees.json":                  "sysfs trees and verdicts, read by the disk identity corpus tests",
 		"proxy_bypass_cases.json":                   "proxy bypass rules and targets, read by the infrastructureservices bypass test",
 		"protocol_records/controller_protocol.json": "the controller stage's own evidence, which ansiblelocal reads through an unexported shape that no Go decoder of an implementation shares",

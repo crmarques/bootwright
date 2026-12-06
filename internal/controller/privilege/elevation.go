@@ -42,6 +42,7 @@ type Elevator struct {
 	Executable, Sudo func() (string, error)
 	Executor         Executor
 	Delay            Delay
+	Accounts         AccountResolver
 }
 
 // Outcome is how an elevated invocation ends. A nil Diagnostic leaves the
@@ -107,7 +108,7 @@ func (e Elevator) Run(ctx context.Context, invocation Invocation) Outcome {
 	outcome := conclude(elevationRun{
 		json: invocation.JSON, interactive: interactive, failed: err != nil,
 		interrupted: ExitCode(ctx, 0) != 0, code: code, wrote: output.bytes != 0,
-		session: invocation.Session,
+		session: invocation.Session, denied: e.denied(ctx, errorStream, code, executable),
 	}, errorStream)
 	if outcome.Diagnostic == nil {
 		errorStream.release()
@@ -116,8 +117,30 @@ func (e Elevator) Run(ctx context.Context, invocation Invocation) Outcome {
 }
 
 type elevationRun struct {
-	json, interactive, failed, interrupted, wrote, session bool
-	code                                                   int
+	json, interactive, failed, interrupted, wrote, session, denied bool
+	code                                                           int
+}
+
+func (e Elevator) denied(ctx context.Context, stderr *startFilter, code int, executable string) bool {
+	if code != 1 || stderr.started || stderr.seenCount == 0 || e.Accounts == nil {
+		return false
+	}
+	account, err := e.Accounts.Resolve(ctx)
+	if err != nil {
+		return false
+	}
+	prefix := "Sorry, user " + account.Name + " is not allowed to execute '" + executable
+	for _, line := range strings.Split(string(stderr.seen), "\n") {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func policyDenial() *diagnostics.Diagnostic {
+	return &diagnostics.Diagnostic{Severity: "error", Code: "runtime.privilege", Remediation: policyRemedy,
+		Message: "sudo's policy does not allow the invoking account to re-execute Bootwright as root"}
 }
 
 // conclude decides what an ended elevation reports. Sudo exits 1 for its own
@@ -146,6 +169,8 @@ func conclude(run elevationRun, stderr *startFilter) Outcome {
 		return interruption()
 	case run.failed:
 		return Outcome{ExitCode: 1, Diagnostic: &diagnostics.Diagnostic{Severity: "error", Code: "runtime.privilege", Message: "sudo invocation failed"}}
+	case run.denied && !run.interrupted:
+		return Outcome{ExitCode: run.code, Diagnostic: policyDenial()}
 	case run.code == 0 || run.wrote || run.interactive:
 		return Outcome{ExitCode: run.code}
 	case run.json && run.interrupted:
@@ -182,6 +207,11 @@ func concludeSession(run elevationRun, stderr *startFilter) Outcome {
 		return Outcome{ExitCode: 255}
 	case run.failed:
 		return Outcome{ExitCode: 255, Diagnostic: &diagnostics.Diagnostic{Severity: "error", Code: "runtime.privilege", Message: "sudo invocation failed"}}
+	case run.denied && !run.interrupted:
+		if run.interactive {
+			return Outcome{ExitCode: run.code, Diagnostic: policyDenial()}
+		}
+		return Outcome{ExitCode: 255, Diagnostic: policyDenial()}
 	case run.code != 1 || run.interactive || run.wrote || stderr.started:
 		return Outcome{ExitCode: run.code}
 	case !stderr.other && stderr.count != 0:
@@ -435,11 +465,14 @@ type startFilter struct {
 	started bool
 	// other marks output before the start that was not a held line; a
 	// holding filter then holds nothing further.
-	other   bool
-	midLine bool
-	line    []byte
-	held    []byte
-	count   int
+	other     bool
+	midLine   bool
+	line      []byte
+	held      []byte
+	count     int
+	seen      []byte
+	seenLine  []byte
+	seenCount int
 }
 
 func newStartFilter(writer io.Writer, json, noninteractive bool) *startFilter {
@@ -454,13 +487,32 @@ func newStartFilter(writer io.Writer, json, noninteractive bool) *startFilter {
 
 func (f *startFilter) Write(data []byte) (int, error) {
 	for done := 0; done < len(data); {
+		recording := !f.started && f.sudo != withholdBeforeStart
 		n, err := f.step(data[done:])
+		if recording {
+			f.record(data[done : done+n])
+		}
 		done += n
 		if err != nil {
 			return done, err
 		}
 	}
 	return len(data), nil
+}
+
+func (f *startFilter) record(data []byte) {
+	for _, b := range data {
+		if len(f.seenLine) < heldLineBytes {
+			f.seenLine = append(f.seenLine, b)
+		}
+		if b != '\n' {
+			continue
+		}
+		if f.seenCount < heldLineCount {
+			f.seen, f.seenCount = append(f.seen, f.seenLine...), f.seenCount+1
+		}
+		f.seenLine = f.seenLine[:0]
+	}
 }
 
 func (f *startFilter) step(data []byte) (int, error) {

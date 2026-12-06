@@ -119,7 +119,7 @@ func NewRequest(selection controller.Selection, requests []evidence.ToolRequest)
 	// The client and the hypervisor share one libvirt intent, so either
 	// selecting it freezes the same release for both.
 	if request.LibvirtClient || request.Hypervisor {
-		request.Libvirt = selection.Versions().Libvirt
+		request.Libvirt = tooltable.DefaultDependencyVersions().Libvirt
 	}
 	request.Packages = prerequisites.StageRequirements(request.native())
 	for _, tool := range requests {

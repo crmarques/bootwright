@@ -77,8 +77,13 @@ func scriptedElevator(child scriptedChild, commands *[]Command) Elevator {
 		Sudo:       func() (string, error) { return "/usr/bin/sudo", nil },
 		Executor:   executor,
 		Delay:      delay,
+		Accounts:   fixedAccount{Account{Name: "operator", UID: 1000}},
 	}
 }
+
+type fixedAccount struct{ account Account }
+
+func (f fixedAccount) Resolve(context.Context) (Account, error) { return f.account, nil }
 
 // elevationCase runs one scripted child. With errorTerminal, standard error
 // is a terminal the child writes to directly, as sudo hands it to an
@@ -146,6 +151,7 @@ const (
 	passwordNeeded = "sudo: a password is required\n"
 	hostWarning    = "sudo: unable to resolve host lab-01: Name or service not known\n"
 	stateFailure   = "[FAIL] lifecycle.state: the context holds no applied revision\n"
+	denialMessage  = "sudo's policy does not allow the invoking account to re-execute Bootwright as root"
 	denial         = "Sorry, user operator is not allowed to execute '/proc/4242/exe status' as root on lab-01.\n"
 	// setenvRefusal is what sudo's sudoers policy logs for a rule that lets no
 	// command-line assignment through (validate_env_vars in
@@ -220,7 +226,22 @@ func TestElevationOutcomes(t *testing.T) {
 			name: "a human refusal to execute names the local copy", child: scriptedChild{stderr: []string{executeRefusal}, code: 1}, exit: 1, code: "runtime.privilege",
 			message: authorization + ": unable to execute /proc/4242/exe: Permission denied", remediation: copyLocally,
 		},
-		{name: "a policy denial speaks for itself", child: scriptedChild{stderr: []string{denial}, code: 1}, exit: 1, stderr: denial},
+		{
+			name: "a policy denial names the sudoers rule", child: scriptedChild{stderr: []string{denial}, code: 1}, exit: 1, stderr: denial,
+			code: "runtime.privilege", message: denialMessage, remediation: permitRule,
+		},
+		{
+			name: "a denial among other lines names the sudoers rule", child: scriptedChild{stderr: []string{hostWarning, denial}, code: 1}, exit: 1, stderr: hostWarning + denial,
+			code: "runtime.privilege", message: denialMessage, remediation: permitRule,
+		},
+		{
+			name: "an interactive denial at a terminal names the sudoers rule", terminal: true, child: scriptedChild{stderr: []string{denial}, code: 1}, exit: 1, stderr: denial,
+			code: "runtime.privilege", message: denialMessage, remediation: permitRule,
+		},
+		{name: "a denial of another account names no rule", child: scriptedChild{stderr: []string{strings.Replace(denial, "operator", "someone", 1)}, code: 1}, exit: 1, stderr: strings.Replace(denial, "operator", "someone", 1)},
+		{name: "a denial of another program names no rule", child: scriptedChild{stderr: []string{strings.Replace(denial, "/proc/4242/exe", "/usr/bin/other", 1)}, code: 1}, exit: 1, stderr: strings.Replace(denial, "/proc/4242/exe", "/usr/bin/other", 1)},
+		{name: "a denial a started child relays names no rule", child: scriptedChild{stderr: []string{startAnnouncement, denial}, code: 1}, exit: 1, stderr: denial},
+		{name: "a denial before an unexpected status names no rule", child: scriptedChild{stderr: []string{denial}, code: 2}, exit: 2, stderr: denial},
 		{name: "held lines reach an unexpected status", child: scriptedChild{stderr: []string{passwordNeeded}, code: 2}, exit: 2, stderr: passwordNeeded},
 		{name: "a silent failure keeps its status", child: scriptedChild{code: 1}, exit: 1},
 	} {
@@ -245,9 +266,20 @@ func TestASessionElevationKeepsTheChildsStatusAndRefusesWithTwoFiftyFive(t *test
 			name: "a sudo refusal before the child started", session: true, child: scriptedChild{stderr: []string{passwordNeeded}, code: 1}, exit: 255, code: "runtime.privilege",
 			message: authorization + ": a password is required", remediation: reauthenticate,
 		},
-		{name: "a sudoers denial before the child started speaks for itself", session: true, child: scriptedChild{stderr: []string{denial}, code: 1}, exit: 255, stderr: denial},
+		{
+			name: "a sudoers denial before the child started names the rule", session: true, child: scriptedChild{stderr: []string{denial}, code: 1}, exit: 255, stderr: denial,
+			code: "runtime.privilege", message: denialMessage, remediation: permitRule,
+		},
+		{
+			name: "a sudoers denial at a terminal keeps sudo's status and names the rule", session: true, terminal: true, child: scriptedChild{stderr: []string{denial}, code: 1}, exit: 1, stderr: denial,
+			code: "runtime.privilege", message: denialMessage, remediation: permitRule,
+		},
+		{name: "a remote status of 1 after a start relaying a denial names no rule", session: true, child: scriptedChild{stderr: []string{startAnnouncement, denial}, code: 1}, exit: 1, stderr: denial},
 		{name: "an account no rule names", session: true, child: scriptedChild{stderr: []string{unlisted}, code: 1}, exit: 255, stderr: unlisted},
-		{name: "a warning and a denial before the child started", session: true, child: scriptedChild{stderr: []string{hostWarning, denial}, code: 1}, exit: 255, stderr: hostWarning + denial},
+		{
+			name: "a warning and a denial before the child started", session: true, child: scriptedChild{stderr: []string{hostWarning, denial}, code: 1}, exit: 255, stderr: hostWarning + denial,
+			code: "runtime.privilege", message: denialMessage, remediation: permitRule,
+		},
 		{name: "a silent sudo before the child started", session: true, child: scriptedChild{code: 1}, exit: 255},
 		{name: "a remote failure of 1 after the start stands", session: true, child: scriptedChild{stderr: []string{startAnnouncement, stateFailure}, code: 1}, exit: 1, stderr: stateFailure},
 	} {

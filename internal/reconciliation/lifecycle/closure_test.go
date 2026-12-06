@@ -182,8 +182,9 @@ func TestAPythonZStreamUpdateContinues(t *testing.T) {
 	}
 }
 
-// A build with another runtime lock, or a setup that chose an interpreter of
-// another ABI, carries another closure, so a continuation of either verb
+// A build with another runtime lock carries another closure (a setup that
+// chose an interpreter of another ABI does not: the continuation runs on the
+// Python it froze, TestAContinuationRunsOnItsFrozenPython), so a continuation of either verb
 // refuses before it restores its log or marks its operation running. The
 // refusal names the registering build's setup, which restores that runtime
 // from the network or a wheel mirror, then its continuation, and an apply also
@@ -199,8 +200,6 @@ func TestALockChangeRefusesContinuationNamingTheKeptRuntime(t *testing.T) {
 	}{
 		{"another lock", func(h *harness) { h.reconfigure(func(c *TestConfig) { c.Options.Lock = movedLock }) },
 			"this build's controller runtime carries another Python and Ansible closure (Python 3.14, ansible-core 2.21.6) than the one this operation registered with"},
-		{"another ABI", func(h *harness) { h.setup.set(completedSetup("3.13", "3.13.12")) },
-			"this build's controller runtime carries another Python and Ansible closure (Python 3.13, ansible-core 2.21.5) than the one this operation registered with"},
 	} {
 		for _, test := range []struct {
 			verb        reconciliation.Verb

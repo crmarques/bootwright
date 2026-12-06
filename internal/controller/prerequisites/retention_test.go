@@ -3,6 +3,7 @@ package prerequisites
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -107,6 +108,22 @@ func TestARebuildUsesOnlyTheWheelCache(t *testing.T) {
 	}
 	if !slices.Equal(f.effects(), []string{"build", "publish"}) || f.count("await") != 1 || f.count("confirm") != 0 {
 		t.Fatalf("the rebuild ran %v", f.events)
+	}
+}
+
+// An unfinished operation keeps the Python it froze: the rebuild restores the
+// runtime of a locked ABI other than the receipt's on that ABI's own
+// interpreter, and leaves the receipt as it was.
+func TestARebuildRestoresTheRuntimeOfAFrozenABI(t *testing.T) {
+	f, rebuilder := rebuildFixture(t)
+	receipt := *f.store.view.State.Receipt
+	f.python.abi = "3.13"
+	runtime := f.python.runtime()
+	if err := rebuilder.Rebuild(context.Background(), runtime); err != nil {
+		t.Fatalf("the rebuild of the frozen ABI's runtime failed: %v", err)
+	}
+	if f.count("build") != 1 || !reflect.DeepEqual(*f.store.view.State.Receipt, receipt) {
+		t.Fatalf("the rebuild ran %v and left the receipt %+v", f.events, f.store.view.State.Receipt)
 	}
 }
 

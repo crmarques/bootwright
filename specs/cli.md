@@ -389,7 +389,8 @@ lines and exits `130` after an interrupt, `4` for an `apply`, `destroy` or
 [streams and exit status](cli/output.md#streams-and-exit-status) requires (an
 interactive sudo refusal keeps sudo's `1`);
 every other ending forwards a human invocation's held lines and exits with the
-child's status, never `0` when sudo could not be waited for. A child that
+child's status, never `0` when sudo could not be waited for. A `Sorry, user <account> is not
+allowed to execute '<executable>` line adds that report and remedy. A child that
 ends after the supervisor relayed an interrupt to it chose that status, so it
 stands, `0` included; output still open five seconds after sudo exits counts
 as sudo not being waited for. After relaying, the supervisor waits for the
@@ -443,7 +444,8 @@ elevated child whose sudo is gone, which refuses. Ignore spoofed sudo metadata o
 account homes without `HOME`. An unverifiable account refuses
 `runtime.privilege`, naming why, and names a local account or a clean root
 login (`su -`, `sudo su -` or a root SSH session) with `--context` as the
-remedy. The input directory and named Context or desired-state YAML file, a media source file, secret
+remedy. A process resolves it once, a refusal included.
+The input directory and named Context or desired-state YAML file, a media source file, secret
 files, a key offered with `--ssh-id-file` and the selection files are opened
 with the invoking account's credentials: a bounded helper passes each
 descriptor to root, which keeps every type, stability and ownership proof.
@@ -830,7 +832,8 @@ every unproved block first, inside the selection or not. An
 interrupt after registration writes that result and receipt, then
 `runtime.interrupted` naming the same command, and exits `130`. A refusal
 before registration reports its diagnostics and no receipt. A root lock or
-context lease that cannot be acquired fails `context.busy`. A lifecycle command
+context lease that cannot be acquired fails `context.busy`, naming the
+[holder](contexts/locks.md#holder-records) and the safe retry. A lifecycle command
 that detects an active mutation at its initial decision refuses before it shows
 a confirmation. If another command acquires the lease afterward, execution
 still requires its own lease. A lease refusal names the context's `status` and
@@ -1191,9 +1194,10 @@ again if they moved; if they moved again it renders that reading with a
 `diff.basis-moving` warning, never a refusal. Without `--observe` it is a read of the
 [lock table](contexts.md#storage-locking-and-publication), holding the shared
 root lock and no lease, so it runs beside an apply or destroy and refuses
-`context.busy` only while another command holds the root lock exclusively;
-`--observe` takes the bounded-run shared lease and refuses `context.busy` while
-an apply or destroy executes. Every other refusal is a lifecycle read's own
+`context.busy` only once another command held the root lock exclusively for the
+whole [read wait](contexts/locks.md#read-waits);
+`--observe` takes the bounded-run shared lease and refuses `context.busy`,
+naming the apply or destroy holding the lease, while one executes. Every other refusal is a lifecycle read's own
 (`TestALifecycleReadRunsBesideAHeldLeaseAndRefusesBusyOnlyOnTheRootLock`).
 
 ### Observation and exit status

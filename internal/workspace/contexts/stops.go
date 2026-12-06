@@ -26,12 +26,20 @@ var (
 
 var ContextBusy = diagnostics.Stop{Code: "context.busy", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyPossible,
 	Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryWait,
-	Meaning: "another Bootwright command holds the context's root lock or lease, so this command stopped where it needed it", Remedy: "repeat the command once the other command on the context has finished"}
+	Meaning: "another Bootwright command, on this context or, for the host-wide root lock, on any context, holds the lock this command needed, so it stopped there", Remedy: "repeat the command once the other Bootwright command, on this context or, for the host-wide root lock, on any context, has finished"}
 
 var stops = []diagnostics.Stop{contextInputAdded, contextInputChanged, contextInputChangesKept, contextInputSettles, contextRestoreUnchecked}
 
 func MutationBusy(name string) error {
-	return ContextBusy.Fail("another command holds a lease on context "+name,
+	return MutationBusyHeld(name, "")
+}
+
+func MutationBusyHeld(name, holder string) error {
+	message := "another command holds a lease on context " + name
+	if holder != "" {
+		message += ", " + holder
+	}
+	return ContextBusy.Fail(message,
 		"run bootwright status --context "+name+" to check the context, then retry after the running command finishes")
 }
 

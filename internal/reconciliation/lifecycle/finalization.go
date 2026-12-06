@@ -209,7 +209,7 @@ func (s engine) finalize(ctx context.Context, name string, decided operationPlan
 	if err != nil || decided.operation.Verb == reconciliation.Apply || staged(decided.operation) {
 		return err
 	}
-	if err := incompleteRemoval(name, s.completeRemoval(recordingContext(ctx), name, completion)); err != nil {
+	if err := incompleteRemoval(name, s.completeRemoval(ctx, name, completion)); err != nil {
 		return err
 	}
 	s.collect(ctx, name, held, s.ledger(decided, "").Release)
@@ -247,17 +247,18 @@ func captureRemoval(ctx context.Context, store OperationStore, id string, releas
 // marks the finalization unfinished for the next verb. The
 // releases happen outside any transaction, because releasing a binding takes
 // the store lock a transaction holds, and the publication re-proves that the
-// removal is still the context's operation, in the state it was left in. Its
-// callers pass the recording boundary, because a removal whose record reads
-// done owes these even once its invocation is interrupted.
+// removal is still the context's operation, in the state it was left in. It
+// records under the recording boundary, because a removal whose record reads
+// done owes these even once interrupted; an interrupt ends only its lease wait.
 func (s engine) completeRemoval(ctx context.Context, name string, completion removalCompletion) error {
 	completion.basis.context = name
+	wait, ctx := ctx, recordingContext(ctx)
 	for _, binding := range completion.release {
 		if _, err := s.binder.Release(ctx, custody.BindingRequest{ContextName: name, BindingID: binding}); err != nil {
 			return err
 		}
 	}
-	return s.workspace.MutateLifecycle(ctx, name, func(tx Transaction) error {
+	return s.workspace.AwaitLifecycle(wait, name, func(tx Transaction) error {
 		store := s.store(tx)
 		changed := func(current basis) error {
 			return s.contextChanged(operationPlan{verb: reconciliation.Destroy}, completion.basis, current)

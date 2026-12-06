@@ -751,6 +751,10 @@ type forgetfulTransaction struct{ Transaction }
 
 func (forgetfulTransaction) PublishEvidence(context.Context, []byte) error { return nil }
 
+func (w forgetfulWorkspace) AwaitLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
+	return w.MutateLifecycle(ctx, name, callback)
+}
+
 func (w forgetfulWorkspace) MutateLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
 	return w.testWorkspace.MutateLifecycle(ctx, name, func(tx Transaction) error { return callback(forgetfulTransaction{tx}) })
 }

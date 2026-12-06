@@ -28,6 +28,7 @@ from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.held_li
 
 EGRESS = {"httpProxy": "", "httpsProxy": "", "noProxy": []}
 BYPASS_CASES = Path(__file__).resolve().parents[2] / "goldens" / "proxy_bypass_cases.json"
+TOOL_VOCABULARY = Path(__file__).resolve().parents[2] / "goldens" / "controller_tool_vocabulary.json"
 DEADLINE = 600
 DOWNLOAD = 300
 RELEASE = "4.20.8"
@@ -424,6 +425,31 @@ class ControllerFilesTests(unittest.TestCase):
         with self.assertRaises(files.Refused) as refusal:
             files.tool_files(okd)
         self.assertEqual(refusal.exception.args, ("tool compatibility",))
+
+    # Go's descriptor table freezes the vocabulary (internal/controller/tooltable
+    # testdata/tool_vocabulary.golden, copied here); the collection keeps its
+    # own copy, so each side refusing what the other admits fails here.
+    def test_tool_files_accepts_exactly_the_vocabulary_go_freezes(self):
+        vocabulary = json.loads(TOOL_VOCABULARY.read_text(encoding="utf-8"))
+        for entry in vocabulary:
+            for compatibility in ("", "openshift", "okd", "kubevirt"):
+                with self.subTest(kind=entry["kind"], compatibility=compatibility):
+                    definition = tool(b"bytes", entry["kind"], compatibility, "4.21.15")
+                    prefix = "/".join(part for part in ("tools", entry["kind"], compatibility, "4.21.15") if part)
+                    definition["archive"] = entry["archive"]
+                    definition["files"] = [
+                        {"member": member, "path": prefix + "/" + member.rsplit("/", 1)[-1]} for member in entry["members"]
+                    ]
+                    if compatibility in entry["compatibilities"]:
+                        self.assertEqual(files.tool_files(definition), definition["files"])
+                    else:
+                        with self.assertRaises(files.VocabularyRefused) as refusal:
+                            files.tool_files(definition)
+                        self.assertEqual(refusal.exception.reason, "tool-compatibility")
+        outside = tool(b"bytes", "oc-mirror", "", "4.21.15")
+        with self.assertRaises(files.VocabularyRefused) as refusal:
+            files.tool_files(outside)
+        self.assertEqual(refusal.exception.reason, "tool-vocabulary")
 
     def test_frozen_tool_requires_an_exact_release_tag(self):
         for version in ("latest", "", "-1.2.3", "v1.2 3", "1" * 97):

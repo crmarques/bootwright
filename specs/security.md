@@ -504,6 +504,15 @@ holder exists, so a sweep never reads one half written, and another context's
 job a sweep finds mid-claim or mid-removal neither refuses nor goes
 (`TestASweepBesideAnotherContextsClaimsAndReleasesNeverRefuses`).
 
+The [holder root](contexts/locks.md#holder-records) `/run/bootwright-holders`
+follows the same pattern for a busy lock's holder: a root-owned `0700`
+directory reached by no-follow descent, and refused unread when it is a link or
+not private. A loser reads at most 4 KiB of each record, opened beneath that
+root with no-follow semantics and proved private, decodes it closed, and names
+a holder only when its record lock, process start time and boot all match. An
+unelevated reader that cannot open the root names no holder, and no record
+decides exclusion.
+
 The process that runs a Bootwright-owned operation cancels it on SIGHUP exactly
 as on SIGINT and SIGTERM, so a closed terminal or a lost session interrupts the
 operation instead of ending the process past its cleanup. A process started

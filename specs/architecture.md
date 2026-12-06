@@ -884,7 +884,10 @@ for its scripts. A module runs under the managed-host Python floor, 3.9, which
 owns the idioms of each. Controller and managed-host code encodes canonical JSON
 only in `module_utils/canonical_json.py`, starts processes only in
 `module_utils/bounded_process.py`, which the shipped Ceph and package bundles
-carry, and quotes an SSH remote command only in
+carry, takes a host lock only through `module_utils/host_lock.py`, which holds
+the locks under `/run/bootwright` for exclusion and for liveness, never sweeps
+one by age and gives each lock a row of the
+[host-side records](managed-os.md#host-side-records), and quotes an SSH remote command only in
 `module_utils/remote_command.py`; the guest session builder takes the remote
 command as an argv and joins it there. Starting a process is a subprocess call,
 `os.system`, `os.popen`, `os.fork`, `os.forkpty`, an `os.exec*` or `os.spawn*`

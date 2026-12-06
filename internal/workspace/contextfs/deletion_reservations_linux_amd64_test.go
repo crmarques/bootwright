@@ -153,8 +153,9 @@ func TestADeletionRetryAfterItsClaimsWereDroppedFindsThemReleased(t *testing.T) 
 }
 
 // The controller record's byte bound is reached before its entry bound when
-// every key is maximal: a publication past it refuses context.state before it
-// writes, and the reservations it held stay as they were.
+// every key is maximal: a publication past it refuses controller.conflict,
+// naming the reservations and the contexts holding the most, before it writes,
+// and the reservations it held stay as they were.
 func TestAReservationSetPastTheRecordByteBoundRefusesWritingNothing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -171,7 +172,8 @@ func TestAReservationSetPastTheRecordByteBoundRefusesWritingNothing(t *testing.T
 	}
 	err := store.MutateLifecycle(ctx, record.Name, func(tx lifecycle.Transaction) error { return tx.Reserve(ctx, claims) })
 	reported := diagnostics.Of(err)
-	if len(reported) != 1 || reported[0].Code != "context.state" || reported[0].Message != "persisted record exceeds its encoding limit" {
+	if len(reported) != 1 || reported[0].Code != "controller.conflict" || reported[0].Remediation != reservationsRemedy ||
+		!strings.Contains(reported[0].Message, "past its 4194304-byte bound, with its host reservations held mostly by "+record.Name+" (256)") {
 		t.Fatalf("reservations past the byte bound reported %#v", reported)
 	}
 	if err := store.ReadController(ctx, "", func(view prerequisites.StorageView) error {
