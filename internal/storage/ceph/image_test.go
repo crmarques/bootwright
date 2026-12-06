@@ -279,7 +279,7 @@ func TestImageApplyRefusesUnprovedResolution(t *testing.T) {
 
 func TestTheImageRecordProvesOnlyAResolutionApplyWouldAccept(t *testing.T) {
 	block := imageBlock(t, "example", PinnedRepository+":"+PinnedTag)
-	if !NewImage(nil).RecordProves(block, resolvedEvidence(t, block.RequestDigest, resolvedDigest)) {
+	if !NewImage(nil).RecordProves(lifecycle.BlockEvidence{Block: block, Evidence: resolvedEvidence(t, block.RequestDigest, resolvedDigest)}) {
 		t.Fatal("a recorded resolution does not prove its block")
 	}
 	unproved := bytes.Replace(resolvedEvidence(t, block.RequestDigest, resolvedDigest), []byte(`"postcondition":true`), []byte(`"postcondition":false`), 1)
@@ -293,7 +293,7 @@ func TestTheImageRecordProvesOnlyAResolutionApplyWouldAccept(t *testing.T) {
 		"unproved":       unproved,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if NewImage(nil).RecordProves(block, evidence) {
+			if NewImage(nil).RecordProves(lifecycle.BlockEvidence{Block: block, Evidence: evidence}) {
 				t.Fatal("an unproved record proves its block")
 			}
 		})

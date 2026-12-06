@@ -647,7 +647,7 @@ func TestPhysicalEraseHoldsNothingLive(t *testing.T) {
 		ID: EraseBlockID(machine.Name()), Kind: installation.Kind, Object: machine.Name(), Implementation: EraseImplementation, Request: canonical,
 	}, RequestDigest: digest}
 	recorded, _ := json.Marshal(EraseEvidence{Version: EraseImplementation, Request: digest, Prepared: true})
-	if !New(nil).RecordProves(block, recorded) {
+	if !New(nil).RecordProves(lifecycle.BlockEvidence{Block: block, Evidence: recorded}) {
 		t.Fatal("the apply record of a physical erase does not prove its effect")
 	}
 	for name, evidence := range map[string]EraseEvidence{
@@ -656,7 +656,7 @@ func TestPhysicalEraseHoldsNothingLive(t *testing.T) {
 		"a removal receipt": {Version: EraseImplementation, Request: digest, Prepared: true, Removed: true},
 	} {
 		data, _ := json.Marshal(evidence)
-		if New(nil).RecordProves(block, data) {
+		if New(nil).RecordProves(lifecycle.BlockEvidence{Block: block, Evidence: data}) {
 			t.Errorf("a record of %s proves the apply", name)
 		}
 	}

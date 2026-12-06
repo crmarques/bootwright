@@ -387,7 +387,8 @@ func (ImageCapability) ObserveRemoval(_ context.Context, e lifecycle.Execution) 
 	return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, lifecycle.DeclaredRemovalDefect(e.Block)
 }
 
-func (ImageCapability) RecordProves(block reconciliation.Block, data json.RawMessage) bool {
+func (ImageCapability) RecordProves(record lifecycle.BlockEvidence) bool {
+	block, data := record.Block, record.Evidence
 	r, err := DecodeImageRequest(block.Request)
 	if err != nil {
 		return false

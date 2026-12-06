@@ -92,14 +92,15 @@ func (c PhysicalRetirementCapability) Observe(ctx context.Context, e lifecycle.E
 
 var _ lifecycle.NothingLive = PhysicalRetirementCapability{}
 
-func (PhysicalRetirementCapability) RecordProves(block reconciliation.Block, data json.RawMessage) bool {
+func (PhysicalRetirementCapability) RecordProves(record lifecycle.BlockEvidence) bool {
+	block, data := record.Block, record.Evidence
 	r, err := DecodePhysicalRetirementRequest(block.Request)
 	if err != nil || block.Kind != string(api.CephCluster) || block.Object != r.Cluster || block.Implementation != PhysicalRetirementImplementation ||
 		block.ID != PhysicalRetirementBlockID(r.Cluster) || !hex64(block.RequestDigest) {
 		return false
 	}
 	evidence, err := reconciliation.DecodeEvidence[PhysicalRetirementEvidence](data, 16384, "physical Ceph retirement policy")
-	return err == nil && evidence.Version == PhysicalRetirementImplementation && evidence.Cluster == r.Cluster && evidence.Owner != "" &&
+	return err == nil && evidence.Version == PhysicalRetirementImplementation && evidence.Cluster == r.Cluster && record.Operation != "" && evidence.Owner == record.Operation &&
 		evidence.FSID == FSIDFor(evidence.Owner, r.Cluster) && evidence.Request == block.RequestDigest && evidence.Prepared && !evidence.Retired && len(evidence.Receipts) == 0
 }
 

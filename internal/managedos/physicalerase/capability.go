@@ -212,7 +212,8 @@ func (c Capability) Observe(ctx context.Context, execution lifecycle.Execution) 
 
 var _ lifecycle.NothingLive = Capability{}
 
-func (Capability) RecordProves(block reconciliation.Block, data json.RawMessage) bool {
+func (Capability) RecordProves(record lifecycle.BlockEvidence) bool {
+	block, data := record.Block, record.Evidence
 	request, err := DecodeEraseRequest(block.Request)
 	if err != nil || block.Kind != installation.Kind || block.Implementation != EraseImplementation ||
 		block.ID != EraseBlockID(block.Object) || request.Install.Identity.Object != block.Object || block.RequestDigest == "" {

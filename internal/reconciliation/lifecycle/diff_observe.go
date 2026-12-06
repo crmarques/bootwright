@@ -267,6 +267,7 @@ func recordedReading(ctx context.Context, store recordReader, read *diffRead, bl
 	var record BlockEvidence
 	if err == nil {
 		record, err = blockEvidence(ctx, store, owner.ID, block, reconciliation.Apply)
+		record.Block = block
 	}
 	if err != nil {
 		return blockReading{state: sideUnknown, reason: firstMessage(err), remedy: "restore what the reason names, then " + repeatObserved(read.context.Name)}
@@ -275,7 +276,7 @@ func recordedReading(ctx context.Context, store recordReader, read *diffRead, bl
 	switch {
 	case record.State != reconciliation.BlockDone:
 		return blockReading{state: sideUnknown, reason: "apply " + owner.ID + " records block " + block.ID + " " + string(record.State) + ", and " + nothing, remedy: reviewStatus(read.context.Name)}
-	case !recorded.RecordProves(block, record.Evidence):
+	case !recorded.RecordProves(record):
 		return blockReading{state: sideUnknown, reason: "the record apply " + owner.ID + " holds of block " + block.ID + " does not prove its effect, and " + nothing, remedy: reviewStatus(read.context.Name)}
 	}
 	return blockReading{state: sidePresent, evidence: slices.Clone(record.Evidence), notes: []string{block.ID + ": " + nothing + ", so it reads apply " + owner.ID + "'s record"}}

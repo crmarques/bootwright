@@ -829,8 +829,8 @@ func (r *recordOnly) Plan(context.Context, PlanInput) (CapabilityPlan, error) {
 
 func (r *recordOnly) Claimed(api.Catalog) []string { return nil }
 
-func (r *recordOnly) RecordProves(block reconciliation.Block, _ json.RawMessage) bool {
-	r.read = append(r.read, block.ID)
+func (r *recordOnly) RecordProves(record BlockEvidence) bool {
+	r.read = append(r.read, record.Block.ID)
 	return r.proves
 }
 

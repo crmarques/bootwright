@@ -665,7 +665,7 @@ type Carrier interface {
 }
 
 type NothingLive interface {
-	RecordProves(block reconciliation.Block, evidence json.RawMessage) bool
+	RecordProves(BlockEvidence) bool
 }
 
 // ToolLocator is the controller stage capability's answer to every other block
