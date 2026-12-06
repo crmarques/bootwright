@@ -321,7 +321,7 @@ sessions refuse this representation before dispatch.
 
 | Field | Contract |
 | --- | --- |
-| `schemaVersion` | Exact string `v1alpha1`; changing it is a public output-version change. |
+| `schemaVersion` | The envelope constructor uses the exact string `v1alpha1`. A new value changes the public output version. |
 | `command` | Canonical resolved command path without the executable. |
 | `ok` | `true` if and only if `exitCode` is `0`. |
 | `exitCode` | Exact Bootwright process exit status: `0`, `1`, `2`, or `130`, `4` only for an `apply`, `destroy` or `diff` [refused before it started](../cli.md#lifecycle-exit-status), and `3` or `5` only for a `diff --exit-code` that found a difference or only objects it could not read, whose `result` is the comparison and whose `diagnostics` hold only its `controller.outdated-client` warnings. |

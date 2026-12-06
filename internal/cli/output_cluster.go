@@ -491,10 +491,7 @@ func writeClusterList(out io.Writer, command string, result *inspection.ListResu
 		for _, row := range result.Clusters {
 			shown.Clusters = append(shown.Clusters, clusterRefPresentation{Name: escapeDisplayLine(row.Name), Kind: escapeDisplayLine(row.Kind)})
 		}
-		return writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
-			Result: shown, Diagnostics: []diagnostic{}, Logs: []string{},
-		})
+		return writeEnvelope(out, newEnvelope(command, 0, shown, []diagnostic{}, []string{}))
 	}
 	var text display
 	if len(result.Clusters) == 0 {
@@ -512,10 +509,7 @@ func writeClusterList(out io.Writer, command string, result *inspection.ListResu
 func writeClusterInfo(out, errOut io.Writer, command string, result *inspection.InfoResult, jsonMode bool) error {
 	warnings := dashboardWarnings(result)
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
-			Result: displayClusterInfo(result), Diagnostics: append([]diagnostic{}, displayDiagnostics(warnings)...), Logs: []string{},
-		})
+		return writeEnvelope(out, newEnvelope(command, 0, displayClusterInfo(result), append([]diagnostic{}, displayDiagnostics(warnings)...), []string{}))
 	}
 	if len(warnings) != 0 {
 		if err := writeHumanDiagnostics(errOut, displayDiagnostics(warnings)); err != nil {

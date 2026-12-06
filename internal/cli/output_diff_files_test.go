@@ -426,7 +426,7 @@ func TestHistoryPagesProjectReceiptCoverage(t *testing.T) {
 		}
 	}
 	out.Reset()
-	if err := writeHistory(&out, "example", &lifecycle.History{}, false); err != nil ||
+	if err := writeHistory(&out, "status", "example", &lifecycle.History{}, false); err != nil ||
 		!strings.Contains(out.String(), "No desired input is selected.") {
 		t.Fatalf("empty history: %q, %v", out.String(), err)
 	}
@@ -461,5 +461,57 @@ func TestAnUnreadObjectMakesTheTreesDiffer(t *testing.T) {
 		if strings.HasSuffix(file.Path, "/UNREAD") && !strings.Contains(string(file.Data), "rbd-fenced") {
 			t.Fatalf("UNREAD names an object it did not fail to read: %q", file.Data)
 		}
+	}
+}
+
+func TestHistoryAndUpdatePolicyEscapeEveryString(t *testing.T) {
+	const raw = "sentinel\x1b\xff"
+	escaped := escapeDisplayLine(raw)
+	history := &lifecycle.History{
+		Selected: raw, Operations: []lifecycle.HistoryOperation{
+			{ID: "op-example", Revision: raw, Blocks: []lifecycle.HistoryBlock{{ID: raw}}},
+		},
+	}
+	policy := &lifecycle.UpdatePolicy{
+		Selected: raw, Reasons: []string{raw}, Changes: []lifecycle.UpdateChange{{Path: []string{"spec", raw}}},
+	}
+	var out bytes.Buffer
+	type envelope struct {
+		Command string
+		Result  json.RawMessage
+	}
+	for _, test := range []struct {
+		name  string
+		write func(bool) error
+		check func(json.RawMessage) bool
+	}{
+		{"history", func(structured bool) error { return writeHistory(&out, "status", "example", history, structured) },
+			func(raw json.RawMessage) bool {
+				var value historyResult
+				return json.Unmarshal(raw, &value) == nil && value.Selected == escaped &&
+					value.Operations[0].Revision == escaped && value.Operations[0].Blocks[0].ID == escaped
+			}},
+		{"policy", func(structured bool) error { return writeUpdatePolicy(&out, "diff", "example", policy, structured) },
+			func(raw json.RawMessage) bool {
+				var value updatePolicyResult
+				return json.Unmarshal(raw, &value) == nil && value.Selected == escaped &&
+					value.Reasons[0] == escaped && value.Changes[0].Path[1] == escaped
+			}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			out.Reset()
+			if err := test.write(false); err != nil || !strings.Contains(out.String(), escaped) ||
+				strings.Contains(out.String(), escapeDisplayLine(escaped)) {
+				t.Fatalf("text escaped unequally: %q (%v)", out.String(), err)
+			}
+			out.Reset()
+			if err := test.write(true); err != nil {
+				t.Fatal(err)
+			}
+			var product envelope
+			if err := json.Unmarshal(out.Bytes(), &product); err != nil || !test.check(product.Result) {
+				t.Fatalf("structured output escaped unequally: %q (%v)", out.String(), err)
+			}
+		})
 	}
 }

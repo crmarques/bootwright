@@ -200,3 +200,29 @@ func TestAnOperationBlockCarriesNoGroupsMember(t *testing.T) {
 		t.Fatalf("an operation block carries %v, want %v", members, want)
 	}
 }
+
+func TestEveryEnvelopeIsBuiltByTheConstructor(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") || name == "output.go" {
+			continue
+		}
+		set := token.NewFileSet()
+		file, err := parser.ParseFile(set, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			literal, ok := node.(*ast.CompositeLit)
+			if ok {
+				if typ, ok := literal.Type.(*ast.Ident); ok && typ.Name == "commandEnvelope" {
+					t.Errorf("%s builds an envelope outside newEnvelope", set.Position(literal.Pos()))
+				}
+			}
+			return true
+		})
+	}
+}

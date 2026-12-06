@@ -16,7 +16,7 @@ import (
 )
 
 func writeStructuredResult(out io.Writer, command string, result jsonResult, reported []diagnostic, logs []string, code int) error {
-	return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: code == 0, ExitCode: code, Result: result, Diagnostics: displayDiagnostics(reported), Logs: displayLines(logs)})
+	return writeEnvelope(out, newEnvelope(command, code, result, displayDiagnostics(reported), displayLines(logs)))
 }
 
 type contextSummaryPresentation struct {

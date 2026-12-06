@@ -65,10 +65,7 @@ func writeMediaMutation(out io.Writer, result *media.MutationResult) error {
 
 func writeMediaList(out io.Writer, command string, result *media.ListResult, jsonMode bool) error {
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
-			Result: displayMediaList(result), Diagnostics: []diagnostic{}, Logs: []string{},
-		})
+		return writeEnvelope(out, newEnvelope(command, 0, displayMediaList(result), []diagnostic{}, []string{}))
 	}
 	var text display
 	if len(result.Media) == 0 {

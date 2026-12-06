@@ -73,8 +73,7 @@ func displayLogs(result *logview.Result) jsonResult {
 
 func writeLogs(out, errOut io.Writer, result *logview.Result, structured bool) error {
 	if structured {
-		return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: "logs", OK: true, ExitCode: 0,
-			Result: displayLogs(result), Diagnostics: displayDiagnostics(result.Warnings), Logs: []string{}})
+		return writeEnvelope(out, newEnvelope("logs", 0, displayLogs(result), displayDiagnostics(result.Warnings), []string{}))
 	}
 	presenter := newLogsPresenter(out)
 	if raw := result.Raw; raw != nil {

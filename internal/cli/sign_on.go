@@ -53,10 +53,8 @@ func writeSignOn(out io.Writer, command string, result *lifecycle.SignOnResult, 
 		logins = append(logins, escapeDisplayLine(login))
 	}
 	if structured {
-		return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: command, OK: true, ExitCode: 0,
-			Result: signOnPresentation{Context: escapeDisplayLine(result.Context), Cluster: escapeDisplayLine(result.Cluster),
-				SignOn: signOnStatePresentation{State: escapeDisplayLine(result.State), Provider: escapeDisplayLine(result.Provider), Changed: result.Changed, LocalLogins: logins}},
-			Diagnostics: []diagnostic{}, Logs: []string{}})
+		return writeEnvelope(out, newEnvelope(command, 0, signOnPresentation{Context: escapeDisplayLine(result.Context), Cluster: escapeDisplayLine(result.Cluster),
+			SignOn: signOnStatePresentation{State: escapeDisplayLine(result.State), Provider: escapeDisplayLine(result.Provider), Changed: result.Changed, LocalLogins: logins}}, []diagnostic{}, []string{}))
 	}
 	var text display
 	fields := []field{{Label: "Provider", Value: escapeDisplayLine(result.Provider)}}

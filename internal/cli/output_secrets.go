@@ -232,7 +232,7 @@ func writeSecretCheck(out, errOut io.Writer, command string, result *custody.Che
 	presentation := displaySecretCheck(result)
 	diagnostics = displayDiagnostics(diagnostics)
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: exitCode == 0, ExitCode: exitCode, Result: presentation, Diagnostics: diagnostics, Logs: []string{}})
+		return writeEnvelope(out, newEnvelope(command, exitCode, presentation, diagnostics, []string{}))
 	}
 	if err := writeHumanDiagnostics(errOut, diagnostics); err != nil {
 		return err
@@ -243,7 +243,7 @@ func writeSecretCheck(out, errOut io.Writer, command string, result *custody.Che
 func writeSecretList(out io.Writer, command string, result *custody.ListResult, jsonMode bool) error {
 	presentation := displaySecretList(result)
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0, Result: presentation, Diagnostics: []diagnostic{}, Logs: []string{}})
+		return writeEnvelope(out, newEnvelope(command, 0, presentation, []diagnostic{}, []string{}))
 	}
 	return writeSecretListText(out, result)
 }
@@ -329,7 +329,7 @@ func writeEncryptionMutation(out io.Writer, rotation bool, result *encryption.Mu
 
 func writeEncryptionStatus(out io.Writer, command string, result *encryption.StatusResult, jsonMode bool) error {
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0, Result: displayEncryptionStatus(result), Diagnostics: []diagnostic{}, Logs: []string{}})
+		return writeEnvelope(out, newEnvelope(command, 0, displayEncryptionStatus(result), []diagnostic{}, []string{}))
 	}
 	var text display
 	text.headline("", "Secret encryption")
@@ -570,8 +570,7 @@ func (secretInfoResult) documentedResult() {}
 
 func writeSecretInfo(out io.Writer, command string, result *custody.ListResult, jsonMode bool) error {
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
-			Result: secretInfoResult(displaySecretList(result)), Diagnostics: []diagnostic{}, Logs: []string{}})
+		return writeEnvelope(out, newEnvelope(command, 0, secretInfoResult(displaySecretList(result)), []diagnostic{}, []string{}))
 	}
 	var text display
 	if len(result.Secrets) == 0 {

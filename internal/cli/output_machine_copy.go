@@ -44,8 +44,7 @@ func displayMachineCopy(result *machineaccess.CopyResult) machineCopyPresentatio
 
 func writeMachineCopy(out, errOut io.Writer, path string, result *machineaccess.CopyResult, reported []diagnostic, status int, structured bool) error {
 	if structured {
-		return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: path, OK: status == 0, ExitCode: status,
-			Result: displayMachineCopy(result), Diagnostics: displayDiagnosticsInOrder(reported), Logs: []string{}})
+		return writeEnvelope(out, newEnvelope(path, status, displayMachineCopy(result), displayDiagnosticsInOrder(reported), []string{}))
 	}
 	var text display
 	state, message := "OK", "Copy completed"

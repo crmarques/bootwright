@@ -65,10 +65,7 @@ func displayMachinePower(result *power.Results) machinePowerPresentation {
 
 func writeMachinePower(out io.Writer, command string, result *power.Results, jsonMode bool) error {
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
-			Result: displayMachinePower(result), Diagnostics: displayDiagnostics(result.Warnings), Logs: displayLines(powerLogs(result)),
-		})
+		return writeEnvelope(out, newEnvelope(command, 0, displayMachinePower(result), displayDiagnostics(result.Warnings), displayLines(powerLogs(result))))
 	}
 	if len(result.Machines) == 1 {
 		if result.Verb == power.EjectMedia {
@@ -103,10 +100,7 @@ func settledWords(result *power.Results) (string, string) {
 
 func writeMachinePowerFailure(out, errOut io.Writer, command string, result *power.Results, requested int, diagnostics []diagnostic, jsonMode bool) error {
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: false, ExitCode: 1,
-			Result: displayMachinePower(result), Diagnostics: displayDiagnosticsInOrder(diagnostics), Logs: displayLines(powerLogs(result)),
-		})
+		return writeEnvelope(out, newEnvelope(command, 1, displayMachinePower(result), displayDiagnosticsInOrder(diagnostics), displayLines(powerLogs(result))))
 	}
 	unsettled := requested
 	for _, row := range result.Machines {
@@ -228,11 +222,7 @@ func writeMachineMediaStatus(out io.Writer, command string, result *power.MediaS
 				Machine: escapeDisplayLine(row.Machine), Media: escapeDisplayLine(row.Media),
 			})
 		}
-		return writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
-			Result:      machineMediaStatusPresentation{Context: escapeDisplayLine(result.Context), Machines: rows},
-			Diagnostics: displayDiagnostics(result.Warnings), Logs: []string{},
-		})
+		return writeEnvelope(out, newEnvelope(command, 0, machineMediaStatusPresentation{Context: escapeDisplayLine(result.Context), Machines: rows}, displayDiagnostics(result.Warnings), []string{}))
 	}
 	var text display
 	rows := make([][]string, 0, len(result.Machines))

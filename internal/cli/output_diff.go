@@ -160,10 +160,7 @@ func writeDiffStatus(ctx context.Context, out io.Writer, result *lifecycle.DiffR
 		}
 	}
 	if options.json {
-		return status, writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1", Command: "diff", OK: status == 0, ExitCode: status,
-			Result: displayDiff(result, rows, files), Diagnostics: displayDiagnostics(result.Warnings), Logs: []string{},
-		})
+		return status, writeEnvelope(out, newEnvelope("diff", status, displayDiff(result, rows, files), displayDiagnostics(result.Warnings), []string{}))
 	}
 	text := diffText(result, rows, files, source, options.style)
 	if directory != "" {

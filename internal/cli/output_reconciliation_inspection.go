@@ -41,25 +41,44 @@ type updatePolicyChange struct {
 	Rule   string   `json:"rule,omitempty"`
 }
 
-func writeUpdatePolicy(out io.Writer, name string, policy *lifecycle.UpdatePolicy, structured bool) error {
+type inspectionStrings bool
+
+func (structured inspectionStrings) line(value string) string {
+	if structured {
+		return escapeDisplayLine(value)
+	}
+	return value
+}
+
+func (structured inspectionStrings) lines(values []string) []string {
+	if structured {
+		return displayLines(values)
+	}
+	return values
+}
+
+func displayUpdatePolicy(name string, policy *lifecycle.UpdatePolicy, text inspectionStrings) updatePolicyResult {
 	result := updatePolicyResult{
-		Context: name, Selected: policy.Selected, Baseline: policy.Baseline, Verdict: policy.Verdict, Reasons: policy.Reasons,
-		Rules: []updatePolicyRule{}, Changes: []updatePolicyChange{},
+		Context: text.line(name), Selected: text.line(policy.Selected), Baseline: text.line(policy.Baseline), Verdict: text.line(policy.Verdict),
+		Reasons: text.lines(policy.Reasons), Rules: []updatePolicyRule{}, Changes: []updatePolicyChange{},
 	}
 	for _, rule := range policy.Rules {
 		result.Rules = append(result.Rules, updatePolicyRule{
-			ID: rule.ID, Revision: rule.Revision, Kind: string(rule.Kind), Path: rule.Path, Action: rule.Action, Scope: rule.Scope,
+			ID: text.line(rule.ID), Revision: rule.Revision, Kind: text.line(string(rule.Kind)), Path: text.lines(rule.Path),
+			Action: text.line(rule.Action), Scope: text.line(rule.Scope),
 		})
 	}
 	for _, change := range policy.Changes {
-		result.Changes = append(result.Changes, updatePolicyChange{Side: change.Side, Kind: string(change.Kind),
-			Object: change.Object, Path: change.Path, Action: change.Action, Rule: change.Rule})
+		result.Changes = append(result.Changes, updatePolicyChange{Side: text.line(change.Side), Kind: text.line(string(change.Kind)),
+			Object: text.line(change.Object), Path: text.lines(change.Path), Action: text.line(change.Action), Rule: text.line(change.Rule)})
 	}
+	return result
+}
+
+func writeUpdatePolicy(out io.Writer, command, name string, policy *lifecycle.UpdatePolicy, structured bool) error {
+	result := displayUpdatePolicy(name, policy, inspectionStrings(structured))
 	if structured {
-		return writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1", Command: "diff", OK: true, ExitCode: 0,
-			Result: result, Diagnostics: []diagnostic{}, Logs: []string{},
-		})
+		return writeEnvelope(out, newEnvelope(command, 0, result, []diagnostic{}, []string{}))
 	}
 
 	var text display
@@ -137,15 +156,15 @@ type desiredSelection struct {
 	NetworkDescriptionsReplaced *uint32 `json:"networkDescriptionsReplaced"`
 }
 
-func presentSelections(history *lifecycle.History) desiredSelectionHistory {
+func presentSelections(history *lifecycle.History, text inspectionStrings) desiredSelectionHistory {
 	page := history.Selections
 	result := desiredSelectionHistory{Used: page.Used, Limit: contexts.MaxSelectionReceipts,
-		Selections: []desiredSelection{}, NextCursor: page.Next, Coverage: "selection-receipts"}
+		Selections: []desiredSelection{}, NextCursor: text.line(page.Next), Coverage: "selection-receipts"}
 	if page.Used == 0 {
 		result.Coverage = "no-input"
 	}
 	for _, receipt := range page.Receipts {
-		row := desiredSelection{Sequence: receipt.Sequence, Previous: receipt.Previous, Revision: receipt.Revision, Recorded: receipt.Recorded, HasLinkedOperation: history.LinksToRevision(receipt.Revision)}
+		row := desiredSelection{Sequence: receipt.Sequence, Previous: text.line(receipt.Previous), Revision: text.line(receipt.Revision), Recorded: text.line(receipt.Recorded), HasLinkedOperation: history.LinksToRevision(receipt.Revision)}
 		if receipt.Summary.Compared {
 			row.NetworkDescriptionsReplaced = &receipt.Summary.NetworkDescriptionsReplaced
 		}
@@ -197,20 +216,20 @@ type historyPreparation struct {
 	PreparePrerequisites bool     `json:"preparePrerequisites"`
 }
 
-func presentInvocation(source lifecycle.HistoryInvocation) historyInvocation {
+func presentInvocation(source lifecycle.HistoryInvocation, text inspectionStrings) historyInvocation {
 	receipt := source.Receipt
-	result := historyInvocation{Sequence: receipt.Sequence, SelectedRevision: receipt.Revision, EntryPoint: receipt.EntryPoint,
-		Until: receipt.Until, Clusters: receipt.Clusters, Machines: receipt.Machines, Outcome: receipt.Outcome.String(),
-		Started: receipt.Started, Operations: source.Operations}
+	result := historyInvocation{Sequence: receipt.Sequence, SelectedRevision: text.line(receipt.Revision), EntryPoint: text.line(receipt.EntryPoint),
+		Until: text.line(receipt.Until), Clusters: text.lines(receipt.Clusters), Machines: text.lines(receipt.Machines), Outcome: text.line(receipt.Outcome.String()),
+		Started: text.line(receipt.Started), Operations: text.lines(source.Operations)}
 	if len(receipt.Stages) != 0 {
-		result.Stages = receipt.Stages.Names()
+		result.Stages = text.lines(receipt.Stages.Names())
 	}
 	if receipt.Preparation != nil {
-		result.Preparation = &historyPreparation{Command: receipt.Preparation.Command, Targets: receipt.Preparation.Targets,
+		result.Preparation = &historyPreparation{Command: text.line(receipt.Preparation.Command), Targets: text.lines(receipt.Preparation.Targets),
 			PreparePrerequisites: receipt.Preparation.PreparePrerequisites}
 	}
 	if receipt.Outcome != operationstore.InvocationOpen {
-		result.Finished = receipt.Recorded
+		result.Finished = text.line(receipt.Recorded)
 	}
 	return result
 }
@@ -289,29 +308,31 @@ type historyAttempt struct {
 	Updated         string `json:"updated"`
 }
 
-func writeHistory(out io.Writer, name string, history *lifecycle.History, structured bool) error {
-	result := historyResult{Context: name, Selected: history.Selected, Current: history.Current,
-		Coverage: "linked-records-only", Operations: []historyOperation{}, DesiredSelections: presentSelections(history),
+func displayHistory(name string, history *lifecycle.History, text inspectionStrings) historyResult {
+	result := historyResult{Context: text.line(name), Selected: text.line(history.Selected), Current: text.line(history.Current),
+		Coverage: "linked-records-only", Operations: []historyOperation{}, DesiredSelections: presentSelections(history, text),
 		ApplyInvocations: []historyInvocation{}, ApplyInvocationLimit: operationstore.MaxApplyInvocations}
 	if history.Filtered {
 		result.Coverage = "linked-records-filtered"
 	}
 	for _, invocation := range history.Invocations {
-		result.ApplyInvocations = append(result.ApplyInvocations, presentInvocation(invocation))
+		result.ApplyInvocations = append(result.ApplyInvocations, presentInvocation(invocation, text))
 	}
 	for _, operation := range history.Operations {
-		row := historyOperation{ID: operation.ID, Verb: string(operation.Verb), State: string(operation.State),
-			Revision: operation.Revision, PreviousPublished: operation.PreviousPublished, Created: operation.Created, Updated: operation.Updated, Blocks: []historyBlock{},
-			Source: operation.Source, Replaces: operation.Replaces, Predecessor: operation.Predecessor, Restores: operation.Restores, Build: operation.Build}
+		row := historyOperation{ID: text.line(operation.ID), Verb: text.line(string(operation.Verb)), State: text.line(string(operation.State)),
+			Revision: text.line(operation.Revision), PreviousPublished: text.line(operation.PreviousPublished),
+			Created: text.line(operation.Created), Updated: text.line(operation.Updated), Blocks: []historyBlock{},
+			Source: text.line(operation.Source), Replaces: text.line(operation.Replaces), Predecessor: text.line(operation.Predecessor),
+			Restores: text.line(operation.Restores), Build: text.line(operation.Build)}
 		if stage := operation.Stage; stage != nil {
-			row.Stage = &historyStage{Floor: string(stage.Floor), Clusters: stage.Clusters}
+			row.Stage = &historyStage{Floor: text.line(string(stage.Floor)), Clusters: text.lines(stage.Clusters)}
 		}
 		for _, block := range operation.Blocks {
-			b := historyBlock{ID: block.ID, State: string(block.State), Attempts: []historyAttempt{}, declared: block.Basis != ""}
+			b := historyBlock{ID: text.line(block.ID), State: text.line(string(block.State)), Attempts: []historyAttempt{}, declared: block.Basis != ""}
 			for _, attempt := range block.Attempts {
 				row := historyAttempt{Number: attempt.Number, Resolution: attempt.Resolution, ApplyInvocation: attempt.ApplyInvocation, DuringRemoval: attempt.DuringRemoval,
-					Phase: attempt.Phase, Outcome: string(attempt.Outcome), Effect: string(attempt.Effect),
-					Started: attempt.Started, Updated: attempt.Updated, FailureCode: attempt.FailureCode, Build: attempt.Build}
+					Phase: text.line(attempt.Phase), Outcome: text.line(string(attempt.Outcome)), Effect: text.line(string(attempt.Effect)),
+					Started: text.line(attempt.Started), Updated: text.line(attempt.Updated), FailureCode: text.line(attempt.FailureCode), Build: text.line(attempt.Build)}
 				if lifecycle.ResolutionProof(attempt) == lifecycle.ProofDeclared {
 					row.Proof = string(lifecycle.ProofDeclared)
 				}
@@ -321,11 +342,13 @@ func writeHistory(out io.Writer, name string, history *lifecycle.History, struct
 		}
 		result.Operations = append(result.Operations, row)
 	}
+	return result
+}
+
+func writeHistory(out io.Writer, command, name string, history *lifecycle.History, structured bool) error {
+	result := displayHistory(name, history, inspectionStrings(structured))
 	if structured {
-		return writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1", Command: "status", OK: true, ExitCode: 0,
-			Result: result, Diagnostics: []diagnostic{}, Logs: []string{},
-		})
+		return writeEnvelope(out, newEnvelope(command, 0, result, []diagnostic{}, []string{}))
 	}
 	var text display
 	text.headline("OK", "Lifecycle history for "+name)

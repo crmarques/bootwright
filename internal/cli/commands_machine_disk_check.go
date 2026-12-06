@@ -86,10 +86,7 @@ func renderDiskCheck() commandRenderer {
 			for _, row := range report.Disks {
 				value.Disks = append(value.Disks, diskCheckPresentationRow(row))
 			}
-			return true, writeEnvelope(r.config.Out, commandEnvelope{
-				SchemaVersion: "v1alpha1", Command: c.path, OK: true, ExitCode: 0,
-				Result: value, Diagnostics: []diagnostic{}, Logs: []string{},
-			})
+			return true, writeEnvelope(r.config.Out, newEnvelope(c.path, 0, value, []diagnostic{}, []string{}))
 		}
 		var shown display
 		var rows [][]string

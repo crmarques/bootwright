@@ -39,8 +39,7 @@ func writeAdminCredentials(out io.Writer, command string, result *lifecycle.Upda
 		logins = append(logins, adminLoginPresentation{Login: escapeDisplayLine(login.Login), User: escapeDisplayLine(publicAdminUser(login))})
 	}
 	if structured {
-		return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: command, OK: true, ExitCode: 0,
-			Result: adminCredentialsPresentation{Context: escapeDisplayLine(result.Context), Cluster: escapeDisplayLine(result.Cluster), Logins: logins}, Diagnostics: []diagnostic{}, Logs: []string{}})
+		return writeEnvelope(out, newEnvelope(command, 0, adminCredentialsPresentation{Context: escapeDisplayLine(result.Context), Cluster: escapeDisplayLine(result.Cluster), Logins: logins}, []diagnostic{}, []string{}))
 	}
 	var text display
 	text.headline("OK", "Updated administrator credentials for "+result.Cluster)

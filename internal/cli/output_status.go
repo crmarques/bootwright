@@ -368,10 +368,7 @@ func displayStatusStorageClusters(clusters []lifecycle.ClusterSummary) []statusS
 // human text passes raw values, because display escapes each one it writes.
 func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMode bool) error {
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1", Command: "status", OK: true, ExitCode: 0,
-			Result: displayStatus(result), Diagnostics: displayDiagnostics(result.Warnings), Logs: []string{},
-		})
+		return writeEnvelope(out, newEnvelope("status", 0, displayStatus(result), displayDiagnostics(result.Warnings), []string{}))
 	}
 	var text display
 	text.headline(statusHeadline(result))

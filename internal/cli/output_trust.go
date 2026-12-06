@@ -24,10 +24,7 @@ func validTrustReport(report *enrollment.Report) bool {
 
 func writeTrustReport(out io.Writer, command string, report *enrollment.Report, jsonMode bool) error {
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
-			Result: displayTrustReport(report), Diagnostics: []diagnostic{}, Logs: []string{},
-		})
+		return writeEnvelope(out, newEnvelope(command, 0, displayTrustReport(report), []diagnostic{}, []string{}))
 	}
 	var text display
 	if len(report.Hosts) == 0 {

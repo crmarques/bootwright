@@ -49,10 +49,7 @@ func presentablePower(reading string) bool {
 
 func writeMachineList(out io.Writer, command string, result *inventory.ListResult, short, jsonMode bool) error {
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
-			Result: displayMachineList(result), Diagnostics: displayDiagnostics(result.Warnings), Logs: []string{},
-		})
+		return writeEnvelope(out, newEnvelope(command, 0, displayMachineList(result), displayDiagnostics(result.Warnings), []string{}))
 	}
 	if short {
 		// A short invocation is read by another program, so it carries the
@@ -152,8 +149,7 @@ func writeMachineInfo(out io.Writer, command string, result *inventory.ListResul
 		for i, row := range result.Machines {
 			info.Machines[i] = machineInfoRowPresentation{machineRowPresentation: list.Machines[i], Session: displayMachineAccess(row.Session), Placement: displayMachineAccess(row.Placement)}
 		}
-		return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0,
-			Result: info, Diagnostics: displayDiagnostics(result.Warnings), Logs: []string{}})
+		return writeEnvelope(out, newEnvelope(command, 0, info, displayDiagnostics(result.Warnings), []string{}))
 	}
 	var text display
 	if len(result.Machines) == 0 {

@@ -27,10 +27,7 @@ func renderMachineCheck() commandRenderer {
 					ID: check.ID, Status: check.Status, Summary: escapeDisplayLine(check.Summary),
 				})
 			}
-			return true, writeEnvelope(r.config.Out, commandEnvelope{
-				SchemaVersion: "v1alpha1", Command: c.path, OK: true, ExitCode: 0,
-				Result: presentation, Diagnostics: []diagnostic{}, Logs: []string{},
-			})
+			return true, writeEnvelope(r.config.Out, newEnvelope(c.path, 0, presentation, []diagnostic{}, []string{}))
 		}
 		var text display
 		var rows [][]string

@@ -153,7 +153,7 @@ func TestTheHistoryNamesAStepSettledByDeclaration(t *testing.T) {
 	history := &lifecycle.History{Operations: []lifecycle.HistoryOperation{{ID: "op-1", Verb: "destroy", State: "done",
 		Blocks: []lifecycle.HistoryBlock{{ID: "machine-bm-01", State: "done", Basis: "declared"}, {ID: "install", State: "done"}}}}}
 	var out bytes.Buffer
-	if err := writeHistory(&out, "example", history, false); err != nil {
+	if err := writeHistory(&out, "status", "example", history, false); err != nil {
 		t.Fatal(err)
 	}
 	text := out.String()
@@ -161,7 +161,7 @@ func TestTheHistoryNamesAStepSettledByDeclaration(t *testing.T) {
 		t.Fatalf("history text = %q", text)
 	}
 	out.Reset()
-	if err := writeHistory(&out, "example", history, true); err != nil || strings.Contains(out.String(), "declared") || strings.Contains(out.String(), "basis") {
+	if err := writeHistory(&out, "status", "example", history, true); err != nil || strings.Contains(out.String(), "declared") || strings.Contains(out.String(), "basis") {
 		t.Fatalf("history JSON = %s (%v)", out.String(), err)
 	}
 }

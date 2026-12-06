@@ -27,6 +27,16 @@ type commandEnvelope struct {
 	Logs          []string     `json:"logs"`
 }
 
+const outputSchemaVersion = "v1alpha1"
+
+func newEnvelope(command string, exitCode int, result jsonResult, reported []diagnostic, logs []string) commandEnvelope {
+	return commandEnvelope{
+		SchemaVersion: outputSchemaVersion, Command: escapeDisplayLine(command),
+		OK: exitCode == 0, ExitCode: exitCode, Result: result,
+		Diagnostics: reported, Logs: logs,
+	}
+}
+
 func writeEnvelope(out io.Writer, envelope commandEnvelope) error {
 	if presentationFor(out).Format != "yaml" {
 		encoder := json.NewEncoder(out)
@@ -143,13 +153,7 @@ func writeFailure(out, errOut io.Writer, command, code, message string, exitCode
 func writeDiagnostics(out, errOut io.Writer, command string, diagnostics []diagnostic, exitCode int, jsonMode bool, logs []string) error {
 	diagnostics = displayDiagnostics(diagnostics)
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{
-			SchemaVersion: "v1alpha1",
-			Command:       escapeDisplayLine(command),
-			ExitCode:      exitCode,
-			Diagnostics:   diagnostics,
-			Logs:          displayLines(logs),
-		})
+		return writeEnvelope(out, newEnvelope(command, exitCode, nil, diagnostics, displayLines(logs)))
 	}
 	return writeHumanDiagnostics(errOut, diagnostics)
 }
@@ -169,7 +173,7 @@ func writeValidation(out, errOut io.Writer, command string, report *compilation.
 		Advisories:                advisories,
 	}
 	if jsonMode {
-		return writeEnvelope(out, commandEnvelope{SchemaVersion: "v1alpha1", Command: escapeDisplayLine(command), OK: true, ExitCode: 0, Result: result, Diagnostics: diagnostics, Logs: []string{}})
+		return writeEnvelope(out, newEnvelope(command, 0, result, diagnostics, []string{}))
 	}
 	if err := writeHumanDiagnostics(errOut, diagnostics); err != nil {
 		return err
