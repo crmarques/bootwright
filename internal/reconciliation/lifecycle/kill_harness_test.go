@@ -1373,6 +1373,12 @@ func killJourneys() []killJourney {
 		rig.harness.reconfigure(func(c *TestConfig) { c.Capabilities = killResolverOf(rig.host) })
 		applied(ctx, t, rig)
 	}
+	settling := func(ctx context.Context, t *testing.T, rig *killRig) {
+		t.Helper()
+		trimmedAt(reconciliation.StageClusters)(ctx, t, rig)
+		rig.host.definitions = slices.DeleteFunc(rig.host.definitions, func(definition reconciliation.BlockDefinition) bool { return definition.ID == "b" })
+		rig.harness.update("rev-2", diffSources("kind: Environment\n# dropped b\n"))
+	}
 	restored := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
 		trimmedAt(reconciliation.StageClusters)(ctx, t, rig)
@@ -1380,6 +1386,7 @@ func killJourneys() []killJourney {
 	}
 	return append([]killJourney{
 		{name: "restore", bound: killBoundFreshApply, start: trimmedAt(reconciliation.StageClusters), run: reconciliation.Apply, retry: reconciliation.Apply},
+		{name: "zero-block-settle", bound: killBoundFreshApply, start: settling, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "restore-then-whole", bound: killBoundDestroy, start: restored, run: reconciliation.Destroy, retry: reconciliation.Destroy},
 		{name: "killed-restore-lower-floor", bound: killBoundDestroy, start: claimedRestoreKilled, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageSubstrates},
 		{name: "staged", bound: killBoundDestroy, start: stagedPlan, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters},

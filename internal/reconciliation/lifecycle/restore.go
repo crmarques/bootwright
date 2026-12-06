@@ -143,7 +143,8 @@ func (d decider) admitRestore(name string, removal operationstore.Operation, pla
 		return KeptChange{Removal: removal.ID, Unchecked: firstMessage(planned.unplanned)}, planned.unplanned
 	}
 	restorable := append(slices.Clone(removal.Stage.TakenBack), planned.chain.unstarted()...)
-	changed := slices.DeleteFunc(slices.Clone(planned.change(restorable).unclaimed), func(change reconciliation.BlockChange) bool { return change.Change == reconciliation.Added })
+	change := planned.change(restorable)
+	changed := slices.DeleteFunc(slices.Clone(change.unclaimed), func(change reconciliation.BlockChange) bool { return change.Change == reconciliation.Added })
 	if len(changed) != 0 {
 		remedy := d.planner.keptChanges(name, planned.live, changed)
 		why := "would freeze it differently"
@@ -169,17 +170,11 @@ func (d decider) admitRestore(name string, removal operationstore.Operation, pla
 			unknown = append(unknown, block.ID)
 		}
 	}
-	switch {
-	case len(unknown) != 0:
+	if len(unknown) != 0 {
 		remedy := "restore without " + strings.Join(unknown, ", ") + " by importing an input that does not declare it and running " + contextCommand(name, string(reconciliation.Apply)) +
 			"; then an add-on instance is added by the additive apply, and anything else needs the whole context taken back with " + contextCommand(name, "destroy --dry-run") + ", then apply again"
 		return KeptChange{Removal: removal.ID, Added: unknown, Remedy: remedy}, applyRestoreAddsNew.Fail(
 			"the selected input declares the step "+strings.Join(unknown, ", ")+", which no staged destroy of this context took back, and a restoring apply re-creates only what one took back", remedy)
-	case len(added) == 0:
-		remedy := "take back what the context keeps with " + contextCommand(name, "destroy --dry-run") + " and " + contextCommand(name, string(reconciliation.Destroy)) +
-			", or import an input that declares again what it took back (" + strings.Join(removal.Stage.TakenBack, ", ") + ") and apply"
-		return KeptChange{Removal: removal.ID, Empty: true, Remedy: remedy}, applyRestoreEmpty.Fail(
-			"the selected input declares nothing the staged destroy "+removal.ID+" took back, so there is nothing to restore", remedy)
 	}
 	uncarried, err := planned.uncarried()
 	if err != nil {
@@ -191,7 +186,46 @@ func (d decider) admitRestore(name string, removal operationstore.Operation, pla
 		return KeptChange{Removal: removal.ID, Uncarried: edit, Remedy: remedy}, applyKeptBlockChanged.Fail(
 			"the selected input "+edit+", and no step the restore re-creates carries it out", remedy)
 	}
-	return KeptChange{}, nil
+	released := change.released()
+	if err := d.planner.refuseKeptReads(name, removal.ID, planned.chain, planned.live, released); err != nil {
+		return KeptChange{Removal: removal.ID, Released: released, Unchecked: firstMessage(err)}, err
+	}
+	return KeptChange{Removal: removal.ID, Empty: len(added) == 0, Released: released}, nil
+}
+
+func (s Service) refuseKeptReads(name, removal string, chain lineage, live reconciliation.Plan, released []string) error {
+	if len(released) == 0 {
+		return nil
+	}
+	full, err := chain.applies().plan()
+	if err != nil {
+		return err
+	}
+	definitions := planDefinitions(full)
+	for _, id := range released {
+		dropped, found := full.Block(id)
+		if !found {
+			continue
+		}
+		references, err := s.producedReferences(dropped)
+		if err != nil {
+			return err
+		}
+		for _, reference := range references {
+			producer, err := s.producedProducer(reference, definitions)
+			if err != nil {
+				return err
+			}
+			if _, kept := live.Block(producer); !kept {
+				continue
+			}
+			remedy := "declare " + id + " again so the restore re-creates it and run " + contextCommand(name, string(reconciliation.Apply)) +
+				", or take back the whole context with " + contextCommand(name, "destroy --dry-run") + " and " + contextCommand(name, string(reconciliation.Destroy))
+			return applySettleReadsKeptOutput.Fail("the selected input drops the step "+id+", which the staged destroy "+removal+" took back and which reads the output "+
+				reference.Kind+"/"+reference.Object+"/"+reference.Output+" of the kept step "+producer+", so settling would end the trimmed state with that output still issued to a reader that no longer exists", remedy)
+		}
+	}
+	return nil
 }
 
 func (d decider) restoring(ctx context.Context, view View, store decisionRecords, removal operationstore.Operation, selection reconciliation.Selection) (operationPlan, error) {
@@ -200,11 +234,18 @@ func (d decider) restoring(ctx context.Context, view View, store decisionRecords
 	if err != nil {
 		return operationPlan{}, err
 	}
-	if _, err := d.admitRestore(name, removal, planned); err != nil {
+	kept, err := d.admitRestore(name, removal, planned)
+	if err != nil {
 		return operationPlan{}, err
 	}
 	head, chain, live := planned.head, planned.chain, planned.live
-	added, err := reconciliation.Restoring(planned.fresh, live)
+	restoring := reconciliation.Restoring
+	if kept.Empty {
+		restoring = func(fresh, _ reconciliation.Plan) (reconciliation.Plan, error) {
+			return reconciliation.RestoringNone(fresh)
+		}
+	}
+	added, err := restoring(planned.fresh, live)
 	if err != nil {
 		return operationPlan{}, unremovable(head, err)
 	}
@@ -221,7 +262,9 @@ func (d decider) restoring(ctx context.Context, view View, store decisionRecords
 	if selection, err = bindSelection(name, added, selection); err != nil {
 		return operationPlan{}, err
 	}
-	if err := refuseStageBoundary(name, added, added, nil, selection); err != nil {
+	if kept.Empty && selection.Empty() {
+		selection = reconciliation.Selection{}
+	} else if err := refuseStageBoundary(name, added, added, nil, selection); err != nil {
 		return operationPlan{}, err
 	}
 	binding, err := d.planner.addedSecrets(added, planned.binding)
@@ -281,6 +324,7 @@ type KeptChange struct {
 	Steps     []string
 	Added     []string
 	Empty     bool
+	Released  []string
 	Uncarried string
 	Remedy    string
 	Unchecked string

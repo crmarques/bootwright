@@ -313,7 +313,7 @@ func stateMachineRows() map[string]stateMachineRow {
 			},
 		},
 		"staged destroy done (trimmed)": {
-			transition: "`apply` starts a [restoring apply](#restoring-apply), which refuses an input or build that would change a step the context keeps, that declares nothing the staged destroy took back, or that declares a step no staged destroy took back, and then the preview and next action name `destroy`; `destroy` starts a fresh destroy of what the context still owns, which replaces the staged destroy; `destroy --from-stage` settles without effect when what the staged destroy froze covers it, at the same or a later stage naming the clusters it froze, a subset of them, or none when it froze none, and otherwise starts a fresh staged destroy of what the context still owns, which replaces it; `context update` is admitted, since the context guard allows an update over `{none, retained}` and refuses disposal over its retained ownership, which the staged destroy keeps for the steps the context keeps",
+			transition: "`apply` starts a [restoring apply](#restoring-apply), which refuses an input or build that would change a step the context keeps, that declares a step no staged destroy took back, or that drops a taken-back step reading a kept step's produced output, and then the preview and next action name `destroy`; an input that declares none of the taken-back steps settles; `destroy` starts a fresh destroy of what the context still owns, which replaces the staged destroy; `destroy --from-stage` settles without effect when what the staged destroy froze covers it, at the same or a later stage naming the clusters it froze, a subset of them, or none when it froze none, and otherwise starts a fresh staged destroy of what the context still owns, which replaces it; `context update` is admitted, since the context guard allows an update over `{none, retained}` and refuses disposal over its retained ownership, which the staged destroy keeps for the steps the context keeps",
 			cases: map[string]stateMachineCase{
 				"a staged destroy from the clusters stage": {
 					arrange: func(t *testing.T, h *harness) { completeApply(t, h); stagedDestroy(t, h, reconciliation.StageClusters) },
@@ -347,7 +347,7 @@ func stateMachineRows() map[string]stateMachineRow {
 						stagedDestroy(t, h, reconciliation.StageClusters)
 						h.capability.definitions = h.capability.definitions[:2]
 					},
-					apply: refuses(applyRestoreEmpty), destroy: "fresh destroy", staged: "settle", dryRun: reconciliation.Destroy, next: "destroy", reopens: true, shown: planning("destroy"),
+					apply: "restore", destroy: "fresh destroy", staged: "settle", dryRun: reconciliation.Apply, next: "apply", reopens: true, shown: planning("apply"),
 				},
 			},
 		},
@@ -479,7 +479,7 @@ var admittedApply = map[string][]string{
 // machine declares to a fresh apply, a continuation or finalization of the
 // same apply, a settle, an add, a restore, or a refusal, each in its own rows.
 // A new scenario edits this test, the row and the code together.
-var claimScenarios = map[changeClaim][]string{claimAdd: {"add"}, claimRecreate: {"restore"}, claimKeepFrozen: {"add", "restore"}, claimMergedEdges: {"continue"}}
+var claimScenarios = map[changeClaim][]string{claimAdd: {"add"}, claimRecreate: {"restore"}, claimKeepFrozen: {"add", "restore"}, claimMergedEdges: {"continue"}, claimTakenBack: {"restore"}}
 
 func TestApplyAdmitsOnlyItsFiveScenarios(t *testing.T) {
 	t.Parallel()

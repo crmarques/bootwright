@@ -52,6 +52,7 @@ func TestAdmitChangeClaimsEveryDifference(t *testing.T) {
 		"add": {lineage: lineage, fresh: changePlan(t, definition("a"), waiting("b", "a"), waiting("c", "b")), owned: changeOwnership{states: done, claimed: []AddedObject{{Kind: "ClusterAddonBinding", Name: "x"}}},
 			fields: desiredstate.FieldDelta{Objects: []desiredstate.ObjectDelta{binding}}, flow: changeAdditive, claims: map[string]changeClaim{"c": claimAdd}},
 		"recreate":                        {lineage: changePlan(t, definition("a")), fresh: lineage, owned: changeOwnership{states: done, restorable: []string{"b"}}, flow: changeRestoring, claims: map[string]changeClaim{"b": claimRecreate}},
+		"taken-back":                      {lineage: changePlan(t, definition("a")), fresh: changePlan(t, definition("a")), owned: changeOwnership{states: done, restorable: []string{"b"}}, flow: changeRestoring, claims: map[string]changeClaim{"b": claimTakenBack}},
 		"a new step no destroy took back": {lineage: changePlan(t, definition("a")), fresh: lineage, owned: changeOwnership{states: done}, flow: changeRestoring, unclaimed: "b"},
 		"keep-frozen":                     {lineage: lineage, fresh: changePlan(t, definition("a"), definition("b")), owned: changeOwnership{states: done}, flow: changePrepared, claims: map[string]changeClaim{"b": claimKeepFrozen}},
 		"a started step that would wait for a new one": {lineage: lineage, fresh: changePlan(t, definition("a"), waiting("b", "a", "c"), definition("c")), owned: changeOwnership{states: done}, flow: changePrepared,

@@ -921,11 +921,15 @@ func (s engine) planBinding(decided operationPlan) (*confirm.PlanBinding, error)
 		}
 	}
 	slices.Sort(binding.Retained)
-	binding.Attended = decided.widens != nil && len(requiredTokens(decided.plan)) == 0 || attendedRelaxation(s.command.relaxing, decided.plan)
+	binding.Attended = decided.widens != nil && len(requiredTokens(decided.plan)) == 0 || attendedRelaxation(s.command.relaxing, decided.plan) || decided.settles()
 	return binding, nil
 }
 
 const KeepsCephDataImpact = "keep-ceph-data"
+
+func (t operationPlan) settles() bool {
+	return t.fresh && t.verb == reconciliation.Apply && t.restores != "" && len(t.plan.Blocks) == 0
+}
 
 var diskImpacts = []string{"remove-disk", "remove-data-volume", "metadata-clear", "clear-disk", "logical-overwrite", "boot-offline-erase"}
 

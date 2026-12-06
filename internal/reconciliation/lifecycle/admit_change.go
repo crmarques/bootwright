@@ -25,9 +25,10 @@ const (
 	claimRecreate    changeClaim = "recreate"
 	claimKeepFrozen  changeClaim = "keep-frozen"
 	claimMergedEdges changeClaim = "merged-edges"
+	claimTakenBack   changeClaim = "taken-back"
 )
 
-var changeClaims = []changeClaim{claimAdd, claimRecreate, claimKeepFrozen, claimMergedEdges}
+var changeClaims = []changeClaim{claimAdd, claimRecreate, claimKeepFrozen, claimMergedEdges, claimTakenBack}
 
 type changeOwnership struct {
 	states     reconciliation.BlockStates
@@ -74,7 +75,26 @@ func admitChange(lineage reconciliation.Plan, owned changeOwnership, fresh recon
 	if flow == changeAdditive {
 		admission.field = unclaimedField(fields, owned.claimed)
 	}
+	if flow == changeRestoring {
+		for _, id := range owned.restorable {
+			_, held := lineage.Block(id)
+			if _, declared := fresh.Block(id); !held && !declared {
+				admission.claims[id] = claimTakenBack
+			}
+		}
+	}
 	return admission
+}
+
+func (a changeAdmission) released() []string {
+	var ids []string
+	for id, claim := range a.claims {
+		if claim == claimTakenBack {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 func claimFor(change reconciliation.BlockChange, owned changeOwnership, flow changeFlow) (changeClaim, bool) {

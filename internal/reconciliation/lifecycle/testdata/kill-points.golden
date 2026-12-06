@@ -24,6 +24,20 @@ restore
   replace <op>/operation.json#1
   publish evidence#2
   replace apply-invocations.json#2
+zero-block-settle
+  replace apply-invocations.json#1
+  ensure <op>#1
+  ensure <op>/blocks#1
+  publish evidence#1
+  publish reservations#1
+  write <op>/plan.json#1
+  write <op>/operation.json#1
+  replace index.json#1
+  ensure <op>#2
+  append <op>/operation.jsonl#1
+  replace <op>/operation.json#1
+  publish evidence#2
+  replace apply-invocations.json#2
 restore-then-whole
   reprove reservations#1
   publish evidence#1

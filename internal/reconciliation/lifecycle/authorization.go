@@ -23,6 +23,11 @@ func (s engine) authorized(name string, decided operationPlan, authorizations []
 			"this destroy widens an unfinished staged removal and has no data-loss digest to bind its review",
 			"run "+contextCommand(name, string(reconciliation.Destroy), invocationFlags(decided.floor(), decided.selection, flags)...)+" in a terminal and confirm the widened plan")
 	}
+	if unattended && decided.settles() {
+		return engineConfirmationRequired.Fail(
+			"this apply settles the staged destroy "+decided.restores+" with no step and ends its trimmed state for good, which an operator confirms",
+			"review it with "+contextCommand(name, string(reconciliation.Apply), "--dry-run")+", then run "+contextCommand(name, string(reconciliation.Apply))+" in a terminal and confirm the settle")
+	}
 	if err := s.refuseUnattendedRelaxation(name, decided.plan, unattended); err != nil {
 		return err
 	}

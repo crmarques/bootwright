@@ -800,6 +800,7 @@ type decisionPlanner interface {
 	takeBackScope(context.Context, string, stagedFloor, liveState) ([]string, keptAnswer, error)
 	exitFrom(context.Context, string, stagedFloor, liveState, error) error
 	keptChanges(string, reconciliation.Plan, []reconciliation.BlockChange) string
+	refuseKeptReads(string, string, lineage, reconciliation.Plan, []string) error
 	addedSecrets(reconciliation.Plan, capabilityBinding) (capabilityBinding, error)
 	automaticScope(context.Context, View, reconciliation.Selection) (*reconciliation.PreparationScope, []string, error)
 	admitPreparation(reconciliation.PreparationScope) (*reconciliation.PreparationScope, error)

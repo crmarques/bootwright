@@ -44,6 +44,7 @@ func removalOver(ctx context.Context, store recordReader, applied operationstore
 	if scope.owned, err = held.removalPlan(started); err != nil {
 		return removalScope{}, unremovable(applied, err)
 	}
+	scope.started = max(scope.started, len(scope.owned.Blocks))
 	scope.presents, scope.release = held.presenting(), held.bindings()
 	scope.operations = held.applies().operationIDs()
 	return scope, nil

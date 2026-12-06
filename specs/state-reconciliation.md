@@ -274,14 +274,28 @@ edge into an owned step frozen as a `prerequisite`.
   An added step is only one the staged destroy's cumulative taken-back set
   holds or no member started; any other refuses `apply.restore-adds-new`,
   naming it, with the additive apply after the restore for what it admits, an
-  add-on instance or a CephSignOn, and otherwise the whole destroy. An input that declares nothing the staged
-  destroy took back refuses `apply.restore-empty`, naming the whole destroy
-  or declaring the taken-back objects again; settling on it is
-  [B1869](milestones/backlog.md#b1869). The owned members' contracts are re-proved under this
+  add-on instance or a CephSignOn, and otherwise the whole destroy. The owned members' contracts are re-proved under this
   build, and an added step whose contract differs from one an owned member
   froze for its implementation refuses `engine.other-build`. Each produced
   input an added step borrows from an owned producer needs a proved custody
   entry; an added producer produces it in the run.
+- **Settle (OD39).** The added set may be empty. A taken-back step the
+  selected input no longer declares is claimed `taken-back`; when the input
+  re-creates none of them, the restore is a settle: a zero-block apply with
+  the same `predecessor` and `restores`, freezing the selected revision. Its
+  lineage releases every holding the staged destroy took back that it does
+  not hold again, so the trimmed state ends for good and the next `apply`
+  over the same input settles; declaring a released object again later is an
+  [additive apply](#additive-apply), never a restore. A mixed input, which
+  re-creates some taken-back steps and drops the others, restores the first
+  and releases the others in the same registration. A settle reserves the
+  planned set, so the claims of dropped objects are released, and binds no
+  Secret. It is confirmed in a terminal only: an unattended `apply` refuses
+  `engine.confirmation-required`. Before it registers, a dropped step that
+  reads a produced output of a step the context keeps refuses
+  `apply.settle-reads-kept-output`, naming both, whatever the output, since
+  no settle revokes that output yet; declaring the step again or the whole
+  destroy passes.
 - **Registration.** It reserves the whole planned set, which clears the
   releasing mark a gone object's claim kept, and proves the host binding as
   an additive apply does. It binds, in a binding of its own, the current
@@ -323,44 +337,6 @@ edge into an owned step frozen as a `prerequisite`.
 
 An edit no re-created step carries out, such as one of a field no step reads,
 refuses: see [change after apply](#change-after-apply).
-
-### Adding an apply scenario
-
-A scenario beyond those the [lifecycle unit](#lifecycle-unit) lists needs its
-own owner decision and named slice ([D153](milestones/backlog.md#d153)); until one admits it, a
-change goes through the [change route](project.md#design-priorities-and-non-goals).
-A scenario plugs into these places and keeps the changed-input refusal as the
-default:
-
-- **Comparison.** `Compare` (`internal/reconciliation/delta.go`) classifies
-  each block of a frozen plan against a freshly compiled one as same, added,
-  removed or changed; `diff`, the other-build proof and the additive
-  admission read it. The field delta
-  (`internal/desiredstate/field_delta.go`) names what a changed input adds,
-  changes or removes, a list member by its key, and says when it stopped at
-  its limit: the changed-input refusal names objects through it, the
-  additive admission reads it to decide that a change only adds objects (an
-  overflow is no addition), and the update policy reads it too.
-- **One changed-input branch.** `settleApply`
-  (`internal/reconciliation/lifecycle/decision.go`) holds the only path where
-  a completed apply meets a changed input; a scenario adds its admission
-  before the refusal.
-- **Admission ports.** An added Secret counts as an addition; any other added
-  object or added field counts only where an added block's capability claims
-  it through `AdditionAnswerer`, which every capability implements. An added
-  block is admitted only where its capability implements `DeltaAdmitter`,
-  `ApplyOnlyMaterial`, answering that the block reads bound material only in
-  its apply, and `SecretReferencer`
-  (`internal/reconciliation/lifecycle/contracts.go`); without them the input
-  is no addition and refuses.
-- **Lineage.** An admitted addition registers an apply whose plan holds only
-  the added blocks, their edges into the lineage frozen as `prerequisites` and
-  the completed apply named as its `predecessor`
-  ([removal over a lineage](#removal-over-a-lineage)).
-- **Guard.** `TestApplyAdmitsOnlyItsFiveScenarios` pins where each apply
-  decision may appear; a new scenario edits it, its [state machine](#state-machine)
-  row, the row's `stateMachineRows` case and the code in one commit, and
-  `TestTransitionTablesMatchSpec` holds the row and the code together.
 
 ## Change after apply
 
@@ -423,6 +399,44 @@ naming the step or the cycle and the build that registered the operation. A
 destroy's dependencies are already held to its frozen removal order, which
 refuses `destroy.inverse-moved` first.
 The claims, the warning and the overlay are computed and never stored.
+
+### Adding an apply scenario
+
+A scenario beyond those the [lifecycle unit](#lifecycle-unit) lists needs its
+own owner decision and named slice ([D153](milestones/backlog.md#d153)); until one admits it, a
+change goes through the [change route](project.md#design-priorities-and-non-goals).
+A scenario plugs into these places and keeps the changed-input refusal as the
+default:
+
+- **Comparison.** `Compare` (`internal/reconciliation/delta.go`) classifies
+  each block of a frozen plan against a freshly compiled one as same, added,
+  removed or changed; `diff`, the other-build proof and the additive
+  admission read it. The field delta
+  (`internal/desiredstate/field_delta.go`) names what a changed input adds,
+  changes or removes, a list member by its key, and says when it stopped at
+  its limit: the changed-input refusal names objects through it, the
+  additive admission reads it to decide that a change only adds objects (an
+  overflow is no addition), and the update policy reads it too.
+- **One changed-input branch.** `settleApply`
+  (`internal/reconciliation/lifecycle/decision.go`) holds the only path where
+  a completed apply meets a changed input; a scenario adds its admission
+  before the refusal.
+- **Admission ports.** An added Secret counts as an addition; any other added
+  object or added field counts only where an added block's capability claims
+  it through `AdditionAnswerer`, which every capability implements. An added
+  block is admitted only where its capability implements `DeltaAdmitter`,
+  `ApplyOnlyMaterial`, answering that the block reads bound material only in
+  its apply, and `SecretReferencer`
+  (`internal/reconciliation/lifecycle/contracts.go`); without them the input
+  is no addition and refuses.
+- **Lineage.** An admitted addition registers an apply whose plan holds only
+  the added blocks, their edges into the lineage frozen as `prerequisites` and
+  the completed apply named as its `predecessor`
+  ([removal over a lineage](#removal-over-a-lineage)).
+- **Guard.** `TestApplyAdmitsOnlyItsFiveScenarios` pins where each apply
+  decision may appear; a new scenario edits it, its [state machine](#state-machine)
+  row, the row's `stateMachineRows` case and the code in one commit, and
+  `TestTransitionTablesMatchSpec` holds the row and the code together.
 
 ## Context mutation evidence
 
@@ -1288,7 +1302,7 @@ member, fails the test.
 | destroy running | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it |
 | destroy paused | continue that exact destroy, or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves every unproved block first; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it; one paused on a source proof a keep-going destroy deferred admits the blocks it holds only once that proof reads positive, and an [abandoned removal](#abandoned-removal) ends it without that proof |
 | destroy failed | start a fresh destroy of what it has not removed; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it |
-| staged destroy done (trimmed) | `apply` starts a [restoring apply](#restoring-apply), which refuses an input or build that would change a step the context keeps, that declares nothing the staged destroy took back, or that declares a step no staged destroy took back, and then the preview and next action name `destroy`; `destroy` starts a fresh destroy of what the context still owns, which replaces the staged destroy; `destroy --from-stage` settles without effect when what the staged destroy froze covers it, at the same or a later stage naming the clusters it froze, a subset of them, or none when it froze none, and otherwise starts a fresh staged destroy of what the context still owns, which replaces it; `context update` is admitted, since the context guard allows an update over `{none, retained}` and refuses disposal over its retained ownership, which the staged destroy keeps for the steps the context keeps |
+| staged destroy done (trimmed) | `apply` starts a [restoring apply](#restoring-apply), which refuses an input or build that would change a step the context keeps, that declares a step no staged destroy took back, or that drops a taken-back step reading a kept step's produced output, and then the preview and next action name `destroy`; an input that declares none of the taken-back steps settles; `destroy` starts a fresh destroy of what the context still owns, which replaces the staged destroy; `destroy --from-stage` settles without effect when what the staged destroy froze covers it, at the same or a later stage naming the clusters it froze, a subset of them, or none when it froze none, and otherwise starts a fresh staged destroy of what the context still owns, which replaces it; `context update` is admitted, since the context guard allows an update over `{none, retained}` and refuses disposal over its retained ownership, which the staged destroy keeps for the steps the context keeps |
 | staged destroy running, paused, unknown or failed | the row of that destroy's state, at the stage and clusters it froze: `destroy`, or `destroy --from-stage` at that stage with those clusters, continues it, or replaces a failed one with a fresh staged destroy of what it has not removed; `destroy --from-stage` at an earlier stage, or naming more clusters or none, replaces it with a fresh staged destroy of what the context still owns, [widening](#staged-destroy) it and resolving its unproved blocks first; at a later stage, or naming clusters that leave out one it froze, it refuses |
 | restoring apply running, paused, unknown or failed | the row of that apply's state: `apply` continues it; `destroy` starts a fresh destroy of what the context owns, the steps it started and every step it keeps; `destroy --from-stage` starts a fresh staged destroy of what the context owns, which also takes back the steps it never started |
 | destroy unknown | continue it, resolving every unproved block first and then retrying what resolution leaves `failed` (D146), or, under a relaxation its frozen plan does not hold, start a fresh destroy of what it has not removed, which resolves them first; `destroy --from-stage` refuses `destroy.stage-changed`, since any floor would narrow it |
@@ -3650,7 +3664,9 @@ set, its own scope with what every staged destroy it `replaces` took back.
   those writes and is complete once that evidence stands and only such claims
   hold a mark.
 - **Afterwards** the [state machine](#state-machine) row of a trimmed
-  context decides every verb over it. `apply` starts a [restoring apply](#restoring-apply);
+  context decides every verb over it. `apply` starts a [restoring apply](#restoring-apply),
+  whose completion ends the trimmed state, a settle of an input that drops
+  the taken-back steps included;
   `machine discover` and `machine enroll` refuse `prepare.refused`, naming
   the restore. A `destroy`
   without `--from-stage` removes what the context still owns, replacing the staged

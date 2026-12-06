@@ -12,10 +12,12 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 func restoreWith(t *testing.T, h *harness) *OperationResult {
@@ -700,42 +702,183 @@ func TestARestoreCarriesAChangedInputInsideItsScope(t *testing.T) {
 	}
 }
 
-// H1 of B1859: an input that drops exactly what the staged destroy took back
-// leaves the restore nothing to add, so it refuses apply.restore-empty naming
-// the whole destroy and the taken-back steps, never engine.records-damaged;
-// status, the preview and context update read the same refusal.
-func TestARestoreOfNothingRefusesNamingTheWholeDestroy(t *testing.T) {
+// dropCharlie trims the chained plan's context at the clusters stage, taking
+// back charlie, then selects an input that no longer declares it.
+func dropCharlie(t *testing.T, h *harness) operationstore.Operation {
+	t.Helper()
+	completeApply(t, h)
+	dropCharlieAfterApply(t, h)
+	removal, _ := currentRecord(t, h)
+	return removal
+}
+
+// WP7.6 (OD39, B1869): an input that drops exactly what the staged destroy
+// took back settles as a zero-block restore naming that destroy: status and
+// the preview name apply, the attended apply runs no step and ends the trimmed
+// state, a repeated apply settles, and a later staged destroy and a whole
+// destroy take back only what the context keeps.
+func TestARestoreOfNothingSettlesAsAZeroBlockMember(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{
+		stagedDefinition("alpha", reconciliation.StageInfrastructureServices),
+		stagedDefinition("bravo", reconciliation.StageMachines, "alpha"),
+		stagedDefinition("charlie", reconciliation.StageClusters, "bravo"),
+	})
+	removal := dropCharlie(t, h)
+	status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+	if err != nil || status.Lifecycle.Next != "apply" {
+		t.Fatalf("status over an input that drops what was taken back reads %+v (%v)", status.Lifecycle, err)
+	}
+	if kept, err := h.service.KeptChanges(ctx, testContextName, h.workspace.inputs); err != nil || !kept.Empty || !slices.Equal(kept.Released, []string{"charlie"}) {
+		t.Fatalf("the kept changes over an input that drops what was taken back read %+v (%v)", kept, err)
+	}
+	h.capability.applies = nil
+	result := restoreWith(t, h)
+	settled, plan := currentRecord(t, h)
+	if settled.Restores != removal.ID || settled.Predecessor != removal.Source || len(plan.Blocks) != 0 || settled.State != reconciliation.OperationDone ||
+		settled.Revision != "rev-edited" || len(h.capability.applies) != 0 || result.Receipt.State != "done" {
+		t.Fatalf("the settle recorded %+v over %v, ran %v and returned %+v", settled, planIDs(plan), h.capability.applies, result.Receipt)
+	}
+	if again := restoreWith(t, h); !again.Settled {
+		t.Fatalf("an apply over the settle returned %+v", again)
+	}
+	owned, err := h.service.Ownership(ctx, testContextName)
+	if err != nil || len(owned) != 2 || owned[blockIdentity(t, h, "alpha")].State != "done" {
+		t.Fatalf("the settled context owns %v (%v)", owned, err)
+	}
+	if status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName}); err != nil || status.Lifecycle.Operation != settled.ID || status.Lifecycle.Next != "none" {
+		t.Fatalf("status over the settle reads %+v (%v)", status.Lifecycle, err)
+	}
+	if preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName}); err != nil || len(preview.Steps) != 2 {
+		t.Fatalf("the whole destroy's preview over the settle reads %+v (%v)", preview, diagnostics.Of(err))
+	}
+	h.capability.destroys = nil
+	stagedDestroy(t, h, reconciliation.StageMachines)
+	if !slices.Equal(h.capability.destroys, []string{"bravo"}) {
+		t.Fatalf("a staged destroy over the settle removed %v", h.capability.destroys)
+	}
+	h.capability.destroys = nil
+	if err := destroyWith(h); err != nil || !slices.Equal(h.capability.destroys, []string{"alpha"}) {
+		t.Fatalf("the whole destroy over the settled lineage removed %v (%v)", h.capability.destroys, err)
+	}
+	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
+	if err != nil || !bytes.Equal(h.workspace.evidence, pristine) {
+		t.Fatalf("the whole destroy left %s (%v)", h.workspace.evidence, err)
+	}
+}
+
+// WP7.6: the settle ends the trimmed state for good, so an unattended apply
+// refuses it before anything registers, and its confirmation is attended.
+func TestAZeroBlockSettleNeedsInteractiveConfirmation(t *testing.T) {
+	t.Parallel()
 	h := newPlannedHarness(t, chainedDefinitions())
+	removal := dropCharlie(t, h)
+	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true, Unattended: true})
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != engineConfirmationRequired.Code || !strings.Contains(reported[0].Message, removal.ID) ||
+		!strings.Contains(reported[0].Remediation, "in a terminal") {
+		t.Fatalf("an unattended settle returned %v", reported)
+	}
+	if current, _ := currentRecord(t, h); current.ID != removal.ID {
+		t.Fatalf("a refused settle left %+v current", current)
+	}
+	var asked *confirm.PlanBinding
+	h.reconfigure(func(c *TestConfig) {
+		c.Options.Confirmer = confirm.Func(func(_ context.Context, question confirm.Question) error {
+			asked = question.Plan
+			return nil
+		})
+	})
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName}); err != nil || asked == nil || !asked.Attended || asked.Steps != 0 {
+		t.Fatalf("the attended settle asked %+v (%v)", asked, err)
+	}
+}
+
+// WP7.6 (DC-5): a settle that drops a consumer of a kept producer's output
+// refuses naming both, since no settle revokes that output yet; declaring the
+// consumer again restores it.
+func TestASettleThatDropsAReaderOfAKeptOutputRefusesNamingTheProducer(t *testing.T) {
+	t.Parallel()
+	h, _ := lendingHarness(t)
+	for index := range h.capability.definitions {
+		if h.capability.definitions[index].ID == "consumer" {
+			h.capability.definitions[index].Stage = reconciliation.StageClusters
+		}
+	}
 	completeApply(t, h)
 	stagedDestroy(t, h, reconciliation.StageClusters)
 	removal, _ := currentRecord(t, h)
+	definitions := slices.Clone(h.capability.definitions)
+	h.update("rev-edited", desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
+		desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# dropped the consumer\n")),
+	}})
+	h.capability.definitions = definitions[:2]
+	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != applySettleReadsKeptOutput.Code || !strings.Contains(reported[0].Message, "drops the step consumer") ||
+		!strings.Contains(reported[0].Message, "of the kept step producer-a") || !strings.Contains(reported[0].Remediation, "declare consumer again") {
+		t.Fatalf("a settle dropping a reader of a kept output returned %v", reported)
+	}
+	if current, _ := currentRecord(t, h); current.ID != removal.ID {
+		t.Fatalf("a refused settle left %+v current", current)
+	}
+	h.capability.definitions = definitions
+	if result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil || result.Receipt.State != "done" {
+		t.Fatalf("the restore of the consumer returned %+v (%v)", result, diagnostics.Of(err))
+	}
+}
+
+// WP7.6: once settled, declaring the dropped object again is no restore: the
+// context holds no trimmed state, so the apply is judged as an addition to the
+// settled lineage and refused as the chained plan's charlie is no add-on.
+func TestReDeclaringASettledObjectIsJudgedAsAnAddition(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	dropCharlie(t, h)
+	restoreWith(t, h)
+	h.update("rev-again", desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
+		desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# charlie again\n")),
+	}})
+	h.capability.definitions = chainedDefinitions()
+	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
+	if err == nil && preview.Restores != "" {
+		t.Fatalf("declaring a settled object again previews a restore of %s", preview.Restores)
+	}
+	_, err = h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+	if code := firstCode(err); code == applyRestoreAddsNew.Code || code == applyKeptBlockChanged.Code || err == nil {
+		t.Fatalf("declaring a settled object again returned %v, want the additive judgement", diagnostics.Of(err))
+	}
+}
+
+// WP7.6: the settle reserves exactly the planned set, so the claim the staged
+// destroy marked releasing for the dropped object is released, the kept
+// steps' claims stay, and no new claim is made.
+func TestASettleReleasesTheDroppedObjectsClaims(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = testResolver{capability: requestReservingCapability{h.capability}}
+	})
+	completeApply(t, h)
+	held := slices.Clone(h.workspace.reservations)
+	dropCharlieAfterApply(t, h)
+	if !slices.ContainsFunc(h.workspace.reservations, func(reservation infrastructureservices.HostReservation) bool { return reservation.Releasing }) {
+		t.Fatalf("the trimmed context holds %+v, want charlie's claim marked", h.workspace.reservations)
+	}
+	restoreWith(t, h)
+	want := slices.DeleteFunc(held, func(reservation infrastructureservices.HostReservation) bool { return reservation.Service == "charlie" })
+	if !slices.EqualFunc(h.workspace.reservations, want, func(x, y infrastructureservices.HostReservation) bool { return reflect.DeepEqual(x, y) }) {
+		t.Fatalf("the settle holds %+v, want %+v", h.workspace.reservations, want)
+	}
+}
+
+func dropCharlieAfterApply(t *testing.T, h *harness) {
+	t.Helper()
+	stagedDestroy(t, h, reconciliation.StageClusters)
 	h.update("rev-edited", desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
 		desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# dropped charlie\n")),
 	}})
 	h.capability.definitions = h.capability.definitions[:2]
-	status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
-	if err != nil || status.Lifecycle.Next != "destroy" ||
-		!slices.Equal(status.NextSteps, []string{"bootwright destroy --dry-run --context lab", "bootwright destroy --context lab"}) {
-		t.Fatalf("status over an input that drops what was taken back reads %+v %+v (%v)", status.Lifecycle, status.NextSteps, err)
-	}
-	if preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName}); err != nil || preview.Verb != "destroy" || preview.Restores != "" {
-		t.Fatalf("the preview over an input that drops what was taken back reads %+v (%v)", preview, err)
-	}
-	if kept, err := h.service.KeptChanges(ctx, testContextName, h.workspace.inputs); err != nil || !kept.Empty || kept.Removal != removal.ID || !strings.Contains(kept.Remedy, "bootwright destroy --context lab") {
-		t.Fatalf("the kept changes over an input that drops what was taken back read %+v (%v)", kept, err)
-	}
-	h.capability.applies = nil
-	_, err = h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
-	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != applyRestoreEmpty.Code ||
-		reported[0].Message != "the selected input declares nothing the staged destroy "+removal.ID+" took back, so there is nothing to restore" ||
-		!strings.Contains(reported[0].Remediation, "bootwright destroy --dry-run --context lab") || !strings.Contains(reported[0].Remediation, "(charlie)") {
-		t.Fatalf("a restore of nothing returned %v", reported)
-	}
-	if current, _ := currentRecord(t, h); !trimmed(current) || len(h.capability.applies) != 0 {
-		t.Fatalf("a refused restore left %+v current and ran %v", current, h.capability.applies)
-	}
 }
 
 type requestReservingCapability struct{ *testCapability }

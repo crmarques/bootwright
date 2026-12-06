@@ -71,14 +71,14 @@ type changeInputWitness struct {
 }
 
 var changeInputWitnesses = map[string]changeInputWitness{
-	applyInputChanged.Code:   {prove: proveNarrowedChangesAdmitted},
-	applyNotAnAddition.Code:  {why: "the addition itself is refused; its exit is removing the refused addition, before any lineage block changes"},
-	applyRestoreEmpty.Code:   {why: "the remedy names the objects the staged destroy took back; restoring them is the restoring apply's own admission (B2194 rest)"},
-	applyRestoreAddsNew.Code: {why: "the remedy names the new steps to drop; the restoring apply admits the input without them (B2194 rest)"},
-	"apply.nothing-":         {why: "raised before any operation registers; a fresh apply plans the declared service"},
-	"plan.":                  {why: "a planning refusal of the selected input before anything registers; the fixed input plans fresh"},
-	"engine.credential-":     {why: "a planning refusal over an input whose credential names no usable cluster or login; nothing registers"},
-	"engine.sign-on-":        {why: "a planning refusal over an input whose sign-on names no usable cluster; nothing registers"},
+	applyInputChanged.Code:          {prove: proveNarrowedChangesAdmitted},
+	applyNotAnAddition.Code:         {why: "the addition itself is refused; its exit is removing the refused addition, before any lineage block changes"},
+	applySettleReadsKeptOutput.Code: {why: "the remedy names the dropped step to declare again; that input is the restoring apply's own admission of what the staged destroy took back"},
+	applyRestoreAddsNew.Code:        {why: "the remedy names the new steps to drop; the restoring apply admits the input without them (B2194 rest)"},
+	"apply.nothing-":                {why: "raised before any operation registers; a fresh apply plans the declared service"},
+	"plan.":                         {why: "a planning refusal of the selected input before anything registers; the fixed input plans fresh"},
+	"engine.credential-":            {why: "a planning refusal over an input whose credential names no usable cluster or login; nothing registers"},
+	"engine.sign-on-":               {why: "a planning refusal over an input whose sign-on names no usable cluster; nothing registers"},
 }
 
 func witnessOf(code string) (string, changeInputWitness, bool) {

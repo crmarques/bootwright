@@ -249,10 +249,10 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "the selected input or this build would plan a kept step of a trimmed context otherwise", Remedy: "run the destroy the message names, then apply",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDestroy}}}
-	applyRestoreEmpty = diagnostics.Stop{Code: "apply.restore-empty", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb,
-		Meaning: "the selected input declares nothing a staged destroy took back, so a restoring apply has nothing to restore", Remedy: "take back the whole context with destroy, or declare again what the staged destroy took back and apply",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDestroy}, {Kind: diagnostics.ExitChangeInput}}}
+	applySettleReadsKeptOutput = diagnostics.Stop{Code: "apply.settle-reads-kept-output", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
+		Meaning: "the selected input drops a step a staged destroy took back that reads a produced output of a step the context keeps, and no settle revokes that output yet", Remedy: "declare the dropped step again and apply, or take back the whole context with destroy",
+		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitDestroy}}}
 	applyRestoreAddsNew = diagnostics.Stop{Code: "apply.restore-adds-new", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "the selected input declares a step no staged destroy of the context took back, which a restoring apply never creates", Remedy: "restore without it, then add an add-on instance with the additive apply, or take back the whole context with destroy, then apply",
@@ -514,7 +514,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	planInputUncompilable, planInputInvalid, planCapabilityMissing, planCapabilityDefect, planHostKeyUnbound, planEnvironmentInvalid,
 	engineUnindexedRecords, engineRequestDefect, engineOtherBuild, engineEdgesMoved, destroyInverseMoved, destroyInverseUnstated, planPowerConflict, enginePlanMoved, engineInputMoved, engineBindingLost, authorizeUnneeded,
 	authorizeMissing, authorizeStale, authorizeRebindInvalid, destroyStageSelected,
-	destroyStageBelowFloor, destroyStageKeepsUnfinished, destroyStageKeepsHost, destroyKeptHostStopped, destroyStageOtherCluster, destroyStageChanged, applyKeptBlockChanged, applyRestoreEmpty, applyRestoreAddsNew, applyUntilBeforePreparation, applyTargetBeforePreparation,
+	destroyStageBelowFloor, destroyStageKeepsUnfinished, destroyStageKeepsHost, destroyKeptHostStopped, destroyStageOtherCluster, destroyStageChanged, applyKeptBlockChanged, applySettleReadsKeptOutput, applyRestoreAddsNew, applyUntilBeforePreparation, applyTargetBeforePreparation,
 	engineInvocationOutcomeUnrecorded, engineRecordsDamaged, applyProducedInputMissing, engineRecaptureMismatch, engineResolvedUnperformed, engineResolvedPartial, destroyPostconditionUnknown, destroyRootResetUnproved,
 	prepareRefused, prepareUnsupported,
 	engineBorrowedSSH, engineConfirmationRequired, engineAdmissionFailed, engineAdmissionUnknown, engineInputInvalid, engineCredentialMoved, engineFinalizationIncomplete,
