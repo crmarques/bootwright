@@ -917,7 +917,7 @@ def test_the_quiescence_form_carries_only_foreign_guests_and_answers():
                  "guestsAnswered": True},
                 {"name": "gone", "bridge": "br-gone", "present": False, "drifted": False, "guests": [], "guestsAnswered": True}])
     arguments = {"observed": True, "quiescence": True, "digest": DIGEST, "observation": observation}
-    form, unmet, _ = substrate_host_protocol.completion(arguments)
+    form, unmet = substrate_host_protocol.completion(arguments)[:2]
     assert unmet == []
     assert form == {
         "networkGuests": [{"foreign": ["other-vm"], "guestsAnswered": True, "name": "lab"},
@@ -926,7 +926,7 @@ def test_the_quiescence_form_carries_only_foreign_guests_and_answers():
         "request": DIGEST,
         "trunks": [{"foreign": ["lab-vm"], "guestsAnswered": True, "name": "trunk"}],
     }
-    evidence, _, _ = substrate_host_protocol.completion(dict(arguments, quiescence=False))
+    evidence = substrate_host_protocol.completion(dict(arguments, quiescence=False))[0]
     assert "networkGuests" not in evidence and "trunks" not in evidence
     with pytest.raises(ValueError):
         substrate_host_protocol.completion(dict(arguments, observed=False))
