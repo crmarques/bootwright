@@ -155,7 +155,7 @@ func (s *Store) recordHolder(lock, mode, name string, inode uint64) func() {
 	if err != nil {
 		return released
 	}
-	kernel.SweepHolders(dir, maxHolderEntries, holderRecordSuffix, maxHolderRecord)
+	sweepHolders(dir)
 	base := strconv.Itoa(pid) + "-" + strconv.FormatUint(start, 10) + "-" + strconv.FormatUint(holderSequence.Add(1), 10)
 	release, ok := kernel.PublishHolder(dir, base+holderStageSuffix, base+holderRecordSuffix, data)
 	if !ok {
@@ -166,6 +166,11 @@ func (s *Store) recordHolder(lock, mode, name string, inode uint64) func() {
 		release()
 		dir.File.Close()
 	})
+}
+
+func sweepHolders(dir *directory) {
+	kernel.SweepHolders(dir, maxHolderEntries, holderRecordSuffix, maxHolderRecord)
+	kernel.SweepHolders(dir, maxHolderEntries, holderStageSuffix, maxHolderRecord)
 }
 
 func readHolder(dir *directory, name string) (holderRecord, bool) {
@@ -274,7 +279,7 @@ func (s *Store) removeIdleHolders() {
 	if err != nil {
 		return
 	}
-	kernel.SweepHolders(dir, maxHolderEntries, holderRecordSuffix, maxHolderRecord)
+	sweepHolders(dir)
 	dir.File.Close()
 	parent, err := kernel.WalkAbsolute(filepath.Dir(path), nil)
 	if err != nil {

@@ -155,9 +155,10 @@ the holder root `/run/bootwright-holders`, never in the store: a root-owned
 when missing; a root that is a link or not private is neither written nor
 read. The writer stages `<pid>-<start>-<seq>.partial`, takes an exclusive
 flock on it through a close-on-exec descriptor it keeps, writes it and renames
-it to `.json`; on release it unlinks the record, closes it, then unlocks the
-lock. Before writing it removes, bounded to 1024 entries, each final record
-whose flock is free.
+it to `.json` without replacing any name; on release it unlinks the record,
+closes it, then unlocks the lock. Before writing it removes, bounded to 1024
+entries of each kind, each final record and each stage whose flock is free;
+a reader lists at most 1024 final records, counting no stage.
 
 A record is advisory and never the lock: exclusion is only the kernel flock
 on the root or the context directory, and a record that cannot be written is

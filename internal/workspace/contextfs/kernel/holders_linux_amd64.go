@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+
+	"github.com/crmarques/bootwright/internal/nativefs"
 )
 
 func OpenHolder(dir *Directory, name string, maximum int64) (*os.File, bool) {
@@ -28,11 +30,16 @@ func HolderNames(dir *Directory, maximum int, suffix string) []string {
 		return nil
 	}
 	defer file.Close()
-	names, _ := file.Readdirnames(maximum)
-	kept := names[:0]
-	for _, name := range names {
-		if strings.HasSuffix(name, suffix) {
-			kept = append(kept, name)
+	var kept []string
+	for len(kept) < maximum {
+		names, err := file.Readdirnames(maximum)
+		for _, name := range names {
+			if strings.HasSuffix(name, suffix) && len(kept) < maximum {
+				kept = append(kept, name)
+			}
+		}
+		if err != nil || len(names) == 0 {
+			break
 		}
 	}
 	return kept
@@ -62,7 +69,7 @@ func PublishHolder(dir *Directory, stage, final string, data []byte) (func(), bo
 		written = err == nil
 	}
 	if written {
-		written = syscall.Renameat(int(dir.File.Fd()), stage, int(dir.File.Fd()), final) == nil
+		written = nativefs.RenameNoReplace(int(dir.File.Fd()), stage, final) == nil
 	}
 	if !written {
 		_ = syscall.Unlinkat(int(dir.File.Fd()), stage)

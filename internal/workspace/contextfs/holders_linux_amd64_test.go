@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
@@ -265,6 +267,41 @@ func TestAKilledHoldersRecordIsNeitherShownNorKept(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(store.holdersPath(), kept)); err != nil {
 			t.Fatalf("the sweep removed %s, whose lock is held: %v", kept, err)
 		}
+	}
+}
+
+// A stage a killed writer left is swept like a free record, and stages never
+// count toward the bound on the records a reader lists: past 1024 stale stages
+// the live record is still listed.
+func TestAStaleHolderStageIsSweptAndNeverHidesAHolder(t *testing.T) {
+	t.Parallel()
+	store := rootWaitFixture(t)
+	if err := os.MkdirAll(store.holdersPath(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for index := range maxHolderEntries + 1 {
+		if err := os.WriteFile(filepath.Join(store.holdersPath(), "0-0-"+strconv.Itoa(index)+holderStageSuffix), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer plantHolder(t, store, "1-1-1.json", holderRecord{Lock: holderRootLock})()
+	dir, err := store.openHolders(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.File.Close()
+	if names := kernel.HolderNames(dir, maxHolderEntries, holderRecordSuffix); !slices.Equal(names, []string{"1-1-1.json"}) {
+		t.Fatalf("past %d stale stages the reader listed %v", maxHolderEntries, names)
+	}
+	if err := mutate(as(store, "apply")); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(store.holdersPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "1-1-1.json" {
+		t.Fatalf("the writer's sweep left %d entries, want only the held record", len(entries))
 	}
 }
 
