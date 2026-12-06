@@ -21,14 +21,14 @@ func TestABoundedRefusalNamesAReservedKeyAndItsRetry(t *testing.T) {
 	const retry = "bootwright machine stop --context lab --name metal"
 	reported := diagnostics.Of(RefuseBoundedTemplateDelimiters("lab", retry, definitions))
 	if len(reported) != 1 || reported[0].Code != "plan.template-value" || reported[0].Object == nil || reported[0].Object.Name != "metal" ||
-		!strings.Contains(reported[0].Message, `the ansible-core reserved key "__ansible_unsafe" in a`) ||
+		reported[0].Message != `the request planned for Machine/metal holds the ansible-core reserved key "__ansible_unsafe" in a` ||
 		!strings.HasSuffix(reported[0].Remediation, ", then run "+retry) {
 		t.Fatalf("the bounded refusal reported %+v", reported)
 	}
 	planned := diagnostics.Of(RefuseTemplateDelimiters("lab", definitions))
 	want := `remove every key named "__ansible_type", "__ansible_unsafe" or "__ansible_vault" from the desired-state values Machine/metal is planned from, ` +
 		"import them with bootwright context update --name lab --input-dir <dir>, then run bootwright apply --dry-run --context lab"
-	if len(planned) != 1 || planned[0].Message != reported[0].Message || planned[0].Remediation != want {
+	if len(planned) != 1 || planned[0].Message != `the composed request for Machine/metal holds the ansible-core reserved key "__ansible_unsafe" in a` || planned[0].Remediation != want {
 		t.Fatalf("the plan's refusal reported %+v, want remediation %q", planned, want)
 	}
 }

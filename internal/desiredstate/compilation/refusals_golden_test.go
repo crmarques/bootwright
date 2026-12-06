@@ -47,7 +47,7 @@ func refusalRows() []refusalRow {
 	invalidMachine := strings.Replace(providedMachine, "name: probe", "name: "+refusalSentinel+".", 1) + "  network: {addresses: [{name: lan, address: 192.0.2.12}]}\n"
 	installProfile := "apiVersion: bootwright.io/v1alpha1\nkind: MachineInstallProfile\nmetadata: {name: probe}\nspec:\n  os: {family: rhel, version: '9.8', architecture: x86_64}\n  updates: {policy: none}\n"
 	installImage := "---\napiVersion: bootwright.io/v1alpha1\nkind: MachineImage\nmetadata: {name: probe}\nspec:\n  bootMedia: local-media:rhel-9.8-x86_64-boot.iso\n"
-	return []refusalRow{
+	rows := []refusalRow{
 		{"enum", environmentYAML, refusalSecret + "  type: " + refusalSentinel + "\n"},
 		{"case-only enum", environmentYAML, refusalSecret + "  type: sshkeypair\n"},
 		{"range", environmentYAML, refusalSecret + "  type: token\n  source: {generated: {bytes: 8}}\n"},
@@ -106,6 +106,10 @@ func refusalRows() []refusalRow {
 		{"controller without local access", environmentYAML, ""},
 		{"a second local Machine", environmentYAML, "apiVersion: bootwright.io/v1alpha1\nkind: Machine\nmetadata: {name: probe}\nspec:\n  os: {provided: {}}\n  access: {local: {}}\n"},
 	}
+	for _, row := range authoredTemplates() {
+		rows = append(rows, row.refusalRow)
+	}
+	return rows
 }
 
 const refusalControllerHead = "\n---\napiVersion: bootwright.io/v1alpha1\nkind: Machine\nmetadata: {name: controller}\nspec:\n"

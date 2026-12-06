@@ -279,7 +279,7 @@ The lifecycle engine's refusals of a plan, a preparation or an authorization
 | `plan.reservation-key-too-long` | context | none | input | - | change-input | a host reservation key would exceed its bound once keyed by the SSH host it is placed on | reach the Machine by a shorter address, or give the reserving service a shorter name |
 | `plan.host-key-unreadable` | context | none | input | - | change-input | the SSH host key Secret of a Machine binds no readable host key, so the reservations placed there cannot name the host it pins | author access.ssh.knownHostsRef on the Machine as one known-hosts entry for its SSH host |
 | `plan.socket-conflict` | context | none | input | - | change-input | two services of the context would listen on one socket of a host | give one of them another bind address or port |
-| `plan.template-value` | context | none | input | - | change-input | a planned request holds a template delimiter or a key ansible-core reserves, which no adapter may take as data | remove it from the desired-state values, import them, then plan again |
+| `plan.template-value` | context | none | input | - | change-input | a composed request holds a template delimiter or a key ansible-core reserves, which no adapter may take as data | remove it from the desired-state values, import them, then plan again |
 | `plan.object-unsupported` | context | none | build | - | change-input | this executable cannot realize a selected object, for the reason the message names, so nothing was registered | remove the object this executable cannot realize, or use a build that supports it |
 
 ## Engine credential, controller and warning stops

@@ -2771,21 +2771,25 @@ unusable, naming the Secret, and it releases the binding it created
 
 ### Template syntax in requests
 
-A fresh `apply` and its preview refuse, before registration, every
-block whose request holds a template delimiter, `{{`, `{%` or `{#`, in a string
-or a mapping key, or a mapping key named exactly `__ansible_unsafe`,
-`__ansible_vault` or `__ansible_type`, whatever the block's stage, the
-controller prerequisites block included. No Bootwright request carries template
-syntax or such a key of its own, so one there came from an authored or remote
-value: a delimiter a runner hands Ansible as [data](security.md#process-boundary),
-and a key no runner can hand it as data, so a request holding one would refuse
-at every run of its block, its removal included. Each such block is one
-`api.value` diagnostic whose object is the block's, naming the first field
-holding a delimiter or such a key, how many more of its fields hold one, and
-the remedy: remove the delimiters and keys from the values the object is
-planned from, import them with `bootwright context update`, then run
-`bootwright apply --dry-run --context` with the context. A removal or a continuation
-planned from a frozen plan is never refused this way. A bounded run, which a
+Desired-state compilation refuses an authored string or mapping key that holds
+`{{`, `{%` or `{#`, and a mapping key named exactly `__ansible_unsafe`,
+`__ansible_vault` or `__ansible_type`. The `api.value` diagnostic names the
+object, field and source location. For a multi-line value it also names the
+line in the value. In native maps the path identifies an open key by position
+and the source location points to the authored text. The check skips
+Secret descriptors, metadata labels and fields the API classifies as inert.
+Remove the delimiter or reserved key and import the corrected input with
+`bootwright context update`.
+
+A fresh `apply` and its preview check each composed request before registration,
+including the controller prerequisites block. Composition can produce a
+delimiter absent from any authored field. The runner hands each string to
+Ansible as [data](security.md#process-boundary), and Ansible would interpret a
+reserved key as type information. A request that holds either produces
+`plan.template-value` for its block, naming the first request field and how
+many other fields hold a delimiter or reserved key. Correct the source values,
+import them, then run `bootwright apply --dry-run --context` with the context.
+A removal or continuation planned from a frozen plan skips this check. A bounded run, which a
 `machine start`, `stop` or `restart` and the power reading of
 `machine list --power-status` each carry and which is never planned, refuses
 the same way before its confirmation and before any runtime is lent or Secret

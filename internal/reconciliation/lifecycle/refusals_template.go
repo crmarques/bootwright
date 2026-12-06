@@ -10,18 +10,10 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
-
-// templateDelimiters open a Jinja expression, statement and comment. No request
-// Bootwright plans carries one of its own, so one there came from a value.
-var templateDelimiters = []string{"{{", "{%", "{#"}
-
-// ansibleReservedKeys are the keys ansible-core decodes an object holding one
-// of as a typed value, so no runner can hand a request keyed by one as data.
-// They are the keys ansible.ExtraVariables refuses.
-var ansibleReservedKeys = []string{"__ansible_type", "__ansible_unsafe", "__ansible_vault"}
 
 // RefuseTemplateDelimiters refuses every block whose request holds a template
 // delimiter in a string or a mapping key, or a key ansible-core reserves,
@@ -30,18 +22,18 @@ var ansibleReservedKeys = []string{"__ansible_type", "__ansible_unsafe", "__ansi
 // Ansible as data; this keeps a value that would be code there, or that no
 // runner could encode, out of a plan at all.
 func RefuseTemplateDelimiters(contextName string, definitions []reconciliation.BlockDefinition) error {
-	return refuseTemplateValues(contextName, contextCommand(contextName, "apply --dry-run"), definitions)
+	return refuseTemplateValues(contextName, contextCommand(contextName, "apply --dry-run"), definitions, true)
 }
 
 // RefuseBoundedTemplateDelimiters refuses a bounded run's requests as
 // RefuseTemplateDelimiters refuses a plan's. A bounded run is never planned,
 // so its remedy ends with retry, the command that carries the run again.
 func RefuseBoundedTemplateDelimiters(contextName, retry string, definitions []reconciliation.BlockDefinition) error {
-	return refuseTemplateValues(contextName, retry, definitions)
+	return refuseTemplateValues(contextName, retry, definitions, false)
 }
 
 // refuseTemplateValues is the refusal of both, whose remedy ends with retry.
-func refuseTemplateValues(contextName, retry string, definitions []reconciliation.BlockDefinition) error {
+func refuseTemplateValues(contextName, retry string, definitions []reconciliation.BlockDefinition, composed bool) error {
 	var refused []diagnostics.Diagnostic
 	for _, definition := range definitions {
 		hits := templateHits(definition.Request)
@@ -49,7 +41,11 @@ func refuseTemplateValues(contextName, retry string, definitions []reconciliatio
 			continue
 		}
 		object := definition.Kind + "/" + definition.Object
-		message := "the request planned for " + object + " holds " + hits[0].what + " in " + hits[0].where
+		request := "the request planned for "
+		if composed {
+			request = "the composed request for "
+		}
+		message := request + object + " holds " + hits[0].what + " in " + hits[0].where
 		if more := len(hits) - 1; more > 0 {
 			message += ", and " + strconv.Itoa(more) + " more of its fields hold one"
 		}
@@ -58,7 +54,11 @@ func refuseTemplateValues(contextName, retry string, definitions []reconciliatio
 			removed = append(removed, `"{{", "{%" and "{#"`)
 		}
 		if slices.ContainsFunc(hits, func(hit templateHit) bool { return hit.reserved }) {
-			removed = append(removed, `every key named "__ansible_type", "__ansible_unsafe" or "__ansible_vault"`)
+			keys := desiredstate.AnsibleReservedMappingKeys()
+			for index, key := range keys {
+				keys[index] = strconv.Quote(key)
+			}
+			removed = append(removed, "every key named "+strings.Join(keys[:len(keys)-1], ", ")+" or "+keys[len(keys)-1])
 		}
 		// A plan reads the context's imported input, so the repaired values are
 		// imported before the context is planned again.
@@ -102,7 +102,7 @@ func templateHits(request []byte) []templateHit {
 func collectTemplateHits(value any, path string, hits *[]templateHit) {
 	switch typed := value.(type) {
 	case string:
-		if marker, index := firstDelimiter(typed); marker != "" {
+		if marker, index := desiredstate.FirstTemplateDelimiter(typed); marker != "" {
 			where := cmp.Or(path, "the request")
 			if strings.Contains(typed, "\n") {
 				where = "line " + strconv.Itoa(strings.Count(typed[:index], "\n")+1) + " of " + where
@@ -115,9 +115,9 @@ func collectTemplateHits(value any, path string, hits *[]templateHit) {
 		}
 	case map[string]any:
 		for _, key := range slices.Sorted(maps.Keys(typed)) {
-			if marker, _ := firstDelimiter(key); marker != "" {
+			if marker, _ := desiredstate.FirstTemplateDelimiter(key); marker != "" {
 				*hits = append(*hits, templateHit{what: delimiterHeld(marker), where: "a key of " + cmp.Or(path, "the request")})
-			} else if slices.Contains(ansibleReservedKeys, key) {
+			} else if desiredstate.AnsibleReservedMappingKey(key) {
 				*hits = append(*hits, templateHit{what: "the ansible-core reserved key " + strconv.Quote(key), where: cmp.Or(path, "the request"), reserved: true})
 			}
 			collectTemplateHits(typed[key], fieldPath(path, key), hits)
@@ -140,14 +140,4 @@ func fieldPath(path, key string) string {
 
 func delimiterHeld(marker string) string {
 	return "the template delimiter " + strconv.Quote(marker)
-}
-
-func firstDelimiter(text string) (string, int) {
-	marker, first := "", -1
-	for _, delimiter := range templateDelimiters {
-		if index := strings.Index(text, delimiter); index >= 0 && (first < 0 || index < first) {
-			marker, first = delimiter, index
-		}
-	}
-	return marker, first
 }

@@ -56,6 +56,12 @@ func decodeDocument(document desiredstate.Document, sink *diagnosticSink, rules 
 		d.fail(mappingNode(root, "kind"), "api.kind", "$.kind", message, remediation)
 		return nil
 	}
+	if kind != api.Secret {
+		d.refuseTemplateSyntax(mappingNode(root, "spec"), shape, []string{".spec"})
+		if d.failed {
+			return nil
+		}
+	}
 	envelope := &api.Shape{Type: api.Mapping, Fields: []api.Field{
 		{Name: "apiVersion", Shape: &api.Shape{Type: api.String}},
 		{Name: "kind", Shape: &api.Shape{Type: api.String}},

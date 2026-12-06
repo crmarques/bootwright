@@ -636,8 +636,10 @@ among them, remain forbidden. A field documented as
 `map<string,string>` continues to require strings; an open nested field never
 opens its containing typed schema.
 
-Native maps remain inert during desired-state compilation, except for the
-explicit [NMState composition subset](api/machines.md#nmstate-composition-subset)
+Compilation checks native map keys and string values for
+[template syntax](state-reconciliation.md#template-syntax-in-requests). It
+otherwise preserves them, except for the explicit
+[NMState composition subset](api/machines.md#nmstate-composition-subset)
 needed to validate Machine declarations. A native renderer composes references
 and Secrets in memory, projects only documented values and validates them
 against the selected native release. Upgrading a native dependency must never
