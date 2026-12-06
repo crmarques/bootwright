@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math/rand"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -85,7 +86,7 @@ func TestCompareClassifiesEveryBlock(t *testing.T) {
 			{Block: "gone", Kind: "ArtifactServer", Object: "gone-object", Change: Removed},
 			{Block: "new", Kind: "ArtifactServer", Object: "new-object", Change: Added},
 		}
-		if !slices.Equal(delta, want) {
+		if !reflect.DeepEqual(delta, want) {
 			t.Fatalf("delta = %+v, want %+v", delta, want)
 		}
 	})
@@ -108,7 +109,7 @@ func TestCompareKeepsFrozenOrderThenFreshOrder(t *testing.T) {
 		got = append(got, entry.Block+"="+string(entry.Change))
 	}
 	want := []string{"a=same", "b=removed", "c=changed", "d=same", "x=added", "y=added"}
-	if !slices.Equal(got, want) {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("delta order = %v, want %v", got, want)
 	}
 	first, differs := delta.First()
@@ -323,5 +324,49 @@ func TestCompareReadsARelaxedPartAsChanged(t *testing.T) {
 	}
 	if got := changeOf(Compare(removal(), removal(RelaxedLocus{Machine: "tie", Method: RelaxAbandon})), "alpha"); got != Changed {
 		t.Fatalf("a part relaxed only by the fresh plan reads %s", got)
+	}
+}
+
+// WP7.2: Compare tells a request change from an edge change: a moved edge
+// alone is Changed without Request, naming the edge it moved, and a moved
+// request or Stage is a request change.
+func TestCompareSeparatesRequestFromEdgeChanges(t *testing.T) {
+	edit := func(change func(*BlockDefinition)) BlockDefinition {
+		d := definition("a")
+		change(&d)
+		return d
+	}
+	for _, test := range []struct {
+		name    string
+		fresh   BlockDefinition
+		request bool
+		edges   []EdgeChange
+	}{
+		{"a dependency", edit(func(d *BlockDefinition) { d.Dependencies = []string{"b"} }), false, []EdgeChange{{Kind: EdgeDependency, Added: []string{"b"}}}},
+		{"a prerequisite", edit(func(d *BlockDefinition) { d.Prerequisites = []string{"elsewhere"} }), false, []EdgeChange{{Kind: EdgePrerequisite, Added: []string{"elsewhere"}}}},
+		{"an exclusive key", edit(func(d *BlockDefinition) { d.Exclusive = []string{"host:x"} }), false, []EdgeChange{{Kind: EdgeExclusive, Added: []string{"host:x"}}}},
+		{"a throttle", edit(func(d *BlockDefinition) { d.Throttle = "bmc" }), false, []EdgeChange{{Kind: EdgeThrottle, Added: []string{"bmc"}}}},
+		{"a request", edit(func(d *BlockDefinition) { d.Request = json.RawMessage(`{"name":"a","x":1}`) }), true, nil},
+		{"a stage", edit(func(d *BlockDefinition) { d.Stage = StageClusters }), true, nil},
+		{"a request and a dependency", edit(func(d *BlockDefinition) {
+			d.Request, d.Dependencies = json.RawMessage(`{"name":"a","x":1}`), []string{"b"}
+		}), true, []EdgeChange{{Kind: EdgeDependency, Added: []string{"b"}}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			delta := deltaOf([]BlockDefinition{definition("a"), definition("b")}, []BlockDefinition{test.fresh, definition("b")}, t)
+			got := delta[0]
+			if got.Change != Changed || got.Request != test.request || !reflect.DeepEqual(got.Edges, test.edges) {
+				t.Fatalf("the change is %+v", got)
+			}
+			if delta.EdgeOnly() == test.request || delta.RequestChanged() != test.request {
+				t.Fatalf("edge only %t, request changed %t", delta.EdgeOnly(), delta.RequestChanged())
+			}
+		})
+	}
+	if same := deltaOf([]BlockDefinition{definition("a")}, []BlockDefinition{definition("a")}, t); same.EdgeOnly() || same.RequestChanged() {
+		t.Fatal("an equal plan reads as a change")
+	}
+	if added := deltaOf([]BlockDefinition{definition("a")}, []BlockDefinition{definition("a"), definition("b")}, t); added.EdgeOnly() || !added.RequestChanged() {
+		t.Fatal("an added block reads as an edge change")
 	}
 }

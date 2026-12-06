@@ -3,6 +3,7 @@ package reconciliation
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 )
 
 type Change string
@@ -15,10 +16,26 @@ const (
 )
 
 type BlockChange struct {
-	Block  string
-	Kind   string
-	Object string
-	Change Change
+	Block   string
+	Kind    string
+	Object  string
+	Change  Change
+	Request bool
+	Edges   []EdgeChange
+}
+
+type EdgeKind string
+
+const (
+	EdgeDependency   EdgeKind = "dependency"
+	EdgePrerequisite EdgeKind = "prerequisite"
+	EdgeExclusive    EdgeKind = "exclusive"
+	EdgeThrottle     EdgeKind = "throttle"
+)
+
+type EdgeChange struct {
+	Kind           EdgeKind
+	Added, Removed []string
 }
 
 type ObjectChange struct {
@@ -42,8 +59,11 @@ func Compare(frozen, fresh Plan) Delta {
 		switch {
 		case !found:
 			change.Change = Removed
-		case differentEffects(block, theirs):
-			change.Change = Changed
+		default:
+			change.Request, change.Edges = differentRequest(block, theirs), edgeChanges(block, theirs)
+			if change.Request || len(change.Edges) != 0 {
+				change.Change = Changed
+			}
 		}
 		delta = append(delta, change)
 		delete(planned, block.ID)
@@ -75,6 +95,17 @@ func (d Delta) Count(change Change) int {
 	return count
 }
 
+func (d Delta) RequestChanged() bool {
+	return slices.ContainsFunc(d, func(entry BlockChange) bool {
+		return entry.Change == Added || entry.Change == Removed || entry.Change == Changed && entry.Request
+	})
+}
+
+func (d Delta) EdgeOnly() bool {
+	_, differs := d.First()
+	return differs && !d.RequestChanged()
+}
+
 func (d Delta) Objects() []ObjectChange {
 	var objects []ObjectChange
 	position := map[string]int{}
@@ -93,9 +124,50 @@ func (d Delta) Objects() []ObjectChange {
 	return objects
 }
 
-func differentEffects(frozen, fresh Block) bool {
-	ours, theirs := effects(frozen), effects(fresh)
+func differentRequest(frozen, fresh Block) bool {
+	ours, theirs := requestEffects(frozen), requestEffects(fresh)
 	return ours == nil || theirs == nil || !bytes.Equal(ours, theirs)
+}
+
+func requestEffects(block Block) []byte {
+	block.Dependencies, block.Prerequisites, block.Exclusive, block.Throttle = nil, nil, nil, ""
+	return effects(block)
+}
+
+func edgeChanges(frozen, fresh Block) []EdgeChange {
+	var changes []EdgeChange
+	for _, edge := range []struct {
+		kind        EdgeKind
+		ours, their []string
+	}{
+		{EdgeDependency, frozen.Dependencies, fresh.Dependencies},
+		{EdgePrerequisite, frozen.Prerequisites, fresh.Prerequisites},
+		{EdgeExclusive, frozen.Exclusive, fresh.Exclusive},
+		{EdgeThrottle, throttleOf(frozen), throttleOf(fresh)},
+	} {
+		if slices.Equal(edge.ours, edge.their) && (edge.kind != EdgeDependency || (edge.ours == nil) == (edge.their == nil)) {
+			continue
+		}
+		changes = append(changes, EdgeChange{Kind: edge.kind, Added: missingFrom(edge.their, edge.ours), Removed: missingFrom(edge.ours, edge.their)})
+	}
+	return changes
+}
+
+func throttleOf(block Block) []string {
+	if block.Throttle == "" {
+		return nil
+	}
+	return []string{block.Throttle}
+}
+
+func missingFrom(values, other []string) []string {
+	var missing []string
+	for _, value := range values {
+		if !slices.Contains(other, value) && !slices.Contains(missing, value) {
+			missing = append(missing, value)
+		}
+	}
+	return missing
 }
 
 func effects(block Block) []byte {
