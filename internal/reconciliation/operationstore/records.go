@@ -76,8 +76,8 @@ const MaxBytes = 64 << 20
 // records. Logs and adapter output lie in the log area.
 const ReservedBytes = 16 << 20
 
-// FirstPassBlockBytes is ReservedBytes shared by two first passes of MaxBlocks.
-const FirstPassBlockBytes = ReservedBytes / (2 * reconciliation.MaxBlocks)
+// FirstPassBlockBytes is what one removal block's first pass may write.
+const FirstPassBlockBytes = 32 << 10
 
 // AdmissionBytes is what the area must hold free to admit an operation of
 // plan: an apply the room of a removal whose plan encodes in registration
