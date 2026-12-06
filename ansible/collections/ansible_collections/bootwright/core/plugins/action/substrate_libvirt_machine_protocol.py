@@ -265,6 +265,8 @@ CAPABILITY = adapter_protocol.Capability(
     "machine",
     "the machine capability result could not be published",
     concluded,
+    phases=adapter_protocol.REFUSING_PHASES,
+    refusals=("content-unpublished", "machine-not-shut-off", "machine-shutdown-unproved"),
 )
 
 
@@ -274,4 +276,7 @@ class ActionModule(ActionBase):
 
     def run(self, tmp=None, task_vars=None):
         del tmp
-        return adapter_protocol.publish(self._task.args, CAPABILITY, emit)
+        arguments = dict(self._task.args)
+        if arguments.get("phase") == "refused" and arguments.get("reason") not in CAPABILITY.refusals:
+            return {"failed": True, "msg": "unsupported machine protocol phase"}
+        return adapter_protocol.publish(arguments, CAPABILITY, emit)

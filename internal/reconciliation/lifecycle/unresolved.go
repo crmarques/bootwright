@@ -39,6 +39,11 @@ func unobservedBy(command string) Unresolved {
 }
 
 func (s Service) explainObservation(ctx context.Context, store recordReader, head operationstore.Operation, verb reconciliation.Verb, block reconciliation.Block, observation Observation) Unresolved {
+	// A named drift refusal already proves why this read produced no
+	// evidence. A fallback for missing evidence cannot explain it better.
+	if len(observation.Evidence) == 0 && observation.Unknown != nil && observation.Unknown.Kind == UnknownDriftedFrozen {
+		return observation.Unknown.Unresolved()
+	}
 	return withLiveCause(s.explainIn(ctx, store, head, verb, block, observation.Evidence), observation.Unknown)
 }
 

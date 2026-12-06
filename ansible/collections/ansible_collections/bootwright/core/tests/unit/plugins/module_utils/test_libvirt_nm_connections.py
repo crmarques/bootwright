@@ -358,7 +358,7 @@ def test_a_drifted_trunk_a_machine_runs_on_refuses_and_an_idle_one_is_reactivate
     host.load(str(path))
     assert observe(host)["trunks"] == [{"name": TRUNK, "bridge": "br-lab", "present": True, "drifted": True}]
     host.calls.clear()
-    with pytest.raises(ValueError, match="Machine rhel-01"):
+    with pytest.raises(nm.GuestsRefusal, match="still carries active domains"):
         manage(host, "present", guests={"br-lab": ["Machine rhel-01"]})
     assert host.effects() == []
     with pytest.raises(ValueError, match="did not answer"):
@@ -399,7 +399,7 @@ def test_removal_takes_the_legs_before_the_trunk_and_proves_every_one_gone(host)
 def test_removal_refuses_while_a_machine_runs_on_the_trunk(host):
     manage(host, "present")
     host.calls.clear()
-    with pytest.raises(ValueError, match="Machine rhel-01"):
+    with pytest.raises(nm.GuestsRefusal, match="still carries active domains"):
         manage(host, "absent", guests={"br-lab": ["Machine rhel-01"]})
     assert host.effects() == []
 
@@ -519,7 +519,7 @@ def test_a_dropped_last_network_removes_its_trunk_and_legs_once_no_machine_runs_
     plain = {"identity": REQUEST["identity"], "uri": "qemu:///system", "networks": []}
     assert observe(host, plain)["unfrozenConnections"] == sorted([TRUNK, PUBLIC, ARBITER])
     host.calls.clear()
-    with pytest.raises(ValueError, match="Machine rhel-01"):
+    with pytest.raises(nm.GuestsRefusal, match="still carries active domains"):
         manage(host, "present", plain, guests={"br-lab": ["Machine rhel-01"]})
     assert host.effects() == []
     assert manage(host, "present", plain)
@@ -672,10 +672,9 @@ def test_the_foreign_read_is_bounded_in_one_argv_and_failure_is_unanswered():
     assert nm.foreign_devices(runner, listing, []) is None and len(seen) == 1
     assert seen[0][-6:] == ["uuid", listing[0]["uuid"], "uuid", listing[1]["uuid"], "uuid", listing[2]["uuid"]]
 
-def test_quiet_names_each_guest_by_its_owner():
-    with pytest.raises(ValueError) as refusal:
-        nm.quiet({"device": "br-lab"}, ["Machine rhel-01", "domain stray"], "removing it", "lab")
-    message = str(refusal.value)
-    assert "bootwright machine stop --context lab --name rhel-01" in message
-    assert "stop or detach domain stray on the host" in message
-    assert "--name stray" not in message
+def test_quiet_passes_each_guest_to_the_refusal_by_its_proved_owner():
+    guests = ["Machine rhel-01", "domain stray"]
+    with pytest.raises(nm.GuestsRefusal) as refusal:
+        nm.quiet({"device": "br-lab"}, guests)
+    assert refusal.value.device == "br-lab"
+    assert refusal.value.guests == guests

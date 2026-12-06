@@ -51,6 +51,10 @@ def refused_by(refusals):
         reason, port = arguments.get("reason"), arguments.get("port")
         if reason not in refusals:
             raise ValueError("refusal reason")
+        if reason == "content-unpublished":
+            if port is not None:
+                raise ValueError("refusal port")
+            return reason
         if isinstance(port, str) and port.isdigit() and port == str(int(port)):
             port = int(port)
         if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:

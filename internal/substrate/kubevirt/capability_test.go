@@ -616,3 +616,27 @@ func TestTheProofAndMachineValidateTheirOwnEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestAnAnsweredHostWithMachineDriftReturnsAReadOnlyUnknownObservation(t *testing.T) {
+	block := machineBlock(t)
+	execution := lifecycle.Execution{Block: block, ApplyOperation: "op-1", Context: testContext,
+		Continuation: "bootwright apply --context " + testContext + " --authorize data-loss=preview",
+		ApplyProved:  []lifecycle.BlockEvidence{provedHostEvidence(t, hostBlock(t), "cluster-1")}}
+	request := machineRequest(t)
+	render := machineDriftRefusal(execution, request)
+	invoked := &runner{err: render.WithDetail("template.metadata.labels.app.kubernetes.io@managed-by")}
+	observed, err := NewMachine(invoked).Observe(context.Background(), execution)
+	if err != nil || observed.Effect != reconciliation.EffectUnknown || observed.Unknown == nil || observed.Unknown.Kind != lifecycle.UnknownDriftedFrozen ||
+		!strings.Contains(observed.Unknown.Detail, "spec.template.metadata.labels.app.kubernetes.io/managed-by") ||
+		len(invoked.requests) != 1 || invoked.requests[0].Refusals["machine-drifted"] == nil {
+		t.Fatalf("observation = %+v, %v, requests = %d", observed, err, len(invoked.requests))
+	}
+	failure := diagnostics.Of(render.WithDetail("template.raw-guest-text"))[0]
+	if strings.Contains(failure.Message, "raw-guest-text") || !strings.Contains(failure.Remediation, execution.Continuation) ||
+		!strings.Contains(failure.Remediation, "bootwright destroy --context "+testContext+" --from-stage machines --dry-run") {
+		t.Fatal(failure)
+	}
+	if got := frozenField("dataVolumeTemplates.0.spec.source.snapshot.name"); got != "spec.dataVolumeTemplates[0].spec.source.snapshot.name" {
+		t.Fatal(got)
+	}
+}

@@ -428,6 +428,15 @@ func (s Service[R, E]) run(ctx context.Context, execution lifecycle.Execution, o
 		return lifecycle.RunResult{}, err
 	}
 	refusals := ReadinessRefusals(s.port.Kind, frame.Identity.Service, frame.Placement.Machine, frame.BindAddress, frame.Ports)
+	if operation == string(reconciliation.Apply) {
+		repeat := execution.Continuation
+		if repeat == "" {
+			repeat = execution.ContextCommand("apply")
+		}
+		refusals["content-unpublished"] = serviceContentUnpublished.Fail(
+			s.port.Kind+"/"+frame.Identity.Service+": "+serviceContentUnpublished.Meaning,
+			"restore the managed content files on Machine/"+frame.Placement.Machine+", then run "+repeat)
+	}
 	if operation == string(reconciliation.Destroy) {
 		held := s.port.SocketHeld
 		if held.Code == "" {

@@ -414,7 +414,7 @@ func (c HostCapability) run(ctx context.Context, execution lifecycle.Execution, 
 	}
 	invocation := lifecycle.Invocation{
 		Implementation: HostImplementation, Operation: operation, Variable: hostVariable,
-		Canonical: canonical, Placement: request.Placement,
+		Canonical: canonical, Placement: request.Placement, Refusals: hostRefusals(execution, request, operation),
 	}
 	if removalObservation {
 		invocation.Values = map[string]string{"removalObservation": "true"}
@@ -531,7 +531,7 @@ func (c MachineCapability) run(ctx context.Context, execution lifecycle.Executio
 	}
 	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
 		Implementation: MachineImplementation, Operation: operation, Variable: machineVariable,
-		Canonical: canonical, Placement: request.Placement, Materials: materials,
+		Canonical: canonical, Placement: request.Placement, Materials: materials, Refusals: machineRefusals(execution, request, operation),
 	}))
 }
 

@@ -39,33 +39,6 @@ BOOTWRIGHT_COMMAND = re.compile(
     r"policy|rebind-host|render|sbom|secret|status|uninstall|validate|version|-h|--help)(?![\w-])",
 )
 
-# Remove an entry as its role or plugin starts publishing a named reason.
-# Exact counts also reject an obsolete exception and a second occurrence.
-ROLE_COMMANDS_TO_CONVERT = {
-    "plugins/filter/run_content_digest.py": {
-        "62 [bootwright apply]": 1
-    },
-    "plugins/module_utils/libvirt_nm_connections.py": {
-        "750 [bootwright machine]": 1
-    },
-    "roles/machine_power/tasks/bmc_restart.yml": {
-        "Refuse a restart while the powered-on host may be reading virtual media/ansible.builtin.assert/fail_msg [bootwright machine]": 1
-    },
-    "roles/substrate_libvirt_host/tasks/apply.yml": {
-        "Prove the hypervisor closure a controller-hosted provider was given/ansible.builtin.fail/msg [bootwright apply]": 1,
-        "Refuse to reactivate a trunk a Machine still runs on/ansible.builtin.assert/fail_msg [bootwright machine]": 1,
-        "Refuse to restart a network a Machine still runs on/ansible.builtin.assert/fail_msg [bootwright machine]": 1
-    },
-    "roles/substrate_libvirt_host/tasks/destroy.yml": {
-        "Refuse to remove a network nothing proves idle/ansible.builtin.assert/fail_msg [bootwright machine]": 1,
-        "Refuse to remove a trunk nothing proves idle/ansible.builtin.assert/fail_msg [bootwright machine]": 1
-    },
-    "roles/substrate_libvirt_machine/tasks/destroy.yml": {
-        "Refuse to remove a machine that is not shut off/ansible.builtin.assert/fail_msg [bootwright machine]": 1,
-        "Refuse to undefine a machine that is no longer shut off or gone/ansible.builtin.assert/fail_msg [bootwright machine]": 1
-    }
-}
-
 # Every key a task may carry beside its one action.
 KEYWORDS = frozenset({
     "always", "any_errors_fatal", "args", "become", "become_user", "block", "changed_when", "check_mode",
@@ -309,7 +282,8 @@ def command_sites():
 
 
 def test_no_role_or_plugin_text_names_a_bootwright_command():
-    assert command_sites() == ROLE_COMMANDS_TO_CONVERT, "Ansible publishes the reason and Go renders the command"
+    sites = command_sites()
+    assert not sites, ("Ansible publishes the reason and Go renders the command", sites)
 
 
 def imported_tasks(path, action_name, args):

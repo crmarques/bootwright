@@ -58,9 +58,7 @@ def run_content_digest(unit_text, files):
         stat = result.get("stat") if isinstance(result, dict) else None
         path = result.get("item") if isinstance(result, dict) else None
         if not isinstance(stat, dict) or not stat.get("isreg") or not isinstance(stat.get("checksum"), str):
-            raise AnsibleFilterError(
-                "the service runs from %s, which is not a regular file; remove whatever is at that path and run "
-                "bootwright apply again, which publishes it" % (path,))
+            raise AnsibleFilterError("run_content_digest: a measured input is missing or lacks a regular-file checksum")
         if path in digests:
             raise AnsibleFilterError("run_content_digest: %s is measured twice" % (path,))
         digests[path] = stat["checksum"]

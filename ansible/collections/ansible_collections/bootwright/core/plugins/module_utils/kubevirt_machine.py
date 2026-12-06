@@ -636,11 +636,16 @@ def claims(host, owners):
     raise Unanswered()
 
 
+class MachineDrifted(Refused):
+    def __init__(self, field):
+        self.field = field
+        super().__init__("the VirtualMachine differs from its frozen request")
+
+
 def prove_frozen(request, context, live):
     drift = frozen_difference(request, context, live)
     if drift:
-        raise Refused("VirtualMachine %s/%s differs from its frozen request at %s, which this arm never rewrites; destroy and apply again"
-                      % (request["namespace"], request["name"], drift))
+        raise MachineDrifted(drift.removeprefix("spec.").replace("[", ".").replace("]", "").replace("/", "@"))
 
 
 def settled(evidence, request):

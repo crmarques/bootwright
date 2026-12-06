@@ -280,7 +280,24 @@ func TestAnIdenticalOrUnrecognizedLiveCauseLeavesTheHookUnchanged(t *testing.T) 
 type evidenceExplainer struct{ *projectingCapability }
 
 func (e evidenceExplainer) Unresolved(_ reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, _ []OwnedBlock) (Unresolved, bool) {
+	if len(evidence) == 0 {
+		return Unresolved{Cause: UnknownUnanswered, Subject: block.Object, Reason: "the host did not answer", Remedy: "restore access"}, true
+	}
 	return Unresolved{Cause: UnknownDriftedFrozen, Subject: block.Object, Reason: "the inventory reports " + string(evidence), Remedy: "restore the inventory"}, true
+}
+
+func TestALiveDriftRefusalExplainsItsMissingEvidence(t *testing.T) {
+	t.Parallel()
+	f, projecting, _ := observedFixture(t, "alpha")
+	cause := UnknownCause{Kind: UnknownDriftedFrozen, Subject: "VirtualMachine guests/node",
+		Detail: "spec.template.spec.domain.cpu.cores differs from the frozen request"}
+	projecting.answers["alpha"] = scriptedObservation{observation: Observation{Effect: reconciliation.EffectUnknown, Unknown: &cause}}
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: evidenceExplainer{projecting}} })
+	alpha := objectOf(t, f.observe(t), api.ArtifactServer, "alpha")
+	want := cause.Unresolved()
+	if alpha.Real.State != "unknown" || alpha.Real.Reason != want.Reason || alpha.Real.Remedy != want.Remedy {
+		t.Fatalf("alpha reads %+v, want %+v", alpha.Real, want)
+	}
 }
 
 func TestAnUnresolvedHookTakesPrecedenceAndCannotShowBoundMaterial(t *testing.T) {

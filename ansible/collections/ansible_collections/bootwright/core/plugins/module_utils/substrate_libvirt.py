@@ -342,12 +342,16 @@ def attaches(root, network, bridge):
     return False
 
 
+def domain_name(context, machine):
+    return "bootwright-%s-%s" % (context, machine)
+
+
 def guest_name(root, name, context):
     """How a refusal names one domain: as this context's Machine, or as a domain it does not own."""
     owner = root.find("./metadata/{%s}owner" % OWNERSHIP)
     if owner is not None and (owner.findtext("{%s}context" % OWNERSHIP) or "").strip() == context:
         machine = (owner.findtext("{%s}machine" % OWNERSHIP) or "").strip()
-        if MACHINE_NAME.fullmatch(machine) and name == "bootwright-%s-%s" % (context, machine):
+        if MACHINE_NAME.fullmatch(machine) and name == domain_name(context, machine):
             return "Machine " + machine
     return "domain " + name
 

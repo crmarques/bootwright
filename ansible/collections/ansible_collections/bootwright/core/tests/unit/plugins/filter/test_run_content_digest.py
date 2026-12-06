@@ -60,9 +60,6 @@ def test_a_file_that_cannot_be_named_by_its_content_refuses(files):
 
 
 @pytest.mark.parametrize("stat", [{"isreg": False, "islnk": True}, {"exists": False}], ids=["a link", "missing"])
-def test_a_file_that_is_not_a_regular_file_names_it_and_the_exit(stat):
-    with pytest.raises(AnsibleFilterError) as refused:
+def test_a_file_that_is_not_a_regular_file_reports_missing_content(stat):
+    with pytest.raises(AnsibleFilterError, match="missing or lacks a regular-file checksum"):
         run_content_digest(UNIT, [{"item": CONFIGURATION, "stat": stat}])
-    message = str(refused.value)
-    assert CONFIGURATION in message
-    assert "remove" in message and "bootwright apply" in message

@@ -833,8 +833,15 @@ def test_completion_requires_root_ready_and_frozen_shape(entry):
         assert not arm.observe(subject, request(), pinned_context)["postcondition"]
     root["status"]["phase"] = "Succeeded"
     api.objects[VM_PATH]["spec"]["template"]["spec"]["domain"]["cpu"]["cores"] = 99
-    with pytest.raises(arm.Refused, match="frozen request"):
+    with pytest.raises(arm.MachineDrifted) as drift:
         getattr(arm, entry)(subject, request(), pinned_context)
+    assert drift.value.field == "template.spec.domain.cpu.cores"
+    native = api.objects[VM_PATH]["spec"]["template"]
+    native["spec"]["domain"]["cpu"]["cores"] = request()["cpu"]
+    native["metadata"]["labels"]["app.kubernetes.io/managed-by"] = "different"
+    with pytest.raises(arm.MachineDrifted) as drift:
+        getattr(arm, entry)(subject, request(), pinned_context)
+    assert drift.value.field == "template.metadata.labels.app.kubernetes.io@managed-by"
 
 
 def test_destroy_can_remove_its_uid_owned_machine_despite_frozen_drift():

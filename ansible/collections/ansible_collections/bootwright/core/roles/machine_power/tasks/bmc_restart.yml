@@ -46,15 +46,19 @@
   no_log: true
 
 - name: Refuse a restart while the powered-on host may be reading virtual media
-  ansible.builtin.assert:
-    that:
-      - machine_power_media_before.power | default('') == 'Off' or machine_power_media_before.media_state | default('unknown') == 'none'
-    quiet: true
-    fail_msg: >-
-      Machine/{{ bootwright_machine_power_request.identity.object }} is powered on and its
-      virtual-media device presents media or did not prove it presents none, so no controller
-      restart was sent: the host may be reading it and the restart would cut it. Eject it
-      with bootwright machine media eject, or power the machine off, then repeat the restart.
+  when:
+    - machine_power_media_before.power | default('') != 'Off'
+    - machine_power_media_before.media_state | default('unknown') != 'none'
+  block:
+    - name: Publish the media guard refusal
+      bootwright.core.machine_power_protocol:
+        phase: refused
+        reason: controller-media-held
+      no_log: true
+
+    - name: Stop before restarting the controller
+      ansible.builtin.fail: {}
+      no_log: true
 
 - name: Report the controller restart
   bootwright.core.machine_power_protocol:

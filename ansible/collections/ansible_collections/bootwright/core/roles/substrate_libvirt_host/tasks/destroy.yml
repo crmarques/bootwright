@@ -163,57 +163,29 @@
 # so the removal refuses before its first effect while one runs there or while
 # the hypervisor does not answer which do.
 - name: Refuse to remove a trunk nothing proves idle
-  ansible.builtin.assert:
-    that:
-      - item.guestsAnswered
-      - item.guests | length == 0
-    fail_msg: >-
-      trunk {{ item.bridge }} still carries
-      {{ item.guests | join(', ') if item.guests else 'domains the hypervisor did not answer for' }}.
-      {% for guest in item.guests %}
-      {% if guest.startswith('Machine ') %}
-      Stop {{ guest }} with bootwright machine stop --context
-      {{ bootwright_substrate_host_request.identity.context }} --name {{ guest[8:] }}.
-      {% else %}
-      For {{ guest }}, stop or detach it on the host. It is no Machine of this context.
-      {% endif %}
-      {% endfor %}
-      {% if not item.guestsAnswered %}
-      Restore the connection to the hypervisor.
-      {% endif %}
-      Then repeat the removal.
-    quiet: true
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ "trunk-guests-running" if item.guestsAnswered else "guests-unanswered" }}'
+    substrate_libvirt_host_refusal_kind: trunk
+    substrate_libvirt_host_refusal_resource: '{{ item.bridge }}'
+    substrate_libvirt_host_refusal_guests: '{{ item.guests if item.guestsAnswered else [] }}'
   loop: '{{ substrate_libvirt_host_before.observation.trunks | selectattr("present") | list }}'
   loop_control:
     label: '{{ item.bridge }}'
+  when: not item.guestsAnswered or item.guests | length > 0
 
-# Stopping a network disconnects every domain plugged into it, this context's
-# or not, so the removal refuses before its first effect while one runs there
-# or while the hypervisor does not answer which do.
+# Stopping a network disconnects every domain plugged into it.
 - name: Refuse to remove a network nothing proves idle
-  ansible.builtin.assert:
-    that:
-      - item.guestsAnswered
-      - item.guests | length == 0
-    fail_msg: >-
-      network {{ item.name }} still carries
-      {{ item.guests | join(', ') if item.guests else 'domains the hypervisor did not answer for' }}.
-      {% for guest in item.guests %}
-      {% if guest.startswith('Machine ') %}
-      Stop {{ guest }} with bootwright machine stop --context
-      {{ bootwright_substrate_host_request.identity.context }} --name {{ guest[8:] }}.
-      {% else %}
-      For {{ guest }}, stop or detach it on the host. It is no Machine of this context.
-      {% endif %}
-      {% endfor %}
-      {% if not item.guestsAnswered %}
-      Restore the connection to the hypervisor.
-      {% endif %}
-      Then repeat the removal.
-    quiet: true
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ "network-guests-running" if item.guestsAnswered else "guests-unanswered" }}'
+    substrate_libvirt_host_refusal_kind: network
+    substrate_libvirt_host_refusal_resource: '{{ item.name }}'
+    substrate_libvirt_host_refusal_guests: '{{ item.guests if item.guestsAnswered else [] }}'
   loop: '{{ substrate_libvirt_host_before.observation.networkGuests }}'
   loop_control:
     label: '{{ item.name }}'
+  when: not item.guestsAnswered or item.guests | length > 0
 
 # The legs go first and the trunks after them, before the libvirt networks;
 # the routing table that isolates the legs goes only once no leg exists.
@@ -222,6 +194,18 @@
     request: '{{ bootwright_substrate_host_request }}'
     state: absent
   register: substrate_libvirt_host_connections
+  failed_when:
+    - substrate_libvirt_host_connections.failed | default(false)
+    - substrate_libvirt_host_connections.refusal is not defined
+
+- name: Refuse a guarded removal of an owned trunk
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ substrate_libvirt_host_connections.refusal }}'
+    substrate_libvirt_host_refusal_kind: trunk
+    substrate_libvirt_host_refusal_resource: '{{ substrate_libvirt_host_connections.resource }}'
+    substrate_libvirt_host_refusal_guests: '{{ substrate_libvirt_host_connections.guests }}'
+  when: substrate_libvirt_host_connections.refusal is defined
 
 - name: Destroy each owned network
   ansible.builtin.command:

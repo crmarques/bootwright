@@ -623,6 +623,17 @@ func invocation(runtime lifecycle.Runtime, frozen Request, canonical []byte, dig
 	if pin.Present() {
 		request.Refusals = map[string]error{identityMismatch: identityRefusal(frozen, runtime.OutputRemediation, standing, "")}
 	}
+	if frozen.Verb == RestartBMC {
+		if request.Refusals == nil {
+			request.Refusals = map[string]error{}
+		}
+		names := []string{frozen.Identity.Object}
+		stop := batchCommand(request.Context, Stop, names, false)
+		eject := batchCommand(request.Context, EjectMedia, names, false)
+		request.Refusals["controller-media-held"] = powerControllerMediaHeld.Fail(
+			"Machine/"+frozen.Identity.Object+": "+powerControllerMediaHeld.Meaning,
+			"run "+stop+", or verify the host is not using virtual media before running "+eject+", then run "+request.Repeat)
+	}
 	return request
 }
 

@@ -84,15 +84,13 @@
 # rather than doing it. The engine proves the same thing before it registers;
 # this is the guard against a machine started in between.
 - name: Refuse to remove a machine that is not shut off
-  ansible.builtin.assert:
-    that:
-      - substrate_libvirt_machine_before.observation.domain | length == 0
-        or substrate_libvirt_machine_before.observation.state == 'shut off'
-    fail_msg: >-
-      the machine is not shut off; stop it with bootwright machine stop --context
-      {{ bootwright_substrate_machine_request.identity.context }} --name
-      {{ bootwright_substrate_machine_request.identity.object }} and repeat the removal
-    quiet: true
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_machine_refusal: >-
+      {{ 'machine-not-shut-off' if substrate_libvirt_machine_before.observation.state else 'machine-shutdown-unproved' }}
+  when:
+    - substrate_libvirt_machine_before.observation.domain | length > 0
+    - substrate_libvirt_machine_before.observation.state != 'shut off'
 
 - name: Stop the machine's management controller
   ansible.builtin.command:
@@ -124,13 +122,8 @@
           - substrate_libvirt_machine_before_undefine.observation.domain | length == 0
             or (substrate_libvirt_machine_before_undefine.observation.owned
                 and substrate_libvirt_machine_before_undefine.observation.state == 'shut off')
-        fail_msg: >-
-          the machine was started, or its hypervisor stopped answering, during its
-          removal, so nothing more is deleted and its controller runs again; stop it
-          with bootwright machine stop --context
-          {{ bootwright_substrate_machine_request.identity.context }} --name
-          {{ bootwright_substrate_machine_request.identity.object }} and repeat the removal
         quiet: true
+      no_log: true
 
     - name: Refuse to undefine a machine whose UUID a domain of another name took
       ansible.builtin.assert:
@@ -156,6 +149,17 @@
           - '{{ substrate_libvirt_machine_service }}'
       when: substrate_libvirt_machine_before.observation.unit | length > 0
       changed_when: true
+
+    - name: Publish the stopped Machine proof refusal after restarting its controller
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        substrate_libvirt_machine_refusal: >-
+          {{ 'machine-not-shut-off'
+             if substrate_libvirt_machine_before_undefine.observation.answered
+                and substrate_libvirt_machine_before_undefine.observation.owned
+                and substrate_libvirt_machine_before_undefine.observation.state
+             else 'machine-shutdown-unproved' }}
+      when: ansible_failed_task.name == 'Refuse to undefine a machine that is no longer shut off or gone'
 
     - name: Refuse to remove a machine that changed during its removal
       ansible.builtin.fail:

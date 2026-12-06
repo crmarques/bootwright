@@ -19,9 +19,14 @@ var (
 	powerUnproved = diagnostics.Stop{Code: "power.unproved", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the management controller did not prove the power or media state the command asked for", Remedy: "read the power state again with bootwright machine list --context <context> --power-status, then repeat the command"}
+	powerControllerMediaHeld = diagnostics.Stop{Code: "power.controller-media-held", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryOtherVerb,
+		Meaning: "the host was not proved powered off or free of virtual media, so no management-controller restart was sent",
+		Remedy:  "stop the Machine or prove the media is unused before ejecting it, then repeat the controller restart",
+		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitRun, Verb: "machine stop"}, {Kind: diagnostics.ExitRepeat}}}
 )
 
-var stops = []diagnostics.Stop{powerRequestInvalid, powerIdentityChanged, powerEvidenceMismatch, powerUnproved}
+var stops = []diagnostics.Stop{powerRequestInvalid, powerIdentityChanged, powerEvidenceMismatch, powerUnproved, powerControllerMediaHeld}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }
 

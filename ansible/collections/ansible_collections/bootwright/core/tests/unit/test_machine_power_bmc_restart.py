@@ -61,7 +61,11 @@ def refuses(read, before=None):
     variables = {"machine_power_media_before": read, "machine_power_before": before or {"power": "Off"},
                  "bootwright_machine_power_request": {"identity": {"object": "metal"}}}
     rendering = Templar(loader=LOADER, variables=variables)
-    return not all(rendering.evaluate_conditional(item) for item in refusal["ansible.builtin.assert"]["that"])
+    publish, stop = refusal["block"]
+    assert publish["bootwright.core.machine_power_protocol"] == {"phase": "refused", "reason": "controller-media-held"}
+    assert stop["ansible.builtin.fail"] == {}
+    assert publish["no_log"] is True and stop["no_log"] is True
+    return all(rendering.evaluate_conditional(item) for item in refusal["when"])
 
 
 def test_the_media_refusal_decides_on_the_power_the_same_read_reported():

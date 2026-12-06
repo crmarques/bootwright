@@ -185,6 +185,8 @@ def bootstrap_verify(client, arguments, *, seeded=True):
 
 
 def failed(error):
+    if isinstance(error, arm.MachineDrifted):
+        return {"failed": True, "msg": str(error), "refusal": "machine-drifted", "detail": error.field}
     if isinstance(error, arm.PortRefused):
         return {"failed": True, "msg": str(error), "refusal": error.code}
     if isinstance(error, Refused):

@@ -132,9 +132,9 @@ def test_a_drifted_network_is_refused_before_any_effect_or_restarted_between_its
     running = drivers_run(tasks)
     refusals = [
         index for index, task in enumerate(tasks)
-        if "ansible.builtin.assert" in task and "substrate_libvirt_host_restarted" in str(task.get("loop"))
+        if task.get("ansible.builtin.include_tasks") == "refuse.yml" and "substrate_libvirt_host_restarted" in str(task.get("loop"))
     ]
-    assert len(refusals) == 2
+    assert len(refusals) == 1
     observed = index_of(
         tasks, lambda task: task.get("register") == "substrate_libvirt_host_running", "observes once the drivers run",
     )
@@ -238,8 +238,8 @@ def test_every_trunk_and_leg_refusal_comes_before_the_first_host_effect():
     observed = index_of(tasks, lambda task: task.get("register") == "substrate_libvirt_host_running", "observes once the drivers run")
     refusals = [
         asserting(tasks, "substrate_libvirt_host_running.observation.connectionRefusals | length == 0"),
-        asserting(tasks, "item.guestsAnswered", "observation.trunks"),
-        asserting(tasks, "item.guests | length == 0", "observation.trunks"),
+        index_of(tasks, lambda task: task.get("ansible.builtin.include_tasks") == "refuse.yml"
+                         and "observation.trunks" in str(task.get("loop")), "refuses an in-use trunk"),
     ]
     for index in refusals[1:]:
         assert "drifted" in str(tasks[index].get("loop"))
@@ -257,7 +257,8 @@ def test_every_trunk_and_leg_refusal_comes_before_the_first_host_effect():
 def test_trunks_and_legs_are_removed_before_the_libvirt_networks():
     tasks = destroy_tasks()
     refusals = [asserting(tasks, "observation.connections | rejectattr('answered')"),
-                asserting(tasks, "item.guestsAnswered", "observation.trunks")]
+                index_of(tasks, lambda task: task.get("ansible.builtin.include_tasks") == "refuse.yml"
+                         and "observation.trunks" in str(task.get("loop")), "refuses an in-use trunk")]
     assert "selectattr(\"present\")" in str(tasks[refusals[1]].get("loop"))
     connections = module_at(tasks, CONNECTIONS)
     first_effect = min(index for index, task in enumerate(tasks)
@@ -278,8 +279,8 @@ def test_the_routing_table_loads_before_any_leg_comes_up():
     refusals = [
         asserting(tasks, "substrate_libvirt_host_running.observation.connectionRefusals | length == 0"),
         asserting(tasks, "substrate_libvirt_host_running.observation.routingRefusals | length == 0"),
-        asserting(tasks, "item.guestsAnswered", "observation.trunks"),
-        asserting(tasks, "item.guests | length == 0", "observation.trunks"),
+        index_of(tasks, lambda task: task.get("ansible.builtin.include_tasks") == "refuse.yml"
+                         and "observation.trunks" in str(task.get("loop")), "refuses an in-use trunk"),
     ]
     for index in refusals[2:]:
         assert "drifted" in str(tasks[index].get("loop"))
@@ -319,7 +320,8 @@ def test_legs_are_removed_before_the_trunk_and_the_table_last():
     refusals = [
         asserting(tasks, "observation.connections | rejectattr('answered')"),
         asserting(tasks, "observation.routingRefusals | length == 0"),
-        asserting(tasks, "item.guestsAnswered", "observation.trunks"),
+        index_of(tasks, lambda task: task.get("ansible.builtin.include_tasks") == "refuse.yml"
+                         and "observation.trunks" in str(task.get("loop")), "refuses an in-use trunk"),
     ]
     assert "selectattr(\"present\")" in str(tasks[refusals[2]].get("loop"))
     connections, routing, vlan = (module_at(tasks, module) for module in (CONNECTIONS, ROUTING, VLAN_REFUSAL))

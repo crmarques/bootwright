@@ -1,0 +1,11 @@
+---
+- name: Publish the field of the VirtualMachine that drifted
+  bootwright.core.substrate_kubevirt_protocol:
+    phase: refused
+    reason: machine-drifted
+    detail: '{{ substrate_kubevirt_machine_result.detail }}'
+  no_log: true
+
+- name: Stop at the VirtualMachine's drift against the frozen request
+  ansible.builtin.fail: {}
+  no_log: true

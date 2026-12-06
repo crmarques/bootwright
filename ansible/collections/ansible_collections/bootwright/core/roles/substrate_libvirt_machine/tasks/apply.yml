@@ -287,23 +287,37 @@
 # of every file it runs from, so the content a running controller started from
 # is read back from its container, never from the order of its start and the
 # files' times.
-- name: Measure the files the controller runs from besides its unit
-  ansible.builtin.stat:
-    path: '{{ item }}'
-    get_checksum: true
-    checksum_algorithm: sha256
-  loop:
-    - '{{ substrate_libvirt_machine_state }}/conf.py'
-    - '{{ substrate_libvirt_machine_state }}/htpasswd'
-    - '{{ substrate_libvirt_machine_state }}/tls.crt'
-    - '{{ substrate_libvirt_machine_state }}/tls.key'
-  register: substrate_libvirt_machine_runs_from
+- name: Prove the content the controller runs from
+  block:
+    - name: Measure the files the controller runs from besides its unit
+      ansible.builtin.stat:
+        path: '{{ item }}'
+        get_checksum: true
+        checksum_algorithm: sha256
+      loop:
+        - '{{ substrate_libvirt_machine_state }}/conf.py'
+        - '{{ substrate_libvirt_machine_state }}/htpasswd'
+        - '{{ substrate_libvirt_machine_state }}/tls.crt'
+        - '{{ substrate_libvirt_machine_state }}/tls.key'
+      register: substrate_libvirt_machine_runs_from
+      no_log: true
 
-- name: Name the content the controller runs from
-  ansible.builtin.set_fact:
-    substrate_libvirt_machine_content: >-
-      {{ lookup('ansible.builtin.template', 'unit.container.j2')
-         | bootwright.core.run_content_digest(substrate_libvirt_machine_runs_from.results) }}
+    - name: Name the content the controller runs from
+      ansible.builtin.set_fact:
+        substrate_libvirt_machine_content: >-
+          {{ lookup('ansible.builtin.template', 'unit.container.j2')
+             | bootwright.core.run_content_digest(substrate_libvirt_machine_runs_from.results) }}
+      no_log: true
+  rescue:
+    - name: Publish the unpublished content refusal
+      bootwright.core.substrate_libvirt_machine_protocol:
+        phase: refused
+        reason: content-unpublished
+      no_log: true
+
+    - name: Stop before publishing the unit
+      ansible.builtin.fail: {}
+      no_log: true
 
 - name: Publish the controller unit definition
   ansible.builtin.template:

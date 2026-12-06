@@ -24,8 +24,9 @@ def test_every_network_is_proved_idle_before_the_first_effect():
     effects = [index for index, task in enumerate(listed)
                if "bootwright.core.libvirt_nm_connections" in task or "net-destroy" in (task.get("ansible.builtin.command") or {}).get("argv", [])]
     assert effects and guard < min(effects)
-    check = listed[guard]["ansible.builtin.assert"]
-    assert check["that"] == ["item.guestsAnswered", "item.guests | length == 0"]
+    assert listed[guard]["ansible.builtin.include_tasks"] == "refuse.yml"
+    assert listed[guard]["when"] == "not item.guestsAnswered or item.guests | length > 0"
+    assert "guests-unanswered" in listed[guard]["vars"]["substrate_libvirt_host_refusal"]
     assert listed[guard]["loop"] == "{{ substrate_libvirt_host_before.observation.networkGuests }}"
 
 

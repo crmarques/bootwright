@@ -48,7 +48,7 @@ changed:
 """
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import manage
+from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import GuestsRefusal, manage
 from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt import command_runner, host_conflicts, network_guests
 
 
@@ -69,6 +69,10 @@ def main():
 
     try:
         changed = manage(run, request, module.params["state"], guests, conflicts)
+    except GuestsRefusal as failure:
+        module.fail_json(msg=str(failure), refusal="guests-unanswered" if failure.guests is None else "trunk-plugged",
+                         resource=failure.device, guests=failure.guests or [])
+        return
     except (OSError, ValueError, KeyError, TypeError) as failure:
         module.fail_json(msg=str(failure) if isinstance(failure, ValueError) else "the owned trunks and VLAN legs could not be changed safely")
         return

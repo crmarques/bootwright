@@ -121,14 +121,14 @@ def completions(proving, unproving, removal, remaining, malformed):
 
 
 CASES = {
-    "infra_service_protocol": common([{"reason": "foreign-listener", "port": 53}]) + completions(
+    "infra_service_protocol": common([{"reason": "foreign-listener", "port": 53}, {"reason": "content-unpublished"}]) + completions(
         {"observation": RUNNING, "answers": ANSWERS},
         {"observation": dict(RUNNING, unit="inactive"), "answers": ANSWERS},
         {"observation": {}},
         {"observation": {"unit": "active", "contentRoot": True}},
         {"observation": RUNNING, "answers": ANSWERS, "digest": "bad"},
     ),
-    "artifact_server_protocol": common([{"reason": "foreign-listener", "port": 8443}]) + completions(
+    "artifact_server_protocol": common([{"reason": "foreign-listener", "port": 8443}, {"reason": "content-unpublished"}]) + completions(
         {"observation": RUNNING, "listeners": LISTENERS},
         {"observation": dict(RUNNING, contentRoot=False), "listeners": LISTENERS},
         {"observation": {}},
@@ -142,7 +142,9 @@ CASES = {
         {"observation": {"image": True, "work": True}},
         {"observation": {"image": True, "inputs": "x" * 129}},
     ),
-    "substrate_host_protocol": common([]) + completions(
+    "substrate_host_protocol": common([{"reason": reason} for reason in (
+        "tooling-not-installed", "network-guests-running", "trunk-guests-running", "trunk-plugged", "guests-unanswered",
+    )]) + completions(
         {"observation": HOST},
         {"observation": dict(HOST, uri=False, hypervisor=False)},
         {"observation": HOST_GONE},
@@ -156,7 +158,9 @@ CASES = {
         ("shadowed route", completed(observation=HOST, shadows=["route 10.0.0.0/8 via 192.0.2.1 dev eth0 covers 10.20.0.0/24"])),
         ("shadows not a list", completed(observation=HOST, shadows="not a list")),
     ],
-    "substrate_libvirt_machine_protocol": common([]) + completions(
+    "substrate_libvirt_machine_protocol": common([{"reason": reason} for reason in (
+        "content-unpublished", "machine-not-shut-off", "machine-shutdown-unproved",
+    )]) + completions(
         {"observation": MACHINE, "power": "Off", "system": "uuid"},
         {"observation": dict(MACHINE, unit="failed", owned=False), "power": "Off", "system": ""},
         {"observation": MACHINE_GONE},
@@ -255,7 +259,7 @@ CASES = {
         ("malformed", completed(outcome="unchanged", addresses=["AA-BB-CC-DD-EE-01"])),
         ("unbounded", completed(outcome="unchanged", addresses=["aa:bb:cc:dd:%02x:%02x" % (index // 256, index % 256) for index in range(257)])),
     ],
-    "machine_power_protocol": common([{"reason": "identity-mismatch"}]) + [
+    "machine_power_protocol": common([{"reason": "identity-mismatch"}, {"reason": "controller-media-held"}]) + [
         ("completed proving", completed(POWER)),
         ("completed unproving", completed(POWER_UNMET)),
         ("completed unproving observed", completed(POWER_UNMET, observed=True)),
@@ -330,3 +334,14 @@ def test_a_golden_keeps_each_record_in_the_order_its_plugin_built_it(monkeypatch
     written = json.loads(recorded("infra_service_protocol", monkeypatch))
     group = next(case for case in written if case["case"] == "group ok")
     assert list(group["records"][0][0]) == ["phase", "group", "status"]
+
+
+def test_provider_guest_refusal_carries_only_bounded_names_and_the_proved_owner(monkeypatch):
+    result = run("substrate_host_protocol", {
+        "phase": "refused", "reason": "network-guests-running", "context": "lab", "resource_kind": "network",
+        "resource": "guests", "guests": ["Machine node-a", "domain bootwright-lab-node-b", "domain unsafe&value", "domain " + "z" * 120],
+    }, monkeypatch)
+    assert result["records"] == [[{
+        "phase": "refused", "reason": "network-guests-running",
+        "detail": "network.guests:m.bootwright-lab-node-a:d.bootwright-lab-node-b:more",
+    }, False]]

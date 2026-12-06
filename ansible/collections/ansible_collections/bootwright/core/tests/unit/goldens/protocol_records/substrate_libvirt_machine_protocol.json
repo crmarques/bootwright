@@ -102,6 +102,51 @@
     }
   },
   {
+    "case": "refused content-unpublished",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "content-unpublished"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused machine-not-shut-off",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "machine-not-shut-off"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused machine-shutdown-unproved",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "machine-shutdown-unproved"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
     "case": "refused unnamed",
     "records": [],
     "result": {

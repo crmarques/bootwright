@@ -403,14 +403,12 @@ stopped and started again, and runs the frozen one, which its completion
 proves. Stopping a network disconnects every domain plugged into it, through
 the network or the bridge it runs, so the apply restarts it only when the
 hypervisor answers for every domain that is not shut off and none is plugged
-into it. When one is, the apply refuses before it defines, stops or starts
-anything, naming the network and each such domain, a Machine of this context by
-its name and any other domain by its own. The remedy gives the exact
-`bootwright machine stop` command for each Machine marked as this context's.
-Other domains must be stopped or detached on the host before repeating the
-apply. An unanswered guest listing names the connection to restore. Either refusal is the
-adapter's own: the operator receives `runner.task-failed` and finds the names in
-the adapter output retained beside the attempt's log.
+into it. Before changing a network in use, `libvirt.guests-running` lists
+attached domains up to the refusal record's bound. It gives a context-bound
+`bootwright machine stop` command for each named Machine it proves is this
+context's. Stop or detach foreign domains on the host and verify any remaining
+attachments before repeating. `libvirt.guests-unanswered` names the connection
+to restore when the hypervisor did not answer.
 
 **Virtual-media pool.** One directory pool `bootwright-<context>-<provider>-vmedia`
 beneath `/var/lib/libvirt/images/bootwright/<context>/providers/<provider>/vmedia`,
@@ -1142,7 +1140,11 @@ fields](state-reconciliation.md#observable-fields-by-implementation) table owns
 the paths.
 The inverse refuses a domain not shut off, as Quiescence states, or another
 name holding the frozen UUID. It stops the BMC unit and reads by UUID again,
-restarting the BMC on a refusal; it then removes the BMC, undefines the domain,
+restarting the BMC on a refusal. `libvirt.machine-not-shut-off` names the
+context-bound stop command when the domain's power was read.
+`libvirt.machine-shutdown-unproved` asks the operator to restore the read
+or verify ownership when the shutdown could not be proved. Once the checks
+pass, the inverse removes the BMC, undefines the domain,
 reads again, deletes the disks this context owns and proves each absent. The
 BMC state is
 `/var/lib/bootwright-hosted/<context>/machines/<machine>/bmc/` in the
@@ -1935,8 +1937,11 @@ of the same name in the provider's namespace, and for a
 NetworkAttachmentDefinition of type `bridge` that object, in the namespace
 admission gave it. A reread VirtualMachine whose frozen fields (CPU, memory,
 firmware, TPM, interfaces and their MACs, spread, root size and class) differ from the
-request refuses in both apply and observation, because the arm never rewrites
-them. The arm writes memory and root size in the canonical quantity form the API
+request refuses in both apply and observation. An apply reports
+`kubevirt.machine-drifted` with the first differing field when the field fits
+the refusal record. An observation reports unknown with cause `drifted-frozen`.
+Restore the field outside Bootwright before repeating the apply, or review the
+Machines-stage removal preview. The arm writes memory and root size in the canonical quantity form the API
 server stores, the largest binary unit that divides them (`32Gi`, not
 `32768Mi`), so the reread compares like with like. Both paths prove the owned root DataVolume is `Succeeded` before
 reporting completion; a Pending or otherwise unfinished root never completes. A vTPM's state claim is

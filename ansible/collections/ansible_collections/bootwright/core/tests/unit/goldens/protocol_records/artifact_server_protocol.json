@@ -117,6 +117,21 @@
     }
   },
   {
+    "case": "refused content-unpublished",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "content-unpublished"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
     "case": "refused unnamed",
     "records": [],
     "result": {

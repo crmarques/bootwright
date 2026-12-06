@@ -722,7 +722,7 @@ def converge(runner, record, root):
     return changed
 
 
-def guard(seen, guests, conflicts, context):
+def guard(seen, guests, conflicts):
     """Refuse before any effect: a collision, a host link or route a connection would take, or a drifted trunk in use."""
     found = refusals(seen, True)
     if found:
@@ -735,28 +735,25 @@ def guard(seen, guests, conflicts, context):
         raise ValueError("a trunk or VLAN leg would collide with the host: %s" % "; ".join(collided))
     for record in seen["records"]:
         if record["role"] == "trunk" and record["owned"] and record["active"] and not record["definition"]:
-            quiet(record, guests(record["device"]), "reactivating it to apply its frozen definition", context)
+            quiet(record, guests(record["device"]))
 
 
-def quiet(record, plugged, action, context):
-    if plugged is None:
-        raise ValueError("the hypervisor did not answer which domains run on trunk %s, so nothing proves %s disconnects none" % (
-            record["device"], action))
-    if plugged:
-        exits = []
-        for guest in plugged:
-            machine = guest.removeprefix("Machine ")
-            if machine != guest and IDENTIFIER.fullmatch(machine):
-                exits.append("stop %s with bootwright machine stop --context %s --name %s" % (guest, context, machine))
-            else:
-                exits.append("stop or detach %s on the host, since it is no Machine of this context" % guest)
-        raise ValueError("trunk %s carries %s, which still run on it, so %s would disconnect them. %s. Then repeat." % (
-            record["device"], ", ".join(plugged), action, ". ".join(exits)))
+class GuestsRefusal(ValueError):
+    def __init__(self, device, guests):
+        self.device = device
+        self.guests = guests
+        reason = "the hypervisor did not answer which domains run on the trunk" if guests is None else "the trunk still carries active domains"
+        super().__init__(reason)
+
+
+def quiet(record, plugged):
+    if plugged is None or plugged:
+        raise GuestsRefusal(record["device"], plugged)
 
 
 def settle(runner, request, guests, conflicts, root, owner):
     seen = inspect(runner, request, root, owner)
-    guard(seen, guests, conflicts, identity(request)[0])
+    guard(seen, guests, conflicts)
     changed = reconcile_carrier(runner, request, legs_of(request), owner)
     for record in seen["records"]:
         if record["role"] == "trunk":
@@ -819,12 +816,12 @@ def removable(seen, records, what):
                          "cannot be proved; remove or rename that file and repeat" % (what, ", ".join(files)))
 
 
-def remove_all(runner, seen, records, guests, root, what, context, kept=()):
+def remove_all(runner, seen, records, guests, root, what, kept=()):
     """Remove the given connections once nothing runs on a trunk among them, and prove each profile, keyfile and device gone."""
     removable(seen, records, what)
     for record in records:
         if record["role"] == "trunk" and (record["present"] or link_present(record["device"])):
-            quiet(record, guests(record["device"]), "removing it", context)
+            quiet(record, guests(record["device"]))
     changed = delete(runner, records, root)
     devices = [record["device"] for record in records if record["device"] not in set(kept)]
     return changed, devices
@@ -833,7 +830,7 @@ def remove_all(runner, seen, records, guests, root, what, context, kept=()):
 def remove(runner, request, guests, root, owner, sleep=time.sleep):
     """Delete the legs, then the trunks, frozen or no longer frozen, once nothing runs on a trunk; prove each gone."""
     seen = inspect(runner, request, root, owner)
-    changed, devices = remove_all(runner, seen, seen["records"] + seen["unfrozen"], guests, root, "trunks and VLAN legs", identity(request)[0])
+    changed, devices = remove_all(runner, seen, seen["records"] + seen["unfrozen"], guests, root, "trunks and VLAN legs")
     after = inspect(runner, request, root, owner, reuse=seen)
     left = [record["name"] for record in after["records"] if record["present"] or record["file"]] + [
         record["name"] for record in after["unfrozen"]]
@@ -871,7 +868,7 @@ def prune(runner, request, guests, root, owner, sleep=time.sleep):
     if not seen["unfrozen"]:
         return False
     changed, devices = remove_all(runner, seen, seen["unfrozen"], guests, root, "trunks and VLAN legs no longer frozen",
-                                  identity(request)[0], kept=[record["device"] for record in seen["records"]])
+                                  kept=[record["device"] for record in seen["records"]])
     after = inspect(runner, request, root, owner, reuse=seen)
     if not after["answered"] or after["unfrozen"]:
         raise ValueError("NetworkManager still holds a trunk or VLAN leg the request no longer freezes: %s" % (

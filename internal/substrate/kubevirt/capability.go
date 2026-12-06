@@ -536,6 +536,13 @@ func (MachineCapability) ValidateEvidence(block reconciliation.Block, verb recon
 
 func (c MachineCapability) observe(ctx context.Context, execution lifecycle.Execution, verb reconciliation.Verb) (lifecycle.Observation, error) {
 	observation, err := lifecycle.ObserveBlock(ctx, c.mutation("observe"), execution, verb)
+	for _, diagnostic := range diagnostics.Of(err) {
+		if diagnostic.Code == kubevirtMachineDrifted.Code {
+			observation.Unknown = &lifecycle.UnknownCause{Kind: lifecycle.UnknownDriftedFrozen,
+				Subject: execution.Block.Description, Detail: diagnostic.Message}
+			return observation, nil
+		}
+	}
 	if err == nil && observation.Effect == reconciliation.EffectCompleted && verb == reconciliation.Apply {
 		observation.Outcome = reconciliation.OutcomeUnchanged
 	}
@@ -614,9 +621,13 @@ func machineInvocation(execution lifecycle.Execution, operation string, request 
 	if request.TemplateSnapshot != nil && operation != "destroy" {
 		deadline += 2 * hostDeadline
 	}
+	refusals := map[string]error{}
+	if operation == "apply" || operation == "observe" {
+		refusals["machine-drifted"] = machineDriftRefusal(execution, request)
+	}
 	return lifecycle.Invocation{
 		Implementation: MachineImplementation, Operation: operation, Variable: machineVariable,
-		Canonical: canonical, Placement: request.Placement, Deadline: deadline,
+		Canonical: canonical, Placement: request.Placement, Deadline: deadline, Refusals: refusals,
 		Values: map[string]string{"operation": execution.ApplyOperation, "block": execution.Block.ID,
 			"registered": execution.ApplyRegistered, "pinned": string(encoded)},
 	}, nil

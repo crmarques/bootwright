@@ -25,6 +25,7 @@ import pathlib
 import pytest
 from ansible.template import Templar, trust_as_template
 from ansible_collections.bootwright.core.plugins.module_utils import unit_content
+from ansible_collections.bootwright.core.tests.unit import role_tasks
 from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 from ansible_collections.bootwright.core.tests.unit.test_managed_service_role import entry_variables, load_tasks, shared_variables
 
@@ -95,7 +96,7 @@ SKIPPED = {"changed": False, "skipped": True}
 
 
 def load(role):
-    return load_tasks(SERVICES[role]["role"], SERVICES[role]["entry"])
+    return role_tasks.flatten(load_tasks(SERVICES[role]["role"], SERVICES[role]["entry"]))
 
 
 def only(tasks, predicate, what):
@@ -329,3 +330,27 @@ def test_every_published_observation_compares_the_content_the_apply_names(role):
     for inspection in published_inspections(role):
         compared = templar.template(action(inspection, "_inspect").get("runs_from", []))
         assert sorted(compared) == named
+
+
+def test_a_failed_content_measurement_publishes_the_refusal_before_the_unit():
+    tasks = load_tasks(MANAGED, "apply.yml")
+    proof = only(tasks, lambda task: task.get("name") == "Prove the content the service runs from", "proves content")
+    publish = only(tasks, lambda task: task.get("name") == "Publish the container unit definition", "publishes the unit")
+    assert in_order(tasks, proof, publish)
+    records = []
+
+    def execute(task, templar):
+        if "ansible.builtin.stat" in task:
+            return {"failed": True, "msg": "a private host path"}
+        if "bootwright.core.infra_service_protocol" in task:
+            assert task["no_log"] is True
+            records.append(templar.template(task["bootwright.core.infra_service_protocol"]))
+            return {"changed": False}
+        return None
+
+    variables = scope("NTPServer", False)
+    test = role_tasks.Interpreter(ROLES / MANAGED, variables, execute)
+    with pytest.raises(role_tasks.TaskFailed) as stopped:
+        test.run_tasks([proof, publish])
+    assert stopped.value.task["name"] == "Stop before publishing the unit"
+    assert records == [{"phase": "refused", "reason": "content-unpublished", "kind": "managed-service"}]

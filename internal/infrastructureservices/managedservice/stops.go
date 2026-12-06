@@ -56,10 +56,14 @@ var (
 	serviceReadinessUnproved = diagnostics.Stop{Code: "service.readiness-unproved", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the listener supplied no usable readiness evidence", Remedy: "repeat the operation, which observes the listener before anything else starts"}
+	serviceContentUnpublished = diagnostics.Stop{Code: "service.content-unpublished", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "the managed service could not prove the files its unit would start from", Remedy: "restore the managed content files on the placement host, then repeat the apply",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 )
 
 var stops = []diagnostics.Stop{serviceRequestInvalid, serviceNameUnsafe, serviceEgressUnsupported, serviceUnconfigured, servicePasswordFileFailed,
 	serviceOutcomeUnusable, serviceEvidenceMismatch, servicePostconditionUnmet, serviceCertificateMismatch, serviceForeignListener,
-	serviceContainerRuntimeMissing, serviceBindAddressUnassigned, serviceListenerFailed, serviceReadinessTimeout, serviceReadinessUnproved, serviceSocketHeld}
+	serviceContainerRuntimeMissing, serviceBindAddressUnassigned, serviceListenerFailed, serviceReadinessTimeout, serviceReadinessUnproved, serviceSocketHeld, serviceContentUnpublished}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

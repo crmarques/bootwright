@@ -39,7 +39,7 @@ def observation(state, answered=True, holder=""):
 
 def removal(states):
     """Run destroy.yml with the domain answering `states` to successive reads; every effect it reached, the refusal and its message."""
-    reads, effects = list(states), []
+    reads, effects, reasons = list(states), [], []
 
     def execute(task, templar):
         if INSPECT in task:
@@ -54,6 +54,9 @@ def removal(states):
         if "bootwright.core.hosted_area" in task and task["bootwright.core.hosted_area"]["state"] == "absent":
             effects.append("delete hosted area")
             return {"changed": True}
+        protocol = task.get("bootwright.core.substrate_libvirt_machine_protocol", {})
+        if protocol.get("phase") == "refused":
+            reasons.append(templar.template(protocol["reason"]))
         if any(key.startswith("bootwright.") for key in task):
             return {"changed": False}
         return None
@@ -64,7 +67,7 @@ def removal(states):
     try:
         interpreter.run("destroy.yml")
     except role_tasks.TaskFailed as failure:
-        return effects, failure.task["name"], failure.result.get("msg", "")
+        return effects, failure.task["name"], reasons[-1] if reasons else failure.result.get("msg", "")
     return effects, None, ""
 
 
@@ -80,16 +83,17 @@ def test_a_removal_of_a_machine_that_stays_shut_off_deletes_everything():
     assert not controller_kept(effects)
 
 
-@pytest.mark.parametrize("started", [observation("running"), observation("paused"), observation("absent", answered=False),
+@pytest.mark.parametrize("started", [observation("running"), observation("paused"), observation(""), observation("absent", answered=False),
                                      observation("absent", holder="renamed-by-hand")])
 def test_a_machine_changed_before_its_undefine_refuses_with_its_controller_running_again(started):
     effects, refused, message = removal([observation("shut off"), started])
-    assert refused == "Refuse to remove a machine that changed during its removal"
     assert effects == ["/usr/bin/systemctl stop", "/usr/bin/systemctl start"], effects
-    remedy = "bootwright machine stop --context lab --name node-1"
     if started["uuidHolder"]:
-        remedy = "destroy renamed-by-hand, rename it back with virsh domrename renamed-by-hand"
-    assert remedy in " ".join(message.split()), message
+        assert refused == "Refuse to remove a machine that changed during its removal"
+        assert "destroy renamed-by-hand, rename it back with virsh domrename renamed-by-hand" in " ".join(message.split())
+    else:
+        assert refused == "Stop after publishing the libvirt Machine refusal"
+        assert message == ("machine-not-shut-off" if started["answered"] and started["state"] else "machine-shutdown-unproved")
 
 
 @pytest.mark.parametrize("appeared", [observation("running"), observation("absent", holder="renamed-by-hand")])

@@ -1,0 +1,10 @@
+---
+- name: Publish the libvirt Machine refusal
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: refused
+    reason: '{{ substrate_libvirt_machine_refusal }}'
+  no_log: true
+
+- name: Stop after publishing the libvirt Machine refusal
+  ansible.builtin.fail: {}
+  no_log: true

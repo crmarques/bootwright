@@ -64,13 +64,17 @@ var (
 	kubevirtRemovalUnproved = diagnostics.Stop{Code: "kubevirt.removal-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the KubeVirt removal evidence does not prove the VirtualMachine and what it owned gone, or still whole", Remedy: "repeat the operation, which observes the VirtualMachine again"}
+	kubevirtMachineDrifted = diagnostics.Stop{Code: "kubevirt.machine-drifted", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "an owned VirtualMachine differs from a field of the frozen request", Remedy: "restore the field outside Bootwright and repeat the apply, or review the Machines-stage destroy preview",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitStagedDestroy, Args: []string{"--from-stage", "machines"}}}}
 )
 
 var stops = []diagnostics.Stop{
 	kubevirtContextInvalid, kubevirtNameUnsafe, kubevirtNICMACCollision, kubevirtNICNetworkKind, kubevirtPlanWithoutState, kubevirtUnconfigured,
 	kubevirtAccessUncustodied, kubevirtOwnershipUnavailable, kubevirtEvidenceUnencodable, kubevirtProofUnrecorded, kubevirtHostChanged,
 	kubevirtOutcomeUnusable, kubevirtEvidenceMismatch, kubevirtLendUnproved, kubevirtHostUnproved, kubevirtHostSilent, kubevirtMachineUnproved,
-	kubevirtMachineForeign, kubevirtRemovalUnproved,
+	kubevirtMachineForeign, kubevirtRemovalUnproved, kubevirtMachineDrifted,
 }
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

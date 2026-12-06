@@ -6,6 +6,7 @@ result and authorization descriptors belong to the invoking Bootwright process.
 
 from __future__ import annotations
 
+import re
 from collections import namedtuple
 
 from ansible.plugins.action import ActionBase
@@ -14,6 +15,8 @@ from ansible_collections.bootwright.core.plugins.module_utils.adapter_protocol i
 from ansible_collections.bootwright.core.plugins.module_utils.controller_channel import (
     emit,
 )
+
+from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt import domain_name
 
 MAX_NETWORKS = 64
 MAX_SERVICES = 16
@@ -516,10 +519,49 @@ def shadowed(arguments):
     return [{"code": "substrate.shadowed-route", "message": shadow} for shadow in shadows if isinstance(shadow, str)]
 
 
+REFUSALS = ("tooling-not-installed", "network-guests-running", "trunk-guests-running", "trunk-plugged", "guests-unanswered")
+DETAIL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,127}\Z")
+
+
+def guests_detail(arguments):
+    """Transfer only bounded names from the provider's native attachment check."""
+    kind, resource = arguments.get("resource_kind"), arguments.get("resource")
+    pieces = []
+    if kind in ("network", "trunk") and isinstance(resource, str) and DETAIL_NAME.fullmatch(resource):
+        pieces.append(kind + "." + resource)
+    omitted = False
+    for guest in arguments.get("guests") or []:
+        if not isinstance(guest, str):
+            omitted = True
+            continue
+        owner, _, name = guest.partition(" ")
+        if not DETAIL_NAME.fullmatch(name) or owner not in ("Machine", "domain"):
+            omitted = True
+            continue
+        if owner == "Machine":
+            context = arguments.get("context", "")
+            if not isinstance(context, str) or not DETAIL_NAME.fullmatch(context):
+                omitted = True
+                continue
+            row = "m." + domain_name(context, name)
+        else:
+            row = "d." + name
+        if len(":".join((*pieces, row))) > adapter_protocol.MAX_DETAIL - len(":more"):
+            omitted = True
+            break
+        pieces.append(row)
+    if omitted:
+        pieces.append("more")
+    return ":".join(pieces)
+
+
 CAPABILITY = adapter_protocol.Capability(
     "provider host",
     "the provider host capability result could not be published",
     concluded,
+    phases=adapter_protocol.REFUSING_PHASES,
+    refusals=REFUSALS,
+    detail=True,
     warnings=shadowed,
 )
 
@@ -530,4 +572,9 @@ class ActionModule(ActionBase):
 
     def run(self, tmp=None, task_vars=None):
         del tmp
-        return adapter_protocol.publish(self._task.args, CAPABILITY, emit)
+        arguments = dict(self._task.args)
+        if arguments.get("phase") == "refused" and arguments.get("reason") not in CAPABILITY.refusals:
+            return {"failed": True, "msg": "unsupported provider host protocol phase"}
+        if arguments.get("phase") == "refused" and arguments.get("resource_kind"):
+            arguments["detail"] = guests_detail(arguments)
+        return adapter_protocol.publish(arguments, CAPABILITY, emit)

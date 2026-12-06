@@ -22,12 +22,12 @@ from ansible_collections.bootwright.core.plugins.module_utils.managed_unit impor
 # holds, checked before effects, and a socket still held once its removal
 # took back the unit and container.
 SERVICE_REFUSALS = ("container-runtime", "foreign-listener", "unassigned-bind-address", "readiness-timeout", "listener-failed",
-                    "socket-held")
+                    "socket-held", "content-unpublished")
 # The artifact server names the same ones, and its readiness also a
 # certificate it could not prove or one other than the bound one.
 ARTIFACT_SERVER_REFUSALS = (
     "container-runtime", "foreign-listener", "unassigned-bind-address", "readiness-timeout",
-    "readiness-unproved", "listener-failed", "certificate-mismatch", "socket-held",
+    "readiness-unproved", "listener-failed", "certificate-mismatch", "socket-held", "content-unpublished",
 )
 
 

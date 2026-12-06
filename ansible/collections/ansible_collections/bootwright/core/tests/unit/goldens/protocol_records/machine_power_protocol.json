@@ -117,6 +117,21 @@
     }
   },
   {
+    "case": "refused controller-media-held",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "controller-media-held"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
     "case": "refused unnamed",
     "records": [],
     "result": {

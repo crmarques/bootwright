@@ -65,10 +65,9 @@
 # installs, so this block proves it and installs nothing. Failing here names the
 # command that supplies it rather than letting the daemon fail obscurely.
 - name: Prove the hypervisor closure a controller-hosted provider was given
-  ansible.builtin.fail:
-    msg: >-
-      the hypervisor closure is not installed on this controller; run
-      bootwright apply --stage controller before realizing this provider host
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: tooling-not-installed
   when:
     - not bootwright_substrate_host_request.provisioned
     - not substrate_libvirt_host_before.observation.hypervisor
@@ -271,78 +270,29 @@
 # not shut off is plugged into it; otherwise the apply refuses before it
 # defines, stops or starts anything, naming the network and what still runs.
 - name: Refuse to restart a network nothing proves idle
-  ansible.builtin.assert:
-    that:
-      - item.guestsAnswered
-    fail_msg: >-
-      network {{ item.name }} runs a definition other than the one the request
-      froze, and the hypervisor at {{ bootwright_substrate_host_request.uri }}
-      did not answer which domains run on it, so nothing proves restarting it
-      disconnects none; restore that connection and repeat the apply
-    quiet: true
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ "network-guests-running" if item.guestsAnswered else "guests-unanswered" }}'
+    substrate_libvirt_host_refusal_kind: network
+    substrate_libvirt_host_refusal_resource: '{{ item.name }}'
+    substrate_libvirt_host_refusal_guests: '{{ item.guests if item.guestsAnswered else [] }}'
   loop: '{{ substrate_libvirt_host_restarted }}'
   loop_control:
     label: '{{ item.name }}'
+  when: not item.guestsAnswered or item.guests | length > 0
 
-- name: Refuse to restart a network a Machine still runs on
-  ansible.builtin.assert:
-    that:
-      - item.guests | length == 0
-    fail_msg: >-
-      network {{ item.name }} runs a definition other than the one the request
-      froze, and restarting it to apply that one would disconnect
-      {{ item.guests | join(', ') }}, which still run on it.
-      {% for guest in item.guests %}
-      {% if guest.startswith('Machine ') %}
-      Stop {{ guest }} with bootwright machine stop --context
-      {{ bootwright_substrate_host_request.identity.context }} --name {{ guest[8:] }}.
-      {% else %}
-      For {{ guest }}, stop or detach it on the host. It is no Machine of this context.
-      {% endif %}
-      {% endfor %}
-      Then repeat the apply.
-    quiet: true
-  loop: '{{ substrate_libvirt_host_restarted }}'
-  loop_control:
-    label: '{{ item.name }}'
-
-# Reactivating a trunk to apply its frozen definition takes its bridge from
-# under every domain plugged into it, so a drifted trunk refuses while one runs
-# there or while the hypervisor does not answer which do.
+# Reactivating a trunk takes its bridge from under the domains using it.
 - name: Refuse to reactivate a trunk nothing proves idle
-  ansible.builtin.assert:
-    that:
-      - item.guestsAnswered
-    fail_msg: >-
-      trunk {{ item.bridge }} runs a definition other than the one the request
-      froze, and the hypervisor at {{ bootwright_substrate_host_request.uri }}
-      did not answer which domains run on it; restore that connection and
-      repeat the apply
-    quiet: true
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ "trunk-guests-running" if item.guestsAnswered else "guests-unanswered" }}'
+    substrate_libvirt_host_refusal_kind: trunk
+    substrate_libvirt_host_refusal_resource: '{{ item.bridge }}'
+    substrate_libvirt_host_refusal_guests: '{{ item.guests if item.guestsAnswered else [] }}'
   loop: '{{ substrate_libvirt_host_running.observation.trunks | selectattr("drifted") | list }}'
   loop_control:
     label: '{{ item.bridge }}'
-
-- name: Refuse to reactivate a trunk a Machine still runs on
-  ansible.builtin.assert:
-    that:
-      - item.guests | length == 0
-    fail_msg: >-
-      trunk {{ item.bridge }} runs a definition other than the one the request
-      froze, and reactivating it would disconnect {{ item.guests | join(', ') }}.
-      {% for guest in item.guests %}
-      {% if guest.startswith('Machine ') %}
-      Stop {{ guest }} with bootwright machine stop --context
-      {{ bootwright_substrate_host_request.identity.context }} --name {{ guest[8:] }}.
-      {% else %}
-      For {{ guest }}, stop or detach it on the host. It is no Machine of this context.
-      {% endif %}
-      {% endfor %}
-      Then repeat the apply.
-    quiet: true
-  loop: '{{ substrate_libvirt_host_running.observation.trunks | selectattr("drifted") | list }}'
-  loop_control:
-    label: '{{ item.bridge }}'
+  when: not item.guestsAnswered or item.guests | length > 0
 
 # The first host effects, in order: the removal of every owned trunk and leg
 # the request no longer freezes, the VLAN refusal unit, the routing table, the
@@ -359,6 +309,18 @@
     request: '{{ bootwright_substrate_host_request }}'
     state: pruned
   register: substrate_libvirt_host_pruned
+  failed_when:
+    - substrate_libvirt_host_pruned.failed | default(false)
+    - substrate_libvirt_host_pruned.refusal is not defined
+
+- name: Refuse a guarded removal of an unfrozen trunk
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ substrate_libvirt_host_pruned.refusal }}'
+    substrate_libvirt_host_refusal_kind: trunk
+    substrate_libvirt_host_refusal_resource: '{{ substrate_libvirt_host_pruned.resource }}'
+    substrate_libvirt_host_refusal_guests: '{{ substrate_libvirt_host_pruned.guests }}'
+  when: substrate_libvirt_host_pruned.refusal is defined
 
 - name: Hold an unreachable route for each VLAN subnet a managed bridge carries
   bootwright.core.libvirt_vlan_refusal:
@@ -374,6 +336,18 @@
   bootwright.core.libvirt_nm_connections:
     request: '{{ bootwright_substrate_host_request }}'
   register: substrate_libvirt_host_connections
+  failed_when:
+    - substrate_libvirt_host_connections.failed | default(false)
+    - substrate_libvirt_host_connections.refusal is not defined
+
+- name: Refuse a guarded activation of a frozen trunk
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ substrate_libvirt_host_connections.refusal }}'
+    substrate_libvirt_host_refusal_kind: trunk
+    substrate_libvirt_host_refusal_resource: '{{ substrate_libvirt_host_connections.resource }}'
+    substrate_libvirt_host_refusal_guests: '{{ substrate_libvirt_host_connections.guests }}'
+  when: substrate_libvirt_host_connections.refusal is defined
 
 - name: Prepare the owned firewall readiness barrier for host restart
   bootwright.core.libvirt_firewall_ready:

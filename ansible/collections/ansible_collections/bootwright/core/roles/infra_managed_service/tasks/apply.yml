@@ -317,19 +317,34 @@
 # of every file it runs from, so the content a running container started from
 # is read back from the container itself, never from the order of its start
 # and the files' times.
-- name: Measure the files the service runs from besides its unit
-  ansible.builtin.stat:
-    path: '{{ item }}'
-    get_checksum: true
-    checksum_algorithm: sha256
-  loop: '{{ infra_managed_service_runs_from }}'
-  register: infra_managed_service_runs_from_files
+- name: Prove the content the service runs from
+  block:
+    - name: Measure the files the service runs from besides its unit
+      ansible.builtin.stat:
+        path: '{{ item }}'
+        get_checksum: true
+        checksum_algorithm: sha256
+      loop: '{{ infra_managed_service_runs_from }}'
+      register: infra_managed_service_runs_from_files
+      no_log: true
 
-- name: Name the content the service runs from
-  ansible.builtin.set_fact:
-    infra_managed_service_content: >-
-      {{ lookup('ansible.builtin.template', infra_managed_service_implementation.unit_template)
-         | bootwright.core.run_content_digest(infra_managed_service_runs_from_files.results) }}
+    - name: Name the content the service runs from
+      ansible.builtin.set_fact:
+        infra_managed_service_content: >-
+          {{ lookup('ansible.builtin.template', infra_managed_service_implementation.unit_template)
+             | bootwright.core.run_content_digest(infra_managed_service_runs_from_files.results) }}
+      no_log: true
+  rescue:
+    - name: Publish the unpublished content refusal
+      bootwright.core.infra_service_protocol:
+        kind: '{{ infra_managed_service_implementation.protocol }}'
+        phase: refused
+        reason: content-unpublished
+      no_log: true
+
+    - name: Stop before publishing the unit
+      ansible.builtin.fail: {}
+      no_log: true
 
 - name: Publish the container unit definition
   ansible.builtin.template:

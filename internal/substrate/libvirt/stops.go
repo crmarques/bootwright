@@ -43,11 +43,37 @@ var (
 	libvirtOwnershipConflict = diagnostics.Stop{Code: "libvirt.ownership-conflict", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "an object of the name the provider uses exists without this context's ownership, so no repeat converges it", Remedy: "remove or rename the object the message names, then repeat the operation"}
+	libvirtContentUnpublished = diagnostics.Stop{Code: "libvirt.content-unpublished", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "the Machine could not prove the files its management controller would start from", Remedy: "restore the controller's managed content files on the provider host, then repeat the apply",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+	libvirtMachineNotShutOff = diagnostics.Stop{Code: "libvirt.machine-not-shut-off", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryOtherVerb,
+		Meaning: "the domain was not shut off at the libvirt removal guard", Remedy: "stop the Machine, then repeat the removal",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRun, Verb: "machine stop"}, {Kind: diagnostics.ExitRepeat}}}
+	libvirtMachineShutdownUnproved = diagnostics.Stop{Code: "libvirt.machine-shutdown-unproved", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "the libvirt removal could not prove the owned domain shut off or gone", Remedy: "restore the hypervisor connection or verify ownership and shutdown, then repeat the removal",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+	libvirtToolingMissing = diagnostics.Stop{Code: "libvirt.tooling-not-installed", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseEnvironment, Recovery: diagnostics.RecoveryOtherVerb,
+		Meaning: "the controller's libvirt prerequisites were not installed", Remedy: "apply the controller stage, then repeat the apply",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRun, Verb: "apply", Args: []string{"--stage", "controller"}}, {Kind: diagnostics.ExitRepeat}}}
+	libvirtGuestsRunning = diagnostics.Stop{Code: "libvirt.guests-running", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "domains still use the network or trunk whose change was refused", Remedy: "stop the context's named Machines and stop or detach foreign domains before repeating the operation",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+	libvirtGuestsUnanswered = diagnostics.Stop{Code: "libvirt.guests-unanswered", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
+		Cause: diagnostics.CauseEnvironment, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "the hypervisor did not prove the network or trunk is unused", Remedy: "restore the hypervisor connection, then repeat the operation",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 )
 
 var stops = []diagnostics.Stop{
 	libvirtDeclarationInvalid, libvirtRequestInvalid, libvirtFrozenInvalid, libvirtUnconfigured, libvirtRecordsMissing, libvirtOutcomeUnusable, libvirtPostconditionUnproved,
 	libvirtEvidenceMismatch, libvirtHostDrifted, libvirtHostSilent, libvirtRemovalIncomplete, libvirtOwnershipConflict,
+	libvirtContentUnpublished, libvirtMachineNotShutOff, libvirtMachineShutdownUnproved,
+	libvirtToolingMissing, libvirtGuestsRunning, libvirtGuestsUnanswered,
 }
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

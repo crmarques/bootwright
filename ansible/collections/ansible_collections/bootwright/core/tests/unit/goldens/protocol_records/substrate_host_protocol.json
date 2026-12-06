@@ -102,6 +102,81 @@
     }
   },
   {
+    "case": "refused tooling-not-installed",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "tooling-not-installed"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-guests-running",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-guests-running"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused trunk-guests-running",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "trunk-guests-running"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused trunk-plugged",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "trunk-plugged"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused guests-unanswered",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "guests-unanswered"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
     "case": "refused unnamed",
     "records": [],
     "result": {

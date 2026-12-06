@@ -341,6 +341,7 @@ The Machine power and media eject capability's stops (`internal/machine/power`).
 | `power.identity-changed` | adapter-run | none | target | - | fix-then-repeat | the management controller answers as another system than the identity the apply this context holds proved, so no power request was sent | the refusal names the recovery command the recorded operation admits |
 | `power.evidence-mismatch` | adapter-run | possible | defect | - | repeat | the power or eject evidence names another request, Machine or survey, or a state the command cannot name | repeat the command; report the message if it stops the same way |
 | `power.unproved` | adapter-run | unproved | target | - | repeat | the management controller did not prove the power or media state the command asked for | read the power state again with bootwright machine list --context <context> --power-status, then repeat the command |
+| `power.controller-media-held` | adapter-run | none | target | - | other-verb | the host was not proved powered off or free of virtual media, so no management-controller restart was sent | stop the Machine or prove the media is unused before ejecting it, then repeat the controller restart |
 
 ## Disk discovery stops
 
@@ -442,6 +443,7 @@ The KubeVirt substrate's stops (`internal/substrate/kubevirt`).
 | `kubevirt.machine-unproved` | block | possible | target | - | repeat | the KubeVirt machine evidence does not prove the VirtualMachine in the state the block asked for | repeat the operation, which observes the VirtualMachine again |
 | `kubevirt.machine-foreign` | block | possible | target | - | fix-then-repeat | a VirtualMachine of the Machine's name exists on the host that this context does not own | remove or rename the VirtualMachine the message names, then repeat the operation |
 | `kubevirt.removal-unproved` | block | possible | target | - | repeat | the KubeVirt removal evidence does not prove the VirtualMachine and what it owned gone, or still whole | repeat the operation, which observes the VirtualMachine again |
+| `kubevirt.machine-drifted` | adapter-run | possible | target | - | fix-then-repeat | an owned VirtualMachine differs from a field of the frozen request | restore the field outside Bootwright and repeat the apply, or review the Machines-stage destroy preview |
 
 ## OpenShift agent install stops
 
@@ -498,6 +500,7 @@ The managed infrastructure service capability's stops (`internal/infrastructures
 | `service.readiness-timeout` | adapter-run | unproved | deadline | - | repeat | the listener did not answer within its bounded readiness window | repeat the operation, which observes the listener before anything else starts |
 | `service.readiness-unproved` | adapter-run | unproved | target | - | repeat | the listener supplied no usable readiness evidence | repeat the operation, which observes the listener before anything else starts |
 | `service.socket-held` | adapter-run | possible | target | - | fix-then-repeat | a socket is still held where a removed service bound, so its removal is unproved and its host reservation is kept | stop the process that holds the socket, then repeat the destroy |
+| `service.content-unpublished` | adapter-run | possible | target | - | fix-then-repeat | the managed service could not prove the files its unit would start from | restore the managed content files on the placement host, then repeat the apply |
 
 ## Bare-metal substrate stops
 
@@ -535,6 +538,12 @@ The libvirt substrate's stops (`internal/substrate/libvirt`).
 | `libvirt.host-silent` | block | possible | target | - | fix-then-repeat | the libvirt connection, a driver or NetworkManager did not answer for what the evidence asks about, so nothing is proved | restore the service the message names on the provider host, then repeat the operation |
 | `libvirt.removal-incomplete` | block | possible | target | - | repeat | removal evidence still reports something the removal owns, or does not prove it gone | repeat the destroy, which takes back what remains |
 | `libvirt.ownership-conflict` | block | possible | target | - | fix-then-repeat | an object of the name the provider uses exists without this context's ownership, so no repeat converges it | remove or rename the object the message names, then repeat the operation |
+| `libvirt.content-unpublished` | adapter-run | possible | target | - | fix-then-repeat | the Machine could not prove the files its management controller would start from | restore the controller's managed content files on the provider host, then repeat the apply |
+| `libvirt.guests-running` | adapter-run | possible | target | - | fix-then-repeat | domains still use the network or trunk whose change was refused | stop the context's named Machines and stop or detach foreign domains before repeating the operation |
+| `libvirt.guests-unanswered` | adapter-run | unproved | environment | - | fix-then-repeat | the hypervisor did not prove the network or trunk is unused | restore the hypervisor connection, then repeat the operation |
+| `libvirt.machine-not-shut-off` | adapter-run | possible | target | - | other-verb | the domain was not shut off at the libvirt removal guard | stop the Machine, then repeat the removal |
+| `libvirt.machine-shutdown-unproved` | adapter-run | unproved | target | - | fix-then-repeat | the libvirt removal could not prove the owned domain shut off or gone | restore the hypervisor connection or verify ownership and shutdown, then repeat the removal |
+| `libvirt.tooling-not-installed` | adapter-run | possible | environment | - | other-verb | the controller's libvirt prerequisites were not installed | apply the controller stage, then repeat the apply |
 
 ## Host firewall stops
 
