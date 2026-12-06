@@ -68,6 +68,29 @@ var (
 	errMalformed = errors.New("malformed account answer")
 )
 
+type malformedAnswer struct {
+	database, key string
+	lines, fields int
+}
+
+func (m malformedAnswer) Error() string { return errMalformed.Error() + ": " + m.reason() }
+
+func (m malformedAnswer) Unwrap() error { return errMalformed }
+
+func (m malformedAnswer) reason() string {
+	target := m.key
+	if _, err := decimalID(m.key); err == nil {
+		target = "UID " + m.key
+	}
+	if m.lines != 1 {
+		return "the account database returned " + strconv.Itoa(m.lines) + " lines for the " + m.database + " lookup of " + target + ", not one"
+	}
+	return "the account database returned a " + m.database + " entry for " + target + " with " + strconv.Itoa(m.fields) + " fields, not " + strconv.Itoa(passwdFieldCount) +
+		"; a GECOS field holding ':' or a line break is refused"
+}
+
+const passwdFieldCount = 7
+
 // accountFrom resolves the invoking account. A root process whose sudo
 // metadata no verified sudo parent supplied, such as a sudo -i or sudo -s
 // shell, resolves as direct root: it is root already, so that grants nothing
@@ -148,6 +171,10 @@ func lookupRefusal(ctx context.Context, err error, absent, malformed string) err
 	case errors.Is(err, errNoEntry):
 		return accountRefusal{absent}
 	case errors.Is(err, errMalformed):
+		var answer malformedAnswer
+		if errors.As(err, &answer) {
+			return accountRefusal{answer.reason()}
+		}
 		return accountRefusal{malformed}
 	}
 	return accountRefusal{unansweredDirectory}
@@ -186,28 +213,31 @@ type accountFiles struct{ passwd, groups []byte }
 
 func (f accountFiles) byUID(_ context.Context, uid int) (passwdEntry, error) {
 	key := strconv.Itoa(uid)
-	return f.entry(func(fields []string) bool { return fields[2] == key })
+	return f.entry(key, func(fields []string) bool { return fields[2] == key })
 }
 
 func (f accountFiles) byName(_ context.Context, name string) (passwdEntry, error) {
-	return f.entry(func(fields []string) bool { return fields[0] == name })
+	return f.entry(name, func(fields []string) bool { return fields[0] == name })
 }
 
-func (f accountFiles) entry(matches func([]string) bool) (passwdEntry, error) {
+func (f accountFiles) entry(key string, matches func([]string) bool) (passwdEntry, error) {
 	var result passwdEntry
-	found := false
+	found := 0
 	for _, line := range strings.Split(string(f.passwd), "\n") {
 		fields := strings.Split(line, ":")
-		if len(fields) != 7 || !matches(fields) {
+		if len(fields) != passwdFieldCount || !matches(fields) {
 			continue
 		}
 		entry, err := passwdFields(fields)
-		if err != nil || found {
+		if err != nil {
 			return passwdEntry{}, errMalformed
 		}
-		result, found = entry, true
+		if found++; found > 1 {
+			return passwdEntry{}, malformedAnswer{database: "passwd", key: key, lines: found, fields: passwdFieldCount}
+		}
+		result = entry
 	}
-	if !found {
+	if found == 0 {
 		return passwdEntry{}, errNoEntry
 	}
 	return result, nil

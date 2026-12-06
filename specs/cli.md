@@ -440,7 +440,9 @@ elevated child whose sudo is gone, which refuses. Ignore spoofed sudo metadata o
 account homes without `HOME`. An unverifiable account refuses
 `runtime.privilege`, naming why, and names a local account or a clean root
 login (`su -`, `sudo su -` or a root SSH session) with `--context` as the
-remedy. The input directory and named Context or desired-state YAML file, a media source file, secret
+remedy. A process resolves it once, a refusal included. A passwd answer of more than
+one line or not seven fields names its shape.
+The input directory and named Context or desired-state YAML file, a media source file, secret
 files, a key offered with `--ssh-id-file` and the selection files are opened
 with the invoking account's credentials: a bounded helper passes each
 descriptor to root, which keeps every type, stability and ownership proof.

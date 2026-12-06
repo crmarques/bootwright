@@ -59,8 +59,8 @@ func (s nameService) passwd(ctx context.Context, key string) (passwdEntry, error
 	}
 	line, single := singleLine(answer)
 	fields := strings.Split(line, ":")
-	if !single || len(fields) != 7 {
-		return passwdEntry{}, errMalformed
+	if !single || len(fields) != passwdFieldCount {
+		return passwdEntry{}, malformedAnswer{database: "passwd", key: key, lines: answerLines(answer), fields: len(fields)}
 	}
 	return passwdFields(fields)
 }
@@ -107,6 +107,13 @@ func (s nameService) lookup(ctx context.Context, database, key string) ([]byte, 
 		return nil, errNoEntry
 	}
 	return nil, errors.New("the name service did not answer")
+}
+
+func answerLines(answer []byte) int {
+	if len(answer) == 0 {
+		return 0
+	}
+	return strings.Count(strings.TrimSuffix(string(answer), "\n"), "\n") + 1
 }
 
 func singleLine(answer []byte) (string, bool) {
