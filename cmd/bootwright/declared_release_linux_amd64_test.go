@@ -53,7 +53,7 @@ func TestDeclaredReleasesStartNoRunnerLendNothingAndSettleByDeclaration(t *testi
 			engine := walkOf(t, input)
 			engine.applyWhole()
 			planned, _ := engine.previewDestroy()
-			engine.stopMachines(planned.Stops)
+			engine.stopMachines(planned.PowerOff)
 			result, log, err := engine.destroyOnce(planned)
 			if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
 				t.Fatalf("the destroy ends %+v: %+v", result, diagnostics.Of(err))

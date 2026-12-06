@@ -58,7 +58,7 @@ func TestThePreviewOrderIsTheRunOrder(t *testing.T) {
 			engine := walkOf(t, input)
 			engine.applyWhole()
 			planned, _ := engine.previewDestroy()
-			engine.stopMachines(planned.Stops)
+			engine.stopMachines(planned.PowerOff)
 			afterGate := slices.IndexFunc(planned.Steps, func(step lifecycle.PlanStep) bool {
 				return slices.ContainsFunc(step.After, func(at int) bool { return planned.Steps[at-1].Kind == reconciliation.StopGateKind })
 			})

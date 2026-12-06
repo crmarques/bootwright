@@ -522,7 +522,7 @@ func TestTheCorpusFactsGoldenShowsEachPlantedChange(t *testing.T) {
 	}
 }
 
-// A fresh flow's preview names under Stop before running exactly the Machines
+// A fresh flow's preview names under Power off before running exactly the Machines
 // its admission proves off, on every corpus input.
 func TestEveryCorpusPreviewStopsWhatAdmissionReads(t *testing.T) {
 	t.Parallel()

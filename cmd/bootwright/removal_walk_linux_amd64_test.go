@@ -968,7 +968,7 @@ func walkGates(runner *walkRunner, input string, planned *lifecycle.PlanResult, 
 	if preview.SurvivorRefusal != nil {
 		failures = append(failures, "RemovalPreview refuses a survivor: "+preview.SurvivorRefusal.Error())
 	}
-	stops, first := slices.Sorted(slices.Values(planned.Stops)), slices.Sorted(slices.Values(preview.StopsFirst))
+	stops, first := slices.Sorted(slices.Values(planned.PowerOff)), slices.Sorted(slices.Values(preview.StopsFirst))
 	if !slices.Equal(stops, walkStops[input]) || !slices.Equal(first, walkStopsFirst[input]) {
 		failures = append(failures, fmt.Sprintf("the destroy preview stops %v, and RemovalPreview %v first, where the walk pins %v and %v", stops, first, walkStops[input], walkStopsFirst[input]))
 	}
@@ -979,7 +979,7 @@ func walkGates(runner *walkRunner, input string, planned *lifecycle.PlanResult, 
 	if removalAt < 0 {
 		removalAt = len(log)
 	}
-	for _, block := range runner.machineBlocks(planned.Stops) {
+	for _, block := range runner.machineBlocks(planned.PowerOff) {
 		if !slices.ContainsFunc(log[:removalAt], func(entry walkEntry) bool { return walkChecked(entry, "start-power-"+block.ID, "") }) {
 			failures = append(failures, "the entry proof did not settle "+block.ID+" ok before the first removal")
 		}
@@ -1117,16 +1117,16 @@ func TestEveryCorpusRemovalPassesItsGates(t *testing.T) {
 				deferred++
 			}
 			mutex.Unlock()
-			if len(planned.Stops) != 0 {
+			if len(planned.PowerOff) != 0 {
 				result, log, err := engine.destroyOnce(planned)
 				if code := refusalCodes(err); !slices.Contains(code, "lifecycle.start-power") || result != nil && result.Receipt.State == string(reconciliation.OperationDone) {
-					t.Fatalf("%s: a destroy over running Machines %v ends %v", input, planned.Stops, code)
+					t.Fatalf("%s: a destroy over running Machines %v ends %v", input, planned.PowerOff, code)
 				}
 				if slices.ContainsFunc(log, func(entry walkEntry) bool { return walkRan(entry, "destroy") }) {
 					t.Fatalf("%s: a destroy over running Machines ran a removal", input)
 				}
 			}
-			engine.stopMachines(planned.Stops)
+			engine.stopMachines(planned.PowerOff)
 			result, log, err := engine.destroyOnce(planned)
 			if err != nil {
 				t.Errorf("%s: the destroy refuses: %+v", input, diagnostics.Of(err))
@@ -1176,11 +1176,11 @@ func TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof(t *testing.T) {
 			engine := walkOf(t, input)
 			engine.applyWhole()
 			planned, preview := engine.previewDestroy()
-			stopped := engine.runner.machineBlocks(planned.Stops)
+			stopped := engine.runner.machineBlocks(planned.PowerOff)
 			if len(stopped) == 0 {
 				t.Fatal("the destroy preview names no Machine to stop first")
 			}
-			engine.stopMachines(planned.Stops)
+			engine.stopMachines(planned.PowerOff)
 			walkUnknown(engine.runner, nil, stopped[0].ID)
 			_, log, err := engine.destroyOnce(planned)
 			if code := refusalCodes(err); !slices.Contains(code, "lifecycle.start-power") {
@@ -1221,7 +1221,7 @@ func TestRemovalStopsAtTheBoundaryOnAnUnknownHost(t *testing.T) {
 	if len(preview.Machines) == 0 || len(preview.Effects) == 0 {
 		t.Fatalf("lab-kubevirt-nested defers no Machine behind an online removal: %+v", preview)
 	}
-	engine.stopMachines(planned.Stops)
+	engine.stopMachines(planned.PowerOff)
 	walkUnknown(engine.runner, preview.Effects, preview.Machines...)
 	_, log, err := engine.destroyOnce(planned)
 	if code := refusalCodes(err); !slices.Contains(code, "destroy.in-use") {
@@ -1304,9 +1304,9 @@ func TestRemovalRefusesAtTheQuiescenceGateOnAnUnknownAnswer(t *testing.T) {
 	engine := walkOf(t, "lab-rhel+firewall")
 	engine.applyWhole()
 	planned, _ := engine.previewDestroy()
-	engine.stopMachines(planned.Stops)
+	engine.stopMachines(planned.PowerOff)
 	var machines []string
-	for _, block := range engine.runner.machineBlocks(planned.Stops) {
+	for _, block := range engine.runner.machineBlocks(planned.PowerOff) {
 		machines = append(machines, block.ID)
 	}
 	walkUnknownAfterEntry(engine.runner, machines...)

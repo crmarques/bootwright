@@ -3,8 +3,10 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -181,6 +183,91 @@ func TestHumanLifecycleTextNamesStepsNotBlockIDs(t *testing.T) {
 					if ids[strings.Trim(word, ".,:;()[]")] {
 						t.Errorf("the step's frozen ID is visible in %q", line)
 					}
+				}
+			}
+		})
+	}
+}
+
+func TestHumanAndJSONResultsHoldTheSameFacts(t *testing.T) {
+	step := lifecycle.PlanStep{
+		ID: "parity-step-id", Description: "remove parity-step-description",
+		Stage: "machines", State: "pending", Impacts: []string{"touch parity-step-impact"},
+	}
+	failure := &lifecycle.BlockFailure{Code: "parity-stop-code", Message: "could not prove parity-failure-reason"}
+	block := lifecycle.BlockResult{
+		Position: 1, ID: step.ID, Description: step.Description, Stage: step.Stage,
+		State: "failed", Outcome: "failed", Failure: failure,
+	}
+	context := lifecycle.ContextIdentity{Name: "parity-context-name", Mode: "parity-context-mode"}
+	plan := &lifecycle.PlanResult{
+		Context: context, Verb: "destroy", Steps: []lifecycle.PlanStep{step},
+		Machines: []string{"parity-selected-machine"}, PowerOff: []string{"parity-entry-power"},
+		PowerOffAfterOnline: []string{"parity-online-power"},
+		Receipt:             lifecycle.Receipt{Operation: "parity-plan-record", Verb: "plan", State: "preview", Next: "destroy"},
+	}
+	operation := &lifecycle.OperationResult{
+		Context: context, Verb: "destroy", Blocks: []lifecycle.BlockResult{block},
+		Steps:       []lifecycle.PlanStep{{ID: step.ID, Description: step.Description, Stage: step.Stage, State: "failed"}},
+		NextCommand: "bootwright destroy --context parity-next-context",
+		Logs:        []string{"contexts/lab/operations/parity-relative-log"},
+		LogLocation: "/private/state/operations/parity-host-log",
+		Receipt:     lifecycle.Receipt{Operation: "parity-run-record", Verb: "destroy", State: "failed", Stop: failure.Code},
+	}
+	status := &lifecycle.StatusResult{
+		Context: context,
+		Lifecycle: &lifecycle.LifecycleSummary{
+			Operation: operation.Receipt.Operation, Verb: operation.Verb, State: operation.Receipt.State,
+			Blocks: []lifecycle.BlockResult{block},
+		},
+		NextSteps: []string{"bootwright destroy --context parity-status-remedy"},
+	}
+	exemptions := map[string]string{
+		"plan/parity-context-name":      "the invocation selects the context and the plan headline names the verb",
+		"plan/parity-context-mode":      "context mode is metadata for structured preview consumers",
+		"plan/parity-step-id":           "the preview numbers steps",
+		"operation/parity-context-name": "the invocation and next command address the context",
+		"operation/parity-context-mode": "the operation headline names its recorded state",
+		"operation/parity-step-id":      "the operation result numbers steps",
+		"operation/parity-relative-log": "structured paths are relative to the log root",
+		"operation/parity-host-log":     "human output opens the host log directory",
+		"status/parity-step-id":         "status numbers steps",
+		"status/parity-stop-code":       "the status step gives the reason, and the diagnostic carries its code",
+	}
+	token := regexp.MustCompile(`parity-[a-z-]+`)
+	for _, test := range []struct {
+		name       string
+		result     any
+		structured jsonResult
+	}{
+		{"plan", plan, displayPlan(plan)},
+		{"operation", operation, displayOperation(operation)},
+		{"status", status, displayStatus(status)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			human := string(renderJourney(t, test.name, test.result))
+			var encoded bytes.Buffer
+			if err := writeEnvelope(&encoded, newEnvelope("destroy", 0, test.structured, nil, nil)); err != nil {
+				t.Fatal(err)
+			}
+			var envelope struct{ Result any }
+			if err := json.Unmarshal(encoded.Bytes(), &envelope); err != nil {
+				t.Fatal(err)
+			}
+			fields := map[string]string{}
+			collectJSONStrings("", envelope.Result, fields)
+			structured := map[string]bool{}
+			for path, value := range fields {
+				for _, fact := range token.FindAllString(value, -1) {
+					structured[fact] = true
+					if !strings.Contains(human, fact) && exemptions[test.name+"/"+fact] == "" {
+						t.Errorf("human output is missing %s from %s", fact, path)
+					}
+				}
+			}
+			for _, fact := range token.FindAllString(human, -1) {
+				if !structured[fact] && exemptions[test.name+"/"+fact] == "" {
+					t.Errorf("structured output is missing %s", fact)
 				}
 			}
 		})

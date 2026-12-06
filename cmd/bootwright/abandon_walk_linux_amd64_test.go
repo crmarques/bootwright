@@ -41,7 +41,7 @@ func TestAPartlyAbandonedCephClusterResolvesWithoutObservingTheTiebreaker(t *tes
 	if err != nil {
 		t.Fatalf("the abandoning destroy preview refuses: %+v", diagnostics.Of(err))
 	}
-	engine.stopMachines(removal.Stops)
+	engine.stopMachines(removal.PowerOff)
 	operator := engine.attended(confirm.Func(func(context.Context, confirm.Question) error { return nil }))
 	_, err = operator.Destroy(ctx, lifecycle.DestroyRequest{ContextName: engine.name, SkipConfirmation: true, Authorizations: removal.Authorizations, Command: command})
 	log := engine.runner.drained()

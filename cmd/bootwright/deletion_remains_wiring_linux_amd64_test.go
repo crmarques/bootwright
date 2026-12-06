@@ -23,7 +23,7 @@ func TestTheWiredRepositoryNamesWhatTheLastDestroyLeft(t *testing.T) {
 	engine := walkOf(t, "lab-rhel+provided-time")
 	engine.applyWhole()
 	planned, _ := engine.previewDestroy()
-	engine.stopMachines(planned.Stops)
+	engine.stopMachines(planned.PowerOff)
 	result, _, err := engine.destroyOnce(planned)
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) || len(result.Remains) == 0 {
 		t.Fatalf("the destroy ends %+v with Remains %+v: %+v", result.Receipt, result.Remains, diagnostics.Of(err))

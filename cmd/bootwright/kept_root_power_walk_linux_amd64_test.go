@@ -94,7 +94,7 @@ func TestAKeptRootHostCleanupLeavesNoMachineRunning(t *testing.T) {
 			if err != nil {
 				t.Fatalf("the destroy preview refuses: %+v", diagnostics.Of(err))
 			}
-			engine.stopMachines(planned.Stops)
+			engine.stopMachines(planned.PowerOff)
 			result, err := engine.service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: engine.name, SkipConfirmation: true, Unattended: true, Authorizations: planned.Authorizations, Command: command})
 			log := engine.runner.drained()
 			if err != nil || result == nil || result.Receipt.State != string(reconciliation.OperationDone) {
@@ -138,7 +138,7 @@ func TestAMixedRootCephDestroyRefusesNamingItsRoots(t *testing.T) {
 		if err != nil {
 			t.Fatalf("under %v the destroy preview refuses: %+v", relaxations, diagnostics.Of(err))
 		}
-		engine.stopMachines(planned.Stops)
+		engine.stopMachines(planned.PowerOff)
 		_, err = engine.service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: engine.name, SkipConfirmation: true, Unattended: true, Authorizations: planned.Authorizations, Command: command})
 		reported := diagnostics.Of(err)
 		if len(reported) == 0 || reported[0].Code != "ceph.hosts-survive" || !strings.Contains(reported[0].Message, "CephCluster/ceph-lab ("+reason+")") || !strings.Contains(reported[0].Remediation, remedy) {
