@@ -366,8 +366,15 @@ func automationIdentities() map[string]automationFormat {
 	inProcess := transient("a name the plugin gives a module it loads into its own process")
 	eraseRuntime := transient("the erase environment's RAM-only runtime, which exists only while that boot runs")
 	scriptName := transient("the $0 word of a fixed shell probe")
+	squidACL := validated("the ACL names the live Squid projector recognizes in a verified startup configuration")
 	identities := map[string]automationFormat{
 		"bootwright.":                                validated("the reserved vSphere option prefix rejected on source templates"),
+		"bootwright_clients":                         squidACL,
+		"bootwright_destination_":                    squidACL,
+		"bootwright_link_local_destinations":         squidACL,
+		"bootwright_local_destinations":              squidACL,
+		"bootwright_port_":                           squidACL,
+		"bootwright_port_web":                        squidACL,
 		"bootwright.bootISO":                         fixedBy(kindMark, "the Machine boot order is temporarily set to its published installer", vsphere.Implementation, installation.Implementation),
 		"bootwright.cloneRoot":                       fixedBy(kindProof, "the independent clone root before target customization", vsphere.Implementation),
 		"bootwright.removed":                         fixedBy(kindProof, "the original disk retirement receipt", vsphere.Implementation),
