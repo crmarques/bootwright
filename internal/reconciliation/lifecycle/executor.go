@@ -191,7 +191,7 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 			return nil, err
 		}
 	}
-	located, err := s.approvedRuntime(ctx)
+	located, err := s.operationRuntime(ctx, tx.Identity().Name, decided)
 	if err != nil {
 		return nil, err
 	}

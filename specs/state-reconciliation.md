@@ -2194,9 +2194,11 @@ in its block, it moves no request, content digest or effect pin. Effect pins are
 Go-owned values outside the frozen request that fix an effect's semantics;
 a value already frozen in the request needs no redundant default pin.
 
-The runtime closure must also remain equal: a different runtime lock or Python
-ABI refuses before effects, naming the registering build and the Python and
-Ansible releases required. An implementation-contract refusal names its block
+The runtime lock must also remain equal: a different runtime lock refuses
+before effects, naming the registering build and the Python and Ansible
+releases required. Under the same lock a continuation runs on the Python ABI
+its closure froze, whatever the setup receipt selects now
+([continuation runtime](controller.md#the-controller-runtime)). An implementation-contract refusal names its block
 and the build that registered it. The unchanged contract admits current Go and
 automation fixes without setup when their runtime lock remains equal. An
 unknown block is observed first and, when observation leaves it failed, retried

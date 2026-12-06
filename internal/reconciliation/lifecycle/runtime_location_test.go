@@ -355,3 +355,70 @@ func TestAnObservedDiffRebuildsAMissingRuntimeOrRefusesWithSetup(t *testing.T) {
 		}
 	})
 }
+
+// frozenOn registers a failed apply while setup selects Python 3.12, then
+// moves the receipt to Python 3.14 under the same lock, as one install that
+// replaces an interpreter leaves it.
+func frozenOn(t *testing.T, h *harness) prerequisites.SetupView {
+	t.Helper()
+	h.setup.set(completedSetup("3.12", "3.12.1"))
+	failedApply(t, h)
+	moved := completedSetup("3.14", "3.14.8")
+	h.setup.set(moved)
+	return moved
+}
+
+// A continuation keeps the Python its operation froze: it locates the runtime
+// of that closure, rebuilds it from the cache when only its directory is gone,
+// and launches it, never the receipt's, and the receipt stays as it was.
+func TestAContinuationRunsOnItsFrozenPython(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "artifact-server-lab")
+	moved := frozenOn(t, h)
+	registered, _ := durableOperation(t, h)
+	rebuilder := withRebuilder(h, nil)
+	launched := len(h.guard.launched)
+	h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
+	result, err := continued(h, reconciliation.Apply)
+	if err != nil || result.Receipt.Operation != registered.ID {
+		t.Fatalf("the continuation on its frozen Python = %+v (%+v)", result, diagnostics.Of(err))
+	}
+	if len(rebuilder.rebuilds) != 1 || rebuilder.rebuilds[0].Interpreter.Path != "/usr/bin/python3.12" {
+		t.Fatalf("the continuation rebuilt %+v", rebuilder.rebuilds)
+	}
+	for _, runtime := range h.guard.launched[launched:] {
+		if runtime.Interpreter.ABI != "3.12" {
+			t.Fatalf("the continuation launched the runtime of Python %s", runtime.Interpreter.ABI)
+		}
+	}
+	if view, _ := h.setup.ReadSetup(context.Background()); view.State.Receipt.Runtime != moved.State.Receipt.Runtime {
+		t.Fatalf("the continuation rewrote the receipt: %+v", view.State.Receipt.Runtime)
+	}
+}
+
+// A continuation whose frozen interpreter no longer qualifies, or whose
+// wheels the cache lost, names its Python and the exits that remain, never an
+// install, which cannot restore another Python than the one setup selects.
+func TestAContinuationWhoseFrozenInterpreterIsGoneNamesIt(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		refusal error
+		reason  string
+	}{
+		"interpreter": {prerequisites.ErrRuntimeUnavailable, "whose interpreter /usr/bin/python3.12 no longer qualifies on this host"},
+		"wheel":       {prerequisites.ErrRuntimeWheelMissing, "whose locked wheels are no longer all in the wheel cache"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, "artifact-server-lab")
+			frozenOn(t, h)
+			withRebuilder(h, test.refusal)
+			_, err := continued(h, reconciliation.Apply)
+			reported := diagnostics.Of(err)
+			if len(reported) != 1 || reported[0].Code != "engine.runtime-unprepared" ||
+				!strings.HasPrefix(reported[0].Message, "this operation registered with Python 3.12") || !strings.Contains(reported[0].Message, test.reason) ||
+				reported[0].Remediation != "take back what it owns with bootwright destroy --context lab" {
+				t.Fatalf("the continuation reported %+v (%v)", reported, err)
+			}
+		})
+	}
+}

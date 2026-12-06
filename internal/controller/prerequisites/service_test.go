@@ -225,14 +225,19 @@ type osPython struct {
 	named       map[string][]string
 	buildErr    error
 	fetchErr    error
+	abi         string
 }
 
 func (p *osPython) interpreter() PythonInterpreter {
+	if p.abi != "" {
+		return PythonInterpreter{Path: "/usr/bin/python" + p.abi, ABI: p.abi, Version: p.abi + ".1", Glibc: "2.43"}
+	}
 	return PythonInterpreter{Path: testPython, ABI: "3.14", Version: "3.14.8", Glibc: "2.43"}
 }
 
 func (p *osPython) runtime() Runtime {
-	return Runtime{Digest: RuntimeDigest(testLock.Digest, "3.14", testPython), LockDigest: testLock.Digest, Interpreter: p.interpreter(), AnsibleCore: testLock.AnsibleCore}
+	interpreter := p.interpreter()
+	return Runtime{Digest: RuntimeDigest(testLock.Digest, interpreter.ABI, interpreter.Path), LockDigest: testLock.Digest, Interpreter: interpreter, AnsibleCore: testLock.AnsibleCore}
 }
 
 func (p *osPython) Select(context.Context, string) (PythonInterpreter, error) {

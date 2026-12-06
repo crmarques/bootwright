@@ -9,6 +9,7 @@ import (
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
@@ -222,16 +223,78 @@ func (s Service) locateRuntime(ctx context.Context, rebuild bool) (approved, err
 	if err != nil {
 		return approved{}, err
 	}
+	lock, abi := s.options.Lock, located.runtime.Interpreter.ABI
+	return located, s.present(ctx, located, rebuild, func(error) error { return runtimeUnprepared(lock, abi) }, "")
+}
+
+func (s Service) continuationRuntime(ctx context.Context, name string, operation operationstore.Operation, takesBack bool) (approved, error) {
+	located, frozen, err := s.frozenLocation(ctx, operation.Closure)
+	if err != nil || !frozen {
+		if err == nil {
+			return s.locateRuntime(ctx, true)
+		}
+		return approved{}, err
+	}
+	exit := frozenExit(name, takesBack)
+	return located, s.present(ctx, located, true, func(cause error) error {
+		return frozenUnprepared(located, cause, exit)
+	}, exit)
+}
+
+func (s Service) frozenLocation(ctx context.Context, closure *operationstore.Closure) (approved, bool, error) {
+	located, err := s.receiptRuntime(ctx)
+	if err != nil || closure == nil || *closure == located.closure {
+		return located, false, err
+	}
+	lock := s.options.Lock
+	if closure.Ansible != lock.AnsibleCore || closure.Digest != prerequisites.RuntimeClosureDigest(lock.Digest, closure.Python) {
+		return located, false, nil
+	}
+	path := "/usr/bin/python" + closure.Python
+	return approved{
+		runtime: prerequisites.Runtime{
+			Digest: prerequisites.RuntimeDigest(lock.Digest, closure.Python, path), LockDigest: lock.Digest,
+			Interpreter: prerequisites.PythonInterpreter{Path: path, ABI: closure.Python}, AnsibleCore: lock.AnsibleCore,
+		},
+		closure: *closure,
+	}, true, nil
+}
+
+func (s Service) operationRuntime(ctx context.Context, name string, decided operationPlan) (approved, error) {
+	if decided.fresh {
+		return s.approvedRuntime(ctx)
+	}
+	return s.continuationRuntime(ctx, name, decided.operation, decided.executionProof.takesBack)
+}
+
+func frozenExit(name string, takesBack bool) string {
+	if takesBack {
+		return "take back what it owns with " + contextCommand(name, string(reconciliation.Destroy))
+	}
+	return "only " + lostBindingExit(name) + " remains, which abandons what it owns"
+}
+
+func frozenUnprepared(located approved, cause error, exit string) error {
+	interpreter := located.runtime.Interpreter
+	reason := "whose interpreter " + interpreter.Path + " no longer qualifies on this host"
+	if errors.Is(cause, prerequisites.ErrRuntimeWheelMissing) {
+		reason = "whose locked wheels are no longer all in the wheel cache"
+	}
+	return engineRuntimeUnprepared.Fail("this operation registered with Python "+interpreter.ABI+" (ansible-core "+located.closure.Ansible+"), "+reason+
+		", so its runtime cannot be rebuilt", exit)
+}
+
+func (s Service) present(ctx context.Context, located approved, rebuild bool, unprepared func(error) error, remedy string) error {
 	if presence, reports := s.guard.(RuntimePresence); reports {
 		published, err := presence.Published(ctx, located.runtime)
 		if err != nil {
-			return approved{}, err
+			return err
 		}
 		if !published {
-			return located, s.rebuild(ctx, located, rebuild)
+			return s.rebuild(ctx, located, rebuild, unprepared, remedy)
 		}
 	}
-	return located, nil
+	return nil
 }
 
 func (s Service) receiptRuntime(ctx context.Context) (approved, error) {
@@ -261,10 +324,10 @@ func (s Service) receiptRuntime(ctx context.Context) (approved, error) {
 	return located, nil
 }
 
-func (s Service) rebuild(ctx context.Context, located approved, rebuild bool) error {
+func (s Service) rebuild(ctx context.Context, located approved, rebuild bool, unprepared func(error) error, remedy string) error {
 	lock, abi := s.options.Lock, located.runtime.Interpreter.ABI
 	if !rebuild || s.options.Rebuild == nil {
-		return runtimeUnprepared(lock, abi)
+		return unprepared(prerequisites.ErrRuntimeUnavailable)
 	}
 	err := s.options.Rebuild.Rebuild(ctx, located.runtime)
 	reported := diagnostics.Of(err)
@@ -272,7 +335,7 @@ func (s Service) rebuild(ctx context.Context, located approved, rebuild bool) er
 	case err == nil, ctx.Err() != nil:
 		return err
 	case errors.Is(err, prerequisites.ErrRuntimeUnavailable):
-		return runtimeUnprepared(lock, abi)
+		return unprepared(err)
 	case len(reported) != 0 && !errors.Is(err, prerequisites.ErrRuntimeRebuildFailed):
 		return err
 	}
@@ -280,7 +343,7 @@ func (s Service) rebuild(ctx context.Context, located approved, rebuild bool) er
 	if len(reported) != 0 {
 		cause = reported[0].Message
 	}
-	return engineRuntimeUnprepared.Fail("the controller runtime for this build ("+runtimeIdentity(lock, abi)+") could not be rebuilt from the wheel cache: "+cause, "")
+	return engineRuntimeUnprepared.Fail("the controller runtime for this build ("+runtimeIdentity(lock, abi)+") could not be rebuilt from the wheel cache: "+cause, remedy)
 }
 
 // withPython launches the approved runtime; one retired since it was located

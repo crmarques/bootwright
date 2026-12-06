@@ -36,7 +36,7 @@ func (s engine) proveShared(ctx context.Context, name string, decided operationP
 		if err := s.verifyContinuation(ctx, view, decided.operation, decided.executionProof, nil); err != nil {
 			return err
 		}
-		_, err := s.approvedRuntime(ctx)
+		_, err := s.operationRuntime(ctx, view.Identity().Name, decided)
 		return err
 	})
 	if err == nil {
@@ -202,11 +202,11 @@ func (s Service) recordedRefusal(view View, operation operationstore.Operation, 
 }
 
 // closureRefusal refuses a continuation whose frozen closure, the runtime lock
-// and interpreter ABI, differs from this build's; nil located is read from the
-// setup receipt alone, so a decision never rebuilds a missing runtime.
+// and, for another lock, the ABI, differs from this build's; nil located is read from the
+// receipt and the frozen closure alone, so a decision never rebuilds a missing runtime.
 func (s Service) closureRefusal(ctx context.Context, view View, operation operationstore.Operation, located *approved, takesBack bool) error {
 	if located == nil {
-		current, err := s.receiptRuntime(ctx)
+		current, _, err := s.frozenLocation(ctx, operation.Closure)
 		if err != nil {
 			return err
 		}

@@ -241,6 +241,21 @@ setup remedy. Each refusal keeps that code and remedy whatever the setup store
 reports for the transaction it ran in. `status` changes nothing: it never rebuilds, and offers
 `bootwright install` while the directory is missing.
 
+**Continuation runtime.** A continuation runs in the runtime of the
+[execution closure](state-reconciliation.md#dependency-safety-during-recovery)
+its operation froze, not the receipt's: under this build's lock a closure of
+another locked ABI names the runtime on `/usr/bin/python<ABI>`, which the
+continuation locates and rebuilds from the cache under the same conditions,
+that interpreter qualifying in place of the receipt's. Apply never rewrites
+the receipt. When that interpreter no longer qualifies or the cache lacks one
+of its wheels, it refuses `engine.runtime-unprepared` naming the Python it
+registered with and the reason, with the exits that remain (the removal that
+takes back what it owns, or the deletion that abandons it), never an install,
+which keeps only the Python it selects. Setup keeps the current and previous
+runtimes and their wheels, so one install that moves the receipt to another
+ABI leaves a frozen runtime in place; setup keeps an ABI an unfinished
+operation froze only while its runtime is the current or previous one.
+
 **Automation.** The automation is no part of any setup identity. Each
 invocation that launches Ansible extracts the embedded tree once into
 root-owned staging under `/var/lib/bootwright-staging`, reads it back against

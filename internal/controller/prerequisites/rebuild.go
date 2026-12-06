@@ -58,10 +58,10 @@ func (r RuntimeRebuilder) rebuild(ctx context.Context, tx SetupTransaction, runt
 		return err
 	}
 	receipt := view.State.Receipt
-	if receipt == nil || receipt.Runtime.Interpreter != runtime.Interpreter.Path || receipt.Runtime.ABI != runtime.Interpreter.ABI {
+	if receipt == nil || receipt.Runtime.ABI == runtime.Interpreter.ABI && receipt.Runtime.Interpreter != runtime.Interpreter.Path {
 		return ErrRuntimeUnavailable
 	}
-	interpreter, err := r.python.Select(ctx, receipt.Runtime.Interpreter)
+	interpreter, err := r.python.Select(ctx, runtime.Interpreter.Path)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
