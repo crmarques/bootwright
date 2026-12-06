@@ -69,9 +69,15 @@ def listener_evidence(entry):
     }
 
 
-SERVICE = managed_unit_capability("managed-service", "the managed service", SERVICE_REFUSALS, "answers", answer_evidence)
+def projection_reading(arguments):
+    if arguments.get("observed") is not True or arguments.get("removed") is not False:
+        raise ValueError("service projection operation")
+    return arguments["projection"]
+
+
+SERVICE = managed_unit_capability("managed-service", "the managed service", SERVICE_REFUSALS, "answers", answer_evidence, projection_reading)
 ARTIFACT_SERVER = managed_unit_capability(
-    "artifact-server", "the artifact server", ARTIFACT_SERVER_REFUSALS, "listeners", listener_evidence)
+    "artifact-server", "the artifact server", ARTIFACT_SERVER_REFUSALS, "listeners", listener_evidence, projection_reading)
 KINDS = {"managed-service": SERVICE, "artifact-server": ARTIFACT_SERVER}
 
 

@@ -16,6 +16,9 @@ extends_documentation_fragment:
   - bootwright.core.protocol.phase
   - bootwright.core.protocol.observed
 options:
+  projection:
+    description: Bounded projection reading supplied by an unrecorded live comparison.
+    type: dict
   kind:
     description:
       - The capability the phase belongs to, which names its result, its

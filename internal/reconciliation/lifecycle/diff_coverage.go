@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -33,12 +34,15 @@ func retainedProofPaths(rows []FieldCoverage, block reconciliation.Block, frozen
 		if row.Kind != kind || row.Class != CoverageProved || row.WholeSet {
 			continue
 		}
-		if list, key := provedListKey(row.Path, shape); key != "" {
+		if list, key, field := namedListField(row.Path, shape); key != "" && (field == key || row.EveryEntry) {
 			appliedList := current.Spec().Get(list...)
+			fieldPath := strings.Split(field, ".")
 			for _, item := range original.Spec().Get(list...).Items() {
 				name := item.Get(key).Text()
-				if _, kept := appliedList.Named(key, name); kept && name != "" {
-					paths[itemPath("spec."+strings.Join(list, "."), name)+"."+key] = true
+				actual, kept := appliedList.Named(key, name)
+				if kept && name != "" && (!row.EveryEntry || item.Equal(actual)) &&
+					item.Get(fieldPath...).Present() && item.Get(fieldPath...).Equal(actual.Get(fieldPath...)) {
+					paths[itemPath("spec."+strings.Join(list, "."), name)+"."+field] = true
 				}
 			}
 			continue
@@ -46,9 +50,16 @@ func retainedProofPaths(rows []FieldCoverage, block reconciliation.Block, frozen
 		if row.SelectedBy == "" {
 			proved, present := valueAt(original.Spec(), shape, "spec", row.Path)
 			appliedValue, retained := valueAt(current.Spec(), shape, "spec", row.Path)
-			if present && retained && proved.Equal(appliedValue) {
-				paths[row.Path] = true
+			if !present || !retained || !proved.Equal(appliedValue) {
+				continue
 			}
+			if row.ExplicitAddress {
+				address, err := netip.ParseAddr(proved.Text())
+				if err != nil || address.IsUnspecified() {
+					continue
+				}
+			}
+			paths[row.Path] = true
 			continue
 		}
 		selection := original.Spec().Get(strings.Split(strings.TrimPrefix(row.SelectedBy, "spec."), ".")...).Text()
@@ -173,6 +184,8 @@ func comparisonField(identity string, kind api.Kind, path, pattern string, readi
 					return field, true
 				case row.SelectedBy != "":
 					field.Reason = "the presence check covers only the frozen selection"
+				case row.ExplicitAddress:
+					field.Reason = "the presence check proves a reached explicit address and cannot prove a wildcard bind"
 				default:
 					field.Reason = "the observation did not prove this field"
 				}

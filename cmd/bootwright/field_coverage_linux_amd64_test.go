@@ -14,6 +14,12 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactserver"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/dnsserver"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/ntpserver"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/proxy"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/registry"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate/baremetal"
@@ -56,12 +62,13 @@ type authoredPaths struct {
 	leaves          map[string]bool
 	localReferences map[string]string
 	namedKeys       map[string]bool
+	namedLists      map[string]bool
 }
 
 func schemaCoveragePaths(kind api.Kind) authoredPaths {
 	paths := authoredPaths{
 		fields: map[string]bool{}, leaves: map[string]bool{},
-		localReferences: map[string]string{}, namedKeys: map[string]bool{},
+		localReferences: map[string]string{}, namedKeys: map[string]bool{}, namedLists: map[string]bool{},
 	}
 	schema := api.Schema(kind)
 	if schema == nil {
@@ -86,6 +93,7 @@ func addCoveragePaths(paths authoredPaths, path string, shape *api.Shape) {
 		}
 	case shape != nil && shape.Type == api.Sequence && shape.NameKey != "" && shape.Element != nil:
 		if !strings.Contains(path, "[]") {
+			paths.namedLists[path] = true
 			paths.namedKeys[path+"[]."+shape.NameKey] = true
 		}
 		addCoveragePaths(paths, path+"[]", shape.Element)
@@ -146,15 +154,24 @@ func checkFieldCoverage(t *testing.T, kind api.Kind, paths authoredPaths, rows [
 		}
 		if row.SelectedBy != "" {
 			list := paths.localReferences[row.SelectedBy]
-			if row.Class != lifecycle.CoverageProved || row.WholeSet || list == "" ||
+			if row.Class != lifecycle.CoverageProved || row.WholeSet || row.EveryEntry || list == "" ||
 				strings.Count(row.Path, "[]") != 1 || !strings.HasPrefix(row.Path, list+"[].") {
 				t.Errorf("%s %s selects its proved list entry through invalid reference %q", kind, row.Path, row.SelectedBy)
 			}
 		}
-		if row.WholeSet && (row.Class != lifecycle.CoverageProved || strings.Count(row.Path, "[]") != 1) {
+		if row.WholeSet && (row.Class != lifecycle.CoverageProved || row.EveryEntry || strings.Count(row.Path, "[]") != 1) {
 			t.Errorf("%s %s declares set proof outside a proved list field", kind, row.Path)
 		}
-		if row.Class == lifecycle.CoverageProved && strings.Contains(row.Path, "[]") && row.SelectedBy == "" && !row.WholeSet && !paths.namedKeys[row.Path] {
+		if row.ExplicitAddress && (row.Class != lifecycle.CoverageProved || row.Path != "spec.bindAddress") {
+			t.Errorf("%s %s declares an explicit-address proof outside a proved bind address", kind, row.Path)
+		}
+		if row.EveryEntry {
+			list, _, named := strings.Cut(row.Path, "[].")
+			if row.Class != lifecycle.CoverageProved || !named || !paths.namedLists[list] || strings.Count(row.Path, "[]") != 1 {
+				t.Errorf("%s %s declares a per-entry proof outside a proved named-list field", kind, row.Path)
+			}
+		}
+		if row.Class == lifecycle.CoverageProved && strings.Contains(row.Path, "[]") && row.SelectedBy == "" && !row.WholeSet && !row.EveryEntry && !paths.namedKeys[row.Path] {
 			t.Errorf("%s %s needs a selected-entry or set proof", kind, row.Path)
 		}
 
@@ -192,6 +209,11 @@ func checkFieldCoverage(t *testing.T, kind api.Kind, paths authoredPaths, rows [
 
 func TestEveryProvedRowNamesAStopItsCheckRaises(t *testing.T) {
 	catalogs := map[string][]diagnostics.Stop{
+		artifactserver.Implementation:      artifactserver.Stops(),
+		dnsserver.Implementation:           managedservice.Stops(),
+		ntpserver.Implementation:           managedservice.Stops(),
+		proxy.Implementation:               managedservice.Stops(),
+		registry.Implementation:            managedservice.Stops(),
 		agentinstall.InstallImplementation: agentinstall.Stops(),
 		baremetal.Implementation:           baremetal.Stops(),
 		installation.Implementation:        installation.Stops(),
@@ -225,6 +247,12 @@ func TestTheFieldCoverageGoldenListsEveryRow(t *testing.T) {
 			}
 			if row.WholeSet {
 				line += " whole set"
+			}
+			if row.ExplicitAddress {
+				line += " explicit address"
+			}
+			if row.EveryEntry {
+				line += " every entry"
 			}
 			if row.Reason != "" {
 				line += " " + row.Reason

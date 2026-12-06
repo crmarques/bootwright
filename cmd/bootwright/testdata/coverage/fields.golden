@@ -1,12 +1,16 @@
 ArtifactServer/artifact-server-nginx-v1 ArtifactServer metadata.labels unobserved labels come from desired state
-ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.bindAddress unobserved projector not built
+ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.bindAddress proved artifact.listeners-mismatch explicit address the service probes its explicit bind address when one is declared
 ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.endpoints unobserved projector not built
-ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.image unobserved projector not built
-ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.listeners unobserved projector not built
+ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.image.local observed
+ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.image.public observed
+ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.listeners[].name proved artifact.listeners-mismatch every entry each declared listener must answer on its frozen port and protocol
+ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.listeners[].port proved artifact.listeners-mismatch every entry each declared listener must answer on its frozen port and protocol
+ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.listeners[].protocol proved artifact.listeners-mismatch every entry each declared listener must answer on its frozen port and protocol
 ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.machineRef unobserved projector not built
 ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.management unobserved projector not built
 ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.retention unobserved projector not built
-ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.tls unobserved projector not built
+ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.tls.minVersion observed
+ArtifactServer/artifact-server-nginx-v1 ArtifactServer spec.tls.secretRef unobserved the certificate reference names bound Secret material
 ArtifactServer/mirror-files-v1 ArtifactServer metadata.labels unobserved labels come from desired state
 ArtifactServer/mirror-files-v1 ArtifactServer spec.bindAddress unobserved projector not built
 ArtifactServer/mirror-files-v1 ArtifactServer spec.endpoints unobserved projector not built
@@ -259,15 +263,16 @@ ClusterAddonBinding/addon-instance-v1 ClusterAddonBinding spec.profileRefs unobs
 DNSServer/dns-server-dnsmasq-v1 DNSServer metadata.labels unobserved labels come from desired state
 DNSServer/dns-server-dnsmasq-v1 DNSServer spec.additionalIngressHosts unobserved projector not built
 DNSServer/dns-server-dnsmasq-v1 DNSServer spec.address unobserved projector not built
-DNSServer/dns-server-dnsmasq-v1 DNSServer spec.bindAddress unobserved projector not built
+DNSServer/dns-server-dnsmasq-v1 DNSServer spec.bindAddress proved service.postcondition-unmet explicit address the service probes its explicit bind address when one is declared
 DNSServer/dns-server-dnsmasq-v1 DNSServer spec.endpoints unobserved projector not built
-DNSServer/dns-server-dnsmasq-v1 DNSServer spec.forwardZones unobserved projector not built
-DNSServer/dns-server-dnsmasq-v1 DNSServer spec.forwarders unobserved projector not built
-DNSServer/dns-server-dnsmasq-v1 DNSServer spec.image unobserved projector not built
+DNSServer/dns-server-dnsmasq-v1 DNSServer spec.forwardZones observed
+DNSServer/dns-server-dnsmasq-v1 DNSServer spec.forwarders observed
+DNSServer/dns-server-dnsmasq-v1 DNSServer spec.image.local observed
+DNSServer/dns-server-dnsmasq-v1 DNSServer spec.image.public observed
 DNSServer/dns-server-dnsmasq-v1 DNSServer spec.implementation unobserved projector not built
 DNSServer/dns-server-dnsmasq-v1 DNSServer spec.machineRef unobserved projector not built
 DNSServer/dns-server-dnsmasq-v1 DNSServer spec.management unobserved projector not built
-DNSServer/dns-server-dnsmasq-v1 DNSServer spec.port unobserved projector not built
+DNSServer/dns-server-dnsmasq-v1 DNSServer spec.port proved service.postcondition-unmet each required probe must answer on the declared port
 Environment/controller-prerequisites Environment metadata.labels unobserved labels come from desired state
 Environment/controller-prerequisites Environment spec.containerClusters unobserved projector not built
 Environment/controller-prerequisites Environment spec.controller unobserved projector not built
@@ -873,14 +878,15 @@ MachineInstallProfile/os-package-tree-v1 MachineInstallProfile spec.subscription
 MachineInstallProfile/os-package-tree-v1 MachineInstallProfile spec.updates unobserved projector not built
 NTPServer/ntp-server-chrony-v1 NTPServer metadata.labels unobserved labels come from desired state
 NTPServer/ntp-server-chrony-v1 NTPServer spec.address unobserved projector not built
-NTPServer/ntp-server-chrony-v1 NTPServer spec.bindAddress unobserved projector not built
+NTPServer/ntp-server-chrony-v1 NTPServer spec.bindAddress proved service.postcondition-unmet explicit address the service probes its explicit bind address when one is declared
 NTPServer/ntp-server-chrony-v1 NTPServer spec.endpoints unobserved projector not built
-NTPServer/ntp-server-chrony-v1 NTPServer spec.image unobserved projector not built
+NTPServer/ntp-server-chrony-v1 NTPServer spec.image.local observed
+NTPServer/ntp-server-chrony-v1 NTPServer spec.image.public observed
 NTPServer/ntp-server-chrony-v1 NTPServer spec.implementation unobserved projector not built
 NTPServer/ntp-server-chrony-v1 NTPServer spec.machineRef unobserved projector not built
 NTPServer/ntp-server-chrony-v1 NTPServer spec.management unobserved projector not built
-NTPServer/ntp-server-chrony-v1 NTPServer spec.port unobserved projector not built
-NTPServer/ntp-server-chrony-v1 NTPServer spec.upstreamSources unobserved projector not built
+NTPServer/ntp-server-chrony-v1 NTPServer spec.port proved service.postcondition-unmet each required probe must answer on the declared port
+NTPServer/ntp-server-chrony-v1 NTPServer spec.upstreamSources observed
 OpenShiftCluster/cluster-install-agent-v1 OpenShiftCluster metadata.labels unobserved labels come from desired state
 OpenShiftCluster/cluster-install-agent-v1 OpenShiftCluster spec.distribution.release.channel unobserved the reported version does not prove a release channel
 OpenShiftCluster/cluster-install-agent-v1 OpenShiftCluster spec.distribution.release.image unobserved the reported version does not prove a release image
@@ -924,15 +930,16 @@ OpenShiftCluster/mirror-release-v1 OpenShiftCluster spec.nodes[].role unobserved
 OpenShiftCluster/mirror-release-v1 OpenShiftCluster spec.nodes[].taints unobserved projector not built
 OpenShiftCluster/mirror-release-v1 OpenShiftCluster spec.security unobserved projector not built
 Proxy/proxy-squid-v1 Proxy metadata.labels unobserved labels come from desired state
-Proxy/proxy-squid-v1 Proxy spec.allowedDestinations unobserved projector not built
-Proxy/proxy-squid-v1 Proxy spec.bindAddress unobserved projector not built
+Proxy/proxy-squid-v1 Proxy spec.allowedDestinations observed
+Proxy/proxy-squid-v1 Proxy spec.bindAddress proved service.postcondition-unmet explicit address the service probes its explicit bind address when one is declared
 Proxy/proxy-squid-v1 Proxy spec.connection unobserved projector not built
 Proxy/proxy-squid-v1 Proxy spec.endpoints unobserved projector not built
-Proxy/proxy-squid-v1 Proxy spec.image unobserved projector not built
+Proxy/proxy-squid-v1 Proxy spec.image.local observed
+Proxy/proxy-squid-v1 Proxy spec.image.public observed
 Proxy/proxy-squid-v1 Proxy spec.implementation unobserved projector not built
 Proxy/proxy-squid-v1 Proxy spec.machineRef unobserved projector not built
 Proxy/proxy-squid-v1 Proxy spec.management unobserved projector not built
-Proxy/proxy-squid-v1 Proxy spec.port unobserved projector not built
+Proxy/proxy-squid-v1 Proxy spec.port proved service.postcondition-unmet each required probe must answer on the declared port
 Registry/mirror-images-v1 Registry metadata.labels unobserved labels come from desired state
 Registry/mirror-images-v1 Registry spec.bindAddress unobserved projector not built
 Registry/mirror-images-v1 Registry spec.credentialsRef unobserved projector not built
@@ -947,15 +954,17 @@ Registry/mirror-images-v1 Registry spec.tlsVerification unobserved projector not
 Registry/mirror-images-v1 Registry spec.trustBundleRef unobserved projector not built
 Registry/mirror-images-v1 Registry spec.url unobserved projector not built
 Registry/registry-distribution-v1 Registry metadata.labels unobserved labels come from desired state
-Registry/registry-distribution-v1 Registry spec.bindAddress unobserved projector not built
+Registry/registry-distribution-v1 Registry spec.bindAddress proved service.postcondition-unmet explicit address the service probes its explicit bind address when one is declared
 Registry/registry-distribution-v1 Registry spec.credentialsRef unobserved projector not built
 Registry/registry-distribution-v1 Registry spec.endpoints unobserved projector not built
-Registry/registry-distribution-v1 Registry spec.image unobserved projector not built
+Registry/registry-distribution-v1 Registry spec.image.local observed
+Registry/registry-distribution-v1 Registry spec.image.public observed
 Registry/registry-distribution-v1 Registry spec.implementation unobserved projector not built
 Registry/registry-distribution-v1 Registry spec.machineRef unobserved projector not built
 Registry/registry-distribution-v1 Registry spec.management unobserved projector not built
-Registry/registry-distribution-v1 Registry spec.port unobserved projector not built
-Registry/registry-distribution-v1 Registry spec.tls unobserved projector not built
+Registry/registry-distribution-v1 Registry spec.port proved service.postcondition-unmet each required probe must answer on the declared port
+Registry/registry-distribution-v1 Registry spec.tls.minVersion observed
+Registry/registry-distribution-v1 Registry spec.tls.secretRef unobserved the certificate reference names bound Secret material
 Registry/registry-distribution-v1 Registry spec.tlsVerification unobserved projector not built
 Registry/registry-distribution-v1 Registry spec.trustBundleRef unobserved projector not built
 Registry/registry-distribution-v1 Registry spec.url unobserved projector not built

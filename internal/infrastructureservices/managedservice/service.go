@@ -416,6 +416,9 @@ func (s Service[R, E]) run(ctx context.Context, execution lifecycle.Execution, o
 		return lifecycle.RunResult{}, err
 	}
 	values := map[string]string{}
+	if execution.Projecting && operation == lifecycle.ObserveOperation {
+		values["projection"] = "1"
+	}
 	if fingerprint != "" {
 		values["fingerprint"] = fingerprint
 	}
@@ -498,5 +501,5 @@ func (Service[R, E]) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 }
 
 func (s Service[R, E]) FieldCoverage() []lifecycle.FieldCoverage {
-	return lifecycle.AuthoredFieldCoverage(api.Kind(s.port.Kind))
+	return serviceFieldCoverage(api.Kind(s.port.Kind))
 }

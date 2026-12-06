@@ -8,6 +8,40 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
+func TestProvedListenerFieldsCoverOnlyRetainedFrozenValues(t *testing.T) {
+	catalog := func(port string) api.Catalog {
+		listener := api.MapValue(field("name", api.StringValue("http")), field("port", api.IntegerValue(port)),
+			field("protocol", api.StringValue("http")))
+		object := api.NewObject(api.ArtifactServer, "assets", api.Value{}, api.MapValue(field("listeners", api.ListValue(listener))))
+		return api.NewCatalog([]api.Object{object})
+	}
+	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: string(api.ArtifactServer), Object: "assets"}}
+	rows := []FieldCoverage{
+		{Kind: api.ArtifactServer, Path: "spec.listeners[].port", Class: CoverageProved, EveryEntry: true},
+		{Kind: api.ArtifactServer, Path: "spec.listeners[].protocol", Class: CoverageProved, EveryEntry: true},
+	}
+	selected := retainedProofPaths(rows, block, catalog("8443"), catalog("9443"))
+	if len(selected) != 0 {
+		t.Fatalf("the listener proof carried across a changed socket: %v", selected)
+	}
+	selected = retainedProofPaths(rows, block, catalog("8443"), catalog("8443"))
+	if len(selected) != 2 || !selected["spec.listeners[http].protocol"] || !selected["spec.listeners[http].port"] {
+		t.Fatalf("the retained listener proof reported %v", selected)
+	}
+}
+
+func TestProvedBindAddressRequiresANonWildcardAddress(t *testing.T) {
+	for address, want := range map[string]bool{"192.0.2.1": true, "0.0.0.0": false, "::": false, "": false} {
+		block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: string(api.Proxy), Object: "proxy"}}
+		rows := []FieldCoverage{{Kind: api.Proxy, Path: "spec.bindAddress", Class: CoverageProved, ExplicitAddress: true}}
+		object := api.NewObject(api.Proxy, "proxy", api.Value{}, api.MapValue(field("bindAddress", api.StringValue(address))))
+		catalog := api.NewCatalog([]api.Object{object})
+		if seen := retainedProofPaths(rows, block, catalog, catalog)["spec.bindAddress"]; seen != want {
+			t.Fatalf("address %q proof = %t, want %t", address, seen, want)
+		}
+	}
+}
+
 func TestAProvedNameCoversEachRetainedMemberOfItsFrozenList(t *testing.T) {
 	catalog := func(names ...string) api.Catalog {
 		var nodes []api.Value

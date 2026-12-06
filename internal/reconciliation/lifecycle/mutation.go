@@ -111,6 +111,13 @@ func ObserveBlock[R any](ctx context.Context, m Mutation[R], execution Execution
 	reading := m.Reading(request, execution.Block.RequestDigest)
 	effect, refused := ReadEffect(reading, verb, result.Evidence)
 	observation := Observation{Effect: effect, Evidence: result.Evidence}
+	if execution.Projecting && verb == reconciliation.Apply {
+		if len(result.Produced) != 0 {
+			observation.withheldProjection = len(result.Projected) != 0
+		} else {
+			observation.Projected = result.Projected
+		}
+	}
 	if effect == reconciliation.EffectPartial && reading.Presence != nil {
 		if found := diagnostics.Of(reading.Presence(result.Evidence)); len(found) != 0 {
 			observation.Shortfall = found[0].Message
@@ -148,7 +155,7 @@ func (s Service) observeForReport(ctx context.Context, store recordReader, head 
 	}
 	if borrowed.Load() || produced {
 		observation.Shortfall, observation.Unknown = "", nil
-		observation.withheldProjection = len(observation.Projected) != 0
+		observation.withheldProjection = observation.withheldProjection || len(observation.Projected) != 0
 		observation.Projected = nil
 	}
 	if observation.Shortfall != "" && carriesLent([][]byte{[]byte(observation.Shortfall)}, execution.Material) {

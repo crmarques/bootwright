@@ -417,8 +417,9 @@ func TestAnObservedDiffKeepsThePartialShortfallWithoutAProjector(t *testing.T) {
 
 type borrowedObservationCapability struct {
 	*lendingCapability
-	effect  reconciliation.EffectState
-	explain bool
+	effect   reconciliation.EffectState
+	explain  bool
+	withheld bool
 }
 
 func (c borrowedObservationCapability) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []OwnedBlock) (Unresolved, bool) {
@@ -436,7 +437,8 @@ func (c borrowedObservationCapability) Observe(ctx context.Context, execution Ex
 	}
 	detail := materialText(material)
 	material.Clear()
-	return Observation{Effect: c.effect, Shortfall: detail, Unknown: &UnknownCause{Kind: UnknownDriftedFrozen, Detail: detail}}, nil
+	return Observation{Effect: c.effect, Shortfall: detail, Unknown: &UnknownCause{Kind: UnknownDriftedFrozen, Detail: detail},
+		withheldProjection: c.withheld}, nil
 }
 
 func TestAnObservationCannotDiscloseItsProducedInput(t *testing.T) {
@@ -471,6 +473,14 @@ func TestAnObservationCannotDiscloseItsProducedInput(t *testing.T) {
 	if consumer.Real.Reason != "another owner holds the fixture" || consumer.Real.Remedy != "correct the ownership" {
 		t.Fatal("the borrowed material hid the independent evidence explanation")
 	}
+	capability.effect, capability.withheld = reconciliation.EffectPartial, true
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: capability} })
+	result, err := f.service.Diff(context.Background(), DiffRequest{ContextName: "lab", Observe: true})
+	if result != nil {
+		t.Fatal("a capability that borrowed and returned material lost the withheld projection")
+	}
+	refusedWith(t, err, "plan.capability-defect", "a projection of block consumer carries Secret material, so diff shows nothing",
+		"run bootwright diff --context lab without --observe, and report this defect")
 }
 
 func TestAPartialEffectStillProjects(t *testing.T) {

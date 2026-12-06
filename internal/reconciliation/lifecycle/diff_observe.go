@@ -343,14 +343,14 @@ func observationReading(contextName string, block reconciliation.Block, observat
 func (s Service) projectReadings(read *diffRead, blocks []reconciliation.Block, readings map[string]blockReading, material stepMaterial) error {
 	for _, block := range blocks {
 		reading := readings[block.ID]
+		if reading.withheldProjection {
+			return projectionMaterialRefusal(block.ID, read.context.Name)
+		}
 		if reading.state != sidePresent && reading.state != sidePartial || read.appliedReason != "" {
 			continue
 		}
 		capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
 		projector, ok := capability.(Projector)
-		if reading.withheldProjection {
-			return projectionMaterialRefusal(block.ID, read.context.Name)
-		}
 		if len(reading.projectionReading) > MaxProjectionReading {
 			readings[block.ID] = unreadableProjection(block.ID)
 			continue

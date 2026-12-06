@@ -119,18 +119,23 @@ func admissible(coverage []FieldCoverage, discovers []api.Kind, applied api.Cata
 }
 
 func provedListKey(path string, shape *api.Shape) ([]string, string) {
-	list, key, named := strings.Cut(strings.TrimPrefix(path, "spec."), "[].")
-	if !named || key == "" {
+	parts, key, field := namedListField(path, shape)
+	if key != field {
 		return nil, ""
+	}
+	return parts, key
+}
+
+func namedListField(path string, shape *api.Shape) ([]string, string, string) {
+	list, field, named := strings.Cut(strings.TrimPrefix(path, "spec."), "[].")
+	if !named || field == "" || strings.Contains(field, "[]") {
+		return nil, "", ""
 	}
 	parts := strings.Split(list, ".")
 	for _, part := range parts {
 		shape = childShape(shape, part)
 	}
-	if key != nameKey(shape) {
-		return nil, ""
-	}
-	return parts, key
+	return parts, nameKey(shape), field
 }
 
 // A projector can address observed fields by a list key whose full set the

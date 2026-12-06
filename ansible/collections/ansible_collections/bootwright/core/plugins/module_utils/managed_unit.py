@@ -59,7 +59,7 @@ def refused_by(refusals):
     return refused
 
 
-def managed_unit_capability(name, subject, refusals, list_key, entry):
+def managed_unit_capability(name, subject, refusals, list_key, entry, projection=None):
     """One managed unit's protocol: its presence, absence and completion, and the capability publishing them.
 
     `list_key` names the evidence list of what the listeners answered and
@@ -123,6 +123,7 @@ def managed_unit_capability(name, subject, refusals, list_key, entry):
         completion,
         phases=adapter_protocol.REFUSING_PHASES,
         refusals=refused,
+        projection=projection,
     )
     return SimpleNamespace(
         presence=presence, absence=absence, completion=completion, refused=refused,

@@ -148,25 +148,38 @@ def read_regular(path):
     return data
 
 
-def started_after(runner, name, unit_path, paths):
-    """Whether the running container started from the unit and files now on the host.
+def started_content(runner, name, unit_path, paths):
+    """Prove the exact startup files."""
+    started = container_content(runner, name)
+    return startup_snapshot(unit_path, paths, started)
 
-    A daemon keeps what it read at its start, so a file published since is one
-    the service does not run. The container's content label names what it
-    started from; a label or a file that cannot be read proves nothing. No
-    start time is compared, so a host clock stepped back changes nothing.
-    """
+
+def startup_snapshot(unit_path, paths, started, capture=None):
+    """Verify optional settings against the startup digest of one container."""
     if not all(os.path.isabs(path) for path in [unit_path] + list(paths)):
         raise ValueError("path")
-    started = container_content(runner, name)
     if started is None:
-        return False
+        return False, "", None
+    selected = None
     try:
         unit = read_regular(unit_path).decode("utf-8")
-        files = {path: hashlib.sha256(read_regular(path)).hexdigest() for path in paths}
+        files = {}
+        for path in paths:
+            data = read_regular(path)
+            files[path] = hashlib.sha256(data).hexdigest()
+            if path == capture:
+                selected = data
     except (OSError, UnicodeDecodeError):
-        return False
-    return started == unit_content.content_digest(unit, files)
+        return False, "", None
+    if started != unit_content.content_digest(unit, files):
+        return False, "", None
+    return True, unit, selected
+
+
+def started_after(runner, name, unit_path, paths):
+    """Whether the daemon started from the unit and files now on the host."""
+    matches, unused_unit, unused_content = started_content(runner, name, unit_path, paths)
+    return matches
 
 
 def observe(runner, request, runs_from=()):

@@ -2453,7 +2453,8 @@ fields without a projection. Completion means an answering read proved
 the frozen request present. Readiness remains a note. A comparable reading
 that proves a frozen field differs reads unknown with cause `drifted-frozen`.
 The OpenShift installation proof checks the release and every declared node
-name. The placement projection can use those same names to address labels and
+name. An artifact server's proof covers the name, port and protocol of
+each declared listener. The placement projection can use recorded node names to address labels and
 taints once it repeats the applied list's complete key set. A partial reading
 can name an answering cluster's reported release or the declared nodes the
 read could not confirm.
@@ -4752,6 +4753,20 @@ projection claiming any other field is refused as above.
 | `storage-ceph-core-v1` | `CephPool` | `spec.replicated.size`, `spec.replicated.minSize`, `spec.application`, `spec.autoscale.mode`, `spec.quota.maxBytes`, `spec.quota.maxObjects` | a pool's own block |
 | `storage-ceph-core-v1` | `CephPool`, discovered | `spec.clusterRef`, `spec.nativeName` and the fields above | the cluster block's pools that no applied object declares or derives, each named `<cluster>-<pool>` when the applied revision declares several clusters |
 | `storage-ceph-core-v1` | `CephCluster` | `spec.services[]` of `service_type` `osd`, `spec.topology.nodes[].name`, `spec.topology.nodes[].fqdn`, `spec.topology.nodes[].labels`, `spec.topology.nodes[].location`, `spec.topology.nodes[].site`, `spec.image.base`, `spec.image.version` | unplaced OSDs and live orchestrator host settings, including undeclared hosts. Image fields depend on the running monitors and managers reporting one image. A digest cannot establish a tag |
+
+A managed-service comparison uses the running container's image and settings
+from a configuration bound to that container's startup digest. It leaves the
+settings unread when it cannot establish that the container uses the file.
+Probes prove the declared listener ports and the explicit bind address they
+reach. A wildcard bind remains uncompared.
+
+| Implementation | Object | Observed fields |
+| --- | --- | --- |
+| `dns-server-dnsmasq-v1` | `DNSServer` | `spec.image.local`, `spec.image.public`, `spec.forwarders`, `spec.forwardZones` |
+| `ntp-server-chrony-v1` | `NTPServer` | `spec.image.local`, `spec.image.public`, `spec.upstreamSources` |
+| `proxy-squid-v1` | `Proxy` | `spec.image.local`, `spec.image.public`, `spec.allowedDestinations` |
+| `registry-distribution-v1` | `Registry` | `spec.image.local`, `spec.image.public`, `spec.tls.minVersion` |
+| `artifact-server-nginx-v1` | `ArtifactServer` | `spec.image.local`, `spec.image.public`, `spec.tls.minVersion` |
 
 Not yet met: a guest whose profile declares data disks and also holds a disk attached by hand reads unknown; tracked as [B1119](milestones/backlog.md#b1119).
 

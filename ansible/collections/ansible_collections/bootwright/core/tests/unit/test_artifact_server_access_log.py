@@ -12,6 +12,8 @@ from __future__ import annotations
 import pathlib
 import re
 
+from ansible_collections.bootwright.core.plugins.module_utils import managed_service_projection
+
 GOLDEN = (pathlib.Path(__file__).resolve().parent / "goldens" / "templates" / "infra_managed_service"
           / "nginx.conf")
 FIELDS = {"$remote_addr", "$time_iso8601", "$ssl_protocol", "$ssl_cipher", "$request_method", "$status",
@@ -36,3 +38,7 @@ def test_the_artifact_server_logs_each_request_without_its_uri():
     assert [line for line in lines if "$uri" in line] == ["try_files $uri =404;"] * 2
     assert "error_log /dev/stderr warn;" in lines
     assert "access_log off;" not in lines
+
+
+def test_the_rendered_artifact_server_configuration_projects_its_tls_minimum():
+    assert managed_service_projection.artifact_settings(GOLDEN.read_text(encoding="utf-8")) == {"minVersion": "TLSv1.2"}

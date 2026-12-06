@@ -649,6 +649,10 @@ type FieldCoverage struct {
 	SelectedBy string
 	// WholeSet proves the set of values without associating values with entry names.
 	WholeSet bool
+	// EveryEntry proves the named field separately for each declared entry.
+	EveryEntry bool
+	// ExplicitAddress requires a non-wildcard address before a probe can prove that field.
+	ExplicitAddress bool
 }
 
 type ProjectionHolder struct {

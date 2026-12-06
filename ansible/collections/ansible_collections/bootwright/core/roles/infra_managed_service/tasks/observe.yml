@@ -12,15 +12,18 @@
     request: '{{ bootwright_managed_service_request }}'
     runs_from: '{{ omit if infra_managed_service_artifact_server else infra_managed_service_runs_from }}'
     readiness: true
+    projection: '{{ true if infra_managed_service_projecting | bool else omit }}'
     attempts: 1
   register: infra_managed_service_observation_open
   when: bootwright_managed_service_request.credentialsRef is not defined
+  no_log: '{{ infra_managed_service_projecting | bool }}'
 
 - name: Observe the managed service without changing it with its client credential
   bootwright.core.infra_service_inspect:
     request: '{{ bootwright_managed_service_request }}'
     runs_from: '{{ infra_managed_service_runs_from }}'
     readiness: true
+    projection: '{{ true if infra_managed_service_projecting | bool else omit }}'
     attempts: 1
     authorization: >-
       {{ (lookup('ansible.builtin.file', material.clientUsername, rstrip=false) ~ ':'
@@ -42,6 +45,7 @@
     observation: '{{ infra_managed_service_observed.observation }}'
     answers: '{{ infra_managed_service_observed.answers | default(omit) }}'
     listeners: '{{ infra_managed_service_observed.listeners | default(omit) }}'
+    projection: '{{ infra_managed_service_observed.projection | default(omit) }}'
     removed: >-
       {{ not infra_managed_service_observed.observation.unit
          and not infra_managed_service_observed.observation.containerPresent

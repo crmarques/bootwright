@@ -489,6 +489,7 @@ binding Proxy proxy-squid-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
   Hosts
+  Projector
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
@@ -498,6 +499,7 @@ binding DNSServer dns-server-dnsmasq-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
   Hosts
+  Projector
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
@@ -507,6 +509,7 @@ binding NTPServer ntp-server-chrony-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
   Hosts
+  Projector
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
@@ -516,6 +519,7 @@ binding Registry registry-distribution-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
   Hosts
+  Projector
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
@@ -525,6 +529,7 @@ binding ArtifactServer artifact-server-nginx-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
   Hosts
+  Projector
   SecretClassifier
   SecretReferencer
   UnsupportedReporter

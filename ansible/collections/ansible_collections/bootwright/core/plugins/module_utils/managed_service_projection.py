@@ -1,0 +1,297 @@
+"""Read bounded settings the managed container's startup attestation covers."""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+
+from ansible_collections.bootwright.core.plugins.module_utils import infra_service
+from ansible_collections.bootwright.core.plugins.module_utils import unit_content
+from ansible_collections.bootwright.core.plugins.module_utils.adapter_protocol import MAX_LINE
+from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
+
+
+DNS_NAME = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z")
+IMAGE = re.compile(r"[A-Za-z0-9.:\[\]-]+(?:/[a-z0-9._-]+)+(?::[A-Za-z0-9_.-]{1,128}|@sha256:[a-f0-9]{64})\Z")
+IDENTITY = '{{.ID}} {{.State.Running}} {{.ImageName}} {{with index .Config.Labels "%s"}}{{.}}{{else}}-{{end}}' % unit_content.LABEL
+
+
+def dns_name(value):
+    return len(value) <= 253 and DNS_NAME.fullmatch(value) is not None
+
+
+def valid_host(value):
+    try:
+        ip_address(value)
+    except ValueError:
+        return dns_name(value)
+    return True
+
+
+def lines(configuration):
+    return [line.strip() for line in configuration.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+
+
+def dns_settings(configuration):
+    known = {"listen-address", "port", "bind-interfaces", "no-resolv", "no-hosts", "domain-needed", "bogus-priv",
+             "local", "address", "host-record", "server"}
+    configured = [line.partition("=") for line in lines(configuration)]
+    if any(key not in known for key, _, _ in configured) or ("no-resolv", "", "") not in configured:
+        return None
+    forwarders, zones = set(), {}
+    for key, _, value in configured:
+        if key != "server":
+            continue
+        if value.startswith("/"):
+            zone, sep, ip = value[1:].partition("/")
+            if not sep or not dns_name(zone):
+                return None
+            zones.setdefault(zone, set()).add(ip_address(ip))
+        else:
+            forwarders.add(ip_address(value))
+    if len(forwarders) > 256 or len(zones) > 128 or any(len(ips) > 256 for ips in zones.values()):
+        return None
+    return {"forwarders": sorted(forwarders), "forwardZones": [{"domain": domain, "forwarders": sorted(ips)}
+                                                               for domain, ips in sorted(zones.items())]}
+
+
+def ip_address(value):
+    address = ipaddress.ip_address(value)
+    if getattr(address, "scope_id", None):
+        raise ValueError("unqualified address")
+    return str(address)
+
+
+def ntp_settings(configuration):
+    allowed = {"bindaddress", "port", "cmdport", "allow", "local", "server"}
+    fields = [line.split() for line in lines(configuration)]
+    if any(parts[0] not in allowed or parts[0] == "server" and (len(parts) != 3 or parts[2] != "iburst") for parts in fields):
+        return None
+    sources = {parts[1] for parts in fields if parts[0] == "server"}
+    if len(sources) > 256 or not all(valid_host(source) for source in sources):
+        return None
+    return {"upstreamSources": sorted(sources)}
+
+
+def proxy_settings(configuration):
+    access, acls = [], {}
+    for parts in (row.split() for row in lines(configuration)):
+        if parts[0] in ("include", "acl_file", "if", "else", "endif"):
+            return None
+        if parts[0] == "http_access":
+            access.append(parts)
+        if parts[0] == "acl" and len(parts) >= 4:
+            acls.setdefault(parts[1], []).append(parts[2:])
+    if (acls.get("bootwright_local_destinations") != [["dst", "127.0.0.0/8", "0.0.0.0/32", "::1/128", "::/128"]]
+            or acls.get("bootwright_link_local_destinations") != [["dst", "169.254.0.0/16", "fe80::/10"]]
+            or "manager" in acls):
+        return None
+    denies = [["http_access", "deny", target] for target in ("manager", "bootwright_local_destinations", "bootwright_link_local_destinations")]
+    if access[:3] != denies or access[-1:] != [["http_access", "deny", "all"]]:
+        return None
+    allows = access[3:-1]
+    if allows == [["http_access", "allow", "bootwright_clients"]]:
+        return {"allowedDestinations": []}
+    if not 0 < len(allows) <= 256:
+        return None
+    result = set()
+    for rule in allows:
+        if len(rule) != 5 or rule[:3] != ["http_access", "allow", "bootwright_clients"]:
+            return None
+        suffix = rule[3].removeprefix("bootwright_destination_")
+        if re.fullmatch(r"[1-9][0-9]*", suffix) is None or not rule[3].startswith("bootwright_destination_"):
+            return None
+        target = acl_values(acls, rule[3], "dstdomain", "-n")
+        ports = acl_values(acls, rule[4], "port")
+        if not target or not valid_host(target[0]) or len(target) > 2 or len(target) == 2 and target[1] != "[" + target[0] + "]":
+            return None
+        if rule[4] == "bootwright_port_web" and ports == ["80", "443"]:
+            result.add(target[0])
+        elif rule[4] == "bootwright_port_" + suffix and ports and len(ports) == 1 and ports[0].isdigit() and 0 < int(ports[0]) <= 65535:
+            address = "[" + target[0] + "]" if ":" in target[0] else target[0]
+            result.add(address + ":" + ports[0])
+        else:
+            return None
+    return {"allowedDestinations": sorted(result)}
+
+
+def acl_values(acls, name, *prefix):
+    values = acls.get(name, [])
+    start = list(prefix)
+    return values[0][len(start):] if len(values) == 1 and values[0][:len(start)] == start else None
+
+
+NGINX_DIRECTIVES = {
+    "user", "worker_processes", "error_log", "pid", "worker_connections", "include", "default_type", "log_format",
+    "access_log", "server_tokens", "sendfile", "keepalive_timeout", "listen", "ssl_certificate", "ssl_certificate_key",
+    "ssl_protocols", "ssl_prefer_server_ciphers", "ssl_session_timeout", "root", "autoindex", "try_files",
+}
+
+
+def artifact_settings(configuration):
+    blocks, minimum = [], set()
+    mime_included = http_seen = False
+    listen, protocol = "", ""
+    for line in lines(configuration):
+        if line.endswith(" {"):
+            if line not in ("http {", "events {", "server {", "location / {"):
+                return None
+            kind = line.split()[0]
+            if kind == "http" and not blocks and not http_seen:
+                http_seen = True
+            elif (kind, blocks) not in (("events", []), ("server", ["http"]), ("location", ["http", "server"])):
+                return None
+            blocks.append(kind)
+        elif line == "}":
+            if not blocks:
+                return None
+            if blocks.pop() == "server":
+                if not listen or (listen == "tls") != bool(protocol):
+                    return None
+                if protocol:
+                    minimum.add(protocol)
+                listen, protocol = "", ""
+        elif "{" in line or "}" in line or not line.endswith(";") or line.count(";") != 1 or line.split()[0] not in NGINX_DIRECTIVES:
+            return None
+        elif line.split()[0] == "include":
+            if blocks != ["http"] or line != "include /etc/nginx/mime.types;" or mime_included:
+                return None
+            mime_included = True
+        elif line.split()[0] == "listen":
+            options = line.removesuffix(";").split()
+            if blocks != ["http", "server"] or listen or not line.endswith(";") or len(options) not in (2, 3):
+                return None
+            if len(options) == 3 and options[2] != "ssl":
+                return None
+            listen = "tls" if len(options) == 3 else "plain"
+        elif line.split()[0] == "ssl_protocols":
+            protocols = line.removesuffix(";").split()[1:]
+            if blocks != ["http", "server"] or protocol or not line.endswith(";"):
+                return None
+            if protocols not in (["TLSv1.3"], ["TLSv1.2", "TLSv1.3"]):
+                return None
+            protocol = protocols[0]
+    return {"minVersion": minimum.pop()} if not blocks and http_seen and len(minimum) == 1 else None
+
+
+def registry_settings(configuration):
+    # Interpret only conventional indentation and simple scalar keys, never
+    # YAML's alias, tag, sequence or composite forms.
+    parents, values = [], {}
+    for line in configuration.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        parsed = re.fullmatch(r"( *)[a-zA-Z][a-zA-Z0-9_]*:(?: +[^&*! ].*)?", line)
+        if parsed is None:
+            return None
+        indent = len(parsed[1])
+        if indent % 2 or indent // 2 > len(parents):
+            return None
+        del parents[indent // 2:]
+        key, _, value = line.strip().partition(":")
+        field = tuple(parents + [key])
+        if field in values:
+            return None
+        values[field] = value.strip()
+        if not value.strip():
+            parents.append(key)
+    minimum = {"tls1.2": "TLSv1.2", "tls1.3": "TLSv1.3"}.get(values.get(("http", "tls", "minimumtls")))
+    return {"minVersion": minimum} if minimum else None
+
+
+SERVICES = {
+    "dns-server-dnsmasq-v1": ("dnsmasq.conf", "/etc/dnsmasq.conf", "/usr/sbin/dnsmasq",
+                              r"--keep-in-foreground --conf-file=/etc/dnsmasq.conf", dns_settings),
+    "ntp-server-chrony-v1": ("chrony.conf", "/etc/chrony/chrony.conf", "/usr/sbin/chronyd",
+                            r"-d -x -[46] -f /etc/chrony/chrony.conf", ntp_settings),
+    "proxy-squid-v1": ("squid.conf", "/etc/squid/squid.conf", "/usr/sbin/squid",
+                       r"-f /etc/squid/squid.conf -N", proxy_settings),
+    "registry-distribution-v1": ("config.yml", "/etc/distribution/config.yml", "/bin/registry",
+                                 r"serve /etc/distribution/config.yml", registry_settings),
+    "artifact-server-nginx-v1": ("nginx.conf", "/etc/nginx/nginx.conf", "/usr/sbin/nginx",
+                                 r'-g "daemon off;"', artifact_settings),
+}
+
+
+UNIT_FIELDS = {
+    "[Unit]": {"Description", "After", "Wants"},
+    "[Container]": {"Image", "ContainerName", "Label", "Network", "User", "Entrypoint", "Exec", "Environment",
+                    "SecurityLabelLevel", "Volume", "Tmpfs"},
+    "[Service]": {"Restart", "TimeoutStartSec"},
+    "[Install]": {"WantedBy"},
+}
+
+
+def runs_configuration(unit, root, source, destination, executable, arguments):
+    section, sections, fields = "", set(), {}
+    for line in lines(unit):
+        if line in UNIT_FIELDS:
+            if line in sections:
+                return False
+            sections.add(line)
+            section = line
+            continue
+        key, delimiter, value = line.partition("=")
+        if not delimiter or key not in UNIT_FIELDS.get(section, ()):
+            return False
+        if section == "[Container]":
+            fields.setdefault(key, []).append(value)
+    entry, execution = fields.get("Entrypoint"), fields.get("Exec", [])
+    config = source + ":" + destination + ":ro,Z"
+    volumes = fields.get("Volume", [])
+    allowed = {config}
+    if destination == "/etc/nginx/nginx.conf":
+        allowed.update(root + "/" + name + ":" + root + "/" + name + ":ro,Z" for name in ("tls", "public"))
+    if destination == "/etc/distribution/config.yml":
+        allowed.update({root + "/tls:/etc/distribution/tls:ro,Z", root + "/auth:/etc/distribution/auth:ro,Z",
+                        root + "/data:/var/lib/registry"})
+    return (entry == [executable] and len(execution) == 1 and re.fullmatch(arguments, execution[0]) is not None
+            and config in volumes and len(set(volumes)) == len(volumes) and set(volumes) <= allowed
+            and all(value == "OTEL_TRACES_EXPORTER=none" for value in fields.get("Environment", []))
+            and fields.get("Tmpfs", []) in ([], ["/var/log/squid:rw,nosuid,nodev,noexec,size=64m,mode=1777"]))
+
+
+def running_container(runner, name):
+    code, result = infra_service.podman(runner, ["inspect", "--type", "container", "--format", IDENTITY, name])
+    if code != 0 or len(result) > 2048:
+        return None
+    fields = result.split()
+    if len(fields) != 4 or fields[1] != "true" or re.fullmatch(r"[a-f0-9]{64}", fields[0]) is None:
+        return None
+    if IMAGE.fullmatch(fields[2]) is None or fields[3] != "-" and re.fullmatch(r"[a-f0-9]{64}", fields[3]) is None:
+        return None
+    return fields
+
+
+def observe_projection(runner, request, observation, paths):
+    if observation.get("unit") != "active" or not observation.get("container"):
+        return None
+    instance = running_container(runner, request["unit"])
+    if instance is None or instance[2] != observation["container"]:
+        return None
+    image, digest = instance[2:]
+    result = {"version": "1", "image": image}
+    implementation = request.get("implementation") or request.get("version")
+    selected = SERVICES.get(implementation)
+    if not selected or digest == "-" or image != request["image"] or not observation.get("startedAfterFiles"):
+        return result
+    basename, destination, executable, arguments, settings = selected
+    root = request["contentRoot"]
+    source = root + "/config/" + basename
+    if source not in paths:
+        return result
+    unit = infra_service.UNIT_DIRECTORY + request["unit"] + ".container"
+    matched, definition, contents = infra_service.startup_snapshot(unit, paths, digest, source)
+    if running_container(runner, request["unit"]) != instance:
+        return None
+    if not matched or contents is None or not runs_configuration(definition, root, source, destination, executable, arguments):
+        return result
+    try:
+        fields = settings(contents.decode("ascii"))
+    except ValueError:
+        return result
+    if fields is not None:
+        with_settings = dict(result, settings=fields)
+        if len(canonical(with_settings)) <= MAX_LINE:
+            return with_settings
+    return result

@@ -28,6 +28,10 @@ options:
     type: list
     elements: str
     default: []
+  projection:
+    description: Read bounded settings from the container's proved startup configuration.
+    type: bool
+    default: false
   readiness:
     description: Whether to prove the service answers.
     type: bool
@@ -125,6 +129,7 @@ import socket
 import time
 
 from ansible.module_utils.basic import AnsibleModule
+from ansible_collections.bootwright.core.plugins.module_utils import managed_service_projection
 from ansible_collections.bootwright.core.plugins.module_utils import artifact_server
 from ansible_collections.bootwright.core.plugins.module_utils.host_addresses import bind_address_assigned
 from ansible_collections.bootwright.core.plugins.module_utils.infra_service import (
@@ -238,6 +243,7 @@ def main():
             "request": {"type": "dict", "required": True},
             "runs_from": {"type": "list", "elements": "str", "default": []},
             "readiness": {"type": "bool", "default": False},
+            "projection": {"type": "bool", "default": False},
             "foreign": {"type": "bool", "default": False},
             "bind_address": {"type": "bool", "default": False},
             "attempts": {"type": "int", "default": 30},
@@ -276,6 +282,11 @@ def main():
             result.update(listener_readiness(module.params, request, attempts))
         else:
             result.update(service_readiness(module.params, request, attempts, observation))
+    if module.params["projection"]:
+        paths = artifact_server.running_files(request) if server else module.params["runs_from"]
+        projection = managed_service_projection.observe_projection(command_runner(), request, observation, paths)
+        if projection is not None:
+            result["projection"] = projection
     module.exit_json(**result)
 
 

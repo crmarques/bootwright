@@ -59,11 +59,15 @@ def probe_targets(request):
     return sorted(targets, key=lambda item: (item["name"], item["address"]))
 
 
+def running_files(request):
+    paths = [request["contentRoot"] + "/config/nginx.conf"]
+    if any(listener["protocol"] == "https" for listener in request["listeners"]):
+        paths.extend(request["contentRoot"] + "/tls/" + name for name in ("server.crt", "server.key"))
+    return paths
+
+
 def observe(runner, request):
     """Bounded read-only observation of everything this capability owns."""
-    runs_from = [request["contentRoot"] + "/config/nginx.conf"]
-    if any(listener["protocol"] == "https" for listener in request["listeners"]):
-        runs_from.extend(request["contentRoot"] + "/tls/" + name for name in ("server.crt", "server.key"))
-    observation = infra_service.observe(runner, request, runs_from)
+    observation = infra_service.observe(runner, request, running_files(request))
     observation["unitDigest"] = digest_file(infra_service.UNIT_DIRECTORY + request["unit"] + ".container")
     return observation
