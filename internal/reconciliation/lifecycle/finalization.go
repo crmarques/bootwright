@@ -48,6 +48,7 @@ func finalization(ctx context.Context, store decisionRecords, verb reconciliatio
 // give; no decision after the mark reads the evidence, reservations or Secret
 // bindings it also completes.
 func (d decider) afterFinalization(ctx context.Context, view View, verb reconciliation.Verb, selection reconciliation.Selection, marked operationPlan) (operationPlan, error) {
+	d.selection = selection
 	d = d.carrying(marked)
 	next, err := finalState(marked.plan, marked.states)
 	if err != nil {
