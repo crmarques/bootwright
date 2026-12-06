@@ -2167,6 +2167,18 @@ beside it ([Update within release](#update-within-release)).
 
 ## Update within release
 
+The managed-OS `PackageOrigin` fact describes which source can account for
+the installed RHEL packages. It distinguishes a hosted DVD, managed
+Satellite, Red Hat CDN, external registration, configured RHEL repository,
+combined update sources, or a missing source. A hosted-DVD install that
+keeps its DVD packages has the DVD's origin. An installation that updates
+its packages uses its registration and enabled configured RHEL
+repositories to establish the origin. Consumers can identify their own application repository IDs so
+that those repositories do not count as RHEL update sources. A provided
+Machine takes its origin from its own registration or repository selection
+when declared, with the bootstrap profile as the package-source fallback
+when compatible with its update policy.
+
 A profile whose `spec.updates.policy` is `withinRelease`, the default, updates
 the installed system inside its `os-install-<machine>` block: every installed
 package moves to the newest version its update sources offer within the

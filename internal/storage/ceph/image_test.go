@@ -315,6 +315,7 @@ func TestImageRequestGoldenIsTheAdapterCall(t *testing.T) {
 func TestAFailedResolutionKeepsItsAdapterOutputInTheAttempt(t *testing.T) {
 	block := imageBlock(t, "example", PinnedRepository+":"+PinnedTag)
 	e := imageExecution(block)
+	e.Operation = "op-" + strings.Repeat("a", 32)
 	e.Attempt = 2
 	output := &bytes.Buffer{}
 	e.Output = output

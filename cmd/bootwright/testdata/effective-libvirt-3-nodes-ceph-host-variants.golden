@@ -273,7 +273,7 @@ spec:
     - serverRef: lab-ntp
       endpointRef: ip
   updates:
-    policy: withinRelease
+    policy: none
 ---
 apiVersion: bootwright.io/v1alpha1
 kind: Network

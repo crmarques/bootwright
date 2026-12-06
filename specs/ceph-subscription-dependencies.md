@@ -21,73 +21,46 @@ this page does not state follows [frozen release and trust](ceph.md#frozen-relea
 
 ## Selection and request
 
-Each host's source follows its own Machine's install profile, so one cluster
-may mix hosted-DVD and subscription hosts. Any other package source refuses
-`ceph.package-source-unsupported` at plan, naming both sources as the remedy. A provided
-host takes the source the bootstrap Machine's install profile selects. Under a subscription-sourced
-bootstrap profile that is the profile's Satellite, reached through the
-registration the host's operator made, because this executable registers no
-provided host and unregisters none. Under a Satellite-updated `hostedTree`
-profile a provided host keeps the bootstrap Machine's hosted DVD. A provided
-Machine that declares a
-[provided registration](managed-os.md#provided-registration) takes its own
-Entitlement's Satellite under either bootstrap profile, after that
-registration converged. A subscription host holding no repository the
-[Repositories](#repositories) section admits beneath its content root refuses
-`packages`, its remedy naming the Machine, the Satellite and
-`spec.os.provided.subscription`. A subscription
-profile whose Entitlement is external, or declares no `spec.rhsm.satellite`
-with its `trustBundleRef`, refuses at plan. A `hostedTree` profile updating within its release from the CDN, an external
-registration or a configured repository keeps its hosted DVD, and one updating
-from a managed Satellite and a configured repository takes the Satellite alone;
-a host holding a newer package than its DVD fails `package-resolution` on a
-downgrade at host preparation.
+Ceph chooses each host's dependency source from its
+[managed-OS package origin](managed-os.md#update-within-release). A cluster
+can mix hosted-DVD and subscription hosts.
 
-A `hostedTree` profile updating `toRelease` from the CDN, an external
-registration or a configured repository alone refuses
-`ceph.package-source-unsupported` at plan with `Machine/<host> installs from
-the hosted DVD of <profile>, which updates to its release from an earlier
-minor's DVD without a managed Satellite, so Ceph dependencies have no source
-at the installed release`, remedied by `name a managed Entitlement that
-declares spec.rhsm.satellite in spec.subscription.entitlementRef on <profile>,
-or set spec.updates.policy to withinRelease there with the DVD of its release,
-or select subscription`. A provided host whose bootstrap profile is such a
-profile, and which declares no provided registration of its own, refuses with
-`Machine/<host> would take its Ceph dependencies from the hosted DVD of the
-bootstrap profile <profile>, which updates to its release from an earlier
-minor's DVD, so a solve against that DVD would be a downgrade`, remedied by
-`declare spec.os.provided.subscription on Machine/<host> with a managed
-Entitlement that declares spec.rhsm.satellite, or set spec.updates.policy to
-withinRelease on <profile> with the DVD of its release`; it never keeps that
-DVD, even under a Satellite-updated bootstrap profile.
-`TestATreeHostUpdatedToItsReleaseNeverLendsItsHostedDVD` holds this.
+| RHEL package origin | Ceph dependency source |
+| --- | --- |
+| Hosted DVD | The DVD of the installed release. |
+| Managed Satellite | The selected Entitlement's Satellite. |
+| Red Hat CDN | Refuse at plan. |
+| External registration | Refuse at plan. |
+| Configured RHEL repository | Refuse at plan. |
+| Multiple RHEL update sources | Refuse at plan. |
+| No proved RHEL source | Refuse at plan. |
 
-A `hostedTree` profile updating `toLatest` refuses the same way, with the
-message reading `which updates to the newest release of its major from the
-DVD's minor` where the `toRelease` one reads `which updates to its release from
-an earlier minor's DVD`, the provided host's ending `so a solve against that
-DVD would not match the installed release`, and the remedy
-`or set spec.updates.policy to withinRelease there and spec.os.version to the
-DVD's exact release` in place of `with the DVD of its release`.
-`TestATreeHostUpdatedToTheNewestReleaseNeverLendsItsHostedDVD` holds this.
+A hosted-tree installation that updates using the CDN, an external
+registration, or a configured repository fails planning before a Ceph
+package solve could downgrade the installed set. An update using both a
+managed Satellite and configured RHEL repositories also refuses. A
+configured repository that uses the frozen Ceph package and signer URLs
+with GPG verification enabled contributes only Ceph packages to this
+source decision.
 
-A provided host updating [`toLatest`](managed-os.md#provided-update-to-latest)
-that declares no provided subscription of its own, and whose bootstrap profile
-is a `hostedTree` one, refuses the same way, whatever update policy that
-profile declares, with `Machine/<host> updates to the newest release of its major and
-would take its Ceph dependencies from the hosted DVD of the bootstrap profile
-<profile>, which a solve against the updated host would find older than the
-installed release`, remedied by `declare spec.os.provided.subscription on
-Machine/<host> with a managed Entitlement that declares spec.rhsm.satellite, or
-set spec.os.provided.updates.policy to toRelease on Machine/<host> with the
-DVD's exact release`. A provided host declaring its own subscription takes that
-Entitlement's Satellite as above.
-`TestAProvidedHostUpdatedToTheNewestReleaseRefusesTheBootstrapHostedDVD` holds
-this.
+A provided Machine's own [registration](managed-os.md#provided-registration)
+supplies its managed Satellite when that is its sole RHEL source. Without
+its own registration or declared repository selection, a provided host
+uses the bootstrap profile's subscription source or its hosted DVD of the
+matching installed release. A hosted DVD used by the bootstrap profile to
+reach `toRelease` or `toLatest` cannot establish that fallback. A provided update can retain the fallback DVD only when its package-tree
+pin names that profile and the update targets the DVD's exact release.
+A package-tree pin beside the host's own Satellite supplies competing
+authorities, so the planner refuses the mixed origin.
 
-Not yet met: a `hostedTree` host updated within its release takes its RHEL
-dependencies from the source that updated it, or refuses at plan before any
-effect; tracked as [B1552](milestones/backlog.md#b1552).
+The `ceph.package-source-unsupported` diagnostic names the Machine, its
+profile, and its RHEL package origin. Select `subscription` with a managed
+Satellite, update from a managed Satellite alone, or select
+`spec.updates.policy: none` with the DVD of the installed release. A
+provided host may instead use its own `spec.os.provided.subscription`
+with a managed Satellite or match its installed release to the hosted DVD.
+Satellite access requires an admitted repository beneath the frozen
+content root and an Entitlement with a `trustBundleRef`.
 
 The frozen source of a subscription host carries its host, its profile (a
 provided host's names the bootstrap Machine's profile), the

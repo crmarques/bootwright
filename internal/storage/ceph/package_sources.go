@@ -79,21 +79,20 @@ func packageSources(c api.Catalog, r Request, contextName string) (*PackageReque
 		if !ok || profile.Spec().Get("os", "family").Text() != "rhel" || profile.Spec().Get("os", "architecture").Text() != "x86_64" {
 			return nil, cephPackageSourceUnsupported.Fail("Ceph package acquisition requires the owned RHEL x86_64 installation profile", "select the hosted DVD or subscription profile used to install each Ceph Machine")
 		}
+		origin := managedos.PackageOrigin(hostMachine, profile, c, packageRepositoryIDs(profile, r))
 		var source PackageSource
-		own := ""
-		if host.Provided {
-			own = machine.ProvidedSubscription(hostMachine)
-		}
-		if own != "" {
-			source, err = subscriptionPackageSource(c, own, hostMachine.Identity(), "spec.os.provided.subscription.entitlementRef", "")
-		} else if profile.Spec().Has("installer", "anaconda", "packageSource", "subscription") || !host.Provided && updatesFromSatellite(c, profile) {
-			source, err = subscriptionPackageSource(c, profile.Spec().Get("subscription", "entitlementRef").Text(), profile.Identity(), "spec.subscription.entitlementRef", ", or select hostedTree")
-		} else if host.Provided && machine.ProvidedUpdatesToLatest(hostMachine) && profile.Spec().Has("installer", "anaconda", "packageSource", "hostedTree") {
-			err = providedLatestTreeRefusal(hostMachine, profile)
-		} else if (managedos.UpdatesToRelease(profile) || managedos.UpdatesToLatest(profile)) && profile.Spec().Has("installer", "anaconda", "packageSource", "hostedTree") {
-			err = updatedTreeRefusal(hostMachine, profile, host.Provided)
-		} else {
+		switch origin {
+		case managedos.OriginDVD:
 			source, err = treePackageSource(c, profile, contextName)
+		case managedos.OriginSatellite:
+			if own := machine.ProvidedSubscription(hostMachine); host.Provided && own != "" {
+				source, err = subscriptionPackageSource(c, own, hostMachine.Identity(), "spec.os.provided.subscription.entitlementRef", "")
+			} else {
+				source, err = subscriptionPackageSource(c, profile.Spec().Get("subscription", "entitlementRef").Text(),
+					profile.Identity(), "spec.subscription.entitlementRef", ", or select hostedTree")
+			}
+		default:
+			err = packageOriginRefusal(hostMachine, profile, origin)
 		}
 		if err != nil {
 			return nil, err
@@ -119,26 +118,24 @@ func treePackageSource(c api.Catalog, profile api.Object, contextName string) (P
 	return PackageSource{Media: lent.Media, PublicationPath: lent.PublicationPath, URL: lent.URL, CertificateRef: lent.CertificateRef}, nil
 }
 
-func providedLatestTreeRefusal(host, profile api.Object) error {
-	return cephPackageSourceUnsupported.Fail(host.Identity()+" updates to the newest release of its major and would take its Ceph dependencies from the hosted DVD of the bootstrap profile "+profile.Identity()+
-		", which a solve against the updated host would find older than the installed release",
-		"declare spec.os.provided.subscription on "+host.Identity()+" with a managed Entitlement that declares spec.rhsm.satellite, or set spec.os.provided.updates.policy to toRelease on "+host.Identity()+" with the DVD's exact release")
+func packageOriginRefusal(host, profile api.Object, origin managedos.Origin) error {
+	return cephPackageSourceUnsupported.Fail(host.Identity()+" uses "+profile.Identity()+
+		" for Ceph package selection and its RHEL package origin is "+string(origin)+". Ceph dependencies require the DVD of the installed release or the managed Satellite that supplies its RHEL packages",
+		"select subscription with a managed Satellite, update from a managed Satellite alone, or set spec.updates.policy to none with the DVD of the installed release. For a provided host declare its own spec.os.provided.subscription with a managed Satellite, or remove the provided update and use the bootstrap DVD of its installed release")
 }
 
-func updatedTreeRefusal(host, profile api.Object, provided bool) error {
-	updates, dvd, release := "updates to its release from an earlier minor's DVD", "so a solve against that DVD would be a downgrade", "with the DVD of its release"
-	if managedos.UpdatesToLatest(profile) {
-		updates, dvd, release = "updates to the newest release of its major from the DVD's minor", "so a solve against that DVD would not match the installed release", "and spec.os.version to the DVD's exact release"
+func packageRepositoryIDs(profile api.Object, request Request) []string {
+	repository := strings.TrimRight(request.PackageRepository, "/")
+	var ids []string
+	for _, repo := range profile.Spec().Get("customizations", "repositories", "configure").Items() {
+		if repository != "" && request.PackageRepositoryKey != "" &&
+			strings.TrimRight(repo.Get("baseURL").Text(), "/") == repository &&
+			repo.Get("gpgKeyURL").Text() == request.PackageRepositoryKey &&
+			(!repo.Has("gpgCheck") || repo.Get("gpgCheck").Bool()) {
+			ids = append(ids, repo.Get("id").Text())
+		}
 	}
-	if provided {
-		return cephPackageSourceUnsupported.Fail(host.Identity()+" would take its Ceph dependencies from the hosted DVD of the bootstrap profile "+profile.Identity()+
-			", which "+updates+", "+dvd,
-			"declare spec.os.provided.subscription on "+host.Identity()+" with a managed Entitlement that declares spec.rhsm.satellite, or set spec.updates.policy to withinRelease on "+profile.Identity()+" "+release)
-	}
-	return cephPackageSourceUnsupported.Fail(host.Identity()+" installs from the hosted DVD of "+profile.Identity()+
-		", which "+updates+" without a managed Satellite, so Ceph dependencies have no source at the installed release",
-		"name a managed Entitlement that declares spec.rhsm.satellite in spec.subscription.entitlementRef on "+profile.Identity()+
-			", or set spec.updates.policy to withinRelease there "+release+", or select subscription")
+	return ids
 }
 
 func subscriptionPackageSource(c api.Catalog, reference, owner, field, alternative string) (PackageSource, error) {
@@ -155,14 +152,6 @@ func subscriptionPackageSource(c api.Catalog, reference, owner, field, alternati
 			"set spec.rhsm.satellite.contentBaseURL on "+entitlement.Identity()+" to the content root without such a segment")
 	}
 	return source, nil
-}
-
-func updatesFromSatellite(c api.Catalog, profile api.Object) bool {
-	if !managedos.UpdatesAtInstallation(profile) {
-		return false
-	}
-	entitlement, found := c.Find(api.Entitlement, profile.Spec().Get("subscription", "entitlementRef").Text())
-	return found && entitlement.Spec().Get("type").Text() == "redhatRhel" && entitlement.Spec().Get("rhsm", "management").Text() != "external" && entitlement.Spec().Has("rhsm", "satellite")
 }
 
 func dottedPath(raw string) bool {

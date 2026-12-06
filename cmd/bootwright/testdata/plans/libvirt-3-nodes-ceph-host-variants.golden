@@ -135,7 +135,7 @@ block os-package-tree-rhel-9-8
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request fc2a4bc80d8e1085
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 00ee0723cc03dcfd
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -153,11 +153,10 @@ block os-install-rhel-01
   group converge-network machines rhel-01
   group verify-security machines rhel-01
   group register-subscription machines rhel-01
-  group update-packages machines rhel-01
   group verify-completion machines rhel-01
   cluster-owner ceph-lab
 block os-install-rhel-02
-  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request 0ceb3707d1648073
+  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request 1b3a35bb1d881d6a
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-02 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-02
   impact enable-bmc-media-verification rhel-02 (BMC-wide; retained)
@@ -175,11 +174,10 @@ block os-install-rhel-02
   group converge-network machines rhel-02
   group verify-security machines rhel-02
   group register-subscription machines rhel-02
-  group update-packages machines rhel-02
   group verify-completion machines rhel-02
   cluster-owner ceph-lab
 block os-install-rhel-03
-  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request b6dce252b850fd09
+  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request 934946257b9e81cf
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-03 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-03
   impact enable-bmc-media-verification rhel-03 (BMC-wide; retained)
@@ -197,7 +195,6 @@ block os-install-rhel-03
   group converge-network machines rhel-03
   group verify-security machines rhel-03
   group register-subscription machines rhel-03
-  group update-packages machines rhel-03
   group verify-completion machines rhel-03
   cluster-owner ceph-lab
 block ceph-host-ceph-lab-rhel-01
@@ -261,7 +258,7 @@ block ceph-client-rbd-canary
   cluster-owner ceph-lab
 # removal
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request fc2a4bc80d8e1085
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 00ee0723cc03dcfd
   impact power-off rhel-01
   impact power-on rhel-01
   impact remove-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/private/os/rhel-01
@@ -284,7 +281,7 @@ block os-install-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-02
-  Machine/rhel-02 os-install-anaconda-v1 stage machines request 0ceb3707d1648073
+  Machine/rhel-02 os-install-anaconda-v1 stage machines request 1b3a35bb1d881d6a
   impact power-off rhel-02
   impact power-on rhel-02
   impact remove-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/private/os/rhel-02
@@ -307,7 +304,7 @@ block os-install-rhel-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-03
-  Machine/rhel-03 os-install-anaconda-v1 stage machines request b6dce252b850fd09
+  Machine/rhel-03 os-install-anaconda-v1 stage machines request 934946257b9e81cf
   impact power-off rhel-03
   impact power-on rhel-03
   impact remove-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/private/os/rhel-03

@@ -10,6 +10,8 @@ CephX AES keys, over a size-2/min-size-2 RBD pool on one SSD per guest.
 Synthetic qualification input for [M2c](../../../specs/milestones/m2.md#m2c).
 No live execution or operator acceptance is claimed.
 
+The hosts install from the hosted RHEL DVD with installation updates disabled.
+
 ## Worth noting
 
 - Topology: `rhel-01` to `rhel-03`, 4 vCPU each; RAM 13/13/10 GiB, a 60 GiB

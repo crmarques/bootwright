@@ -12,6 +12,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/managedos"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -30,7 +31,7 @@ func subscribedCatalog(machines ...string) api.Catalog {
 			"installer", requestMap("anaconda", requestMap("packageSource", requestMap("subscription", api.MapValue()))),
 			"subscription", requestMap("entitlementRef", "satellite"),
 		)),
-		api.NewObject(api.Entitlement, "satellite", api.Value{}, requestMap("rhsm", requestMap(
+		api.NewObject(api.Entitlement, "satellite", api.Value{}, requestMap("type", "redhatRhel", "rhsm", requestMap(
 			"management", "managed", "organizationRef", "rhsm-organization", "activationKeyRef", "rhsm-activation-key",
 			"satellite", requestMap("hostname", "satellite.example.test", "contentBaseURL", "https://satellite.example.test/pulp/content", "trustBundleRef", "satellite-ca"),
 		))),
@@ -47,6 +48,15 @@ func subscribedRequest(t *testing.T, catalog api.Catalog, edit func(*Request)) (
 	r.Controller = "controller"
 	if edit != nil {
 		edit(&r)
+		objects := catalog.Objects()
+		for i, object := range objects {
+			if object.Kind() == api.Machine && slices.ContainsFunc(r.Hosts, func(host Host) bool {
+				return host.Machine == object.Name() && host.Provided
+			}) {
+				objects[i] = object.WithSpec(object.Spec().WithPath(requestMap("provided", api.MapValue()), "os"))
+			}
+		}
+		catalog = api.NewCatalog(objects)
 	}
 	r.Packages, err = packageSources(catalog, r, "synthetic")
 	return r, err
@@ -130,23 +140,26 @@ func TestSubscriptionPackageSourceRefusals(t *testing.T) {
 	if _, err := subscribedRequest(t, subscribedCatalog("node-1", "node-2", "node-3"), nil); err != nil {
 		t.Fatalf("an all-subscription cluster refused: %v", err)
 	}
-	for name, edit := range map[string]func(api.Value) api.Value{
-		"no satellite": func(spec api.Value) api.Value { return spec.WithPath(spec.Get("rhsm").Without("satellite"), "rhsm") },
-		"no bundle": func(spec api.Value) api.Value {
+	for name, test := range map[string]struct {
+		edit   func(api.Value) api.Value
+		reason string
+	}{
+		"no satellite": {func(spec api.Value) api.Value { return spec.WithPath(spec.Get("rhsm").Without("satellite"), "rhsm") }, string(managedos.OriginCDN)},
+		"no bundle": {func(spec api.Value) api.Value {
 			return spec.WithPath(spec.Get("rhsm", "satellite").Without("trustBundleRef"), "rhsm", "satellite")
-		},
-		"external": func(spec api.Value) api.Value {
+		}, "come from the Satellite of a managed registration"},
+		"external": {func(spec api.Value) api.Value {
 			return spec.WithPath(api.StringValue("external"), "rhsm", "management")
-		},
+		}, string(managedos.OriginExternalRegistration)},
 	} {
 		objects := subscribedCatalog("node-1").Objects()
 		for i, object := range objects {
 			if object.Kind() == api.Entitlement && object.Name() == "satellite" {
-				objects[i] = object.WithSpec(edit(object.Spec()))
+				objects[i] = object.WithSpec(test.edit(object.Spec()))
 			}
 		}
 		_, err := subscribedRequest(t, api.NewCatalog(objects), nil)
-		refused(name, err, "come from the Satellite of a managed registration")
+		refused(name, err, test.reason)
 	}
 	for _, root := range []string{"https://satellite.example.test/pulp/./content", "https://satellite.example.test/pulp/%2e%2e/content", `https://satellite.example.test/pulp/a%5Cb`} {
 		objects := subscribedCatalog("node-1").Objects()
@@ -165,7 +178,7 @@ func TestSubscriptionPackageSourceRefusals(t *testing.T) {
 		}
 	}
 	_, err := subscribedRequest(t, api.NewCatalog(objects), nil)
-	refused("another source", err, "hosted DVD or its Satellite subscription")
+	refused("another source", err, string(managedos.OriginNone))
 }
 
 func updatedTreeCatalog(policy, management string, satellite bool) api.Catalog {
@@ -199,8 +212,6 @@ func TestATreeHostItsSatelliteUpdatesTakesItsDependenciesFromThatSatellite(t *te
 		"updated by default":     {updatedTreeCatalog("", "managed", true), false, true},
 		"updated within release": {updatedTreeCatalog("withinRelease", "managed", true), false, true},
 		"not updated":            {updatedTreeCatalog("none", "managed", true), false, false},
-		"registered to the CDN":  {updatedTreeCatalog("withinRelease", "managed", false), false, false},
-		"external registration":  {updatedTreeCatalog("withinRelease", "external", true), false, false},
 		"provided host":          {updatedTreeCatalog("withinRelease", "managed", true), true, true},
 	} {
 		r, err := subscribedRequest(t, test.catalog, func(r *Request) { r.Hosts[1].Provided = test.provided })
@@ -236,15 +247,15 @@ func TestATreeHostUpdatedToItsReleaseNeverLendsItsHostedDVD(t *testing.T) {
 		provided bool
 		reason   string
 	}{
-		"registered to the CDN": {updatedTreeCatalog("toRelease", "managed", false), false, "without a managed Satellite"},
-		"external registration": {updatedTreeCatalog("toRelease", "external", true), false, "without a managed Satellite"},
-		"provided host":         {updatedTreeCatalog("toRelease", "managed", true), true, "hosted DVD of the bootstrap profile MachineInstallProfile/rhel"},
+		"registered to the CDN": {updatedTreeCatalog("toRelease", "managed", false), false, string(managedos.OriginCDN)},
+		"external registration": {updatedTreeCatalog("toRelease", "external", true), false, string(managedos.OriginExternalRegistration)},
+		"provided host":         {updatedTreeCatalog("toRelease", "managed", true), true, string(managedos.OriginNone)},
 	} {
 		_, err := subscribedRequest(t, test.catalog, func(r *Request) { r.Hosts[1].Provided = test.provided })
 		var failure *diagnostics.Failure
 		if !errors.As(err, &failure) || len(failure.Diagnostics) != 1 || failure.Diagnostics[0].Code != cephPackageSourceUnsupported.Code ||
-			!strings.Contains(failure.Diagnostics[0].Message, test.reason) || !strings.Contains(failure.Diagnostics[0].Message, "would be a downgrade") &&
-			!strings.Contains(failure.Diagnostics[0].Message, "no source at the installed release") {
+			!strings.Contains(failure.Diagnostics[0].Message, test.reason) ||
+			!strings.Contains(failure.Diagnostics[0].Remediation, "set spec.updates.policy to none") {
 			t.Fatalf("%s: refusal %v does not say %q", name, err, test.reason)
 		}
 	}
@@ -266,16 +277,16 @@ func TestATreeHostUpdatedToTheNewestReleaseNeverLendsItsHostedDVD(t *testing.T) 
 		message  string
 	}{
 		"registered to the CDN": {updatedTreeCatalog("toLatest", "managed", false), false,
-			"which updates to the newest release of its major from the DVD's minor without a managed Satellite, so Ceph dependencies have no source at the installed release"},
+			string(managedos.OriginCDN)},
 		"external registration": {updatedTreeCatalog("toLatest", "external", true), false,
-			"which updates to the newest release of its major from the DVD's minor without a managed Satellite, so Ceph dependencies have no source at the installed release"},
+			string(managedos.OriginExternalRegistration)},
 		"provided host": {updatedTreeCatalog("toLatest", "managed", true), true,
-			"which updates to the newest release of its major from the DVD's minor, so a solve against that DVD would not match the installed release"},
+			string(managedos.OriginNone)},
 	} {
 		_, err := subscribedRequest(t, test.catalog, func(r *Request) { r.Hosts[1].Provided = test.provided })
 		var failure *diagnostics.Failure
 		if !errors.As(err, &failure) || len(failure.Diagnostics) != 1 || failure.Diagnostics[0].Code != cephPackageSourceUnsupported.Code ||
-			!strings.Contains(failure.Diagnostics[0].Message, test.message) || !strings.Contains(failure.Diagnostics[0].Remediation, "and spec.os.version to the DVD's exact release") {
+			!strings.Contains(failure.Diagnostics[0].Message, test.message) || !strings.Contains(failure.Diagnostics[0].Remediation, "set spec.updates.policy to none") {
 			t.Fatalf("%s: refusal %+v does not say %q", name, diagnostics.Of(err), test.message)
 		}
 	}
@@ -384,12 +395,12 @@ func TestAProvidedHostUpdatedToTheNewestReleaseRefusesTheBootstrapHostedDVD(t *t
 	_, err = packageSources(catalog, r, "synthetic")
 	var failure *diagnostics.Failure
 	if !errors.As(err, &failure) || len(failure.Diagnostics) != 1 || failure.Diagnostics[0].Code != cephPackageSourceUnsupported.Code ||
-		!strings.Contains(failure.Diagnostics[0].Message, "Machine/tie updates to the newest release of its major and would take its Ceph dependencies from the hosted DVD of the bootstrap profile MachineInstallProfile/rhel") ||
-		!strings.Contains(failure.Diagnostics[0].Remediation, "declare spec.os.provided.subscription on Machine/tie") {
+		!strings.Contains(failure.Diagnostics[0].Message, "Machine/tie uses MachineInstallProfile/rhel for Ceph package selection and its RHEL package origin is "+string(managedos.OriginNone)) ||
+		!strings.Contains(failure.Diagnostics[0].Remediation, "declare its own spec.os.provided.subscription with a managed Satellite") {
 		t.Fatalf("a toLatest provided host on the bootstrap hosted DVD: %+v", diagnostics.Of(err))
 	}
 	catalog, _ = tiebreakerCatalog(latest("tie-satellite"))
-	catalog = api.NewCatalog(append(catalog.Objects(), api.NewObject(api.Entitlement, "tie-satellite", api.Value{}, requestMap("rhsm", requestMap(
+	catalog = api.NewCatalog(append(catalog.Objects(), api.NewObject(api.Entitlement, "tie-satellite", api.Value{}, requestMap("type", "redhatRhel", "rhsm", requestMap(
 		"management", "managed", "organizationRef", "rhsm-organization", "activationKeyRef", "rhsm-activation-key",
 		"satellite", requestMap("hostname", "tie.satellite.example.test", "contentBaseURL", "https://tie.satellite.example.test/pulp/content", "trustBundleRef", "tie-satellite-ca"),
 	)))))
@@ -405,5 +416,69 @@ func TestAProvidedHostUpdatedToTheNewestReleaseRefusesTheBootstrapHostedDVD(t *t
 		if source.Host == "tie" && (source.Subscription == nil || source.Subscription.Hostname != "tie.satellite.example.test" || source.Media != "") {
 			t.Fatalf("the toLatest provided host did not take its own Satellite: %+v", source)
 		}
+	}
+}
+
+func TestHostedDVDPackageSourcesRejectUnprovedOriginsAtPlan(t *testing.T) {
+	otherRepo := requestMap("id", "additional-rhel", "baseURL", "https://mirror.example.test/rhel")
+	withRepository := func(catalog api.Catalog) api.Catalog {
+		objects := catalog.Objects()
+		for i, object := range objects {
+			if object.Kind() == api.MachineInstallProfile && object.Name() == "rhel" {
+				objects[i] = object.WithSpec(object.Spec().WithPath(api.ListValue(otherRepo), "customizations", "repositories", "configure"))
+			}
+		}
+		return api.NewCatalog(objects)
+	}
+	for _, test := range []struct {
+		name    string
+		catalog api.Catalog
+		origin  managedos.Origin
+	}{
+		{"CDN", updatedTreeCatalog("withinRelease", "managed", false), managedos.OriginCDN},
+		{"external", updatedTreeCatalog("withinRelease", "external", true), managedos.OriginExternalRegistration},
+		{"configured repository", withRepository(packageCatalog()), managedos.OriginConfiguredRepository},
+		{"managed Satellite and configured repository", withRepository(updatedTreeCatalog("withinRelease", "managed", true)), managedos.OriginMixed},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := subscribedRequest(t, test.catalog, nil)
+			got := diagnostics.Of(err)
+			if len(got) != 1 || got[0].Code != cephPackageSourceUnsupported.Code ||
+				!strings.Contains(got[0].Message, string(test.origin)) || !strings.Contains(got[0].Remediation, "spec.updates.policy to none") {
+				t.Fatalf("origin %q produced %+v", test.origin, got)
+			}
+		})
+	}
+}
+
+func TestOnlyTheExactFrozenCephRepositoryIsExcludedFromRHELOrigin(t *testing.T) {
+	catalog := updatedTreeCatalog("withinRelease", "managed", true)
+	for _, test := range []struct {
+		name, base, key string
+		check           bool
+		satellite       bool
+	}{
+		{"exact Ceph repository with a trailing slash", DefaultPackageRepository + "/", DefaultPackageRepositoryKey, true, true},
+		{"different directory on the same publisher", DefaultPackageRepository + "/different", DefaultPackageRepositoryKey, true, false},
+		{"same URL with another publisher key", DefaultPackageRepository, "https://publisher.example.test/another-key", true, false},
+		{"same URL without GPG verification", DefaultPackageRepository, DefaultPackageRepositoryKey, false, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			objects := catalog.Objects()
+			for i, object := range objects {
+				if object.Kind() == api.MachineInstallProfile && object.Name() == "rhel" {
+					repo := requestMap("id", "custom-ceph-repository", "baseURL", test.base, "gpgKeyURL", test.key, "gpgCheck", test.check)
+					objects[i] = object.WithSpec(object.Spec().WithPath(api.ListValue(repo), "customizations", "repositories", "configure"))
+				}
+			}
+			r, err := subscribedRequest(t, api.NewCatalog(objects), nil)
+			if test.satellite {
+				if err != nil || r.Packages.Sources[0].Subscription == nil {
+					t.Fatalf("the exact Ceph repository altered the Satellite origin: %v", err)
+				}
+			} else if got := diagnostics.Of(err); len(got) != 1 || !strings.Contains(got[0].Message, string(managedos.OriginMixed)) {
+				t.Fatalf("an unrelated repository went uncounted: %+v", got)
+			}
+		})
 	}
 }

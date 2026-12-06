@@ -121,7 +121,7 @@ func TestAProvidedTiebreakerWithItsOwnRegistrationTakesThatEntitlementsSatellite
 	catalog, _ := tiebreakerCatalog(func(m, c api.Value) (api.Value, api.Value) {
 		return m.WithPath(api.StringValue("tie-satellite"), "os", "provided", "subscription", "entitlementRef"), c
 	})
-	catalog = api.NewCatalog(append(catalog.Objects(), api.NewObject(api.Entitlement, "tie-satellite", api.Value{}, requestMap("rhsm", requestMap(
+	catalog = api.NewCatalog(append(catalog.Objects(), api.NewObject(api.Entitlement, "tie-satellite", api.Value{}, requestMap("type", "redhatRhel", "rhsm", requestMap(
 		"management", "managed", "organizationRef", "rhsm-organization", "activationKeyRef", "rhsm-activation-key",
 		"satellite", requestMap("hostname", "tie.satellite.example.test", "contentBaseURL", "https://tie.satellite.example.test/pulp/content", "trustBundleRef", "tie-satellite-ca"),
 	)))))
@@ -153,7 +153,7 @@ func TestAProvidedTiebreakerWithItsOwnRegistrationTakesThatEntitlementsSatellite
 		t.Fatal(err)
 	}
 	if _, err := packageSources(catalog, r, "synthetic"); diagnostics.Of(err)[0].Code != cephPackageSourceUnsupported.Code ||
-		!strings.Contains(diagnostics.Of(err)[0].Remediation, "spec.os.provided.subscription.entitlementRef on Machine/tie") {
+		!strings.Contains(diagnostics.Of(err)[0].Remediation, "spec.os.provided.subscription with a managed Satellite") {
 		t.Fatalf("a registration naming no Entitlement was admitted: %+v", diagnostics.Of(err))
 	}
 }

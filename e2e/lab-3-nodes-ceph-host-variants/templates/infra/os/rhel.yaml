@@ -26,6 +26,9 @@ spec:
             serverRef: lab-artifacts
             endpointRef: ip-http
 
+  updates:
+    policy: none
+
   ntp:
     - serverRef: lab-ntp
       endpointRef: ip
