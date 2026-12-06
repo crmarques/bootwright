@@ -2331,15 +2331,16 @@ a Machine whose provider emulates a BMC is reached at its allocated port from
 the provider host, and only while the context owns the realization that BMC
 belongs to. A pin is read from the apply behind the current operation: the
 current apply, or, while a destroy is current, the apply it takes back, whose
-record must be readable. A Machine its substrate created is removed when the
-current destroy proved its realization block
-gone, or when that destroy replaces a failed one and no longer names a block
+record must be readable. Power refuses if the target differs from the identity
+the apply this context holds proved. A Machine its substrate created is
+removed when the current destroy proved its realization block gone, or when that destroy replaces a failed one and no longer names a block
 its apply completed, since a replacement keeps only what is not proved gone: `machine stop`, `--force` included, reports it
 `off` and unchanged with no `previous`, lending, binding and running nothing;
 `machine start` and `machine restart` refuse `access.unavailable`, naming the
-removal, with the remedy to finish the destroy and apply again; and the
-reading omits it ([D234](milestones/backlog.md#d234) (1)). On the KubeVirt and vSphere arms a power command goes through the
-arm's `power` and `state_read` [entry points](#adapter-boundary), never a BMC.
+removal. An unfinished destroy must finish before apply can run. After a
+completed destroy, the remedy names apply alone. The reading omits the
+removed Machine ([D234](milestones/backlog.md#d234) (1)). On the KubeVirt and
+vSphere arms a power command goes through the arm's `power` and `state_read` [entry points](#adapter-boundary), never a BMC.
 `machine media eject` crosses `state_read` with media discovery and
 `media_eject` instead of `power`, on every arm, and holds a Machine to its pin
 and refuses as a power command does before its first media read.

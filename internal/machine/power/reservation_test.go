@@ -20,7 +20,7 @@ import (
 // host included; a shared claim beside another shared one, and this context's
 // own claims, let it go (REC-10, REC-09, D252 (2)).
 func TestAPowerCommandRefusesAServerAnotherContextReserves(t *testing.T) {
-	guest, _, _, err := requestFor(catalog(), "lab", "guest", Start, false, realized())
+	guest, _, _, err := requestFor(machine.Standing{}, catalog(), "lab", "guest", Start, false, realized())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestAPowerRunDrivesTheCanonicalMACKey(t *testing.T) {
 // and refuses whole, naming each held Machine, so no member is powered while
 // another of the same command is refused.
 func TestAPowerBatchRefusesWholeWhenAnyMemberIsHeld(t *testing.T) {
-	guest, _, _, err := requestFor(catalog(), "lab", "guest", Start, false, realized())
+	guest, _, _, err := requestFor(machine.Standing{}, catalog(), "lab", "guest", Start, false, realized())
 	if err != nil {
 		t.Fatal(err)
 	}

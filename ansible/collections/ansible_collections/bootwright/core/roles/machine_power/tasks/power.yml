@@ -70,7 +70,7 @@
   no_log: true
 
 # A physical machine is read before any power request: it must not be the host
-# that runs Bootwright, it is held to the identity the context's current apply
+# that runs Bootwright, it is held to the identity the apply this context holds
 # proved, and with no such pin it must report exactly its declared MAC set.
 # Each value arrives base64-encoded, because this run's variables are rendered
 # as templates when they are read, and is decoded only inside a comparison,
@@ -196,14 +196,13 @@
       '{{ (machine_power_identity.observation.uuid | default('') | string
       | bootwright.core.printable)[:128] }}' and serial
       '{{ (machine_power_identity.observation.serial | default('') | string
-      | bootwright.core.printable)[:128] }}', but this
-      context's current apply proved UUID
+      | bootwright.core.printable)[:128] }}'. The apply this context holds
+      proved the identity as UUID
       '{{ (bootwright_machine_power_material.pinnedUUIDBase64 | default('') | b64decode
       | bootwright.core.printable)[:128] }}' and serial
       '{{ (bootwright_machine_power_material.pinnedSerialBase64 | default('') | b64decode
       | bootwright.core.printable)[:128] }}', so no
-      power request was sent. Correct spec.hardware.bmc.address, or destroy and apply
-      this context so the machine is proved again.
+      power request was sent. See the power refusal diagnostic for the recovery command.
   when: >-
     (machine_power_prove_system | bool)
     and ((bootwright_machine_power_material.pinnedUUIDBase64 | default('') | length > 0)

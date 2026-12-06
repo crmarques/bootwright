@@ -257,7 +257,8 @@ func TestASwappedClusterOrForeignVirtualMachineRefusesEveryHostedVerb(t *testing
 				continue
 			}
 			runner, access := &hostedAdapter{refuse: true}, &hostLender{}
-			_, err := hostedService(&boundary{}, runner, access).converge(context.Background(),
+			service := hostedService(&boundary{}, runner, access).WithStandings(&standingProbe{held: appliedStanding})
+			_, err := service.converge(context.Background(),
 				PowerRequest{ContextName: "lab", Names: []string{"node-0"}, Verb: verb, Force: force, SkipConfirmation: true})
 			found := diagnostics.Of(err)
 			if len(found) != 1 || found[0].Code != "power.identity-changed" || !strings.Contains(found[0].Remediation, "hostClusterRef") ||
@@ -362,7 +363,7 @@ func TestASurveyCarriesEachPinnedTargetsOwnIdentity(t *testing.T) {
 // The hosted power request and the pinned and hosted surveys are what the
 // adapter validates, so their exact bytes are pinned.
 func TestHostedPowerRequestsMatchTheirGoldens(t *testing.T) {
-	request, _, _, err := requestFor(kubevirtCatalog(), "lab", "node-0", Restart, false, realizedAs(kubevirtRealized().states))
+	request, _, _, err := requestFor(machine.Standing{}, kubevirtCatalog(), "lab", "node-0", Restart, false, realizedAs(kubevirtRealized().states))
 	if err != nil {
 		t.Fatal(err)
 	}

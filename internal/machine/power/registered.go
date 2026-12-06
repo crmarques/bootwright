@@ -52,7 +52,8 @@ func DriveRegistered(ctx context.Context, runner Runner, lender RegisteredLender
 	}
 	physical := substrate.PhysicalController(frozen.Arm)
 	if !pin.Present() || physical && strings.TrimSpace(host.UUID) == "" && len(host.MACs) == 0 {
-		return powerIdentityChanged.Fail("the power transition lacks its original Machine identity or its controller host proof", "")
+		return powerIdentityChanged.Fail("the power transition lacks its original Machine identity or its controller host proof",
+			"check the recorded operation with bootwright status --context "+execution.Context+" and follow its recovery command")
 	}
 	canonical, err := frozen.Canonical()
 	if err != nil {
@@ -87,7 +88,9 @@ func DriveRegistered(ctx context.Context, runner Runner, lender RegisteredLender
 	if request.MaterialValues == nil {
 		request.MaterialValues = map[string]string{}
 	}
-	request.Refusals = map[string]error{identityMismatch: identityRefusal(frozen, request.OutputRemediation)}
+	request.Refusals = map[string]error{
+		identityMismatch: identityRefusal(frozen, request.OutputRemediation, machine.Standing{Unavailable: true}, execution.Continuation),
+	}
 	physicalProofs(&request, target{frozen: frozen, physical: physical, pin: pin, host: host})
 	request.MaterialValues["lifecyclePower"] = "true"
 	if substrate.EmulatedBMC(frozen.Arm) {

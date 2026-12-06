@@ -5,9 +5,11 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -139,5 +141,21 @@ func TestARegisteredHostedStopRunsOnlyOnAccessItsAttemptLends(t *testing.T) {
 	}
 	if _, lent := runner.seen.Material[lentKubeconfig]; !lent || !slices.ContainsFunc(runner.seen.Materials, func(file lifecycle.MaterialFile) bool { return file.Secret == lentKubeconfig }) {
 		t.Fatalf("the stop ran without the lent access: %+v", runner.seen.Materials)
+	}
+}
+
+func TestRegisteredPowerIdentityRefusalRepeatsTheBoundCommand(t *testing.T) {
+	execution := lifecycle.Execution{
+		Context: "lab", Operation: "apply", Attempt: 1,
+		Block:        reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "install"}},
+		Continuation: "bootwright apply --context lab --stage machines --authorize example=proof",
+	}
+	request := Request{Arm: substrate.ArmBaremetal, Identity: Identity{Context: "lab", Object: "guest"}, Version: RequestVersion, Verb: Start}
+	runner := &adapter{power: expected(Start)}
+	err := DriveRegistered(t.Context(), runner, nil, execution, request, machine.HardwareIdentity{UUID: "guest"}, HostIdentity{UUID: "controller"})
+	got := diagnostics.Of(runner.seen.Refusals[identityMismatch])
+	if err != nil || len(got) != 1 || len(got[0].Exits) != 1 || got[0].Exits[0].Kind != diagnostics.ExitRepeat ||
+		!strings.Contains(got[0].Remediation, execution.Continuation) {
+		t.Fatalf("registered refusal = %+v, power returned %+v", got, diagnostics.Of(err))
 	}
 }

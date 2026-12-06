@@ -43,8 +43,7 @@ ENDPOINT = "https://bmc.example.test/redfish/v1/Systems/1"
 UUID = "4c4c4544-0042-3510-8052-b4c04f4d4e31"
 SERIAL = "CZJ2440ABC"
 TEMPLATE = "{{ 6 * 7 }}"
-REMEDY = ("Correct spec.hardware.bmc.address, or destroy and apply this context so the machine is "
-          "proved again.")
+REMEDY = "See the power refusal diagnostic for the recovery command."
 
 
 def tasks():
@@ -238,8 +237,8 @@ def test_the_refusal_names_the_machine_both_identities_and_the_remedy(tmp_path):
     assert accepts(variables) is False
     message = Templar(loader=LOADER, variables=variables).template(refusal()[ASSERT]["fail_msg"])
     assert message == (
-        "Machine/metal answers at %s as UUID '4c4c4544-0042-3510-8052-b4c04f4d4e32' and serial '%s', but this "
-        "context's current apply proved UUID '%s' and serial '%s', so no power request was sent. %s"
+        "Machine/metal answers at %s as UUID '4c4c4544-0042-3510-8052-b4c04f4d4e32' and serial '%s'. The apply this context holds "
+        "proved the identity as UUID '%s' and serial '%s', so no power request was sent. %s"
         % (ENDPOINT, TEMPLATE, UUID, TEMPLATE, REMEDY))
 
 
@@ -263,8 +262,8 @@ def test_the_refusal_prints_each_identity_bounded_and_printable(tmp_path):
     assert accepts(variables) is False
     message = Templar(loader=LOADER, variables=variables).template(refusal()[ASSERT]["fail_msg"])
     assert message == (
-        "Machine/metal answers at %s as UUID '%s' and serial '%s', but this context's current apply "
-        "proved UUID '%s' and serial '%s', so no power request was sent. %s"
+        "Machine/metal answers at %s as UUID '%s' and serial '%s'. The apply this context holds "
+        "proved the identity as UUID '%s' and serial '%s', so no power request was sent. %s"
         % (ENDPOINT, "[31m" + UUID + "]0;owned" + "U" * 80, "S" * 100 + "T" * 28, UUID + "2J" + "V" * 90,
            "\xe9" + "P" * 127, REMEDY))
     assert message.isprintable()

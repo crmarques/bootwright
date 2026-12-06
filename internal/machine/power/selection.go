@@ -21,7 +21,7 @@ type realizations func(name string) (machine.OwnershipState, bool, error)
 // learns which substrate answered. Whether the Machine is physical travels
 // beside the request rather than in it: it decides whether the operation holds
 // the Machine to a proved identity first, never what the adapter is asked.
-func requestFor(catalog api.Catalog, contextName, name string, verb Verb, force bool, realized realizations) (Request, bool, bool, error) {
+func requestFor(standing machine.Standing, catalog api.Catalog, contextName, name string, verb Verb, force bool, realized realizations) (Request, bool, bool, error) {
 	if !slices.Contains([]Verb{Start, Stop, Restart, EjectMedia, RestartBMC}, verb) {
 		return Request{}, false, false, powerRequestInvalid.Fail("unsupported power verb", "")
 	}
@@ -42,7 +42,7 @@ func requestFor(catalog api.Catalog, contextName, name string, verb Verb, force 
 			return Request{}, false, false, err
 		}
 	}
-	target, controller, placement, physical, removed, err := controllerFor(catalog, object, contextName, controllerMachine, realized)
+	target, controller, placement, physical, removed, err := controllerFor(standing, catalog, object, contextName, controllerMachine, realized)
 	if err != nil {
 		return Request{}, false, false, err
 	}
@@ -51,9 +51,9 @@ func requestFor(catalog api.Catalog, contextName, name string, verb Verb, force 
 		if !substrate.EmulatedBMC(target.Port) {
 			label += " as a " + substrate.ControllerName(target.Port)
 		}
+		exit, remedy := machine.NextStep(standing, machine.OwnershipState{Verb: machine.VerbDestroy, State: machine.BlockDone}, contextName, object.Identity())
 		return Request{}, false, false, failure("access.unavailable",
-			"the destroy current in this context removed the realization of "+label+", so there is nothing to "+string(verb),
-			"finish the removal with bootwright destroy --context "+contextName+", then bootwright apply --context "+contextName+" realizes "+object.Identity()+" again")
+			"the destroy current in this context removed the realization of "+label+", so there is nothing to "+string(verb), remedy, exit)
 	}
 	return Request{
 		Arm: target.Port, Controller: controller, Force: force, MachinePort: target.MachinePort(""),
@@ -97,27 +97,22 @@ func undeclared(catalog api.Catalog, contextName string, names []string) error {
 // substrate realizes is reached through the controller that realization
 // created, so it answers only while that realization stands; a physical
 // Machine's controller exists without Bootwright and is never asked about.
-func controllerFor(catalog api.Catalog, object api.Object, contextName, controllerMachine string, realized realizations) (substrate.Target, Access, machine.Placement, bool, bool, error) {
+func controllerFor(standing machine.Standing, catalog api.Catalog, object api.Object, contextName, controllerMachine string, realized realizations) (substrate.Target, Access, machine.Placement, bool, bool, error) {
 	target, err := managedTarget(catalog, object, contextName, controllerMachine)
 	if err != nil {
 		return substrate.Target{}, Access{}, machine.Placement{}, false, false, err
 	}
 	removed := false
 	if !target.Physical {
-		var admitted bool
-		admitted, removed, err = reachable(realized, object.Name())
+		state, admitted, gone, err := reachable(realized, object.Name())
 		if err != nil {
 			return substrate.Target{}, Access{}, machine.Placement{}, false, false, err
 		}
+		removed = gone
 		if !admitted && !removed {
-			name := substrate.ControllerName(target.Port)
-			label := object.Identity() + " as a " + name
-			if substrate.EmulatedBMC(target.Port) {
-				label = object.Identity() + " and its emulated BMC"
-			}
+			exit, remedy := machine.NextStep(standing, state, contextName, object.Identity())
 			return substrate.Target{}, Access{}, machine.Placement{}, false, false, failure("access.unavailable",
-				"this Machine's "+name+" is not realized",
-				"bootwright apply --context "+contextName+" realizes "+label)
+				"this Machine's "+substrate.ControllerName(target.Port)+" is not realized", remedy, exit)
 		}
 	}
 	access, placement, physical, err := endpointFor(target, controllerMachine)
@@ -139,21 +134,16 @@ func managedTarget(catalog api.Catalog, object api.Object, contextName, controll
 // stands, whatever the Machine's installation reached, and whether a removal
 // proved it gone. An apply that completed it created the controller, and a removal
 // that has not proved it gone has not yet taken it back, so a guest it refuses can be stopped.
-func reachable(realized realizations, name string) (bool, bool, error) {
+func reachable(realized realizations, name string) (machine.OwnershipState, bool, bool, error) {
 	if realized == nil {
-		return false, false, nil
+		return machine.OwnershipState{}, false, false, nil
 	}
 	state, found, err := realized(name)
-	if err != nil || !found || state.MixedOwnership {
-		return false, false, err
+	if err != nil || !found {
+		return machine.OwnershipState{}, false, false, err
 	}
-	switch state.Verb {
-	case machine.VerbApply:
-		return state.Held(), false, nil
-	case machine.VerbDestroy:
-		return state.Held(), state.State == machine.BlockDone, nil
-	}
-	return false, false, nil
+	removed := !state.MixedOwnership && state.Verb == machine.VerbDestroy && state.State == machine.BlockDone
+	return state, state.Held(), removed, nil
 }
 
 func endpointFor(target substrate.Target, controllerMachine string) (Access, machine.Placement, bool, error) {

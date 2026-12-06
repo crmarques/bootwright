@@ -20,7 +20,7 @@ func removalService(runtime Runtime, runner Runner, access HostAccess, identitie
 		"node-1": {Verb: machine.VerbDestroy, State: machine.BlockPending},
 		"vm-0":   {Verb: machine.VerbApply, State: machine.BlockDone},
 	}
-	return New(stripped{catalog: kubevirtCatalog()}, evidenceSource{states: states}, identities, runtime, runner, nil, &answer{}, nil, nil).WithHostAccess(access)
+	return New(stripped{catalog: kubevirtCatalog()}, evidenceSource{states: states}, identities, runtime, runner, nil, &answer{}, nil, nil).WithStandings(&standingProbe{held: machine.Standing{Held: true, Verb: machine.VerbDestroy, State: machine.BlockDone}}).WithHostAccess(access)
 }
 
 // A Machine whose realization the current destroy proved gone has nothing to
@@ -50,7 +50,8 @@ func TestAMachineTheCurrentDestroyRemovedIsOffAndCannotBeStarted(t *testing.T) {
 		reported := diagnostics.Of(err)
 		if len(reported) != 1 || reported[0].Code != "access.unavailable" ||
 			reported[0].Message != "the destroy current in this context removed the realization of Machine/node-0 as a VirtualMachine on its host cluster, so there is nothing to "+string(verb) ||
-			reported[0].Remediation != "finish the removal with bootwright destroy --context lab, then bootwright apply --context lab realizes Machine/node-0 again" {
+			reported[0].Remediation != "bootwright apply --context lab realizes Machine/node-0 and proves its identity again" ||
+			len(reported[0].Exits) != 1 || reported[0].Exits[0].Kind != diagnostics.ExitRun {
 			t.Fatalf("%s of a removed Machine = %+v", verb, reported)
 		}
 		if runtime.entered != 0 || len(access.lends) != 0 || len(runner.runs) != 0 {

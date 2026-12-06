@@ -1,6 +1,7 @@
 package access
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -284,5 +285,48 @@ func TestASessionNeverOpensWithoutItsPinnedKey(t *testing.T) {
 	}
 	if len(h.client.sessions) != 0 {
 		t.Fatal("a session opened with no host-key source at all")
+	}
+}
+
+type removedStanding struct {
+	state string
+	reads int
+}
+
+func (s *removedStanding) Standing(context.Context, string) (machine.Standing, error) {
+	s.reads++
+	return machine.Standing{Held: true, Verb: machine.VerbDestroy, State: s.state}, nil
+}
+
+func TestInstalledAccessAfterACompletedDestroyNamesApply(t *testing.T) {
+	standing := &removedStanding{state: machine.BlockDone}
+	h := newHarness(t, func(options *Options) {
+		options.Standings = standing
+		options.Ownership = ownershipStub{"Machine/guest": {Verb: machine.VerbDestroy, State: machine.BlockDone}}
+	})
+	_, err := exec(t, h, "guest", machine.SSHOptions{}, "true")
+	reported := diag.Of(err)
+	if len(reported) != 1 || reported[0].Code != "access.target" ||
+		reported[0].Remediation != "bootwright apply --context lab realizes Machine/guest and proves its identity again" ||
+		len(reported[0].Exits) != 1 || reported[0].Exits[0].Kind != diag.ExitRun ||
+		standing.reads != 1 || len(h.client.sessions) != 0 {
+		t.Fatalf("access = %+v, read standing %d times and opened %d sessions", reported, standing.reads, len(h.client.sessions))
+	}
+}
+
+func TestMissingInstallationReceiptDuringDestroyNamesTheRemoval(t *testing.T) {
+	standing := &removedStanding{state: machine.BlockFailed}
+	h := newHarness(t, func(options *Options) {
+		options.Standings = standing
+		options.Ownership = ownershipStub{"Machine/guest": {Verb: machine.VerbDestroy, State: machine.BlockFailed}}
+		options.Evidence = proof{found: false}
+	})
+	_, err := exec(t, h, "guest", machine.SSHOptions{}, "true")
+	reported := diag.Of(err)
+	if len(reported) != 1 || reported[0].Code != "access.target" ||
+		reported[0].Remediation != "bootwright destroy --context lab continues the removal with any --authorize tokens it names" ||
+		len(reported[0].Exits) != 1 || reported[0].Exits[0].Kind != diag.ExitDestroy ||
+		standing.reads != 1 || len(h.client.sessions) != 0 {
+		t.Fatalf("access = %+v, read standing %d times and opened %d sessions", reported, standing.reads, len(h.client.sessions))
 	}
 }

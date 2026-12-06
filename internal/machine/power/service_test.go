@@ -170,7 +170,7 @@ func (a *answer) Confirm(_ context.Context, asked confirm.Question) error {
 	return a.refuse
 }
 
-// pins stands in for the identity the context's current apply proved, and
+// pins stands in for the identity the apply this context holds proved, and
 // records every Machine it was asked about.
 type pins struct {
 	asked    [][2]string
@@ -627,14 +627,15 @@ func TestAPinnedRunRefusesAnotherSystemNamingTheMachineAndTheRemedy(t *testing.T
 	want := []diagnostics.Diagnostic{{
 		Severity: "error", Code: "power.identity-changed", Certainty: diagnostics.CertaintyNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Message: "the management controller at https://bmc.example.test/redfish/v1/Systems/1 answers as another system " +
-			"than the one this context's current apply proved, so no power request was sent",
+			"than the identity the apply this context holds proved, so no power request was sent",
 		Object: &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: "Machine", Name: "metal"},
-		Remediation: "correct spec.hardware.bmc.address on Machine/metal, or run bootwright destroy --context lab " +
-			"and bootwright apply --context lab so the machine is proved again; " + lentRemediation + " for both identities",
+		Remediation: "correct spec.hardware.bmc.address on Machine/metal, or run bootwright destroy --context lab" +
+			", then bootwright apply --context lab to prove its identity again, and " + lentRemediation + " for both identities",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}},
 	}}
 	proved := &pins{identity: machine.HardwareIdentity{UUID: "4C4C4544-0042-3510-8052-B4C04F4D4E31", Serial: "SN1"}, found: true}
 	runner := &adapter{machine: "metal", power: "off"}
-	if _, err := New(stateSource{}, evidenceSource{}, proved, &boundary{}, runner, nil, nil, nil, nil).
+	if _, err := New(stateSource{}, evidenceSource{}, proved, &boundary{}, runner, nil, nil, nil, nil).WithStandings(&standingProbe{held: appliedStanding}).
 		Stop(context.Background(), PowerRequest{ContextName: "lab", Names: []string{"metal"}, SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -1033,7 +1034,7 @@ func TestAnUnpinnedPhysicalMachineDeclaringNoMACRefuses(t *testing.T) {
 		Stop(context.Background(), PowerRequest{ContextName: "lab", Names: []string{"metal"}, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != "machine.power" || !strings.Contains(reported[0].Message, "declares no MAC address") ||
-		reported[0].Remediation != "declare spec.hardware.nics[].macAddress on Machine/metal, or apply the context so its bare-metal block proves it" || runtime.entered != 0 {
+		reported[0].Remediation != "declare spec.hardware.nics[].macAddress on Machine/metal, or bootwright apply --context lab realizes Machine/metal and proves its identity again" || runtime.entered != 0 {
 		t.Fatalf("refusal = %+v, lent %d", reported, runtime.entered)
 	}
 	pinned := &pins{identity: machine.HardwareIdentity{UUID: "4C4C4544-0042-3510-8052-B4C04F4D4E31"}, found: true}

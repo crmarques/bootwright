@@ -1101,6 +1101,9 @@ member, fails the test.
 | `.version` | required | the index version |
 | `.current` | required; empty means no current operation | the one operation the index names, see [operation records](#operation-records) |
 
+Machine access and power read the engine's decision state through
+`Service.Standing` under the shared workspace lock.
+
 ### Operation
 
 `operation.json`, version `operationstore.OperationVersion`.

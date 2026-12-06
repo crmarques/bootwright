@@ -36,6 +36,7 @@ type Service struct {
 	reporter    Reporter
 	selection   CurrentSelection
 	access      HostAccess
+	standings   machine.Standings
 }
 
 // New binds a power service. begin is the power runner's invocation scope,
@@ -50,6 +51,11 @@ func New(state EffectiveState, realization Realization, identities Identities, r
 
 func (s Service) WithHostAccess(access HostAccess) Service {
 	s.access = access
+	return s
+}
+
+func (s Service) WithStandings(standings machine.Standings) Service {
+	s.standings = standings
 	return s
 }
 
@@ -417,7 +423,7 @@ func (s Service) execute(ctx context.Context, name string, resolved target, posi
 func (s Service) run(ctx context.Context, runtime lifecycle.Runtime, resolved target, canonical []byte, digest string,
 	step lifecycle.ProgressEvent, reported *warnings) (Evidence, error) {
 	frozen := resolved.frozen
-	request := invocation(runtime, frozen, canonical, digest, resolved.pin, s.groups(step, frozen.Force))
+	request := invocation(runtime, frozen, canonical, digest, resolved.pin, resolved.standing, s.groups(step, frozen.Force))
 	physicalProofs(&request, resolved)
 	if frozen.Controller.HostCluster != "" {
 		request.Deadline = powerDeadline(frozen.Arm, frozen.Verb)
@@ -591,7 +597,7 @@ func driveMaterials(frozen Request) []lifecycle.MaterialFile {
 	return materials
 }
 
-func invocation(runtime lifecycle.Runtime, frozen Request, canonical []byte, digest string, pin machine.HardwareIdentity,
+func invocation(runtime lifecycle.Runtime, frozen Request, canonical []byte, digest string, pin machine.HardwareIdentity, standing machine.Standing,
 	progress func(context.Context, string, string, lifecycle.ByteProgress)) lifecycle.RunRequest {
 	request := lifecycle.RunRequest{
 		Context:           runtime.Context.Name,
@@ -615,7 +621,7 @@ func invocation(runtime lifecycle.Runtime, frozen Request, canonical []byte, dig
 		request.MaterialValues = map[string]string{}
 	}
 	if pin.Present() {
-		request.Refusals = map[string]error{identityMismatch: identityRefusal(frozen, runtime.OutputRemediation)}
+		request.Refusals = map[string]error{identityMismatch: identityRefusal(frozen, runtime.OutputRemediation, standing, "")}
 	}
 	return request
 }
@@ -664,19 +670,26 @@ const identityMismatch = "identity-mismatch"
 // controller answers as another system, and what to change. The identities are
 // what a controller reported, so they are printed bounded and printable in the
 // run's retained output alone, which the remedy points at.
-func identityRefusal(frozen Request, output string) error {
+func identityRefusal(frozen Request, output string, standing machine.Standing, continuation string) error {
 	identity := string(api.Machine) + "/" + frozen.Identity.Object
 	correct := "correct spec.hardware.bmc.address on " + identity
-	if substrate.PortPinned(frozen.Arm) {
+	switch frozen.Arm {
+	case substrate.ArmKubeVirt:
 		correct = "correct the kubeconfigRef or hostClusterRef of " + identity + "'s provider so it reaches the cluster that Machine was realized on"
+	case substrate.ArmVSphere:
+		correct = "correct the spec.vsphere.vcenters selection of " + identity + "'s provider so it reaches the vCenter that Machine was realized on"
 	}
-	remediation := correct + ", or run bootwright destroy --context " +
-		string(frozen.Identity.Context) + " and bootwright apply --context " + string(frozen.Identity.Context) + " so the machine is proved again"
+	exit, remediation := machine.NextStepForTarget(standing, machine.OwnershipState{Verb: machine.VerbApply, State: machine.BlockDone},
+		string(frozen.Identity.Context), identity, correct)
+	if continuation != "" {
+		exit, remediation = diagnostics.Exit{Kind: diagnostics.ExitRepeat}, "repeat "+continuation
+	}
 	if output != "" {
-		remediation += "; " + output + " for both identities"
+		remediation += ", and " + output + " for both identities"
 	}
-	refused := powerIdentityChanged.Fail("the management controller at "+frozen.Controller.Endpoint+
-		" answers as another system than the one this context's current apply proved, so no power request was sent", remediation).(*diagnostics.Failure)
+	refused := powerIdentityChanged.FailWith("the management controller at "+frozen.Controller.Endpoint+
+		" answers as another system than the identity the apply this context holds proved, so no power request was sent",
+		remediation, []diagnostics.Exit{exit}).(*diagnostics.Failure)
 	refused.Diagnostics[0].Object = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: string(api.Machine), Name: frozen.Identity.Object}
 	return refused
 }

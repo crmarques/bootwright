@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/machine"
 )
 
 // update rewrites each golden this package compares instead of comparing it:
@@ -180,7 +181,7 @@ func TestPowerRequestsMatchTheirGoldens(t *testing.T) {
 		"request-power": goldenCatalog(nil), "request-power-bundle": goldenCatalog(bundled),
 	} {
 		t.Run(name, func(t *testing.T) {
-			request, _, _, err := requestFor(catalog, "lab", "metal", Stop, false, nil)
+			request, _, _, err := requestFor(machine.Standing{}, catalog, "lab", "metal", Stop, false, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

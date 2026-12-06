@@ -96,17 +96,16 @@ func (s Service) installedHostKey(ctx context.Context, contextName string, selec
 					"reach "+selected.object.Identity()+" with its own declared access")
 			}
 		}
-		return trust.HostKey{}, failure("access.target",
-			"this context has not installed "+selected.object.Identity()+", so its host key is unproved",
-			"bootwright apply --context "+contextName+", or reach the Machine with its own declared access")
+		return trust.HostKey{}, s.installationRefusal(ctx, contextName, selected, state,
+			"this context has not installed "+selected.object.Identity()+", so its host key is unproved")
 	}
 	proved, found, err := s.options.Evidence.HostKey(ctx, contextName, selected.name)
 	if err != nil {
 		return trust.HostKey{}, err
 	}
 	if !found || !proved.Present() {
-		return trust.HostKey{}, failure("access.target",
-			"the installation of "+selected.object.Identity()+" proved no host key", "")
+		return trust.HostKey{}, s.installationRefusal(ctx, contextName, selected, state,
+			"the installation of "+selected.object.Identity()+" proved no host key")
 	}
 	if proved.Address != selected.address {
 		return trust.HostKey{}, failure("trust.identity",
@@ -116,6 +115,13 @@ func (s Service) installedHostKey(ctx context.Context, contextName string, selec
 				", the address its installation proved, or remove the ssh address it declares")
 	}
 	return proved.HostKey, nil
+}
+
+// A command stops at its first unproved key, so only a refusal reads standing.
+func (s Service) installationRefusal(ctx context.Context, contextName string, selected target, state machine.OwnershipState, message string) error {
+	standing := machine.ReadStanding(ctx, s.options.Standings, contextName)
+	exit, remedy := machine.NextStep(standing, state, contextName, selected.object.Identity())
+	return failure("access.target", message, remedy, exit)
 }
 
 // recordedHostKey pins what this context already trusts. A record for another

@@ -22,6 +22,7 @@ type target struct {
 	frozen   Request
 	physical bool
 	removed  bool
+	standing machine.Standing
 	pin      machine.HardwareIdentity
 	host     HostIdentity
 	expected []string
@@ -53,10 +54,11 @@ func (s Service) resolve(ctx context.Context, catalog api.Catalog, contextName s
 	if err := undeclared(catalog, contextName, names); err != nil {
 		return nil, err
 	}
+	standing := machine.ReadStanding(ctx, s.standings, contextName)
 	command := batchCommand(contextName, request.Verb, names, request.Force)
 	targets := make([]target, 0, len(names))
 	for _, name := range names {
-		resolved, err := s.resolveOne(ctx, catalog, contextName, name, command, request)
+		resolved, err := s.resolveOne(ctx, standing, catalog, contextName, name, command, request)
 		if err != nil {
 			if len(names) > 1 && len(diagnostics.Of(err)) != 0 {
 				return nil, attributed(err, name)
@@ -105,7 +107,7 @@ func controllerAuthority(endpoint string) string {
 	return strings.ToLower(parsed.Scheme) + "://" + host + ":" + port
 }
 
-func (s Service) resolveOne(ctx context.Context, catalog api.Catalog, contextName, name, command string, request PowerRequest) (target, error) {
+func (s Service) resolveOne(ctx context.Context, standing machine.Standing, catalog api.Catalog, contextName, name, command string, request PowerRequest) (target, error) {
 	controllerMachine, err := lifecycle.ControllerMachine(catalog)
 	if err != nil {
 		return target{}, err
@@ -114,7 +116,7 @@ func (s Service) resolveOne(ctx context.Context, catalog api.Catalog, contextNam
 		return target{}, refusedOn(name, "Machine/"+name+" is the Environment's controller Machine, the host that runs Bootwright, so no power request may reach it",
 			"power the controller host from its own console or management controller, outside Bootwright")
 	}
-	frozen, physical, removed, err := requestFor(catalog, contextName, name, request.Verb, request.Force, s.realized(ctx, contextName))
+	frozen, physical, removed, err := requestFor(standing, catalog, contextName, name, request.Verb, request.Force, s.realized(ctx, contextName))
 	if err != nil {
 		return target{}, err
 	}
@@ -132,7 +134,7 @@ func (s Service) resolveOne(ctx context.Context, catalog api.Catalog, contextNam
 		return target{}, refusedOn(name, "this executable lends no access to "+kind+"/"+frozen.Controller.HostCluster+", which hosts Machine/"+name+", so no power request was sent", "")
 	}
 	object, _ := catalog.Find(api.Machine, name)
-	resolved := target{frozen: frozen, physical: physical}
+	resolved := target{frozen: frozen, physical: physical, standing: standing}
 	if physical || substrate.PortPinned(frozen.Arm) {
 		proved, found, err := s.identities.ProvedIdentity(ctx, contextName, frozen.Identity.Object)
 		if err != nil {
@@ -149,8 +151,9 @@ func (s Service) resolveOne(ctx context.Context, catalog api.Catalog, contextNam
 		}
 		if !resolved.pin.Present() {
 			if resolved.expected = declaredMACs(object); len(resolved.expected) == 0 {
-				return target{}, refusedOn(name, "Machine/"+name+" has no identity this context's current apply proved and declares no MAC address, so nothing could prove the machine a power request would reach",
-					"declare spec.hardware.nics[].macAddress on Machine/"+name+", or apply the context so its bare-metal block proves it")
+				exit, remedy := machine.NextStep(standing, machine.OwnershipState{}, contextName, object.Identity())
+				return target{}, refusedOn(name, object.Identity()+" has no identity the apply this context holds proved and declares no MAC address, so nothing could prove the machine a power request would reach",
+					"declare spec.hardware.nics[].macAddress on "+object.Identity()+", or "+remedy, exit)
 			}
 		}
 	}
@@ -198,9 +201,9 @@ func declaredMACs(object api.Object) []string {
 	return slices.Compact(macs)
 }
 
-func refusedOn(name, message, remediation string) error {
+func refusedOn(name, message, remediation string, exits ...diagnostics.Exit) error {
 	return &diagnostics.Failure{Diagnostics: []diagnostics.Diagnostic{{
-		Severity: "error", Code: "machine.power", Message: message, Remediation: remediation,
+		Severity: "error", Code: "machine.power", Message: message, Remediation: remediation, Exits: exits,
 		Object: &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: string(api.Machine), Name: name},
 	}}}
 }

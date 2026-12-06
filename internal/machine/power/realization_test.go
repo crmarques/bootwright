@@ -102,7 +102,7 @@ func TestMixedRealizationCannotReachTheController(t *testing.T) {
 			removing := lifecycle.BlockEvidence{Implementation: "realizer", Verb: reconciliation.Destroy, State: state}
 			for _, records := range [][]lifecycle.BlockEvidence{{done, removing}, {removing, done}} {
 				reader := NewEvidenceRealization(&realizationReader{current: records}, func(string) bool { return true })
-				ready, removed, err := reachable(func(name string) (machine.OwnershipState, bool, error) {
+				_, ready, removed, err := reachable(func(name string) (machine.OwnershipState, bool, error) {
 					return reader.Realization(t.Context(), "lab", name)
 				}, "sample")
 				if ready || removed || err != nil {

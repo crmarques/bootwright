@@ -375,7 +375,7 @@ func TestAnInstalledProofRefusalNamesItsRemedy(t *testing.T) {
 	_, err = exec(t, unowned, "guest", machine.SSHOptions{}, "true")
 	reported = diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != "access.target" ||
-		reported[0].Remediation != "bootwright apply --context lab, or reach the Machine with its own declared access" {
+		reported[0].Remediation != "bootwright apply --context lab realizes Machine/guest and proves its identity again" {
 		t.Fatalf("refusal = %+v", reported)
 	}
 	if len(moved.client.sessions)+len(unowned.client.sessions) != 0 {

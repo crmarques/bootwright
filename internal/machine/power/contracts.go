@@ -89,6 +89,8 @@ type Reporter interface {
 	ReportProgress(context.Context, lifecycle.ProgressEvent)
 }
 
-func failure(code, message, remediation string) error {
-	return diagnostics.NewFailureWithRemediation(code, message, "", remediation)
+func failure(code, message, remediation string, exits ...diagnostics.Exit) error {
+	return &diagnostics.Failure{Diagnostics: []diagnostics.Diagnostic{{
+		Severity: "error", Code: code, Message: message, Remediation: remediation, Exits: exits,
+	}}}
 }

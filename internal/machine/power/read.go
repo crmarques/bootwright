@@ -86,7 +86,7 @@ func readSurveysFor(catalog api.Catalog, contextName string, names []string, rea
 			continue
 		}
 		if !managed.Physical {
-			admitted, _, err := reachable(realized, object.Name())
+			_, admitted, _, err := reachable(realized, object.Name())
 			if err != nil {
 				return nil, err
 			}

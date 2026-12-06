@@ -1846,8 +1846,12 @@ completed under the current apply, whatever the installation reached, until a
 removal proves it gone. A stop of one the
 current destroy [removed](substrates.md#identity-and-power-operations) exits
 `0`, `off` and unchanged; a start or restart refuses `access.unavailable`
-naming the removal. A Machine that authors its own management controller is
-reachable while it answers, and a power command still refuses the controller
+naming the removal. If the destroy has completed, the remedy names apply.
+While the destroy is unfinished, the remedy names the destroy first. An
+unfinished apply names the apply that can continue it. For an unfinished
+explicit preparation, status names its recorded command. A Machine that authors
+its own management controller is reachable while it answers. A power command
+still refuses the controller
 Machine and the controller host's identity, as below.
 
 Stopping and restarting ask the
@@ -1881,11 +1885,11 @@ apply behind the current operation recorded is held to it: a management controll
 reporting another identity refuses `power.identity-changed` with exit `1` before any power request. The
 adapter names that refusal to its runner before it fails, so the diagnostic's
 object is the Machine, its message names the management controller endpoint and
-that it answers as another system, and its remedy is to correct the Machine's
-management controller address or destroy and apply the context to prove the machine
-again, pointing at the run's retained output for the identities. That output
-names the Machine and both identities, and the diagnostic repeats neither: each
-is what a management controller reported, so it is printed with every character
+that it answers as another system. Its remedy names the command the recorded
+operation admits. When the context stands applied, the operator can correct the
+Machine's BMC address or provider, or destroy and apply the context to prove its
+identity again. The diagnostic points at the retained output for the Machine
+and both reported identities. Each identity is printed with every character
 its [evidence](substrates.md#physical-machine-realization) refuses as not
 printable removed, then cut to its 128-character bound. A
 record of that Machine that cannot be read refuses with its

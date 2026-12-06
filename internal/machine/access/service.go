@@ -22,6 +22,7 @@ type Options struct {
 	Copier       Copier
 	Lender       MaterialLender
 	Ownership    Ownership
+	Standings    machine.Standings
 	Evidence     Evidence
 	Trust        HostKeyStore
 	Observer     Observer

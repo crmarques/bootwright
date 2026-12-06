@@ -67,16 +67,17 @@ type machineDependencies struct {
 func wireMachine(deps machineDependencies) cli.Services {
 	selection := currentSelection(deps.Selection)
 	evidence := machineOwnership{reconciler: deps.Lifecycle}
+	standing := machineStandings{deps.Lifecycle}
 	client := sessionClient(deps.Home, deps.Owner, deps.Files, deps.CopyAccount)
 	runner := ansiblerunner.New(operationPlaybook(), deps.Stager).AdmitReadOnly(readOnlyOperations()...)
 	powered := power.New(deps.State, power.NewEvidenceRealization(deps.Lifecycle, deps.Lifecycle.DeletingMachineRealizer), machineIdentities{reconciler: deps.Lifecycle},
 		deps.Lifecycle, runner, runner.BeginInvocation, deps.Confirmer, deps.Reporter, selection).
-		WithHostAccess(hostedAccess{lender: kubevirt.NewLender(runner), custody: deps.Custody})
+		WithStandings(standing).WithHostAccess(hostedAccess{lender: kubevirt.NewLender(runner), custody: deps.Custody})
 	accessState := nodeAccessState{state: deps.State}
 	sessions := machineaccess.New(accessState, selection, machineaccess.Options{
 		InvokingUser: invokingSSHUser(deps.CopyAccount),
 		Copier:       sshlocal.Copier{SSH: client, Account: deps.CopyAccount},
-		Lender:       deps.Lifecycle, Ownership: evidence, Evidence: machineHostKeys{reconciler: deps.Lifecycle},
+		Lender:       deps.Lifecycle, Ownership: evidence, Standings: standing, Evidence: machineHostKeys{reconciler: deps.Lifecycle},
 		Trust: deps.Trust, Observer: client, Confirmer: deps.Confirmer, Launcher: client,
 		Streams: deps.Streams, Terminal: deps.Terminal, Authorize: deps.Authorize, Prepared: sessionPrepared,
 	})
@@ -223,6 +224,16 @@ func (o machineOwnership) Completed(ctx context.Context, contextName, kind, impl
 		completed = true
 	}
 	return completed, nil
+}
+
+type machineStandings struct{ reconciler lifecycle.Service }
+
+func (s machineStandings) Standing(ctx context.Context, contextName string) (machine.Standing, error) {
+	held, err := s.reconciler.Standing(ctx, contextName)
+	return machine.Standing{
+		Held: held.Held, Verb: string(held.Verb), State: string(held.State), Staged: held.Staged,
+		ExplicitPreparation: held.ExplicitPreparation,
+	}, err
 }
 
 // machineHostKeys reads the host key one context's own installation proved.

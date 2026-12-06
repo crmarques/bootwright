@@ -12,7 +12,7 @@ var (
 		Meaning: "the power request names a verb or context the command does not take, so nothing was sent", Remedy: "repeat the command with a supported verb and context"}
 	powerIdentityChanged = diagnostics.Stop{Code: "power.identity-changed", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "the management controller answers as another system than the one the context's apply proved, so no power request was sent", Remedy: "correct the Machine's BMC or provider, or take back and apply the context again"}
+		Meaning: "the management controller answers as another system than the identity the apply this context holds proved, so no power request was sent", Remedy: "the refusal names the recovery command the recorded operation admits"}
 	powerEvidenceMismatch = diagnostics.Stop{Code: "power.evidence-mismatch", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the power or eject evidence names another request, Machine or survey, or a state the command cannot name", Remedy: "repeat the command; report the message if it stops the same way"}
@@ -27,5 +27,6 @@ func Stops() []diagnostics.Stop { return slices.Clone(stops) }
 
 // UnprovedRegisteredMachine refuses a lifecycle power request without the original machine and access proof.
 func UnprovedRegisteredMachine() error {
-	return powerIdentityChanged.Fail("the owning apply did not prove the machine and access needed for this power transition", "")
+	return powerIdentityChanged.Fail("the owning apply did not prove the machine and access needed for this power transition",
+		"check the recorded operation with bootwright status and follow its recovery command")
 }
