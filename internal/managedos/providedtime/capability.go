@@ -235,6 +235,10 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 		timeUnproved.Fail("Machine/"+block.Object+" did not prove its clock synchronized with "+strings.Join(request.Servers, ", "), "check the host's chrony configuration and /etc/bootwright/provided-time.json before repeating the operation"))
 }
 
+func (Capability) UsedServiceKinds(reconciliation.Block) ([]string, error) {
+	return []string{string(api.NTPServer)}, nil
+}
+
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
 }

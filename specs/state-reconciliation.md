@@ -2361,7 +2361,7 @@ link its role gives, and the guard keeps realizes-machine to the
 | Removal phase | `RemovalPrerequisites` | Through the port's facts, a removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
 | Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online; its record answer, `admitted` or `refused`, is read only where its kept mode asks and only narrows it. | staged destroy |
 | Removal settlement | `RecordedRemoval`, `RemovalLoci`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
-| Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow and the [produced material](#produced-material-custody) it reads. | custody and attempts |
+| Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `ServiceConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow, the [produced material](#produced-material-custody) it reads and the [service kinds](#consumer-edges) it keeps using. | custody and attempts |
 | Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `ProofLessor`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
 | Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AddedObjectsAdmitter`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
 | Inspection | `Projector`, `Discoverer`, `Carrier` | A binding projects the fields it observes and carries objects it realizes without a block. | diff and status |
@@ -3389,7 +3389,7 @@ remedy.
 | Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors, effects, basis and unread, phase, the frozen order and its inverted edges, replay safety and relaxed parts | [`destroy.inverse-moved`](cli/stops.md#decisions) |
 | Kept contracts | at the decision of a continuation, preview included, and at each attempt before its effect | the kept-hosts and root-reset contract fingerprints against the operation's recorded contracts | [`engine.other-build`](cli/stops.md#decisions) |
 | Binding reopen | after confirmation, before the exclusive lock; the preview only checks the listing | each Secret binding the removal presents ([bindings of a removal](#bindings-of-a-removal)) | [`engine.binding-lost`](cli/stops.md#decisions) |
-| Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview | the survivors each removal phase froze | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
+| Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview; the [service-edge guard](#consumer-edges) only when a fresh destroy starts a removal, preview included, a temporary guard | the survivors each removal phase froze; the declared service edges of the removal plan | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
 | Kept power targets | every invocation of a staged destroy, under the exclusive lock, before the proofs below ([Kept power targets](#staged-destroy)) | `stage.keptPower` and each Machine's power through its holder's records | [`destroy.in-use`](cli/stops.md#execution-and-removal), [`destroy.kept-host-stopped`](cli/stops.md#staged-destroy-decisions) |
 | Re-proof under the lock | under the exclusive lock, before the proofs below; a continuation at its registration ([re-proof under the lock](#re-proof-under-the-lock)) | the index, the operation, the frozen plan digest and block states | [`engine.plan-moved`](cli/stops.md#decisions) |
 | Unproved-effects proof | under the exclusive lock, before registration, for a fresh destroy or a widening, and for a continuation whose record defers source proofs ([resolving an unknown outcome](#resolving-an-unknown-outcome), [keep-going removal](#keep-going-removal)) | each unproved block of the lineage, observed read-only | [`destroy.unproved-effects`](cli/stops.md#execution-and-removal) |
@@ -4793,6 +4793,10 @@ their stop proof, and its inverse and removal observation record retirement
 from its request without contacting the hosts, as its image and host blocks'
 local destroy runs do, except a physical cluster with a retained root or
 provided tiebreaker, whose [retirement](ceph.md#manager-retirement) starts them.
+The refusal holds for any host-bound provider whose output a surviving
+consumer reads, whether or not it retires with its hosts
+(`TestANonRetiringHostBoundProviderRefusesASurvivingConsumer`), and
+[consumer edges](#consumer-edges) extend it to a declared service use.
 
 Bootwright removes and replaces only what is out of use. A Machine capability
 that probes quiescence (libvirt, KubeVirt and vSphere) proves its targets
@@ -4826,7 +4830,10 @@ derives its quiescence from its consumers' stop proofs. The [entry power
 check](#power-before-a-new-apply-or-destroy) reads every managed target Machine
 off once, a retained bare-metal one too, whose capability still answers
 quiescent; a provided host, which that check leaves available, proves no stop, so a destroy removes a service such a host still
-uses; tracked as [B571](milestones/backlog.md#b571).
+uses; it is [named, not frozen](#consumer-edges), so a continued destroy
+does not repeat it and a whole destroy over a trimmed context does not check
+it, and a consumer in another context is not seen; tracked as
+[B571](milestones/backlog.md#b571).
 
 #### Online and pre-stop removal order
 
@@ -5053,7 +5060,7 @@ unknown, has a witness as below, so an installed host a narrowed destroy
 keeps holds the step to its own removal and is never a survivor
 (`TestAHostTheLineageRealizesNeverSurvives`). A host the plan deletes, or
 whose Machine it releases, leaves with it, by the rule a consumer's nodes
-follow below, and is never a survivor either. A provided host survives the
+follow in [consumer edges](#consumer-edges), and is never a survivor either. A provided host survives the
 destroy and needs no witness
 (`TestAnInstalledOrUnreportedHostNeedsAWitness`).
 
@@ -5121,6 +5128,31 @@ step the replacement takes over stays ordered behind every step it followed
 through a done one, so under an unchanged coverage it leaves with its host
 again (`TestAnUnchangedReplacementRetiresTheReopenedStepWithItsHostAgain`). A
 continuation of the same removal runs nothing a done step already settled.
+
+### Consumer edges
+
+A block that owns no Machine is out of use only when each consumer edge leads
+to a consumer the same removal deletes or releases off. An edge is a produced
+input, a host-bound host, or a declared service use: a binding that answers
+`lifecycle.ServiceConsumer` names the service kinds whose frozen dependencies
+it keeps using at run time (provided time: `NTPServer`; an installation:
+`DNSServer`, `NTPServer`; a cluster installation: `DNSServer`, `NTPServer`,
+`Proxy`), and each such managed service its block depends on has an edge to
+it. A consumer is located on its hosted home's node Machines, else on its own
+hosts, and leaves when every located Machine leaves (deleted, or released and
+realized, and not abandoned). The produced-input and host-bound edges are
+folded into the frozen survivors as
+[quiescence before removal](#quiescence-before-removal) states. A service edge
+is not frozen: a consumer on a kept managed Machine refuses
+`destroy.consumer-survives` for every provider, through a temporary guard a
+fresh destroy that starts a removal runs before registration, in its preview
+too (`TestADestroyRefusesAKeptManagedServiceConsumerWhenItStartsARemoval`); a
+consumer on a provided host or the controller is outside the guarantee, so
+the apply warns of it with `plan.consumer-outlives-destroy`, and the fresh
+destroy's preview and result name it and leave that setting as it is
+(`TestAProvidedHostConsumerOfAManagedNTPServerIsWarnedAndNamed`). A
+continued or replacing destroy, and a whole destroy over a staged one, run
+neither (`TestTheServiceEdgeGuardSkipsAContinuedDestroy`).
 
 ## Physical disk safety
 

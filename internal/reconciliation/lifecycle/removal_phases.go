@@ -421,6 +421,8 @@ func (s Service) home(plan reconciliation.Plan, consumer reconciliation.Block, c
 	return home, slices.Compact(machines)
 }
 
+const outlivingConsumerRemedy = "run the consumer on owned virtual node Machines this context deletes or bare-metal Machines it releases, or keep this context while the consumer runs"
+
 const survivingConsumerRemedy = "keep this context while the consumer runs; a destroy takes back what a consumer uses only when the consumer leaves with owned virtual node Machines the same destroy deletes, or bare-metal Machines it releases after proving them powered off"
 
 func survivorRefusal(blocks []reconciliation.Block, survivors map[string][]SurvivingConsumer) error {
@@ -474,7 +476,16 @@ func (s Service) removalWarnings(plan reconciliation.Plan) []diagnostics.Diagnos
 	for _, survivor := range slices.Compact(found) {
 		warnings = append(warnings, warned(planConsumerOutlivesDestroy,
 			"a destroy of this context refuses before registration while "+consumption([]SurvivingConsumer{survivor})+" and outlives that destroy",
-			"run the consumer on owned virtual node Machines this context deletes or bare-metal Machines it releases, or keep this context while the consumer runs"))
+			outlivingConsumerRemedy))
+	}
+	for _, edge := range s.serviceEdges(inverse) {
+		if edge.class == providedEdge {
+			warnings = append(warnings, edge.providedWarning())
+			continue
+		}
+		warnings = append(warnings, warned(planConsumerOutlivesDestroy,
+			"a destroy of this context refuses before registration while "+consumption([]SurvivingConsumer{edge.survivor()})+" and outlives that destroy",
+			outlivingConsumerRemedy))
 	}
 	return warnings
 }

@@ -40,6 +40,7 @@ func (s engine) presentation(ctx context.Context, decided operationPlan) (PlanRe
 		markSourceProofs(result.Steps, decided.basis.blocks, abandonedBlocks(decided.plan))
 	}
 	result.Continuation = !decided.fresh
+	result.Warnings = append(result.Warnings, s.startedRemovalWarnings(decided)...)
 	if !decided.fresh {
 		result.Warnings = append(result.Warnings, s.unremovableWarnings(decided.removed())...)
 	} else if decided.verb == reconciliation.Apply {

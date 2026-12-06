@@ -80,7 +80,7 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	destroyConsumerSurvives = diagnostics.Stop{Code: "destroy.consumer-survives", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "a removal would retire what a consumer that outlives it still uses",
+		Meaning: "a removal would retire what a consumer that outlives it still uses, through a produced input, a host-bound host, or a declared service use on a kept managed Machine",
 		Remedy:  survivingConsumerRemedy,
 		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	engineRecordsContradict = diagnostics.Stop{Code: "engine.records-contradict", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
@@ -453,7 +453,7 @@ var (
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	planConsumerOutlivesDestroy = diagnostics.Stop{Code: "plan.consumer-outlives-destroy", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryChangeInput,
-		Meaning: "a warning that a consumer runs where a destroy of this context will neither delete nor release it, so that destroy will refuse before registration", Remedy: "run the consumer on Machines this context deletes or releases, or keep this context while the consumer runs",
+		Meaning: "a warning that a consumer runs where a destroy of this context will neither delete nor release it, so that destroy will refuse before registration; or that a provided host keeps using a managed service that destroy removes, which a fresh destroy's preview and result name again", Remedy: "run the consumer on Machines this context deletes or releases, or keep this context while the consumer runs",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	destroyAbandonUnsafe = diagnostics.Stop{Code: "destroy.abandon-unsafe", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,

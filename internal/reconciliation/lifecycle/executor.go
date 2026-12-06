@@ -246,6 +246,7 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 			s.options.Progress.ReportLogLocation(ctx, LogLocation{Path: result.LogLocation, Context: result.Context.Name, Operation: operation.ID})
 		}
 		boundary, result.Warnings, cause = s.converge(work, run, decided.phases, states, decided.selection)
+		result.Warnings = append(result.Warnings, s.startedRemovalWarnings(decided)...)
 	} else {
 		for _, state := range states {
 			if state == reconciliation.BlockRunning {

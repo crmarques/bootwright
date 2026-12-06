@@ -1082,6 +1082,10 @@ type ProducedInputConsumer interface {
 	ProducedInputs(reconciliation.Block) ([]ProducedInput, error)
 }
 
+type ServiceConsumer interface {
+	UsedServiceKinds(reconciliation.Block) ([]string, error)
+}
+
 type ProducedOutputProvider interface {
 	ProducedOutputs(reconciliation.Block) ([]string, error)
 }
