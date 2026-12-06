@@ -2449,10 +2449,12 @@ from authored NIC names to addresses unobserved.
 An `unobserved` field or whole record names the
 reason it cannot be compared. The schema supplies `inert` fields and takes
 precedence. A completed live reading of the owning block covers its proved
-fields without a projection. Diff lists other uncompared paths by class and
-reason, shallowest first. The composition checks enumerate the kinds each
-binding claims and pin the rows
-in `cmd/bootwright/testdata/coverage/fields.golden`.
+fields without a projection. Completion means an answering read proved
+the frozen request present. Readiness remains a note. A comparable reading
+that proves a frozen field differs reads unknown with cause `drifted-frozen`.
+Diff lists other uncompared paths by class and reason, shallowest first.
+The composition checks enumerate the kinds each binding claims and pin the
+rows in `cmd/bootwright/testdata/coverage/fields.golden`.
 
 **Contract record.** `Contract()` returns one closed value per binding,
 declared in `internal/reconciliation/capability`: its role (realizes-machine,

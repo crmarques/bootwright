@@ -251,6 +251,64 @@ func TestAnUnreachableTargetRendersUnknownNeverAbsent(t *testing.T) {
 	}
 }
 
+func TestALiveReadingFallsBackToTheObservationsOwnCause(t *testing.T) {
+	t.Parallel()
+	f, projecting, _ := observedFixture(t, "alpha")
+	cause := UnknownCause{Kind: UnknownDriftedFrozen, Subject: "the permanent hardware addresses of Machine alpha",
+		Detail: "missing 02:00:00:00:00:02, extra 02:00:00:00:00:03"}
+	projecting.answers["alpha"] = scriptedObservation{observation: Observation{Effect: reconciliation.EffectUnknown, Unknown: &cause}}
+	alpha := objectOf(t, f.observe(t), api.ArtifactServer, "alpha")
+	want := cause.Unresolved()
+	if alpha.Real.State != "unknown" || alpha.Real.Reason != want.Reason || alpha.Real.Remedy != want.Remedy {
+		t.Fatalf("alpha reads %+v, want %+v", alpha.Real, want)
+	}
+}
+
+func TestAnIdenticalOrUnrecognizedLiveCauseLeavesTheHookUnchanged(t *testing.T) {
+	cause := UnknownCause{Kind: UnknownUndecodable, Subject: "the package tree", Detail: "the read has no version"}
+	hook := cause.Unresolved()
+	if got := withLiveCause(hook, &cause); got != hook {
+		t.Fatalf("an identical cause changed the hook: %+v", got)
+	}
+	hook = Unresolved{Reason: "the hook explained the failure", Remedy: "restore the target"}
+	cause = UnknownCause{Kind: "unrecognized", Detail: "an invalid cause carried this"}
+	if got := withLiveCause(hook, &cause); got != hook {
+		t.Fatalf("an unrecognized cause changed the hook: %+v", got)
+	}
+}
+
+type evidenceExplainer struct{ *projectingCapability }
+
+func (e evidenceExplainer) Unresolved(_ reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, _ []OwnedBlock) (Unresolved, bool) {
+	return Unresolved{Cause: UnknownDriftedFrozen, Subject: block.Object, Reason: "the inventory reports " + string(evidence), Remedy: "restore the inventory"}, true
+}
+
+func TestAnUnresolvedHookTakesPrecedenceAndCannotShowBoundMaterial(t *testing.T) {
+	t.Parallel()
+	f, projecting, _ := observedFixture(t, "alpha", "bravo", "charlie")
+	const canary = "02:00:00:00:00:02"
+	f.binder.material = map[string]secrets.Material{"artifact-server-tls": secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(canary)})}
+	cause := UnknownCause{Kind: UnknownUnanswered, Subject: "unused fallback"}
+	for name, evidence := range map[string]json.RawMessage{"alpha": json.RawMessage(`"` + canary + `"`), "bravo": json.RawMessage(`"02:00:00:00:00:03"`)} {
+		projecting.answers[name] = scriptedObservation{observation: Observation{Effect: reconciliation.EffectUnknown, Evidence: evidence, Unknown: &cause}}
+	}
+	projecting.answers["charlie"] = scriptedObservation{observation: Observation{
+		Effect: reconciliation.EffectUnknown, Evidence: json.RawMessage(`"a replacement"`),
+		Unknown: &UnknownCause{Kind: UnknownDriftedFrozen, Subject: "charlie", Detail: "missing 02:00:00:00:00:03"},
+	}}
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: evidenceExplainer{projecting}} })
+	result := f.observe(t)
+	alpha, bravo := objectOf(t, result, api.ArtifactServer, "alpha"), objectOf(t, result, api.ArtifactServer, "bravo")
+	if alpha.Real.State != "unknown" || alpha.Real.Reason != unexplained.Reason ||
+		bravo.Real.State != "unknown" || bravo.Real.Reason != `the inventory reports "02:00:00:00:00:03"` || bravo.Real.Remedy != "restore the inventory" {
+		t.Fatalf("an evidence hook lost its safe explanation or exposed material: alpha %+v, bravo %+v", alpha.Real, bravo.Real)
+	}
+	charlie := objectOf(t, result, api.ArtifactServer, "charlie")
+	if charlie.Real.Reason != `the inventory reports "a replacement": missing 02:00:00:00:00:03` || charlie.Real.Remedy != "restore the inventory" {
+		t.Fatalf("a matching live detail lost the evidence hook's explanation: %+v", charlie.Real)
+	}
+}
+
 func TestAnObservationNeedingAnOperationNamesThatInsteadOfARestore(t *testing.T) {
 	t.Parallel()
 	f, projecting, _ := observedFixture(t, "alpha")
@@ -357,9 +415,17 @@ func TestAnObservedDiffKeepsThePartialShortfallWithoutAProjector(t *testing.T) {
 	}
 }
 
-type borrowedShortfallCapability struct{ *lendingCapability }
+type borrowedObservationCapability struct {
+	*lendingCapability
+	effect  reconciliation.EffectState
+	explain bool
+}
 
-func (c borrowedShortfallCapability) Observe(ctx context.Context, execution Execution) (Observation, error) {
+func (c borrowedObservationCapability) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []OwnedBlock) (Unresolved, bool) {
+	return Unresolved{Cause: UnknownForeign, Subject: "the fixture", Reason: "another owner holds the fixture", Remedy: "correct the ownership"}, c.explain
+}
+
+func (c borrowedObservationCapability) Observe(ctx context.Context, execution Execution) (Observation, error) {
 	refs := c.references[execution.Block.ID]
 	if len(refs) == 0 {
 		return Observation{Effect: reconciliation.EffectCompleted}, nil
@@ -368,21 +434,21 @@ func (c borrowedShortfallCapability) Observe(ctx context.Context, execution Exec
 	if err != nil {
 		return Observation{}, err
 	}
-	shortfall := materialText(material)
+	detail := materialText(material)
 	material.Clear()
-	return Observation{Effect: reconciliation.EffectPartial, Shortfall: shortfall}, nil
+	return Observation{Effect: c.effect, Shortfall: detail, Unknown: &UnknownCause{Kind: UnknownDriftedFrozen, Detail: detail}}, nil
 }
 
-func TestAPartialObservationCannotDiscloseItsProducedInput(t *testing.T) {
+func TestAnObservationCannotDiscloseItsProducedInput(t *testing.T) {
 	f := newDiffHarness(t, "producer-a", "consumer")
 	const value = "synthetic-produced-material"
 	f.binder.produced = map[string]string{"producer-a/access": value}
-	capability := borrowedShortfallCapability{&lendingCapability{
+	capability := borrowedObservationCapability{lendingCapability: &lendingCapability{
 		testCapability: f.capability,
 		references: map[string][]ProducedInput{
 			"consumer": {{Kind: string(api.ArtifactServer), Object: "producer-a", Output: "access"}},
 		},
-	}}
+	}, effect: reconciliation.EffectPartial}
 	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: capability} })
 	f.apply(t)
 	consumer := objectOf(t, f.observe(t), api.ArtifactServer, "consumer")
@@ -392,6 +458,18 @@ func TestAPartialObservationCannotDiscloseItsProducedInput(t *testing.T) {
 	}
 	if slices.ContainsFunc(consumer.Real.Notes, func(note string) bool { return strings.Contains(note, value) }) {
 		t.Fatal("an observation disclosed its produced input")
+	}
+	capability.effect = reconciliation.EffectUnknown
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: capability} })
+	consumer = objectOf(t, f.observe(t), api.ArtifactServer, "consumer")
+	if consumer.Real.State != "unknown" || consumer.Real.Reason != unexplained.Reason || strings.Contains(consumer.Real.Remedy, value) {
+		t.Fatal("a read with a borrowed input lacked its generic unknown reason")
+	}
+	capability.explain = true
+	f.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: capability} })
+	consumer = objectOf(t, f.observe(t), api.ArtifactServer, "consumer")
+	if consumer.Real.Reason != "another owner holds the fixture" || consumer.Real.Remedy != "correct the ownership" {
+		t.Fatal("the borrowed material hid the independent evidence explanation")
 	}
 }
 
@@ -572,18 +650,30 @@ func TestAnObservedDiffRefusesAnotherHostOrAnUnboundContext(t *testing.T) {
 
 func TestProducedMaterialIsClearedAndNeverRendered(t *testing.T) {
 	t.Parallel()
-	f, projecting, _ := observedFixture(t, "alpha")
-	sentinel := secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("produced-sentinel-kubeconfig")})
-	projecting.answers["alpha"] = scriptedObservation{observation: Observation{
-		Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"image":"v1"}`),
-		Produced: []Produced{{Name: "kubeconfig", Material: sentinel}},
-	}}
-	result := f.observe(t)
-	if value, _ := sentinel.Part(secrets.ValuePart); strings.Contains(string(value), "sentinel") {
-		t.Fatalf("produced material survived the observation: %q", value)
-	}
-	if rendered := fmt.Sprintf("%#v", result); strings.Contains(rendered, "produced-sentinel") {
-		t.Fatal("produced material reached the result")
+	const value = "synthetic-produced-output"
+	for _, effect := range []reconciliation.EffectState{reconciliation.EffectCompleted, reconciliation.EffectPartial, reconciliation.EffectUnknown} {
+		t.Run(string(effect), func(t *testing.T) {
+			f, projecting, _ := observedFixture(t, "alpha")
+			sentinel := secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(value)})
+			// When a completion is rejected, validation itself replaces its
+			// diagnosis and clears the accompanying produced material.
+			f.capability.rejects = func(reconciliation.Block, reconciliation.Verb, json.RawMessage) error {
+				return diagnostics.NewFailure("lifecycle.adapter", value, "")
+			}
+			projecting.answers["alpha"] = scriptedObservation{observation: Observation{
+				Effect: effect, Evidence: json.RawMessage(`{"image":"v1"}`), Shortfall: value,
+				Unknown:  &UnknownCause{Kind: UnknownDriftedFrozen, Detail: value},
+				Produced: []Produced{{Name: "kubeconfig", Material: sentinel}},
+			}}
+			alpha := objectOf(t, f.observe(t), api.ArtifactServer, "alpha")
+			if part, _ := sentinel.Part(secrets.ValuePart); slices.ContainsFunc(part, func(value byte) bool { return value != 0 }) {
+				t.Fatal("produced material survived the observation")
+			}
+			visible := append([]string{alpha.Real.Reason, alpha.Real.Remedy}, alpha.Real.Notes...)
+			if slices.ContainsFunc(visible, func(field string) bool { return strings.Contains(field, value) }) {
+				t.Fatal("produced material reached the result")
+			}
+		})
 	}
 }
 

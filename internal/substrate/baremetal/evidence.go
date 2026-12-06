@@ -45,33 +45,46 @@ type Evidence struct {
 // an identity recorded, a power state read, and a complete inventory reporting
 // exactly the declared addresses.
 func ValidatePresence(data []byte, request Request, digest string) error {
+	_, err := validatePresence(data, request, digest, false)
+	return err
+}
+
+// validatePresence can describe a differing address set to the live observer.
+// A proof's recorded diagnostic is independent of that live inventory detail.
+func validatePresence(data []byte, request Request, digest string, live bool) (string, error) {
 	evidence, err := decodeEvidence(data, digest)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !evidence.Postcondition || evidence.Absent {
-		return baremetalPostconditionUnproved.Fail("the machine adapter did not prove its postcondition", "")
+		return "", baremetalPostconditionUnproved.Fail("the machine adapter did not prove its postcondition", "")
 	}
 	proved, fault := reportedIdentity(evidence)
 	if fault != "" {
-		return baremetalControllerReport.Fail("the management controller at "+request.Controller.Endpoint+" reported "+fault, "")
+		return "", baremetalControllerReport.Fail("the management controller at "+request.Controller.Endpoint+" reported "+fault, "")
 	}
 	if !proved.Present() {
-		return baremetalControllerReport.Fail("the management controller reported no identity for this machine", "")
+		return "", baremetalControllerReport.Fail("the management controller reported no identity for this machine", "")
 	}
 	if evidence.Power == "" {
-		return baremetalControllerReport.Fail("the management controller reported no power state", "")
+		return "", baremetalControllerReport.Fail("the management controller reported no power state", "")
 	}
-	if reported := slices.Sorted(slices.Values(evidence.Addresses)); !slices.Equal(slices.Compact(reported), request.Addresses()) {
-		return baremetalInventoryMismatch.Fail("the machine does not report exactly the hardware addresses this Machine declares", "")
+	wanted := request.Addresses()
+	reported := slices.Compact(slices.Sorted(slices.Values(evidence.Addresses)))
+	if !slices.Equal(reported, wanted) {
+		detail := ""
+		if live {
+			detail = machineref.DescribeMACDifference(wanted, reported)
+		}
+		return detail, baremetalInventoryMismatch.Fail("the machine does not report exactly the hardware addresses this Machine declares", "")
 	}
-	if len(request.Addresses()) == 0 {
-		return baremetalAddressesUndeclared.Fail("the machine request declares no hardware address to prove it by", "")
+	if len(wanted) == 0 {
+		return "", baremetalAddressesUndeclared.Fail("the machine request declares no hardware address to prove it by", "")
 	}
 	if request.RootVolumeRef != nil && (evidence.RootVolume == nil || !request.RootVolumeRef.Matches(*evidence.RootVolume)) || request.RootVolumeRef == nil && evidence.RootVolume != nil {
-		return baremetalInventoryMismatch.Fail("the machine proof does not identify the requested logical root volume", "")
+		return "", baremetalInventoryMismatch.Fail("the machine proof does not identify the requested logical root volume", "")
 	}
-	return nil
+	return "", nil
 }
 
 // ValidateAbsence accepts evidence only when the removal proved it took its

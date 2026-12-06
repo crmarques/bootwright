@@ -237,6 +237,48 @@ func TestTheHardwareReadChangesNothing(t *testing.T) {
 	}
 }
 
+func TestAReplacedNetworkInterfaceOnAClaimedHostReadsDriftedFrozen(t *testing.T) {
+	block := servicesBlock(t)
+	const kept, removed, added = "02:00:00:00:00:01", "02:00:00:00:00:02", "02:00:00:00:00:03"
+	live := evidenceOf(t, block.RequestDigest, kept, added)
+	runner := &scripted{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: live}}
+	execution := lifecycle.Execution{Block: block, Context: "lab", Attempt: 1, PreviousEvidence: evidenceOf(t, block.RequestDigest, kept, removed)}
+	observation, err := New(runner).Observe(context.Background(), execution)
+	if err != nil || observation.Effect != reconciliation.EffectUnknown || observation.Unknown == nil ||
+		observation.Unknown.Kind != lifecycle.UnknownDriftedFrozen || !slices.Equal(observation.Evidence, live) {
+		t.Fatalf("changed permanent addresses observed %+v (%v)", observation, err)
+	}
+	reason := observation.Unknown.Unresolved().Reason
+	if !strings.Contains(reason, "Machine services") || !strings.Contains(reason, "missing "+removed+", extra "+added) {
+		t.Fatalf("a drifted address set reads %q", reason)
+	}
+}
+
+func TestAHardwareObservationWithNoPriorComparableReadingProvesPresence(t *testing.T) {
+	block := servicesBlock(t)
+	const first, second = "02:00:00:00:00:01", "02:00:00:00:00:02"
+	live := evidenceOf(t, block.RequestDigest, first)
+	runner := &scripted{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: live}}
+	for _, prior := range []struct {
+		name string
+		data []byte
+	}{
+		{name: "absent"},
+		{name: "another request", data: evidenceOf(t, "other-request", second)},
+		{name: "unreadable", data: []byte("invalid")},
+		{name: "same address set", data: live},
+	} {
+		t.Run(prior.name, func(t *testing.T) {
+			observation, err := New(runner).Observe(context.Background(), lifecycle.Execution{
+				Block: block, Context: "lab", Attempt: 1, PreviousEvidence: prior.data,
+			})
+			if err != nil || observation.Effect != reconciliation.EffectCompleted || observation.Unknown != nil || !slices.Equal(observation.Evidence, live) {
+				t.Fatalf("hardware addresses observed %+v (%v)", observation, err)
+			}
+		})
+	}
+}
+
 type scripted struct {
 	result lifecycle.RunResult
 	err    error

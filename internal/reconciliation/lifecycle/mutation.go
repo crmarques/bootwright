@@ -3,9 +3,12 @@ package lifecycle
 import (
 	"context"
 	"slices"
+	"sync/atomic"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 type EffectReading struct {
@@ -120,6 +123,41 @@ func ObserveBlock[R any](ctx context.Context, m Mutation[R], execution Execution
 		}
 	}
 	return observation, nil
+}
+
+func (s Service) observeForReport(ctx context.Context, store recordReader, head operationstore.Operation, capability Capability, execution Execution,
+	verb reconciliation.Verb, observe func(context.Context, Execution) (Observation, error),
+) (Observation, Unresolved, error) {
+	var borrowed atomic.Bool
+	if lend := execution.LendProduced; lend != nil {
+		execution.LendProduced = func(inner context.Context, input ProducedInput) (secrets.Material, error) {
+			value, err := lend(inner, input)
+			if err == nil {
+				borrowed.Store(true)
+			}
+			return value, err
+		}
+	}
+	observation, err := observe(ctx, execution)
+	produced := len(observation.Produced) != 0
+	observation = acceptedObservation(capability, execution.Block, verb, observation, err)
+	// A diagnostic may carry a copy of material already cleared by the
+	// capability or evidence validation.
+	if borrowed.Load() || produced {
+		observation.Shortfall, observation.Unknown = "", nil
+	}
+	if observation.Shortfall != "" && carriesLent([][]byte{[]byte(observation.Shortfall)}, execution.Material) {
+		observation.Shortfall = ""
+	}
+	switch observedEffect(observation, err) {
+	case reconciliation.EffectCompleted, reconciliation.EffectNoEffect, reconciliation.EffectPartial:
+		return observation, unexplained, err
+	}
+	summary := s.explainObservation(ctx, store, head, verb, execution.Block, observation)
+	if carriesLent([][]byte{[]byte(summary.Reason), []byte(summary.Remedy)}, execution.Material) {
+		summary = unexplained
+	}
+	return observation, summary, err
 }
 
 func StepGroups(steps [][2]string, machines []string) []reconciliation.Group {

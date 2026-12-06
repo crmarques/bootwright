@@ -454,7 +454,9 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 	}
 	defer boundary.close(ctx, log)
 	s.report(ctx, ProgressEvent{Block: block.ID, Description: block.Description, Detail: "resolving the unknown outcome from live evidence", Status: "running", Position: position, Total: total})
+	explanation := unexplained
 	read := func(target reconciliation.Block, as reconciliation.Verb) (Observation, error) {
+		explanation = unexplained
 		var observation Observation
 		_, runErr := s.invoke(ctx, run, target, invokeRecords{applyProved: applyProved, preparations: preparations, log: log, attempt: attemptNumber, resolution: number, relaxations: reading.relaxations()}, position, total, func(inner context.Context, execution Execution) (Result, error) {
 			observe := capability.Observe
@@ -465,8 +467,8 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 					return Result{Outcome: reconciliation.OutcomeUnknown}, err
 				}
 			}
-			value, err := observe(inner, execution)
-			observation = acceptedObservation(capability, target, as, value, err)
+			var err error
+			observation, explanation, err = s.observeForReport(inner, store, operation, capability, execution, as, observe)
 			return Result{Outcome: reconciliation.OutcomeUnknown}, err
 		})
 		return observation, stageReading(runErr, target, as, tx.Identity().Name)
@@ -517,7 +519,6 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 	case resolvedEffect == reconciliation.EffectPartial || resolvedEffect == reconciliation.EffectInconclusive:
 		return state, true, engineResolvedPartial.Fail(retriedEffect[resolvedEffect], s.resolutionRemedy(tx.Identity().Name, operation.Verb, plan, run.selection, true))
 	}
-	explanation := s.explainIn(ctx, store, operation, verb, observed, observation.Evidence)
 	_ = boundary.append(ctx, log, operationstore.LogRecord{Event: "unresolved", Block: block.ID, Detail: explanation.Reason})
 	return state, true, unresolvedFailure(block.ID, explanation, command)
 }

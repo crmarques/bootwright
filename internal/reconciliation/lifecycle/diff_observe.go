@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
-	"sync/atomic"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
@@ -244,6 +243,7 @@ func (s Service) inspect(ctx context.Context, view RunView, store recordReader, 
 		return interruptedSignOn(suspension, read.context.Name, cluster)
 	}
 	var observation Observation
+	explained := unexplained
 	var owner string
 	warned := &warningCollector{}
 	err = s.withPython(ctx, approved, func(launch prerequisites.PythonLaunch) error {
@@ -259,31 +259,17 @@ func (s Service) inspect(ctx context.Context, view RunView, store recordReader, 
 			return lendErr
 		}
 		defer release()
-		var borrowed atomic.Bool
-		execution.LendProduced = func(ctx context.Context, input ProducedInput) (secrets.Material, error) {
-			value, err := lend(ctx, input)
-			if err == nil {
-				borrowed.Store(true)
-			}
-			return value, err
-		}
+		execution.LendProduced = lend
 		execution.PreviousEvidence, err = previousBlockEvidence(ctx, store, execution.ApplyOperation, block.ID)
 		if err != nil {
 			return err
 		}
-		observed, err := capability.Observe(ctx, execution)
-		observed = acceptedObservation(capability, block, reconciliation.Apply, observed, err)
-		ClearProduced(observed.Produced)
-		observed.Produced = nil
-		// A capability may already have cleared its produced loan. Keep only
-		// the generic partial note if it borrowed material we cannot check.
-		if observed.Shortfall != "" && (borrowed.Load() || carriesLent([][]byte{[]byte(observed.Shortfall)}, material)) {
-			observed.Shortfall = ""
-		}
-		observation = observed
+		observation, explained, err = s.observeForReport(ctx, store, read.owning, capability, execution, reconciliation.Apply, capability.Observe)
+		ClearProduced(observation.Produced)
+		observation.Produced = nil
 		return err
 	})
-	reading := s.reading(ctx, store, read, block, observation, err)
+	reading := observationReading(read.context.Name, block, observation, explained, err)
 	reading.owner = owner
 	if suspension == SignOnSuspended && reading.state == sidePresent {
 		reading.notes = append(reading.notes, suspendedNote(block, read.context.Name, cluster))
@@ -323,7 +309,7 @@ func recordedReading(ctx context.Context, store recordReader, read *diffRead, bl
 	return blockReading{state: sidePresent, evidence: slices.Clone(record.Evidence), notes: []string{block.ID + ": " + nothing + ", so it reads apply " + owner.ID + "'s record"}}
 }
 
-func (s Service) reading(ctx context.Context, store recordReader, read *diffRead, block reconciliation.Block, observation Observation, err error) blockReading {
+func observationReading(contextName string, block reconciliation.Block, observation Observation, explained Unresolved, err error) blockReading {
 	if err == nil {
 		switch observation.Effect {
 		case reconciliation.EffectNoEffect:
@@ -338,15 +324,14 @@ func (s Service) reading(ctx context.Context, store recordReader, read *diffRead
 			return blockReading{state: sidePresent, evidence: observation.Evidence}
 		}
 	}
-	explained := s.explainIn(ctx, store, read.owning, reconciliation.Apply, block, observation.Evidence)
 	reading := blockReading{state: sideUnknown, reason: explained.Reason, remedy: explained.Remedy}
 	if explained == unexplained {
-		reading.remedy = "restore what the reason names, then " + repeatObserved(read.context.Name)
+		reading.remedy = "restore what the reason names, then " + repeatObserved(contextName)
 		if err != nil {
 			reading.reason = firstMessage(err)
 		}
 		if reading.reason == UnrecordedMaterialRefusal {
-			reading.remedy = "this observation needs an operation, so " + contextCommand(read.context.Name, "diff") + " reads this block from its records"
+			reading.remedy = "this observation needs an operation, so " + contextCommand(contextName, "diff") + " reads this block from its records"
 		}
 	}
 	return reading

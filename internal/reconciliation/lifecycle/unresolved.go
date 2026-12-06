@@ -38,6 +38,30 @@ func unobservedBy(command string) Unresolved {
 	}
 }
 
+func (s Service) explainObservation(ctx context.Context, store recordReader, head operationstore.Operation, verb reconciliation.Verb, block reconciliation.Block, observation Observation) Unresolved {
+	return withLiveCause(s.explainIn(ctx, store, head, verb, block, observation.Evidence), observation.Unknown)
+}
+
+func withLiveCause(explained Unresolved, cause *UnknownCause) Unresolved {
+	if cause == nil {
+		return explained
+	}
+	live := cause.Unresolved()
+	if live == unexplained || live == explained {
+		return explained
+	}
+	if explained == unexplained {
+		return live
+	}
+	// A matching live diagnosis can name a difference the recorded reason
+	// describes more generally. Keep the hook's reason and remedy.
+	if cause.Detail != "" && live.Cause == explained.Cause && live.Subject == explained.Subject &&
+		!strings.HasSuffix(explained.Reason, ": "+cause.Detail) {
+		explained.Reason += ": " + cause.Detail
+	}
+	return explained
+}
+
 func (s Service) explainIn(ctx context.Context, store recordReader, head operationstore.Operation, verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage) Unresolved {
 	if head.Verb != reconciliation.Apply || head.Predecessor == "" {
 		return s.explain(head, nil, verb, block, evidence)
@@ -120,9 +144,10 @@ func Drifted(verb reconciliation.Verb, subject, host string, refused error) (Unr
 // unknown. It names the block, why it stayed unknown and what the operator
 // does before repeating command, the exact command that observes it again.
 func unresolvedFailure(block string, unresolved Unresolved, command string) error {
+	remedy := strings.TrimSuffix(unresolved.Remedy, ", then repeat the operation")
 	return engineOutcomeUnknown.Fail(
 		"the outcome of "+block+" is still unknown: "+unresolved.Reason,
-		unresolved.Remedy+", then repeat "+command+" to observe it again")
+		remedy+", then repeat "+command+" to observe it again")
 }
 
 // unresolvedOf reads why one unproved block of an operation is still unknown:

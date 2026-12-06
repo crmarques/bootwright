@@ -175,12 +175,20 @@ func (c MachineCapability) Observe(ctx context.Context, execution lifecycle.Exec
 	if err != nil {
 		return unknown, err
 	}
-	if ValidatePresence(result.Evidence, request, execution.Block.RequestDigest) == nil {
+	detail, refused := validatePresence(result.Evidence, request, execution.Block.RequestDigest, true)
+	if refused == nil {
 		return lifecycle.Observation{
 			Effect: reconciliation.EffectCompleted, Outcome: result.Outcome, Evidence: result.Evidence,
 		}, nil
 	}
-	return lifecycle.Observation{Effect: reconciliation.EffectUnknown, Evidence: result.Evidence}, nil
+	unknown.Evidence = result.Evidence
+	if detail != "" {
+		unknown.Unknown = &lifecycle.UnknownCause{
+			Kind: lifecycle.UnknownDriftedFrozen, Subject: "Machine " + execution.Block.Object,
+			Host: lifecycle.PlacedOn(request.Placement), Detail: detail,
+		}
+	}
+	return unknown, nil
 }
 
 // ObserveRemoval is never called: the release declares no action of its own

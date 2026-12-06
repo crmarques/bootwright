@@ -223,8 +223,8 @@ type Capability interface {
 	// Facts reads one frozen block's host links and removal phase; a destroy freezes what it derives from them.
 	Facts(reconciliation.Block) (Facts, error)
 	Apply(context.Context, Execution) (Result, error)
-	// Observe reads a frozen block of an apply, read-only, and reports the
-	// state of the apply's effect.
+	// Observe reads a frozen apply block without effects. Completed means an
+	// answering read proved the frozen request present. Readiness is separate.
 	Observe(context.Context, Execution) (Observation, error)
 	// Quiescent reports whether what this block owns is still in use. It is
 	// part of the port rather than an optional extra, so a capability cannot be

@@ -141,12 +141,21 @@ func (Capability) Destroy(_ context.Context, execution lifecycle.Execution) (lif
 
 func (c Capability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
 	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
-	result, _, err := c.run(ctx, execution, "observe")
+	result, request, err := c.run(ctx, execution, "observe")
 	if err != nil {
 		return unknown, err
 	}
 	unknown.Evidence = result.Evidence
-	if _, err := presence(result.Evidence, execution.Block.RequestDigest); err != nil {
+	live, err := presence(result.Evidence, execution.Block.RequestDigest)
+	if err != nil {
+		return unknown, nil
+	}
+	if previous, err := presence(execution.PreviousEvidence, execution.Block.RequestDigest); err == nil &&
+		!slices.Equal(previous.Addresses, live.Addresses) {
+		unknown.Unknown = &lifecycle.UnknownCause{
+			Kind: lifecycle.UnknownDriftedFrozen, Subject: "the permanent hardware addresses of Machine " + execution.Block.Object,
+			Host: lifecycle.PlacedOn(request.Placement), Detail: machineref.DescribeMACDifference(previous.Addresses, live.Addresses),
+		}
 		return unknown, nil
 	}
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Outcome: reconciliation.OutcomeUnchanged, Evidence: result.Evidence}, nil

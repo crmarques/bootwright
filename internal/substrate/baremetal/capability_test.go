@@ -277,6 +277,36 @@ func TestCompletionRequiresTheExactMachine(t *testing.T) {
 	}
 }
 
+func TestABareMetalInventoryMismatchNamesTheAddresses(t *testing.T) {
+	request := fixtureRequest(t)
+	const generic = "the machine does not report exactly the hardware addresses this Machine declares"
+	for _, reading := range []struct {
+		name      string
+		addresses []string
+		want      string
+	}{
+		{name: "replacement", addresses: []string{"aa:bb:cc:dd:ee:03", "aa:bb:cc:dd:ee:01"},
+			want: "missing aa:bb:cc:dd:ee:02, extra aa:bb:cc:dd:ee:03"},
+		{name: "bounded", addresses: []string{"aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:02", "aa:bb:cc:dd:ee:03",
+			"aa:bb:cc:dd:ee:04", "aa:bb:cc:dd:ee:05", "aa:bb:cc:dd:ee:06", "aa:bb:cc:dd:ee:07"},
+			want: "extra aa:bb:cc:dd:ee:03, aa:bb:cc:dd:ee:04, aa:bb:cc:dd:ee:05, aa:bb:cc:dd:ee:06, and 1 more"},
+		{name: "invalid value", addresses: []string{"invalid-adapter-value"}, want: ""},
+	} {
+		t.Run(reading.name, func(t *testing.T) {
+			evidence := Evidence{Addresses: reading.addresses, Postcondition: true, Power: "Off", Request: "digest", UUID: "uuid-1"}
+			data := encode(t, evidence)
+			detail, err := validatePresence(data, request, "digest", true)
+			got := diagnostics.Of(err)
+			if len(got) != 1 || got[0].Code != baremetalInventoryMismatch.Code || got[0].Message != generic || detail != reading.want {
+				t.Fatalf("inventory mismatch = %+v with detail %q, want %q", got, detail, reading.want)
+			}
+			if recorded := diagnostics.Of(ValidatePresence(data, request, "digest")); len(recorded) != 1 || recorded[0].Message != generic {
+				t.Fatal("presence validation intended for records disclosed the live inventory detail")
+			}
+		})
+	}
+}
+
 // A removal proves it took back only its claim, so it reports nothing about
 // the machine. Evidence that still describes one has not proved a retention.
 func TestRemovalEvidenceReportsNothingAboutTheMachine(t *testing.T) {

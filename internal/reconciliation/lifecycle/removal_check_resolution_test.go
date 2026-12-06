@@ -230,6 +230,22 @@ func TestARemovalResolvesAnApplyBlockItsApplyObservationProvesDone(t *testing.T)
 	}
 }
 
+func TestAContinuationReportsTheObservationsOwnUnknownCause(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "alpha")
+	unknownApply(t, h)
+	cause := UnknownCause{Kind: UnknownDriftedFrozen, Subject: "the permanent hardware addresses of Machine alpha",
+		Detail: "missing 02:00:00:00:00:02, extra 02:00:00:00:00:03"}
+	h.capability.observations = []Observation{{Effect: reconciliation.EffectUnknown, Unknown: &cause}}
+	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	want := cause.Unresolved().Reason
+	if len(reported) == 0 || reported[0].Code != engineOutcomeUnknown.Code || reported[0].Message != "the outcome of alpha is still unknown: "+want ||
+		reported[0].Remediation != "restore the field outside Bootwright, then repeat bootwright apply --context "+testContextName+" to observe it again" {
+		t.Fatalf("the continuation reported %+v, want unknown with %q", reported, want)
+	}
+}
+
 // A continuation of an unknown apply still resolves its block by the apply's
 // own check.
 func TestAContinuationOfAnUnknownApplyStillResolvesByTheApplysCheck(t *testing.T) {
