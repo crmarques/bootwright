@@ -17,6 +17,8 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	machinepkg "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
@@ -436,6 +438,7 @@ func pendingAgainstFullPlan(t *testing.T, name string, state *compilation.State)
 		if want := waitingOn(t, resolver, full.Plan, machine); !slices.Equal(cut, want) {
 			failures = append(failures, fmt.Sprintf("%s: the pending plan leaves out %v, and the full plan's steps waiting on it are %v", machine, cut, want))
 		}
+		failures = append(failures, claimsOfCutSteps(t, resolver, machine, full, pending)...)
 		installs := false
 		for _, shape := range pending.Pending {
 			whole, found := wholeDefinitions[shape.ID]
@@ -455,6 +458,61 @@ func pendingAgainstFullPlan(t *testing.T, name string, state *compilation.State)
 		}
 	}
 	slices.Sort(failures)
+	return failures
+}
+
+// claimsOfCutSteps lists each reservation, SSH claim and Secret the pending
+// plan keeps although the full plan names it only for steps the pending plan
+// cut.
+func claimsOfCutSteps(t *testing.T, resolver lifecycle.CapabilityResolver, machine string, full, pending lifecycle.OfflinePlan) []string {
+	t.Helper()
+	objects := func(plan reconciliation.Plan) map[string]bool {
+		held := map[string]bool{}
+		for _, block := range plan.Blocks {
+			held[block.Kind+"/"+block.Object] = true
+			for _, group := range block.Groups {
+				for _, member := range group.Machines {
+					held["Machine/"+member] = true
+				}
+			}
+		}
+		return held
+	}
+	references := func(plan reconciliation.Plan) map[string]bool {
+		named := map[string]bool{}
+		for _, block := range plan.Blocks {
+			capability, found := resolver.Resolve(block.Kind, block.Implementation)
+			referencer, names := capability.(lifecycle.SecretReferencer)
+			if !found || !names {
+				continue
+			}
+			secrets, err := referencer.SecretReferences(block)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, secret := range secrets {
+				named[secret] = true
+			}
+		}
+		return named
+	}
+	var failures []string
+	fullObjects, keptObjects := objects(full.Plan), objects(pending.Plan)
+	for _, claim := range pending.Reservations {
+		kind, named := infrastructureservices.ClaimObjectKind(claim)
+		if claim.Kind == machinepkg.EnrollmentFamily {
+			kind, named = "Machine", true
+		}
+		if named && fullObjects[kind+"/"+claim.Service] && !keptObjects[kind+"/"+claim.Service] {
+			failures = append(failures, fmt.Sprintf("%s: the pending plan keeps the %s reservation of %s/%s, whose steps it cut", machine, claim.Kind, kind, claim.Service))
+		}
+	}
+	fullSecrets, keptSecrets := references(full.Plan), references(pending.Plan)
+	for _, secret := range pending.Secrets {
+		if fullSecrets[secret] && !keptSecrets[secret] {
+			failures = append(failures, fmt.Sprintf("%s: the pending plan keeps the Secret %s only cut steps name", machine, secret))
+		}
+	}
 	return failures
 }
 

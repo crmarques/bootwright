@@ -51,6 +51,7 @@ type OfflinePlan struct {
 	Reservations []infrastructureservices.HostReservation
 	Origins      []EdgeOrigin
 	Pending      []reconciliation.BlockDefinition
+	Secrets      []string
 }
 
 func PlanOffline(ctx context.Context, capabilities CapabilityResolver, options Options, identity ContextIdentity, state *compilation.State, evidence func(context.Context, string, string) ([]BlockEvidence, error)) (OfflinePlan, error) {
@@ -183,17 +184,23 @@ func (s engine) planWith(ctx context.Context, identity ContextIdentity, state *c
 	if err != nil {
 		return OfflinePlan{Plan: plan}, binding, err
 	}
-	if binding, err = s.bindPlannedClaims(state.Effective(), plan, binding, placed, contributed, roots != nil || len(shapes) != 0); err != nil {
+	if binding, err = s.bindPlannedClaims(state.Effective(), plan, binding, placed, contributed, roots != nil || len(shapes) != 0, len(shapes) != 0); err != nil {
 		return OfflinePlan{}, capabilityBinding{}, err
 	}
-	return OfflinePlan{Plan: plan, Definitions: definitions, Reservations: slices.Clone(binding.reservations), Origins: trace.of(plan), Pending: shapes}, binding, nil
+	return OfflinePlan{Plan: plan, Definitions: definitions, Reservations: slices.Clone(binding.reservations), Origins: trace.of(plan), Pending: shapes, Secrets: slices.Clone(binding.secrets)}, binding, nil
 }
 
-func (s Service) bindPlannedClaims(catalog api.Catalog, plan reconciliation.Plan, binding capabilityBinding, placed []SSHReservation, contributed []contributedClaims, pruned bool) (capabilityBinding, error) {
+func (s Service) bindPlannedClaims(catalog api.Catalog, plan reconciliation.Plan, binding capabilityBinding, placed []SSHReservation, contributed []contributedClaims, pruned, pending bool) (capabilityBinding, error) {
 	if pruned {
 		touched := touchedMachines(plan)
 		placed = slices.DeleteFunc(placed, func(claim SSHReservation) bool { return !touched[claim.Machine] })
 		binding.reservations, binding.warnings = keptReservations(plan, contributed)
+		if pending {
+			binding.reservations = slices.DeleteFunc(binding.reservations, func(claim infrastructureservices.HostReservation) bool {
+				machine, claimed := infrastructureservices.ClaimedMachine(claim)
+				return claimed && !touched[machine]
+			})
+		}
 		var err error
 		if binding, err = s.addedSecrets(plan, binding); err != nil {
 			return capabilityBinding{}, err
