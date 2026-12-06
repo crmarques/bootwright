@@ -47,6 +47,10 @@ func TestAContinuationRunsMergedEdgesOverUnstartedSteps(t *testing.T) {
 	t.Parallel()
 	h := continuedUnderAnotherBuild(t, nil, map[string][]string{"beta": {"gamma"}})
 	before := planDigest(t, h)
+	preview, err := h.service.Plan(t.Context(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
+	if err != nil || len(preview.Steps) != 3 || !slices.Equal(preview.Steps[1].After, []int{3}) || preview.Steps[1].Wave <= preview.Steps[2].Wave || preview.Waves != 2 {
+		t.Fatalf("the continuation's preview reads %+v (%v), want beta after gamma in the merged order", preview, err)
+	}
 	if _, err := apply(h); err != nil {
 		t.Fatalf("the continuation refused: %v", err)
 	}

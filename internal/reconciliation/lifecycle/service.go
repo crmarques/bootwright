@@ -382,9 +382,9 @@ func steps(plan reconciliation.Plan, states reconciliation.BlockStates) []PlanSt
 // beside every ready block that does not wait on one of them. Without a
 // selection the steps carry no marker.
 func planPreview(plan, ordered reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection, throttle int) PlanResult {
-	schedule := reconciliation.ScheduleOf(plan, throttle)
+	schedule := reconciliation.ScheduleOf(ordered, throttle)
 	result := PlanResult{
-		Steps: steps(plan, states), Stages: selection.Stages.Names(), Until: selection.Until,
+		Steps: steps(ordered, states), Stages: selection.Stages.Names(), Until: selection.Until,
 		Clusters: slices.Clone(selection.Clusters), Machines: slices.Clone(selection.Machines),
 		Waves: schedule.Count, Widest: schedule.Widest,
 	}
