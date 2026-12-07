@@ -114,13 +114,7 @@ func resolveCommand(root *cobra.Command, args []string, suggestCorrection bool) 
 		if flagsBeforePath {
 			reason = flagBeforeCommand
 		}
-		arguments := append([]string(nil), forwarded...)
-		for i := len(localFlags) - 1; i >= 0; i-- {
-			occurrence := localFlags[i]
-			if occurrence.owner != current {
-				arguments = append(arguments[:occurrence.start], arguments[occurrence.end:]...)
-			}
-		}
+		arguments := argumentsForCommand(current, forwarded, localFlags)
 		return invocation{command: current, arguments: append(arguments, remaining...)}, reason
 	}
 	for i := 0; i < len(args); i++ {
@@ -133,33 +127,16 @@ func resolveCommand(root *cobra.Command, args []string, suggestCorrection bool) 
 			break
 		}
 		if strings.HasPrefix(arg, "-") && arg != "-" && !operands {
-			flag, attached := tokenFlag(root, current, arg)
-			if flag == nil {
-				if knownFlag(current, arg) {
-					return failure(args[i:], flagNotAccepted)
-				}
-				if knownFlag(root, arg) {
-					return failure(args[i:], flagNotAcceptedHere)
-				}
-				name, _, _ := strings.Cut(arg, "=")
-				if !strings.HasPrefix(arg, "--") {
-					name = arg[:2]
-				}
-				return failure(args[i:], namedResolutionError{unknownFlag, name})
+			flag, attached, err := commandFlag(root, current, arg)
+			if err != nil {
+				return failure(args[i:], err)
 			}
 			if root.PersistentFlags().Lookup(flag.Name) != nil {
 				givenInherited = append(givenInherited, flag.Name)
 			}
 			start := len(forwarded)
 			forwarded = append(forwarded, arg)
-			shown := "--" + flag.Name
-			if attached && flag.NoOptDefVal != "" {
-				shown += "=<value>"
-			}
-			flagSpellings = append(flagSpellings, shown)
-			if flag.NoOptDefVal == "" {
-				flagSpellings = append(flagSpellings, "<value>")
-			}
+			flagSpellings = appendFlagSpelling(flagSpellings, flag, attached)
 			if flag.NoOptDefVal == "" && !attached {
 				if i+1 == len(args) {
 					return failure(nil, flagValueMissing)
@@ -214,18 +191,61 @@ func resolveCommand(root *cobra.Command, args []string, suggestCorrection bool) 
 		}
 	}
 	if flagsBeforePath {
-		reason := error(flagBeforeCommand)
 		if suggestCorrection {
-			moved := slices.Concat(path, helpPath, forwarded)
-			if corrected, err := resolveCommand(root, moved, false); err == nil &&
-				corrected.command == command && corrected.helpTarget == result.helpTarget {
-				shown := slices.Concat([]string{"bootwright"}, path, helpPath, flagSpellings)
-				reason = canonicalRefusal{spelling: strings.Join(shown, " ")}
-			}
+			return result, canonicalCommandRefusal(root, result, path, helpPath, forwarded, flagSpellings)
 		}
-		return result, reason
+		return result, flagBeforeCommand
 	}
 	return result, nil
+}
+
+func argumentsForCommand(current *cobra.Command, forwarded []string, localFlags []localFlagOccurrence) []string {
+	arguments := append([]string(nil), forwarded...)
+	for i := len(localFlags) - 1; i >= 0; i-- {
+		occurrence := localFlags[i]
+		if occurrence.owner != current {
+			arguments = append(arguments[:occurrence.start], arguments[occurrence.end:]...)
+		}
+	}
+	return arguments
+}
+
+func commandFlag(root, current *cobra.Command, argument string) (*pflag.Flag, bool, error) {
+	flag, attached := tokenFlag(root, current, argument)
+	switch {
+	case flag != nil:
+		return flag, attached, nil
+	case knownFlag(current, argument):
+		return nil, false, flagNotAccepted
+	case knownFlag(root, argument):
+		return nil, false, flagNotAcceptedHere
+	}
+	name, _, _ := strings.Cut(argument, "=")
+	if !strings.HasPrefix(argument, "--") {
+		name = argument[:2]
+	}
+	return nil, false, namedResolutionError{unknownFlag, name}
+}
+
+func appendFlagSpelling(spellings []string, flag *pflag.Flag, attached bool) []string {
+	shown := "--" + flag.Name
+	if flag.NoOptDefVal == "" {
+		return append(spellings, shown, "<value>")
+	}
+	if attached {
+		shown += "=<value>"
+	}
+	return append(spellings, shown)
+}
+
+func canonicalCommandRefusal(root *cobra.Command, original invocation, path, helpPath, forwarded, flagSpellings []string) error {
+	moved := slices.Concat(path, helpPath, forwarded)
+	corrected, err := resolveCommand(root, moved, false)
+	if err != nil || corrected.command != original.command || corrected.helpTarget != original.helpTarget {
+		return flagBeforeCommand
+	}
+	shown := slices.Concat([]string{"bootwright"}, path, helpPath, flagSpellings)
+	return canonicalRefusal{spelling: strings.Join(shown, " ")}
 }
 
 func helpTarget(root *cobra.Command, path []string) (*cobra.Command, error) {

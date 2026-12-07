@@ -441,11 +441,12 @@ def test_a_host_state_reads_nothing_of_the_blocks_own_resource(scenario, monkeyp
         assert results[0][0]["exists"] is expected["exists"]
 
 
-def run_module(monkeypatch, capsys, request, material, transport):
+def run_module(monkeypatch, capsys, request, material, transport, **values):
     """The real module entry point, its no_log masking included, over a fake transport."""
     from ansible.module_utils import basic
     from ansible_collections.bootwright.core.plugins.modules import ceph_cluster
-    arguments = {"request": request, "operation": "observe", "digest": DIGEST, "material": material, "outputs": {}}
+    arguments = {"request": request, "operation": "observe", "digest": DIGEST, "material": material,
+                 "values": values, "outputs": {}}
     monkeypatch.setattr(basic, "_ANSIBLE_ARGS", json.dumps({"ANSIBLE_MODULE_ARGS": arguments}).encode())
     monkeypatch.setattr(basic, "_ANSIBLE_PROFILE", "legacy")
     monkeypatch.setattr(ceph_transport, "Transport", lambda value, lent, **keywords: transport.bound(value))
@@ -454,23 +455,23 @@ def run_module(monkeypatch, capsys, request, material, transport):
     return json.loads(capsys.readouterr().out.strip().splitlines()[-1])
 
 
-def test_the_module_reads_and_replays_hosts_through_its_masked_material(monkeypatch, capsys):
+def test_the_module_reads_and_replays_hosts_through_its_values(monkeypatch, capsys):
     blocks = resources()
     paths = {"sshKey": "/run/bootwright/ssh-key", "knownHosts": "/run/bootwright/known-hosts"}
     reader = Transport()
-    published = run_module(monkeypatch, capsys, blocks[0][0], dict(paths, reading="hosts"), reader)
+    published = run_module(monkeypatch, capsys, blocks[0][0], paths, reader, reading="hosts")
     reading = published["evidence"]
     assert reader.calls == [(host["name"], "host_state") for host in blocks[0][0]["hosts"]]
     assert reading == ceph_core.host_reading(reading, DIGEST, blocks[0][0]) and "*" not in json.dumps(reading)
     text = json.dumps(reading)
     for request in [request for request, unused in blocks]:
         replay = Transport()
-        result = run_module(monkeypatch, capsys, request, dict(paths, hosts=text), replay)
+        result = run_module(monkeypatch, capsys, request, paths, replay, hosts=text)
         assert replay.calls == [("node-1", "observe")] and result["evidence"]["specializations"] == [APPLIED]
         assert result["pending"] == [PENDING] and text not in json.dumps(result)
-    oversized = run_module(monkeypatch, capsys, blocks[1][0], dict(paths, hosts=text + " " * (65537 - len(text))), Transport())
+    oversized = run_module(monkeypatch, capsys, blocks[1][0], paths, Transport(), hosts=text + " " * (65537 - len(text)))
     assert oversized["failed"] is True and oversized["reason"] == "request"
-    malformed = run_module(monkeypatch, capsys, blocks[1][0], dict(paths, hosts="{"), Transport())
+    malformed = run_module(monkeypatch, capsys, blocks[1][0], paths, Transport(), hosts="{")
     assert malformed["failed"] is True and malformed["reason"] == "request"
 
 
@@ -484,7 +485,7 @@ def test_the_module_lends_the_run_deadline_to_the_core_and_never_masks_its_numbe
         return {"changed": False, "evidence": {"seconds": "21120"}}
 
     monkeypatch.setattr(ceph_core, "execute", execute)
-    published = run_module(monkeypatch, capsys, blocks[0][0], dict(paths, deadline="21120"), Transport())
+    published = run_module(monkeypatch, capsys, blocks[0][0], paths, Transport(), deadline="21120")
     assert lent == [21120] and published["evidence"] == {"seconds": "21120"}
-    malformed = run_module(monkeypatch, capsys, blocks[0][0], dict(paths, deadline="021120"), Transport())
+    malformed = run_module(monkeypatch, capsys, blocks[0][0], paths, Transport(), deadline="021120")
     assert lent == [21120] and malformed["failed"] is True and malformed["reason"] == "request"

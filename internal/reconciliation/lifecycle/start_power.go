@@ -211,6 +211,16 @@ type startReading struct {
 	err   error
 }
 
+func nativeStartTargets(targets []startTarget) []int {
+	var native []int
+	for index, target := range targets {
+		if !target.contained {
+			native = append(native, index)
+		}
+	}
+	return native
+}
+
 func (s engine) proveStartPower(ctx context.Context, name string, decided operationPlan, targets []startTarget, launch prerequisites.PythonLaunch, scoped func([]string) string) error {
 	if s.options.BeginInvocation != nil {
 		var release func()
@@ -218,12 +228,7 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 		defer release()
 	}
 
-	var native []int
-	for index, target := range targets {
-		if !target.contained {
-			native = append(native, index)
-		}
-	}
+	native := nativeStartTargets(targets)
 	finished := make(chan startReading, max(1, min(s.concurrency(), len(native))))
 	readings := make([]startReading, len(targets))
 	next, running, failed := 0, 0, false

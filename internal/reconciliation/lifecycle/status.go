@@ -254,16 +254,9 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if err != nil {
 		return nil, nil, err
 	}
-	handoffPlan, handoffStates, handoffErr := appliedView(ctx, store, operation, plan, states)
-	if err = s.tolerated(ctx, view, operation, result, handoffErr); err != nil {
+	if err := s.statusHandoff(ctx, view, store, operation, plan, states, result); err != nil {
 		return nil, nil, err
 	}
-	held, err := s.handoffHeld(ctx, view, store, operation, plan, handoffPlan, handoffStates)
-	if err != nil {
-		return nil, nil, err
-	}
-	held.unreadable = handoffErr != nil
-	result.Handoff = handoff(view.Identity().Name, operation, handoffPlan, handoffStates, inputDrift(view, operation), held)
 	if result.Contradictions, err = recordContradictions(ctx, store, operation, plan, states, attempts); err != nil {
 		return nil, nil, err
 	}
@@ -293,10 +286,40 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if result.Secrets.Bindings, err = bindingsHeld(ctx, view, store, operation); err != nil {
 		return nil, nil, err
 	}
+	if err := s.statusInventory(ctx, view, store, operation, plan, states, declarations, result); err != nil {
+		return nil, nil, err
+	}
+	if slices.ContainsFunc(result.Damaged, func(damage contexts.Damage) bool { return damage.Scope == contexts.OperationRecordDamage }) {
+		return result, selected, nil
+	}
+	if result.NextSteps, err = s.offered(ctx, view, store, operation, plan, states, summary.Next, summary.Restore, result.Contradictions); err != nil {
+		return nil, nil, err
+	}
+	if damaged {
+		result.NextSteps = slices.DeleteFunc(result.NextSteps, compilesInput)
+	}
+	return result, selected, nil
+}
+
+func (s engine) statusHandoff(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates, result *StatusResult) error {
+	handoffPlan, handoffStates, handoffErr := appliedView(ctx, store, operation, plan, states)
+	if err := s.tolerated(ctx, view, operation, result, handoffErr); err != nil {
+		return err
+	}
+	held, err := s.handoffHeld(ctx, view, store, operation, plan, handoffPlan, handoffStates)
+	if err != nil {
+		return err
+	}
+	held.unreadable = handoffErr != nil
+	result.Handoff = handoff(view.Identity().Name, operation, handoffPlan, handoffStates, inputDrift(view, operation), held)
+	return nil
+}
+
+func (s engine) statusInventory(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates, declarations *api.Catalog, result *StatusResult) error {
 	read, err := readInventory(ctx, store, operation, plan, states)
 	realized := read.objects
 	if err = s.tolerated(ctx, view, operation, result, err); err != nil {
-		return nil, nil, err
+		return err
 	} else if realized == nil {
 		realized = unknownRealizations(plan)
 	}
@@ -315,16 +338,7 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 		}
 	}
 	result.Machines = machineSummaries(declarations, progress, read.inventory == nil || progressErr != nil || len(result.Contradictions) != 0)
-	if slices.ContainsFunc(result.Damaged, func(damage contexts.Damage) bool { return damage.Scope == contexts.OperationRecordDamage }) {
-		return result, selected, nil
-	}
-	if result.NextSteps, err = s.offered(ctx, view, store, operation, plan, states, summary.Next, summary.Restore, result.Contradictions); err != nil {
-		return nil, nil, err
-	}
-	if damaged {
-		result.NextSteps = slices.DeleteFunc(result.NextSteps, compilesInput)
-	}
-	return result, selected, nil
+	return nil
 }
 
 func compilesInput(step string) bool {

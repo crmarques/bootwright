@@ -480,13 +480,11 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 		ClearProduced(observation.Produced)
 		return reconciliation.BlockUnknown, true, err
 	}
-	// A log failure here still permits the transition positive evidence
-	// proves; the fault it latches is what blocks the work that would follow.
+	// Positive evidence still settles this transition after a log failure.
 	logObservationFailures(ctx, boundary, log, block, runErr)
 	recorded := observationFailure(runErr)
-	// A resolution that proves an apply's block done places what it produced
-	// in custody first; one that cannot leaves the block unknown. Its failure
-	// is custody's, never the observation's, so it records no failure.
+	// Capture produced material before marking the block done. A custody
+	// failure keeps it unknown and leaves the observation diagnosis intact.
 	captured := s.capture(ctx, tx, boundary, log, operation.Verb, block, state, observation.Produced)
 	if captured != nil {
 		resolvedEffect, state = reconciliation.EffectUnknown, reconciliation.BlockUnknown

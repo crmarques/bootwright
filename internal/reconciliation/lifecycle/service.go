@@ -267,19 +267,7 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 		}
 	}
 	if verb == reconciliation.Destroy && !selection.Empty() {
-		given := []string{}
-		if selection.Targeted() {
-			given = append(given, "--clusters or --machines")
-		}
-		if len(selection.Stages) != 0 {
-			given = append(given, "--stage")
-		}
-		if selection.Until != "" {
-			given = append(given, "--until")
-		}
-		return nil, operationPlan{}, basis{}, destroyStageSelected.Fail(
-			"destroy --dry-run accepts no stage selection",
-			"repeat "+contextCommand(view.Identity().Name, "destroy --dry-run")+" without "+strings.Join(given, " and "))
+		return nil, operationPlan{}, basis{}, destroyPreviewSelection(view.Identity().Name, selection)
 	}
 	if err := s.refuseInapplicableRelaxations(view.Identity().Name, decided, finalizedRelaxations(marked)); err != nil {
 		return nil, operationPlan{}, basis{}, err
@@ -355,6 +343,22 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 		}
 	}
 	return &result, decided, marked.basis, nil
+}
+
+func destroyPreviewSelection(name string, selection reconciliation.Selection) error {
+	given := []string{}
+	if selection.Targeted() {
+		given = append(given, "--clusters or --machines")
+	}
+	if len(selection.Stages) != 0 {
+		given = append(given, "--stage")
+	}
+	if selection.Until != "" {
+		given = append(given, "--until")
+	}
+	return destroyStageSelected.Fail(
+		"destroy --dry-run accepts no stage selection",
+		"repeat "+contextCommand(name, "destroy --dry-run")+" without "+strings.Join(given, " and "))
 }
 
 func steps(plan reconciliation.Plan, states reconciliation.BlockStates) []PlanStep {

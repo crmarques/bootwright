@@ -52,34 +52,9 @@ func (s *Store) AttemptHistory(ctx context.Context, id, block string) (BlockHist
 		if !attemptRecordEntry(entry) {
 			continue
 		}
-		data, found, err := s.area.Read(ctx, path.Join(directory, entry.Name), MaxAttemptBytes)
+		record, err := s.readHistoryAttempt(ctx, id, block, directory, entry)
 		if err != nil {
 			return BlockHistory{}, err
-		}
-		if !found {
-			return BlockHistory{}, recordError("a listed lifecycle history record is missing")
-		}
-		var record Attempt
-		if err := s.decodeIn(ctx, id, data, MaxAttemptBytes, &record); err != nil {
-			return BlockHistory{}, err
-		}
-		if err := validateAttempt(record); err != nil {
-			return BlockHistory{}, err
-		}
-		number, err := reconciliation.FormatNumber(record.Number)
-		if err != nil {
-			return BlockHistory{}, err
-		}
-		name := "attempt-" + number
-		if record.Resolution != 0 {
-			number, err = reconciliation.FormatNumber(record.Resolution)
-			if err != nil {
-				return BlockHistory{}, err
-			}
-			name += "-resolution-" + number
-		}
-		if entry.Name != name+".json" || record.Block != block {
-			return BlockHistory{}, recordError("a lifecycle history record contradicts its location")
 		}
 		if record.Resolution == 0 {
 			if record.Number != attempt+1 {
@@ -126,4 +101,37 @@ func (s *Store) AttemptHistory(ctx context.Context, id, block string) (BlockHist
 		history[len(history)-1].Phase = "start-uncommitted"
 	}
 	return BlockHistory{State: state.State, Attempts: history}, nil
+}
+
+func (s *Store) readHistoryAttempt(ctx context.Context, id, block, directory string, entry Entry) (Attempt, error) {
+	data, found, err := s.area.Read(ctx, path.Join(directory, entry.Name), MaxAttemptBytes)
+	if err != nil {
+		return Attempt{}, err
+	}
+	if !found {
+		return Attempt{}, recordError("a listed lifecycle history record is missing")
+	}
+	var record Attempt
+	if err := s.decodeIn(ctx, id, data, MaxAttemptBytes, &record); err != nil {
+		return Attempt{}, err
+	}
+	if err := validateAttempt(record); err != nil {
+		return Attempt{}, err
+	}
+	number, err := reconciliation.FormatNumber(record.Number)
+	if err != nil {
+		return Attempt{}, err
+	}
+	name := "attempt-" + number
+	if record.Resolution != 0 {
+		number, err = reconciliation.FormatNumber(record.Resolution)
+		if err != nil {
+			return Attempt{}, err
+		}
+		name += "-resolution-" + number
+	}
+	if entry.Name != name+".json" || record.Block != block {
+		return Attempt{}, recordError("a lifecycle history record contradicts its location")
+	}
+	return record, nil
 }

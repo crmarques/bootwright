@@ -374,6 +374,29 @@ def replayed_host(shared, index, host):
     return host_entry(host, entry["state"])
 
 
+def merge_observed_hosts(request, observed, host_states):
+    if request["action"] == "cluster":
+        if any(state["exists"] for state in host_states):
+            observed["exists"] = True
+            observed["removed"] = False
+            observed["owned"] = observed["owned"] and all(state["owned"] for state in host_states)
+            observed["ready"] = observed["ready"] and all(state["exists"] for state in host_states)
+            observed["partial"] = not observed["ready"]
+        else:
+            observed["owned"] = any(state["owned"] for state in host_states)
+            observed["exists"] = observed["owned"]
+            observed["partial"] = observed["owned"]
+            observed["removed"] = False
+            observed["hosts"] = [host["name"] for host in request["hosts"]]
+    elif not observed["exists"] and not observed["hosts"]:
+        ceph_native.require(not any(state["exists"] for state in host_states), "cluster-unavailable")
+        observed["owned"] = observed["owned"] and all(state["owned"] for state in host_states)
+        observed["exists"] = observed["owned"]
+        observed["partial"] = observed["owned"]
+        observed["removed"] = False
+        observed["hosts"] = [host["name"] for host in request["hosts"]]
+
+
 def observe_state(request, request_digest, bootstrap, transport, deadline=None, now=time.monotonic, blocking=None, activation=None, *,
                   unrecorded=False, shared=None, projection=None):
     """One validated snapshot; an optional deadline bounds all of its probes, an optional list receives the health check
@@ -422,26 +445,7 @@ def observe_state(request, request_digest, bootstrap, transport, deadline=None, 
         state, waiting = host_entry(host, read(host, "host_state")) if shared is None else replayed_host(shared, index, host)
         host_states.append(state)
         pending += [name for name in waiting if name not in checks + pending]
-    if request["action"] == "cluster":
-        if any(state["exists"] for state in host_states):
-            observed["exists"] = True
-            observed["removed"] = False
-            observed["owned"] = observed["owned"] and all(state["owned"] for state in host_states)
-            observed["ready"] = observed["ready"] and all(state["exists"] for state in host_states)
-            observed["partial"] = not observed["ready"]
-        else:
-            observed["owned"] = any(state["owned"] for state in host_states)
-            observed["exists"] = observed["owned"]
-            observed["partial"] = observed["owned"]
-            observed["removed"] = False
-            observed["hosts"] = [host["name"] for host in request["hosts"]]
-    elif not observed["exists"] and not observed["hosts"]:
-        ceph_native.require(not any(state["exists"] for state in host_states), "cluster-unavailable")
-        observed["owned"] = observed["owned"] and all(state["owned"] for state in host_states)
-        observed["exists"] = observed["owned"]
-        observed["partial"] = observed["owned"]
-        observed["removed"] = False
-        observed["hosts"] = [host["name"] for host in request["hosts"]]
+    merge_observed_hosts(request, observed, host_states)
     if pending:
         # A manager container a host is restarting is unfinished, never ready, and named beside the blocking checks.
         if blocking is not None:

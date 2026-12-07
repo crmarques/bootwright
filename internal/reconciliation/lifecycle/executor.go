@@ -180,13 +180,9 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 		defer release()
 	}
 	store := s.store(tx)
-	// Admission proves quiescence and determines any pending source proofs.
-	// Proofs, registration, and attempts share the located runtime whose closure
-	// the operation freezes.
+	// Admission, registration and attempts share the runtime the operation freezes.
 	if decided.fresh && decided.verb == reconciliation.Destroy {
-		// The host is proved before anything is resolved, probed or
-		// registered, so no removal touches a context from a host its
-		// controller state does not name.
+		// Verify the controller host before resolving runtime or probing removal.
 		if err := s.verifyRemovalHost(ctx, tx); err != nil {
 			return nil, err
 		}
