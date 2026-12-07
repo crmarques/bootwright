@@ -256,14 +256,40 @@ func TestAddonInstanceEngineContinuesLostOutcomeAndSettledApplyContactsNothing(t
 func TestAddonInstanceUnknownRetiresAfterAFailedApplyObservation(t *testing.T) {
 	t.Parallel()
 	eachAddon(t, func(t *testing.T, subject addonSubject) {
-		journey, adapter, _ := addonJourney(t, subject, true)
+		journey, adapter, block := addonJourney(t, subject, true)
 		ctx := context.Background()
 		if _, err := journey.Service.Apply(ctx, lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err == nil {
 			t.Fatal("lost outcome succeeded")
 		}
+		findBlock := func(verb reconciliation.Verb) lifecycle.BlockResult {
+			t.Helper()
+			status, err := journey.Service.Status(ctx, lifecycle.StatusRequest{ContextName: lifecycle.JourneyContext})
+			if err != nil {
+				t.Fatal(diagnostics.Of(err))
+			}
+			if status.Lifecycle == nil || status.Lifecycle.Verb != string(verb) {
+				t.Fatalf("status lifecycle is %+v, want %s", status.Lifecycle, verb)
+			}
+			for _, result := range status.Lifecycle.Blocks {
+				if result.ID == block {
+					if verb == reconciliation.Destroy && status.Lifecycle.State != string(reconciliation.OperationDone) {
+						t.Fatalf("destroy status is %s, want done", status.Lifecycle.State)
+					}
+					return result
+				}
+			}
+			t.Fatalf("%s status has no block %s", verb, block)
+			return lifecycle.BlockResult{}
+		}
+		if result := findBlock(reconciliation.Apply); result.State == string(reconciliation.BlockDone) {
+			t.Fatalf("interrupted apply reports the add-on done: %+v", result)
+		}
 		adapter.unreachable = true
 		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
 			t.Fatal(diagnostics.Of(err))
+		}
+		if result := findBlock(reconciliation.Destroy); result.State != string(reconciliation.BlockDone) || result.Outcome != string(reconciliation.OutcomeUnchanged) {
+			t.Fatalf("retirement status reports %+v, want done and unchanged", result)
 		}
 		if !slices.Equal(adapter.calls, []string{"apply", "observe"}) {
 			t.Fatal("unknown retirement did not read its apply observation first", adapter.calls)

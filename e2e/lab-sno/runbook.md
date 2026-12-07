@@ -35,9 +35,29 @@ A drill counts only when its read-back names its target block ([Journey row](../
 | Forced stop | `cluster-install-sno` | `kill -9` the apply process during the installation wait | entry `cluster-install-sno` reads `unknown`, then `done` after the next apply resolves it by observation |
 | NMState phases (B1125), with `addons.nmstate=true` | `addon-nmstate-sno` | Ctrl-C during object creation, the approval wait and the readiness wait | entry `addon-nmstate-sno` reads not `done` after the interruption and `done` after the same apply, with already-created objects `unchanged` |
 | MetalLB phases (B1125), with `addons.metallb=true` | `addon-metallb-sno` | Ctrl-C during the approval wait and between the resource and the pools | entry `addon-metallb-sno` reads not `done` after the interruption and `done` after the same apply, with already-created objects `unchanged` |
+| Add-on retirement over interrupted readiness (B1125) | `addon-nmstate-sno` or `addon-metallb-sno` | Ctrl-C during the readiness wait, stop the guest, then start a fresh destroy | the selected `addon-nmstate-sno` or `addon-metallb-sno` apply entry is incomplete before destroy, and the completed destroy shows that block `done` with outcome `unchanged` |
 | Interrupted installation cleanup (B462) | `cluster-media-sno` | Ctrl-C after the media block is removed and before destroy completes | entry `cluster-media-sno` reads `done` within the interrupted destroy, and its log records `kept-unproved` before removal |
 
 Contract deviations open at this build: none.
+
+## Facts
+
+Count these names in the [Journey row](../../docs/acceptance.md#journey-row)
+when the [Step 5 checks](#5-verify) establish them.
+
+| Fact | Implied by | Item |
+| --- | --- | --- |
+| `nmstate-not-found-only` | A missing NMState instance succeeds with `--ignore-not-found`, and a missing kind fails with the same flag. | B1125 |
+| `nmstate-installplan-owner` | The InstallPlan's owner reference identifies its Subscription. | B1125 |
+| `nmstate-field-manager` | The Subscription's managed fields name the field manager used by Bootwright. | B1125 |
+| `nmstate-transient-resolution-failure` | A Subscription's `ResolutionFailed=True` condition appears and clears during the approval drill while its catalog stays `READY`. | B1125 |
+| `nmstate-webhook-name` | The installed webhook Deployment is named `nmstate-webhook`. | B1125 |
+| `metallb-installplan-csv` | The InstallPlan lists the MetalLB CSV as its only CSV. | B1125 |
+| `metallb-csv-modes` | The installed CSV supports only `AllNamespaces` and carries the disconnected feature annotation. | B1125 |
+| `metallb-webhook-admission` | The operation log shows the pool and advertisement admitted once each after MetalLB became available, and events show no webhook refusal. | B1125 |
+| `metallb-assigned-ipv4` | The pool reports `status.assignedIPv4` after the load-balancer Service receives an address. | B1125 |
+| `metallb-announcing-node` | `ServiceL2Status` identifies the announcing node. | B1125 |
+| `metallb-machine-network-service` | The Service receives an address from the machine-network pool and responds to the controller over the bridge. | B1125 |
 
 ## Inputs
 
@@ -272,7 +292,17 @@ WATCH_KUBECONFIG=$(mktemp)
 KUBECONFIG="$WATCH_KUBECONFIG" oc get subscription -n openshift-nmstate -w -o yaml
 ```
 
-Press Ctrl-C to end this observation, then remove its private export:
+Before the condition changes, start a second watch using the same private
+export. Set `NMSTATE_CATALOG` and `NMSTATE_CATALOG_NAMESPACE` from the
+Subscription's `spec.source` and `spec.sourceNamespace`. Watch
+`status.connectionState.lastObservedState` while the approval condition
+changes.
+
+```sh
+KUBECONFIG="$WATCH_KUBECONFIG" oc get catalogsource "$NMSTATE_CATALOG" -n "$NMSTATE_CATALOG_NAMESPACE" -w -o yaml
+```
+
+Press Ctrl-C in each watch to end it, then remove the private export:
 
 ```sh
 rm -- "$WATCH_KUBECONFIG"
@@ -348,14 +378,17 @@ METALLB_NAMESPACE="metallb-system"
      `oc get nmstate no-such-instance --ignore-not-found; echo $?` prints no
      object and `0`, while `oc get no-such-kind x --ignore-not-found; echo $?`
      fails with a nonzero status (a missing kind is not NotFound).
-   - The InstallPlan's owner reference:
-     `oc get installplan -n "$NMSTATE_NAMESPACE" -o jsonpath='{.items[*].metadata.ownerReferences[*].kind}'`
-     names `Subscription`.
+   - Read the Subscription's name, UID and selected InstallPlan name:
+     `oc get subscription -n "$NMSTATE_NAMESPACE" -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.metadata.uid}{"\t"}{.status.installPlanRef.name}{"\n"}{end}'`.
+     Set `NMSTATE_INSTALL_PLAN` to that InstallPlan name. Require its owner
+     reference to have kind `Subscription` and the same name and UID:
+     `oc get installplan "$NMSTATE_INSTALL_PLAN" -n "$NMSTATE_NAMESPACE" -o jsonpath='{.metadata.ownerReferences}'`.
    - Creation with an explicit field manager records the manager:
      `oc get subscription -n "$NMSTATE_NAMESPACE" -o yaml --show-managed-fields` shows
      Bootwright's manager in `metadata.managedFields`.
-   - Keep the Subscription condition observations from step 4, including
-     whether `ResolutionFailed=True` appeared and cleared during approval.
+   - Keep the Subscription and selected CatalogSource observations from
+     step 4. Count the transient failure only when the catalog stays
+     `READY` throughout the condition window and `ResolutionFailed=True` appears and clears during approval.
    - The webhook Deployment's name: `oc get deploy -n "$NMSTATE_NAMESPACE"` lists
      `nmstate-webhook`, the name the readiness check uses.
 
@@ -443,16 +476,58 @@ For B462, while that apply runs, repeat this observation in the second terminal:
 sudo KUBECONFIG=/var/lib/bootwright-hosted/lab-sno/clusters/sno/auth/kubeconfig oc get clusterversion
 ```
 
-Perform the interruption selected above and wait for apply to exit. The
-B462 removal is also interrupted, once status shows the media block removed;
-add-on removal runs to completion. Start removal in the original terminal:
+Perform the interruption selected above and wait for apply to exit. For
+B1125, save the status before starting removal:
+
+```sh
+./bin/bootwright status --context "$CONTEXT" --output json
+```
+
+Require `lifecycle.verb` to be `apply` and the readiness block you interrupted
+(`addon-nmstate-sno` or `addon-metallb-sno`) to have a `state` other than
+`done`. For B1125, export the second installation's kubeconfig to a private
+file and require this read to succeed while the guest is still running:
+
+```sh
+umask 077
+RETIREMENT_KUBECONFIG="$RUN_DIR/retirement-kubeconfig"
+./bin/bootwright cluster kubeconfig --context "$CONTEXT" --name sno > "$RETIREMENT_KUBECONFIG"
+KUBECONFIG="$RETIREMENT_KUBECONFIG" oc --request-timeout=10s get --raw /readyz
+```
+
+In the original terminal, stop the guest:
 
 ```sh
 ./bin/bootwright machine stop --context "$CONTEXT" --name sno-01 --yes
+```
+
+For B1125, repeat the same read. Require a connection-level failure such as
+connection refused or a network timeout. A TLS or authentication error leaves
+the drill incomplete.
+
+```sh
+KUBECONFIG="$RETIREMENT_KUBECONFIG" oc --request-timeout=10s get --raw /readyz
+```
+
+Start a fresh destroy:
+
+```sh
 ./bin/bootwright destroy --context "$CONTEXT" --authorize data-loss
 ```
 
-For B462, press Ctrl-C after the media block is removed. Read the interrupted
+### Add-on retirement (B1125)
+
+Let destroy finish. Read `./bin/bootwright status --context "$CONTEXT" --output json`
+again. Require `lifecycle.verb` to be `destroy`, `lifecycle.state` to be
+`done`, and the same target block to read `state: done` and
+`outcome: unchanged`. Record both status read-backs and API observations
+in the [Journey row](../../docs/acceptance.md#journey-row). A missed
+readiness interruption leaves the drill incomplete. Keep kubeconfig contents
+out of the Journey row.
+
+### Interrupted installation cleanup (B462)
+
+Press Ctrl-C after the media block is removed. Read the interrupted
 install and its removal from the controller before resuming destroy.
 
 ```sh
@@ -479,10 +554,9 @@ Finish removal after collecting those observations.
 ./bin/bootwright destroy --context "$CONTEXT" --authorize data-loss
 ```
 
-For an enabled add-on, let the destroy finish and require its removal to
-complete by retirement. A missed B462 timing or add-on readiness phase leaves
-that acceptance incomplete. In all selections, inspect removal before deleting
-the context:
+A missed timing leaves the drill incomplete.
+
+In all selections, inspect removal before deleting the context:
 
 ```sh
 ./bin/bootwright status --context "$CONTEXT"
