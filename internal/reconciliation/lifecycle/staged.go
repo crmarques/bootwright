@@ -107,12 +107,14 @@ func (t operationPlan) widened() string {
 }
 
 type liveState struct {
-	chain     lineage
-	source    string
-	scope     removalScope
-	states    reconciliation.BlockStates
-	unstarted []string
-	whole     reconciliation.Plan
+	chain          lineage
+	source         string
+	scope          removalScope
+	states         reconciliation.BlockStates
+	unstarted      []string
+	whole          reconciliation.Plan
+	ownedPlacement placementLookup
+	wholePlacement placementLookup
 }
 
 func (d decider) liveOf(ctx context.Context, store decisionRecords, name string, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates, attempts map[string]int) (liveState, error) {
@@ -194,11 +196,14 @@ func keptOf(live reconciliation.Plan, scope []string) []string {
 
 func (s Service) takeBackScope(ctx context.Context, name string, floor stagedFloor, held liveState) ([]string, keptAnswer, error) {
 	live, states := held.scope.owned, held.states
+	if held.ownedPlacement == nil {
+		held = s.withPlacements(held)
+	}
 	if err := refuseClusters(name, floor, held); err != nil {
 		return nil, keptAnswer{}, err
 	}
 	scope := s.closure(live, floor)
-	if err := s.landsOnOwnedMachine(name, floor, live, scope); err != nil {
+	if err := s.landsOnOwnedMachine(name, floor, live, scope, held.ownedPlacement); err != nil {
 		return nil, keptAnswer{}, err
 	}
 	if foreign, wider := s.foreignClusters(live, floor, scope); len(foreign) != 0 {
@@ -233,11 +238,11 @@ func (s Service) takeBackScope(ctx context.Context, name string, floor stagedFlo
 	if len(scope) == 0 {
 		return scope, keptAnswer{}, nil
 	}
-	answered, err := s.keptHosts(ctx, name, floor, live, held.whole, scope, s.unstartedWith(held, floor, scope), held.scope.records)
+	answered, err := s.keptHosts(ctx, name, floor, live, held.whole, scope, s.unstartedWith(held, floor, scope), held.scope.records, held.wholePlacement)
 	return scope, answered, err
 }
 
-func (s Service) landsOnOwnedMachine(name string, floor stagedFloor, live reconciliation.Plan, scope []string) error {
+func (s Service) landsOnOwnedMachine(name string, floor stagedFloor, live reconciliation.Plan, scope []string, placement placementLookup) error {
 	for _, machine := range live.Blocks {
 		if !floor.ownsMachine(machine, s.isStep(machine)) {
 			continue
@@ -246,7 +251,7 @@ func (s Service) landsOnOwnedMachine(name string, floor stagedFloor, live reconc
 			if s.stepOf(block, machine.Object) || slices.Contains(scope, block.ID) {
 				continue
 			}
-			placed, err := s.placement(live, block)
+			placed, err := placement(block)
 			if err != nil {
 				return err
 			}
@@ -365,11 +370,11 @@ type keptAnswer struct {
 	power         []operationstore.KeptPower
 }
 
-func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, live, whole reconciliation.Plan, scope, unstarted []string, records func(context.Context, string) (RemovalRecords, error)) (keptAnswer, error) {
+func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, live, whole reconciliation.Plan, scope, unstarted []string, records func(context.Context, string) (RemovalRecords, error), placement placementLookup) (keptAnswer, error) {
 	fleet := s.fleetOf(live, scope)
 	virtual, released := fleet.virtual, fleet.released
 	steps := slices.Concat(scope, unstarted)
-	bound, parted, err := s.keptRunsOn(whole, steps, fleet)
+	bound, parted, err := keptRunsOn(whole, steps, fleet, placement)
 	if err != nil {
 		return keptAnswer{}, err
 	}
@@ -414,7 +419,7 @@ func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, 
 		if err := s.keptOnline(name, floor, whole, block, steps, hosts, online, parted[id] || len(hosts) != len(bound[id])); err != nil {
 			return keptAnswer{}, err
 		}
-		blanks, err := s.keptRecords(name, floor, whole, block, mode, steps, hosts, virtual, readOf)
+		blanks, err := s.keptRecords(name, floor, whole, block, mode, steps, hosts, virtual, readOf, placement)
 		if err != nil {
 			return keptAnswer{}, err
 		}
@@ -446,7 +451,7 @@ func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, 
 	return answer, s.keptPower(name, whole, &answer)
 }
 
-func (s Service) keptRecords(name string, floor stagedFloor, whole reconciliation.Plan, block reconciliation.Block, mode keptMode, steps, hosts []string, virtual map[string]bool, readOf func(string) (RemovalRecords, error)) ([]string, error) {
+func (s Service) keptRecords(name string, floor stagedFloor, whole reconciliation.Plan, block reconciliation.Block, mode keptMode, steps, hosts []string, virtual map[string]bool, readOf func(string) (RemovalRecords, error), placement placementLookup) ([]string, error) {
 	read, err := readOf(block.ID)
 	if err != nil {
 		return nil, err
@@ -465,7 +470,7 @@ func (s Service) keptRecords(name string, floor stagedFloor, whole reconciliatio
 	physical := slices.ContainsFunc(hosts, func(machine string) bool { return !virtual[machine] })
 	blank, blanked := "", ""
 	if !physical {
-		if blank, err = s.unblankable(whole, steps, hosts); err != nil {
+		if blank, err = s.unblankable(whole, steps, hosts, placement); err != nil {
 			return nil, err
 		}
 	}
@@ -518,11 +523,11 @@ func onlineRefusal(name string, floor stagedFloor, id string, machines []string,
 	return destroyStageKeepsHost.Fail("the step "+id+" runs on Machine/"+strings.Join(machines, ", Machine/")+", which stay below the "+string(floor.stage)+" stage, and "+refusal, remedy)
 }
 
-func (s Service) keptRunsOn(whole reconciliation.Plan, steps []string, fleet keptFleet) (map[string][]string, map[string]bool, error) {
+func keptRunsOn(whole reconciliation.Plan, steps []string, fleet keptFleet, placement placementLookup) (map[string][]string, map[string]bool, error) {
 	bound, parted := map[string][]string{}, map[string]bool{}
 	for _, id := range steps {
 		block, _ := whole.Block(id)
-		machines, err := s.placement(whole, block)
+		machines, err := placement(block)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -638,7 +643,7 @@ func keptHostRefusal(name string, floor reconciliation.Stage, id string, machine
 			", or take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
 }
 
-func (s Service) unblankable(whole reconciliation.Plan, steps, machines []string) (string, error) {
+func (s Service) unblankable(whole reconciliation.Plan, steps, machines []string, placement placementLookup) (string, error) {
 	for _, machine := range machines {
 		var reset RootDiskReset
 		for _, block := range whole.Blocks {
@@ -658,7 +663,7 @@ func (s Service) unblankable(whole reconciliation.Plan, steps, machines []string
 			if slices.Contains(steps, block.ID) || own {
 				continue
 			}
-			if lives, err := s.placement(whole, block); err != nil {
+			if lives, err := placement(block); err != nil {
 				return "", err
 			} else if slices.Contains(lives, machine) {
 				return "the step " + block.ID + ", which stays, lives on Machine/" + machine, nil
@@ -758,6 +763,30 @@ func powerWord(power string) string {
 
 func (s Service) reach(plan reconciliation.Plan, block reconciliation.Block) ([]string, error) {
 	return s.walkMachines(plan, block, func(reconciliation.Block, reconciliation.Block) bool { return true })
+}
+
+type placementLookup func(reconciliation.Block) ([]string, error)
+
+func (s Service) withPlacements(held liveState) liveState {
+	held.ownedPlacement = s.placementOn(held.scope.owned)
+	held.wholePlacement = s.placementOn(held.whole)
+	return held
+}
+
+func (s Service) placementOn(plan reconciliation.Plan) placementLookup {
+	type result struct {
+		machines []string
+		err      error
+	}
+	resolved := map[string]result{}
+	return func(block reconciliation.Block) ([]string, error) {
+		found, ok := resolved[block.ID]
+		if !ok {
+			found.machines, found.err = s.placement(plan, block)
+			resolved[block.ID] = found
+		}
+		return slices.Clone(found.machines), found.err
+	}
 }
 
 func (s Service) placement(plan reconciliation.Plan, block reconciliation.Block) ([]string, error) {

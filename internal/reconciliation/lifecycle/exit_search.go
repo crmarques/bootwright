@@ -60,6 +60,7 @@ func (s engine) exitFrom(ctx context.Context, name string, refused stagedFloor, 
 }
 
 func (s engine) exitRemedy(ctx context.Context, name string, refused stagedFloor, held liveState) (string, []diagnostics.Exit) {
+	held = s.withPlacements(held)
 	live := held.scope.owned
 	var seeded []string
 	for _, block := range live.Blocks {
