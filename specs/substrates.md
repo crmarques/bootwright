@@ -987,6 +987,11 @@ host. A new arm follows the [implementation touch set](architecture.md#adding-an
 
 ## Machine realization
 
+Planning checks the context's Machine NICs and tagged libvirt trunks for a
+shared MAC address whenever either address is derived. It names both holders
+with `substrate.nic-mac-shared`. Admission compares authored MAC addresses
+when it validates Machine declarations.
+
 For lifecycle power admission, libvirt queries the active system driver's domain
 inventory and never wakes an inactive one, whose start could autostart a guest.
 An inactive driver reads the target stopped only when the host's own process

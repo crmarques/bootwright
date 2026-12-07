@@ -44,6 +44,9 @@ func HostRequests(catalog api.Catalog, controllerMachine, contextName string) ([
 	if !api.ValidLexical(api.LexicalName, contextName) {
 		return nil, libvirtRequestInvalid.Fail("the lifecycle context identity is invalid", "")
 	}
+	if err := substrate.GuestMACCollision(catalog, contextName); err != nil {
+		return nil, err
+	}
 	var requests []HostRequest
 	for _, provider := range substrate.ProvidersOn(catalog, substrate.ArmLibvirt) {
 		request, err := hostRequestFor(catalog, provider, controllerMachine, contextName)
@@ -155,6 +158,9 @@ func networksFor(catalog api.Catalog, provider api.Object, contextName string) (
 func MachineRequests(catalog api.Catalog, controllerMachine, contextName string) ([]MachineRequest, error) {
 	if !api.ValidLexical(api.LexicalName, contextName) {
 		return nil, libvirtRequestInvalid.Fail("the lifecycle context identity is invalid", "")
+	}
+	if err := substrate.GuestMACCollision(catalog, contextName); err != nil {
+		return nil, err
 	}
 	var requests []MachineRequest
 	for _, provider := range substrate.ProvidersOn(catalog, substrate.ArmLibvirt) {

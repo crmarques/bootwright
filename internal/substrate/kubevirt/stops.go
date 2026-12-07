@@ -13,9 +13,6 @@ var (
 	kubevirtNameUnsafe = diagnostics.Stop{Code: "kubevirt.name-unsafe", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a Machine's name cannot be used as a host identifier, so no KubeVirt request was derived", Remedy: "rename the Machine"}
-	kubevirtNICMACCollision = diagnostics.Stop{Code: "kubevirt.nic-mac-collision", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
-		Meaning: "two NICs derive the same MAC address, so no KubeVirt request was derived", Remedy: "rename one of the NICs or Machines"}
 	kubevirtNICNetworkKind = diagnostics.Stop{Code: "kubevirt.nic-network-kind", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a NIC names a segment that is not a Localnet or bridge network, so no KubeVirt request was derived", Remedy: "select a ClusterUserDefinedNetwork or NetworkAttachmentDefinition segment for the NIC"}
@@ -71,7 +68,7 @@ var (
 )
 
 var stops = []diagnostics.Stop{
-	kubevirtContextInvalid, kubevirtNameUnsafe, kubevirtNICMACCollision, kubevirtNICNetworkKind, kubevirtPlanWithoutState, kubevirtUnconfigured,
+	kubevirtContextInvalid, kubevirtNameUnsafe, kubevirtNICNetworkKind, kubevirtPlanWithoutState, kubevirtUnconfigured,
 	kubevirtAccessUncustodied, kubevirtOwnershipUnavailable, kubevirtEvidenceUnencodable, kubevirtProofUnrecorded, kubevirtHostChanged,
 	kubevirtOutcomeUnusable, kubevirtEvidenceMismatch, kubevirtLendUnproved, kubevirtHostUnproved, kubevirtHostSilent, kubevirtMachineUnproved,
 	kubevirtMachineForeign, kubevirtRemovalUnproved, kubevirtMachineDrifted,

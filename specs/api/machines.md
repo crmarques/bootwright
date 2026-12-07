@@ -191,9 +191,10 @@ Exactly one of `hostClusterRef` and `kubeconfigRef` is present. The former
 selects a managed cluster and the latter an external host-cluster credential;
 they are never combined.
 
-A KubeVirt interface carries a pinned `macAddress` that the provider derives
-from the context, Machine and NIC names, as libvirt's does, and that is never
-authored: a KubeVirt Machine's NIC has no MAC field.
+The KubeVirt provider derives each interface's pinned `macAddress` from the
+context, Machine and NIC names, as libvirt does. A KubeVirt Machine's NIC has
+no authored MAC field. Planning checks
+[shared derived addresses](../substrates.md#machine-realization).
 
 ### Template snapshot reference
 

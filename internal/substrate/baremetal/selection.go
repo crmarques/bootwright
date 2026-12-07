@@ -15,6 +15,9 @@ func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Req
 	if !api.ValidLexical(api.LexicalName, contextName) {
 		return nil, baremetalRequestInvalid.Fail("the lifecycle context identity is invalid", "")
 	}
+	if err := substrate.GuestMACCollision(catalog, contextName); err != nil {
+		return nil, err
+	}
 	var requests []Request
 	for _, provider := range substrate.ProvidersOn(catalog, substrate.ArmBaremetal) {
 		for _, machine := range substrate.HostedMachines(catalog, provider.Name()) {

@@ -18,6 +18,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 func object(kind api.Kind, name, spec string) api.Object {
@@ -312,31 +313,23 @@ func TestDestroyReportsOnlyTheProvedRetainedVMConfiguration(t *testing.T) {
 
 func TestRefusedNetworkOrTemplateDoesNotProduceAPartialMachineBatch(t *testing.T) {
 	base := declarationCatalog("templateClone")
-	guest, _ := base.Find(api.Machine, "node")
 	provider, _ := base.Find(api.InfraProvider, "virtual")
 	profile := provider.Spec().Get("vsphere", "machineProfiles").Items()[0]
-	peer := api.NewObject(api.Machine, "peer", api.Value{}, guest.Spec())
 	for _, tc := range []struct {
 		name    string
 		replace api.Object
-		add     bool
 		reason  string
 	}{
-		{"duplicate MAC on the same vCenter", peer, true, "duplicate vSphere MAC"},
-		{"missing portgroup", provider.WithSpec(provider.Spec().With("segments", api.ListValue())), false, "no portgroup"},
-		{"tagged network without VLAN", object(api.Network, "guest", "{}"), false, "requires a VLAN"},
-		{"missing template", provider.WithSpec(provider.Spec().WithPath(api.ListValue(profile.Without("template")), "vsphere", "machineProfiles")), false, "requires an inventory template"},
-		{"unknown installer", object(api.MachineInstallProfile, "linux", "{}"), false, "require an Anaconda ISO or template clone"},
+		{"missing portgroup", provider.WithSpec(provider.Spec().With("segments", api.ListValue())), "no portgroup"},
+		{"tagged network without VLAN", object(api.Network, "guest", "{}"), "requires a VLAN"},
+		{"missing template", provider.WithSpec(provider.Spec().WithPath(api.ListValue(profile.Without("template")), "vsphere", "machineProfiles")), "requires an inventory template"},
+		{"unknown installer", object(api.MachineInstallProfile, "linux", "{}"), "require an Anaconda ISO or template clone"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			objects := base.Objects()
-			if tc.add {
-				objects = append(objects, tc.replace)
-			} else {
-				for i, existing := range objects {
-					if existing.Identity() == tc.replace.Identity() {
-						objects[i] = tc.replace
-					}
+			for i, existing := range objects {
+				if existing.Identity() == tc.replace.Identity() {
+					objects[i] = tc.replace
 				}
 			}
 			requests, err := Requests(api.NewCatalog(objects), "control", "sample")
@@ -345,6 +338,21 @@ func TestRefusedNetworkOrTemplateDoesNotProduceAPartialMachineBatch(t *testing.T
 				t.Fatalf("expected %q without any requests, got %d requests and %+v", tc.reason, len(requests), issues)
 			}
 		})
+	}
+}
+
+func TestSharedDerivedMACDoesNotProduceAPartialMachineBatch(t *testing.T) {
+	const context = "sample"
+	base := declarationCatalog("templateClone")
+	guest, _ := base.Find(api.Machine, "node")
+	mac := substrate.NICAddress(substrate.ArmVSphere, context, guest, "eth1")
+	nics := guest.Spec().Get("hardware", "nics").Items()
+	nics[0] = nics[0].With("macAddress", api.StringValue(mac))
+	peer := api.NewObject(api.Machine, "peer", api.Value{}, guest.Spec().WithPath(api.ListValue(nics...), "hardware", "nics"))
+	requests, err := Requests(api.NewCatalog(append(base.Objects(), peer)), "control", context)
+	issues := diagnostics.Of(err)
+	if len(requests) != 0 || len(issues) != 1 || issues[0].Code != "substrate.nic-mac-shared" {
+		t.Fatalf("colliding Machines produced %d requests and %+v", len(requests), issues)
 	}
 }
 

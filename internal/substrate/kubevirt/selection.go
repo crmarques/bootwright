@@ -112,12 +112,14 @@ func HostRequests(catalog api.Catalog, controllerMachine, contextName string) ([
 	if !api.ValidLexical(api.LexicalName, contextName) {
 		return nil, kubevirtContextInvalid.Fail("the lifecycle context identity is invalid", "")
 	}
+	if err := substrate.GuestMACCollision(catalog, contextName); err != nil {
+		return nil, err
+	}
 	placement, err := placementFor(catalog, controllerMachine)
 	if err != nil {
 		return nil, err
 	}
 	var requests []HostRequest
-	owners := map[string]string{}
 	for _, provider := range providers(catalog) {
 		arm := provider.Spec().Get("kubevirt")
 		request := HostRequest{
@@ -150,20 +152,6 @@ func HostRequests(catalog api.Catalog, controllerMachine, contextName string) ([
 				return nil, err
 			}
 			for _, iface := range target.Interfaces {
-				owner := machine.Identity() + " NIC " + iface.Name
-				if held, found := owners[iface.MACAddress]; found {
-					first, second := held, owner
-					if first > second {
-						first, second = second, first
-					}
-					remedy := "rename a NIC in spec.hardware.nics of one of the two Machines, or rename that Machine"
-					if strings.HasPrefix(held, machine.Identity()+" NIC ") {
-						remedy = "rename one of the two NICs in spec.hardware.nics of " + machine.Identity()
-					}
-					return nil, kubevirtNICMACCollision.Fail("a KubeVirt NIC's MAC address is derived from the context, Machine and NIC names, and "+first+" and "+second+" derive the same address, "+iface.MACAddress,
-						remedy)
-				}
-				owners[iface.MACAddress] = owner
 				request.MACAddresses = append(request.MACAddresses, iface.MACAddress)
 			}
 		}
@@ -199,6 +187,9 @@ func compareSnapshot(a, b SnapshotRef) int {
 func MachineRequests(catalog api.Catalog, controllerMachine, contextName string) ([]MachineRequest, error) {
 	if !api.ValidLexical(api.LexicalName, contextName) {
 		return nil, kubevirtContextInvalid.Fail("the lifecycle context identity is invalid", "")
+	}
+	if err := substrate.GuestMACCollision(catalog, contextName); err != nil {
+		return nil, err
 	}
 	var requests []MachineRequest
 	for _, provider := range providers(catalog) {

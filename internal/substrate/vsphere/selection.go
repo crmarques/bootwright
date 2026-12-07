@@ -20,20 +20,15 @@ func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Req
 	if !api.ValidLexical(api.LexicalName, contextName) {
 		return nil, invalid("invalid context identity", "select a valid context")
 	}
+	if err := substrate.GuestMACCollision(catalog, contextName); err != nil {
+		return nil, err
+	}
 	var requests []Request
-	macs := map[string]string{}
 	for _, provider := range substrate.ProvidersOn(catalog, substrate.ArmVSphere) {
 		for _, m := range substrate.HostedMachines(catalog, provider.Name()) {
 			r, err := requestFor(catalog, provider, m, controllerMachine, contextName)
 			if err != nil {
 				return nil, err
-			}
-			for _, nic := range r.Interfaces {
-				qualified := r.Server + "/" + nic.MACAddress
-				if peer, ok := macs[qualified]; ok {
-					return nil, invalid("duplicate vSphere MAC on "+peer+" and "+m.Identity(), "set a distinct manual macAddress on the conflicting NIC")
-				}
-				macs[qualified] = m.Identity()
 			}
 			requests = append(requests, r)
 		}

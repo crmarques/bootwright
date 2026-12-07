@@ -7,6 +7,9 @@ import (
 )
 
 var (
+	guestMACShared = diagnostics.Stop{Code: "substrate.nic-mac-shared", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
+		Meaning: "two NICs or provider trunks share a MAC address at least one derives, so planning stopped", Remedy: "rename a Machine, NIC or libvirt trunk bridge that derives the shared address"}
 	prebootUnrealizedSubstrate = diagnostics.Stop{Code: "preboot.unrealized-substrate", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "a Machine is placed on a provider whose substrate this executable does not realize, so nothing was planned", Remedy: "place the Machine on a libvirt, bare-metal or KubeVirt provider"}
@@ -33,7 +36,7 @@ var (
 		Meaning: "the controller refused or did not apply the firmware settings its Machine asks to enforce, and a setup boot or settings it staged may remain", Remedy: "correct the cause through the controller, then continue the apply"}
 )
 
-var stops = []diagnostics.Stop{prebootUnrealizedSubstrate, prebootTargetUnanswered, prebootHardwareMismatch, prebootIdentityMismatch, prebootMachineRunning,
+var stops = []diagnostics.Stop{guestMACShared, prebootUnrealizedSubstrate, prebootTargetUnanswered, prebootHardwareMismatch, prebootIdentityMismatch, prebootMachineRunning,
 	prebootTPMAbsent, prebootFirmwareMismatch, prebootFirmwareNotApplied}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

@@ -432,7 +432,6 @@ The KubeVirt substrate's stops (`internal/substrate/kubevirt`).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `kubevirt.context-invalid` | operation | none | input | - | change-input | the lifecycle context's name is not a valid identity, so no KubeVirt request was derived | name the context with a valid lowercase identifier |
 | `kubevirt.name-unsafe` | operation | none | input | - | change-input | a Machine's name cannot be used as a host identifier, so no KubeVirt request was derived | rename the Machine |
-| `kubevirt.nic-mac-collision` | operation | none | input | - | change-input | two NICs derive the same MAC address, so no KubeVirt request was derived | rename one of the NICs or Machines |
 | `kubevirt.nic-network-kind` | operation | none | input | - | change-input | a NIC names a segment that is not a Localnet or bridge network, so no KubeVirt request was derived | select a ClusterUserDefinedNetwork or NetworkAttachmentDefinition segment for the NIC |
 | `kubevirt.plan-without-state` | operation | none | defect | - | none | the KubeVirt capability was asked to plan without compiled desired state | report the message as a defect |
 | `kubevirt.unconfigured` | block | none | defect | - | none | the KubeVirt capability runs without its adapter, so nothing ran | report the message as a defect |
@@ -781,6 +780,14 @@ The controller's client tools capability's stops (`internal/controller/clients`)
 | `clients.plan-defect` | operation | none | defect | - | none | the controller prerequisites capability is planned without compiled desired state or without the Machine its block names, so nothing ran | use a compatible executable |
 | `clients.publication-missing` | block | none | defect | - | none | the controller prerequisites block runs without the stage capability that publishes its clients, so nothing ran | use a compatible executable |
 | `clients.request-unreadable` | block | none | records | - | registering-build | a frozen controller prerequisites request names packages, a part or a mirror trust anchor this build does not select, so no adapter ran | destroy it with the build that applied it |
+
+## Shared substrate admission stops
+
+Planning compares guest NIC and provider trunk addresses across substrate arms.
+
+| Code | Level | Certainty | Cause | Fault | Recovery | Meaning | Remedy |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `substrate.nic-mac-shared` | operation | none | input | - | change-input | two NICs or provider trunks share a MAC address at least one derives, so planning stopped | rename a Machine, NIC or libvirt trunk bridge that derives the shared address |
 
 ## Pre-boot stops
 

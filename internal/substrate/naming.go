@@ -65,8 +65,7 @@ func DomainUUID(contextName, machine string) string {
 }
 
 // InterfaceMAC derives one interface's hardware address from the context,
-// Machine and interface names. The address keeps QEMU's own locally
-// administered prefix, so it can never collide with a real adapter.
+// Machine and interface names under QEMU's locally administered prefix.
 func InterfaceMAC(contextName, machine, iface string) string {
 	sum := sha256.Sum256([]byte("bootwright.substrate.libvirt.interface-v1\x00" + contextName + "\x00" + machine + "\x00" + iface))
 	value := hex.EncodeToString(sum[:3])

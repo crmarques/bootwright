@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -15,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/substrate"
 	"github.com/crmarques/bootwright/internal/substrate/kubevirt"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 	"github.com/crmarques/bootwright/internal/substrate/vsphere"
@@ -61,6 +63,59 @@ func TestEveryExampleNICDerivationMatchesItsGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	matchesTextGolden(t, "example-nics", append(data, '\n'))
+}
+
+func TestGuestMACEquivalence(t *testing.T) {
+	t.Parallel()
+	checked := 0
+	for _, input := range corpusInputs(t) {
+		state, _, err := compiledAcceptance(input.sources)
+		if err != nil {
+			continue
+		}
+		catalog := state.Effective()
+		controller := ""
+		for _, environment := range catalog.OfKind(api.Environment) {
+			controller = environment.Spec().Get("controller", "machineRef").Text()
+		}
+		for _, contextName := range []string{"lab", strings.ReplaceAll(input.name, "+", "-")} {
+			want := previousGuestMACCollision(catalog, contextName, controller)
+			if err := substrate.GuestMACCollision(catalog, contextName); (err != nil) != want {
+				t.Errorf("%s in %s: previous checks refused=%t, shared check returned %v", input.name, contextName, want, err)
+			}
+		}
+		checked++
+	}
+	if checked == 0 {
+		t.Fatal("no compiled input ran through the comparison")
+	}
+}
+
+// The earlier KubeVirt key was the MAC alone, across hosts. The vSphere key
+// included the vCenter endpoint. Compute both from their projected targets.
+func previousGuestMACCollision(catalog api.Catalog, contextName, controller string) bool {
+	for _, arm := range []substrate.Arm{substrate.ArmKubeVirt, substrate.ArmVSphere} {
+		seen := map[string]bool{}
+		for _, provider := range substrate.ProvidersOn(catalog, arm) {
+			for _, machine := range substrate.HostedMachines(catalog, provider.Name()) {
+				target, err := substrate.TargetFor(catalog, machine, contextName, controller)
+				if err != nil {
+					continue
+				}
+				for _, nic := range target.Interfaces {
+					key := nic.MACAddress
+					if arm == substrate.ArmVSphere {
+						key = target.Controller.Endpoint + "/" + key
+					}
+					if seen[key] {
+						return true
+					}
+					seen[key] = true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func deriveExampleNICs(t *testing.T, state *compilation.State, contextName string) exampleNICs {
