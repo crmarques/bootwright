@@ -617,7 +617,7 @@ func invocation(runtime lifecycle.Runtime, frozen Request, canonical []byte, dig
 		OutputRemediation: runtime.OutputRemediation,
 		Progress:          progress,
 	}
-	if frozen.Arm == substrate.ArmBaremetal {
+	if substrate.PhysicalController(frozen.Arm) {
 		request.TransportRefusals = []string{lifecycle.RefusalAdapterTransport}
 	}
 	if request.MaterialValues == nil {
@@ -686,13 +686,7 @@ const identityMismatch = "identity-mismatch"
 // run's retained output alone, which the remedy points at.
 func identityRefusal(frozen Request, output string, standing machine.Standing, continuation string) error {
 	identity := string(api.Machine) + "/" + frozen.Identity.Object
-	correct := "correct spec.hardware.bmc.address on " + identity
-	switch frozen.Arm {
-	case substrate.ArmKubeVirt:
-		correct = "correct the kubeconfigRef or hostClusterRef of " + identity + "'s provider so it reaches the cluster that Machine was realized on"
-	case substrate.ArmVSphere:
-		correct = "correct the spec.vsphere.vcenters selection of " + identity + "'s provider so it reaches the vCenter that Machine was realized on"
-	}
+	correct := substrate.MachineControllerRemedy(frozen.Arm, identity)
 	exit, remediation := machine.NextStepForTarget(standing, machine.OwnershipState{Verb: machine.VerbApply, State: machine.BlockDone},
 		string(frozen.Identity.Context), identity, correct)
 	if continuation != "" {

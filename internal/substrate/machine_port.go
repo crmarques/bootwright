@@ -32,3 +32,14 @@ func NewMachinePort(arm Arm, controller Controller, suffix string) MachinePort {
 }
 
 func KubeVirtMediaVolume(name string) string { return name + "-media" }
+
+func MachineControllerRemedy(arm Arm, identity string) string {
+	correct := "correct spec.hardware.bmc.address on " + identity
+	switch arm {
+	case ArmKubeVirt:
+		correct = "correct the kubeconfigRef or hostClusterRef of " + identity + "'s provider so it reaches the cluster that Machine was realized on"
+	case ArmVSphere:
+		correct = "correct the spec.vsphere.vcenters selection of " + identity + "'s provider so it reaches the vCenter that Machine was realized on"
+	}
+	return correct
+}

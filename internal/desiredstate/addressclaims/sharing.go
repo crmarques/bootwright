@@ -6,6 +6,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/network"
+	"github.com/crmarques/bootwright/internal/storage"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -32,13 +33,14 @@ func claimLocation(holder api.Object, catalog api.Catalog) location {
 		host, _ := catalog.Find(api.Machine, spec.Get("machineRef").Text())
 		return location{host: host, sites: []string{host.Spec().Get("site").Text()}}
 	case api.ClusterAddonBinding:
-		cluster, _ := catalog.Find(api.OpenShiftCluster, spec.Get("clusterRef").Text())
+		cluster, _ := catalog.FindInCategory(api.ContainerClusterCategory, spec.Get("clusterRef").Text())
 		return clusterLocation(cluster, catalog)
-	case api.CephSMBResource:
-		cluster, _ := catalog.Find(api.CephCluster, spec.Get("clusterRef").Text())
-		return clusterLocation(cluster, catalog)
-	case api.OpenShiftCluster, api.CephCluster:
+	}
+	if api.IsClusterKind(holder.Kind()) {
 		return clusterLocation(holder, catalog)
+	}
+	if cluster, found := storage.ServiceAddressCluster(holder, catalog); found {
+		return clusterLocation(cluster, catalog)
 	}
 	return location{}
 }
@@ -62,19 +64,9 @@ func (l location) hostHolds(address netip.Addr, catalog api.Catalog) bool {
 			return true
 		}
 	}
-	for _, provider := range substrate.ProvidersOn(catalog, substrate.ArmLibvirt) {
-		if substrate.HostMachine(provider) != l.host.Name() {
-			continue
-		}
-		for _, held := range substrate.AddressClaims(provider) {
-			if bind, ok := parseAddress(held.Address); ok && bind == address {
-				return true
-			}
-		}
-		for _, managed := range substrate.ManagedNetworksOf(catalog, provider) {
-			if bind, ok := substrate.HostAddress(managed); ok && bind.Addr().Unmap() == address {
-				return true
-			}
+	for _, held := range substrate.ManagedHostAddressClaims(catalog, l.host.Name()) {
+		if bind, ok := parseAddress(held.Address); ok && bind == address {
+			return true
 		}
 	}
 	return false
@@ -101,14 +93,10 @@ func (l location) scope(first, last netip.Addr, networks []network.Held) string 
 	if len(explicit) != 0 {
 		candidates = explicit
 	}
-	if len(candidates) != 1 || !substrate.IsManagedNetwork(candidates[0]) {
+	if len(candidates) != 1 || !substrate.IsolatedManagedNetwork(candidates[0]) {
 		return ""
 	}
-	switch candidates[0].Spec().Get("libvirt", "forward").Text() {
-	case "", "none", "nat":
-		return candidates[0].Name()
-	}
-	return ""
+	return candidates[0].Name()
 }
 
 var sharingRules = []func(claim, claim) bool{

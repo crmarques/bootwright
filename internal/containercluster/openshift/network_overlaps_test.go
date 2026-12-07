@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/desiredstate/addressclaims"
 )
 
 func withNetwork(c api.Catalog, name, cidr string) api.Catalog {
@@ -63,22 +62,6 @@ func TestEveryNodeThatCanHoldAnInstallerVIPIsOnItsSubnet(t *testing.T) {
 	master := withNodeAddress(c, "node-0", m("name", "primary", "address", "198.51.100.10", "interface", "eth0"))
 	if !hasIssue(Validate(o, master), "$.spec.install.endpoints.api.address", "the api VIP 192.0.2.2 lies in no interface subnet of node node-0 (Machine/node-0)") {
 		t.Fatal("an API holder off the VIP subnet admitted")
-	}
-}
-
-func TestAnEndpointEqualToACephOrSMBClaimRefuses(t *testing.T) {
-	o, c := fixture("libvirt", 3, false)
-	o, _ = Normalize(o, c)
-	for name, holder := range map[string]api.Object{
-		"CephCluster/storage": obj(api.CephCluster, "storage", m("services", list(m("service_type", "ingress", "spec", m("virtual_ip", "192.0.2.2/24"))))),
-		"CephSMBResource/smb": obj(api.CephSMBResource, "smb", m("native", m("public_addrs", list(m("address", "192.0.2.2/24"))))),
-	} {
-		t.Run(name, func(t *testing.T) {
-			catalog := api.NewCatalog(append(c.Objects(), holder))
-			if !hasIssue(addressclaims.Validate(o, catalog), "$.spec.install.endpoints.api.address", "also held by "+name) {
-				t.Fatal("an endpoint equal to another claim admitted")
-			}
-		})
 	}
 }
 

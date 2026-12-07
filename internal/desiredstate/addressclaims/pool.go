@@ -21,7 +21,7 @@ func checkedByPoolAdmission(poolClaim, peer claim, catalog api.Catalog) bool {
 	if peer.class != hostAddress && peer.class != nextHop {
 		return false
 	}
-	cluster, found := catalog.Find(api.OpenShiftCluster, clusterName)
+	cluster, found := catalog.FindInCategory(api.ContainerClusterCategory, clusterName)
 	if !found {
 		return false
 	}

@@ -122,6 +122,31 @@ func BridgeProviders(catalog api.Catalog, machine, address string) []string {
 	return found
 }
 
+func ManagedHostAddressClaims(catalog api.Catalog, machine string) []AddressClaim {
+	var claims []AddressClaim
+	for _, provider := range ProvidersOn(catalog, ArmLibvirt) {
+		if HostMachine(provider) != machine {
+			continue
+		}
+		claims = append(claims, AddressClaims(provider)...)
+		for _, managed := range ManagedNetworksOf(catalog, provider) {
+			claims = append(claims, AddressClaims(managed)...)
+		}
+	}
+	return claims
+}
+
+func IsolatedManagedNetwork(network api.Object) bool {
+	if !IsManagedNetwork(network) {
+		return false
+	}
+	switch network.Spec().Get("libvirt", "forward").Text() {
+	case "", "none", "nat":
+		return true
+	}
+	return false
+}
+
 // refusal is the one shape every pure substrate derivation refuses in, so a
 // caller reads the same diagnostic whichever derivation produced it.
 func refusal(code, message, remediation string) error {

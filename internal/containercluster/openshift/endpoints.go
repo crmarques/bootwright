@@ -8,6 +8,24 @@ import (
 	"github.com/crmarques/bootwright/internal/environment"
 )
 
+type InstallAddress struct {
+	Path, Address string
+	Source        api.Value
+}
+
+func InstallAddresses(cluster api.Object) []InstallAddress {
+	var addresses []InstallAddress
+	for _, slot := range []string{"api", "api-int", "ingress"} {
+		endpoint := cluster.Spec().Get("install", "endpoints", slot)
+		path, source := "spec.install.endpoints."+slot+".address", endpoint.Get("source")
+		if kind := source.Get("type").Text(); kind == "node" || kind == "loadBalancer" {
+			path = "spec.install.endpoints." + slot + ".source"
+		}
+		addresses = append(addresses, InstallAddress{Path: path, Address: endpoint.Get("address").Text(), Source: source})
+	}
+	return addresses
+}
+
 type Endpoint struct {
 	Name    string
 	Address string

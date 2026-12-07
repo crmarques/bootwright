@@ -8,8 +8,10 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/containercluster"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/network"
+	"github.com/crmarques/bootwright/internal/storage"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -104,17 +106,15 @@ func claimsOf(holder api.Object, catalog api.Catalog, networks []network.Held) [
 		}
 	}
 	spec := holder.Spec()
-	switch holder.Kind() {
-	case api.OpenShiftCluster:
-		for _, slot := range []string{"api", "api-int", "ingress"} {
-			endpoint := spec.Get("install", "endpoints", slot)
-			field := "spec.install.endpoints." + slot + ".address"
-			source := endpoint.Get("source")
-			if kind := source.Get("type").Text(); kind == "node" || kind == "loadBalancer" {
-				field = "spec.install.endpoints." + slot + ".source"
-			}
-			add(field, clusterEndpoint, endpoint.Get("address").Text(), source)
+	if facts, found := containercluster.FactsOf(holder.Kind()); found && facts.InstallAddresses != nil {
+		for _, address := range facts.InstallAddresses(holder) {
+			add(address.Path, clusterEndpoint, address.Address, address.Source)
 		}
+	}
+	for _, address := range storage.ServiceAddresses(holder) {
+		add(address.Path, serviceVIP, address.Address, api.Value{})
+	}
+	switch holder.Kind() {
 	case api.Machine:
 		for i, entry := range spec.Get("network", "addresses").Items() {
 			add(fmt.Sprintf("spec.network.addresses[%d].address", i), hostAddress, entry.Get("address").Text(), api.Value{})
@@ -123,17 +123,6 @@ func claimsOf(holder api.Object, catalog api.Catalog, networks []network.Held) [
 		claimNextHops("spec.network.overrides", spec.Get("network", "overrides"), add)
 	case api.NetworkConfig:
 		claimNextHops("spec.nmstate", spec.Get("nmstate"), add)
-	case api.CephCluster:
-		for i, service := range spec.Get("services").Items() {
-			switch service.Get("service_type").Text() {
-			case "ingress", "nfs", "mgmt-gateway":
-				add(fmt.Sprintf("spec.services[%d].spec.virtual_ip", i), serviceVIP, service.Get("spec", "virtual_ip").Text(), api.Value{})
-			}
-		}
-	case api.CephSMBResource:
-		for i, entry := range spec.Get("native", "public_addrs").Items() {
-			add(fmt.Sprintf("spec.native.public_addrs[%d].address", i), serviceVIP, entry.Get("address").Text(), api.Value{})
-		}
 	case api.InfraProvider, api.Network:
 		for _, held := range substrate.AddressClaims(holder) {
 			add(held.Path, hostAddress, held.Address, api.Value{})
