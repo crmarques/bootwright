@@ -109,7 +109,7 @@ Alias cell.
 | [B430](#b430) | new, 2026-10-07 (X43) | defect | Managed OS | Media trust by `import-certificate` serves a guest-agent Machine whose server declares a certificate | Found in X43; parked under D48 (D116); media trust by `import-certificate` is in no M1 journey (lab-rhel declares none); it fails safe |
 | [B431](#b431) | new, 2026-10-07 (X43) | enabling | Each test's owner | Tests and dead code X43 left | Found in X43; parked under D48 (D116) |
 | [B432](#b432) | new, 2026-10-07 (X43) | enabling | Each spec's owner | Wording X43 left | Found in X43; parked under D48 (D116) |
-| [B433](#b433) | new, 2026-10-07 (X43) | enabling | State reconciliation, with Controller setup and Managed OS | Host observations of what X43 proved only in-tree | Found in X43; parked under D48 (D116); each needs a host run, which M1's closing run (D59) and the native opt-in targets provide |
+| [B433](#b433) | new, 2026-10-07 (X43) | enabling | State reconciliation, with Controller setup and Managed OS | Named host facts backed by observable success in the RHEL journey | Phase 7 separates the named facts from the native integration run |
 | [B434](#b434) | new, 2026-10-07 (X43) | enabling | State reconciliation and Container cluster | One rule for a request version and the content derived within one shape | Found in X43; parked under D48 (D116); it needs a decision and moves a digest, so a digest window |
 | [B438](#b438) | new, 2026-10-07 (X24) | enabling | Infrastructure services, with State reconciliation | A wildcard bind's foreign-listener refusal names the colliding address | Found in X24; parked under D48 (D116); the refused record carries no address, and D114 accepted a refusal that names the port and the bind |
 | [B439](#b439) | new, 2026-10-07 (X24) | enabling | Infrastructure services | A realized Registry and the managed examples hold the foreign-listener rule | Found in X24; parked under D48 (D116); no Registry is realized and no example binds a managed service to a wildcard |
@@ -119,7 +119,7 @@ Alias cell.
 | [B444](#b444) | new, 2026-10-07 (X24) | enabling | Architecture, with each capability's owner | Copies and dead code X24 left | Found in X24; parked under D48 (D116) |
 | [B445](#b445) | new, 2026-10-07 (X24) | enabling | Controller, with Architecture | The cancellation's group-kill order and its knowledge page | Found in X24; parked under D48 (D116); the order is bounded by the drain and was older than X24 |
 | [B450](#b450) | new, 2026-10-08 (X45) | enabling | Infrastructure services | The artifact server serves its private subtree only over https listeners | Found in X45; parked under D48 (D116); defense in depth, since fetching a token in clear needs a plain listener the operator declared, and it moves the automation digest |
-| [B451](#b451) | new, 2026-10-08 (X45) | enabling | Managed OS, Substrate and Infrastructure services | Host observations of what X45 proved only in-tree | Found in X45; parked under D48 (D116); each needs the lab-baremetal rehearsal or real hardware, which B73's gate and the first physical firmware qualification provide |
+| [B451](#b451) | new, 2026-10-08 (X45) | enabling | Managed OS, Substrate and Infrastructure services | Named host facts backed by observable success in physical qualification | B73 and B305 host qualification runs provide the observations |
 | [B452](#b452) | new, 2026-10-08 (X45) | enabling | Each spec's and test's owner | Wording and tests X45 left narrower than they read | Found in X45; parked under D48 (D116) |
 | [B460](#b460) | new, 2026-10-08 (X46) | enabling | State reconciliation | A resolution record says which check proved its evidence | Found in X46; parked under D48 (D116); it adds an optional field to the attempt record |
 | [B463](#b463) | new, 2026-10-08 (X46) | enabling | Controller (privilege), Desired state and Infrastructure services | Host observations of what X46 proved only in-tree | Found in X46; parked under D48 (D116); each needs root on a host, which D59's closing run provides |
@@ -915,19 +915,15 @@ spec describes (found in X43). **Exit evidence:** each corrected or confirmed, w
 
 ### B433
 
-X43 proved these only in-tree: the emulated BMC unit stopping cleanly on
-SIGINT; the generated `-F` configuration with the crypto-policy include on
-RHEL 9's OpenSSH and ansible-core's handling of an omitted `ca_path`; a 206
-answer from the managed listener to the one-byte fetch; root writing the tree
-identity into an extracted tree whose directories keep the ISO's read-only
-modes; the cost of hashing a full DVD on every apply; the errata qualification
-and the RPM database read on a RHEL 9.8 or Fedora 43 host, including preflight
-without access to the staging parent; a classified warning from the action
-plugin reaching the retained setup run output; and the native opt-in
-integration targets that drive the host package manager (found in X43).
-**Exit evidence:** each observed on a host, recorded in the
-[acceptance ledger](../../docs/acceptance.md) with the build commit, or
-withdrawn by the owner.
+**Owner:** State reconciliation, with Controller setup and Managed OS.
+**Kind:** enabling. **Requires:** X43. **Definition:** Specified by WP7.29.
+**Outcome:** a successful RHEL journey carries its [named host facts](../../e2e/lab-rhel/runbook.md#facts).
+**Exit evidence:** the Journey row accepts only those names with recorded
+observable success. Package tree publication already reads the identity
+after its write. The native opt-in integration targets and installed
+ansible-core's trust behavior with an omitted `ca_path` remain separate
+host qualification. The emulator SIGINT observation and DVD hashing cost
+are outside this acceptance scope.
 
 ### B434
 
@@ -1037,25 +1033,16 @@ with both listeners is fetched only over https.
 
 ### B451
 
-X45 proved these only in-tree, each for the first host that runs the
-lab-baremetal rehearsal or the physical BMC observation (found in X45): the SELinux
-label of the delivered key files and of the `sshd_config.d` drop-in the
-Kickstart's `%post` writes in the chroot, so that sshd loads the key, and
-whether the drop-in's `HostKey` line limits sshd to the delivered key given the
-`sshd_config` the release ships; whether the installer image and the served
-tree carry the same label now that `chcon` references the served root for the
-public arm too; the physical BMC's release time after an `EjectMedia` that answers 202,
-which the client polls for up to 24 times 5 seconds and no capture measures;
-whether the physical BMC's virtual-media fetch accepts the generated P-256 serving
-certificate (U-11), read from its ClientHello; the physical BMC's `EthernetInterfaces`
-collection and members on a powered-off server; the artifact unit's journal
-volume during a streamed ISO fetch against journald's rate limit, since one line
-is logged per completed range request; and the disk figures and the firewall
-zone opening the lab-baremetal README gives, written as the brief stated them.
-The device's `VerifyCertificate` is [B447](delivered.md#x47--verified-emulated-controller-trust-and-bounds)'s. **Exit evidence:**
-each observed on a host and recorded in the
-[acceptance ledger](../../docs/acceptance.md) or the knowledge page with the
-build commit, or withdrawn by the owner.
+**Owner:** Managed OS, Substrate and Infrastructure services.
+**Kind:** enabling. **Requires:** X45. **Definition:** Specified by WP7.29.
+**Outcome:** the [physical qualification row](../../docs/acceptance.md#physical-qualification-row)
+names the delivered SSH host-key and BMC P-256 certificate facts after
+successful observations under [B73](m1.md#b73) and [B305](m1.md#b305).
+**Exit evidence:** those observations belong to the physical run after D224
+retired the emulated bare-metal rehearsal. The served-tree SELinux label
+comparison remains a separate refusal, and powered-off interface discovery
+belongs to B305's physical client qualification. The owner withdrew the
+release-time, journal-volume, and README measurements.
 
 ### B452
 

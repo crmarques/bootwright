@@ -30,6 +30,19 @@ A drill counts only when its read-back names its target block ([Journey row](../
 
 Contract deviations open at this build: none.
 
+## Facts
+
+Count these names in the [Journey row](../../docs/acceptance.md#journey-row)
+when the run proves the corresponding observable.
+
+| Fact | Implied by | Item |
+| --- | --- | --- |
+| `rhel-errata-rpm-query` | RHEL 9.8 controller preflight qualifies errata and reads the RPM database with the run's declared staging access. | [B433](../../specs/milestones/backlog.md#b433) |
+| `package-tree-identity-write` | Inspection reads the frozen DVD identity after freshly staging and publishing the extracted tree. | [B433](../../specs/milestones/backlog.md#b433) |
+| `package-tree-one-byte-response` | The managed listener responds with HTTP 206 to the tree's single-byte range request. | [B433](../../specs/milestones/backlog.md#b433) |
+| `setup-classified-warning-retained` | The retained setup output contains the classified action-plugin warning observed in the run. | [B433](../../specs/milestones/backlog.md#b433) |
+| `rhel-openssh-config-include` | A RHEL 9 controller's OpenSSH client completes pinned SSH with the generated `-F` configuration and its crypto-policy include. | [B433](../../specs/milestones/backlog.md#b433) |
+
 ## Prepare
 
 ### 1. Choose the features

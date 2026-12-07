@@ -148,7 +148,7 @@ can make it stale.
 | Profile | The profile key of a coverage page the run qualifies, or `none`. |
 | Subject | The paths of the item's Gate line, as accepted. |
 | Drills | Each drill of the case's `## Drills` table the run completed, with the read-back it counted on. |
-| Facts | The host facts the run lists by name, or `none`. Free text until the rule for counting host facts defines a fact-name form, which `make docs-check` does not check yet. |
+| Facts | Backticked fact names from the case's `## Facts` table, separated by `, `, or `none`. |
 | Deviations | The `contractKnownDeviations` keys, in backticks and separated by `, `, open for the bindings the run touched at its build, or `none`. |
 | Log digest | As in the [row format](#row-format). |
 | Accepted by | As in the [row format](#row-format). |
@@ -172,6 +172,16 @@ the case plans, or `none`. `make docs-check` holds the table and the
 [case links](../e2e/README.md#cases-and-profiles); a test of `cmd/bootwright`
 holds each target block to the case's plans and the keys to
 `contractKnownDeviations()`.
+
+A runbook may hold a `## Facts` table with the columns below. Count a fact
+when the accepted run shows its observable succeeding. List each counted
+fact once. Keep the underlying observation in the private archive.
+
+| Column | Content |
+| --- | --- |
+| Fact | A lowercase name in backticks with hyphens between words. |
+| Implied by | The successful observable that establishes the host fact. |
+| Item | The ID of the open or delivered milestone item that owns the fact. |
 
 | Date | Build | Case | Profile | Subject | Drills | Facts | Deviations | Log digest | Accepted by |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -247,6 +257,13 @@ recovery. Use the Ceph matrix's applicable budget fields, recording physical
 capacity and measured memory in place of guest balloon measurements. Keep the
 actual hardware inventory, topology, endpoints and credentials in the private
 archive. The public row carries the accepted scope and private archive digest.
+A physical qualification row can include these fact names in its scope when
+the corresponding observable succeeds.
+
+| Fact | Implied by | Item |
+| --- | --- | --- |
+| `delivered-ssh-host-key` | The installed host accepts a pinned SSH connection using the delivered host key. | [B73](../specs/milestones/m1.md#b73) |
+| `bmc-p256-certificate` | The physical BMC fetches the installation media over the verified private listener using its P-256 serving certificate. | [B305](../specs/milestones/m1.md#b305) |
 
 ## Ledger
 

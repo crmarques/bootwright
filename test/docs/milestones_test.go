@@ -488,7 +488,8 @@ func (c *milestoneCheck) activeSlices() {
 	}
 }
 
-func (c *milestoneCheck) delivered() {
+func (c *milestoneCheck) delivered() map[string]bool {
+	delivered := map[string]bool{}
 	lines := strings.Split(c.sources[milestoneDeliveredPath], "\n")
 	for first := 0; first < len(lines); {
 		last := first
@@ -519,6 +520,7 @@ func (c *milestoneCheck) delivered() {
 				c.report(milestoneDeliveredPath, line, "Items field names no item")
 			}
 			for _, id := range ids {
+				delivered[id] = true
 				for _, row := range c.rows[id] {
 					c.report(milestoneDeliveredPath, line, "%s is delivered and still a row at %s:%d", id, row.path, row.line)
 				}
@@ -526,6 +528,7 @@ func (c *milestoneCheck) delivered() {
 		}
 		first = last + 1
 	}
+	return delivered
 }
 
 func milestoneFindings(sources map[string]string) []string {
@@ -571,10 +574,9 @@ func milestoneFindings(sources map[string]string) []string {
 		}
 	}
 	c.owedSentences()
-	c.journeyRows()
 	c.references(entries)
 	c.activeSlices()
-	c.delivered()
+	c.journeyRows(c.delivered())
 	c.decisions()
 	c.openDecisions()
 	return c.findings

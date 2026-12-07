@@ -14,6 +14,7 @@ const (
 	milestoneGatePrefix     = "**Gate:**"
 	milestoneGateFirstPhase = 5
 	journeyRowHeader        = "| Date | Build | Case | Profile | Subject | Drills | Facts | Deviations | Log digest | Accepted by |"
+	journeyFactsHeader      = "| Fact | Implied by | Item |"
 )
 
 var (
@@ -31,6 +32,7 @@ var (
 	milestoneLiveEnv      = regexp.MustCompile(`^\*\*Live acceptance:\*\* environment ([a-z-]+); batch [^;]+; origin (backlog|P[1-9])\.$`)
 	journeyDeviations     = regexp.MustCompile("^(none|`[a-z0-9-]+/[a-z0-9-]+`(, `[a-z0-9-]+/[a-z0-9-]+`)*)$")
 	journeyBuild          = regexp.MustCompile(`^Commit [0-9a-f]{40}; Source clean$`)
+	journeyFactName       = regexp.MustCompile("^`[a-z0-9]+(-[a-z0-9]+)*`$")
 )
 
 var coverageProfileTables = []struct{ path, heading string }{
@@ -254,7 +256,7 @@ func (c *milestoneCheck) linksItemOrRow(text string) bool {
 	return false
 }
 
-func (c *milestoneCheck) journeyRows() {
+func (c *milestoneCheck) journeyRows(delivered map[string]bool) {
 	lines, ok := c.sources[acceptanceLedgerPath]
 	if !ok {
 		return
@@ -269,6 +271,7 @@ func (c *milestoneCheck) journeyRows() {
 		c.report(acceptanceLedgerPath, start+2, "the Journey row table lacks its separator row")
 		return
 	}
+	facts := c.caseFacts(delivered)
 	for index := start + 2; index < len(rows) && strings.HasPrefix(rows[index], "|"); index++ {
 		cells, _ := milestoneCells(rows[index])
 		if len(cells) != 10 {
@@ -284,10 +287,68 @@ func (c *milestoneCheck) journeyRows() {
 		if cells[3] != "none" && !c.profiles[cells[3]] {
 			c.report(acceptanceLedgerPath, index+1, "Journey row Profile %q is neither none nor a coverage profile key", cells[3])
 		}
+		if cells[6] != "none" {
+			c.journeyFacts(index+1, cells[2], cells[6], facts[cells[2]])
+		}
 		if !journeyDeviations.MatchString(cells[7]) {
 			c.report(acceptanceLedgerPath, index+1, "Journey row Deviations %q is neither none nor contractKnownDeviations keys in backticks", cells[7])
 		}
 		c.subjectPaths(acceptanceLedgerPath, index+1, "Journey row", cells[4])
+	}
+}
+
+func (c *milestoneCheck) caseFacts(delivered map[string]bool) map[string]map[string]bool {
+	facts := map[string]map[string]bool{}
+	for _, name := range e2eCaseNames(c.sources) {
+		file := "e2e/" + name + "/runbook.md"
+		lines := strings.Split(c.sources[file], "\n")
+		start, end, found := c.section(file, lines, "## Facts")
+		if !found {
+			continue
+		}
+		rows := c.table(file, lines, start, end, journeyFactsHeader)
+		if len(rows) == 0 {
+			c.report(file, start, "the Facts section holds no facts")
+		}
+		facts[name] = map[string]bool{}
+		for _, row := range rows {
+			fact := row.cells[0]
+			if !journeyFactName.MatchString(fact) {
+				c.report(file, row.line, "Fact %q must be a lowercase name in backticks", fact)
+				continue
+			}
+			if facts[name][fact] {
+				c.report(file, row.line, "the Facts section repeats %s", fact)
+			}
+			if row.cells[1] == "" {
+				c.report(file, row.line, "Fact %s needs an observable", fact)
+			}
+			owner := row.cells[2]
+			id := milestoneNamedItem.FindString(owner)
+			link := strings.HasPrefix(owner, "["+id+"](") && strings.HasSuffix(owner, ")")
+			if id == "" || owner != id && !link || len(c.rows[id]) == 0 && !delivered[id] {
+				c.report(file, row.line, "Fact %s names unknown item %q", fact, owner)
+			}
+			facts[name][fact] = true
+		}
+	}
+	return facts
+}
+
+func (c *milestoneCheck) journeyFacts(line int, name, cell string, facts map[string]bool) {
+	seen := map[string]bool{}
+	for _, fact := range strings.Split(cell, ", ") {
+		if !journeyFactName.MatchString(fact) {
+			c.report(acceptanceLedgerPath, line, "Journey row Facts %q must be none or a comma-separated list of backticked names", cell)
+			return
+		}
+		if !facts[fact] {
+			c.report(acceptanceLedgerPath, line, "Journey row names fact %s outside case %s's Facts table", fact, name)
+		}
+		if seen[fact] {
+			c.report(acceptanceLedgerPath, line, "Journey row repeats fact %s", fact)
+		}
+		seen[fact] = true
 	}
 }
 
@@ -318,6 +379,14 @@ func TestDocsMilestoneCheckFindsEachGateLineViolation(t *testing.T) {
 	)
 	withGate := func(line string) milestoneEdit {
 		return milestoneReplace(m3, milestoneFixtureLive, milestoneFixtureLive+"\n\n"+line)
+	}
+	const runbook = "e2e/lab-sno/runbook.md"
+	withFacts := func(rows string) milestoneEdit {
+		return milestoneReplace(runbook, "# lab-sno\n", "# lab-sno\n\n## Facts\n\n"+journeyFactsHeader+"\n"+milestoneSeparator(3)+"\n"+rows)
+	}
+	withJourneyFacts := func(facts string) milestoneEdit {
+		row := strings.Replace(gateFixtureJourney, "| none | none | Retained", "| "+facts+" | none | Retained", 1)
+		return milestoneAdd(acceptanceLedgerPath, journeyFixtureLedger(row))
 	}
 	owed := func(sentence string) milestoneEdit {
 		return milestoneReplace(delivered, "B3 is in no Items field.", sentence)
@@ -375,6 +444,25 @@ func TestDocsMilestoneCheckFindsEachGateLineViolation(t *testing.T) {
 		{"a Journey row naming a profile that exists", []milestoneEdit{milestoneAdd(acceptanceLedgerPath, journeyFixtureLedger(strings.Replace(gateFixtureJourney, "| lab-sno | none |", "| lab-sno | P5 |", 1))),
 			milestoneAdd("specs/ceph-coverage.md", "# Ceph\n\n### Profile catalog\n\n| Profile | Example |\n| --- | --- |\n| P5 host variants | [x/](../examples/x/) |\n")}, ""},
 		{"a Journey row with deviation keys", []milestoneEdit{milestoneAdd(acceptanceLedgerPath, journeyFixtureLedger(strings.Replace(gateFixtureJourney, "| none | none | Retained", "| none | `os-host-firewall-v1/observe-unknown-explained` | Retained", 1)))}, ""},
+		{"a Journey row with listed facts", []milestoneEdit{
+			withFacts("| `tls-fetch` | A verified media fetch completes | B4 |\n| `ssh-pin` | The pinned login succeeds | B4 |\n"),
+			withJourneyFacts("`tls-fetch`, `ssh-pin`")}, ""},
+		{"a Journey row with an unknown fact", []milestoneEdit{
+			withFacts("| `tls-fetch` | A verified media fetch completes | B4 |\n"),
+			withJourneyFacts("`ssh-pin`")}, "Journey row names fact `ssh-pin` outside case lab-sno"},
+		{"a Journey row with unquoted facts", []milestoneEdit{withJourneyFacts("tls-fetch")}, `Journey row Facts "tls-fetch"`},
+		{"a repeated fact in a journey", []milestoneEdit{
+			withFacts("| `tls-fetch` | A verified media fetch completes | B4 |\n"),
+			withJourneyFacts("`tls-fetch`, `tls-fetch`")}, "Journey row repeats fact `tls-fetch`"},
+		{"a fact without an observable", []milestoneEdit{
+			withFacts("| `tls-fetch` |  | B4 |\n"), withJourneyFacts("none")}, "needs an observable"},
+		{"a fact with an unknown item owner", []milestoneEdit{
+			withFacts("| `tls-fetch` | A verified media fetch completes | B999999 |\n"),
+			withJourneyFacts("`tls-fetch`")}, "names unknown item"},
+		{"a fact with a delivered item owner", []milestoneEdit{
+			owed("**Items:** B999998"),
+			withFacts("| `tls-fetch` | A verified media fetch completes | B999998 |\n"),
+			withJourneyFacts("`tls-fetch`")}, ""},
 		{"a Journey row with deviations in prose", []milestoneEdit{milestoneAdd(acceptanceLedgerPath, journeyFixtureLedger(strings.Replace(gateFixtureJourney, "| none | none | Retained", "| none | some | Retained", 1)))},
 			`Journey row Deviations "some"`},
 		{"a Journey row that agrees", []milestoneEdit{milestoneAdd(acceptanceLedgerPath, journeyFixtureLedger(gateFixtureJourney))}, ""},
