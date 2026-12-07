@@ -235,7 +235,7 @@ Alias cell.
 | [B906](#b906) | new, 2026-10-28 (D197) | product | Substrate, with Add-ons | A KubeVirt profile's persistent vTPM state is proved migratable on a declared state class | The current target declares no vTPM; the state class is host-wide and set on HyperConverged |
 | [B907](#b907) | new, 2026-10-28 (D197) | product | Substrate | KubeVirt Machines boot with EFI Secure Boot | Whether the agent image boots under KubeVirt Secure Boot is unverified |
 | [B909](#b909) | new, 2026-10-28 (D197) | product | Substrate | KubeVirt interfaces on a namespaced UserDefinedNetwork | The arm realizes Localnet ClusterUserDefinedNetwork and bridge NetworkAttachmentDefinition attachments; no profile needs a UDN |
-| [B927](#b927) | new, 2026-10-28 (D201) | product | Container cluster and Substrate | An installer VIP on a KubeVirt attachment is proved free before a fresh boot | The pre-boot ARP probe reaches only a managed libvirt bridge on the controller; a KubeVirt attachment is reported unprobed and the operator proves its VIPs free |
+| [B927](#b927) | new, 2026-10-28 (D201) | product | Container cluster and Substrate | A responding installer VIP is detected before a fresh boot on every supported substrate | Phase 7's real bare-metal VIP collision run is owed |
 | [B965](#b965) | new, 2026-10-29 (X220) | enabling | Specification maintenance | The ten section-budget exceptions and the leaf-budget exceptions of the spec pages are split into leaves within budget | The split is large documentation work with no consumer; the docs gate holds each ceiling falling in the meantime |
 | [B966](#b966) | new, 2026-10-29 (X220) | enabling | Ansible collection | The role and plugin naming misfits are renamed to the pattern | The rename moves the automation digest, so it rides a build and setup; the allowance in `test_collection_names.py` only shrinks in the meantime |
 | [B967](#b967) | new, 2026-10-29 (X220) | enabling | Verification tooling | The selection logic of `scripts/quick-test` and `scripts/check-commits` moves behind `scripts/tools` launchers | Both scripts are named shell exceptions that work; no gate fails until the move |
@@ -2558,13 +2558,14 @@ attachment. Its rule is stated in [Machine profiles and segments](../api/machine
 ### B927
 
 **Owner:** Container cluster and Substrate. **Kind:** product. **Requires:**
-[B88](m3.md#b88). **Definition:** Needs definition: how the installation
-proves an installer VIP of a KubeVirt cluster free before a fresh boot, from
-the controller's route to the attachment's layer 2 or from the host, and what
-refuses when it cannot. Today the VIP evidence names those addresses as not
-probed ([container clusters](../openshift-clusters.md#installation)).
-**Outcome:** a VIP another host answers refuses before boot. **Exit evidence:**
-probe tests and a live run.
+[B88](m3.md#b88). **Definition:** Specified in WP7.13
+([installer VIP checks](../openshift-clusters.md#installation)).
+**Outcome:** a responding installer VIP refuses before a fresh boot on every
+supported substrate. **Exit evidence:** in-tree probe, admission, and
+pre-boot tests pass. The Phase 7 live run checks a real bare-metal multi-node
+cluster with a foreign responding VIP on shared layer 2 before registration.
+A routed response without local attribution defers at invocation and can
+refuse the registered attempt before boot.
 
 ### B965
 

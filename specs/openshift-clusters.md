@@ -295,11 +295,8 @@ makes no request, the installed disk being first in its persistent boot order.
 The installation's inverse ejects the same way, and each Machine's own removal,
 which the plan orders after it and gates on the instance being absent, proves
 the VirtualMachine, every DataVolume and every claim absent, so the cluster's
-removal composes the arm's removal proof. The pre-boot VIP probe reaches no
-KubeVirt segment, so the evidence names those VIPs unprobed.
-
-Not yet met: an installer VIP on a KubeVirt segment is not proved free
-before a fresh boot; tracked as [B927](milestones/backlog.md#b927).
+removal composes the arm's removal proof. Installer VIPs on a KubeVirt
+attachment follow the [installation checks](#installation).
 
 Not yet met: a node on a vSphere provider lacks cluster installation support,
 and a multi-node `vsphere` cluster refuses as several nodes on
@@ -886,22 +883,27 @@ is still being read after the node answers on the network, and removing it
 early corrupts the running installer. A node that fails a step fails the block
 naming it once the other nodes of its round have finished.
 
-**Virtual IPs are free before boot.** When no declared node is powered on, the block first proves that no host answers
-a virtual IP of a multi-node `baremetal` cluster, for each such address inside a
-managed libvirt network whose provider host is the controller: it sends
-duplicate-address ARP probes from that network's bridge, three within three
-seconds, and any reply fails the block naming the address, its endpoint slot
-and the hardware address that answered, before the work area is marked or
-anything is inserted. An incomplete probe fails the block naming the address and its slot as not
-proved free; only a completed probe with no reply proves it free
-(`test_a_probe_that_could_not_run_refuses_as_failed_not_free`). The assisted service refuses a virtual IP another host
-answers only after every node has registered, and the installer reports that
-as a timeout naming no address. Bootwright never assigns a virtual IP to a host
-interface. An IPv6 virtual IP and one on any other network is not probed, and
-the evidence names each. Once any declared node is
-powered on, whether it runs this cluster's image or belongs to an installed
-cluster whose media was released, nothing is probed: the cluster's own nodes
-may answer its virtual IPs.
+**Installer VIP checks before boot.** Apply and dry-run check each installer
+VIP of a starting multi-node `baremetal` installation from the controller
+before new registration or on continuation of an unfinished installation.
+They make an unprivileged TCP connect to port 6443
+for the API slots and 443 for ingress. A TCP answer attributed to a local
+neighbour outside the declared nodes refuses with `cluster.vip-answered`.
+An answer from a declared node, an answer without proved local attribution,
+or an unavailable probe is `deferred`. TCP silence records that no host
+answered the connect.
+
+While no declared node is powered on, the installation checks the same TCP
+ports from its controller placement, including IPv6 and addresses without a
+bridge. For each IPv4 VIP on a managed libvirt bridge hosted on the controller,
+it also sends three duplicate-address ARP probes within three seconds.
+An answer, or a required ARP probe that could not complete, stops the attempt
+with `cluster.preboot-vip-refused` before the work area is marked or a node
+is handed media. The refusal names the frozen address and slot and how to
+continue the registered apply. Evidence's `vipsNotProbed` lists addresses
+without a selected bridge for a layer-2 probe. Once any declared node is
+powered on, the pre-boot check is skipped because the cluster's own nodes
+may answer its VIPs.
 
 **Each insert has its own token.** A management controller holds the URL it is
 handed until its media is ejected, and an emulated one writes it to its journal
