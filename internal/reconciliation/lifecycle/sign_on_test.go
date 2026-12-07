@@ -134,6 +134,19 @@ func signOnRefused(t *testing.T, err error, code string) {
 	}
 }
 
+func TestSignOnSuspendRefusesABasisThatMovedBeforeItsLease(t *testing.T) {
+	t.Parallel()
+	h, capability := appliedSignOn(t)
+	h.workspace.beforeMutation = func() {
+		h.workspace.revision = "rev-" + strings.Repeat("23", 16)
+	}
+	result, err := h.service.SignOn().Suspend(context.Background(), signOnAsked())
+	signOnRefused(t, err, "engine.sign-on-moved")
+	if result != nil || len(capability.seen) != 0 || suspensionStateOn(h) != "none" {
+		t.Fatalf("the moved suspension ran: %+v, adapter calls %v", result, capability.seen)
+	}
+}
+
 func TestSignOnSuspendRefusesBeforeConfirmationOrAnyLease(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {

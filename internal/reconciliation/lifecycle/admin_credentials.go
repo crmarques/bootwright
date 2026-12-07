@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/availability"
 	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
@@ -77,44 +76,18 @@ func (l loginBasis) same(other loginBasis) bool {
 	return l.login == other.login && l.block.ID == other.block.ID && l.block.RequestDigest == other.block.RequestDigest && l.binding == other.binding
 }
 
+func (b credentialBasis) same(other credentialBasis) bool {
+	return b.operation.ID == other.operation.ID && b.revision == other.revision && slices.EqualFunc(b.logins, other.logins, loginBasis.same)
+}
+
 type AdminCredentialService struct {
-	workspace       Workspace
-	compiler        Compiler
-	binder          SecretBinder
-	capabilities    CapabilityResolver
-	operations      OperationStoreFactory
-	execution       adminExecution
-	begin           BeginInvocation
-	selection       CurrentSelection
-	confirmer       confirm.Confirmer
+	dayTwo
 	passwordMatches func([]byte, []byte) bool
 	entropy         reconciliation.Entropy
-	configured      bool
 }
 
 func (s Service) AdminCredentials() AdminCredentialService {
-	return AdminCredentialService{
-		workspace: s.workspace, compiler: s.compiler, binder: s.binder, capabilities: s.capabilities, operations: s.options.Operations, execution: s,
-		begin: s.options.BeginInvocation, selection: s.options.Selection, confirmer: confirm.Required(s.options.Confirmer), passwordMatches: s.options.PasswordMatches, entropy: s.options.Entropy, configured: s.configured(),
-	}
-}
-
-func (s AdminCredentialService) available(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if !s.configured {
-		return availability.ErrNotImplemented
-	}
-	return nil
-}
-
-func (s AdminCredentialService) resolve(ctx context.Context, name string) (string, error) {
-	return resolveContext(ctx, s.selection, name)
-}
-
-func (s AdminCredentialService) store(view View) OperationStore {
-	return s.operations(view.Operations(), view.Logs())
+	return AdminCredentialService{dayTwo: s.dayTwo(), passwordMatches: s.options.PasswordMatches, entropy: s.options.Entropy}
 }
 
 type boundLogin struct {
@@ -123,72 +96,50 @@ type boundLogin struct {
 }
 
 func (s AdminCredentialService) UpdateAdminCredentials(ctx context.Context, request UpdateAdminCredentialsRequest) (*UpdateAdminCredentialsResult, error) {
-	if err := s.available(ctx); err != nil {
-		return nil, err
-	}
-	if s.begin != nil {
-		var release func()
-		ctx, release = s.begin(ctx)
-		defer release()
-	}
-	name, err := s.resolve(ctx, request.ContextName)
-	if err != nil {
-		return nil, err
-	}
-	var basis credentialBasis
-	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
-		var err error
-		basis, err = s.credentialBasis(ctx, view, request.Name, request.Logins)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	materials, err := s.reopenLogins(ctx, name, basis.logins)
-	defer func() {
-		for _, material := range materials {
-			clearMaterial(material)
-		}
-	}()
-	if err != nil {
-		return nil, err
-	}
-	names := make([]string, 0, len(basis.logins))
-	for _, login := range basis.logins {
-		names = append(names, login.login.Name)
-	}
-	if !request.SkipConfirmation {
-		if err := s.confirmer.Confirm(ctx, confirm.Question{Kind: confirm.AdminCredentials, Context: name, Objects: []string{request.Name}, Detail: strings.Join(names, ", ")}); err != nil {
-			return nil, err
-		}
-	}
-	bound, err := s.prepareBoundLogins(ctx, name, basis.logins)
-	defer func() {
-		for _, prepared := range bound {
-			prepared.candidate.Clear()
-		}
-	}()
-	if err != nil {
-		return nil, err
-	}
-	located, err := s.execution.approvedRuntime(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := &UpdateAdminCredentialsResult{Context: name, Cluster: request.Name, Logins: []AdminLoginResult{}}
-	err = s.workspace.MutateLifecycle(ctx, name, func(tx Transaction) error {
-		current, err := s.credentialBasis(ctx, tx, request.Name, request.Logins)
-		if err != nil {
+	var materials map[string]map[string]secrets.Material
+	var bound map[string]boundLogin
+	var names []string
+	var result *UpdateAdminCredentialsResult
+	err := runDayTwo(ctx, s.dayTwo, request.ContextName, dayTwoAction[credentialBasis]{
+		read: func(ctx context.Context, view View, store OperationStore) (credentialBasis, error) {
+			return s.credentialBasis(ctx, view, store, request.Name, request.Logins)
+		},
+		reopen: func(ctx context.Context, name string, basis credentialBasis) (confirm.Question, error) {
+			var err error
+			materials, err = s.reopenLogins(ctx, name, basis.logins)
+			if err != nil {
+				return confirm.Question{}, err
+			}
+			names = make([]string, 0, len(basis.logins))
+			for _, login := range basis.logins {
+				names = append(names, login.login.Name)
+			}
+			result = &UpdateAdminCredentialsResult{Context: name, Cluster: request.Name, Logins: []AdminLoginResult{}}
+			return confirm.Question{Kind: confirm.AdminCredentials, Context: name, Objects: []string{request.Name}, Detail: strings.Join(names, ", ")}, nil
+		},
+		clear: func() {
+			for _, prepared := range bound {
+				prepared.candidate.Clear()
+			}
+			for _, material := range materials {
+				clearMaterial(material)
+			}
+		},
+		skipConfirmation: request.SkipConfirmation,
+		afterConfirm: func(ctx context.Context, name string, basis credentialBasis) error {
+			var err error
+			bound, err = s.prepareBoundLogins(ctx, name, basis.logins)
 			return err
-		}
-		if current.operation.ID != basis.operation.ID || tx.Identity().Revision != basis.revision || !slices.EqualFunc(current.logins, basis.logins, loginBasis.same) {
+		},
+		same: credentialBasis.same,
+		moved: func(string) error {
 			return engineCredentialMoved.Fail("the cluster's credential update basis changed", "")
-		}
-		return s.execution.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
+		},
+		act: func(ctx context.Context, tx Transaction, _ OperationStore, basis, _ credentialBasis, launch prerequisites.PythonLaunch) error {
 			for _, login := range basis.logins {
 				user, err := s.updateLogin(ctx, tx, basis, login, materials[login.binding], bound[login.login.Name], launch)
 				if err != nil {
-					return s.remaining(name, request.Name, names, login.login.Name, err)
+					return s.remaining(result.Context, request.Name, names, login.login.Name, err)
 				}
 				if login.login.Custody == AdminProducedLogin {
 					user = ""
@@ -196,7 +147,7 @@ func (s AdminCredentialService) UpdateAdminCredentials(ctx context.Context, requ
 				result.Logins = append(result.Logins, AdminLoginResult{Login: login.login.Name, User: user})
 			}
 			return nil
-		})
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -293,7 +244,7 @@ func (s AdminCredentialService) prepareBound(ctx context.Context, name string, l
 	return boundLogin{candidate: candidate, write: write}, nil
 }
 
-func (s AdminCredentialService) credentialBasis(ctx context.Context, view View, name string, requested []string) (credentialBasis, error) {
+func (s AdminCredentialService) credentialBasis(ctx context.Context, view View, store OperationStore, name string, requested []string) (credentialBasis, error) {
 	refuse := func() (credentialBasis, error) {
 		return credentialBasis{}, engineCredentialUnapplied.Fail("administrator credential updates require a completed apply for cluster "+name, "")
 	}
@@ -319,7 +270,6 @@ func (s AdminCredentialService) credentialBasis(ctx context.Context, view View, 
 	if cluster.Spec().Get("management").Text() == "external" {
 		return credentialBasis{}, engineCredentialExternal.Fail("administrator credential updates do not apply to external "+string(cluster.Kind())+" "+name, "")
 	}
-	store := s.store(view)
 	index, err := store.Index(ctx)
 	if err != nil {
 		return credentialBasis{}, err

@@ -6,7 +6,6 @@ import (
 	"reflect"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/availability"
 	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
@@ -53,22 +52,10 @@ type suspensionStore interface {
 	ClearSuspension(context.Context, string, string) error
 }
 
-type SignOnService struct {
-	workspace    Workspace
-	compiler     Compiler
-	binder       SecretBinder
-	capabilities CapabilityResolver
-	operations   OperationStoreFactory
-	execution    adminExecution
-	begin        BeginInvocation
-	selection    CurrentSelection
-	confirmer    confirm.Confirmer
-	configured   bool
-}
+type SignOnService struct{ dayTwo }
 
 func (s Service) SignOn() SignOnService {
-	return SignOnService{workspace: s.workspace, compiler: s.compiler, binder: s.binder, capabilities: s.capabilities, operations: s.options.Operations, execution: s,
-		begin: s.options.BeginInvocation, selection: s.options.Selection, confirmer: confirm.Required(s.options.Confirmer), configured: s.configured()}
+	return SignOnService{dayTwo: s.dayTwo()}
 }
 
 type signOnBasis struct {
@@ -96,67 +83,46 @@ func (s SignOnService) Resume(ctx context.Context, request SignOnRequest) (*Sign
 }
 
 func (s SignOnService) run(ctx context.Context, request SignOnRequest, suspend bool) (*SignOnResult, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if !s.configured {
-		return nil, availability.ErrNotImplemented
-	}
-	if s.begin != nil {
-		var release func()
-		ctx, release = s.begin(ctx)
-		defer release()
-	}
-	name, err := resolveContext(ctx, s.selection, request.ContextName)
-	if err != nil {
-		return nil, err
-	}
-	var basis signOnBasis
-	if err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {
-		basis, err = s.signOnBasis(ctx, view, s.store(view), request.Name)
-		return err
-	}); err != nil {
-		return nil, err
-	}
 	material := map[string]secrets.Material{}
-	defer clearMaterial(material)
-	if basis.binding != "" {
-		bound, err := s.binder.Reopen(ctx, custody.BindingRequest{ContextName: name, BindingID: basis.binding})
-		for _, item := range bound {
-			material[item.Version.Declaration.Name] = item.Material
-		}
-		if err != nil {
-			return nil, err
-		}
+	var result *SignOnResult
+	var records suspensionStore
+	read := func(ctx context.Context, view View, store OperationStore) (signOnBasis, error) {
+		return s.signOnBasis(ctx, view, store, request.Name)
 	}
-	if !request.SkipConfirmation {
-		kind := confirm.ResumeSignOn
-		if suspend {
-			kind = confirm.SuspendSignOn
-		}
-		if err := s.confirmer.Confirm(ctx, confirm.Question{Kind: kind, Context: name, Objects: []string{request.Name}}); err != nil {
-			return nil, err
-		}
-	}
-	located, err := s.execution.approvedRuntime(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := &SignOnResult{Context: name, Cluster: request.Name}
-	err = s.workspace.MutateLifecycle(ctx, name, func(tx Transaction) error {
-		store := s.store(tx)
-		records, ok := store.(suspensionStore)
-		if !ok {
-			return engineRequestDefect.Fail("the operation store keeps no sign-on suspension record", "")
-		}
-		current, err := s.signOnBasis(ctx, tx, store, request.Name)
-		if err != nil {
-			return err
-		}
-		if !current.same(basis) {
+	err := runDayTwo(ctx, s.dayTwo, request.ContextName, dayTwoAction[signOnBasis]{
+		read: read,
+		reopen: func(ctx context.Context, name string, basis signOnBasis) (confirm.Question, error) {
+			if basis.binding != "" {
+				bound, err := s.binder.Reopen(ctx, custody.BindingRequest{ContextName: name, BindingID: basis.binding})
+				for _, item := range bound {
+					material[item.Version.Declaration.Name] = item.Material
+				}
+				if err != nil {
+					return confirm.Question{}, err
+				}
+			}
+			kind := confirm.ResumeSignOn
+			if suspend {
+				kind = confirm.SuspendSignOn
+			}
+			result = &SignOnResult{Context: name, Cluster: request.Name}
+			return confirm.Question{Kind: kind, Context: name, Objects: []string{request.Name}}, nil
+		},
+		clear:            func() { clearMaterial(material) },
+		skipConfirmation: request.SkipConfirmation,
+		recheck: func(ctx context.Context, tx Transaction, store OperationStore) (signOnBasis, error) {
+			var ok bool
+			records, ok = store.(suspensionStore)
+			if !ok {
+				return signOnBasis{}, engineRequestDefect.Fail("the operation store keeps no sign-on suspension record", "")
+			}
+			return read(ctx, tx, store)
+		},
+		same: signOnBasis.same,
+		moved: func(name string) error {
 			return engineSignOnMoved.Fail("the sign-on of cluster "+request.Name+" changed between its read and its lease", signOnCommand(suspend, name, request.Name))
-		}
-		return s.execution.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
+		},
+		act: func(ctx context.Context, tx Transaction, store OperationStore, _, current signOnBasis, launch prerequisites.PythonLaunch) error {
 			execution, err := s.signOnExecution(ctx, tx, store, current, material, launch)
 			if err != nil {
 				return err
@@ -166,7 +132,7 @@ func (s SignOnService) run(ctx context.Context, request SignOnRequest, suspend b
 				return s.suspend(ctx, records, current, execution, result)
 			}
 			return s.resume(ctx, records, current, execution, result)
-		})
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -230,10 +196,6 @@ func (s SignOnService) resume(ctx context.Context, records suspensionStore, basi
 	}
 	result.State, result.Provider, result.Changed, result.LocalLogins = SignOnActive, proof.Provider, proof.Changed || record != nil, []string{}
 	return nil
-}
-
-func (s SignOnService) store(view View) OperationStore {
-	return s.operations(view.Operations(), view.Logs())
 }
 
 func signOnCommand(suspend bool, contextName, cluster string) string {

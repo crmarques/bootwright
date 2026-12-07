@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -169,6 +170,26 @@ func TestAdminCredentialUpdateReusesCandidateAfterLostReplyAndPublicationFailure
 				t.Fatal("a new invocation did not generate a fresh credential")
 			}
 		})
+	}
+}
+
+func TestAdminCredentialUpdateRefusesABasisThatMovedBeforeItsLease(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h, capability := adminHarness(t)
+	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	h.workspace.beforeMutation = func() {
+		h.workspace.revision = "rev-" + strings.Repeat("23", 16)
+	}
+	request := UpdateAdminCredentialsRequest{ContextName: testContextName, Name: "edge", SkipConfirmation: true}
+	result, err := h.service.AdminCredentials().UpdateAdminCredentials(ctx, request)
+	if result != nil || firstCode(err) != "engine.credential-moved" {
+		t.Fatalf("update after a revision change = %+v (%+v)", result, diagnostics.Of(err))
+	}
+	if capability.prepares != 0 || capability.updates != 0 {
+		t.Fatalf("the moved update called the adapter %d and %d times", capability.prepares, capability.updates)
 	}
 }
 
