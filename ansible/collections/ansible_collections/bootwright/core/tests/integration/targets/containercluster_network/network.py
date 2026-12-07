@@ -36,12 +36,12 @@ def variables(kubeconfig, oc, evidence):
             "program": PROGRAM,
             "tool": {},
         },
-        "bootwright_cluster_network_material": {
+        "bootwright_cluster_network_material": {"kubeconfig": kubeconfig},
+        "bootwright_cluster_network_values": {
             "operation": "operation",
             "block": "block",
             "registered": "2026-01-01T00:00:00Z",
             "oc": oc,
-            "kubeconfig": kubeconfig,
             "evidence": json.dumps(evidence),
         },
         "bootwright_cluster_network_digest": DIGEST,

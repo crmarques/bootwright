@@ -193,15 +193,44 @@ EXPLAINED = {
 }
 
 
+TRANSPORT_REFUSAL = "machine_power/tasks/transport_refusal.yml"
+TRANSPORT_SOURCE = re.compile(r"\{\{\s*([a-z_][a-z0-9_]*)\s*\|\s*default\(\{\}\)\s*\}\}")
+
+
+def require_transport_handoffs(where, tasks):
+    """The fragment reports the closed fault and its caller prints the bounded failure."""
+    found = 0
+    for siblings in sibling_lists(tasks):
+        for index, task in enumerate(siblings):
+            if task.get("ansible.builtin.import_tasks") != "transport_refusal.yml":
+                continue
+            found += 1
+            binding = (task.get("vars") or {}).get("machine_power_transport_result", "")
+            match = TRANSPORT_SOURCE.fullmatch(str(binding))
+            assert match and index + 1 < len(siblings), (where, task.get("name"))
+            after = siblings[index + 1]
+            rule = (after.get("ansible.builtin.assert") or {}).get("that", [])
+            assert not conditions(after) and "%s.msg is not defined" % match[1] in rule, (where, task.get("name"))
+    return found
+
+
 def test_every_refused_record_is_followed_by_the_failure_that_reports_it():
-    problems, unexplained = [], set()
+    problems, unexplained, relays = [], set(), 0
     for path in task_files():
-        for problem in refusal_problems(label(path), load(path)):
+        where, tasks = label(path), load(path)
+        if where == TRANSPORT_REFUSAL:
+            assert len(tasks) == 1 and phase(tasks[0]) == "refused"
+            assert "machine_power_transport_result.msg is defined" in conditions(tasks[0])
+            continue
+        if where.startswith("machine_power/tasks/"):
+            relays += require_transport_handoffs(where, tasks)
+        for problem in refusal_problems(where, tasks):
             if UNCOVERED in problem and problem.split(" " + UNCOVERED)[0] in EXPLAINED:
                 unexplained.add(problem.split(" " + UNCOVERED)[0])
             else:
                 problems.append(problem)
     assert not problems, "\n".join(problems)
+    assert relays, "the walk misses the machine power transport imports"
     assert unexplained == set(EXPLAINED), "an explained refusal now agrees with its failure or is gone: %s" % sorted(set(EXPLAINED) ^ unexplained)
 
 

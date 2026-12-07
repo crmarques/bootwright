@@ -20,6 +20,8 @@ type Probe struct {
 	query  func(uint16, uint16, []byte, ...routeAttribute) ([]byte, error)
 }
 
+func New() vipprobe.Probe { return Probe{} }
+
 func (p Probe) Reach(ctx context.Context, addr netip.Addr, ports []int) (vipprobe.Answer, vipprobe.Flow, error) {
 	dial := p.dial
 	if dial == nil {

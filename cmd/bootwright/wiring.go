@@ -168,7 +168,7 @@ func localServiceDependencies(process processDependencies) (serviceDependencies,
 			Presenter: process.LifecyclePresenter, Progress: process.LifecycleProgress,
 			Confirmer: process.Confirmer, Executable: process.Executable,
 			Media: repository, Paths: repository, Logs: repository,
-			VIPProbe: vipprobelocal.Probe{},
+			VIPProbe: vipprobelocal.New(),
 		},
 	}, release
 }

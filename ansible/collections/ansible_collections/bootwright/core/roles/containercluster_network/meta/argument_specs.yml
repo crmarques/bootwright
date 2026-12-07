@@ -4,6 +4,8 @@ argument_specs:
     options:
       bootwright_cluster_network_values:
         type: dict
+        required: true
+        description: Public command and registration values.
       bootwright_cluster_network_request:
         type: dict
         required: true
@@ -37,7 +39,7 @@ argument_specs:
       bootwright_cluster_network_material:
         type: dict
         required: true
-        description: Lent material paths and operation identity.
+        description: Lent credential file paths.
 
       bootwright_cluster_network_digest:
         type: str
@@ -49,6 +51,8 @@ argument_specs:
     options:
       bootwright_cluster_network_values:
         type: dict
+        required: true
+        description: Public command and registration values.
       bootwright_cluster_network_request:
         type: dict
         required: true
@@ -82,7 +86,7 @@ argument_specs:
       bootwright_cluster_network_material:
         type: dict
         required: true
-        description: Lent material paths and operation identity.
+        description: Lent credential file paths.
 
       bootwright_cluster_network_digest:
         type: str

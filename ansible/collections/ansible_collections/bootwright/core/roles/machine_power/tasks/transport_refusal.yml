@@ -9,11 +9,3 @@
     - machine_power_transport_result.msg is defined
     - machine_power_transport_result.transport_fault | default('', true) | length > 0
   no_log: true
-
-- name: Stop after publishing the management controller refusal
-  ansible.builtin.fail: {}
-  when:
-    - bootwright_machine_power_request.arm == 'baremetal'
-    - machine_power_transport_result.msg is defined
-    - machine_power_transport_result.transport_fault | default('', true) | length > 0
-  no_log: true

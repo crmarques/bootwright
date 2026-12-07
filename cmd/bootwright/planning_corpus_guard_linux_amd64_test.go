@@ -345,12 +345,12 @@ const capturedFixtureSuffix = ".capture.txt"
 var (
 	capturedFields           = []string{"hostnames", "users", "addresses", "machine-id", "boot-id", "invocation-ids", "timestamps", "paths"}
 	capturedUsers            = []string{"ALL", "root", "fixture-user", "fixture-group"}
-	capturedIDs              = regexp.MustCompile("(?i)(?:\\b[0-9a-f]{32}\\b|\\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\b)")
-	capturedDate             = regexp.MustCompile("\\b[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}")
+	capturedIDs              = regexp.MustCompile(`(?i)(?:\b[0-9a-f]{32}\b|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b)`)
+	capturedDate             = regexp.MustCompile(`\b[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}`)
 	capturedHeader           = regexp.MustCompile("^(?:Matching Defaults entries for|Runas and Command-specific defaults for|User) +([^ :]+)(?: +(?:may run the following commands +)?on +([^ :]+))?")
 	capturedHome             = regexp.MustCompile("/home/([^/[:space:]]+)")
-	capturedRunAs            = regexp.MustCompile("^\\s*(?:RunAsUsers|RunAsGroups):\\s*(.*)$")
-	capturedDefaultsIdentity = regexp.MustCompile("^\\s*Defaults[>:]\\s*([^,[:space:]]+(?:\\s*,\\s*[^,[:space:]]+)*)")
+	capturedRunAs            = regexp.MustCompile(`^\s*(?:RunAsUsers|RunAsGroups):\s*(.*)$`)
+	capturedDefaultsIdentity = regexp.MustCompile(`^\s*Defaults[>:]\s*([^,[:space:]]+(?:\s*,\s*[^,[:space:]]+)*)`)
 )
 
 func capturedFixtureLeaks(data []byte, privateTerms []string) []string {
