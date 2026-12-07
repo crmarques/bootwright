@@ -929,10 +929,47 @@ def returns_port_answer(task, register):
                for name, value in facts.items())
 
 
+def publishes_transport_marker(where, task, register):
+    """The closed transport marker may precede the printable refusal."""
+    if where.startswith("machine_power/tasks/") and action(task) == "ansible.builtin.import_tasks":
+        if (set(task) != {"name", "ansible.builtin.import_tasks", "vars"}
+                or task["ansible.builtin.import_tasks"] != "transport_refusal.yml"
+                or task["vars"] != {"machine_power_transport_result": "{{ %s | default({}) }}" % register}):
+            return False
+        imported = load(ROLES / "machine_power/tasks/transport_refusal.yml")
+        if len(imported) != 1:
+            return False
+        body = imported[0]
+        marker = "machine_power_transport_result"
+        return (
+            set(body) == {"name", "bootwright.core.machine_power_protocol", "when", "no_log"}
+            and hidden(body)
+            and arguments(body) == {"phase": "refused", "reason": "adapter-transport",
+                                    "detail": '{{ "fault:" ~ %s.transport_fault }}' % marker}
+            and body["when"] == ["bootwright_machine_power_request.arm == 'baremetal'",
+                                 marker + ".msg is defined", marker + ".transport_fault | default('', true) | length > 0"]
+        )
+    if (not where.startswith("substrate_baremetal_machine/tasks/")
+            or action(task) != "bootwright.core.substrate_physical_protocol" or not hidden(task)):
+        return False
+    marker = dict(arguments(task))
+    marker["detail"] = " ".join(str(marker.get("detail", "")).split())
+    return (
+        set(task) == {"name", "bootwright.core.substrate_physical_protocol", "when", "no_log"}
+        and marker == {
+            "phase": "refused",
+            "reason": "{{ 'target-unanswered' if %s.unanswered | default(false) | bool else 'adapter-transport' }}" % register,
+            "detail": "{{ 'fault:' ~ %s.transport_fault if %s.transport_fault | default('') else omit }}" % (register, register),
+        }
+        and task["when"] == ("%s.unanswered | default(false) | bool or %s.transport_fault | default('', true) | length > 0"
+                             % (register, register))
+    )
+
+
 def reporter(where, ordered, position):
     """The task that reports what the controller task at this position of a walk
-    registered: the refusal or publication that runs next, with nothing but the
-    protocol's group records, which neither act nor stop, between them. None
+    registered: the refusal or publication that runs next. The protocol's
+    group and transport markers can precede it. None
     when any other task, a block included, runs first."""
     task = ordered[position]
     for other in ordered[position + 1:]:
@@ -960,6 +997,8 @@ def reporter(where, ordered, position):
             continue
         if (action(other) == "bootwright.core.managedos_install_protocol"
                 and {key: value for key, value in arguments(other).items() if key != "detail"} == {"phase": "refused", "reason": "installer-unfinished"}):
+            continue
+        if publishes_transport_marker(where, other, register):
             continue
         if phase(other) != "group":
             return None

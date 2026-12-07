@@ -244,7 +244,12 @@ CASES = {
         ("prepared", {"phase": "prepared", "identity": "c" * 64}),
         ("prepared without identity", {"phase": "prepared", "identity": ""}),
     ],
-    "substrate_physical_protocol": common([]) + [
+    "substrate_physical_protocol": common([
+        {"reason": "target-unanswered"},
+        {"reason": "target-unanswered", "detail": "fault:timeout"},
+        {"reason": "adapter-transport", "detail": "fault:certificate"},
+        {"reason": "adapter-transport", "detail": "arbitrary transport text"},
+    ]) + [
         ("completed proving", completed(endpoint=ENDPOINT, observation=PHYSICAL, expected=["aa:bb:cc:dd:ee:01"])),
         ("completed unproving", completed(endpoint=ENDPOINT, observation=dict(PHYSICAL, failures=["x"], power=""),
                                           expected=["aa:bb:cc:dd:ee:02"])),

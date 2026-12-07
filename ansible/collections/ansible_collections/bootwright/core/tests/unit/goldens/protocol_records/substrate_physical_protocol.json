@@ -102,11 +102,66 @@
     }
   },
   {
+    "case": "refused target-unanswered",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "target-unanswered"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused target-unanswered fault:timeout",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "target-unanswered",
+          "detail": "fault:timeout"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused adapter-transport fault:certificate",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "adapter-transport",
+          "detail": "fault:certificate"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused adapter-transport arbitrary transport text",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the physical machine result could not be published"
+    }
+  },
+  {
     "case": "refused unnamed",
     "records": [],
     "result": {
       "failed": true,
-      "msg": "unsupported physical machine protocol phase"
+      "msg": "the physical machine result could not be published"
     }
   },
   {
