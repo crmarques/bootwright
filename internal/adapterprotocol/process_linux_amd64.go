@@ -97,6 +97,9 @@ func compose(invocation Invocation) *exec.Cmd {
 	if invocation.Forks > 1 {
 		arguments = append(arguments, "--forks", strconv.Itoa(invocation.Forks))
 	}
+	if invocation.Check {
+		arguments = append(arguments, "--check")
+	}
 	arguments = append(arguments, "-i", invocation.Inventory, "--extra-vars", "@"+invocation.Variables,
 		filepath.Join(collection, "playbooks", invocation.Playbook))
 	command := invocation.Command(invocation.Program, arguments...)

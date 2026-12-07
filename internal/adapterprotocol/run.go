@@ -21,6 +21,7 @@ type Invocation struct {
 	AutomationLock *os.File
 	Playbook       string
 	Forks          int
+	Check          bool
 	Inventory      string
 	Variables      string
 	LocalTemp      string

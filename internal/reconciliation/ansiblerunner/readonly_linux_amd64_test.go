@@ -78,6 +78,42 @@ func TestAReadOnlyInvocationRunsOnlyObservation(t *testing.T) {
 	}
 }
 
+func TestAnObservationRunsInCheckMode(t *testing.T) {
+	for _, row := range []struct {
+		operation            string
+		readOnly, unrecorded bool
+	}{
+		{"apply", false, false},
+		{"destroy", false, false},
+		{lifecycle.ObserveOperation, true, false},
+		{lifecycle.ObserveOperation, true, true},
+		{lifecycle.LendOperation, true, true},
+		{lifecycle.RevokeOperation, true, true},
+		{"prepare_credentials", true, false},
+		{"hardware_check", true, true},
+	} {
+		t.Run(row.operation, func(t *testing.T) {
+			request := adapterRequest(t, &bytes.Buffer{})
+			request.Operation, request.ReadOnly, request.Unrecorded = row.operation, row.readOnly, row.unrecorded
+			key := request.Implementation + "/" + row.operation
+			runner := sweepingRunner(t, completing).AdmitReadOnly(key)
+			runner.playbooks[key] = "apply.yml"
+			var argv []string
+			runner.command = func(_ string, args ...string) *exec.Cmd {
+				argv = slices.Clone(args)
+				return completing()
+			}
+			if _, err := runner.Run(context.Background(), request); err != nil {
+				t.Fatal(err)
+			}
+			want := row.operation == lifecycle.ObserveOperation
+			if present := slices.Contains(argv, "--check"); present != want || len(argv) == 0 {
+				t.Fatalf("%s check mode = %t, want %t (argv %q)", row.operation, present, want, argv)
+			}
+		})
+	}
+}
+
 // An invocation no operation records, a quiescence probe or a comparison, may
 // take over no produced material: one declaring an output is refused before
 // any directory exists or its adapter starts, and one declaring none runs.

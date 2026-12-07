@@ -1,9 +1,9 @@
-"""Run the shipped add-on instance apply through ansible-core, then replay it.
+"""Run the shipped add-on instance apply through ansible-core, replay it, then observe it in check mode.
 
 `playbooks/addons/instance_apply.yml` runs the add-on instance role and the
 shared cluster object program it includes over the real runner protocol,
 against a stub `oc` holding the cluster's objects under a temporary root; the
-shared harness asserts the changed first run and the unchanged replay.
+shared harness asserts the changed first run, unchanged replay and observation.
 """
 
 import json
@@ -13,6 +13,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "setup_entry_point"))
 import cluster_objects  # noqa: E402  pylint: disable=wrong-import-position
+import entry_point  # noqa: E402  pylint: disable=wrong-import-position
 
 DIGEST = "a" * 64
 
@@ -56,12 +57,12 @@ def variables(kubeconfig, oc, evidence):
             "secrets": [],
             "tool": {},
         },
-        "bootwright_addon_instance_material": {
+        "bootwright_addon_instance_material": {"kubeconfig": kubeconfig},
+        "bootwright_addon_instance_values": {
             "operation": "operation",
             "block": "block",
             "registered": "2026-01-01T00:00:00Z",
             "oc": oc,
-            "kubeconfig": kubeconfig,
             "evidence": json.dumps(evidence),
         },
         "bootwright_addon_instance_digest": DIGEST,
@@ -69,5 +70,17 @@ def variables(kubeconfig, oc, evidence):
 
 
 with tempfile.TemporaryDirectory(prefix="bootwright-addon-instance-") as work:
-    cluster_objects.run(work, "addons/instance_apply.yml", variables, DIGEST, "addon-instance-evidence-v1", 2)
-print("PASS add-on instance apply published its objects and a replay changed nothing")
+    replay = cluster_objects.run(work, "addons/instance_apply.yml", variables, DIGEST, "addon-instance-evidence-v1", 2)
+    target = Path(work, "observe")
+    target.mkdir(mode=0o700)
+    observe = entry_point.EntryPoint(target, "addons/instance_observe.yml")
+    state = {"receipts": replay["evidence"]["receipts"]}
+    calls = Path(work, "cluster", "calls.json")
+    before = json.loads(calls.read_text(encoding="utf-8"))
+    records, changes = observe.run(variables(str(Path(work, "kubeconfig")), str(Path(work, "stubs", "oc")), state), check=True)
+    observed = entry_point.completed(records, "unchanged")
+    after = json.loads(calls.read_text(encoding="utf-8"))
+    verbs = {call["verb"] for call in after[len(before):]}
+    if changes != 0 or verbs != {"get"} or observed["evidence"]["request"] != DIGEST:
+        raise entry_point.Failure("the check-mode observation did not read the expected add-on")
+print("PASS add-on instance applied, replayed unchanged, and observed in check mode")

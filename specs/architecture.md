@@ -977,8 +977,9 @@ and the task files do not define.
 Not yet met: some roles declare nested
 members as bare mappings; tracked as [B431](milestones/backlog.md#b431).
 
-Every `observe` entrypoint runs only the modules the read-only allowlist
-names, each for a stated reason. The modules and actions support check mode.
+The lifecycle runner invokes every `observe` entrypoint in Ansible check mode.
+Each entrypoint runs only the modules the read-only allowlist names, each for a
+stated reason. The modules and actions support check mode.
 The allowlist permits `check_mode: false` for tasks that maintain private
 invocation scratch or pinned connection files, place an output in declared
 custody, or perform an explicitly named guest read.

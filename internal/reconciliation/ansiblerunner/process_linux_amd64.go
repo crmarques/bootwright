@@ -395,7 +395,8 @@ func (r Runner) execute(ctx context.Context, job, scratch string, lock *os.File,
 		Automation: automation.path, AutomationLock: automation.lock, Playbook: playbook,
 		Inventory: filepath.Join(job, inventoryName), Variables: filepath.Join(job, requestName),
 		LocalTemp: filepath.Join(job, localTemp), RemoteTemp: adapterprotocol.RemoteTempFor(remoteAccount(request.Placement)), Scratch: scratch,
-		Forks: request.Parallelism, Lifecycle: true, Lock: lock, Output: output, StopOnBreach: true,
+		Forks: request.Parallelism, Check: request.Operation == lifecycle.ObserveOperation,
+		Lifecycle: true, Lock: lock, Output: output, StopOnBreach: true,
 		Admission: adapterprotocol.Lifecycle, Command: r.command,
 	}, judge)
 	if redacted != nil {

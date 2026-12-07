@@ -63,7 +63,7 @@ class EntryPoint:
         self.group, self.host = group, host
         self.runs = 0
 
-    def run(self, variables):
+    def run(self, variables, *, check=False):
         """Run the playbook once; return its records and the host's changed count."""
         self.runs += 1
         area = self.root / ("run-%d" % self.runs)
@@ -88,7 +88,7 @@ class EntryPoint:
         (area / "inventory.json").write_text(json.dumps(inventory), encoding="utf-8")
         (area / "variables.json").write_text(json.dumps(variables), encoding="utf-8")
         output = area / "output.log"
-        messages = self._drive(area, output)
+        messages = self._drive(area, output, check)
         text = output.read_text(encoding="utf-8")
         sys.stdout.write(text)
         recap = {match["host"]: match for match in RECAP.finditer(text)}
@@ -96,7 +96,7 @@ class EntryPoint:
             raise Failure("%s did not finish on %s" % (self.playbook.name, self.host))
         return messages, int(recap[self.host]["changed"])
 
-    def _drive(self, area, output):
+    def _drive(self, area, output, check):
         result_read, result_write = os.pipe()
         authorization_read, authorization_write = os.pipe()
 
@@ -113,6 +113,7 @@ class EntryPoint:
                     "-I",
                     "-m",
                     "ansible.cli.playbook",
+                    *(["--check"] if check else []),
                     "-i",
                     str(area / "inventory.json"),
                     "--extra-vars",
