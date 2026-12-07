@@ -37,3 +37,10 @@ spec:
             sizeGiB: {{ $.Values.guest.osdDiskGiB }}
             media: ssd
 {{- end }}
+{{- if .Values.recovery.enabled }}
+      - name: recovery
+        cpu: 2
+        memoryMiB: 4096
+        diskGiB: {{ .Values.guest.diskGiB }}
+        tpm: {}
+{{- end }}

@@ -45,10 +45,20 @@ A drill counts only when its read-back names its target block ([Journey row](../
 | Object failover (B477) | `ceph-gateway-objects` | stop one RGW daemon, not its guest; no apply | entry `ceph-gateway-objects` reads `done` before and after the failover |
 | One-host outage | `ceph-host-ceph-e2e-rhel-03` | `machine stop` of `rhel-03`, then `machine start`; no apply | entry `ceph-host-ceph-e2e-rhel-03` reads `done` after recovery and the settled apply |
 | Replay | `ceph-cluster-ceph-e2e` | apply and `diff --observe` on the finished context | entry `ceph-cluster-ceph-e2e` reads `done` with no new attempt |
+| Rebuild from observed drift (B1118) | `os-install-rhel-01`, `machine-rhel-recovery-01`, `ceph-cluster-ceph-e2e` | owner changes the reported minor, attaches a disk and creates a native pool after apply | `os-install-rhel-01`, `machine-rhel-recovery-01` and `ceph-cluster-ceph-e2e` are `done` before observation and after rebuild; the observed diff exits 3 before recovery and 0 after |
 
 Contract deviations open at this build: `storage-ceph-core-v1/runner-free-refuses-without-evidence`, `storage-ceph-smb-v1/runner-free-refuses-without-evidence`.
 
 ## 1. Choose the inputs
+
+For the [B1118 recovery drill](#recovery-drill-b1118), obtain two approved
+boot and DVD pairs for different supported RHEL 9 minors. The Ceph packages
+and image must support both. Import the recovery pair by name before the run.
+Set `RECOVERY_ENABLED=true` for Step 3. It adds `rhel-recovery-01`,
+a root-only observer with 2 vCPU, 4 GiB RAM, one root disk and its own
+emulated BMC port. Keep the shared managed-OS profile `rhel` for all
+the Machines. The three Ceph guests keep their frozen OSD disk inventory.
+
 
 | `--set` | Default | Effect |
 | --- | --- | --- |
@@ -60,6 +70,7 @@ Contract deviations open at this build: `storage-ceph-core-v1/runner-free-refuse
 | `ceph.services.observability=false` | `true` | no monitoring stack or management gateway |
 | `ceph.services.nvmeof=true` | `false` | NVMe-oF gateways, pools, image and subsystem; adds `nvme-cli` to the guests |
 | `guest.osdDisks`, `guest.osdDiskGiB` | `1`, `30` | OSD disks per guest (at most 7) |
+| `recovery.enabled=true` | `false` | add the root-only guest for the B1118 hand-disk drill |
 | `guest.memoryMiB`, `guest.cpu` | `8192`, `4` | guest size; raise the memory or switch groups off if OSDs flap |
 
 You set `ibm-registry` and, with SMB, `files-smb-user`; Bootwright generates
@@ -131,6 +142,7 @@ NFS_ENABLED="true"
 SMB_ENABLED="true"
 OBSERVABILITY_ENABLED="true"
 NVMEOF_ENABLED="false" # Enable only after the AVX-512 prerequisite passes.
+RECOVERY_ENABLED="false" # Set true to rehearse B1118.
 VALUES_FILE='' # Optional private YAML file with all release coordinates and image digests.
 SMB_PASSWORD_FILE='' # Existing mode-0600 file containing the SMB password, needed only with file and smb.
 IBM_REGISTRY_FILE="$HOME/ibm-ceph-registry.txt"
@@ -159,7 +171,9 @@ For NVMe-oF, `grep -c avx512f /proc/cpuinfo` must be nonzero. The
 guests and the provider reserve (1 vCPU, 2 GiB, 10 GiB): 13 host CPUs, 26 GiB
 of available memory and, with one OSD disk per guest, 220 GiB free on the
 filesystem that holds libvirt's guest disks (each further OSD disk adds 3
-times `guest.osdDiskGiB`).
+times `guest.osdDiskGiB`). The recovery variant adds 2 vCPU, 4 GiB and
+one root disk, plus storage for the hand disk. Keep its address and BMC
+port free.
 
 <a id="run"></a>
 
@@ -169,6 +183,9 @@ times `guest.osdDiskGiB`).
 RENDER_ARGS=()
 if [ -n "$VALUES_FILE" ]; then
     RENDER_ARGS+=(--values "$VALUES_FILE")
+fi
+if [ "$RECOVERY_ENABLED" = true ]; then
+    RENDER_ARGS+=(--set recovery.enabled=true)
 fi
 e2e/render.sh lab-3-nodes-ceph "${RENDER_ARGS[@]}" \
     --set "ceph.services.block=$BLOCK_ENABLED" \
@@ -920,6 +937,132 @@ then settle without work and show no difference:
 ./bin/bootwright diff --context "$CONTEXT" --observe
 ```
 
+### Recovery drill (B1118)
+
+Use the `recovery.enabled=true` render. Start from a settled replay with all three target blocks `done`. Save
+`./bin/bootwright status --context "$CONTEXT" --output json` before changing
+the lab. Change only the `VERSION_ID` in the disposable `rhel-01`
+guest's `/etc/os-release` to the recovery DVD's minor. Retain the original
+value and independently read back the new one. This is a change to the
+observed release marker. The later reinstall must actually use the matching
+recovery media.
+
+Attach one empty whole-GiB disk to the root-only `rhel-recovery-01`
+outside its owned disk.
+Create a one-PG Ceph pool in this context's Ceph cluster using the
+administrator paths from Step 4. Verify the selected virtual disk target
+and pool name are unused before the change. Keep the hand disk out of Ceph's OSD device
+selection.
+
+```sh
+ceph_admin() {
+    ./bin/bootwright cluster exec --context "$CONTEXT" --name ceph-e2e --node rhel-01 -- \
+        sudo -n ceph --conf "$CEPH_CONF" --keyring "$CEPH_KEYRING" "$@"
+}
+HAND_DISK="/var/lib/libvirt/images/$CONTEXT-recovery-hand-disk.qcow2"
+(
+    set -e
+    test ! -e "$HAND_DISK"
+    test ! -L "$HAND_DISK"
+    sudo qemu-img create -f qcow2 "$HAND_DISK" 1G
+    sudo virsh --connect qemu:///system attach-disk "bootwright-$CONTEXT-rhel-recovery-01" "$HAND_DISK" vdz --driver qemu --subdriver qcow2 --live
+)
+ceph_admin osd pool create e2e-hand-pool 1
+ceph_admin osd pool application enable e2e-hand-pool rbd
+```
+
+Require the pre-existing Ceph resources to be realized and wait for the new
+pool's PG to be active and clean. Run the following comparison and record its
+exit status. The output directory must be new or empty.
+
+```sh
+TREE_DIR="$RUN_DIR/recovery-diff"
+./bin/bootwright diff --context "$CONTEXT" --observe --exit-code --color always --output-dir "$TREE_DIR"
+diff_exit=$?
+cat "$TREE_DIR/notes.txt"
+```
+
+Require exit `3` for observed drift. Exit `5` means an unreadable
+side, and an `UNREAD` file means the tree is incomplete. Require only the
+drift explained by these three observations:
+
+1. The pinned install profile's observed minor differs for `rhel-01`.
+   Require a split of `MachineInstallProfile/rhel` and the holder
+   `Machine/rhel-01` to name the copy. The original profile stays on the
+   other guests. This case uses `updates.policy: none`. With
+   `toLatest`, a same-major minor change would instead be a note alongside
+   the major projection and would leave this drill's split unproved.
+2. `InfraProvider/lab-libvirt` reports an extra `vdz` disk of 1 GiB
+   on the dedicated `recovery` profile.
+3. `e2e-hand-pool` is observed as `unmanaged` on the owned Ceph
+   cluster.
+
+For the remaining B1111 checks, preserve the colored diff and invoke a local
+comparison program with `--tool` in a separate invocation. Require it to
+receive both file paths, including an empty desired side for the discovered
+pool. Repeat the output-dir command over the populated directory and require
+a refusal without replacing the saved trees.
+
+```sh
+cat > "$RUN_DIR/recovery-compare" <<'COMPARE'
+#!/bin/sh
+set -eu
+test "$#" -eq 2
+printf 'desired %s (%s bytes)\nreal %s (%s bytes)\n' "$1" "$(wc -c < "$1")" "$2" "$(wc -c < "$2")"
+exec diff -u -- "$1" "$2"
+COMPARE
+chmod 0700 "$RUN_DIR/recovery-compare"
+./bin/bootwright diff --context "$CONTEXT" --observe --tool "$RUN_DIR/recovery-compare"
+./bin/bootwright diff --context "$CONTEXT" --observe --output-dir "$TREE_DIR"
+```
+
+Work in a private copy of the `real/` tree. Read its notes before editing.
+Keep the new disk confined to its dedicated profile. For the split OS profile,
+add a separate `MachineImage` for the recovery boot ISO and set
+`spec.installer.anaconda.imageRef` and the hosted tree's
+`fromMedia` to the matching recovery pair. Keep the original media on the
+other profile. Specify the discovered pool's missing desired fields from the
+notes. Give it an RBD role, the observed replication values and CRUSH rule,
+and pin the PG bounds to one for this lab budget. Use the
+[CephPool schema](../../specs/ceph-resources.md#cephpool). Validate the
+completed tree before replacing the context's input.
+
+```sh
+RECOVERED_INPUT="$RUN_DIR/recovered-input"
+cp -R -- "$TREE_DIR/real" "$RECOVERED_INPUT"
+```
+
+After completing the copy, validate and detach the individually created
+disk. Keep the original image file until the domain is removed.
+
+```sh
+./bin/bootwright validate --input-dir "$RECOVERED_INPUT"
+sudo virsh --connect qemu:///system detach-disk "bootwright-$CONTEXT-rhel-recovery-01" vdz --live
+./bin/bootwright machine stop --context "$CONTEXT" --name rhel-01,rhel-02,rhel-03,rhel-recovery-01 --yes
+./bin/bootwright destroy --context "$CONTEXT" --authorize data-loss
+./bin/bootwright status --context "$CONTEXT" --output json
+```
+
+Require a completed destroy and the absence of the old guests. Remove the
+detached hand disk after verifying that the file is the one created above
+and no domain holds it. Keep the context and its original records and apply
+the completed real tree as a new operation.
+
+```sh
+./bin/bootwright context update --name "$CONTEXT" --input-dir "$RECOVERED_INPUT" --yes
+./bin/bootwright apply --dry-run --context "$CONTEXT"
+./bin/bootwright apply --context "$CONTEXT" --yes
+./bin/bootwright status --context "$CONTEXT" --output json
+./bin/bootwright diff --context "$CONTEXT" --observe --exit-code
+```
+
+Require the second apply to reach `done` and diff to exit `0`.
+Before final cleanup, use the rebuilt cluster's administrator paths from
+`cluster info` to read the new pool, and independently read the recovered
+minor on `rhel-01` and the extra disk on `rhel-recovery-01`. Record the three target blocks, both exit statuses and the agreed
+input completions in the
+[Journey row](../../docs/acceptance.md#journey-row).
+
 <a id="destroy"></a>
 
 ## 6. Destroy and clean up
@@ -933,6 +1076,9 @@ original plan.
 
 ```sh
 ./bin/bootwright destroy --dry-run --context "$CONTEXT"
+if [ "$RECOVERY_ENABLED" = true ]; then
+    ./bin/bootwright machine stop --context "$CONTEXT" --name rhel-recovery-01 --yes
+fi
 ./bin/bootwright machine stop --context "$CONTEXT" --name rhel-01,rhel-02,rhel-03 --yes
 ./bin/bootwright destroy --context "$CONTEXT" --authorize data-loss
 ./bin/bootwright status --context "$CONTEXT"

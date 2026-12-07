@@ -40,6 +40,11 @@ guest:
   osdDisks: 1
   osdDiskGiB: 30
 
+# A root-only Machine for the B1118 hand-disk observation.
+recovery:
+  enabled: false
+  address: 198.51.100.14
+
 # IBM Storage Ceph. A release moves these together: release, packageVersion,
 # ansiblePackageVersion, image, callHome and the auxiliary images below.
 ceph:

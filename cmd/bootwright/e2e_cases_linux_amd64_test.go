@@ -125,6 +125,7 @@ var e2eRenders = map[string][]e2eRender{
 	},
 	"lab-3-nodes-ceph": {
 		{name: "default"},
+		{name: "recovery", sets: []string{"recovery.enabled=true"}},
 		{name: "block off", sets: []string{"ceph.services.block=false"}},
 		{name: "file off", sets: []string{"ceph.services.file=false"}},
 		{name: "object off", sets: []string{"ceph.services.object=false"}},

@@ -1,0 +1,37 @@
+{{- if .Values.recovery.enabled }}
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: rhel-recovery-01
+
+spec:
+  hardware:
+    providerRef: lab-libvirt
+    profileRef: recovery
+
+    nics:
+      - name: enp1s0
+
+  os:
+    install:
+      profileRef: rhel
+
+  firewall:
+    ssh:
+      allowedSources:
+        - machine:
+            machineRef: controller
+            addressRef: guest-ssh
+
+  network:
+    configRef: lab-guests
+    installAddressRef: ip
+
+    addresses:
+      - name: fqdn
+        address: rhel-recovery-01.{{ .Values.host.domain }}
+
+      - name: ip
+        address: {{ .Values.recovery.address }}
+        interface: enp1s0
+{{- end }}
