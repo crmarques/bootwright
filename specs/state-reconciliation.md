@@ -382,8 +382,7 @@ more by an edit that only drops objects (an edge-only difference carries no
 edit; which object each step carries waits for per-edit attribution), refuses
 `apply.kept-block-changed` with the remedy to revert the edit or take back
 the whole context, and `context update` warns `input.changes-kept` naming
-the edit
-([B2086](milestones/m1.md#b2086)), the [change route](project.md#design-priorities-and-non-goals).
+the edit through the [change route](project.md#design-priorities-and-non-goals).
 A continuation, of either verb, under another build compares its frozen plan
 with the plan this build makes of the same input: for an apply, the selected
 input planned again; for a destroy, the removal of the frozen requests. A
@@ -5147,11 +5146,9 @@ not `destroy.in-use`
 (`TestARemovalGateRefusedOnlyByOneCapabilityStopReportsThatStop`). Each Machine inverse revalidates its target
 just before removing it.
 
-Not yet met: a provided host proves no stop, so a destroy removes a service
-such a host still uses; it is [named, not frozen](#consumer-edges), so a continued destroy
-does not repeat it and a whole destroy over a trimmed context does not check
-it, and a consumer in another context is not seen; tracked as
-[B571](milestones/backlog.md#b571).
+Not yet met: a continued removal still needs to re-prove the frozen
+consumer edges and the retained line; tracked as
+[B2386](milestones/backlog.md#b2386).
 
 #### Online and pre-stop removal order
 

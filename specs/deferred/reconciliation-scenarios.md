@@ -24,7 +24,7 @@ by default.
 [D298](../milestones/backlog.md#d298) (8) and (19) settle the first two cases:
 once fields declare their class, an edit that changes only fields no step
 reads settles with no step, and the restoring apply refuses an edit that no
-step carries out ([B2086](../milestones/m1.md#b2086)). An edit of a field a step
+step carries out ([B2086](../milestones/delivered.md#x1020--one-change-admission-with-claims)). An edit of a field a step
 reads goes through the change route. Updates to native fields in place and
 successors over a paused apply each need a separate admission decision and
 exit evidence. An edit of fields no step reads does not wait for the
@@ -123,7 +123,7 @@ Each rule becomes a test the reviving slice names.
   state.
 - **Never widen proof evidence.** A field a comparison needs enters a
   projection ([B600](../milestones/m2.md#b600) to
-  [B605](../milestones/backlog.md#b605)), never a capability's proof
+  [B605](../milestones/m2.md#b605)), never a capability's proof
   evidence or its content digest.
 - **No converter.** A scenario's durable-format move refuses earlier records
   and names the remedy; it adds no compatibility reader.

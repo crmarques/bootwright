@@ -74,5 +74,5 @@ receipt has another removal attempt lineage`, while the receipt file on the
 controller read correctly. `physical_erase.unmask_lineage` discards the
 attempt and the apply operation once each matches its identifier's shape;
 `test_physical_erase_run.py` polls through the real masking. A unit test that
-calls a module's helpers directly never sees this; the remaining adapters are
-[B1089](../../specs/milestones/m2.md#b1089).
+calls a module's helpers directly never sees this. Phase 7 extended the boundary to the adapters tracked by
+[B1089](../../specs/milestones/delivered.md#x1034--roles-name-reasons-and-go-renders-diagnostics).

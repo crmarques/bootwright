@@ -904,7 +904,7 @@ lists what a host must offer; in brief:
 - An attachment the installer's VIPs can live on: a bridge
   NetworkAttachmentDefinition with `macspoofchk` off, or a `Localnet`
   ClusterUserDefinedNetwork without IPAM. The VIPs are not probed before
-  boot on a KubeVirt attachment ([B927](../specs/milestones/backlog.md#b927)),
+  boot on a KubeVirt attachment ([B927](../specs/milestones/m3.md#b927)),
   so prove them free.
 - Capacity for the guests plus the virt-launcher overhead the coverage row
   gives, and about two cores per host node for OpenShift Virtualization.

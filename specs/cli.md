@@ -1835,10 +1835,6 @@ the rows. An interrupt exits `130`, as
 presents the rows of the runs that started
 (`TestCancelingABatchStopsEveryRun`).
 
-Not yet met: a batch of more than the 16 runs a context's runs area keeps can
-retire the retained output of its own earliest finished runs before its result
-names them; tracked as [B545](milestones/backlog.md#b545).
-
 #### Single-Machine power operation
 
 Resolution follows explicit access: an unknown or excluded name fails

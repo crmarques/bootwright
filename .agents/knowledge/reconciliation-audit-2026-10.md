@@ -223,7 +223,7 @@ runtime, so B528 is moot once X89 deletes the bundle code.
 
 ### Seam prerequisites, latent today
 
-**[B569](../../specs/milestones/backlog.md#b569),
+**[B569](../../specs/milestones/delivered.md#x1018--dependency-guard-in-the-store),
 [B582](../../specs/milestones/backlog.md#b582): the store does not enforce
 the block-transition table.** `StartAttempt`, `StartResolution` and
 `completeRecord` (`internal/reconciliation/operationstore/store.go:717`, :889,
@@ -251,8 +251,8 @@ requests embed the cluster request** (`poolRequest`,
 moves no sibling's digest, and the OSD-host count gates pool size. Decision: a
 prerequisite of the first Ceph delta.
 
-**[B578](../../specs/milestones/backlog.md#b578),
-[B591](../../specs/milestones/backlog.md#b591): `status` hides realized
+**[B578](../../specs/milestones/delivered.md#x1042--one-view-source-for-machines),
+[B591](../../specs/milestones/delivered.md#x1041--one-owned-inventory): `status` hides realized
 objects no longer declared, and two folds disagree.** `realizations`
 (`internal/reconciliation/lifecycle/status.go:513`) only decorates catalog
 rows, and `Ownership` (:59) folds the same records differently for a released
@@ -270,7 +270,7 @@ refuses `lifecycle.lease` while an apply holds the root lock
 - B570 ([X1014](../../specs/milestones/delivered.md#x1014--a-removal-declares-whether-its-check-reads-its-target-and-what-takes-it-back)): a fresh destroy records a
   host-free removal answer as no-effect on the apply's block before quiescence
   is proved (D119); leaving it unknown breaks retired-Ceph destroy. With B460.
-- [B571](../../specs/milestones/backlog.md#b571): services, the artifact server
+- [B571](../../specs/milestones/delivered.md#x1027--one-quiescence-rule-over-consumer-edges): services, the artifact server
   and installation answer `Quiescent` without a probe, because the Machines
   that consume them are probed in the same removal
   (`internal/infrastructureservices/managedservice/capability.go:410`), and a
@@ -280,7 +280,7 @@ refuses `lifecycle.lease` while an apply holds the root lock
   cancellation"
   (`internal/reconciliation/ansiblerunner/process_linux_amd64.go:273`) holds
   locally only; a Ceph remote worker runs to its budget.
-- [B579](../../specs/milestones/backlog.md#b579): after an observation,
+- [B579](../../specs/milestones/delivered.md#x1022--lifecycle-input-and-continuation-identity): after an observation,
   `firstAdmission` falls through to the startable blocks when the only failed
   block is unselected (scheduler.go :228); without the observation the same
   selection refuses `lifecycle.stage`.

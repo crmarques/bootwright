@@ -441,8 +441,7 @@ that would revive it: online removal of one instance
 ([B772](milestones/backlog.md#b772)), the global pull-secret merge
 ([B773](milestones/backlog.md#b773)), a least-privilege cluster identity
 ([B774](milestones/backlog.md#b774)), NMState's disconnected probe host
-([B775](milestones/backlog.md#b775)), overlapping pools of two clusters
-([B777](milestones/backlog.md#b777)), MetalLB BGP
+([B775](milestones/backlog.md#b775)), MetalLB BGP
 ([B744](milestones/backlog.md#b744)), Data Foundation on a disconnected
 cluster ([B778](milestones/backlog.md#b778)), in-transit encryption
 ([B779](milestones/backlog.md#b779)), the console plugin

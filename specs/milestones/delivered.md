@@ -1565,7 +1565,7 @@ host, because every stranded receipt names another executable's automation;
 it needs a new owner decision, so B175 stays open. Two were rejected: the
 drifted-network refusal reaches the operator only through the retained output,
 and its named remedy refuses for the orphaned domains it can name, which D51
-required; both are parked ([B266](backlog.md#b266)).
+required; both are parked ([B266](#x1057--libvirt-routing-and-network-observation)).
 
 **Gates:** `make check-offline tidy-check modules-check vulncheck docs-check
 race` and `./scripts/ansible-check --suite units`, `sanity`, `integration` and
@@ -1906,13 +1906,13 @@ earlier build already left with a partial bundle file under its final name
 still refuses that replay ([B356](#x42--media-contexts-setup-service-and-machine-admission)); X39 prevents new
 ones. Tracked elsewhere:
 `--ssh-id-file` ([B283](#x40--machine-commands-status-secrets-and-validate-refusals)); `status` over a revision a new rule
-refuses ([B226](backlog.md#b226)); a bind-time refusal naming its Secret
+refuses ([B226](#x1039--the-context-is-the-fault-domain)); a bind-time refusal naming its Secret
 ([B285](#x40--machine-commands-status-secrets-and-validate-refusals)); the emulator's URI rendered as data
 ([B295](#x43--libvirt-roles-managed-os-installation-network-composition-and-controller-automation)); the FIPS key types of the bare-metal README
 ([B73](m1.md#b73)); a cancellation inside a binding's publication, which
 bounded runs lose with [B337](#x41--lifecycle-results-the-controller-stage-installation-shapes-and-bounded-runs); and a context whose reservation
 is damaged or that owns live objects, now clauses of
-[B325](backlog.md#b325). Under D48 every other follow-up was parked: B339
+[B325](#x1039--the-context-is-the-fault-domain). Under D48 every other follow-up was parked: B339
 to B356.
 
 ### X40 — machine commands, status, secrets and validate refusals
@@ -2111,7 +2111,7 @@ the `media list` row ([B300](#x44--help-completion-contracts-and-ratchets)); the
 ([B95](#x44--help-completion-contracts-and-ratchets)); codes the registry scan cannot see
 ([B162](backlog.md#b162)); `auth.operatorIdentity` under the invoking account
 ([B332](#x637--operator-and-lifecycle-ssh)); `status` over input a new rule refuses
-([B226](backlog.md#b226)); `--ssh-id-file` through the helper as root,
+([B226](#x1039--the-context-is-the-fault-domain)); `--ssh-id-file` through the helper as root,
 now part of [B352](backlog.md#b352); and the defaulted fleet-key duplicate on
 an installed Machine ([B294](#x42--media-contexts-setup-service-and-machine-admission)). Under D48 (D116) the other
 follow-ups were parked: B362 to B369 and B374 to B376.
@@ -2601,7 +2601,7 @@ it, so following it looped. Of the sixth, which found status named as the
 inventory and next step although it refuses a live context whose stored input
 the new rules refuse, the round made the update refusal name the destroy
 outright; the rest is status over a revision that no longer compiles, which
-stays parked as [B226](backlog.md#b226) with X42's case added. Three checks
+stays parked as [B226](#x1039--the-context-is-the-fault-domain) with X42's case added. Three checks
 followed. The first found three defects the fixes introduced, a misplaced
 doc comment, a spec sentence giving `context update` a `--context` flag and
 absent evidence worded as an unrecognized record, all fixed in the second
@@ -2624,7 +2624,7 @@ the invoker cannot list. No real-host run.
 admission rule or a removed field refuses keeps its destroy, which plans from
 the frozen plan, while its next fresh apply, its plan and its `status` refuse
 until `context update` imports corrected input; status over such a revision is
-[B226](backlog.md#b226). An IPv6 service operation an earlier build
+[B226](#x1039--the-context-is-the-fault-domain). An IPv6 service operation an earlier build
 registered keeps its frozen unbracketed URLs, so destroy it before applying
 again, and a request an earlier build froze with no probe target no longer
 proves presence, while its destroy is unaffected. Tracked elsewhere: the
@@ -2640,7 +2640,7 @@ prefixes across contexts ([B295](#x43--libvirt-roles-managed-os-installation-net
 through a managed or authenticated Proxy, refused only at plan
 ([B382](#x24--adapter-protocol-managed-service-role-observation-reasons-and-canonical-json)); the RHEL 9.8 foundation record, for the RHEL 9.8
 controller run D60 plans to confirm ([B335](backlog.md#retired) beside it); and a
-guard port that lists the owned blocks ([B324](backlog.md#b324)). Under D116
+guard port that lists the owned blocks ([B324](#x1041--one-owned-inventory)). Under D116
 these join M1 on X46: an elevated selection refusal drops its remedy
 ([B398](#x46--the-safety-and-defect-sweep-of-m1)); the `context delete` row still promises a listing of
 what an orphan-acknowledged deletion abandons, and a lost context's plan says
@@ -2836,7 +2836,7 @@ and the storage refusal names the area. The version gap, that
 `cluster-media-agent-v5` encodes different content since X43, was not fixed:
 two lenses called it a version-discipline gap and one not real, since the
 version only selects the decoder and a frozen request still decodes and
-destroys what it froze; it is parked as [B434](backlog.md#b434). The check
+destroys what it froze; it is parked as [B434](#x1022--lifecycle-input-and-continuation-identity). The check
 after the round found no gap.
 
 **Gates:** on the integrated lanes, `make check-offline tidy-check
@@ -2879,7 +2879,7 @@ ethernet interface or whose first default route is absent, and the OpenShift
 agent media request's AgentConfig interfaces and `networkConfig` MAC addresses
 for a node Machine with such overrides, whose version stayed
 `cluster-media-agent-v5` and whose content digest re-plans its block as
-changed ([B434](backlog.md#b434)). No setup record format, media record
+changed ([B434](#x1022--lifecycle-input-and-continuation-identity)). No setup record format, media record
 format or example plan golden moves. Contexts applied before X43 hold no
 prefix or pool reservation until their next apply. **Before a build that
 contains X43 touches a host, destroy every live context with the build that
@@ -3223,7 +3223,7 @@ the argument and against a constant true and shown end to end through the
 captured-shape emulator, where a private insert now refuses with no write. The check
 found no gap. The finding not confirmed, a spec sentence that read against the
 container cluster's plain-HTTP controller leg, which its spec already records as
-an exception, is part of [B452](backlog.md#b452).
+an exception, is part of [B452](#x1046--owner-run-journeys-as-e2e-cases-and-captured-host-facts).
 
 **Digest effects:** the third slice to move them, in X43's window. Every frozen
 installation request and its content digest move with the request version
@@ -3291,7 +3291,7 @@ D121 put on the new slice X47, a key type the controller's policy excludes
 ([B448](#x47--pre-effect-ssh-key-policy)) and the insert bound ([B449](#x47--verified-emulated-controller-trust-and-bounds)); under D48 three
 were parked: the private subtree on plain listeners ([B450](backlog.md#b450)),
 the host observations ([B451](backlog.md#b451)) and the wording and tests
-([B452](backlog.md#b452)). Already tracked: the physical BMC's privilege refusal, HTTP
+([B452](#x1046--owner-run-journeys-as-e2e-cases-and-captured-host-facts)). Already tracked: the physical BMC's privilege refusal, HTTP
 400, joined [B319](m1.md#b319)'s definition; the libvirt identity path's FIPS
 key is [B346](m1.md#b346); and the TLS half of [B334](backlog.md#b334)
 moved to B446 (D120).
@@ -5436,7 +5436,7 @@ alone, even with a key offered, because a password identity never tries an
 offered key ([B544](#x637--operator-and-lifecycle-ssh)). The output lines of several sessions are
 interleaved by line, never within one, and carry no ordering between Machines.
 A batch of more than 16 Machines can retire the retained output of its own
-earliest runs before its result names them ([B545](backlog.md#b545)).
+earliest runs before its result names them ([B545](#x1040--typed-output-reference-and-run-hold)).
 
 ### X86 — Cluster commands across several clusters and nodes
 
@@ -5903,7 +5903,7 @@ and the delta seam".
 and `destroy` ([lessons](../../.agents/knowledge/reconciliation-audit-2026-10.md))
 found two blocking defects outside the decision engine, parked as
 [B567](#b567) and [B568](backlog.md#b568), and the rest as
-[B569](backlog.md#b569) to [B605](backlog.md#b605) beside the existing items it
+[B569](#x1018--dependency-guard-in-the-store) to [B605](m2.md#b605) beside the existing items it
 names. The engine's frozen plan, closed records and re-proof under the
 exclusive lock held. The slice adds `reconciliation.Compare` in
 `internal/reconciliation/delta.go`, the pure comparison of two plans (added,
@@ -6040,7 +6040,7 @@ running to its own deadline ([B573](backlog.md#b573)). Only the libvirt Machine
 has a projector: a Ceph pool, a bare-metal Machine, the managed services and
 the artifact server, an OS tree and its install, the agent install, and the
 Ceph image, host and core are the candidates [B600](m2.md#b600) to
-[B605](backlog.md#b605), and a present object no projector renders shows the
+[B605](m2.md#b605), and a present object no projector renders shows the
 applied side with a note saying so. A libvirt disk resized by hand beside a
 running controller reads unknown with the size refusal as its reason rather
 than projecting the observed size ([B606](backlog.md#b606)). A newer build may not compile an old frozen
@@ -6325,7 +6325,7 @@ its accepted passing clauses with the subsequent restart journey.
 
 **Constraints left behind:** the remaining B608/B466 gate and M1 completed
 under [X98](#x98--m1-owner-acceptance). The run also found
-[B609](#x996--every-confirmation-is-one-typed-question), [B610](backlog.md#b610), [B611](backlog.md#b611) and
+[B609](#x996--every-confirmation-is-one-typed-question), [B610](#x1057--libvirt-routing-and-network-observation), [B611](#x1036--field-coverage-record) and
 [B612](#x277--parked-defects-fixed-on-request), parked under D48. Preview-capture evidence for
 [B560](backlog.md#b560) and the original command history, outcomes and digests
 are retained locally. The public ledger records the accepted qualifications.
@@ -7244,7 +7244,7 @@ owner's.
 **Constraints left behind:** `latest` still resolves a stable release only. A
 rescue declaration is still refused. Follow-ups: owner questions
 B651, B655 and B656, closed in [X104](#x104--owner-answers-of-2026-10-19); parked
-[B665](backlog.md#b665) to [B673](#x247--setup-lease-release), [B676](backlog.md#b676),
+[B665](backlog.md#b665) to [B673](#x247--setup-lease-release), [B676](#x1063--controller-tool-selection-and-retirement),
 [B680](delivered.md#b680) and [B681](backlog.md#b681), which holds the edges the
 lanes left.
 
@@ -10715,7 +10715,7 @@ resources are cluster-scoped ([B990](backlog.md#b990)). An authored add-on's
 catalog image and CSV are code its author chooses, so the custom-resource rules
 are defense in depth, not containment. Two built-in packages that create one
 CatalogSource name or share a hosted namespace are not compared with each other;
-this was found, not caused, and is parked as [B999](backlog.md#b999). The
+this was found, not caused, and is parked as [B999](#x1032--one-domain-owner-per-uniqueness-fact). The
 collection changed, so the owner's host needs `make build` and `controller
 install` before a live run. The operator-run gate on addons-sno stays open.
 
@@ -12101,7 +12101,7 @@ and [machine power operations](../cli.md#machine-power-operations).
 **Delivery commits:** 4b96d4312 (records), bb9381617 (B1179), 283187665
 (B951). No request or evidence version moves. An independent review approved
 after five fixes, all included; its remaining remedies are parked as
-[B1180](backlog.md#b1180).
+[B1180](m1.md#b1180).
 
 **Verification:** each regression failed before its fix, and two tests of facts
 that already held passed from the start; `make check` and `make race` passed
@@ -12129,7 +12129,7 @@ and [KubeVirt machine realization](../substrates.md#kubevirt-machine-realization
 
 **Delivery commit:** cf9774638. No request or evidence version moves. An
 independent review approved; its later items are parked as
-[B1181](backlog.md#b1181) and [B1182](backlog.md#b1182).
+[B1181](backlog.md#b1181) and [B1182](#x1032--one-domain-owner-per-uniqueness-fact).
 
 **Verification:** each regression failed before its fix; `make check` and
 `make race` passed on the commit.
@@ -12538,7 +12538,7 @@ pattern; both are fixed before integration, with the patterns spelled
 `render *effective` and `render *installer` and
 `TestDocsAskRuleCatchesGlobalFlagsBetweenAGroupAndItsCommand`. The same gap in
 the other grouped ask patterns predates this slice and is parked as
-[B1219](backlog.md#b1219). Gates: `make check` and `make race` passed on the
+[B1219](#x1045--canonical-command-form). Gates: `make check` and `make race` passed on the
 branch before the review fix, and `make check` again on the final commit; no
 live run or push occurred. **Limitations:** a `preflight` limited to
 `infrastructure-services` reports the listener rows even when the controller
@@ -13645,7 +13645,7 @@ repair has no operator gate. Its commit records the verification results.
 **Limitations:** NetworkManager and kernel behaviour are
 proved only against fakes and an unprivileged nft namespace, never a live
 host; the loaded-table proof compares rule counts, not rule contents
-([B1302](backlog.md#b1302)); the trunk filters no VLAN per guest
+([B1302](#x1057--libvirt-routing-and-network-observation)); the trunk filters no VLAN per guest
 ([B1303](backlog.md#b1303)); a routing unit that fails at boot leaves legs up
 without their table ([B1304](backlog.md#b1304)); a leg whose VLAN or trunk
 changes must be deleted by hand ([B1315](backlog.md#b1315)); and a provider
@@ -17288,7 +17288,7 @@ run; `make check` deferred to the end of the program ([D273](backlog.md#d273)).
 ### B1570
 
 Under [D276](backlog.md#d276) (audit 006 W1.1, findings E09-01, E06-02,
-O07-02 and their duplicates), split from [B1562](m1.md#b1562). An effect attempt
+O07-02 and their duplicates), split from [B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). An effect attempt
 that ends `failed`, `canceled` or `unknown` records the first diagnostic it
 reported as its `failure`, logs it as `cause` before its `outcome`, and
 `status`, `apply` and `destroy` report it as the block's `failure`; status
@@ -17312,7 +17312,7 @@ change: a block's attempt log records why its attempt did not complete, as
 ### B1571
 
 Under [D276](backlog.md#d276) (audit 006 W1.2, findings E05-03, O01-05 and
-their duplicates), split from [B1562](m1.md#b1562). A block's failure
+their duplicates), split from [B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). A block's failure
 diagnostics carried no object, although its warnings did, so with several
 failed blocks an operator could not pair a cause with its row. Each diagnostic
 a block's cause reports that names no object now names the block's own
@@ -17326,7 +17326,7 @@ stop, the paused destroy) stays with B1562.
 ### B1572
 
 Under [D276](backlog.md#d276) (audit 006 W1.3, finding E06-01 and its eight
-duplicates), split from [B1562](m1.md#b1562). The runner returned the bare
+duplicates), split from [B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). The runner returned the bare
 context error of a run its own deadline ended, which the scheduler dropped as
 it drops a cancellation, so the block was left unknown with no cause anywhere.
 It now reports `lifecycle.unknown` naming the block and the deadline, with the
@@ -17342,7 +17342,7 @@ protocol breach's reason, the last step) stay with B1562.
 ### B1573
 
 Under [D276](backlog.md#d276) (audit 006 W1.4, finding C17-01 and the role
-findings that share it), split from [B1562](m1.md#b1562). A role task that
+findings that share it), split from [B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). A role task that
 failed without naming one of its declared refusals ended every lifecycle run as
 `the adapter operation did not complete`, whatever its task said. The
 collection's censored callback now writes one `stopped` record for the first
@@ -17360,7 +17360,7 @@ tests, which run ansible-playbook locally with the channel open.
 ### B1574
 
 Under [D276](backlog.md#d276) (audit 006 W1.5, finding X16-02 and its
-duplicates), split from [B1562](m1.md#b1562). An adapter failure that its
+duplicates), split from [B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). An adapter failure that its
 output explains told the operator to read a file in the operation's Logs
 directory as root. Its remedy is now the `bootwright logs --raw` command that
 prints that output, with its context, operation, block and attempt
@@ -17373,7 +17373,7 @@ prints that output, with its context, operation, block and attempt
 ### B1575
 
 Under [D276](backlog.md#d276) (audit 006 W1.2, finding O02-01 and its
-duplicates), split from [B1562](m1.md#b1562). The CLI sorted a failed apply's
+duplicates), split from [B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). The CLI sorted a failed apply's
 or destroy's diagnostics by code and object, so the operation's own summary
 could print before the block causes it follows from. An operation that
 registered and failed now prints its warnings, its blocks' causes in frozen plan
@@ -17388,7 +17388,7 @@ stop and the paused destroy.
 ### B1576
 
 Under [D276](backlog.md#d276) (audit 006 W1.5), split from
-[B1562](m1.md#b1562). A default remedy printed `--context <context>` whenever
+[B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). A default remedy printed `--context <context>` whenever
 the invocation used the current context instead of naming one, so the command
 it offered could not be run as printed. It now names the context the lifecycle
 result resolved ([diagnostic taxonomy and order](../cli/output.md#diagnostic-taxonomy-and-order)).
@@ -17400,7 +17400,7 @@ Guarded by `TestADefaultRemediationNamesTheResolvedContext` and
 ### B1577
 
 Under [D276](backlog.md#d276) (audit 006 W1.3, finding E10-02 and its
-duplicates), split from [B1562](m1.md#b1562). A failed exit read the same
+duplicates), split from [B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). A failed exit read the same
 whether the adapter exited with a status or died on a signal. It now names
 `(exit status N)` or `(signal NAME)`, unless the runner itself stopped the
 adapter ([attempt outcomes](../state-reconciliation.md#attempt-outcomes)).
@@ -17413,7 +17413,7 @@ stay with B1562.
 ### B1580
 
 Under [D276](backlog.md#d276) (audit 006 W1.3, findings E10-02, E06-03 and
-their duplicates), split from [B1562](m1.md#b1562). An adapter that exited
+their duplicates), split from [B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). An adapter that exited
 before it loaded its request read like any failed operation, and a broken
 protocol said only that the result was incomplete or the protocol invalid. The
 first now reads `the adapter exited before it loaded its request (...), so it
@@ -17427,7 +17427,7 @@ null-evidence tests.
 ### B1581
 
 Under [D276](backlog.md#d276) (audit 006 W1.2, finding O02-03 and its
-duplicates), split from [B1562](m1.md#b1562). A block an operation left
+duplicates), split from [B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). A block an operation left
 `pending` gave no reason, so after a failure an operator could not tell which
 blocks would run once it cleared. A pending block now names the unfinished
 blocks it runs after, an apply's dependencies or a removal's dependents, in the
@@ -17442,7 +17442,7 @@ goldens.
 
 Under [D276](backlog.md#d276) (audit 006 W1.2, finding X17-04, and clause (7)
 taken by the session pending the owner's review), split from
-[B1562](m1.md#b1562). A destroy that paused at its stop proof printed a green
+[B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). A destroy that paused at its stop proof printed a green
 `Destroy paused` headline yet exited `1` with an error. It now reads `○ Destroy
 paused until the operator acts on the error below`, keeping its exit status `1`
 and its diagnostic ([human output](../cli/output.md#human-output)). Guarded by
@@ -17455,7 +17455,7 @@ or a probe there still reads as paused.
 ### B1583
 
 Under [D276](backlog.md#d276) (audit 006 W1.2, finding O01-02 and its
-duplicates), split from [B1562](m1.md#b1562). A failed exit or a deadline did
+duplicates), split from [B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). A failed exit or a deadline did
 not say how far the run got. Both now name the last group still running, `,
 during step <group>` ([attempt outcomes](../state-reconciliation.md#attempt-outcomes)).
 Guarded by `TestAFailedRunNamesTheStepThatWasRunning`.
@@ -17465,7 +17465,7 @@ Guarded by `TestAFailedRunNamesTheStepThatWasRunning`.
 ### B1584
 
 Under [D276](backlog.md#d276) (audit 006 W1.7), split from
-[B1562](m1.md#b1562). A block that stopped on an untyped failure read `stopped
+[B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics). A block that stopped on an untyped failure read `stopped
 on a failure that escaped a typed boundary`, even when the host had simply run
 out of space. A failure whose errno names a full, read-only or denied
 filesystem, or a device error, now reads as that fault with its remedy
@@ -18610,7 +18610,7 @@ does not pin refuses `apply.restore-unbound`, the holds keep every pinned
 Secret while trimmed, so a Secret replaced since the staged destroy is
 presented at its pinned version, and a whole removal reopens one binding
 ([B1868](#x761--a-restore-binds-what-its-added-steps-name-and-a-removal-presents-each-step-its-creators-binding)); an input that drops what the staged destroy took back
-refuses rather than settles ([B1869](backlog.md#b1869)).
+refuses rather than settles ([B1869](m1.md#b1869)).
 
 ## X760 — An agent installation no node booted is taken back on kept nodes
 
@@ -19070,7 +19070,7 @@ refuses, and the retry preserves the operator's existing scope.
 preserves the abandoned-effect verdict, including REC-30 of audit 008.
 The [orphan confirmation](../contexts.md#permanent-deletion) names the
 same-name cleanup precaution. [B568](backlog.md#b568) retains native
-ownership identity and [B571](backlog.md#b571) retains physical-consumer
+ownership identity and [B571](#x1027--one-quiescence-rule-over-consumer-edges) retains physical-consumer
 quiescence. The delivering commit records the regression and gate results.
 
 ## X799 — Amend the reconciliation audit and rollout plan
@@ -19582,7 +19582,7 @@ changes beyond message text ([stop vocabulary](../cli/stops.md#stop-vocabulary))
 
 [AGENTS.md](../../AGENTS.md) says a Codex prefix rule does not prompt for a flag
 written before the command, and the skill index tells an agent to write an asked
-command binary first; the gap itself is the parked [B2010](backlog.md#b2010)
+command binary first; the gap itself is the parked [B2010](#x1045--canonical-command-form)
 (finding K16-F01). **Exit evidence:** `make docs-check` with
 `TestDocsAskRulesCoverEveryEffectfulCommand` unchanged.
 
@@ -20413,7 +20413,7 @@ against a loopback port refused first, then accepting and closing: exactly one a
 
 ## X924 — Engine stops declare typed exits and the dead ends are listed
 
-**Carries:** B2053 completed; [B1563](m1.md#b1563), [B1565](m1.md#b1565) and [B1566](m1.md#b1566) narrowed; [B1562](m1.md#b1562), [B235](backlog.md#b235), [B324](backlog.md#b324) and [B589](backlog.md#b589) keep their status. **Owner:** State reconciliation.
+**Carries:** B2053 completed; [B1563](m1.md#b1563), [B1565](m1.md#b1565) and [B1566](m1.md#b1566) narrowed; [B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics), [B235](backlog.md#b235), [B324](#x1041--one-owned-inventory) and [B589](backlog.md#b589) keep their status. **Owner:** State reconciliation.
 **Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.3 (TF-W9).
 
 `diagnostics.Stop` gains `Exits`, an ordered list of closed kinds (repeat, run with its command, observe,
@@ -20442,10 +20442,10 @@ abandon and erase-relaxation kill journeys failed on `authorize.unneeded` before
 proves the projection only), [B2187](m1.md#b2187) (the variable-row rule holds the engine package only),
 [B2175](m1.md#b2175) (70 constant remedies over 16 variable stops) and [B2185](m1.md#b2185) (networking and
 add-ons keep their own unresolved reasons). [B1563](m1.md#b1563), [B1565](m1.md#b1565) and
-[B1566](m1.md#b1566) stay open with this slice added to what they delivered; [B1562](m1.md#b1562) (the closed
+[B1566](m1.md#b1566) stay open with this slice added to what they delivered; [B1562](#x1034--roles-name-reasons-and-go-renders-diagnostics) (the closed
 role reasons and the transport fault classifier stay with audit 010 package WP7.17), [B235](backlog.md#b235)
 (the diagnostic's Subject and Origin members are a public JSON change for a later package) and
-[B324](backlog.md#b324) (the orphan-acknowledged delete's list waits for B591's inventory) keep what they owe.
+[B324](#x1041--one-owned-inventory) (the orphan-acknowledged delete's list waits for B591's inventory) keep what they owe.
 **Exit evidence:** `TestEveryStopExitIsAdmitted`, `TestOnlyAVariableStopTakesARaiseSiteRemedy`,
 `TestTheDeadEndTablesAreTheCatalogs`, `TestAFinalizedOperationAdmitsExactlyTheRelaxationsItFroze` and the
 kill-harness exit mode; contract unchanged. **Open:** none.
@@ -20583,7 +20583,7 @@ case per rule that failed before the change; where the changed-package Go tests 
 a load average near 100 to 190 no assertion had failed, and the package passed rerun alone;
 `TestEveryKeptHostRemovalFreezesIntoAValidPlan` fails 35 times with the old impacts planted back, and
 `TestForeignClustersEndWhenTheWideningStopsNarrowing` fails on its 10-second guard with the old loop.
-**Limitations:** [B2194](m1.md#b2194), [B2195](m1.md#b2195) and [B2196](m1.md#b2196) (the other refusals, the
+**Limitations:** [B2194](m1.md#b2194), [B2195](m1.md#b2195) and [B2196](#x1021--changeinput-exits-through-admitchange-finishes-tf-w9) (the other refusals, the
 whole-destroy remedies and the typed exit); the refusal of a corpus plan that cannot be read was caused by the
 Ceph impact bound fixed here, so that owed item is withdrawn. [B1895](m2.md#b1895), [B623](m1.md#b623) and
 [B2045](m1.md#b2045) stay open. **Exit evidence:** `TestEveryKeptHostRefusalNamesTheComputedExit`,
@@ -20880,7 +20880,7 @@ lab check was possible in-tree.
 
 ## X938 — The durable records are cataloged and every remedy names a supported exit
 
-**Carries:** [B103](backlog.md#b103) and [B522](backlog.md#b522) stay parked; B2160 found and completed here. **Owner:** Workspace and State reconciliation.
+**Carries:** [B103](backlog.md#b103) and [B522](#x1042--one-view-source-for-machines) stay parked; B2160 found and completed here. **Owner:** Workspace and State reconciliation.
 **Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.17 (TR-W1, absorbing audit 009 P3.3).
 
 Bootwright supports no restore of its store, records, keyrings or catalog and does not detect one (the audit's
@@ -20900,7 +20900,7 @@ undetected and adds the Durable records catalog (owner, bound, retirement and ex
 damaged, for every record kind, including the context configuration, the host trust, the session policy and
 the setup subtree), owner and what-frees-one columns on the bounds tables, and a Traversal and bounds section
 of its own; the managed OS page gains Host-side records. The state-reconciliation page states today's receipt
-rule, the CLI output page the Machine lifecycle position rule ([B522](backlog.md#b522) stays parked), and the
+rule, the CLI output page the Machine lifecycle position rule ([B522](#x1042--one-view-source-for-machines) stays parked), and the
 secrets page counts one version per changed produced output. Changed goldens are lifecycle presentation
 goldens (the remedies only); no contract, plan, digest or record fixture moved.
 
@@ -20917,14 +20917,14 @@ supported exit), [B2159](m1.md#b2159) (two Python guards still say "restore its 
 `ansible/` moves the automation digest), [B2162](m2.md#b2162) (a supported rewrite of a damaged sign-on
 suspension record), [B2167](m1.md#b2167) (store damage with no supported exit), [B2168](m1.md#b2168) (unsafe
 store entries still ask for a removal by hand). [B103](backlog.md#b103) (explicit complete-store restore) and
-[B522](backlog.md#b522) stay parked. **Exit evidence:** `TestDocumentedBoundsMatchCode`,
+[B522](#x1042--one-view-source-for-machines) stay parked. **Exit evidence:** `TestDocumentedBoundsMatchCode`,
 `TestACountingRowNamesItsOwnerAndWhatFreesOne`, `TestTheRecordCatalogNamesEveryDurableRecordKind` (with
 `TestAnUncatalogedHostPathFails`), `TestEveryCatalogedRemedyNamesASupportedExit` and
 `TestNoOperatorStringOffersABackupRestore`; contract unchanged. **Open:** none.
 
 ## X939 — The audit 010 direction is recorded and every later package has an item
 
-**Carries:** no item closed; [B2086](m1.md#b2086), [B568](backlog.md#b568) and the decisions D153, D155, D211 and D288 gain pointers. **Owner:** Specification maintenance.
+**Carries:** no item closed; [B2086](#x1020--one-change-admission-with-claims), [B568](backlog.md#b568) and the decisions D153, D155, D211 and D288 gain pointers. **Owner:** Specification maintenance.
 **Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.18 (audit 009 P3.1).
 
 The orchestrator records the owner's direction of [D298](backlog.md#d298) in the specs and gives every later
@@ -20933,12 +20933,12 @@ package an item. project.md states the change route of D298 (19): taking an obje
 an apply realized; the lifecycle unit, the expansion rule and the add-on, add-on coverage and OpenShift
 coverage pages say the same. The two rules D298 (8) and (19) add (an inert-only edit settling with no step,
 and the restoring apply refusing an edit no step carries out) are Not yet met paragraphs tracked as
-[B2145](m1.md#b2145) and [B2086](m1.md#b2086), and the random `ownershipId` of D298 (9) is the target of the
+[B2145](#x1024--declared-field-classes-and-the-inert-claim) and [B2086](#x1020--one-change-admission-with-claims), and the random `ownershipId` of D298 (9) is the target of the
 context identity paragraph tracked as [B568](backlog.md#b568); Q130 reads answered by D298, and D153, D155,
 D211 and D288 each gain a "Revised by D298" line. Items [B2068](#x979--the-contract-suite-runs-every-effect-property-on-the-former-completedfrom-rows) to [B2140](m1.md#b2140), 73 in
 all, open one item for each package of phases 5 to 9 that carried none (68 on M1, two on M2, three on M3),
 each row needing the owner's authorization of its phase and each section carrying the package's full outcome;
-the field-class item opened as B2141 and was renumbered [B2145](m1.md#b2145) when other sessions landed B2141
+the field-class item opened as B2141 and was renumbered [B2145](#x1024--declared-field-classes-and-the-inert-claim) when other sessions landed B2141
 to B2144. The deferred pages keep only undelivered design: `staged-destroy.md` keeps the log-area bound, the
 per-stage preview header and one table of what a staged scope still refuses; the apply-scenario seam moves to
 an "Adding an apply scenario" section of the state-reconciliation page, written to the code. The open session
@@ -20957,7 +20957,7 @@ authorization of its phase. **Exit evidence:** `make docs-check` over the new ro
 
 ## X940 — The lifecycle contract states the apply scenarios and lineage rules as built
 
-**Carries:** no item; [B2147](m1.md#b2147) and [B2149](m1.md#b2149) found here. **Owner:** State reconciliation.
+**Carries:** no item; [B2147](m1.md#b2147) and [B2149](#x1020--one-change-admission-with-claims) found here. **Owner:** State reconciliation.
 **Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.19 (audit 009 P3.2).
 
 The lifecycle contract says what the code does, corrected in place. The operation-mode list is one closed
@@ -20979,7 +20979,7 @@ every stage and defer staged-destroy words` (shared with
 [X941](delivered.md#x941--each-lifecycle-word-is-defined-once-in-the-glossary)). **Gates:** each commit passed
 `make docs-check`; `make focus` ran once over the lane's final tree and again over the integrated tree, where
 it failed only on a spec section over its byte budget (fixed without raising a budget) and then passed.
-**Limitations:** [B2147](m1.md#b2147) (the additive admission as one closed table) and [B2149](m1.md#b2149) (a
+**Limitations:** [B2147](m1.md#b2147) (the additive admission as one closed table) and [B2149](#x1020--one-change-admission-with-claims) (a
 test holding the scenario table to `admittedApply`); the `trimmed()` lost-record change (B1564), the preview
 Next after a scoped apply and the renames stay out of scope. **Exit evidence:** `make docs-check` over the
 table and its links. **Open:** none.
@@ -21122,10 +21122,10 @@ where it failed only on a spec section over its byte budget (fixed without raisi
 
 ## X947 — Two Not yet met lines and a removal order sentence match the code
 
-**Carries:** [B571](backlog.md#b571) and [B1304](backlog.md#b1304) stay open and narrowed in text. **Owner:** Specification maintenance.
+**Carries:** [B571](#x1027--one-quiescence-rule-over-consumer-edges) and [B1304](backlog.md#b1304) stay open and narrowed in text. **Owner:** Specification maintenance.
 **Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.26 (TS-P04).
 
-The Not yet met line of [B571](backlog.md#b571) predated the entry power check: every managed target Machine,
+The Not yet met line of [B571](#x1027--one-quiescence-rule-over-consumer-edges) predated the entry power check: every managed target Machine,
 a bare-metal one included, must read off once at entry, so a retained bare-metal host cannot be running under
 a destroy, while the capability still answers quiescent because its removal retains the Machine. What remains
 is a provided host, which the check leaves available and proves no stop. The substrates routing-table
@@ -21136,7 +21136,7 @@ boot-time gap. Text only.
 power reading is the only stop proof it gives`. **Gates:** each commit passed `make docs-check`; `make focus`
 ran once over the lane's final tree and again over the integrated tree, where it failed only on a spec section
 over its byte budget (fixed without raising a budget) and then passed. **Limitations:** none;
-[B571](backlog.md#b571) and [B1304](backlog.md#b1304) keep their outcomes. **Exit evidence:** `make
+[B571](#x1027--one-quiescence-rule-over-consumer-edges) and [B1304](backlog.md#b1304) keep their outcomes. **Exit evidence:** `make
 docs-check` over the Not yet met links. **Open:** none.
 
 ## X948 — What a done staged destroy releases and withdraws is listed
@@ -21180,7 +21180,7 @@ remedy of `apply.restore-adds-new` names only an add-on instance) and [B2164](m1
 
 ## X950 — General contract sentences name their exceptions
 
-**Carries:** [B104](backlog.md#b104) and B1797 keep their statuses. **Owner:** Specification maintenance.
+**Carries:** [B104](#x1059--secret-custody-and-rotation) and B1797 keep their statuses. **Owner:** Specification maintenance.
 **Date:** 2026-12-03. **Authority:** [D298](backlog.md#d298): audit 010 phase 4, package WP4.29 (TS-P08).
 
 General contract sentences name their stated exceptions. Mutation safety's "lost-reply adoption is the one
@@ -21913,3 +21913,295 @@ One `RemovalLoci` port replaces `RemovalAbandoner` and `RemovalRelaxer`, and the
 **Commits:** `fix(ceph): clean the kept root of a waived root erase`; `feat(ceph): waive an uncovered OSD disk's erase in an attended destroy`; `fix(lifecycle)!: freeze every waived machine's retained line`; `fix(ceph): honour a disk waiver only where its step froze it`; `docs(cli): name the ceph disk waiver among the attended relaxations`; `style(lifecycle): format the staged disk waiver test`; `docs(specs): point plan.controller-order at its new stop section`. **Gates:** `TestTheCephDiskWaiverAsksAtTheTerminalAndListsEachDisk`, `TestAWaivedCephDiskPassesThePhysicalRetirementOnlyUnderItsWaiver` and the kept-root cleanup tests each failed on their planted regression (one retain part per step, the locus offered on covered hosts, a prompt without its disk list). On the integration tip: every one of the 111 commits builds and vets alone; `scripts/check-commits` passes over main to HEAD; `make docs-check` passes; `make focus` passed every package but `cmd/bootwright`, which timed out at ten minutes under load, and that package passed alone (`./scripts/go test -p 4 -timeout 40m`, 1036 s); `tools/golden_guard.py` over main to HEAD exits 0 with the destroy-plan fixtures and the named goldens allowed; a review of the integrated window in three areas found nothing blocking. **Limitations:** B2083 and B2066 are complete in-tree; the covered-disk case has no waiver part ([B2335](m2.md#b2335), an owner question); the composed destroy stops at the preview ([B2377](m2.md#b2377)); a mixed cluster whose every erased root is waived still does not retire ([B2381](m2.md#b2381)). **Open:** what the limitations name.
 
 **Acceptance:** a lab physical-Ceph destroy with a waived OSD disk shows the disk-list confirmation and the cluster retired with the data left, in [B2084](m1.md#b2084) (recommended, not required).
+
+## X1018 — Dependency guard in the store
+
+**Carries:** B569 completed. **Owner:** State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.1.
+
+**Commits:** `72eb97c6f`, `a4df88128`, `1ebb1db17`, `ad33075a4`, `b7293eba8`.
+
+## X1019 — One typed field delta and an honest diff
+
+**Carries:** B2085 completed. **Owner:** State reconciliation and CLI. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.2.
+
+**Commits:** `a51db7bca`, `50d4befbb`, `650f0ae21`, `9e23b3ac5`, `c523e3237`, `fb2e5f8d5`, `f39b22a4b`, `a63e3651a`.
+
+## X1020 — One change admission with claims
+
+**Carries:** B2086, B2149 completed. **Owner:** State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.3.
+
+**Commits:** `7a5451bfd`, `52b8a0067`, `176188331`, `acf11636c`, `0fd7e3f38`, `3a964142e`, `363ca5f1c`, `b3d363f1e`, `562ad4609`, `543f74c42`, `4faa80b95`.
+
+## X1021 — ChangeInput exits through admitChange (finishes TF-W9)
+
+**Carries:** B2087, B2196 completed. [B2194](m1.md#b2194), [B2183](m1.md#b2183), [B2177](m1.md#b2177) partly met. **Owner:** State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.4.
+
+**Commits:** `67098f4ce`, `7c258f1aa`, `c730d2ecb`, `0cbf9f9cf`, `2a15bdb68`.
+
+## X1022 — Lifecycle input and continuation identity
+
+**Carries:** B428, B434, B579 completed. **Owner:** Managed OS. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.5.
+
+**Commits:** `dc7a267af`, `e1bfe1dcd`, `1b7935703`, `732f67b74`, `ad33075a4`.
+
+## X1023 — Settle a trimmed context whose input dropped what was taken back
+
+**Carries:** [B1869](m1.md#b1869) operator acceptance. **Owner:** Reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.6.
+
+**Commits:** `9e4e1f115`, `be343e1c5`, `e9cacaf4d`, `147671286`, `f572dabed`, `6f82c52a8`.
+
+## X1024 — Declared field classes and the inert claim
+
+**Carries:** B2145 completed. **Owner:** State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.7.
+
+**Commits:** `a25977d69`, `c2b25bc5f`, `db0896bb9`, `1d114ea94`, `b08170739`, `4faa80b95`.
+
+## X1025 — Per-closure installation
+
+**Carries:** [B2088](m1.md#b2088) operator acceptance. **Owner:** State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.8.
+
+**Commits:** `303845c02`, `ca06abd04`, `708e4e395`, `070a166a4`, `665176057`, `d94670f95`, `7b67a150e`, `71b30315b`, `84db5756c`, `543f74c42`, `f572dabed`, `e7ed1aca6`, `5eaae7099`.
+
+## X1026 — Plan bound derived from store bytes
+
+**Carries:** B2089 completed. **Owner:** State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.9.
+
+**Commits:** `07fb3bee2`, `9c3cc581a`, `2519794e5`, `833063678`, `9760be33e`, `d13e97f84`, `7f1653d8e`, `ddfdeb99c`, `543f74c42`, `147671286`.
+
+## X1027 — One quiescence rule over consumer edges
+
+**Carries:** B571 completed. **Owner:** Infrastructure services and Substrate. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.10.
+
+**Commits:** `2b9b94fa2`, `cdff40d9e`, `65736d9d8`, `cb1b313fc`, `630f9feb8`, `af95ac68d`, `ad33075a4`.
+
+## X1028 — Remains after this destroy
+
+**Carries:** [B2090](m1.md#b2090) operator acceptance. **Owner:** State reconciliation and CLI. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.11.
+
+**Commits:** `c0b4a25fb`, `9e0fb0374`, `32d120cfd`, `5d63412be`, `2bdc54b8d`, `147671286`, `a9d07e335`, `28a39041e`.
+
+## X1029 — Bare-metal installation media residue
+
+**Carries:** B2091 completed. **Owner:** Container cluster and Machine. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.12.
+
+**Commits:** `256eea0d0`, `9b68837dd`.
+
+## X1030 — Installer VIP proof on every arm
+
+**Carries:** [B927](m3.md#b927) operator acceptance. **Owner:** Container cluster and Substrate. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.13.
+
+**Commits:** `1c76d8293`, `7f5df54a6`, `0b3b5d954`.
+
+## X1031 — Machine arm face and arm contract table
+
+**Carries:** [B2092](m1.md#b2092) operator acceptance. **Owner:** Substrate. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.14.
+
+**Commits:** `bee62569e`, `d7237b3d0`, `1d17d32cb`, `09c58f606`, `21295193b`, `e8c6bda94`, `7d17cb22a`.
+
+## X1032 — One domain owner per uniqueness fact
+
+**Carries:** B999, B1182, B777 completed. [B1775](m4.md#b1775) operator acceptance. **Owner:** Add-ons. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.15.
+
+**Commits:** `92ec4531c`, `5aecdd0f1`, `28816fc03`, `5ea032cdf`, `e8c6bda94`, `7d17cb22a`.
+
+## X1033 — Lifecycle duties and exemptions
+
+**Carries:** [B1707](m1.md#b1707) partly met. **Owner:** Managed OS. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.16.
+
+**Commits:** `642669750`, `65e6a1a0a`, `af95ac68d`, `9af95de81`, `74e4648c6`, `482661ec5`, `ad33075a4`, `5fe350d6c`, `386ed8e17`, `d19481eb2`.
+
+## X1034 — Roles name reasons and Go renders diagnostics
+
+**Carries:** B1784, B245, B1089, B1562, B419 completed. **Owner:** Managed OS. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.17.
+
+**Commits:** `6af68c635`, `776b338f8`, `4a12eed97`, `85d99bbd5`, `63b9acf97`, `adbd5c2c3`, `07136e2c3`, `f0a351d90`, `21295193b`, `28a39041e`, `b6a242724`.
+
+## X1035 — Failure surface and masked values
+
+**Carries:** [B341](backlog.md#b341) partly met. **Owner:** State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.18.
+
+**Commits:** `78414c348`, `b6a242724`.
+
+## X1036 — Field coverage record
+
+**Carries:** B601, B603, B611 completed. [B1174](backlog.md#b1174) partly met. **Owner:** Substrate. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.19.
+
+**Commits:** `ba496e183`, `54590fc92`, `98c755603`, `5e0d9c3c6`, `6aa114ef8`, `e8c6bda94`.
+
+## X1037 — Live comparison coverage
+
+**Carries:** B604 completed. [B602](m1.md#b602), [B605](m2.md#b605) operator acceptance. **Owner:** Container cluster. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.20.
+
+**Commits:** `5f91c0883`, `886cf78b7`, `3ffd9ee31`, `f6adbe3de`, `e8c6bda94`.
+
+## X1038 — Borrowed readiness re-proof
+
+**Carries:** B2093 completed. **Owner:** State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.21.
+
+**Commits:** `160fc149d`, `240aeaea8`, `a224dbcd7`, `d208f8643`, `9cdbc8f54`, `fb1e884ed`, `c440791ea`, `ad33075a4`, `c3e96b994`, `6f82c52a8`, `b7293eba8`.
+
+## X1039 — The context is the fault domain
+
+**Carries:** B325, B226, B363 completed. **Owner:** Workspace. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.22.
+
+**Commits:** `0f8d0458a`, `52e627409`, `dc59656c8`, `658f76acc`, `56c5cdc2a`, `147671286`, `a9d07e335`, `b7293eba8`.
+
+## X1040 — Typed output reference and run hold
+
+**Carries:** B1424, B545 completed. **Owner:** CLI, with State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.23.
+
+**Commits:** `de792f5a5`, `5566fb050`, `327f4c770`, `b08170739`, `45deea262`.
+
+## X1041 — One owned inventory
+
+**Carries:** B591, B324 completed. **Owner:** State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.24.
+
+**Commits:** `7b1da56ea`, `5bd3b7855`, `310afed14`, `7d625e7c9`, `733673349`, `b08170739`, `09c58f606`, `45deea262`, `7d17cb22a`, `c6a8266a9`.
+
+## X1042 — One view source for Machines
+
+**Carries:** B522, B578 completed. **Owner:** Machine inventory, with CLI. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.25.
+
+**Commits:** `ddbdf22e0`, `fddaf16df`, `198efe8dc`, `c6a8266a9`.
+
+## X1043 — Honest enrollment receipt
+
+**Carries:** [B2094](m1.md#b2094) partly met. **Owner:** Machine enrollment. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.26.
+
+**Commits:** `afd96de02`, `ad8d270b5`, `543f74c42`.
+
+## X1044 — Receipt contract for every capability
+
+**Carries:** [B2095](m1.md#b2095) partly met. **Owner:** State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.27.
+
+**Commits:** `9d1d317a0`, `7bc177077`, `9938ff815`, `2a976bdb9`, `feb0f8d8d`, `9714a97f3`, `230391eb8`, `0e3561d84`, `dc7c38be5`, `30c123b22`, `1f2609276`, `7e6c055c8`, `8b0fd8bd4`, `9f3978979`, `f976272ad`, `385485364`, `beba9de1d`, `7e315b16b`, `5f7fea934`, `3f8aae430`, `543f74c42`, `ad33075a4`, `c3e96b994`.
+
+## X1045 — Canonical command form
+
+**Carries:** B1219, B2010 completed. **Owner:** CLI, with agent guidance. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.28.
+
+**Commits:** `b93fd3595`, `48d87c3b1`, `4faa80b95`, `5eaae7099`.
+
+## X1046 — Owner-run journeys as e2e cases and captured host facts
+
+**Operator qualification:** [B2419](m1.md#b2419).
+
+**Carries:** B452 completed. [B463](backlog.md#b463), [B681](backlog.md#b681), [B433](backlog.md#b433), [B451](backlog.md#b451) partly met. [B1125](m4.md#b1125), [B761](m4.md#b761), [B766](m4.md#b766), [B1118](m1.md#b1118) operator acceptance. **Owner:** Each spec's and test's owner. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.29.
+
+**Commits:** `75250cabd`, `54d3f019d`, `937a1952a`, `3b1cb3d27`, `748572c37`, `fa552e758`, `926245d7a`, `28a39041e`.
+
+## X1047 — GitLab acceptance profile
+
+**Carries:** [B768](m4.md#b768) partly met. **Owner:** Add-ons, with Storage and Container cluster. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.30.
+
+**Commits:** `900598985`.
+
+## X1048 — Bounded lease waits, holder records and command pairs
+
+**Carries:** B2096 completed. **Owner:** Workspace and CLI. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.31.
+
+**Commits:** `83b76f60b`, `49ec284b7`, `33d7b407f`, `6cb621440`, `fe9db2a49`, `9c310ba58`, `578671c18`, `a9d07e335`, `cbdf920e3`, `6f82c52a8`.
+
+## X1049 — One structured and screen result
+
+**Carries:** B2097 completed. **Owner:** CLI. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.32.
+
+**Commits:** `9a648b24c`, `e2b0f40c4`, `107725e5a`, `ee07f65aa`, `dd6b8b040`, `7068c52a6`, `dbaa83d2f`, `743042415`, `54f65cb51`, `1b3151fb7`, `124841508`, `20a452e8e`, `b08170739`, `4faa80b95`, `28a39041e`, `c6a8266a9`.
+
+## X1050 — Status, guard and handoff tell the truth
+
+**Carries:** B2098 completed. **Owner:** CLI. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.33.
+
+**Commits:** `c54c1e2a2`, `9169ceec9`, `ea5706874`, `490c920ae`, `1904e60c7`, `147671286`, `a9d07e335`.
+
+## X1051 — History shows what the store already holds
+
+**Carries:** B2099 completed. **Owner:** CLI. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.34.
+
+**Commits:** `2a838998d`, `c52e7c3c4`, `3a20a608d`, `6c14a6ade`, `b08170739`, `45deea262`, `5eaae7099`, `c6a8266a9`.
+
+## X1052 — Logs sweep (Low findings)
+
+**Carries:** B2100 completed. **Owner:** CLI. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.35.
+
+**Commits:** `fb63bb938`, `3a8330db9`, `e3c605070`, `186f1919a`, `28a39041e`.
+
+## X1053 — Typed exits from the lifecycle decision
+
+**Carries:** [B2101](m1.md#b2101) operator acceptance. **Owner:** CLI and State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.36.
+
+**Commits:** `a72d22382`, `8b3443f86`, `64c7b7cb1`, `65289d1da`, `d4c27eb44`, `147671286`, `f572dabed`, `5eaae7099`.
+
+## X1054 — Unified exit statuses
+
+**Carries:** B2102 completed. **Owner:** CLI. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.37.
+
+**Commits:** `cb18ff73a`, `aec99d37e`, `624c3ec4f`, `317d43af7`, `147671286`, `6f82c52a8`.
+
+## X1055 — Capability and runner sweep
+
+**Carries:** B2103 completed. **Owner:** Substrate and Managed OS. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.38.
+
+**Commits:** `c112c2f39`, `244d71708`, `74cd936cd`, `3ad12eb06`, `be9a5dfde`, `69243b004`, `21295193b`, `b6a242724`, `7d17cb22a`.
+
+## X1056 — Definition observation certainty
+
+**Operator qualification:** [B2420](m1.md#b2420).
+
+**Carries:** [B576](backlog.md#b576) partly met. **Owner:** Substrate. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.39.
+
+**Commits:** `a359c5d36`, `4ce0fa617`.
+
+## X1057 — Libvirt routing and network observation
+
+**Carries:** B266, B1302, B610 completed. [B1778](m1.md#b1778) operator acceptance. **Owner:** Substrate. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.40.
+
+**Commits:** `4ce0fa617`, `0dab1707f`, `779227cfe`, `88159b597`, `391b30683`.
+
+## X1058 — Operator gates for effectful commands
+
+**Carries:** [B1180](m1.md#b1180) operator acceptance. **Owner:** Machine and State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.41.
+
+**Commits:** `1115c800b`, `9052e14a1`, `856400173`.
+
+## X1059 — Secret custody and rotation
+
+**Carries:** B1771, B392 and B670 completed. B104 partly met with compaction in [B2399](backlog.md#b2399). [B462](m3.md#b462) operator acceptance. **Owner:** Secrets. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.42.
+
+**Commits:** `a5f61a4c6`, `9f0f61c02`, `0173569df`, `864e81063`.
+
+## X1060 — Ceph delegated host preparation
+
+**Carries:** B661, B1551, B1552 completed. **Owner:** Ceph host runtime image profile. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.43.
+
+**Commits:** `14814f85f`, `b437fee14`, `9e2445409`.
+
+## X1061 — Controller runtime and elevation
+
+**Carries:** B414, B1780, B348, B345, B1782 completed. [B563](backlog.md#b563) partly met. **Owner:** Controller setup. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.44.
+
+**Commits:** `012e66688`, `ead6bfd15`, `b0dcb4564`, `2f850d6f7`, `755f3313f`, `1c70cc3ff`, `f76951070`, `a9d07e335`.
+
+## X1062 — Add-on approval and evidence
+
+**Carries:** [B758](m4.md#b758) partly met. [B1130](m4.md#b1130) operator acceptance. **Owner:** Container cluster, with Add-ons. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.45.
+
+**Commits:** `7353235fa`, `38fa742d5`.
+
+## X1063 — Controller tool selection and retirement
+
+**Carries:** B1092 and B1781 completed. B676 partly met with the frozen member in [B2415](backlog.md#b2415). [B1154](m1.md#b1154) operator acceptance. **Owner:** Controller and Verification tooling. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.46.
+
+**Commits:** `6c3f87f25`, `35afe0eb0`, `2fe0984f6`, `d0a392c06`, `783d09e0a`, `a9d07e335`.
+
+## X1064 — Shared host-side locks
+
+**Carries:** B2104 completed. **Owner:** Reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.47.
+
+**Commits:** `35efa7430`, `f0c55ccae`, `77be2587d`, `a9d07e335`.
+
+## X1065 — One bounded lineage reader and lifecycle guards
+
+**Carries:** B2105 completed. **Owner:** State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.48.
+
+**Commits:** `8a9201afe`, `21aee726f`, `5147109cb`, `38f1d371e`, `45deea262`, `7d17cb22a`.
