@@ -22,6 +22,7 @@ REFUSALS = ("target-unanswered", "hardware-mismatch", "identity-mismatch", "mach
             "node-unreachable", "root-volume-mismatch")
 CLUSTER_REFUSALS = ("wait-host-error", "wait-budget-spent", "wait-timeout", "wait-stalled", "wait-unclassified",
                     "wait-restore-refused", "media-release-unproved")
+VIP_SLOTS = ("api", "api-int", "ingress")
 MAX_NODE = 999
 MAX_NAMES = 128
 
@@ -144,8 +145,14 @@ def unproved(found, unplaced=()):
 
 
 def refused(arguments):
-    """The reason a node's refusal is named by: the refusal and the node's position."""
-    reason, node = arguments.get("reason"), arguments.get("node")
+    """Name a declared cluster, node, or VIP refusal without arbitrary text."""
+    reason, node, slot = arguments.get("reason"), arguments.get("node"), arguments.get("slot")
+    if reason == "vip-answered":
+        if node is None and slot in VIP_SLOTS:
+            return "vip-answered-" + slot
+        raise ValueError("refused VIP slot")
+    if slot is not None:
+        raise ValueError("unexpected VIP slot")
     if reason in CLUSTER_REFUSALS and node is None:
         return reason
     if reason not in REFUSALS:

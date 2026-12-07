@@ -32,6 +32,11 @@ options:
     description: The position in the frozen request of the node a refused phase names.
     type: int
     required: false
+  slot:
+    description: The installer VIP slot for a C(vip-answered) refusal.
+    type: str
+    choices: [api, api-int, ingress]
+    required: false
   identity:
     description:
       - The cluster identity this operation's own installer recorded, which a

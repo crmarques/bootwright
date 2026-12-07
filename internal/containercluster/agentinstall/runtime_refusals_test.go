@@ -35,3 +35,24 @@ func TestRootVolumeRefusalNamesOnlyTheNodeAndTheApply(t *testing.T) {
 		t.Fatalf("root volume refusal = %+v", got)
 	}
 }
+
+func TestPreBootVIPRefusalsNameEveryFrozenSlot(t *testing.T) {
+	_, request, _ := onlyRequests(t, compactCatalog())
+	command := "bootwright apply --context lab --authorize data-loss=approved"
+	refusals := preBootRefusals("lab", command, request)
+	if len(request.VIPs) != 3 {
+		t.Fatalf("the install fixture needs all three slots: %+v", request.VIPs)
+	}
+	for _, vip := range request.VIPs {
+		got := diagnostics.Of(refusals["vip-answered-"+vip.Slot])
+		if len(got) != 1 || got[0].Code != "cluster.preboot-vip-refused" || got[0].Certainty != diagnostics.CertaintyPossible ||
+			!strings.Contains(got[0].Message, request.Identity.Cluster+" "+vip.Slot+" VIP "+vip.Address) ||
+			!strings.Contains(got[0].Remediation, "free the frozen VIP "+vip.Address) ||
+			!strings.HasSuffix(got[0].Remediation, command) {
+			t.Fatalf("VIP refusal for %+v = %+v", vip, got)
+		}
+	}
+	if _, exists := refusals["vip-answered-other"]; exists {
+		t.Fatal("a slot outside the frozen request has a refusal reason")
+	}
+}

@@ -3,6 +3,7 @@
   ansible.builtin.set_fact:
     containercluster_install_agent_vips_not_probed: >-
       {{ bootwright_cluster_install_request.vips | selectattr('bridge', 'equalto', '') | map(attribute='address') | list }}
+    containercluster_install_agent_refused_vip_slots: []
   changed_when: false
 
 - name: Prove the virtual IPs are free before a fresh boot
@@ -30,15 +31,56 @@
     - item.bridge | length > 0
     - containercluster_install_agent_state.powered | length == 0
 
-- name: Refuse a virtual IP whose freedom was not proved
-  ansible.builtin.fail:
-    msg: >-
-      virtual IP {{ item.item.address }} ({{ item.item.slot }}) is not proved free;
-      {{ 'answering hardware addresses: ' ~ ((item.stdout | default('') | regex_findall('(?i)(?:[0-9a-f]{2}:){5}[0-9a-f]{2}')) | unique | join(', '))
-         if item.rc | default(-1) == 1 else 'the ARP probe failed' }}.
+- name: Collect the slots refused by the on-link probe
+  ansible.builtin.set_fact:
+    containercluster_install_agent_refused_vip_slots: >-
+      {{ containercluster_install_agent_refused_vip_slots + [item.item.slot] }}
+  changed_when: false
   loop: '{{ containercluster_install_agent_vip_probes.results | default([]) }}'
   loop_control:
     label: '{{ item.item.slot }}'
   when:
     - not (item.skipped | default(false))
     - item.rc | default(-1) != 0
+
+- name: Check the installer VIP ports before a fresh boot
+  ansible.builtin.wait_for:
+    host: '{{ item.address }}'
+    port: '{{ 443 if item.slot == "ingress" else 6443 }}'
+    state: started
+    connect_timeout: 1
+    timeout: 3
+  loop: '{{ bootwright_cluster_install_request.vips }}'
+  loop_control:
+    label: '{{ item.slot }} {{ item.address }}'
+  register: containercluster_install_agent_vip_connects
+  changed_when: false
+  failed_when: false
+  when:
+    - containercluster_install_agent_state.powered | length == 0
+    - containercluster_install_agent_refused_vip_slots | length == 0
+
+- name: Collect the slots whose TCP ports answered
+  ansible.builtin.set_fact:
+    containercluster_install_agent_refused_vip_slots: >-
+      {{ containercluster_install_agent_refused_vip_slots + [item.item.slot] }}
+  changed_when: false
+  loop: '{{ containercluster_install_agent_vip_connects.results | default([]) }}'
+  loop_control:
+    label: '{{ item.item.slot }}'
+  when:
+    - not (item.skipped | default(false))
+    - item.state | default('') == 'started'
+
+- name: Publish the first refused installer VIP
+  bootwright.core.containercluster_install_protocol:
+    phase: refused
+    reason: vip-answered
+    slot: '{{ containercluster_install_agent_refused_vip_slots | first }}'
+  when: containercluster_install_agent_refused_vip_slots | length > 0
+  no_log: true
+
+- name: Stop before handing the media to a node when a VIP check refused
+  ansible.builtin.fail: {}
+  when: containercluster_install_agent_refused_vip_slots | length > 0
+  no_log: true

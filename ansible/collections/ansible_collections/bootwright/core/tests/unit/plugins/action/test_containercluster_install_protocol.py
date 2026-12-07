@@ -132,6 +132,15 @@ def test_a_nodes_pre_boot_refusal_is_named_under_its_position(node, monkeypatch)
     assert published == [{"phase": "refused", "reason": "machine-running-node-%s" % node}]
 
 
+@pytest.mark.parametrize("slot", ["api", "api-int", "ingress"])
+def test_a_preboot_vip_refusal_is_named_under_its_slot(slot, monkeypatch):
+    published = []
+    monkeypatch.setattr(protocol, "emit", lambda message, **kwargs: published.append(message))
+    result = action({"phase": "refused", "reason": "vip-answered", "slot": slot}).run(task_vars={})
+    assert result == {"changed": False}
+    assert published == [{"phase": "refused", "reason": "vip-answered-" + slot}]
+
+
 # A reason or node Go gave no diagnostic for would break the runner's protocol,
 # so the task fails before it publishes anything.
 @pytest.mark.parametrize("args", [
@@ -145,6 +154,10 @@ def test_a_nodes_pre_boot_refusal_is_named_under_its_position(node, monkeypatch)
     {"reason": "identity-mismatch", "node": "01"},
     {"reason": "identity-mismatch", "node": "1 "},
     {"reason": "identity-mismatch", "node": 1.0},
+    {"reason": "vip-answered", "slot": "outside"},
+    {"reason": "vip-answered"},
+    {"reason": "vip-answered", "node": 1, "slot": "api"},
+    {"reason": "machine-running", "node": 1, "slot": "api"},
 ], ids=repr)
 def test_a_refusal_no_node_diagnostic_names_is_never_published(args, monkeypatch):
     published = []

@@ -661,6 +661,22 @@ func preBootRefusals(contextName, continuation string, request InstallRequest) m
 			refusals[nodeRefusal(reason, index)] = refused
 		}
 	}
+	if continuation == "" {
+		continuation = "the recorded apply command"
+	}
+	for _, vip := range request.VIPs {
+		switch vip.Slot {
+		case "api", "api-int", "ingress":
+			cluster := request.Identity.Cluster
+			message := "OpenShiftCluster/" + cluster + " " + vip.Slot + " VIP " + vip.Address + " answered before boot"
+			remedy := "free the frozen VIP " + vip.Address
+			if vip.Bridge != "" {
+				message += " or the required ARP check on " + vip.Bridge + " could not complete"
+				remedy += " or restore the controller bridge " + vip.Bridge
+			}
+			refusals["vip-answered-"+vip.Slot] = clusterBootVIPRefused.Fail(message, remedy+", then repeat "+continuation)
+		}
+	}
 	return refusals
 }
 
