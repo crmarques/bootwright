@@ -1113,7 +1113,7 @@ func TestOperationAreaLocationIsWhereItWrites(t *testing.T) {
 
 func TestARecreatedDirectoryOnTheSameInodeIsAnotherIncarnation(t *testing.T) {
 	t.Parallel()
-	first := formatIncarnation(64768, 1234, directoryBirth{born: true, seconds: 1761490000, nanos: 5})
+	first := formatDirectoryIdentity(64768, 1234, directoryBirth{born: true, seconds: 1761490000, nanos: 5}.identity())
 	if first != "64768:1234:b1761490000.000000005" {
 		t.Fatalf("incarnation = %q", first)
 	}
@@ -1122,7 +1122,7 @@ func TestARecreatedDirectoryOnTheSameInodeIsAnotherIncarnation(t *testing.T) {
 		"an inode generation alone": {generation: 1761490000},
 		"another inode generation":  {generation: 7},
 	} {
-		if got := formatIncarnation(64768, 1234, birth); got == first || got == formatIncarnation(64768, 1234, directoryBirth{generation: 8}) {
+		if got := formatDirectoryIdentity(64768, 1234, birth.identity()); got == first || got == formatDirectoryIdentity(64768, 1234, directoryBirth{generation: 8}.identity()) {
 			t.Fatalf("%s: incarnation %q is not told apart", name, got)
 		}
 	}

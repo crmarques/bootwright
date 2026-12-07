@@ -87,7 +87,7 @@ func (t *lifecycleTransaction) trackClientArea(area *controllerBundleArea) {
 
 func (t *lifecycleTransaction) clientAreaMode(reservation controllerBundleReservation) string {
 	for _, current := range t.current.Load().bundles {
-		if current.ID == reservation.ID && current.DirectoryDevice == reservation.DirectoryDevice && current.DirectoryInode == reservation.DirectoryInode {
+		if current.ID == reservation.ID && current.DirectoryDevice == reservation.DirectoryDevice && current.DirectoryInode == reservation.DirectoryInode && current.DirectoryBirth == reservation.DirectoryBirth {
 			return current.Mode
 		}
 	}
@@ -109,6 +109,9 @@ const clientBoundRemedy = "delete a context this host no longer needs with bootw
 // directory exists, so a crash leaves this store's own recognizable intent
 // rather than an orphan no publication can explain.
 func (t *lifecycleTransaction) attributeClientArea(ctx context.Context, id string, fresh, interrupted bool) error {
+	if _, err := directoryBirthOf(t.base.root); err != nil {
+		return err
+	}
 	if fresh {
 		if len(t.stored.bundles) >= maxControllerBundles {
 			return clientBoundFailure("the " + strconv.Itoa(maxControllerBundles) + " tool areas this host may hold")
@@ -130,11 +133,16 @@ func (t *lifecycleTransaction) attributeClientArea(ctx context.Context, id strin
 	}
 	defer parent.File.Close()
 	var identity syscall.Stat_t
+	var birth string
 	switch existing, err := kernel.OpenDirectory(parent, id); {
 	case err == nil:
+		defer existing.File.Close()
 		entries, listErr := kernel.DirectoryNames(existing, 1)
 		identity = existing.Identity
-		existing.File.Close()
+		birth, err = directoryBirthOf(existing)
+		if err != nil {
+			return err
+		}
 		if listErr != nil {
 			return listErr
 		}
@@ -150,7 +158,14 @@ func (t *lifecycleTransaction) attributeClientArea(ctx context.Context, id strin
 		}
 		defer dir.File.Close()
 		identity = dir.Identity
+		birth, err = t.base.store.newDirectoryBirth(ctx, dir)
+		if err != nil {
+			return err
+		}
 		if err := t.base.store.checkpoint(ctx, checkpointAfterClientAreaDirectory); err != nil {
+			return err
+		}
+		if err := dir.Verify(); err != nil {
 			return err
 		}
 	}
@@ -159,7 +174,7 @@ func (t *lifecycleTransaction) attributeClientArea(ctx context.Context, id strin
 	if index < 0 {
 		return state("controller client area reservation was lost before attribution")
 	}
-	next[index] = controllerBundleReservation{ID: id, Mode: "attributed", DirectoryDevice: uint64(identity.Dev), DirectoryInode: identity.Ino}
+	next[index] = controllerBundleReservation{ID: id, Mode: "attributed", DirectoryDevice: uint64(identity.Dev), DirectoryInode: identity.Ino, DirectoryBirth: birth}
 	return t.publishControllerState(ctx, cloneControllerState(t.stored.value), next, applyRetry(t.identity.Name), partToolAreas, checkpointBeforeClientAreaAttribution)
 }
 

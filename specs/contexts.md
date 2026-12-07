@@ -669,7 +669,8 @@ One entry of `contexts`.
 | `mode` | required | `initializing`, `ready` or `deleting`. |
 | `secretStoreType` | required | The configured secret-store type. |
 | `directoryDevice` | required | The device of the [recorded directory identity](#recorded-directory-identity). |
-| `directoryInode` | required | The inode of the recorded directory identity; zero, with a zero device, only while an initializing context's directory is unattributed. |
+| `directoryInode` | required | The inode of the recorded directory identity. This is zero with a zero device only while an initializing context's directory is unattributed. |
+| `directoryBirth` | required | The directory birth time or inode generation. An unattributed directory uses an empty value. |
 | `selectionSequence` | optional | The sequence of the latest [selection receipt](#selection-receipt); omitted until the first selection. |
 | `selectionDigest` | optional | The SHA-256 of that receipt's bytes, written exactly when `selectionSequence` is. Required once `revision` is non-empty: an entry with a revision and no pointer decodes but refuses each command that names it ([selection history](#desired-revision-selection-history)). |
 
@@ -1100,15 +1101,15 @@ of one they find; tracked as [B2047](milestones/backlog.md#b2047).
 ## Recorded directory identity
 
 A directory the registry, its Controller descriptor or the controller record's
-tool areas attribute is identified by its inode, proved at each check: the
-directory opened at its expected path, without following a link or crossing a
-mount, is the recorded one only when it has the recorded inode and the device
+tool areas attribute is identified by its inode and birth, both proved at each
+check. The directory opened at its expected path, without following a link
+or crossing a mount, must have the recorded inode and birth and the device
 of the directory that holds it, the parent's device being the one held when
 the parent was opened and the child's the one read from its own held
 descriptor.
 Every other rule of [storage](#storage-locking-and-publication), its type,
 owner, mode and link count, still applies,
-and a directory with another inode refuses as replaced
+and a directory with another inode or birth refuses as replaced
 (`TestADirectoryWithAnotherInodeStillRefusesAsReplaced`,
 `TestARecordedDirectoryIsItsInodeOnItsParentsFilesystem`). The recorded
 `directoryDevice` is written once, from the device the directory reports when
@@ -1133,10 +1134,8 @@ which execution and build receipts record, and it enters no ownership marker.
 
 Not yet met: a block-level snapshot or rollback of the store that keeps every
 inode, such as a btrfs snapshot renamed onto the path, an LVM snapshot or a
-snapper rollback, opens as the store and its state, and a freed inode that a
-recreated directory reuses on ext4 or xfs passes the registry's identity
-check; tracked as [B1346](milestones/backlog.md#b1346) and
-[B1341](milestones/backlog.md#b1341).
+snapper rollback, opens as the store and its state when it preserves the
+directory births too, tracked as [B1346](milestones/backlog.md#b1346).
 
 ## Roots beside the store
 

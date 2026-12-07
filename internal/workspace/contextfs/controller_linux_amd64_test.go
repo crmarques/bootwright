@@ -545,7 +545,7 @@ func TestControllerRecordCanonicalBoundsAndIntegrity(t *testing.T) {
 	digest, _ := value.Host.PrivateDigest()
 	value.ToolSources = []prerequisites.DependencySource{{ID: "helm-v3.17.0", URL: "https://downloads.example.test/helm.tar.gz", SHA256: strings.Repeat("b", 64), Bytes: 123}}
 	value.Bindings = []prerequisites.ControllerBinding{{Context: "example", Machine: "controller", HostDigest: digest, Tools: clientClosure}}
-	areas := []controllerBundleReservation{{ID: clientClosure, Mode: "sealed", DirectoryDevice: 1, DirectoryInode: 2}}
+	areas := []controllerBundleReservation{{ID: clientClosure, Mode: "sealed", DirectoryDevice: 1, DirectoryInode: 2, DirectoryBirth: "b1761490000.000000005"}}
 	if err := validateControllerState(value, areas); err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +575,7 @@ func TestControllerRecordCanonicalBoundsAndIntegrity(t *testing.T) {
 			t.Errorf("%s was accepted", name)
 		}
 	}
-	if err := validateControllerState(value, []controllerBundleReservation{{ID: clientClosure, Mode: "attributed", DirectoryDevice: 1, DirectoryInode: 2}}); err == nil {
+	if err := validateControllerState(value, []controllerBundleReservation{{ID: clientClosure, Mode: "attributed", DirectoryDevice: 1, DirectoryInode: 2, DirectoryBirth: "b1761490000.000000005"}}); err == nil {
 		t.Error("a binding naming an unsealed tool area was accepted")
 	}
 	if _, _, err := decodeControllerRecord(append(slices.Clone(encoded), ' ')); err == nil {

@@ -50,6 +50,10 @@ func (t *transaction) Reserve(ctx context.Context, name, environment string, con
 		}
 		record.DirectoryDevice = uint64(dir.Identity.Dev)
 		record.DirectoryInode = dir.Identity.Ino
+		record.DirectoryBirth, err = directoryBirthOf(dir)
+		if err != nil {
+			return contexts.Record{}, err
+		}
 		registry := cloneRegistry(t.registry)
 		for i := range registry.Contexts {
 			if registry.Contexts[i].Name == record.Name {
@@ -85,6 +89,9 @@ func (t *transaction) reserveContextName(ctx context.Context, name, environment,
 	}
 	if len(t.registry.Contexts) >= maxContexts {
 		return contexts.Record{}, false, state("active context limit exceeded")
+	}
+	if _, err := directoryBirthOf(t.root); err != nil {
+		return contexts.Record{}, false, err
 	}
 	owner, err := t.allocateOwnershipID()
 	if err != nil {
@@ -137,7 +144,7 @@ func (t *transaction) openContextReservation(ctx context.Context, record context
 		dir.File.Close()
 		return nil, state("context directory already exists and cannot be adopted")
 	}
-	if record.DirectoryInode != 0 && !dir.Recorded(record.DirectoryInode) {
+	if record.DirectoryInode != 0 && !recordedDirectory(dir, record.DirectoryInode, record.DirectoryBirth) {
 		dir.File.Close()
 		return nil, state("initializing context directory was replaced")
 	}
@@ -158,8 +165,11 @@ func (t *transaction) createContextDirectory(ctx context.Context, record context
 	if err != nil {
 		return nil, err
 	}
+	defer dir.File.Close()
+	if _, err := t.store.newDirectoryBirth(ctx, dir); err != nil {
+		return nil, err
+	}
 	if err := t.store.checkpoint(ctx, checkpointAfterContextDirectory); err != nil {
-		dir.File.Close()
 		return nil, err
 	}
 	runtime, makeErr := t.store.newDirectory(ctx, dir, "state")
@@ -172,39 +182,37 @@ func (t *transaction) createContextDirectory(ctx context.Context, record context
 		runtime.File.Close()
 	}
 	if makeErr != nil {
-		dir.File.Close()
 		return nil, makeErr
 	}
 	if err := t.store.checkpoint(ctx, checkpointBeforeContextPublish); err != nil {
-		dir.File.Close()
 		return nil, err
 	}
 	if err := dir.Verify(); err != nil {
-		dir.File.Close()
 		return nil, err
 	}
-	identity := dir.Identity
 	if err := renameNoReplaceAt(t.container, stageName, name); err != nil {
-		dir.File.Close()
 		return nil, err
 	}
-	dir.File.Close()
 	if err := t.store.checkpoint(ctx, checkpointAfterContextPublish); err != nil {
 		return nil, err
 	}
-	dir, err = kernel.OpenDirectory(t.container, name)
+	published, err := kernel.OpenDirectory(t.container, name)
 	if err != nil {
 		return nil, err
 	}
-	if !kernel.SameIdentity(identity, dir.Identity) {
-		dir.File.Close()
+	if !kernel.SameIdentity(dir.Identity, published.Identity) {
+		published.File.Close()
 		return nil, state("initializing context directory changed during publication")
 	}
-	if err := t.store.syncDirectory(ctx, t.container); err != nil {
-		dir.File.Close()
+	if err := verifyReservation(ctx, published, record); err != nil {
+		published.File.Close()
 		return nil, err
 	}
-	return dir, nil
+	if err := t.store.syncDirectory(ctx, t.container); err != nil {
+		published.File.Close()
+		return nil, err
+	}
+	return published, nil
 }
 
 func (t *transaction) populateContextReservation(ctx context.Context, dir *directory, config []byte) error {

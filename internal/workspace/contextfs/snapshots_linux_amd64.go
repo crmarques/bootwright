@@ -353,7 +353,7 @@ func heldContext(revision *directory, record contexts.Record) bool {
 		}
 		held = held.Parent
 	}
-	return record.DirectoryInode == 0 || held.Recorded(record.DirectoryInode)
+	return record.DirectoryInode == 0 || recordedDirectory(held, record.DirectoryInode, record.DirectoryBirth)
 }
 
 func readFrozen(ctx context.Context, m manifest, dir *directory) (desiredstate.Sources, error) {

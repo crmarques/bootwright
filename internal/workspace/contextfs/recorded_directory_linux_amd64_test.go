@@ -3,6 +3,7 @@
 package contextfs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
@@ -56,6 +57,72 @@ func renumberRecordedDevices(t *testing.T, store *Store) int {
 		}
 	}
 	return count
+}
+
+func TestAStoredInodeWithAnotherBirthRefusesContextAccess(t *testing.T) {
+	t.Parallel()
+	store, sources := fixture(t)
+	record := publish(t, store, "example", sources)
+	changeRecordedBirth(t, store, record)
+	err := store.ReadLifecycle(t.Context(), record.Name, func(lifecycle.View) error {
+		t.Fatal("opened a context directory with a different recorded birth")
+		return nil
+	})
+	got := diagnostics.Of(err)
+	if len(got) == 0 || !bytes.Contains([]byte(got[0].Message), []byte("directory was replaced")) {
+		t.Fatalf("a reused inode did not report replacement: %+v", got)
+	}
+}
+
+func TestPurgeRefusesAReusedInodeAfterRemovingTheReservation(t *testing.T) {
+	t.Parallel()
+	store, sources := fixture(t)
+	record := publish(t, store, "example", sources)
+	store.fail = func(point string) error {
+		if point == string(checkpointBeforeContextRmdir) {
+			return errors.New("synthetic interruption")
+		}
+		return nil
+	}
+	expectState(t, deleteContext(t, store, record))
+	store.fail = nil
+	dir := filepath.Join(store.options.Root, "contexts", record.Name)
+	if _, err := os.Stat(filepath.Join(dir, "state", "reservation.json")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("purge did not remove the reservation before it stopped: %v", err)
+	}
+	changeRecordedBirth(t, store, record)
+	registry, _, err := store.View(t.Context())
+	if err != nil || len(registry.Contexts) != 1 || registry.Contexts[0].Mode != contexts.Deleting {
+		t.Fatalf("purge intent was lost: %+v, %v", registry.Contexts, err)
+	}
+	expectState(t, deleteContext(t, store, registry.Contexts[0]))
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("purge removed the directory with the unmatched birth: %v", err)
+	}
+}
+
+func changeRecordedBirth(t *testing.T, store *Store, record contexts.Record) {
+	t.Helper()
+	path := filepath.Join(store.options.Root, "registry.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldBirth := []byte(`"directoryBirth":"` + record.DirectoryBirth + `"`)
+	if !bytes.Contains(data, oldBirth) {
+		t.Fatal("the registry has no birth for the context inode")
+	}
+	changedBirth := []byte(record.DirectoryBirth)
+	last := len(changedBirth) - 1
+	if changedBirth[last] == '0' {
+		changedBirth[last] = '1'
+	} else {
+		changedBirth[last]--
+	}
+	data = bytes.Replace(data, oldBirth, []byte(`"directoryBirth":"`+string(changedBirth)+`"`), 1)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func statOf(t *testing.T, path string) syscall.Stat_t {

@@ -1564,7 +1564,7 @@ func TestALostContextIsAbandonedOnlyWithTheOrphanAcknowledgement(t *testing.T) {
 // confirmed, published or committed. Without a descriptor nothing is checked.
 func TestAnUpdateChecksItsControllerInputThroughTheTransaction(t *testing.T) {
 	r := existingRepository(t)
-	r.registry.Controller = contexts.ControllerDescriptor{Version: 1, Mode: "ready", DirectoryDevice: 1, DirectoryInode: 2}
+	r.registry.Controller = contexts.ControllerDescriptor{Version: 1, Mode: "ready", DirectoryDevice: 1, DirectoryInode: 2, DirectoryBirth: "b1761490000.000000005"}
 	if _, err := service(t, r, sourceFixture("/synthetic/input")).Update(context.Background(), contexts.UpdateRequest{Name: "example", InputDirectory: "/synthetic/input", SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -1572,7 +1572,7 @@ func TestAnUpdateChecksItsControllerInputThroughTheTransaction(t *testing.T) {
 		t.Fatalf("the controller input check received %q", r.controller)
 	}
 	r = existingRepository(t)
-	r.registry.Controller = contexts.ControllerDescriptor{Version: 1, Mode: "ready", DirectoryDevice: 1, DirectoryInode: 2}
+	r.registry.Controller = contexts.ControllerDescriptor{Version: 1, Mode: "ready", DirectoryDevice: 1, DirectoryInode: 2, DirectoryBirth: "b1761490000.000000005"}
 	r.failure = "controller"
 	got, err := service(t, r, sourceFixture("/synthetic/input")).Update(context.Background(), contexts.UpdateRequest{Name: "example", InputDirectory: "/synthetic/input"})
 	if got != nil || !errors.Is(err, r.failureErr) {

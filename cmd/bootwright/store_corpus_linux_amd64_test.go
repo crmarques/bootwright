@@ -458,8 +458,8 @@ func restoreLogLink(t *testing.T, base string) {
 }
 
 var (
-	contextBinding    = regexp.MustCompile(`("name":"alpha"[^{}]*?"directoryDevice":)\d+(,"directoryInode":)\d+`)
-	controllerBinding = regexp.MustCompile(`("controller":\{[^{}]*?"directoryDevice":)\d+(,"directoryInode":)\d+`)
+	contextBinding    = regexp.MustCompile(`("name":"alpha"[^{}]*?"directoryDevice":)\d+(,"directoryInode":)\d+(,"directoryBirth":)"[^"]*"`)
+	controllerBinding = regexp.MustCompile(`("controller":\{[^{}]*?"directoryDevice":)\d+(,"directoryInode":)\d+(,"directoryBirth":)"[^"]*"`)
 	selectionDigest   = regexp.MustCompile(`"selectionDigest":"[0-9a-f]{64}"`)
 	receiptBinding    = regexp.MustCompile(`"incarnation":"[^"]*"`)
 	receiptPrevious   = regexp.MustCompile(`"previousDigest":"[0-9a-f]{64}"`)
@@ -545,16 +545,14 @@ func bindEntry(t *testing.T, registry []byte, pattern *regexp.Regexp, directory 
 	if len(pattern.FindAllIndex(registry, -1)) != 1 {
 		t.Fatalf("the registry does not bind %s exactly once", directory)
 	}
-	info, _ := directoryIdentity(t, directory)
-	return pattern.ReplaceAll(registry, []byte(fmt.Sprintf("${1}%d${2}%d", info.Dev, info.Ino)))
+	info, statx := directoryIdentity(t, directory)
+	return pattern.ReplaceAll(registry, []byte(fmt.Sprintf(`${1}%d${2}%d${3}"b%d.%09d"`, info.Dev, info.Ino, statx.Btime.Sec, statx.Btime.Nsec)))
 }
 
 // bindStore binds a copied store to the directories it now lives in. The
-// registry records the device and inode of the context directory and of the
-// controller record's, and each selection receipt names its context's
-// incarnation, which adds the directory's birth time, so a copy shares none of
-// them: each receipt is rewritten along its digest chain and the registry takes
-// the head's digest.
+// registry records the device, inode and birth of both directories. Each
+// receipt is rewritten with the copied context's identity along its digest
+// chain and the registry takes the head's digest.
 func bindStore(t *testing.T, root string) {
 	t.Helper()
 	directory := filepath.Join(root, "contexts", "alpha")

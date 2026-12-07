@@ -67,6 +67,7 @@ type controllerBundleReservation struct {
 	Mode            string `json:"mode"`
 	DirectoryDevice uint64 `json:"directoryDevice"`
 	DirectoryInode  uint64 `json:"directoryInode"`
+	DirectoryBirth  string `json:"directoryBirth"`
 }
 
 // controllerRecord takes the tool area reservations explicitly, so a
@@ -108,7 +109,7 @@ func decodeControllerRecord(data []byte) (prerequisites.HostState, []controllerB
 	previous := ""
 	for _, area := range record.ToolAreas {
 		attributed := area.Mode == "attributed" || area.Mode == "sealed" || area.Mode == retiringArea
-		if !validControllerDigest(area.ID) || area.ID <= previous || !attributed && area.Mode != "reserved" || area.DirectoryInode == 0 && (area.DirectoryDevice != 0 || attributed) || area.DirectoryInode != 0 && !attributed {
+		if !validControllerDigest(area.ID) || area.ID <= previous || !attributed && area.Mode != "reserved" || !validDirectoryBinding(area.DirectoryDevice, area.DirectoryInode, area.DirectoryBirth) || area.DirectoryInode == 0 && attributed || area.DirectoryInode != 0 && !attributed {
 			return prerequisites.HostState{}, nil, state("controller tool area reservation is invalid")
 		}
 		previous = area.ID

@@ -60,7 +60,7 @@ func verifyControllerBundleReservations(ctx context.Context, owner *directory, r
 		if err != nil {
 			return err
 		}
-		matches := dir.Recorded(reservation.DirectoryInode)
+		matches := recordedDirectory(dir, reservation.DirectoryInode, reservation.DirectoryBirth)
 		dir.File.Close()
 		// A reserved entry records intent published before the directory was
 		// created, so an unattributed directory is this store's own interrupted
@@ -186,7 +186,7 @@ func (a *controllerBundleArea) available(ctx context.Context, write bool) error 
 	if err := a.dir.Verify(); err != nil {
 		return err
 	}
-	if !a.dir.Recorded(a.reservation.DirectoryInode) {
+	if !recordedDirectory(a.dir, a.reservation.DirectoryInode, a.reservation.DirectoryBirth) {
 		return state("controller bundle directory was replaced")
 	}
 	return nil

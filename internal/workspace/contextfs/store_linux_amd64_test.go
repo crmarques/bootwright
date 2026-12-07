@@ -1310,11 +1310,11 @@ func TestAggregateManifestBytesPrecedeDecoding(t *testing.T) {
 
 func TestRecordSizePreflightMatchesCanonicalEncoding(t *testing.T) {
 	t.Parallel()
-	descriptor := contexts.ControllerDescriptor{Version: 1, Mode: "ready", DirectoryDevice: ^uint64(0), DirectoryInode: ^uint64(0)}
+	descriptor := contexts.ControllerDescriptor{Version: 1, Mode: "ready", DirectoryDevice: ^uint64(0), DirectoryInode: ^uint64(0), DirectoryBirth: "b1761490000.000000005"}
 	values := []any{
 		emptyRegistry(),
 		registryRecord{Version: contexts.RegistryVersion, Contexts: []contexts.Record{}, Controller: &descriptor},
-		contexts.Record{DirectoryDevice: ^uint64(0), DirectoryInode: ^uint64(0)},
+		contexts.Record{DirectoryDevice: ^uint64(0), DirectoryInode: ^uint64(0), DirectoryBirth: "b1761490000.000000005"},
 		reservation{Version: -9223372036854775807, Name: "/example/\u2028\u2029/é/雪"},
 		manifest{Version: ManifestVersion, Context: "<>&\n\t\b\r\f\x00\"\\", Files: []frozenFile{{Path: "a.yaml", Category: "yaml", Size: 100, SHA256: digest(nil)}}},
 	}

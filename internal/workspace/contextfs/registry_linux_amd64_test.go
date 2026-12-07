@@ -100,7 +100,7 @@ func TestRegistryOmitsAnAbsentControllerDescriptor(t *testing.T) {
 func TestRegistryRefusesUnorderedOrDuplicateNames(t *testing.T) {
 	t.Parallel()
 	ready := func(name string) contexts.Record {
-		return contexts.Record{Name: name, Mode: contexts.Ready, SecretStoreType: "local-keyring", DirectoryDevice: 1, DirectoryInode: 2}
+		return contexts.Record{Name: name, Mode: contexts.Ready, SecretStoreType: "local-keyring", DirectoryDevice: 1, DirectoryInode: 2, DirectoryBirth: "b1761490000.000000005"}
 	}
 	for name, records := range map[string][]contexts.Record{
 		"unordered": {ready("second"), ready("first")},

@@ -9,7 +9,8 @@
       "mode": "initializing",
       "secretStoreType": "local-keyring",
       "directoryDevice": 0,
-      "directoryInode": 0
+      "directoryInode": 0,
+      "directoryBirth": ""
     },
     {
       "name": "lab",
@@ -20,6 +21,7 @@
       "secretStoreType": "local-keyring",
       "directoryDevice": 2049,
       "directoryInode": 131074,
+      "directoryBirth": "b1761490000.000000005",
       "selectionSequence": 1,
       "selectionDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
     },
@@ -32,6 +34,7 @@
       "secretStoreType": "local-keyring",
       "directoryDevice": 2049,
       "directoryInode": 131075,
+      "directoryBirth": "b1761490000.000000005",
       "selectionSequence": 1,
       "selectionDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
     }

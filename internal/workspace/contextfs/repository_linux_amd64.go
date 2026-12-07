@@ -441,7 +441,7 @@ func verifyControllerEntry(host *directory, registry contexts.Registry) error {
 	if err != nil {
 		return err
 	}
-	replaced := registry.Controller.DirectoryInode != 0 && !dir.Recorded(registry.Controller.DirectoryInode)
+	replaced := registry.Controller.DirectoryInode != 0 && !recordedDirectory(dir, registry.Controller.DirectoryInode, registry.Controller.DirectoryBirth)
 	dir.File.Close()
 	if replaced {
 		return state("controller directory was replaced")
@@ -775,7 +775,7 @@ func verifyContextMapping(ctx context.Context, root *directory, record contexts.
 		return 0, contextDamage(ctx, record.Name, entry, err, restoreStoreRemediation)
 	}
 	defer dir.File.Close()
-	if record.DirectoryInode != 0 && !dir.Recorded(record.DirectoryInode) {
+	if record.DirectoryInode != 0 && !recordedDirectory(dir, record.DirectoryInode, record.DirectoryBirth) {
 		return 0, contextDamage(ctx, record.Name, entry, state("context directory was replaced"), replacedContextRemediation)
 	}
 	if err := verifyReservation(ctx, dir, record); err != nil {
@@ -839,7 +839,7 @@ func openContext(root *directory, record contexts.Record) (*directory, *director
 		container.File.Close()
 		return nil, nil, err
 	}
-	if record.DirectoryInode != 0 && !dir.Recorded(record.DirectoryInode) {
+	if record.DirectoryInode != 0 && !recordedDirectory(dir, record.DirectoryInode, record.DirectoryBirth) {
 		dir.File.Close()
 		container.File.Close()
 		return nil, nil, state("context directory was replaced")
@@ -1181,7 +1181,7 @@ func (t *transaction) contextDirectory(ctx context.Context, name string) (*direc
 	if err != nil {
 		return nil, err
 	}
-	if record.DirectoryInode != 0 && !dir.Recorded(record.DirectoryInode) {
+	if record.DirectoryInode != 0 && !recordedDirectory(dir, record.DirectoryInode, record.DirectoryBirth) {
 		dir.File.Close()
 		return nil, state("context directory was replaced")
 	}
@@ -1573,7 +1573,7 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 				return err
 			}
 		}
-		if next.OwnershipID != prior.OwnershipID || next.DirectoryDevice != prior.DirectoryDevice || next.DirectoryInode != prior.DirectoryInode || next.SecretStoreType != prior.SecretStoreType {
+		if next.OwnershipID != prior.OwnershipID || next.DirectoryDevice != prior.DirectoryDevice || next.DirectoryInode != prior.DirectoryInode || next.DirectoryBirth != prior.DirectoryBirth || next.SecretStoreType != prior.SecretStoreType {
 			return state("context ownership, directory identity or secret implementation cannot change")
 		}
 		if prior.Revision != "" && next.Revision == "" {

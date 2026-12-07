@@ -82,7 +82,7 @@ func openControllerDirectory(root *directory, registry contexts.Registry) (*dire
 	if err != nil {
 		return nil, state("attributed controller directory is missing or unsafe")
 	}
-	if !dir.Recorded(registry.Controller.DirectoryInode) {
+	if !recordedDirectory(dir, registry.Controller.DirectoryInode, registry.Controller.DirectoryBirth) {
 		dir.Close()
 		return nil, state("controller directory is unattributable or replaced; preserve the complete store for recovery")
 	}
@@ -301,6 +301,11 @@ func (t *transaction) initializeController(ctx context.Context, host evidence.In
 	if !host.Valid() {
 		return controllerStored{}, state("controller host evidence is invalid")
 	}
+	if t.registry.Controller.DirectoryInode == 0 {
+		if _, err := directoryBirthOf(t.root); err != nil {
+			return controllerStored{}, err
+		}
+	}
 	if t.registry.Controller == (contexts.ControllerDescriptor{}) {
 		registry := cloneRegistry(t.registry)
 		registry.Controller = contexts.ControllerDescriptor{Version: 1, Mode: "initializing"}
@@ -313,26 +318,32 @@ func (t *transaction) initializeController(ctx context.Context, host evidence.In
 		if err != nil {
 			return controllerStored{}, err
 		}
+		defer host.File.Close()
 		if dir, err := kernel.OpenDirectory(host, controllerSubtree); err == nil {
 			dir.File.Close()
-			host.File.Close()
 			return controllerStored{}, state("existing controller directory cannot be adopted")
 		} else if !errors.Is(err, syscall.ENOENT) {
-			host.File.Close()
 			return controllerStored{}, err
 		}
 		dir, err := t.store.newDirectory(ctx, host, controllerSubtree)
-		host.File.Close()
 		if err != nil {
 			return controllerStored{}, err
 		}
+		defer dir.File.Close()
 		identity := dir.Identity
-		dir.File.Close()
+		birth, err := t.store.newDirectoryBirth(ctx, dir)
+		if err != nil {
+			return controllerStored{}, err
+		}
 		if err := t.store.checkpoint(ctx, checkpointAfterControllerDirectory); err != nil {
+			return controllerStored{}, err
+		}
+		if err := dir.Verify(); err != nil {
 			return controllerStored{}, err
 		}
 		registry := cloneRegistry(t.registry)
 		registry.Controller.DirectoryDevice, registry.Controller.DirectoryInode = uint64(identity.Dev), identity.Ino
+		registry.Controller.DirectoryBirth = birth
 		if err := t.save(ctx, registry); err != nil {
 			return controllerStored{}, err
 		}

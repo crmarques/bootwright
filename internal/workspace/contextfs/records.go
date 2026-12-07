@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -225,12 +226,33 @@ func selectedBeforeHistory(record contexts.Record) error {
 		"finish or remove it with the build that selected its input, or run bootwright context delete --name "+record.Name+" --purge --allow-orphans")
 }
 
+func validDirectoryBinding(device, inode uint64, birth string) bool {
+	if inode == 0 {
+		return device == 0 && birth == ""
+	}
+	if digits, ok := strings.CutPrefix(birth, "g"); ok {
+		value, err := strconv.ParseUint(digits, 10, 32)
+		return err == nil && strconv.FormatUint(value, 10) == digits
+	}
+	secondsNanos, ok := strings.CutPrefix(birth, "b")
+	if !ok {
+		return false
+	}
+	seconds, nanos, ok := strings.Cut(secondsNanos, ".")
+	value, err := strconv.ParseInt(seconds, 10, 64)
+	if !ok || err != nil || strconv.FormatInt(value, 10) != seconds || len(nanos) != 9 {
+		return false
+	}
+	nanoseconds, err := strconv.ParseUint(nanos, 10, 32)
+	return err == nil && nanoseconds < 1000000000 && nanos[0] >= '0' && nanos[0] <= '9'
+}
+
 func validateRegistryCandidate(r contexts.Registry) error {
 	if r.Version != contexts.RegistryVersion || r.Contexts == nil || len(r.Contexts) > maxContexts {
 		return state("context registry has unsupported version or bounds")
 	}
 	descriptor := r.Controller
-	if descriptor != (contexts.ControllerDescriptor{}) && (descriptor.Version != 1 || descriptor.Mode != "initializing" && descriptor.Mode != "ready" || descriptor.DirectoryInode == 0 && (descriptor.DirectoryDevice != 0 || descriptor.Mode == "ready")) {
+	if descriptor != (contexts.ControllerDescriptor{}) && (descriptor.Version != 1 || descriptor.Mode != "initializing" && descriptor.Mode != "ready" || !validDirectoryBinding(descriptor.DirectoryDevice, descriptor.DirectoryInode, descriptor.DirectoryBirth) || descriptor.DirectoryInode == 0 && descriptor.Mode == "ready") {
 		return state("controller store descriptor is invalid")
 	}
 	previous := ""
@@ -255,7 +277,7 @@ func validateRegistryCandidate(r contexts.Registry) error {
 		if record.EnvironmentDirectory != "" && !canonicalPath(record.EnvironmentDirectory) || record.Revision != "" && !identifier(record.Revision, "rev-") || record.Revision != "" && record.EnvironmentDirectory == "" {
 			return state("context input provenance is invalid")
 		}
-		if record.DirectoryInode == 0 && record.DirectoryDevice != 0 || record.Mode != contexts.Initializing && record.DirectoryInode == 0 {
+		if !validDirectoryBinding(record.DirectoryDevice, record.DirectoryInode, record.DirectoryBirth) || record.Mode != contexts.Initializing && record.DirectoryInode == 0 {
 			return state("context directory identity is missing")
 		}
 		if record.SelectionSequence < 0 || record.SelectionSequence > contexts.MaxSelectionReceipts ||

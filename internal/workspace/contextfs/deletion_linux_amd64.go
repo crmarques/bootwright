@@ -429,7 +429,12 @@ func (t *transaction) removeContextDirectory(ctx context.Context, record context
 			if err := t.store.syncDirectory(ctx, t.container); err != nil {
 				return err
 			}
+			birth, err := directoryBirthOf(dir)
+			if err != nil {
+				return err
+			}
 			record.DirectoryDevice, record.DirectoryInode = uint64(dir.Identity.Dev), dir.Identity.Ino
+			record.DirectoryBirth = birth
 		}
 		if record.Mode == contexts.Ready {
 			if _, held := t.leases[record.Name]; !held {

@@ -154,14 +154,14 @@ func TestWorkspaceRecordsMatchTheirGoldens(t *testing.T) {
 		// An interrupted init holds no input and no directory yet.
 		{Name: "edge", OwnershipID: "ctx-" + strings.Repeat("1", 32), Mode: contexts.Initializing, SecretStoreType: "local-keyring"},
 		{Name: "lab", OwnershipID: owner, EnvironmentDirectory: environment, Revision: revision, Mode: contexts.Ready,
-			SecretStoreType: "local-keyring", DirectoryDevice: 2049, DirectoryInode: 131074,
+			SecretStoreType: "local-keyring", DirectoryDevice: 2049, DirectoryInode: 131074, DirectoryBirth: "b1761490000.000000005",
 			SelectionSequence: 1, SelectionDigest: strings.Repeat("c", 64)},
 		{Name: "retired", OwnershipID: "ctx-" + strings.Repeat("2", 32), EnvironmentDirectory: environment, Revision: "rev-fedcba9876543210fedcba9876543210",
-			Mode: contexts.Deleting, SecretStoreType: "local-keyring", DirectoryDevice: 2049, DirectoryInode: 131075,
+			Mode: contexts.Deleting, SecretStoreType: "local-keyring", DirectoryDevice: 2049, DirectoryInode: 131075, DirectoryBirth: "b1761490000.000000005",
 			SelectionSequence: 1, SelectionDigest: strings.Repeat("d", 64)},
 	}
 	controlled := cloneRegistry(populated)
-	controlled.Controller = contexts.ControllerDescriptor{Version: 1, Mode: "ready", DirectoryDevice: 2049, DirectoryInode: 131072}
+	controlled.Controller = contexts.ControllerDescriptor{Version: 1, Mode: "ready", DirectoryDevice: 2049, DirectoryInode: 131072, DirectoryBirth: "b1761490000.000000005"}
 	for name, registry := range map[string]contexts.Registry{
 		"registry-empty": emptyRegistry(), "registry-contexts": populated, "registry-controller": controlled,
 	} {
@@ -252,7 +252,7 @@ func TestControllerRecordMatchesItsGolden(t *testing.T) {
 	}
 	areas := []controllerBundleReservation{
 		{ID: strings.Repeat("0", 63) + "1", Mode: "reserved"},
-		{ID: sealed, Mode: "sealed", DirectoryDevice: 2049, DirectoryInode: 131080},
+		{ID: sealed, Mode: "sealed", DirectoryDevice: 2049, DirectoryInode: 131080, DirectoryBirth: "b1761490000.000000005"},
 	}
 	data, err := encodeRecord(controllerRecord(value, areas), maxControllerState)
 	if err != nil {

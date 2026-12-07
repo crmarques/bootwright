@@ -508,6 +508,32 @@ func TestInterruptedInitializationCanBePurgedBeforeIdentityPublication(t *testin
 	}
 }
 
+func TestPublishedContextWithoutItsReservationIsNeverAttributed(t *testing.T) {
+	t.Parallel()
+	store, _ := fixture(t)
+	ctx := t.Context()
+	const name = "pending"
+	published := filepath.Join(store.options.Root, "contexts", name)
+	store.fail = func(point string) error {
+		if point == string(checkpointAfterContextPublish) {
+			if err := os.Remove(filepath.Join(published, "state", "reservation.json")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return nil
+	}
+	err := store.Transact(ctx, true, nil, func(tx contexts.Transaction) error {
+		_, err := tx.Reserve(ctx, name, "", contexts.DefaultConfiguration(name).Canonical())
+		return err
+	})
+	if err == nil {
+		t.Fatal("initialization attributed a directory without its reservation")
+	}
+	if _, err := os.Stat(filepath.Join(published, "context.yaml")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("initialization populated an unproved directory: %v", err)
+	}
+}
+
 func TestInitializingRecoveryNeverAdoptsAForeignFinalDirectoryOrStage(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"empty-final", "foreign-stage", "public-stage", "linked-reservation"} {

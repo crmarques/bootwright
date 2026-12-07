@@ -45,6 +45,7 @@ type ControllerDescriptor struct {
 	Mode            string `json:"mode"`
 	DirectoryDevice uint64 `json:"directoryDevice"`
 	DirectoryInode  uint64 `json:"directoryInode"`
+	DirectoryBirth  string `json:"directoryBirth"`
 }
 
 type Record struct {
@@ -56,6 +57,7 @@ type Record struct {
 	SecretStoreType      string `json:"secretStoreType"`
 	DirectoryDevice      uint64 `json:"directoryDevice"`
 	DirectoryInode       uint64 `json:"directoryInode"`
+	DirectoryBirth       string `json:"directoryBirth"`
 	SelectionSequence    int    `json:"selectionSequence,omitempty"`
 	SelectionDigest      string `json:"selectionDigest,omitempty"`
 }

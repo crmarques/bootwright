@@ -77,6 +77,14 @@ func decodeRegistry(data []byte, maximum int, target *contexts.Registry) error {
 				return contexts.StateErrorWithRemediation("the context registry is missing a required ownership identity",
 					"if an earlier Bootwright build created this store, use it to finish or remove its contexts; otherwise report the unreadable registry")
 			}
+			if context.DirectoryInode != 0 && context.DirectoryBirth == "" {
+				return contexts.StateErrorWithRemediation("the context registry is missing a recorded directory birth",
+					"if an earlier Bootwright build created this store, use it to finish or remove its contexts; otherwise report the unreadable registry")
+			}
+		}
+		if record.Controller != nil && record.Controller.DirectoryInode != 0 && record.Controller.DirectoryBirth == "" {
+			return contexts.StateErrorWithRemediation("the controller descriptor is missing a recorded directory birth",
+				"if an earlier Bootwright build created this store, use it to finish or remove its contexts; otherwise report the unreadable registry")
 		}
 		return err
 	}

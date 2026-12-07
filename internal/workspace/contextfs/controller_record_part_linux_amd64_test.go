@@ -41,7 +41,7 @@ func worstCaseState(t *testing.T, part recordPart) (prerequisites.HostState, []c
 		}
 	case partToolAreas:
 		for index := range maxControllerBundles {
-			areas = append(areas, controllerBundleReservation{ID: fmt.Sprintf("%064d", index), Mode: "sealed", DirectoryDevice: ^uint64(0), DirectoryInode: ^uint64(0)})
+			areas = append(areas, controllerBundleReservation{ID: fmt.Sprintf("%064d", index), Mode: "sealed", DirectoryDevice: ^uint64(0), DirectoryInode: ^uint64(0), DirectoryBirth: "b1761490000.000000005"})
 		}
 	}
 	return value, areas

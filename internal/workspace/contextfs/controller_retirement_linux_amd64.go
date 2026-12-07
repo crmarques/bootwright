@@ -111,7 +111,7 @@ func (t *transaction) removeRetiringAreas(ctx context.Context, areas []controlle
 			return err
 		}
 		defer held.File.Close()
-		if held.Identity.Ino != stat.Ino || held.Identity.Dev != stat.Dev {
+		if held.Identity.Ino != stat.Ino || held.Identity.Dev != stat.Dev || !recordedDirectory(held, area.DirectoryInode, area.DirectoryBirth) {
 			return state("retiring controller tool area directory was replaced before its lease")
 		}
 		if err := kernel.Lock(held); err != nil {
@@ -122,8 +122,8 @@ func (t *transaction) removeRetiringAreas(ctx context.Context, areas []controlle
 		if err := emptySetupTree(ctx, parent, area.ID, stat, parent.Identity, 0, &remaining); err != nil {
 			return err
 		}
-		if errno := unlinkAt(parent, area.ID, true); errno != 0 {
-			return state("retiring controller tool area could not be removed")
+		if err := unlinkVerified(parent, area.ID, held.Identity, true); err != nil {
+			return err
 		}
 	}
 	return t.store.syncDirectory(ctx, parent)
