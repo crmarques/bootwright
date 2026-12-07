@@ -1,11 +1,11 @@
 package openshift
 
 import (
-	"net/netip"
 	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate/addressclaims"
 )
 
 func TestEndpointOwnershipAcrossCatalog(t *testing.T) {
@@ -37,11 +37,12 @@ func TestEndpointOwnershipAcrossCatalog(t *testing.T) {
 	host := obj(api.Machine, "service-host", m("network", m("addresses", list(m("name", "service", "address", "192.0.2.2")))))
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := api.NewCatalog(append(catalog.Objects(), tc.holder, host))
-			issues := endpointCollisions(cluster, c, "api", endpoint, netip.MustParseAddr("192.0.2.2"))
+			cluster := cluster.WithSpec(cluster.Spec().WithPath(endpoint, "install", "endpoints", "api"))
+			c := api.NewCatalog(append(catalog.Objects(), tc.holder, host, cluster))
+			issues := append(addressclaims.Validate(cluster, c), addressclaims.Validate(tc.holder, c)...)
 			found := false
 			for _, issue := range issues {
-				if strings.Contains(issue.Message, tc.holder.Identity()) && strings.Contains(issue.Message, tc.field) && issue.Field == "$.spec.install.endpoints.api.address" {
+				if strings.Contains(issue.Message, tc.holder.Identity()) && strings.Contains(issue.Message, tc.field) && strings.Contains(issue.Message, cluster.Identity()+" at spec.install.endpoints.api.address") {
 					found = true
 				}
 			}
@@ -56,13 +57,13 @@ func TestEndpointOwnershipExceptions(t *testing.T) {
 	cluster, catalog := fixture("libvirt", 1, false)
 	cluster, _ = Normalize(cluster, catalog)
 	catalog = api.NewCatalog(append(catalog.Objects(), cluster, obj(api.Proxy, "wildcard", m("management", "managed", "bindAddress", "0.0.0.0"))))
-	if issues := validateEndpoints(cluster, catalog); len(issues) != 0 {
+	if issues := append(validateEndpoints(cluster, catalog), addressclaims.Validate(cluster, catalog)...); len(issues) != 0 {
 		t.Fatal(issues)
 	}
 	cluster, catalog = fixture("libvirt", 3, false)
 	cluster, _ = Normalize(cluster, catalog)
 	catalog = api.NewCatalog(append(catalog.Objects(), cluster))
-	if issues := validateEndpoints(cluster, catalog); len(issues) != 0 {
+	if issues := append(validateEndpoints(cluster, catalog), addressclaims.Validate(cluster, catalog)...); len(issues) != 0 {
 		t.Fatal(issues)
 	}
 }
@@ -109,13 +110,13 @@ func TestASelectedLoadBalancerAddressBelongsToOneCluster(t *testing.T) {
 	}
 	catalog = api.NewCatalog(append(catalog.Objects(), lb))
 	cluster, _ = Normalize(cluster, catalog)
-	if issues := validateEndpoints(cluster, catalog); len(issues) != 0 {
+	if issues := append(validateEndpoints(cluster, catalog), addressclaims.Validate(cluster, catalog)...); len(issues) != 0 {
 		t.Fatal(issues)
 	}
 	other := obj(api.OpenShiftCluster, "other", cluster.Spec())
-	catalog = api.NewCatalog(append(catalog.Objects(), other))
-	issues := validateEndpoints(cluster, catalog)
-	if !hasIssue(issues, "$.spec.install.endpoints.api.source", "OpenShiftCluster/other") {
+	catalog = api.NewCatalog(append(catalog.Objects(), cluster, other))
+	issues := addressclaims.Validate(other, catalog)
+	if !hasIssue(issues, "$.spec.install.endpoints.api.source", cluster.Identity()) {
 		t.Fatal(issues)
 	}
 }
@@ -139,13 +140,15 @@ func TestARouteNextHopCollidesOnlyWithAnInstallerVIP(t *testing.T) {
 	route := list(m("destination", "0.0.0.0/0", "next-hop-address", "192.0.2.2"))
 	c := api.NewCatalog(append(catalog.Objects(), obj(api.NetworkConfig, "routed", m("nmstate", m("routes", m("config", route)))),
 		obj(api.Machine, "inline-router", m("network", m("inline", m("nmstate", m("routes", m("config", route))))))))
-	issues := endpointCollisions(cluster, c, "api", m("address", "192.0.2.2"), netip.MustParseAddr("192.0.2.2"))
+	cluster = cluster.WithSpec(cluster.Spec().WithPath(m("address", "192.0.2.2"), "install", "endpoints", "api"))
+	issues := addressclaims.Validate(cluster, c)
 	if len(issues) != 2 || !strings.Contains(issues[0].Message, "Machine/inline-router at spec.network.inline.nmstate.routes.config[0].next-hop-address") ||
 		!strings.Contains(issues[1].Message, "NetworkConfig/routed at spec.nmstate.routes.config[0].next-hop-address") {
 		t.Fatalf("an installer VIP equal to a next hop: %+v", issues)
 	}
 	for _, source := range []api.Value{m("type", "external"), m("type", "loadBalancer", "loadBalancerRef", "edge")} {
-		if issues := endpointCollisions(cluster, c, "api", m("address", "192.0.2.2", "source", source), netip.MustParseAddr("192.0.2.2")); len(issues) != 0 {
+		cluster = cluster.WithSpec(cluster.Spec().WithPath(source, "install", "endpoints", "api", "source"))
+		if issues := addressclaims.Validate(cluster, c); len(issues) != 0 {
 			t.Fatalf("a %s endpoint on the gateway device was refused: %+v", source.Get("type").Text(), issues)
 		}
 	}

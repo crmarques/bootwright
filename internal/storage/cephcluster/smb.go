@@ -754,9 +754,6 @@ func (a *admission) smbPublicAddrs(cluster api.Object, native api.Value) {
 		} else if network := networks[index]; address == network.Addr() || (address.Is4() && network.Bits() < 31 && address == broadcastAddress(network)) {
 			a.issue("api.invariant", field, "an SMB public address cannot be the network or broadcast address of its public CIDR", "choose a host address inside the public CIDR")
 		}
-		if slices.Contains(machineAddresses(a.catalog), address) {
-			a.issue("api.invariant", field, "an SMB public address equals a declared Machine address", "choose an address that no Machine declares")
-		}
 		if slices.ContainsFunc(a.catalog.OfKind(api.CephCluster), func(other api.Object) bool {
 			return slices.ContainsFunc(other.Spec().Get("services").Items(), ingressUses(address))
 		}) {

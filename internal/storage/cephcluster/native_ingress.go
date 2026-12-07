@@ -239,9 +239,6 @@ func (a *admission) ingressVIP(service api.Value, field string, earlier []api.Va
 	default:
 		a.networkAddressVIP(address, networks[index], at)
 	}
-	if slices.Contains(machineAddresses(a.catalog), address) {
-		a.issue("api.invariant", at, "an ingress virtual_ip equals a declared Machine address", "choose an address that no Machine declares")
-	}
 	used := slices.ContainsFunc(earlier, ingressUses(address))
 	for _, cluster := range a.catalog.OfKind(api.CephCluster) {
 		if cluster.Name() != a.object.Name() && slices.ContainsFunc(cluster.Spec().Get("services").Items(), ingressUses(address)) {
@@ -305,16 +302,4 @@ func broadcastAddress(network netip.Prefix) netip.Addr {
 	value := binary.BigEndian.Uint32(bytes[:]) | uint32(uint64(1)<<(32-network.Bits())-1)
 	binary.BigEndian.PutUint32(bytes[:], value)
 	return netip.AddrFrom4(bytes)
-}
-
-func machineAddresses(catalog api.Catalog) []netip.Addr {
-	out := []netip.Addr{}
-	for _, machine := range catalog.OfKind(api.Machine) {
-		for _, entry := range machine.Spec().Get("network", "addresses").Items() {
-			if address, err := netip.ParseAddr(textOf(entry, "address")); err == nil {
-				out = append(out, address)
-			}
-		}
-	}
-	return out
 }

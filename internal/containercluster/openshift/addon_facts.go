@@ -62,25 +62,6 @@ func AddonFacts(catalog api.Catalog, name string) addons.ClusterFacts {
 			facts.Endpoints = append(facts.Endpoints, addons.AddressHolder{Addr: a.Unmap(), Holder: "the " + slot + " endpoint"})
 		}
 	}
-	configs := []string{}
-	for _, node := range facts.Nodes {
-		if bound, found := catalog.Find(api.Machine, node); found {
-			configs = append(configs, bound.Spec().Get("network", "configRef").Text())
-		}
-	}
-	for _, claim := range addressClaims(catalog) {
-		if claim.Object.Kind() == api.OpenShiftCluster && claim.Object.Name() == name || claim.Object.Kind() == api.Machine && slices.Contains(facts.Nodes, claim.Object.Name()) || claim.Object.Kind() == api.NetworkConfig && slices.Contains(configs, claim.Object.Name()) {
-			continue
-		}
-		facts.Reserved = append(facts.Reserved, addons.AddressHolder{Addr: claim.Address, Holder: claim.Object.Identity()})
-	}
-	slices.SortFunc(facts.Reserved, func(a, b addons.AddressHolder) int {
-		if n := a.Addr.Compare(b.Addr); n != 0 {
-			return n
-		}
-		return cmp.Compare(a.Holder, b.Holder)
-	})
-	facts.Reserved = slices.Compact(facts.Reserved)
 	gateway := spec.Get("networking", "ovnKubernetesConfig", "gatewayConfig")
 	facts.Gateway = addons.OVNGateway{RoutingViaHost: gateway.Get("routingViaHost").Bool(), IPForwarding: gateway.Get("ipForwarding").Text()}
 	for _, network := range spec.Get("networking", "secondaryNetworks").Items() {

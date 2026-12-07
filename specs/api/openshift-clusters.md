@@ -284,26 +284,14 @@ VIP, declares an interface assignment whose prefix contains that VIP. A node
 whose Machine declares no interface assignment is not judged. Each refusal is
 an `api.invariant` at the slot's address, naming the node and its Machine.
 
-**Endpoint addresses are the cluster's own.** An effective endpoint address
-equals no effective endpoint address of another selected OpenShiftCluster, no
-IP address a Machine declares other than the node a single-node cluster's
-`node` source names, no host address of a managed libvirt Network,
-no bind or endpoint address of a managed DNSServer, NTPServer, Proxy,
-ArtifactServer or Registry, no emulated BMC's bind address, and no
-LoadBalancer bind address other than the one its own `loadBalancer` source
-selects, no `virtual_ip` of a CephCluster `ingress`, `nfs` or `mgmt-gateway`
-service, no CephSMBResource `native.public_addrs[].address`, and, for an
-`installer` VIP, no route `next-hop-address` a NetworkConfig, a Machine's
-inline NMState or its `network.overrides` declares, since a gateway may also
-serve an endpoint outside the cluster; two clusters never select one
-LoadBalancer bind address. A wildcard bind claims none. Within one cluster `api-int` may equal `api`, and
-on platform `none` slots may share one external or load-balancer address. Each
-refusal is an `api.invariant` at the slot's address, or at its source when the
-address is resolved, naming the other holder. A managed libvirt network's
-prefix belongs to one context through its exclusive reservation, so no other
-context's managed Network shares an address in it; a provider's segment
-claims no prefix, and on any other network Bootwright coordinates no address,
-as for node addresses.
+**Endpoint addresses are the cluster's own.** The effective catalog checks
+endpoint addresses against other address holders. A single-node cluster can
+share its Machine's address through a `node` source. A `loadBalancer` source can
+share its selected bind, and each bind serves at most one OpenShiftCluster.
+Within one cluster, `api-int` and `api` may share the same address. On platform
+`none`, slots may share an external or load-balancer address. The diagnostic
+points to the later holder, using the endpoint source field when it resolved
+the address. [Shared identities](../api.md#shared-identities)
 
 ## Credentials and certificates
 

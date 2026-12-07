@@ -198,7 +198,6 @@ func TestVIPMustBeFreeAndInsidePublicCIDR(t *testing.T) {
 	const outside = "an ingress virtual_ip must lie inside a declared public CIDR and carry that CIDR's prefix length"
 	const edge = "an ingress virtual_ip cannot be the network or broadcast address of its public CIDR"
 	for _, tt := range []struct{ vip, message string }{
-		{"192.0.2.2/24", "an ingress virtual_ip equals a declared Machine address"},
 		{"198.51.100.10/24", outside},
 		{"192.0.2.10/25", outside},
 		{"192.0.2.0/24", edge},

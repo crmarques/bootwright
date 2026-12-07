@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate/addressclaims"
 )
 
 func withNetwork(c api.Catalog, name, cidr string) api.Catalog {
@@ -74,7 +75,7 @@ func TestAnEndpointEqualToACephOrSMBClaimRefuses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			catalog := api.NewCatalog(append(c.Objects(), holder))
-			if !hasIssue(Validate(o, catalog), "$.spec.install.endpoints.api.address", "endpoint address 192.0.2.2 is already held by "+name) {
+			if !hasIssue(addressclaims.Validate(o, catalog), "$.spec.install.endpoints.api.address", "also held by "+name) {
 				t.Fatal("an endpoint equal to another claim admitted")
 			}
 		})

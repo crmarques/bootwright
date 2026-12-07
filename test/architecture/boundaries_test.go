@@ -44,6 +44,7 @@ func packageRoles() map[string]packageRole {
 		"internal/canonicaljson":                   technicalRole,
 		"internal/fanout":                          technicalRole,
 		"internal/desiredstate/customplaybooks":    domainRole,
+		"internal/desiredstate/addressclaims":      domainRole,
 		"internal/desiredstate/inputfs":            adapterRole,
 		"internal/desiredstate/yamlstream":         adapterRole,
 		"internal/desiredstate/encoding":           adapterRole,

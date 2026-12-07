@@ -465,9 +465,10 @@ missing required field is `api.required`.
   router IDs and the registered hostnames are held by the bullets below;
 - ingress virtual IPs are `address/prefix` inside a declared public CIDR with
   its prefix length, neither its network nor its broadcast address, and
-  equal, after parsing, to no Machine address and no other ingress virtual
-  IP; a management gateway ingress instead carries a bare address inside a
-  declared public CIDR, equal after parsing to the gateway's `virtual_ip`;
+  unique among ingress virtual IPs. A management gateway ingress carries a
+  bare address inside a declared public CIDR, equal after parsing to the
+  gateway's `virtual_ip`. The shared address rules cover other holders
+  ([Shared identities](../api.md#shared-identities));
 - the [listener registry](#listener-registry) resolves every listener and its
   release defaults before comparing host and bind-address overlap; a conflict
   names its host and the other listener;
@@ -506,8 +507,8 @@ missing required field is `api.required`.
   [SMB listeners](#listener-registry) on every eligible host, binding all addresses;
 - SMB public addresses are `address/prefix` inside a declared public CIDR
   with its prefix length, neither its network nor its broadcast address, and
-  equal to no Machine address, no ingress virtual IP and no other SMB public
-  address;
+  unique among SMB public addresses and ingress virtual IPs. The shared
+  address rules cover other holders ([Shared identities](../api.md#shared-identities));
 - an SMB share and an NFS export of one filesystem must bind distinct
   CephSubvolumes, two SMB clusters never share one subvolume, and SMB
   native identities, share names and auth references resolve within the

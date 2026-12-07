@@ -600,7 +600,6 @@ func validateEndpoints(o api.Object, c api.Catalog) []api.Issue {
 		if len(networks) > 0 && !contains(networks, address) {
 			issues = api.AppendIssues(issues, invariantRemediation(path+".address", "endpoint IP must belong to a consumed machine network", "set "+path+".address to an IP in a machine network of the cluster, the Network holding the bound Machines' install addresses or one listed in spec.networking.machineNetworkRefs, or add the Network that holds it to spec.networking.machineNetworkRefs"))
 		}
-		issues = api.AppendIssues(issues, endpointCollisions(o, c, slot, endpoint, address)...)
 		narrow := []netip.Prefix{}
 		for _, raw := range endpoint.Get("interfaceNetworks").Strings() {
 			if prefix, err := netip.ParsePrefix(raw); err == nil {

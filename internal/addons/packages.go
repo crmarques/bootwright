@@ -77,7 +77,6 @@ type ClusterFacts struct {
 	Networks                                          []NetworkFact
 	Endpoints                                         []AddressHolder
 	NodeNetworks                                      []NodeNetwork
-	Reserved                                          []AddressHolder
 	Gateway                                           OVNGateway
 	SecondaryNetworks                                 []SecondaryNetwork
 	Exports                                           []ConsumerFacts

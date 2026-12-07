@@ -13,7 +13,7 @@ import (
 	addonpackages "github.com/crmarques/bootwright/internal/addons/packages"
 )
 
-func TestAddonFactsShareEndpointOwnershipClaims(t *testing.T) {
+func TestAddonFactsHoldClusterNetworksAndNodes(t *testing.T) {
 	cluster, catalog := fixture("libvirt", 3, false)
 	cluster, _ = Normalize(cluster, catalog)
 	other := obj(api.Machine, "other", m("network", m("addresses", list(m("address", "192.0.2.90")))))
@@ -26,29 +26,6 @@ func TestAddonFactsShareEndpointOwnershipClaims(t *testing.T) {
 	}
 	if !slices.Contains(facts.MachineNetworks, netip.MustParsePrefix("192.0.2.0/24")) {
 		t.Fatal(facts.MachineNetworks)
-	}
-	holders := map[string]bool{}
-	for _, holder := range facts.Reserved {
-		holders[holder.Holder] = true
-	}
-	for _, want := range []string{"Machine/other", "DNSServer/dns", "Network/network-host"} {
-		if !holders[want] {
-			t.Fatalf("missing %s: %+v", want, facts.Reserved)
-		}
-	}
-	for _, claim := range addressClaims(api.NewCatalog(objects)) {
-		if claim.Object.Kind() == api.OpenShiftCluster && claim.Object.Name() == cluster.Name() || claim.Object.Kind() == api.Machine && slices.Contains(facts.Nodes, claim.Object.Name()) {
-			continue
-		}
-		found := false
-		for _, holder := range facts.Reserved {
-			if holder.Addr == claim.Address && holder.Holder == claim.Object.Identity() {
-				found = true
-			}
-		}
-		if !found {
-			t.Fatalf("claim missing from package facts: %+v", claim)
-		}
 	}
 	slices.Reverse(objects)
 	if got := AddonFacts(api.NewCatalog(objects), cluster.Name()); !reflect.DeepEqual(got, facts) {

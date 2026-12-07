@@ -61,7 +61,7 @@ func TestPoolAdmission(t *testing.T) {
 		})
 	}
 }
-func TestSecondaryInterfaceAdmissionAndReservedAddresses(t *testing.T) {
+func TestSecondaryInterfaceAdmission(t *testing.T) {
 	f := facts()
 	f.NodeNetworks[0].Interfaces = append(f.NodeNetworks[0].Interfaces, addons.NodeInterface{Name: "eth1", Addresses: []netip.Prefix{netip.MustParsePrefix("198.51.100.10/24")}, Networks: []string{"tenant"}})
 	p := pool("secondary", "198.51.100.80-198.51.100.90").With("l2", api.MapValue(api.FieldValue{Name: "interface", Value: api.StringValue("eth1")}))
@@ -75,11 +75,6 @@ func TestSecondaryInterfaceAdmissionAndReservedAddresses(t *testing.T) {
 			t.Fatal(forwarding, issues)
 		}
 	}
-	f.Reserved = []addons.AddressHolder{{Addr: netip.MustParseAddr("198.51.100.85"), Holder: "DNSServer/resolver"}}
-	if issues := admitPools(i, f); len(issues) != 1 || !strings.Contains(issues[0].Message, "DNSServer/resolver") {
-		t.Fatal(issues)
-	}
-	f.Reserved = nil
 	f.SecondaryNetworks = []addons.SecondaryNetwork{{Name: "local", Interface: "eth1"}}
 	if issues := admitPools(i, f); len(issues) != 1 || !strings.Contains(issues[0].Message, "bridge interface") {
 		t.Fatal(issues)

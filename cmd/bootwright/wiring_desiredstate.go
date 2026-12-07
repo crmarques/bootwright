@@ -9,6 +9,7 @@ import (
 	"github.com/crmarques/bootwright/internal/cli"
 	"github.com/crmarques/bootwright/internal/containercluster"
 	"github.com/crmarques/bootwright/internal/containercluster/openshift"
+	"github.com/crmarques/bootwright/internal/desiredstate/addressclaims"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/desiredstate/customplaybooks"
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
@@ -47,6 +48,7 @@ func wireCompilerWithRegistry(registry addons.Registry) compilation.Compiler {
 			return secrets.DeriveCertificateNames(normalized, c, infrastructureservices.CertificateNames, substrate.CertificateNames), issues
 		}, ValidateAuthored: secrets.ValidateAuthored, ValidatePartial: secrets.ValidatePartial, Validate: secrets.Validate},
 		compilation.Rules{ValidateAuthored: trustAdmission, ValidatePartial: trustAdmission, Validate: trustAdmission},
+		compilation.Rules{Validate: addressclaims.Validate},
 		compilation.Rules{Normalize: func(o api.Object, c api.Catalog) (api.Object, []api.Issue) {
 			normalized, issues := addons.Normalize(o, c)
 			normalized, packageIssues := addons.NormalizePackages(normalized, registry)

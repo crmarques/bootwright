@@ -9,6 +9,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/addons"
+	addressnet "github.com/crmarques/bootwright/internal/network"
 )
 
 type interval struct {
@@ -19,55 +20,11 @@ type interval struct {
 func (r interval) contains(a netip.Addr) bool {
 	return a.IsValid() && a.BitLen() == r.first.BitLen() && a.Compare(r.first) >= 0 && a.Compare(r.last) <= 0
 }
-func lastAddress(p netip.Prefix) netip.Addr {
-	a := p.Masked().Addr()
-	b := a.As16()
-	bits := p.Bits()
-	if a.Is4() {
-		bits += 96
-	}
-	for i := bits; i < 128; i++ {
-		b[i/8] |= 1 << uint(7-i%8)
-	}
-	result := netip.AddrFrom16(b)
-	if a.Is4() {
-		result = result.Unmap()
-	}
-	return result
-}
-
-var errMixedRange = errors.New("reversed or mixed")
-
 func parseInterval(entry string) (interval, string, error) {
-	if strings.Contains(entry, "/") {
-		p, err := netip.ParsePrefix(entry)
-		if err != nil || p.Addr().Is4In6() {
-			return interval{}, "", fmt.Errorf("invalid CIDR")
-		}
-		canonical := p.Masked().String()
-		if canonical != entry {
-			return interval{}, canonical, fmt.Errorf("noncanonical")
-		}
-		return interval{first: p.Addr(), last: lastAddress(p)}, "", nil
-	}
-	parts := strings.Split(entry, "-")
-	if len(parts) != 2 {
-		return interval{}, "", fmt.Errorf("invalid range")
-	}
-	a, ea := netip.ParseAddr(parts[0])
-	b, eb := netip.ParseAddr(parts[1])
-	if ea != nil || eb != nil || a.Zone() != "" || b.Zone() != "" || a.Is4In6() || b.Is4In6() {
-		return interval{}, "", fmt.Errorf("invalid range")
-	}
-	if a.BitLen() != b.BitLen() || a.Compare(b) > 0 {
-		return interval{}, "", errMixedRange
-	}
-	canonical := a.String() + "-" + b.String()
-	if canonical != entry {
-		return interval{}, canonical, fmt.Errorf("noncanonical")
-	}
-	return interval{first: a, last: b}, "", nil
+	first, last, canonical, err := addressnet.ParseAddressRange(entry)
+	return interval{first: first, last: last}, canonical, err
 }
+
 func overlaps(a, b interval) bool {
 	return a.first.BitLen() == b.first.BitLen() && a.first.Compare(b.last) <= 0 && b.first.Compare(a.last) <= 0
 }
@@ -86,7 +43,7 @@ func uncovered(r, n interval, excluded []netip.Prefix) bool {
 	for advanced := true; advanced; {
 		advanced = false
 		for _, prefix := range excluded {
-			e := interval{first: prefix.Masked().Addr(), last: lastAddress(prefix)}
+			e := interval{first: prefix.Masked().Addr(), last: addressnet.LastAddress(prefix)}
 			if !e.contains(first) {
 				continue
 			}
@@ -272,7 +229,6 @@ func interfaceNetworks(pool api.MetalLBPool, f addons.ClusterFacts, field string
 
 func checkPoolConflicts(pool api.MetalLBPool, f addons.ClusterFacts, field, entry string, r interval, previous []interval, add poolIssue) {
 	holders := append([]addons.AddressHolder{}, f.Endpoints...)
-	holders = append(holders, f.Reserved...)
 	for _, node := range f.NodeNetworks {
 		for _, nic := range node.Interfaces {
 			for _, a := range nic.Addresses {
@@ -300,7 +256,7 @@ func checkPoolConflicts(pool api.MetalLBPool, f addons.ClusterFacts, field, entr
 	}
 	for _, group := range forbidden {
 		for _, n := range group.prefixes {
-			if !uncovered(r, interval{first: n.Masked().Addr(), last: lastAddress(n)}, group.excluded) {
+			if !uncovered(r, interval{first: n.Masked().Addr(), last: addressnet.LastAddress(n)}, group.excluded) {
 				continue
 			}
 			remedy := "use addresses outside " + n.String()
@@ -348,7 +304,7 @@ func admitPoolEntries(pool api.MetalLBPool, f addons.ClusterFacts, base string, 
 		field := fmt.Sprintf("%s.addresses[%d]", base, ai)
 		r, canonical, err := parseInterval(entry)
 		if err != nil {
-			if errors.Is(err, errMixedRange) {
+			if errors.Is(err, addressnet.ErrMixedAddressRange) {
 				add("api.value", field, fmt.Sprintf("range %s of pool %s ends before it starts or mixes address families", entry, pool.Name), "write the range as <first>-<last> of one family, first not after last")
 			} else {
 				remedy := "write it as a canonical CIDR or <first>-<last> range"
@@ -404,7 +360,7 @@ func admitPoolEntries(pool api.MetalLBPool, f addons.ClusterFacts, base string, 
 			}
 			poolNetwork = network
 			if network.Addr().Is4() {
-				for _, a := range []netip.Addr{network.Addr(), lastAddress(network)} {
+				for _, a := range []netip.Addr{network.Addr(), addressnet.LastAddress(network)} {
 					if r.contains(a) {
 						add("api.invariant", field, fmt.Sprintf("address %s of pool %s includes %s, the network or broadcast address of %s", entry, pool.Name, a, network), "exclude "+a.String()+" from the pool")
 					}

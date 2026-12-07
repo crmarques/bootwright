@@ -92,7 +92,6 @@ func TestMgmtGatewayIngressVIPKeepsAddressGuards(t *testing.T) {
 	for address, message := range map[string]string{
 		"192.0.2.0":   "an ingress virtual_ip cannot be the network or broadcast address of its public CIDR",
 		"192.0.2.255": "an ingress virtual_ip cannot be the network or broadcast address of its public CIDR",
-		"192.0.2.1":   "an ingress virtual_ip equals a declared Machine address",
 	} {
 		issues := graphIssues(t, gatewayPair(address, address))
 		requireOnly(t, issues, ingressVIP, "api.invariant", message, "")

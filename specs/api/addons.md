@@ -474,14 +474,14 @@ A pool includes none of these addresses:
 - an endpoint address;
 - a node address;
 - the next hop of a node's route;
-- an address another declared object holds, which the
-  [endpoint claims](openshift-clusters.md#endpoints) list, a CephCluster
-  ingress, NFS or management-gateway service's `virtual_ip` (with or without a
-  prefix), an SMB public address and another Machine's or NetworkConfig's
-  route next hop included;
+- an address a different holder claims on the same network, including a
+  Ceph service VIP, an SMB public address or another cluster's pool
+  ([Shared identities](../api.md#shared-identities));
 - the IPv4 network or broadcast address of its subnet.
 
-A pool also overlaps no other pool, no cluster or service network, and no
+Package admission checks its cluster's own endpoints, assigned node addresses,
+and composed node next hops. A pool also overlaps no other pool, no cluster
+or service network, and no
 secondary network's subnets outside its `excludeSubnets`. Pools change only when the cluster is applied
 again after a destroy.
 
@@ -677,7 +677,8 @@ its own indexed field:
 | Ethernet interface | `api.unverified` | as above | `interface <interface> of pool <pool> is ethernet on node <machine>, which keeps its kernel name after the agent installation` | `use the kernel name node <machine> reports, or a bond, VLAN or bridge its NetworkConfig creates` |
 | Held, network or broadcast address | `api.invariant` | `$.spec.packages.metallb.pools[<i>].addresses[<j>]` | `address <entry> of pool <pool> includes <address>`, then `, held by <holder>` or `, the network or broadcast address of <subnet>` | `exclude <address> from the pool` |
 | Overlapping network | `api.invariant` | as above | `address <entry> of pool <pool> overlaps <cidr>, the <network kind> of OpenShiftCluster/<cluster>` | `use addresses outside <cidr>`; for a secondary network, `add <entry> to ipam.excludeSubnets of secondary network <n>, or move the pool to another Network` |
-| Overlapping pools | `api.duplicate` | as above, of the later pool | `pool <pool> overlaps pool <other> at <address>` | `make the addresses of <pool> and <other> disjoint` |
+| Overlapping pools of this binding | `api.duplicate` | as above, of the later pool | `pool <pool> overlaps pool <other> at <address>` | `make the addresses of <pool> and <other> disjoint` |
+| Overlap with an address or pool of another holder | `api.invariant` | Field of the later holder | Names the overlapping address, both holders, and their fields | choose a distinct address or an address range that excludes <address> ([Shared identities](../api.md#shared-identities)) |
 | Empty allocation | `api.invariant` | `$.spec.packages.metallb.pools[<i>].serviceAllocation` | `serviceAllocation of pool <pool> selects no Service` | `list namespaces, namespaceSelectors or serviceSelectors, or remove serviceAllocation` |
 | Allocation list too long | `api.value` | `$.spec.packages.metallb.pools[<i>].serviceAllocation.<list>` | `serviceAllocation of pool <pool> lists more than 16 <list>` | `list at most 16 <list>` |
 | Empty or invalid selector | `api.value` | `$.spec.packages.metallb.pools[<i>].serviceAllocation.<list>[<j>].matchLabels` | `<list>[<j>] of pool <pool> matches on no label`, or `has an invalid label key or value` | `supply at least one label`, or `use valid Kubernetes label keys and values` |

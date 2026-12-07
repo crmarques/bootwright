@@ -523,6 +523,32 @@ outside of which a container runtime refuses to pull. Registry and
 registry-base values follow the same host and path rule, and a `registry-host`
 value is that `host[:port]` with no path.
 
+## Shared identities
+
+| Identity | Scope and owner |
+| --- | --- |
+| Address | Effective catalog admission compares Machine addresses, route next hops, OpenShift endpoints, Ceph service VIPs and SMB public addresses, managed libvirt Network host addresses, emulated BMC binds, LoadBalancer binds, managed infrastructure service binds and endpoints, and MetalLB pools. |
+| Guest MAC | [Substrate planning](substrates.md#machine-realization) compares every arm and managed libvirt trunk in one context when either MAC is derived. Machine admission compares authored MACs. |
+| Add-on identity | [Add-on selection](api/addons.md#admission-diagnostics) compares namespaces, OLM packages, and owned CatalogSource names among the instances on one OpenShiftCluster. |
+
+Each address is a singleton or an inclusive pool interval. Wildcard binds
+reserve no address. An interval wholly inside one applicable private managed
+libvirt Network with `forward: none` or `nat` takes that Network's scope.
+Object references, Network site assignments, and Machine sites narrow the
+applicable Networks. An address with context scope can overlap any Network.
+Loopback addresses on a known Machine have that Machine's scope.
+
+| Claims that overlap | Sharing rule |
+| --- | --- |
+| Same object or same physical host address | Shares. A managed Network host address and emulated BMC bind are on their provider's host Machine. Managed service binds and endpoints can share that host's address. Explicit binds on one OS-provided Machine may share an address configured outside the catalog. |
+| Different isolated scope | Shares. |
+| Next hop and router address | Shares with another next hop, a host address, or a service on its host's declared address. |
+| Next hop and a cluster endpoint | Shares for a non-installer source. An installer VIP needs a free address. |
+| Cluster endpoint and its source | Shares with its single node for `node` or its selected bind for `loadBalancer`. |
+| Ceph service VIPs and SMB public addresses | [Ceph admission](api/ceph.md#complete-graph-invariants) compares these addresses. |
+| Pools of one ClusterAddonBinding | [MetalLB admission](api/addons.md#package-metallb) compares these intervals. |
+| Other overlapping claims | Admission refuses with `api.invariant` on the later holder in canonical kind and name order. The message names both holders and their fields. |
+
 ## Defaults, normalization, and effective state
 
 [Environment kind defaults](api/environment.md#kind-defaults) are applied before

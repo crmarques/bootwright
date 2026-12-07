@@ -210,7 +210,6 @@ func TestSMBPublicAddrsNeedClusteringAndPublicCIDR(t *testing.T) {
 		{"192.0.2.80/25", cidr},
 		{"192.0.2.0/24", network},
 		{"192.0.2.255/24", network},
-		{"192.0.2.1/24", "an SMB public address equals a declared Machine address"},
 		{"192.0.2.50/24", "an SMB public address is already the virtual IP of an ingress service"},
 	} {
 		smbOnly(t, smbValidate(t, catalog, "smb-files", addrs("always", row.address)), "api.invariant", first, row.message, "")

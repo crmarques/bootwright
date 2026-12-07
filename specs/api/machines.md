@@ -587,9 +587,8 @@ network or broadcast address, and refuses with `api.value` at its `address`; a /
 reserve neither. Consumers of an address reference receive the IP, or the DNS
 name for a DNS contact. A contact configures nothing.
 
-There is at most one static assignment per interface and family. Duplicate
-names, repeated assigned IPs, and conflicting interface assignments fail
-validation. The same install IP cannot be selected by another Machine.
+Static assignments are unique by interface and family, name, and IP.
+Install IPs follow the [shared address rules](../api.md#shared-identities).
 
 Static assignments have one owner, `network.addresses`; native templates and
 overrides carry no second static-address declaration. Compose the

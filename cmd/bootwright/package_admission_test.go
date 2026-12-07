@@ -127,3 +127,25 @@ func TestMetalLBPoolNamesAreDNSLabels(t *testing.T) {
 	}
 	t.Fatal(diagnostics.Of(err))
 }
+
+func TestMetalLBPoolOnItsOwnEndpointHasOneRefusal(t *testing.T) {
+	t.Parallel()
+	config := map[string]any{"metallb": map[string]any{
+		"subscription": map[string]any{"channel": "stable", "startingCSV": "operator.v1"},
+		"pools": []any{map[string]any{
+			"name":      "over-endpoint",
+			"addresses": []string{"198.51.100.21-198.51.100.22"},
+		}},
+	}}
+	_, _, err := wireCompiler().Compile(context.Background(), packageSources(t, config))
+	var claims []diagnostics.Diagnostic
+	for _, issue := range diagnostics.Of(err) {
+		if issue.Code == "api.invariant" && strings.Contains(issue.Message, "198.51.100.21") {
+			claims = append(claims, issue)
+		}
+	}
+	if len(claims) != 1 || claims[0].Field != "$.spec.packages.metallb.pools[0].addresses[0]" ||
+		!strings.Contains(claims[0].Message, "held by the api endpoint") {
+		t.Fatalf("pool must have one address refusal at its own field: %+v", diagnostics.Of(err))
+	}
+}

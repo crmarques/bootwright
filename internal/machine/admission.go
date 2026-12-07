@@ -465,17 +465,6 @@ func validateInstallNetwork(o api.Object, c api.Catalog, provider api.Object, fo
 		issues = api.AppendIssues(issues, selectionIssues...)
 		if address.Present() {
 			prefix, _ := AssignedPrefix(o, c, address)
-			for _, other := range c.OfKind(api.Machine) {
-				if other.Identity() == o.Identity() {
-					continue
-				}
-				peer, pi := selectInstallAddress(other, c, false)
-				pp, e := netip.ParseAddr(peer.Get("address").Text())
-				if len(pi) == 0 && e == nil && prefix.Addr() == pp {
-					issues = api.AppendIssues(issues, invariant("$.spec.network.installAddressRef", "selected installation IPs must be unique across Machines", "select an install address whose IP no other Machine selects"))
-					break
-				}
-			}
 			if found && variant == substrate.ArmLibvirt {
 				issues = api.AppendIssues(issues, validateManagedSegmentContainment(c, o, prefix, provider, address.Get("interface").Text(), native)...)
 			}
