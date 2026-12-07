@@ -44,8 +44,8 @@ import (
 )
 
 // The checkpoint harness interrupts every publication this package performs at
-// every checkpoint it reaches, in three ways: the hook refuses, the command is
-// cancelled, or the process is killed there. After each interruption the store
+// every checkpoint it reaches: the hook refuses, the command is cancelled,
+// the process is killed, or operation records are replayed after power loss. After each interruption the store
 // must stay usable, and the retry the specification names must converge on the
 // end state an uninterrupted run leaves. checkpointLedger records, exactly,
 // every case that does not do so today.
@@ -63,6 +63,8 @@ const (
 	// exit models a kill: os.Exit runs no deferred function, while a panic
 	// and runtime.Goexit both run them.
 	checkpointKilled checkpointMode = "killed"
+	// checkpointPowerLoss restores only file data and directory entries made durable.
+	checkpointPowerLoss checkpointMode = "power"
 )
 
 func checkpointModes() []checkpointMode {
@@ -285,6 +287,17 @@ func checkpointInterrupt(t *testing.T, scenario checkpointScenario, store *Store
 		// outcome instead; convergence is what the case asserts.
 		_ = scenario.operate(t, ctx, store)
 		store.fail = nil
+	case checkpointPowerLoss:
+		image := newOperationWriteBack(t, store)
+		store.synced = image.sync
+		store.fail = checkpointHook(scenario, root, index, nil, func(point string) error {
+			reached = point
+			store.synced = nil
+			return errors.New("simulated power loss at " + point)
+		})
+		_ = scenario.operate(t, context.Background(), store)
+		store.fail, store.synced = nil, nil
+		image.replay(t)
 	case checkpointKilled:
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
@@ -928,11 +941,11 @@ func checkpointTraceShapes() map[string]map[checkpoint]int {
 			checkpointAfterOperationRename: 1,
 		},
 		"operation-append": {
-			checkpointMkdir: 1, checkpointSyncDirectory: 1, checkpointAppendOperationLog: 1,
+			checkpointMkdir: 1, checkpointSyncDirectory: 2, checkpointAppendOperationLog: 1,
 		},
 		"operation-race": {
 			checkpointMeasureOperationEntry: 1, checkpointConfirmOperationEntry: 1,
-			checkpointAppendOperationLog: 1, checkpointSyncDirectory: 1,
+			checkpointAppendOperationLog: 1, checkpointSyncDirectory: 2,
 		},
 		"trust": {
 			checkpointMkdir: 1, checkpointSyncDirectory: 8, checkpointCreateFile: 2,

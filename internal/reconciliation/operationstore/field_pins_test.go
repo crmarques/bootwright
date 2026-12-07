@@ -29,32 +29,37 @@ var pinnedRecords = []struct {
 // omitempty ones included, named as encoding/json names them; a slice adds [], a map {}, an embedded struct or
 // pointer to one is flattened, and raw JSON ends a path.
 func keyPaths(shape reflect.Type, prefix string) []string {
+	var paths []string
+	walkRecordKeys(shape, prefix, func(path string, _ bool) { paths = append(paths, path) })
+	return paths
+}
+
+func walkRecordKeys(shape reflect.Type, prefix string, visit func(path string, optional bool)) {
 	for shape.Kind() == reflect.Pointer {
 		shape = shape.Elem()
 	}
 	if shape == reflect.TypeFor[json.RawMessage]() {
-		return nil
+		return
 	}
 	switch shape.Kind() {
 	case reflect.Slice:
-		return keyPaths(shape.Elem(), prefix+"[]")
+		walkRecordKeys(shape.Elem(), prefix+"[]", visit)
 	case reflect.Map:
-		return keyPaths(shape.Elem(), prefix+"{}")
+		walkRecordKeys(shape.Elem(), prefix+"{}", visit)
 	case reflect.Struct:
-		var paths []string
 		for index := range shape.NumField() {
 			field := shape.Field(index)
 			tag := field.Tag.Get("json")
 			if tag == "-" {
 				continue
 			}
-			name, _, _ := strings.Cut(tag, ",")
+			name, options, _ := strings.Cut(tag, ",")
 			embedded := field.Type
 			if embedded.Kind() == reflect.Pointer {
 				embedded = embedded.Elem()
 			}
 			if field.Anonymous && name == "" && embedded.Kind() == reflect.Struct {
-				paths = append(paths, keyPaths(embedded, prefix)...)
+				walkRecordKeys(embedded, prefix, visit)
 				continue
 			}
 			if !field.IsExported() {
@@ -64,12 +69,10 @@ func keyPaths(shape reflect.Type, prefix string) []string {
 				name = field.Name
 			}
 			path := prefix + "." + name
-			paths = append(paths, path)
-			paths = append(paths, keyPaths(field.Type, path)...)
+			visit(path, slices.Contains(strings.Split(options, ","), "omitempty") || slices.Contains(strings.Split(options, ","), "omitzero"))
+			walkRecordKeys(field.Type, path, visit)
 		}
-		return paths
 	}
-	return nil
 }
 
 // seenPaths lists the member paths a golden's JSON document holds with a

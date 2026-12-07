@@ -523,7 +523,7 @@ func (a *operationArea) RemoveDirectory(ctx context.Context, target string) (err
 	}
 	parent, name, release, err := a.descend(ctx, parts, false)
 	if errors.Is(err, syscall.ENOENT) {
-		return nil
+		return a.syncSurvivingParent(ctx, parts[:len(parts)-1])
 	}
 	if err != nil {
 		return err
@@ -531,7 +531,7 @@ func (a *operationArea) RemoveDirectory(ctx context.Context, target string) (err
 	defer release()
 	child, err := kernel.OpenDirectory(parent, name)
 	if errors.Is(err, syscall.ENOENT) {
-		return nil
+		return a.store.syncDirectory(ctx, parent)
 	}
 	if err != nil {
 		return unsafeEntry(parent, name, err)
@@ -564,7 +564,7 @@ func (a *operationArea) RemoveRecord(ctx context.Context, target string, expecte
 	}
 	parent, name, release, err := a.descend(ctx, parts, false)
 	if errors.Is(err, syscall.ENOENT) {
-		return nil
+		return a.syncSurvivingParent(ctx, parts[:len(parts)-1])
 	}
 	if err != nil {
 		return err
@@ -572,7 +572,7 @@ func (a *operationArea) RemoveRecord(ctx context.Context, target string, expecte
 	defer release()
 	current, identity, err := readBoundedIdentity(ctx, parent, name, maxOperationLog, false)
 	if errors.Is(err, syscall.ENOENT) {
-		return nil
+		return a.store.syncDirectory(ctx, parent)
 	}
 	if err != nil {
 		return err
@@ -589,6 +589,27 @@ func (a *operationArea) RemoveRecord(ctx context.Context, target string, expecte
 	}
 	a.settle(generation, -1, -int64(len(current)))
 	return nil
+}
+
+// A previous unlink can have succeeded before a failed fsync. A retry
+// that finds the path absent still has to persist that absence. If a
+// containing directory disappeared too, sync the directory that held it.
+func (a *operationArea) syncSurvivingParent(ctx context.Context, parts []string) error {
+	for {
+		parent, release, err := a.directory(ctx, parts, false)
+		if !errors.Is(err, syscall.ENOENT) {
+			if err != nil {
+				return err
+			}
+			defer release()
+			return a.store.syncDirectory(ctx, parent)
+		}
+		if len(parts) == 0 {
+			// A caller of Area cannot remove the area root.
+			return nil
+		}
+		parts = parts[:len(parts)-1]
+	}
 }
 
 func (a *operationArea) WriteExclusive(ctx context.Context, target string, data []byte) (err error) {
@@ -703,8 +724,11 @@ func (a *operationArea) Append(ctx context.Context, target string, data []byte) 
 	if _, err := file.Write(data); err != nil {
 		return state("private operation log could not be written")
 	}
-	if err := file.Sync(); err != nil {
+	if err := a.store.syncHandle(file); err != nil {
 		return state("private operation log durability could not be established")
+	}
+	if err := a.store.syncDirectory(ctx, parent); err != nil {
+		return err
 	}
 	entries := 0
 	if created {
@@ -752,25 +776,6 @@ func (a *operationArea) openLog(ctx context.Context, parent *directory, name str
 		return nil, 0, false, state("private operation log could not be opened")
 	}
 	return file, generation, created, nil
-}
-
-func (a *operationArea) Sync(ctx context.Context, target string) error {
-	if err := a.available(ctx, true); err != nil {
-		return err
-	}
-	parts, err := operationPath(target, 0)
-	if err != nil {
-		return err
-	}
-	parent, release, err := a.directory(ctx, parts, false)
-	if errors.Is(err, syscall.ENOENT) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	defer release()
-	return a.store.syncDirectory(ctx, parent)
 }
 
 // capacity bounds the subtree before an allocation, so a runaway operation

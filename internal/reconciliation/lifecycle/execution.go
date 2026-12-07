@@ -132,6 +132,9 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 	if decided, err = s.admitRebinds(ctx, name, decided, rebinds); err != nil {
 		return nil, err
 	}
+	if err := s.adviseStartPower(ctx, identity, decided); err != nil {
+		return nil, err
+	}
 	if !skipConfirmation {
 		binding, err := s.planBinding(decided)
 		if err != nil {

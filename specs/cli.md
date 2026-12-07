@@ -815,9 +815,12 @@ refuses `authorize.missing` or `authorize.unneeded`, naming the consuming steps 
 in that plan and their description and the exact command that passes, before
 the ordinary confirmation and before registration. A new apply or destroy requires its managed Machines stopped or absent
 under the [initial power check](state-reconciliation.md#power-before-a-new-apply-or-destroy).
-The plan names Machines under `Power off before running`; that gate and the resolution of every effect the
-removal takes back need the exclusive lock, so they follow the prompt and
-still refuse before registration. The
+The plan names Machines under `Power off before running`. Before confirmation
+and password prompts, apply and destroy may read power under a shared context lease
+using credentials already available from custody. A target proved live
+refuses with `lifecycle.start-power`. The full gate and the resolution of
+every effect the removal takes back need the exclusive lock, so they follow
+the prompt and still refuse before registration. The
 [finalization](state-reconciliation.md#lifecycle-unit) of an interrupted
 operation precedes them and presents nothing, as does a `destroy`'s release of
 what an interrupted registration left. During execution they report

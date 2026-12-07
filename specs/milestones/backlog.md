@@ -3461,8 +3461,8 @@ contracts, compatibility checks and operator gates.
 ### B2399
 
 **Owner:** State reconciliation. **Kind:** enabling. **Definition:** Candidate. **Outcome:** Compact retained operation history within the chosen retention window.
-**Requires:** WP8.21 owns the store-wide compaction, protected recovery records and trimming reserved Secret IDs carried from B104.
-**Exit evidence:** a focused test through the owning port and a recovery or refusal case where applicable.
+**Requires:** WP8.21 owns the store-wide compaction, protected recovery records and trimming reserved Secret IDs carried from B104. [D304](#d304) selects rolling retention for applied contexts.
+**Exit evidence:** a context stays applied through the operation history bound and its 4,097th selection. Replaying a cut before and after checkpoint publication, and during pruning, preserves the selected revision, every revision referenced by a retained operation or receipt, and the lineage, evidence and custody needed for continuation and destroy. The retained chronological tail walks from its checkpoint. A missing or inconsistent checkpoint, selection base or required record refuses. A failed selection publication leaves the current revision selected and permits collection of its unreferenced candidate.
 
 ### B2400
 
@@ -9992,3 +9992,13 @@ The optional Ceph host-variety plan belongs to [X1060](delivered.md#x1060--ceph-
 The GitLab run [B768](m4.md#b768) follows [B761](m4.md#b761).
 The [WP6.7 interrupted-apply exercise](delivered.md#x1014--a-removal-declares-whether-its-check-reads-its-target-and-what-takes-it-back) remains owed.
 Window A2 acceptance [B2084](m1.md#b2084) remains the entry gate for Window B.
+
+### D304
+
+**owner** (2026-12-07), audit 009 Q-A: “Keep a rolling history for applied
+contexts (Recommended).” WP8.21 of [audit 010](../../audits/010-lifecycle-coherence/report-fable.md)
+and [B2399](#b2399) extend Window B compaction to long-lived applied contexts and
+bound selection receipt and input revision history. This avoids exhausting
+either history limit while a context stays applied. The owner chose rolling
+retention over waiting for a completed whole destroy and keeping every receipt.
+[D302](#d302) governs entry to Window B.

@@ -1960,15 +1960,9 @@ func TestACompletionCarriesItsWarningsOrRecordsItsOutcomeWithoutThem(t *testing.
 	}
 }
 
-// Publishing a before-state used to sync the record it had just replaced, and
-// because Sync resolves every component of its path as a directory the record's
-// own name refused the whole attempt. That failed the first apply of a zeroed
-// environment at controller-prerequisites, where the controller stage is the
-// one block that publishes a before-state. Replace already leaves the record
-// durable, so nothing may sync it afterwards.
-func TestPublishingABeforeStateNeverSyncsTheRecord(t *testing.T) {
+func TestPublishingABeforeStateReplacesTheAttemptRecord(t *testing.T) {
 	ctx := context.Background()
-	store, area := newStore(t)
+	store, _ := newStore(t)
 	plan := testPlan(t, "alpha")
 	operation := testOperation(t, plan)
 	if _, err := store.Index(ctx); err != nil {
@@ -1980,15 +1974,13 @@ func TestPublishingABeforeStateNeverSyncsTheRecord(t *testing.T) {
 	if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
 		t.Fatal(err)
 	}
-	area.syncs = nil
 	preparation := json.RawMessage(`{"inventorySHA256":"` + strings.Repeat("a", 64) + `"}`)
 	if err := store.RecordPreparation(ctx, operation.ID, "alpha", 1, preparation); err != nil {
 		t.Fatal(err)
 	}
-	for _, target := range area.syncs {
-		if _, isRecord := area.files[target]; isRecord {
-			t.Fatalf("a record was named as the directory to sync: %q", target)
-		}
+	attempt, err := store.Attempt(ctx, operation.ID, "alpha", 1)
+	if err != nil || !bytes.Equal(attempt.Preparation, preparation) {
+		t.Fatalf("stored before-state is %s (%v)", attempt.Preparation, err)
 	}
 }
 

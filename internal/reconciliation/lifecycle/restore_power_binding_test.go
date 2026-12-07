@@ -221,13 +221,13 @@ func TestAStagedDestroysRebindReachesTheKeptMachinesPowerThroughTheRestoreAndThe
 	h.capability.definitions[1].Dependencies = []string{"base", "node-a"}
 	machine.read()
 	restoreWith(t, h)
-	if got := machine.read(); !slices.Equal(got, []string{"second"}) {
+	if got := machine.read(); !allOf(got, "second") {
 		t.Fatalf("the restore read the kept Machine's power presenting %v, want the rebound version", got)
 	}
 	if err := destroyWith(h); err != nil {
 		t.Fatalf("the whole destroy: %+v", diagnostics.Of(err))
 	}
-	if got := machine.read(); !slices.Equal(got, []string{"second"}) {
+	if got := machine.read(); !allOf(got, "second") {
 		t.Fatalf("the whole destroy read power presenting %v, want the rebound version", got)
 	}
 	if got := machine.removed(); !slices.Equal(got, []string{"second"}) {
@@ -251,7 +251,7 @@ func TestARestoreRebindsTheAccessCredentialOfAKeptMachineItProvesOff(t *testing.
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound restore: %+v", diagnostics.Of(err))
 	}
-	if got := machine.read(); !slices.Equal(got, []string{"second"}) {
+	if got := machine.read(); !allOf(got, "second") {
 		t.Fatalf("the restore read the kept Machine's power presenting %v", got)
 	}
 	restoring, _ := currentRecord(t, h)
@@ -263,7 +263,7 @@ func TestARestoreRebindsTheAccessCredentialOfAKeptMachineItProvesOff(t *testing.
 	if err := destroyWith(h); err != nil {
 		t.Fatalf("the whole destroy: %+v", diagnostics.Of(err))
 	}
-	if got := machine.read(); !slices.Equal(got, []string{"second"}) {
+	if got := machine.read(); !allOf(got, "second") {
 		t.Fatalf("the whole destroy read power presenting %v", got)
 	}
 	if got := machine.removed(); !slices.Equal(got, []string{"second"}) {
@@ -454,7 +454,7 @@ func TestAContinuedRestoreRebindsTheAccessCredentialOfAKeptMachine(t *testing.T)
 	if err := destroyWith(h); err != nil {
 		t.Fatalf("the whole destroy: %+v", diagnostics.Of(err))
 	}
-	if got := machine.read(); !slices.Equal(got, []string{"second"}) {
+	if got := machine.read(); !allOf(got, "second") {
 		t.Fatalf("the whole destroy read power presenting %v", got)
 	}
 	if got := machine.removed(); !slices.Equal(got, []string{"second"}) {

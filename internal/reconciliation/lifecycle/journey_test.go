@@ -366,12 +366,6 @@ func (a *memoryArea) RemoveRecord(ctx context.Context, target string, expected [
 	return nil
 }
 
-func (a *memoryArea) Sync(ctx context.Context, target string) error {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	return a.admit(ctx, target, false)
-}
-
 func (a *memoryArea) Location() string { return "/var/lib/bootwright/contexts/lab/state/operations" }
 
 func (a *memoryArea) Reference() string { return "contexts/lab/state/operations" }
@@ -465,6 +459,10 @@ func (w *testWorkspace) ReadLifecycle(ctx context.Context, name string, callback
 	view, release := w.held(false, false)
 	defer release()
 	return callback(view)
+}
+
+func (w *testWorkspace) ReadLifecycleUnderLease(ctx context.Context, name string, callback func(View) error) error {
+	return w.ReadLifecycle(ctx, name, callback)
 }
 
 func (w *testWorkspace) RunLifecycle(ctx context.Context, name string, callback func(RunView) error) error {
@@ -572,13 +570,6 @@ func (a *heldArea) Append(ctx context.Context, target string, data []byte) error
 		return err
 	}
 	return a.memoryArea.Append(ctx, target, data)
-}
-
-func (a *heldArea) Sync(ctx context.Context, target string) error {
-	if err := a.usable(ctx, true); err != nil {
-		return err
-	}
-	return a.memoryArea.Sync(ctx, target)
 }
 
 func (a *heldArea) RemoveDirectory(ctx context.Context, target string) error {

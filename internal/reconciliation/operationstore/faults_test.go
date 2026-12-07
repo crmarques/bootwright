@@ -22,7 +22,6 @@ func TestAStoreWriteErrorUnwrapsToTheRecordFaultAndItsErrno(t *testing.T) {
 		"Append":          func(a Area) error { return a.Append(ctx, "alpha/log", []byte("{}")) },
 		"RemoveDirectory": func(a Area) error { return a.RemoveDirectory(ctx, "alpha") },
 		"RemoveRecord":    func(a Area) error { return a.RemoveRecord(ctx, "alpha/record", []byte("{}")) },
-		"Sync":            func(a Area) error { return a.Sync(ctx, "alpha") },
 	}
 	for name, write := range writes {
 		t.Run(name, func(t *testing.T) {

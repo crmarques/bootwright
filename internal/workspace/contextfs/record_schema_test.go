@@ -198,3 +198,31 @@ func TestTheSchemaReflectionNamesAMemberNoRowShowsAndARowNoMemberHas(t *testing.
 		t.Fatalf("problems = %v", got)
 	}
 }
+
+// This includes the private selection receipt shape, rather than its status
+// presentation. Optional additions must state what a missing member means.
+func TestEveryOptionalContextRecordMemberIsClassified(t *testing.T) {
+	unused := map[string]string{
+		"Registry.controller":              "No controller has been recorded.",
+		"Context record.selectionSequence": "The context has no recorded selection head.",
+		"Context record.selectionDigest":   "The context has no recorded selection head.",
+		"Media record.release.family":      "The entry does not declare a distribution family.",
+		"Media record.release.version":     "The entry does not declare a release version.",
+		"Media record.release.arch":        "The entry does not declare an architecture.",
+	}
+	for _, record := range contextRecordSchemas {
+		for _, member := range memberPaths(record.shape, "", false) {
+			if !member.optional {
+				continue
+			}
+			key := record.title + "." + member.path
+			if unused[key] == "" {
+				t.Errorf("unclassified optional context record member %s", key)
+			}
+			delete(unused, key)
+		}
+	}
+	for key := range unused {
+		t.Errorf("classification of %s has no optional context record member", key)
+	}
+}

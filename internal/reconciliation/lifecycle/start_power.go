@@ -81,7 +81,7 @@ func (s engine) prepareStart(ctx context.Context, view View, decided operationPl
 	if err != nil || len(targets) == 0 {
 		return nil, err
 	}
-	return s.startProof(ctx, view, decided, before, targets), nil
+	return s.startProof(ctx, view, decided, before, targets, false), nil
 }
 
 func (s engine) previewStart(ctx context.Context, view View, decided operationPlan, before basis) (func(View) error, []string, error) {
@@ -108,7 +108,7 @@ func (s engine) previewStart(ctx context.Context, view View, decided operationPl
 	if len(readable) == 0 {
 		return nil, deferred, nil
 	}
-	return s.startProof(ctx, view, decided, before, readable), deferred, nil
+	return s.startProof(ctx, view, decided, before, readable, false), deferred, nil
 }
 
 func (s engine) startTargets(ctx context.Context, view View, decided operationPlan) ([]startTarget, error) {
@@ -178,7 +178,7 @@ func (s engine) startTargets(ctx context.Context, view View, decided operationPl
 	return targets, nil
 }
 
-func (s engine) startProof(ctx context.Context, view View, decided operationPlan, before basis, targets []startTarget) func(View) error {
+func (s engine) startProof(ctx context.Context, view View, decided operationPlan, before basis, targets []startTarget, advisory bool) func(View) error {
 	identity := view.Identity()
 	clusters, err := s.preparedClusters(ctx, view, decided)
 	return func(current View) error {
@@ -194,15 +194,57 @@ func (s engine) startProof(ctx context.Context, view View, decided operationPlan
 		}
 		located, err := s.locateRuntime(ctx, false)
 		if err != nil {
+			if advisory {
+				return ctx.Err()
+			}
 			return err
 		}
-		return s.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
+		entered := false
+		runtimeErr := s.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
 			scoped := func(blocked []string) string {
 				return scopedInstall(identity.Name, decided, blocked, clusters, s.keepsStep(ctx, current, decided, clusters))
 			}
-			return s.proveStartPower(ctx, identity.Name, decided, targets, launch, scoped)
+			entered = true
+			return s.proveStartPower(ctx, identity.Name, decided, targets, launch, scoped, advisory)
 		})
+		if advisory && !entered {
+			return ctx.Err()
+		}
+		return runtimeErr
 	}
+}
+
+type startPowerWorkspace interface {
+	ReadLifecycleUnderLease(context.Context, string, func(View) error) error
+}
+
+// adviseStartPower checks credentialed native targets under a shared lease.
+// A known live target can save the operator a confirmation and password
+// prompts. Unavailable readings are left to the final proof.
+func (s engine) adviseStartPower(ctx context.Context, identity ContextIdentity, decided operationPlan) error {
+	if !s.startsFlow(decided) || len(decided.entry) == 0 {
+		return nil
+	}
+	workspace, ok := s.workspace.(startPowerWorkspace)
+	if !ok {
+		return nil
+	}
+	return workspace.ReadLifecycleUnderLease(ctx, identity.Name, func(view View) error {
+		if view.Identity() != identity {
+			return engineInputMoved.Fail("the context changed before machine power admission", "repeat the command for this context")
+		}
+		targets, err := s.startTargets(ctx, view, decided)
+		if err != nil {
+			return err
+		}
+		targets = slices.DeleteFunc(targets, func(target startTarget) bool {
+			return target.contained || len(target.references) == 0
+		})
+		if len(targets) == 0 {
+			return nil
+		}
+		return s.startProof(ctx, view, decided, decided.basis, targets, true)(view)
+	})
 }
 
 type startReading struct {
@@ -221,7 +263,7 @@ func nativeStartTargets(targets []startTarget) []int {
 	return native
 }
 
-func (s engine) proveStartPower(ctx context.Context, name string, decided operationPlan, targets []startTarget, launch prerequisites.PythonLaunch, scoped func([]string) string) error {
+func (s engine) proveStartPower(ctx context.Context, name string, decided operationPlan, targets []startTarget, launch prerequisites.PythonLaunch, scoped func([]string) string, advisory bool) error {
 	if s.options.BeginInvocation != nil {
 		var release func()
 		ctx, release = s.options.BeginInvocation(ctx)
@@ -237,7 +279,9 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 			target := targets[native[next]]
 			event := ProgressEvent{Phase: CheckPhase, Block: "start-power-" + target.probe.Block.ID, Position: native[next] + 1, Total: len(targets),
 				Description: "prove Machine/" + target.probe.Block.Object + " is powered off, changing nothing", Status: "running"}
-			s.report(ctx, event)
+			if !advisory {
+				s.report(ctx, event)
+			}
 			go func() {
 				power, err := s.readStartPower(ctx, target, launch, decided.rebinds)
 				finished <- startReading{event: event, power: power, err: err}
@@ -250,12 +294,14 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 		}
 		reading := <-finished
 		running--
-		failed = failed || reading.err != nil
+		failed = failed || !advisory && reading.err != nil
 		reading.event.Status = "ok"
 		if reading.err != nil || !reading.power.Settled() {
 			reading.event.Status = "failed"
 		}
-		s.report(ctx, reading.event)
+		if !advisory {
+			s.report(ctx, reading.event)
+		}
 		readings[reading.event.Position-1] = reading
 	}
 
@@ -263,7 +309,7 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 		return err
 	}
 	for _, reading := range readings {
-		if reading.err != nil {
+		if !advisory && reading.err != nil {
 			return reading.err
 		}
 	}
@@ -284,7 +330,7 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 	unproved := false
 	for i, reading := range readings {
 		q := reading.power
-		if q.Settled() {
+		if q.Settled() || advisory && (reading.err != nil || q.State != Live) {
 			continue
 		}
 		machine := targets[i].probe.Block.Object

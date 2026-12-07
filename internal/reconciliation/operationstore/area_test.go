@@ -25,7 +25,6 @@ type memoryArea struct {
 	reads       int
 	listings    int
 	appends     int
-	syncs       []string
 	location    string
 	reference   string
 	// logs is the log area a store over this area writes its logs to.
@@ -224,21 +223,6 @@ func (a *memoryArea) RemoveRecord(ctx context.Context, target string, expected [
 	for parent := path.Dir(target); parent != "."; parent = path.Dir(parent) {
 		a.directories[parent] = true
 	}
-	return nil
-}
-
-// Sync refuses a record, as the contract requires, so a caller that names one
-// fails in a test rather than on a host.
-func (a *memoryArea) Sync(ctx context.Context, target string) error {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	if err := a.admit(ctx, target, false); err != nil {
-		return err
-	}
-	if err := a.check("sync", target); err != nil {
-		return err
-	}
-	a.syncs = append(a.syncs, target)
 	return nil
 }
 

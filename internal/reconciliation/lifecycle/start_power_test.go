@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 func (w *testWorkspace) AdmitLifecycle(ctx context.Context, name string, check func(View) error, write func(Transaction) error) error {
@@ -99,6 +101,47 @@ func TestAFreshApplyAsksForEveryPasswordBeforeItReadsMachinePowerAndShowsEachRea
 	}
 	if len(progress.rows) < 2 || !slices.Equal(progress.rows[:2], []string{reading + "running:1/1", reading + "ok:1/1"}) {
 		t.Fatalf("an admitted reading reported %v", progress.rows)
+	}
+}
+
+func TestCustodiedPowerIsReadBeforeConfirmationAndReprovedAfterIt(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	bindings := claimResolver{}.Bindings()
+	machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Live}
+	h.binder.versions = map[string]string{"management-login": "version-one"}
+	h.binder.material = map[string]secrets.Material{"management-login": versionedValue("fixture")}
+	confirmations := 0
+	h.reconfigure(func(c *TestConfig) {
+		c.Capabilities = claimResolver{
+			bindings[0]: credentialedPower{machine}, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
+		}
+		c.Options.Confirmer = confirm.Func(func(context.Context, confirm.Question) error {
+			confirmations++
+			if len(machine.readings) != 2 {
+				t.Fatalf("confirmation arrived after %d readings, want two advisory readings", len(machine.readings))
+			}
+			machine.state = Live
+			return nil
+		})
+	})
+	apply := ApplyRequest{ContextName: "lab"}
+	refuses := func() {
+		t.Helper()
+		result, err := h.service.Apply(ctx, apply)
+		if ds := diagnostics.Of(err); result != nil || len(ds) != 1 || ds[0].Code != "lifecycle.start-power" || !strings.Contains(ds[0].Message, "Machine/node-a") {
+			t.Fatalf("apply = %+v, diagnostics = %+v", result, ds)
+		}
+	}
+	refuses()
+	if confirmations != 0 || len(machine.readings) != 1 || len(machine.applies) != 0 {
+		t.Fatalf("live advisory = %d confirmations, %d readings, %d effects", confirmations, len(machine.readings), len(machine.applies))
+	}
+	machine.state = Quiescent
+	refuses()
+	if confirmations != 1 || len(machine.readings) != 3 || len(machine.applies) != 0 {
+		t.Fatalf("exclusive proof = %d confirmations, %d readings, %d effects", confirmations, len(machine.readings), len(machine.applies))
 	}
 }
 

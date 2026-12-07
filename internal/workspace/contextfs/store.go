@@ -52,6 +52,9 @@ type Store struct {
 	random  io.Reader
 	// fail is a test-only injection boundary immediately before named effects.
 	fail func(string) error
+	// synced observes the success of an actual file or directory fsync in
+	// operation-area write-back tests.
+	synced func(string)
 	// rootFilesystem is a test-only injection of the state root's filesystem
 	// type: a store that has it judges its explicit root as the production
 	// root on that filesystem.

@@ -23,16 +23,22 @@ type Entry struct {
 // Area is a held, uninterpreted Workspace subtree for operation records or logs.
 // Read reports absence separately from an I/O error so recovery can use missing evidence.
 type Area interface {
+	// Read, Entries and Usage make no durability changes.
 	Read(ctx context.Context, path string, maximum int) ([]byte, bool, error)
 	Entries(ctx context.Context, path string) ([]Entry, error)
 	Usage(ctx context.Context) (entries int, bytes int64, err error)
+	// EnsureDirectory makes a directory and each newly created parent durable.
 	EnsureDirectory(ctx context.Context, path string) error
 	// WriteExclusive refuses an existing destination, so a reused attempt
-	// number can never overwrite durable evidence.
+	// number can never overwrite durable evidence. It makes the file and its
+	// directory entry durable before returning success.
 	WriteExclusive(ctx context.Context, path string, data []byte) error
 	// Replace publishes atomically after proving the destination still holds
 	// exactly expected. A nil expectation requires the destination to be absent.
+	// It makes the replacement data and directory entry durable on success.
 	Replace(ctx context.Context, path string, data, expected []byte) error
+	// Append makes the appended bytes and any new log name durable on success.
+	// An interrupted append can leave a partial tail. Logs are never evidence.
 	Append(ctx context.Context, path string, data []byte) error
 	// RemoveDirectory removes one empty directory, durably when it returns. It
 	// refuses a directory that holds anything, a record and the area itself,
@@ -43,10 +49,6 @@ type Area interface {
 	// directory and a record holding other bytes, and a record that is already
 	// absent is removed.
 	RemoveRecord(ctx context.Context, path string, expected []byte) error
-	// Sync makes a directory durable and resolves every component of its path
-	// as one, so it names a directory and never a record. A record is already
-	// durable when WriteExclusive or Replace returns.
-	Sync(ctx context.Context, path string) error
 	// Location reports where this subtree is on the host, so a human result can
 	// name a log an operator is able to open while it is still being written.
 	// It is presentation material only: nothing resolves a path through it, and

@@ -345,8 +345,18 @@ func (s *Store) syncDirectory(ctx context.Context, dir *directory) error {
 	if err := dir.Verify(); err != nil {
 		return err
 	}
-	if err := dir.File.Sync(); err != nil {
+	if err := s.syncHandle(dir.File); err != nil {
 		return storeFailure("state directory durability could not be established", err)
+	}
+	return nil
+}
+
+func (s *Store) syncHandle(file *os.File) error {
+	if err := file.Sync(); err != nil {
+		return err
+	}
+	if s.synced != nil {
+		s.synced(file.Name())
 	}
 	return nil
 }
@@ -403,7 +413,7 @@ func (s *Store) writeExclusiveIdentity(ctx context.Context, parent *directory, n
 	if err := s.checkpoint(ctx, checkpointSyncFile); err != nil {
 		return syscall.Stat_t{}, err
 	}
-	if err := file.Sync(); err != nil {
+	if err := s.syncHandle(file); err != nil {
 		return syscall.Stat_t{}, storeFailure("state file durability could not be established", err)
 	}
 	held, err := kernel.StatHandle(file)

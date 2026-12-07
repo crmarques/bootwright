@@ -47,7 +47,7 @@ func TestADryRunDefersTheStartPowerAMachineReadsWithACredential(t *testing.T) {
 	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	if len(remote.readings) != 1 || !slices.ContainsFunc(h.binder.reads(), func(names []string) bool { return slices.Contains(names, "management-login") }) {
+	if len(remote.readings) != 2 || !slices.ContainsFunc(h.binder.reads(), func(names []string) bool { return slices.Contains(names, "management-login") }) {
 		t.Fatalf("the apply read the credentialed Machine %d times, binder reads %v", len(remote.readings), h.binder.reads())
 	}
 }

@@ -159,12 +159,6 @@ func (a *memoryArea) RemoveRecord(ctx context.Context, target string, expected [
 	return nil
 }
 
-func (a *memoryArea) Sync(ctx context.Context, target string) error {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	return areadouble.Admit(ctx, a.files, a.directories, target, false)
-}
-
 func (a *memoryArea) Location() string { return "" }
 
 func (a *memoryArea) Reference() string { return a.reference }

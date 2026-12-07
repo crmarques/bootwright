@@ -36,7 +36,6 @@ func Verify(t *testing.T, within Within) {
 		{"a removal takes only an empty directory", removalTakesOnlyAnEmptyDirectory},
 		{"a record removal takes only the expected record", recordRemovalTakesOnlyTheExpectedRecord},
 		{"read refuses a record beyond its maximum", readRefusesARecordBeyondItsMaximum},
-		{"sync names a directory never a record", syncNamesADirectoryNeverARecord},
 		{"records and directories never share a path", recordsAndDirectoriesNeverShareAPath},
 		{"every path stays inside the area", everyPathStaysInsideTheArea},
 		{"a cancelled context changes nothing", cancelledContextChangesNothing},
@@ -222,22 +221,6 @@ func readRefusesARecordBeyondItsMaximum(t *testing.T, area operationstore.Area) 
 	}
 }
 
-func syncNamesADirectoryNeverARecord(t *testing.T, area operationstore.Area) {
-	ctx := context.Background()
-	succeeds(t, area.Sync(ctx, ""), "a sync of the empty area")
-	succeeds(t, area.EnsureDirectory(ctx, "d"), "a directory")
-	succeeds(t, area.WriteExclusive(ctx, "p/f.json", []byte("nested\n")), "a nested record")
-	succeeds(t, area.WriteExclusive(ctx, "r.json", []byte("record\n")), "a record")
-	for _, target := range []string{"", "d", "p", "absent", "absent/deeper"} {
-		succeeds(t, area.Sync(ctx, target), "a sync of "+target)
-	}
-	for _, target := range []string{"r.json", "p/f.json"} {
-		if err := area.Sync(ctx, target); err == nil {
-			t.Fatalf("a sync of record %s succeeded", target)
-		}
-	}
-}
-
 func recordsAndDirectoriesNeverShareAPath(t *testing.T, area operationstore.Area) {
 	ctx := context.Background()
 	succeeds(t, area.EnsureDirectory(ctx, "d"), "a directory")
@@ -343,7 +326,6 @@ func directoryCalls(ctx context.Context, area operationstore.Area, target string
 	return []outcome{
 		{"Entries", entries},
 		{"EnsureDirectory", area.EnsureDirectory(ctx, target)},
-		{"Sync", area.Sync(ctx, target)},
 		{"RemoveDirectory", area.RemoveDirectory(ctx, target)},
 	}
 }

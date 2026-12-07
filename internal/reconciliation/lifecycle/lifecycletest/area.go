@@ -152,9 +152,3 @@ func (a *area) RemoveRecord(ctx context.Context, target string, expected []byte)
 	}
 	return nil
 }
-
-func (a *area) Sync(ctx context.Context, target string) error {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	return areadouble.Admit(ctx, a.files, a.directories, target, false)
-}

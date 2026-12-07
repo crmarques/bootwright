@@ -68,7 +68,3 @@ func (a faultingArea) RemoveDirectory(ctx context.Context, path string) error {
 func (a faultingArea) RemoveRecord(ctx context.Context, path string, expected []byte) error {
 	return recordFault(a.Area.RemoveRecord(ctx, path, expected))
 }
-
-func (a faultingArea) Sync(ctx context.Context, path string) error {
-	return recordFault(a.Area.Sync(ctx, path))
-}

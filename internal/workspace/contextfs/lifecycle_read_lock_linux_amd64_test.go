@@ -4,6 +4,7 @@ package contextfs
 
 import (
 	"context"
+	"errors"
 	"syscall"
 	"testing"
 	"time"
@@ -53,5 +54,42 @@ func TestALifecycleReadRunsBesideAHeldLeaseAndRefusesBusyOnlyOnTheRootLock(t *te
 	}
 	if reported := diagnostics.Of(read()); len(reported) != 1 || reported[0].Code != "context.busy" {
 		t.Fatalf("a read beside the exclusive root lock = %#v", reported)
+	}
+}
+
+func TestAnAdvisoryReadHoldsItsContextWithoutHoldingTheRoot(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, sources := fixture(t)
+	record := publish(t, store, "example", sources)
+	root, err := store.openRoot(ctx, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.File.Close()
+	container, dir, err := openContext(root, record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer container.File.Close()
+	defer dir.File.Close()
+	err = store.ReadLifecycleUnderLease(ctx, record.Name, func(view lifecycle.View) error {
+		if err := syscall.Flock(int(root.File.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			t.Fatalf("the advisory read held the registry root: %v", err)
+		}
+		defer syscall.Flock(int(root.File.Fd()), syscall.LOCK_UN)
+		if err := syscall.Flock(int(dir.File.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); !errors.Is(err, syscall.EWOULDBLOCK) {
+			t.Fatalf("the advisory read did not hold the context: %v", err)
+		}
+		if err := view.Operations().EnsureDirectory(ctx, "write"); err == nil {
+			t.Fatal("the advisory read admitted a record write")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(dir.File.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatalf("the advisory read did not release the context: %v", err)
 	}
 }

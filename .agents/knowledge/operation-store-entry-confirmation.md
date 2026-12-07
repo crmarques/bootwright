@@ -68,11 +68,10 @@ context's `attempt-000001.json`, every time. Nothing here was timing-dependent.
 
 The fix removes the call: `Replace` writes and syncs the staged file, then syncs
 the directory it renames the record into, so a record is already durable when
-`Replace` returns. `Area.Sync` now documents that it names a directory and never
-a record, the in-memory area used by the store's own tests refuses a record the
-way `contextfs` does, and
-`TestPublishingABeforeStateNeverSyncsTheRecord` and
-`TestSyncingARecordPathIsRefusedAsANonDirectory` hold both halves.
+`Replace` returns. G3 removed the unused `Area.Sync` port.
+`TestPublishingABeforeStateReplacesTheAttemptRecord` checks publication.
+The contextfs checkpoint harness also checks that a completed replacement
+survives loss of unsynchronized writes.
 
 Entry confirmation stays: it answers a genuine mid-rename race, and it is what
 made this diagnosis possible by forcing the refusal to carry `not a directory`.

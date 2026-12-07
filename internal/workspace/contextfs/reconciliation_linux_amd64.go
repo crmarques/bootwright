@@ -227,7 +227,19 @@ func (s *Store) ReadLifecycle(ctx context.Context, name string, callback func(li
 	if callback == nil {
 		return state("lifecycle inspection callback is missing")
 	}
-	return s.readLifecycle(ctx, name, false, func(view *lifecycleView, _ *operationArea) error {
+	return s.readLifecycle(ctx, name, lifecycleSnapshotRead, func(view *lifecycleView, _ *operationArea) error {
+		return callback(view)
+	})
+}
+
+// ReadLifecycleUnderLease observes one context while holding its shared
+// context lease. The root lock is released before the callback, and the view
+// grants no tool publishing or log writes.
+func (s *Store) ReadLifecycleUnderLease(ctx context.Context, name string, callback func(lifecycle.View) error) error {
+	if callback == nil {
+		return state("leased lifecycle inspection callback is missing")
+	}
+	return s.readLifecycle(ctx, name, lifecycleLeasedRead, func(view *lifecycleView, _ *operationArea) error {
 		return callback(view)
 	})
 }
@@ -241,23 +253,31 @@ func (s *Store) RunLifecycle(ctx context.Context, name string, callback func(lif
 	if callback == nil {
 		return state("bounded lifecycle run callback is missing")
 	}
-	return s.readLifecycle(ctx, name, true, func(view *lifecycleView, runs *operationArea) error {
+	return s.readLifecycle(ctx, name, lifecycleBoundedRun, func(view *lifecycleView, runs *operationArea) error {
 		run := &lifecycleRun{lifecycleView: view, runs: runs}
 		defer run.release()
 		return callback(run)
 	})
 }
 
-func (s *Store) readLifecycle(ctx context.Context, name string, bounded bool, callback func(*lifecycleView, *operationArea) error) error {
+type lifecycleReadMode uint8
+
+const (
+	lifecycleSnapshotRead lifecycleReadMode = iota
+	lifecycleLeasedRead
+	lifecycleBoundedRun
+)
+
+func (s *Store) readLifecycle(ctx context.Context, name string, mode lifecycleReadMode, callback func(*lifecycleView, *operationArea) error) error {
 	if !contextName(name) {
 		return state("lifecycle inspection requires an explicit context name")
 	}
 	return s.withRead(ctx, syscall.LOCK_SH, readScope{absent: contexts.AbsentContext(name), registered: true, name: name}, func(root *directory, registry contexts.Registry) error {
-		return s.readLifecycleContext(ctx, root, registry, name, bounded, callback)
+		return s.readLifecycleContext(ctx, root, registry, name, mode, callback)
 	})
 }
 
-func (s *Store) readLifecycleContext(ctx context.Context, root *directory, registry contexts.Registry, name string, bounded bool, callback func(*lifecycleView, *operationArea) error) error {
+func (s *Store) readLifecycleContext(ctx context.Context, root *directory, registry contexts.Registry, name string, mode lifecycleReadMode, callback func(*lifecycleView, *operationArea) error) error {
 	record, err := lifecycleRecord(registry, name)
 	if err != nil {
 		return err
@@ -272,7 +292,7 @@ func (s *Store) readLifecycleContext(ctx context.Context, root *directory, regis
 	}
 	defer container.File.Close()
 	defer dir.File.Close()
-	if bounded {
+	if mode != lifecycleSnapshotRead {
 		if err := kernel.LockShared(dir); err != nil {
 			var busy *kernel.BusyError
 			if errors.As(err, &busy) {
@@ -298,7 +318,7 @@ func (s *Store) readLifecycleContext(ctx context.Context, root *directory, regis
 		areas.closeAll()
 	}()
 	live := func() bool { return active }
-	if bounded {
+	if mode == lifecycleBoundedRun {
 		if err := s.prepareBoundedController(ctx, root, registry, record, stored, &controllerView, live, &areas); err != nil {
 			return err
 		}
@@ -320,8 +340,8 @@ func (s *Store) readLifecycleContext(ctx context.Context, root *directory, regis
 		revision:   retainedReader(root, record, inputs, live),
 		capacity:   inputCapacityReader(dir, record, live),
 	}
-	runs := &operationArea{store: s, subtree: runsSubtree, context: dir, name: record.Name, active: live, readOnly: !bounded, logged: true}
-	if bounded {
+	runs := &operationArea{store: s, subtree: runsSubtree, context: dir, name: record.Name, active: live, readOnly: mode != lifecycleBoundedRun, logged: true}
+	if mode != lifecycleSnapshotRead {
 		view.leaseMode = syscall.LOCK_SH
 		if err := syscall.Flock(int(root.File.Fd()), syscall.LOCK_UN); err != nil {
 			return err

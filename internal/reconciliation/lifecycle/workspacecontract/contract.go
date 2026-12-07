@@ -526,7 +526,6 @@ func refusesEveryWrite(t *testing.T, area operationstore.Area, what string) {
 		"Replace":         area.Replace(ctx, "r.json", []byte("x\n"), nil),
 		"Append":          area.Append(ctx, "log.jsonl", []byte("x\n")),
 		"RemoveRecord":    area.RemoveRecord(ctx, "r.json", nil),
-		"Sync":            area.Sync(ctx, ""),
 	} {
 		if err == nil {
 			t.Fatalf("%s accepted %s", what, call)
