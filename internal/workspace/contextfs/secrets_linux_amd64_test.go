@@ -15,7 +15,7 @@ import (
 )
 
 func secretToken(record contexts.Record) secretstore.Context {
-	return secretstore.Context{Name: record.Name, Mode: string(record.Mode), Revision: record.Revision}
+	return secretstore.Context{Name: record.Name, Mode: string(record.Mode), Revision: record.Revision, OwnershipID: record.OwnershipID}
 }
 
 func TestSecretAreaIsAbsentReadOnlyAndAtomicallyPublished(t *testing.T) {

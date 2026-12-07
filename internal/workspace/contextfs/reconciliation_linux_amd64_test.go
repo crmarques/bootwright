@@ -774,7 +774,7 @@ func TestSecretAcquisitionInsideALifecycleTransactionRefuses(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store, record := lifecycleFixture(t)
-	selected := secretstore.Context{Name: record.Name, Mode: string(record.Mode), Revision: record.Revision}
+	selected := secretToken(record)
 	entered := false
 	err := store.MutateLifecycle(ctx, "example", func(lifecycle.Transaction) error {
 		return store.MutateSecrets(ctx, selected, func(secretstore.Area) error {
@@ -1023,7 +1023,7 @@ func TestAContextThatRanABoundedRunStaysUsableAndDeletable(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("bounded run failed: %#v", diagnostics.Of(err))
 	}
-	selected := secretstore.Context{Name: record.Name, Mode: string(record.Mode), Revision: record.Revision}
+	selected := secretToken(record)
 	if err := store.MutateSecrets(ctx, selected, func(secretstore.Area) error { return nil }); err != nil {
 		t.Fatalf("a retained run refused a later secret mutation: %#v", diagnostics.Of(err))
 	}

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
@@ -234,6 +236,17 @@ func TestReinitializationMintsANewOwnerForTheSameName(t *testing.T) {
 	again := publish(t, store, prior.Name, sources)
 	if !identifier(again.OwnershipID, "ctx-") || again.OwnershipID == prior.OwnershipID {
 		t.Fatalf("reinitialization reused ownership identity %q", again.OwnershipID)
+	}
+	token := secretToken(again)
+	token.OwnershipID = prior.OwnershipID
+	for _, access := range []func(context.Context, secretstore.Context, func(secretstore.Area) error) error{store.ReadSecrets, store.MutateSecrets} {
+		err := access(t.Context(), token, func(secretstore.Area) error {
+			t.Fatal("an older context's token opened the new context's secrets")
+			return nil
+		})
+		if got := diagnostics.Of(err); len(got) != 1 || got[0].Code != "secret.store.conflict" {
+			t.Fatalf("stale secret access: %+v", got)
+		}
 	}
 	other, otherSources := fixture(t)
 	independent := publish(t, other, prior.Name, otherSources)

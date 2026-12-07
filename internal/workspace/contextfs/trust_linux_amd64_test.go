@@ -124,7 +124,7 @@ func TestAContextThatTrustsAHostKeyStaysUsableAndDeletable(t *testing.T) {
 	if err := store.ReplaceHostKeys(ctx, "example", []byte(trustRecords), nil); err != nil {
 		t.Fatalf("trust publication failed: %#v", diagnostics.Of(err))
 	}
-	selected := secretstore.Context{Name: record.Name, Mode: string(record.Mode), Revision: record.Revision}
+	selected := secretToken(record)
 	if err := store.MutateSecrets(ctx, selected, func(secretstore.Area) error { return nil }); err != nil {
 		t.Fatalf("a trusted host key refused a later secret mutation: %#v", diagnostics.Of(err))
 	}
