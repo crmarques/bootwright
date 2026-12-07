@@ -200,7 +200,7 @@ func (s engine) readDiff(ctx context.Context, view View, observed, updatePolicy 
 		read.inert = s.classifyUpdate(ctx, view, store, read).Verdict == string(claimInert)
 	}
 	if read.input == diffChanged && read.operation.ID == read.owning.ID && !read.inert {
-		added, err := s.decider(nil).addition(ctx, view, store, read.owning, read.owningPlan, read.owningStates, observed)
+		added, err := s.decider(nil).addition(ctx, view, store, read.operation, read.plan, read.states, observed)
 		if err != nil && !isRefusal(err) {
 			return diffRead{}, err
 		}

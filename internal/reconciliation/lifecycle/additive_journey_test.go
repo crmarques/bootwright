@@ -548,12 +548,18 @@ type unreadableOnceArmed struct {
 	fault *armedFault
 }
 
-type armedFault struct{ armed, fired bool }
+type armedFault struct {
+	armed, fired bool
+	skip         int
+}
 
 func (s unreadableOnceArmed) ReadOperation(ctx context.Context, id string) (operationstore.Operation, error) {
 	if s.fault.armed && id == s.id {
-		s.fault.armed, s.fault.fired = false, true
-		return operationstore.Operation{}, failure("context.state", "the operation record "+id+" is unreadable", "restore the context store")
+		if s.fault.skip == 0 {
+			s.fault.armed, s.fault.fired = false, true
+			return operationstore.Operation{}, failure("context.state", "the operation record "+id+" is unreadable", "restore the context store")
+		}
+		s.fault.skip--
 	}
 	return s.OperationStore.ReadOperation(ctx, id)
 }
@@ -567,22 +573,26 @@ func TestADiffReportsAnUnreadableLineageRecordOfAnAdditionRatherThanNoAddition(t
 		t.Fatal(err)
 	}
 	f.publish("rev-3", addonBinding("cluster", "nmstate", "metallb"))
-	fault := &armedFault{}
+	request := DiffRequest{ContextName: testContextName}
+	if result, err := f.service.Diff(context.Background(), request); err != nil || result == nil || !result.Adds {
+		t.Fatalf("diff over a readable lineage = %+v (%+v)", result, diagnostics.Of(err))
+	}
+	fault := &armedFault{skip: 1}
 	base := f.service.options.Operations
 	f.reconfigure(func(c *TestConfig) {
 		c.Options.Operations = func(area, logs operationstore.Area) OperationStore {
 			return unreadableOnceArmed{OperationStore: base(area, logs), id: root.ID, fault: fault}
 		}
 	})
-	// diff plans the input once before it reads the addition, so the fault
-	// lands on the addition's own lineage read and on no other read of diff.
+	// After planning, the inert-policy verdict reads the lineage once.
+	// Fail the subsequent read of the root during addition admission.
 	f.capability.planned = func() { fault.armed = !fault.fired }
-	result, err := f.service.Diff(context.Background(), DiffRequest{ContextName: testContextName})
+	result, err := f.service.Diff(context.Background(), request)
 	if !fault.fired {
 		t.Fatal("no read of the root's operation record followed the planning of the input")
 	}
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "context.state" || !strings.Contains(reported[0].Message, root.ID) {
-		t.Fatalf("diff = %+v (%v), want the unreadable record reported rather than an input that adds nothing", result, err)
+		t.Fatalf("diff = %+v (%+v), want the unreadable record reported", result, reported)
 	}
 }
 

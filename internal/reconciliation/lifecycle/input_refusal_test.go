@@ -188,16 +188,15 @@ func TestAContinuationUnderOtherBytesRefusesWithItsMessage(t *testing.T) {
 	requireContinuationRefusal(t, h, "the frozen input no longer matches this operation")
 }
 
-func TestEveryChangedInputOverACompletedApplyRefuses(t *testing.T) {
+func TestIncompatibleChangesOverACompletedApplyRefuse(t *testing.T) {
 	t.Parallel()
 	cases := stateMachineRows()["apply done"].cases
 	for name, want := range map[string]string{
-		"a completed apply under an input that adds an object":                              changedMessage + ": it adds ArtifactServer/delta",
-		"a completed apply under an input that changes an object":                           changedMessage + ": it changes ArtifactServer/charlie (spec.image)",
-		"a completed apply under an input that removes an object":                           changedMessage + ": it removes ArtifactServer/charlie",
-		"a completed apply under an input whose bytes changed but declare the same objects": changedMessage + ": its bytes changed, but it declares the same objects",
-		"a completed apply under an input that no longer compiles":                          changedMessage,
-		"a completed apply under another build":                                             changedMessage + ": it removes ArtifactServer/charlie",
+		"a completed apply under an input that adds an object":     changedMessage + ": it adds ArtifactServer/delta",
+		"a completed apply under an input that changes an object":  changedMessage + ": it changes ArtifactServer/charlie (spec.image)",
+		"a completed apply under an input that removes an object":  changedMessage + ": it removes ArtifactServer/charlie",
+		"a completed apply under an input that no longer compiles": changedMessage,
+		"a completed apply under another build":                    changedMessage + ": it removes ArtifactServer/charlie",
 	} {
 		t.Run(name, func(t *testing.T) {
 			test, found := cases[name]

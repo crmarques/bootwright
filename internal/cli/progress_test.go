@@ -93,6 +93,8 @@ func TestTerminalProgressKeepsDiscoveryPhaseVisibleBesideALongBlockLabel(t *test
 	presenter.finish()
 }
 
+const pipedObservationGolden = "cli-diff-observe-progress-piped"
+
 func TestAPipedObservationCheckNamesEachBlockOnce(t *testing.T) {
 	clock := newManualClock()
 	var out bytes.Buffer
@@ -111,7 +113,7 @@ func TestAPipedObservationCheckNamesEachBlockOnce(t *testing.T) {
 			t.Fatalf("progress must name %q once, got:\n%s", description, out.String())
 		}
 	}
-	matchesTextGolden(t, "cli-diff-observe-progress-piped", out.Bytes())
+	matchesTextGolden(t, pipedObservationGolden, out.Bytes())
 }
 
 func TestProgressRowsAlignAndCloseWithElapsedTime(t *testing.T) {

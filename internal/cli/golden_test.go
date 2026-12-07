@@ -1461,6 +1461,7 @@ func TestEveryAvailableCommandHasAGolden(t *testing.T) {
 	for _, journey := range statusOwnedObjectJourneys() {
 		written[journey.name], written[journey.name+"-json"] = true, true
 	}
+	written[pipedObservationGolden] = true
 	files, err := filepath.Glob(filepath.Join("testdata", "cli-*.golden"))
 	if err != nil {
 		t.Fatal(err)

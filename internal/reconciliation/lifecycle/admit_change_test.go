@@ -115,17 +115,20 @@ func TestAnEdgeOnlyChangeOverAStartedLineageBlockKeepsItFrozenWithAWarning(t *te
 	}
 }
 
-// WP7.3 (D-A3-N3): an edit that leaves the object list the same refuses
-// apply.input-changed with the take-back remedy of any other change, since
-// reverting it leaves a new revision the apply refuses the same way until B598.
-func TestAnEqualPlanWithDifferentBytesRefusesWithTheTakeBackRemedy(t *testing.T) {
+// WP7.7 settles a byte edit whose objects, plan and contracts stay the same.
+func TestAnEqualPlanWithDifferentBytesSettlesTheNewRevisionWithoutSteps(t *testing.T) {
 	t.Parallel()
 	f := newAdditiveFixture(t, addonBinding("cluster", "nmstate"))
-	f.root(t)
+	root := f.root(t)
+	before := len(f.capability.executions)
 	f.publish("rev-2", addonBinding("cluster", "nmstate"))
-	reported := refusedAs(t, func() error { _, err := apply(f.harness); return err }(), applyInputChanged, "declares the same objects")
-	if strings.Contains(reported.Remediation, "revert the edit") || !strings.Contains(reported.Remediation, "destroy") {
-		t.Fatalf("the remedy reads %q", reported.Remediation)
+	result, err := apply(f.harness)
+	if err != nil || result == nil || result.Receipt.State != "done" || len(result.Steps) != 0 || len(f.capability.executions) != before {
+		t.Fatalf("settling the byte edit = %+v (%+v), executed %d steps", result, diagnostics.Of(err), len(f.capability.executions)-before)
+	}
+	head, settled := currentRecord(t, f.harness)
+	if head.Predecessor != root.ID || head.Revision != "rev-2" || len(settled.Blocks) != 0 {
+		t.Fatalf("the settled registration = %+v with %+v", head, settled.Blocks)
 	}
 }
 
