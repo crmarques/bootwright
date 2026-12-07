@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/confirm"
+	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -142,6 +143,60 @@ func TestCustodiedPowerIsReadBeforeConfirmationAndReprovedAfterIt(t *testing.T) 
 	refuses()
 	if confirmations != 1 || len(machine.readings) != 3 || len(machine.applies) != 0 {
 		t.Fatalf("exclusive proof = %d confirmations, %d readings, %d effects", confirmations, len(machine.readings), len(machine.applies))
+	}
+}
+
+type disappearingAdvisoryRuntime struct {
+	*testGuard
+	beforeConfirmation bool
+}
+
+func (g *disappearingAdvisoryRuntime) WithPython(ctx context.Context, runtime prerequisites.Runtime, use func(prerequisites.PythonLaunch) error) error {
+	if g.beforeConfirmation {
+		return prerequisites.ErrRuntimeUnavailable
+	}
+	return g.testGuard.WithPython(ctx, runtime, use)
+}
+
+func TestUnavailableAdvisoryRuntimeLeavesTheFinalPowerGateInPlace(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name         string
+		duringLaunch bool
+	}{
+		{"runtime absent when located", false},
+		{"runtime gone before launch", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := newHarness(t)
+			bindings := claimResolver{}.Bindings()
+			machine := &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Live}
+			h.binder.material = map[string]secrets.Material{"management-login": versionedValue("fixture")}
+			guard := &disappearingAdvisoryRuntime{testGuard: h.guard, beforeConfirmation: test.duringLaunch}
+			h.guard.unpublished = !test.duringLaunch
+			confirmations := 0
+			h.reconfigure(func(c *TestConfig) {
+				c.Guard = guard
+				c.Capabilities = claimResolver{
+					bindings[0]: credentialedPower{machine}, bindings[1]: claimingMachine("machine-second-v1"), bindings[2]: claimingCapability("os-install-v1"),
+				}
+				c.Options.Confirmer = confirm.Func(func(context.Context, confirm.Question) error {
+					if len(machine.readings) != 0 {
+						t.Fatal("the unavailable advisory runtime reached a power reader")
+					}
+					confirmations++
+					guard.beforeConfirmation, h.guard.unpublished = false, false
+					return nil
+				})
+			})
+			result, err := h.service.Apply(t.Context(), ApplyRequest{ContextName: "lab"})
+			if ds := diagnostics.Of(err); result != nil || len(ds) != 1 || ds[0].Code != "lifecycle.start-power" {
+				t.Fatalf("the final gate returned %+v with %+v", result, ds)
+			}
+			if confirmations != 1 || len(machine.readings) != 1 || len(machine.applies) != 0 {
+				t.Fatalf("confirmation=%d, readings=%d, effects=%d", confirmations, len(machine.readings), len(machine.applies))
+			}
+		})
 	}
 }
 

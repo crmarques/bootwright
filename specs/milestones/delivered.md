@@ -22205,3 +22205,13 @@ One `RemovalLoci` port replaces `RemovalAbandoner` and `RemovalRelaxer`, and the
 **Carries:** B2105 completed. **Owner:** State reconciliation. **Date:** 2026-12-07. **Authority:** [D303](backlog.md#d303), audit 010 WP7.48.
 
 **Commits:** `8a9201afe`, `21aee726f`, `5147109cb`, `38f1d371e`, `45deea262`, `7d17cb22a`.
+
+## X1066 — Read add-on ownership and entry power before Window B
+
+**Carries:** audit 009 G3.1–G3.4. [B1568](m1.md#b1568) partly met. [B2399](backlog.md#b2399) retains the Window B format work. **Owner:** State reconciliation and Workspace. **Date:** 2026-12-07. **Authority:** [audit 009 follow-up](../../audits/009-lifecycle-soundness/follow-up/001/report-opus.md) and [D304](backlog.md#d304).
+
+**Commits:** `067240553`, `acec9e649`, `04cd45488`, `92b3e83bb`, `86ad8681f`.
+
+The slice closes X4-04 and X6-06's test work (record omissions and power-loss replay), C1-08 (contract wiring), C5-05 ([add-on ownership inventory](../add-ons.md#gitops-handoff-evidence)) and E9-06 ([entry power](../cli.md)). The format changes belong to Window B.
+
+**Gates:** `make check` and `make race RACE_TIMEOUT=45m` passed on the integrated code. The schema and replay tests refused the planted unclassified member and missing file sync. The full coverage suite passed its test runs and reported existing floor violations. Scoped measurements against Phase 7 verified the remaining Go coverage shortfalls predate this slice. The owner acceptance in [B2084](m1.md#b2084) still precedes Window B.
