@@ -28,8 +28,9 @@ import pathlib
 from types import SimpleNamespace
 
 import pytest
+from ansible_collections.bootwright.core.plugins.module_utils import service_claims
 from ansible_collections.bootwright.core.tests.unit import role_tasks
-from ansible_collections.bootwright.core.tests.unit.test_role_templates import ARTIFACT_SERVER, render, service
+from ansible_collections.bootwright.core.tests.unit.test_role_templates import ARTIFACT_SERVER, CREATOR, render, service
 
 ROLES = pathlib.Path(__file__).resolve().parents[2] / "roles"
 GOLDENS = pathlib.Path(__file__).resolve().parent / "goldens" / "managed_unit_walks"
@@ -74,7 +75,7 @@ GONE = {"unit": "", "container": "", "containerPresent": False, "contentRoot": F
 # Each host the walks meet: what podman, the socket and address reads, the
 # plain inspections in order, the readiness read and every effect answer.
 HOST = {"podman": 0, "assigned": True, "foreign": False, "plain": [GONE], "after": RUNNING, "failed": False,
-        "changed": True, "accepted": False, "listed": "inactive"}
+        "changed": True, "accepted": False, "claimHeld": True}
 SCENARIOS = {
     "apply": {
         "fresh": {},
@@ -87,11 +88,12 @@ SCENARIOS = {
     },
     "observe": {
         "running": {},
-        "absent": {"after": GONE},
+        "absent": {"after": GONE, "claimHeld": False, "changed": False},
+        "claim only": {"after": GONE},
     },
     "destroy": {
-        "present": {"plain": [RUNNING, GONE], "listed": "failed"},
-        "absent": {"plain": [GONE, GONE]},
+        "present": {"plain": [GONE]},
+        "absent": {"plain": [GONE], "claimHeld": False, "changed": False},
         "shallow content root": {"request": {"contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/x"}},
     },
 }
@@ -121,6 +123,7 @@ class Walk:
         self.role, prefix, files = ENTRIES[entry]
         self.file = files[operation]
         self.host = dict(HOST, **SCENARIOS[operation][scenario])
+        self.operation = operation
         self.host["plain"] = list(self.host["plain"])
         self.request = dict(copy.deepcopy(request), **self.host.get("request", {}))
         self.calls = []
@@ -129,7 +132,9 @@ class Walk:
         if fixed.is_file():
             self.variables.update(role_tasks.load_mapping(fixed))
         self.material = {name: str(material / name) for name in lent}
-        values = {"fingerprint": DIGEST} if "certificate" in lent else {}
+        values = {"creator": CREATOR}
+        if "certificate" in lent:
+            values["fingerprint"] = DIGEST
         self.variables.update({prefix + "_request": self.request, prefix + "_digest": DIGEST,
                                prefix + "_material": self.material, prefix + "_values": values})
         self.interpreter = role_tasks.Interpreter(ROLES / self.role, self.variables, self.execute)
@@ -192,8 +197,13 @@ class Walk:
         if not arguments.get("readiness"):
             return {"changed": False, "observation": self.host["plain"].pop(0), "unproved": []}
         result = {"changed": False, "observation": self.host["after"], "unproved": [], "failures": []}
-        result.update(answers(self.request, self.host))
-        if self.host["failed"]:
+        if self.host["after"]["containerPresent"]:
+            result.update(answers(self.request, self.host))
+        elif "listeners" in self.request:
+            result["listeners"] = []
+        else:
+            result.update({"answers": [], "accepted": False})
+        if self.host["failed"] or not self.host["after"]["containerPresent"]:
             result["failures"] = [{"port": port, "reason": "listener-failed"}]
             result["unproved"] = ["192.0.2.1:%d (ConnectionRefusedError(111): Connection refused)" % port]
         return result
@@ -205,6 +215,15 @@ class Walk:
                                                "checksum": hashlib.sha256(arguments["path"].encode()).hexdigest()}}
         if module == "ansible.builtin.command":
             return self.command(arguments["argv"])
+        if module == "bootwright.core.infra_service_ownership":
+            state = arguments["state"]
+            if state == "claimed":
+                claim = service_claims.for_request(arguments["request"], arguments["creator"])
+                return {"changed": changed, "mark": service_claims.ownership_label(claim)}
+            if state == "proved":
+                held = self.host["claimHeld"]
+                owned = held and (self.operation != "observe" or self.host["after"]["contentRoot"])
+                return {"changed": False, "held": held, "owned": owned}
         if module == "bootwright.core.image_acquire":
             return {"changed": changed, "image": arguments["image"]}
         return {"changed": changed}
@@ -214,8 +233,6 @@ class Walk:
             return {"rc": self.host["podman"], "stdout": "podman version 5.8.4" if self.host["podman"] == 0 else ""}
         if argv[:2] == ["/usr/bin/podman", "inspect"]:
             return {"rc": 0, "stdout": self.interpreter.variables.get("infra_managed_service_content", "")}
-        if argv[:2] == ["/usr/bin/systemctl", "show"]:
-            return {"rc": 0, "stdout": self.host["listed"]}
         return {"rc": 0, "stdout": "", "stderr": "", "changed": True}
 
 

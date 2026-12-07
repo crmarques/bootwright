@@ -141,7 +141,7 @@ def test_the_role_passes_public_values_beside_its_material_files(role, task, mod
     ("managedos_provided_update", ("apply", "observe"), "provided_update",
      {"identity": "/private/identity", "knownHosts": "/private/known-hosts"}, {"owner": "op-example"}),
     ("infra_managed_service", ("artifact_server_apply", "artifact_server_observe", "artifact_server_destroy"), "artifact_server",
-     {"certificate": "/private/certificate", "privateKey": "/private/key"}, {"fingerprint": "a" * 64}),
+     {"certificate": "/private/certificate", "privateKey": "/private/key"}, {"fingerprint": "a" * 64, "creator": "op-" + "d" * 32}),
 ])
 def test_role_argument_validation_admits_the_split_maps(role, entries, prefix, files, values):
     material_var, values_var = "bootwright_" + prefix + "_material", "bootwright_" + prefix + "_values"

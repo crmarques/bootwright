@@ -61,6 +61,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -159,6 +160,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -177,6 +179,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "claimed"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -245,24 +292,48 @@
         },
         {
           "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "ntp-server-chrony"
-            ],
-            "state": "present"
-          },
-          "module": "bootwright.core.hosted_area"
-        },
-        {
-          "arguments": {
-            "group": "root",
-            "mode": "0755",
-            "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
             "state": "directory"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -298,7 +369,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "1bc538fa0e196bbf60493bd1267ae8d9f1cf1ed41a41927912028ef2808de09c"
+            "sha256": "3236ab013b509d7f7177eed8feaf5c6044769b34fa061b31f6b0bfa752ebb785"
           },
           "module": "ansible.builtin.template"
         },
@@ -366,6 +437,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -384,6 +456,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -451,6 +568,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -503,6 +621,7 @@
                       "port": 123
                     }
                   ],
+                  "claimHeld": true,
                   "container": "registry.example.test/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "contentRoot": true,
                   "postcondition": true,
@@ -638,6 +757,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -656,6 +776,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "claimed"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -724,24 +889,48 @@
         },
         {
           "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "ntp-server-chrony"
-            ],
-            "state": "present"
-          },
-          "module": "bootwright.core.hosted_area"
-        },
-        {
-          "arguments": {
-            "group": "root",
-            "mode": "0755",
-            "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
             "state": "directory"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -777,7 +966,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "1bc538fa0e196bbf60493bd1267ae8d9f1cf1ed41a41927912028ef2808de09c"
+            "sha256": "3236ab013b509d7f7177eed8feaf5c6044769b34fa061b31f6b0bfa752ebb785"
           },
           "module": "ansible.builtin.template"
         },
@@ -845,6 +1034,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -863,6 +1053,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -934,6 +1169,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -986,6 +1222,7 @@
                       "port": 123
                     }
                   ],
+                  "claimHeld": true,
                   "container": "registry.example.test/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "contentRoot": true,
                   "postcondition": true,
@@ -1067,6 +1304,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1169,6 +1407,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1187,6 +1426,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "claimed"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1255,24 +1539,48 @@
         },
         {
           "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "ntp-server-chrony"
-            ],
-            "state": "present"
-          },
-          "module": "bootwright.core.hosted_area"
-        },
-        {
-          "arguments": {
-            "group": "root",
-            "mode": "0755",
-            "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
             "state": "directory"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -1308,7 +1616,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "1bc538fa0e196bbf60493bd1267ae8d9f1cf1ed41a41927912028ef2808de09c"
+            "sha256": "3236ab013b509d7f7177eed8feaf5c6044769b34fa061b31f6b0bfa752ebb785"
           },
           "module": "ansible.builtin.template"
         },
@@ -1376,6 +1684,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1394,6 +1703,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -1461,6 +1815,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1548,6 +1903,7 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
             "request": {
               "bindAddress": "192.0.2.1",
               "clients": [
@@ -1569,6 +1925,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1584,9 +1941,10 @@
               ],
               "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
               "version": "managed-service-v1"
-            }
+            },
+            "state": "proved"
           },
-          "module": "inspect"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1619,52 +1977,6 @@
           "result": {
             "changed": false
           }
-        },
-        {
-          "arguments": {
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-ntp-server-chrony-time.container",
-            "state": "absent"
-          },
-          "module": "ansible.builtin.file"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "daemon-reload"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "show",
-              "--property=ActiveState",
-              "--value",
-              "bootwright-lab-rhel-ntp-server-chrony-time.service"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
-            "state": "absent"
-          },
-          "module": "ansible.builtin.file"
-        },
-        {
-          "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "ntp-server-chrony"
-            ],
-            "state": "absent"
-          },
-          "module": "bootwright.core.hosted_area"
         },
         {
           "module": "protocol",
@@ -1722,6 +2034,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1740,6 +2053,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "released"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1772,7 +2130,7 @@
                   "startedAfterFiles": false,
                   "unit": ""
                 },
-                "outcome": "changed",
+                "outcome": "unchanged",
                 "phase": "completed"
               },
               false
@@ -1830,6 +2188,7 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
             "request": {
               "bindAddress": "192.0.2.1",
               "clients": [
@@ -1851,6 +2210,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1866,19 +2226,55 @@
               ],
               "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
               "version": "managed-service-v1"
-            }
+            },
+            "state": "proved"
           },
-          "module": "inspect"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "stop",
-              "bootwright-lab-rhel-ntp-server-chrony-time.service"
-            ]
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "stopped"
           },
-          "module": "ansible.builtin.command"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1914,60 +2310,93 @@
         },
         {
           "arguments": {
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-ntp-server-chrony-time.container",
-            "state": "absent"
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "removed-unit"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "daemon-reload"
-            ]
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "removed-directory"
           },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "show",
-              "--property=ActiveState",
-              "--value",
-              "bootwright-lab-rhel-ntp-server-chrony-time.service"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "reset-failed",
-              "bootwright-lab-rhel-ntp-server-chrony-time.service"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/podman",
-              "rm",
-              "--force",
-              "--ignore",
-              "bootwright-lab-rhel-ntp-server-chrony-time"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
-            "state": "absent"
-          },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -2036,6 +2465,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2054,6 +2484,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "released"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -2123,6 +2598,140 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
+        },
+        {
+          "module": "protocol",
+          "records": [
+            [
+              {
+                "evidence": {
+                  "absent": true,
+                  "answers": [],
+                  "container": "",
+                  "contentRoot": false,
+                  "postcondition": true,
+                  "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                  "startedAfterFiles": false,
+                  "unit": ""
+                },
+                "outcome": "unchanged",
+                "phase": "completed"
+              },
+              false
+            ]
+          ],
+          "result": {
+            "changed": false
+          }
+        }
+      ],
+      "failure": null
+    },
+    "claim only": {
+      "calls": [
+        {
+          "module": "protocol",
+          "records": [
+            [
+              {
+                "phase": "loaded"
+              },
+              true
+            ]
+          ],
+          "result": {
+            "changed": false
+          }
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
+        },
+        {
+          "arguments": {
             "attempts": 1,
             "readiness": true,
             "request": {
@@ -2146,6 +2755,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2174,11 +2784,12 @@
             [
               {
                 "evidence": {
-                  "absent": true,
+                  "absent": false,
                   "answers": [],
+                  "claimHeld": true,
                   "container": "",
                   "contentRoot": false,
-                  "postcondition": true,
+                  "postcondition": false,
                   "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "startedAfterFiles": false,
                   "unit": ""
@@ -2214,6 +2825,51 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "clients": [
+                "192.0.2.0/24"
+              ],
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/ntp-server-chrony/time",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:123",
+                  "name": "time"
+                }
+              ],
+              "identity": {
+                "block": "service-time",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "time"
+              },
+              "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "ntp-server-chrony-v1",
+              "kind": "NTPServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 123,
+              "sources": [
+                "198.51.100.123"
+              ],
+              "unit": "bootwright-lab-rhel-ntp-server-chrony-time",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
+        },
+        {
+          "arguments": {
             "attempts": 1,
             "readiness": true,
             "request": {
@@ -2237,6 +2893,7 @@
               "identity": {
                 "block": "service-time",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "time"
               },
               "image": "registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2273,6 +2930,7 @@
                       "port": 123
                     }
                   ],
+                  "claimHeld": true,
                   "container": "registry.example.test/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "contentRoot": true,
                   "postcondition": true,

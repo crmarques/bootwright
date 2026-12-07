@@ -151,9 +151,9 @@
     phase: completed
     outcome: >-
       {{ 'changed'
-         if (infra_managed_service_unit_removed is changed
-             or infra_managed_service_root_removed is changed
-             or infra_managed_service_parents is changed
+         if ((infra_managed_service_unit_removed | default({})) is changed
+             or (infra_managed_service_root_removed | default({})) is changed
+             or (infra_managed_service_parents | default({})) is changed
              or infra_managed_service_stopped is changed
              or infra_managed_service_release is changed)
          else 'unchanged' }}

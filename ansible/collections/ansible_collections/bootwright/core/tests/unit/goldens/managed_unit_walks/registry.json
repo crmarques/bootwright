@@ -59,6 +59,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -157,6 +158,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -177,6 +179,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "claimed"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -245,24 +292,48 @@
         },
         {
           "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "registry"
-            ],
-            "state": "present"
-          },
-          "module": "bootwright.core.hosted_area"
-        },
-        {
-          "arguments": {
-            "group": "root",
-            "mode": "0755",
-            "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
             "state": "directory"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -364,6 +435,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -440,7 +512,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "dcd4b2e13dc1f2dea828d4d299be7eecf3f5c981a5166d85c4f4bb8a2270027d"
+            "sha256": "560edb22f1bab849a492a1fc28270e6f401bdc58a38cf8bfa07a9e5a6ffe2882"
           },
           "module": "ansible.builtin.template"
         },
@@ -506,6 +578,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -526,6 +599,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -593,6 +711,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -651,6 +770,7 @@
                       "port": 5000
                     }
                   ],
+                  "claimHeld": true,
                   "container": "registry.example.test/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "contentRoot": true,
                   "postcondition": true,
@@ -784,6 +904,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -804,6 +925,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "claimed"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -872,24 +1038,48 @@
         },
         {
           "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "registry"
-            ],
-            "state": "present"
-          },
-          "module": "bootwright.core.hosted_area"
-        },
-        {
-          "arguments": {
-            "group": "root",
-            "mode": "0755",
-            "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
             "state": "directory"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -991,6 +1181,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1060,7 +1251,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "dcd4b2e13dc1f2dea828d4d299be7eecf3f5c981a5166d85c4f4bb8a2270027d"
+            "sha256": "560edb22f1bab849a492a1fc28270e6f401bdc58a38cf8bfa07a9e5a6ffe2882"
           },
           "module": "ansible.builtin.template"
         },
@@ -1126,6 +1317,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1146,6 +1338,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -1217,6 +1454,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1275,6 +1513,7 @@
                       "port": 5000
                     }
                   ],
+                  "claimHeld": true,
                   "container": "registry.example.test/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "contentRoot": true,
                   "postcondition": true,
@@ -1354,6 +1593,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1456,6 +1696,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1476,6 +1717,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "claimed"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1544,24 +1830,48 @@
         },
         {
           "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "registry"
-            ],
-            "state": "present"
-          },
-          "module": "bootwright.core.hosted_area"
-        },
-        {
-          "arguments": {
-            "group": "root",
-            "mode": "0755",
-            "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
             "state": "directory"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -1663,6 +1973,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1739,7 +2050,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "dcd4b2e13dc1f2dea828d4d299be7eecf3f5c981a5166d85c4f4bb8a2270027d"
+            "sha256": "560edb22f1bab849a492a1fc28270e6f401bdc58a38cf8bfa07a9e5a6ffe2882"
           },
           "module": "ansible.builtin.template"
         },
@@ -1805,6 +2116,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1825,6 +2137,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -1892,6 +2249,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1984,6 +2342,7 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
             "request": {
               "bindAddress": "192.0.2.1",
               "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
@@ -2003,6 +2362,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2020,9 +2380,10 @@
               },
               "unit": "bootwright-lab-rhel-registry-mirror",
               "version": "managed-service-v1"
-            }
+            },
+            "state": "proved"
           },
-          "module": "inspect"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -2055,52 +2416,6 @@
           "result": {
             "changed": false
           }
-        },
-        {
-          "arguments": {
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-registry-mirror.container",
-            "state": "absent"
-          },
-          "module": "ansible.builtin.file"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "daemon-reload"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "show",
-              "--property=ActiveState",
-              "--value",
-              "bootwright-lab-rhel-registry-mirror.service"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
-            "state": "absent"
-          },
-          "module": "ansible.builtin.file"
-        },
-        {
-          "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "registry"
-            ],
-            "state": "absent"
-          },
-          "module": "bootwright.core.hosted_area"
         },
         {
           "module": "protocol",
@@ -2156,6 +2471,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2176,6 +2492,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "released"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -2208,7 +2569,7 @@
                   "startedAfterFiles": false,
                   "unit": ""
                 },
-                "outcome": "changed",
+                "outcome": "unchanged",
                 "phase": "completed"
               },
               false
@@ -2266,6 +2627,7 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
             "request": {
               "bindAddress": "192.0.2.1",
               "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
@@ -2285,6 +2647,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2302,19 +2665,55 @@
               },
               "unit": "bootwright-lab-rhel-registry-mirror",
               "version": "managed-service-v1"
-            }
+            },
+            "state": "proved"
           },
-          "module": "inspect"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "stop",
-              "bootwright-lab-rhel-registry-mirror.service"
-            ]
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "stopped"
           },
-          "module": "ansible.builtin.command"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -2350,60 +2749,93 @@
         },
         {
           "arguments": {
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-registry-mirror.container",
-            "state": "absent"
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "removed-unit"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "daemon-reload"
-            ]
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "removed-directory"
           },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "show",
-              "--property=ActiveState",
-              "--value",
-              "bootwright-lab-rhel-registry-mirror.service"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "reset-failed",
-              "bootwright-lab-rhel-registry-mirror.service"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/podman",
-              "rm",
-              "--force",
-              "--ignore",
-              "bootwright-lab-rhel-registry-mirror"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
-            "state": "absent"
-          },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -2470,6 +2902,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2490,6 +2923,51 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "released"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -2559,6 +3037,140 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
+        },
+        {
+          "module": "protocol",
+          "records": [
+            [
+              {
+                "evidence": {
+                  "absent": true,
+                  "answers": [],
+                  "container": "",
+                  "contentRoot": false,
+                  "postcondition": true,
+                  "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                  "startedAfterFiles": false,
+                  "unit": ""
+                },
+                "outcome": "unchanged",
+                "phase": "completed"
+              },
+              false
+            ]
+          ],
+          "result": {
+            "changed": false
+          }
+        }
+      ],
+      "failure": null
+    },
+    "claim only": {
+      "calls": [
+        {
+          "module": "protocol",
+          "records": [
+            [
+              {
+                "phase": "loaded"
+              },
+              true
+            ]
+          ],
+          "result": {
+            "changed": false
+          }
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
+        },
+        {
+          "arguments": {
             "attempts": 1,
             "authorization": "bGVudCBjbGllbnRVc2VybmFtZQo6bGVudCBjbGllbnRQYXNzd29yZAo=",
             "fingerprint": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2582,6 +3194,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2615,11 +3228,12 @@
             [
               {
                 "evidence": {
-                  "absent": true,
+                  "absent": false,
                   "answers": [],
+                  "claimHeld": true,
                   "container": "",
                   "contentRoot": false,
-                  "postcondition": true,
+                  "postcondition": false,
                   "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "startedAfterFiles": false,
                   "unit": ""
@@ -2655,6 +3269,51 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror",
+              "credentialsRef": "mirror-push",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:5000",
+                  "name": "mirror"
+                }
+              ],
+              "identity": {
+                "block": "service-mirror",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "mirror"
+              },
+              "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "registry-distribution-v1",
+              "kind": "Registry",
+              "labelLevel": "s0:c130,c165",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 5000,
+              "tls": {
+                "minVersion": "TLSv1.3",
+                "secret": "mirror-serving"
+              },
+              "unit": "bootwright-lab-rhel-registry-mirror",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
+        },
+        {
+          "arguments": {
             "attempts": 1,
             "authorization": "bGVudCBjbGllbnRVc2VybmFtZQo6bGVudCBjbGllbnRQYXNzd29yZAo=",
             "fingerprint": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2678,6 +3337,7 @@
               "identity": {
                 "block": "service-mirror",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "mirror"
               },
               "image": "registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2720,6 +3380,7 @@
                       "port": 5000
                     }
                   ],
+                  "claimHeld": true,
                   "container": "registry.example.test/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "contentRoot": true,
                   "postcondition": true,

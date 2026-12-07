@@ -24,10 +24,11 @@ import pathlib
 
 import pytest
 from ansible.template import Templar, trust_as_template
-from ansible_collections.bootwright.core.plugins.module_utils import unit_content
+from ansible_collections.bootwright.core.plugins.module_utils import service_claims, unit_content
 from ansible_collections.bootwright.core.tests.unit import role_tasks
 from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 from ansible_collections.bootwright.core.tests.unit.test_managed_service_role import entry_variables, load_tasks, shared_variables
+from ansible_collections.bootwright.core.tests.unit.test_role_templates import CREATOR, OWNERSHIP_ID
 
 ROLES = pathlib.Path(__file__).resolve().parents[2] / "roles"
 DIGEST = "d" * 64
@@ -145,16 +146,19 @@ def scope(role, tls):
     if (directory / "vars" / "main.yml").is_file():
         variables.update(LOADER.load_from_file(str(directory / "vars" / "main.yml"), trusted_as_template=True))
     request = {"bindAddress": "192.0.2.10", "contentRoot": service["contentRoot"], "image": IMAGE, "unit": service["unit"],
-               "identity": {"context": "lab", "service": service["service"]}}
+               "identity": {"context": "lab", "ownershipId": OWNERSHIP_ID, "service": service["service"]}}
     if "kind" in service:
         request["kind"] = service["kind"]
         request["implementation"] = IMPLEMENTATIONS[service["kind"]]
     if role == SERVER:
         request["version"] = "artifact-server-nginx-v1"
+        request["listeners"] = [{"port": 8080}]
         if tls:
             request["tls"] = {"minVersion": "TLSv1.2"}
         variables["bootwright_artifact_server_material"] = MATERIAL if tls else {}
         variables.update(entry_variables(service["entry"]))
+    else:
+        request["port"] = {"NTPServer": 123, "DNSServer": 53, "Proxy": 3128, "Registry": 5000}[role]
     if role == "Registry":
         request.update({"tls": {"minVersion": "TLSv1.2", "secret": "mirror-serving"}, "credentialsRef": "mirror-push", "labelLevel": "s0:c537,c638"})
         variables["bootwright_managed_service_material"] = dict(MATERIAL, **CLIENT)
@@ -227,6 +231,8 @@ def attempt(role, newer=(), changed=(), start=None, unit="active", tls=True):
     variables = scope(role, tls)
     variables["ansible_search_path"] = [str(ROLES / SERVICES[role]["role"])]
     variables.update({task["register"]: {"changed": False} for task in tasks if task.get("register")})
+    claim = service_claims.for_request(variables[SERVICES[role]["request"]], CREATOR)
+    variables["infra_managed_service_claim"]["mark"] = service_claims.ownership_label(claim)
     variables[before["register"]] = {"observation": {"unit": unit}}
     templar = Templar(loader=LOADER, variables=variables)
     paths = {templar.template(destination(task)): file for file, task in published.items() if runs(variables, task)}
@@ -285,7 +291,7 @@ def test_a_service_not_proved_to_run_its_files_is_restarted(role, attempted):
 # The restart starts the container from the unit the attempt published, so the
 # container then carries the label the next attempt reads.
 @pytest.mark.parametrize("role", SERVICES)
-def test_a_service_an_earlier_build_started_restarts_once_and_carries_the_label(role):
+def test_an_owned_service_missing_its_content_label_restarts_once(role):
     assert attempt(role, start=NO_LABEL) == (True, "changed")
     assert attempt(role) == (False, "unchanged")
 

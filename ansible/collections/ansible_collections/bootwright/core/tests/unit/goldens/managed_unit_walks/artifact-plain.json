@@ -58,6 +58,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -154,6 +155,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -173,6 +175,49 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "claimed"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -241,24 +286,46 @@
         },
         {
           "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "artifact-server"
-            ],
-            "state": "present"
-          },
-          "module": "bootwright.core.hosted_area"
-        },
-        {
-          "arguments": {
-            "group": "root",
-            "mode": "0755",
-            "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
             "state": "directory"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -304,7 +371,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "f60d3d2a8146e5c94fafe5b3efd9b27703d74b2cff92a3bdddf550233146536f"
+            "sha256": "793c8603dcfb3c93142ace9cd88499d63a642aba0ee95b3ab3181c111cf09a97"
           },
           "module": "ansible.builtin.template"
         },
@@ -369,6 +436,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -388,6 +456,49 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -453,6 +564,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -496,6 +608,7 @@
               {
                 "evidence": {
                   "absent": false,
+                  "claimHeld": true,
                   "container": "registry.example.test/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "contentRoot": true,
                   "listeners": [
@@ -638,6 +751,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -657,6 +771,49 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "claimed"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -725,24 +882,46 @@
         },
         {
           "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "artifact-server"
-            ],
-            "state": "present"
-          },
-          "module": "bootwright.core.hosted_area"
-        },
-        {
-          "arguments": {
-            "group": "root",
-            "mode": "0755",
-            "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
             "state": "directory"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -788,7 +967,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "f60d3d2a8146e5c94fafe5b3efd9b27703d74b2cff92a3bdddf550233146536f"
+            "sha256": "793c8603dcfb3c93142ace9cd88499d63a642aba0ee95b3ab3181c111cf09a97"
           },
           "module": "ansible.builtin.template"
         },
@@ -853,6 +1032,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -872,6 +1052,49 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -941,6 +1164,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -984,6 +1208,7 @@
               {
                 "evidence": {
                   "absent": false,
+                  "claimHeld": true,
                   "container": "registry.example.test/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "contentRoot": true,
                   "listeners": [
@@ -1072,6 +1297,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1172,6 +1398,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1191,6 +1418,49 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "claimed"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1259,24 +1529,46 @@
         },
         {
           "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "artifact-server"
-            ],
-            "state": "present"
-          },
-          "module": "bootwright.core.hosted_area"
-        },
-        {
-          "arguments": {
-            "group": "root",
-            "mode": "0755",
-            "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
             "state": "directory"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -1322,7 +1614,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "f60d3d2a8146e5c94fafe5b3efd9b27703d74b2cff92a3bdddf550233146536f"
+            "sha256": "793c8603dcfb3c93142ace9cd88499d63a642aba0ee95b3ab3181c111cf09a97"
           },
           "module": "ansible.builtin.template"
         },
@@ -1387,6 +1679,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1406,6 +1699,49 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -1471,6 +1807,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1556,6 +1893,7 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
             "request": {
               "bindAddress": "192.0.2.1",
               "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
@@ -1574,6 +1912,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1590,9 +1929,10 @@
               },
               "unit": "bootwright-lab-rhel-artifact-server-media",
               "version": "artifact-server-nginx-v1"
-            }
+            },
+            "state": "proved"
           },
-          "module": "inspect"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1625,52 +1965,6 @@
           "result": {
             "changed": false
           }
-        },
-        {
-          "arguments": {
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-artifact-server-media.container",
-            "state": "absent"
-          },
-          "module": "ansible.builtin.file"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "daemon-reload"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "show",
-              "--property=ActiveState",
-              "--value",
-              "bootwright-lab-rhel-artifact-server-media.service"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
-            "state": "absent"
-          },
-          "module": "ansible.builtin.file"
-        },
-        {
-          "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "artifact-server"
-            ],
-            "state": "absent"
-          },
-          "module": "bootwright.core.hosted_area"
         },
         {
           "module": "protocol",
@@ -1725,6 +2019,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1744,6 +2039,49 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "released"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1776,7 +2114,7 @@
                   "startedAfterFiles": false,
                   "unit": ""
                 },
-                "outcome": "changed",
+                "outcome": "unchanged",
                 "phase": "completed"
               },
               false
@@ -1834,6 +2172,7 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
             "request": {
               "bindAddress": "192.0.2.1",
               "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
@@ -1852,6 +2191,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1868,19 +2208,53 @@
               },
               "unit": "bootwright-lab-rhel-artifact-server-media",
               "version": "artifact-server-nginx-v1"
-            }
+            },
+            "state": "proved"
           },
-          "module": "inspect"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "stop",
-              "bootwright-lab-rhel-artifact-server-media.service"
-            ]
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "stopped"
           },
-          "module": "ansible.builtin.command"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1916,60 +2290,89 @@
         },
         {
           "arguments": {
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-artifact-server-media.container",
-            "state": "absent"
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "removed-unit"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "daemon-reload"
-            ]
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "removed-directory"
           },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "show",
-              "--property=ActiveState",
-              "--value",
-              "bootwright-lab-rhel-artifact-server-media.service"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "reset-failed",
-              "bootwright-lab-rhel-artifact-server-media.service"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/podman",
-              "rm",
-              "--force",
-              "--ignore",
-              "bootwright-lab-rhel-artifact-server-media"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
-            "state": "absent"
-          },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -2035,6 +2438,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2054,6 +2458,49 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "released"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -2123,6 +2570,136 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
+        },
+        {
+          "module": "protocol",
+          "records": [
+            [
+              {
+                "evidence": {
+                  "absent": true,
+                  "container": "",
+                  "contentRoot": false,
+                  "listeners": [],
+                  "postcondition": true,
+                  "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                  "startedAfterFiles": false,
+                  "unit": ""
+                },
+                "outcome": "unchanged",
+                "phase": "completed"
+              },
+              false
+            ]
+          ],
+          "result": {
+            "changed": false
+          }
+        }
+      ],
+      "failure": null
+    },
+    "claim only": {
+      "calls": [
+        {
+          "module": "protocol",
+          "records": [
+            [
+              {
+                "phase": "loaded"
+              },
+              true
+            ]
+          ],
+          "result": {
+            "changed": false
+          }
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
+        },
+        {
+          "arguments": {
             "attempts": 1,
             "readiness": true,
             "request": {
@@ -2143,6 +2720,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2169,11 +2747,12 @@
             [
               {
                 "evidence": {
-                  "absent": true,
+                  "absent": false,
+                  "claimHeld": true,
                   "container": "",
                   "contentRoot": false,
                   "listeners": [],
-                  "postcondition": true,
+                  "postcondition": false,
                   "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "startedAfterFiles": false,
                   "unit": ""
@@ -2209,6 +2788,49 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "http://192.0.2.1:8080",
+                  "name": "http"
+                }
+              ],
+              "identity": {
+                "block": "service-media",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "media"
+              },
+              "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "listeners": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "http"
+                }
+              ],
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "unit": "bootwright-lab-rhel-artifact-server-media",
+              "version": "artifact-server-nginx-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
+        },
+        {
+          "arguments": {
             "attempts": 1,
             "readiness": true,
             "request": {
@@ -2229,6 +2851,7 @@
               "identity": {
                 "block": "service-media",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "media"
               },
               "image": "registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2256,6 +2879,7 @@
               {
                 "evidence": {
                   "absent": false,
+                  "claimHeld": true,
                   "container": "registry.example.test/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "contentRoot": true,
                   "listeners": [

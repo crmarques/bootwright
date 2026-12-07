@@ -61,6 +61,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -164,6 +165,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -187,6 +189,56 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "claimed"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -255,24 +307,53 @@
         },
         {
           "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "dns-server-dnsmasq"
-            ],
-            "state": "present"
-          },
-          "module": "bootwright.core.hosted_area"
-        },
-        {
-          "arguments": {
-            "group": "root",
-            "mode": "0755",
-            "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
             "state": "directory"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -308,7 +389,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "efe868a9011fd4ed4917dfd01c2fb7a627f46362be777904f87778156c824ab0"
+            "sha256": "f3d107acd533336306a0b3c0a7e3d73f14378f558d5dc07e38e4025cd2835140"
           },
           "module": "ansible.builtin.template"
         },
@@ -376,6 +457,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -399,6 +481,56 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -466,6 +598,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -523,6 +656,7 @@
                       "port": 53
                     }
                   ],
+                  "claimHeld": true,
                   "container": "registry.example.test/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "contentRoot": true,
                   "postcondition": true,
@@ -658,6 +792,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -681,6 +816,56 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "claimed"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -749,24 +934,53 @@
         },
         {
           "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "dns-server-dnsmasq"
-            ],
-            "state": "present"
-          },
-          "module": "bootwright.core.hosted_area"
-        },
-        {
-          "arguments": {
-            "group": "root",
-            "mode": "0755",
-            "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
             "state": "directory"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -802,7 +1016,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "efe868a9011fd4ed4917dfd01c2fb7a627f46362be777904f87778156c824ab0"
+            "sha256": "f3d107acd533336306a0b3c0a7e3d73f14378f558d5dc07e38e4025cd2835140"
           },
           "module": "ansible.builtin.template"
         },
@@ -870,6 +1084,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -893,6 +1108,56 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -964,6 +1229,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1021,6 +1287,7 @@
                       "port": 53
                     }
                   ],
+                  "claimHeld": true,
                   "container": "registry.example.test/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "contentRoot": true,
                   "postcondition": true,
@@ -1102,6 +1369,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1209,6 +1477,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1232,6 +1501,56 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "claimed"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1300,24 +1619,53 @@
         },
         {
           "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "dns-server-dnsmasq"
-            ],
-            "state": "present"
-          },
-          "module": "bootwright.core.hosted_area"
-        },
-        {
-          "arguments": {
-            "group": "root",
-            "mode": "0755",
-            "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
             "state": "directory"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -1353,7 +1701,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "efe868a9011fd4ed4917dfd01c2fb7a627f46362be777904f87778156c824ab0"
+            "sha256": "f3d107acd533336306a0b3c0a7e3d73f14378f558d5dc07e38e4025cd2835140"
           },
           "module": "ansible.builtin.template"
         },
@@ -1421,6 +1769,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1444,6 +1793,56 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -1511,6 +1910,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1603,6 +2003,7 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
             "request": {
               "bindAddress": "192.0.2.1",
               "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
@@ -1624,6 +2025,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1644,9 +2046,10 @@
               ],
               "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
               "version": "managed-service-v1"
-            }
+            },
+            "state": "proved"
           },
-          "module": "inspect"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1679,52 +2082,6 @@
           "result": {
             "changed": false
           }
-        },
-        {
-          "arguments": {
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-dns-server-dnsmasq-dns.container",
-            "state": "absent"
-          },
-          "module": "ansible.builtin.file"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "daemon-reload"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "show",
-              "--property=ActiveState",
-              "--value",
-              "bootwright-lab-rhel-dns-server-dnsmasq-dns.service"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
-            "state": "absent"
-          },
-          "module": "ansible.builtin.file"
-        },
-        {
-          "arguments": {
-            "context": "lab-rhel",
-            "path": [
-              "services",
-              "dns-server-dnsmasq"
-            ],
-            "state": "absent"
-          },
-          "module": "bootwright.core.hosted_area"
         },
         {
           "module": "protocol",
@@ -1782,6 +2139,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1805,6 +2163,56 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "released"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1837,7 +2245,7 @@
                   "startedAfterFiles": false,
                   "unit": ""
                 },
-                "outcome": "changed",
+                "outcome": "unchanged",
                 "phase": "completed"
               },
               false
@@ -1895,6 +2303,7 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
             "request": {
               "bindAddress": "192.0.2.1",
               "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
@@ -1916,6 +2325,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -1936,19 +2346,60 @@
               ],
               "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
               "version": "managed-service-v1"
-            }
+            },
+            "state": "proved"
           },
-          "module": "inspect"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "stop",
-              "bootwright-lab-rhel-dns-server-dnsmasq-dns.service"
-            ]
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "stopped"
           },
-          "module": "ansible.builtin.command"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -1984,60 +2435,103 @@
         },
         {
           "arguments": {
-            "path": "/etc/containers/systemd/bootwright-lab-rhel-dns-server-dnsmasq-dns.container",
-            "state": "absent"
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "removed-unit"
           },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "daemon-reload"
-            ]
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "removed-directory"
           },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "show",
-              "--property=ActiveState",
-              "--value",
-              "bootwright-lab-rhel-dns-server-dnsmasq-dns.service"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/systemctl",
-              "reset-failed",
-              "bootwright-lab-rhel-dns-server-dnsmasq-dns.service"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "argv": [
-              "/usr/bin/podman",
-              "rm",
-              "--force",
-              "--ignore",
-              "bootwright-lab-rhel-dns-server-dnsmasq-dns"
-            ]
-          },
-          "module": "ansible.builtin.command"
-        },
-        {
-          "arguments": {
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
-            "state": "absent"
-          },
-          "module": "ansible.builtin.file"
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "arguments": {
@@ -2106,6 +2600,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2129,6 +2624,56 @@
             }
           },
           "module": "inspect"
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "released"
+          },
+          "module": "bootwright.core.infra_service_ownership"
         },
         {
           "module": "protocol",
@@ -2198,6 +2743,150 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
+        },
+        {
+          "module": "protocol",
+          "records": [
+            [
+              {
+                "evidence": {
+                  "absent": true,
+                  "answers": [],
+                  "container": "",
+                  "contentRoot": false,
+                  "postcondition": true,
+                  "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                  "startedAfterFiles": false,
+                  "unit": ""
+                },
+                "outcome": "unchanged",
+                "phase": "completed"
+              },
+              false
+            ]
+          ],
+          "result": {
+            "changed": false
+          }
+        }
+      ],
+      "failure": null
+    },
+    "claim only": {
+      "calls": [
+        {
+          "module": "protocol",
+          "records": [
+            [
+              {
+                "phase": "loaded"
+              },
+              true
+            ]
+          ],
+          "result": {
+            "changed": false
+          }
+        },
+        {
+          "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
+        },
+        {
+          "arguments": {
             "attempts": 1,
             "readiness": true,
             "request": {
@@ -2221,6 +2910,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2254,11 +2944,12 @@
             [
               {
                 "evidence": {
-                  "absent": true,
+                  "absent": false,
                   "answers": [],
+                  "claimHeld": true,
                   "container": "",
                   "contentRoot": false,
-                  "postcondition": true,
+                  "postcondition": false,
                   "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "startedAfterFiles": false,
                   "unit": ""
@@ -2294,6 +2985,56 @@
         },
         {
           "arguments": {
+            "creator": "op-dddddddddddddddddddddddddddddddd",
+            "request": {
+              "bindAddress": "192.0.2.1",
+              "contentRoot": "/var/lib/bootwright-hosted/lab-rhel/services/dns-server-dnsmasq/dns",
+              "egress": {
+                "noProxy": [
+                  "192.0.2.0/24",
+                  "lab.example.test"
+                ]
+              },
+              "endpoints": [
+                {
+                  "address": "192.0.2.1:53",
+                  "name": "dns"
+                }
+              ],
+              "forwarders": [
+                "198.51.100.53"
+              ],
+              "identity": {
+                "block": "service-dns",
+                "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+                "service": "dns"
+              },
+              "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "implementation": "dns-server-dnsmasq-v1",
+              "kind": "DNSServer",
+              "placement": {
+                "connection": "local",
+                "machine": "controller"
+              },
+              "port": 53,
+              "records": [
+                {
+                  "addresses": [
+                    "192.0.2.11"
+                  ],
+                  "name": "rhel-01.lab.example.test"
+                }
+              ],
+              "unit": "bootwright-lab-rhel-dns-server-dnsmasq-dns",
+              "version": "managed-service-v1"
+            },
+            "state": "proved"
+          },
+          "module": "bootwright.core.infra_service_ownership"
+        },
+        {
+          "arguments": {
             "attempts": 1,
             "readiness": true,
             "request": {
@@ -2317,6 +3058,7 @@
               "identity": {
                 "block": "service-dns",
                 "context": "lab-rhel",
+                "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
                 "service": "dns"
               },
               "image": "registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -2358,6 +3100,7 @@
                       "port": 53
                     }
                   ],
+                  "claimHeld": true,
                   "container": "registry.example.test/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "contentRoot": true,
                   "postcondition": true,

@@ -10,7 +10,7 @@ import json
 import os
 import re
 
-from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish, host_lock, hosted_area, private_files
+from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish, canonical_json, host_lock, hosted_area, private_files
 
 
 LOCK = "hosted-services.lock"
@@ -81,7 +81,7 @@ def for_request(request, creator):
 
 def encoded(claims):
     ledger = {"claims": [asdict(claim) for claim in claims], "version": FORMAT}
-    return (json.dumps(ledger, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+    return canonical_json.canonical(ledger) + b"\n"
 
 
 def ownership_label(claim):
