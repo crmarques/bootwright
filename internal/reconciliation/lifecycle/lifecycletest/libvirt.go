@@ -2,7 +2,6 @@ package lifecycletest
 
 import "github.com/crmarques/bootwright/internal/substrate/libvirt"
 
-// LibvirtDefinition is the native read-back of a test's unchanged definition.
 func LibvirtDefinition(request libvirt.MachineRequest) *libvirt.MachineDefinition {
 	definition := &libvirt.MachineDefinition{
 		MemoryBytes: uint64(request.MemoryMiB) << 20, CurrentMemoryBytes: uint64(request.MemoryMiB) << 20,
