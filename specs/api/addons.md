@@ -75,7 +75,7 @@ effective readiness check after the readiness defaults below apply.
 | `catalogSource` | object | no | — | Optional shipped CatalogSource. |
 | `catalogSource.name` | string | conditional | — | Required when the block is present; as the package [`catalogSource.name`](#subscription). |
 | `catalogSource.image` | string | conditional | — | Required when the block is present. |
-| `catalogSource.priority` | integer | conditional | — | Required when the block is present; an authored value is below `-100` and within a 32-bit signed integer, which the package [`catalogSource.priority`](#subscription) does not bound. |
+| `catalogSource.priority` | integer | conditional | — | Required when the block is present. The value is below `-100` and fits a 32-bit signed integer. |
 | `catalogSource.pollInterval` | string | no | — | Go duration of at least `1m`. |
 | `catalogSource.securityContextConfig` | string | no | `restricted` | `legacy` or `restricted`. |
 | `subscription.name` | string | no | `subscription.package` | Kubernetes Subscription name. |
@@ -89,9 +89,8 @@ effective readiness check after the readiness defaults below apply.
 | `customResources[].resource` | object | yes | — | One raw Kubernetes resource preserved as a structured map. |
 
 An authored `subscription` and `catalogSource` follow the package
-[Subscription](#subscription) rules, with the stricter `priority` and
-`pollInterval` bounds of [Executable OLM add-ons](#executable-olm-add-ons):
-Bootwright subscribes `Manual` and approves only `startingCSV`.
+[Subscription](#subscription) rules. Bootwright subscribes `Manual` and
+approves only `startingCSV`.
 A `customResources` entry is `{gate, resource}`.
 
 Omitting `operatorGroup` requests no group. `operatorGroup: {}` requests the
@@ -398,13 +397,9 @@ member:
 | `catalogSource` | object | no | — | A CatalogSource Bootwright creates in `openshift-marketplace`. |
 | `catalogSource.name` | string | yes, in the block | — | DNS label other than `redhat-operators`, `certified-operators`, `community-operators` and `redhat-marketplace`. |
 | `catalogSource.image` | string | yes, in the block | — | Index image reference, by tag or digest as the operator chooses. |
-| `catalogSource.priority` | integer | yes, in the block | — | Stated explicitly, because a catalog without one outranks `redhat-operators`; a catalog with a priority of `-100` or above can supply dependencies to every Subscription on the cluster. Package admission sets no bound on it. |
-| `catalogSource.pollInterval` | string | no | — | Positive Go duration. |
+| `catalogSource.priority` | integer | yes, in the block | — | The same priority bound applies to every [owned catalog](#executable-olm-add-ons). |
+| `catalogSource.pollInterval` | string | no | — | The same polling bound applies to every [owned catalog](#executable-olm-add-ons). |
 | `catalogSource.securityContextConfig` | string | no | `restricted` | `legacy` or `restricted`. |
-
-Not yet met: a package's `catalogSource.priority` refuses a value of `-100`
-or above, as an authored add-on's does; tracked as
-[B1775](../milestones/m4.md#b1775).
 
 ### Package nmstate
 

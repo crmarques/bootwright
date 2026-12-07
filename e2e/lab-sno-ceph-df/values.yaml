@@ -117,7 +117,7 @@ fdf:
   # tag or digest, and the explicit priority of its catalog source.
   catalog:
     image: ""
-    priority: 100
+    priority: -110
 
   # Make ocs-external-storagecluster-ceph-rbd the cluster's default
   # StorageClass.

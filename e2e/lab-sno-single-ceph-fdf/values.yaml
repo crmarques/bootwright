@@ -182,4 +182,4 @@ fdf:
 
   catalog:
     image: icr.io/cpopen/isf-data-foundation-catalog@sha256:2093b98971178a5859c38e50340c131420adeea3040b17d67ff17dda76e1bc4f
-    priority: 100
+    priority: -110

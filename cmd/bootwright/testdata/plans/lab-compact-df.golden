@@ -432,7 +432,7 @@ block ceph-subvolume-docs
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
 block addon-fdf-compact
-  addon-instance ClusterAddonBinding/compact.fdf addon-instance-v1 stage add-ons request b1ccadeb279c14c8
+  addon-instance ClusterAddonBinding/compact.fdf addon-instance-v1 stage add-ons request fd516b53db16b38c
   depends ceph-consumer-compact-storage cluster-install-compact cluster-media-compact controller-prerequisites
   impact install-addon fdf compact
   group install-addon machines controller
@@ -447,7 +447,7 @@ block gate-managed
   impact stop Machine/rhel-02 and prove it powered off
   impact stop Machine/rhel-03 and prove it powered off
 block addon-fdf-compact
-  ClusterAddonBinding/compact.fdf addon-instance-v1 stage add-ons request b1ccadeb279c14c8
+  ClusterAddonBinding/compact.fdf addon-instance-v1 stage add-ons request fd516b53db16b38c
   depends gate-managed
   cluster-owner compact
   effect configuration cluster/compact "the objects of add-on fdf" leaves-with machine-compact-01 machine-compact-02 machine-compact-03

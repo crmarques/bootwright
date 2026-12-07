@@ -2,6 +2,7 @@ package addons
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,16 +54,34 @@ func reservedLabelKey(key string) bool {
 	return false
 }
 
-func validateCatalogSource(olm api.Value) []api.Issue {
-	issues := []api.Issue{}
-	if priority := olm.Get("catalogSource", "priority"); priority.Present() {
+func validatePackagedCatalog(name string, subscription api.Value) []api.Issue {
+	field := "spec.packages." + name + ".subscription"
+	return validateOwnedCatalog(subscription.Get("catalogSource"), subscription, field+".catalogSource", field)
+}
+
+func validateOwnedCatalog(catalog, subscription api.Value, catalogField, subscriptionField string) []api.Issue {
+	if !catalog.Present() {
+		return nil
+	}
+	var issues []api.Issue
+	name := catalog.Get("name").Text()
+	if slices.Contains(defaultCatalogs, name) {
+		issues = append(issues, addonIssue("api.invariant", catalogField+".name", "Owned catalog "+name+" has the name of a default catalog.", "choose a catalog name other than "+strings.Join(defaultCatalogs, ", ")))
+	}
+	if source := subscription.Get("source").Text(); source != "" && name != "" && source != name {
+		issues = append(issues, addonIssue("api.invariant", subscriptionField+".source", "Subscription source must match the owned CatalogSource name.", "set subscription.source to "+name))
+	}
+	if namespace := subscription.Get("sourceNamespace"); namespace.Present() && namespace.Text() != "openshift-marketplace" {
+		issues = append(issues, addonIssue("api.invariant", subscriptionField+".sourceNamespace", "An owned CatalogSource is created in openshift-marketplace.", "set subscription.sourceNamespace to openshift-marketplace, or remove catalogSource"))
+	}
+	if priority := catalog.Get("priority"); priority.Type() == api.Integer {
 		if n, ok := priority.Int64(); !ok || n >= defaultCatalogRank || n < math.MinInt32 {
-			issues = append(issues, addonIssue("api.value", "spec.olm.catalogSource.priority", "An authored catalog priority must be an integer below -100, the priority of redhat-operators, within 32 bits.", "set catalogSource.priority between -2147483648 and -101, so the catalog never outranks redhat-operators when OLM resolves dependencies"))
+			issues = append(issues, addonIssue("api.value", catalogField+".priority", "Catalog priority must be an integer below -100, the priority of redhat-operators, within 32 bits.", "set catalogSource.priority between -2147483648 and -101, so the catalog never outranks redhat-operators when OLM resolves dependencies"))
 		}
 	}
-	if poll := olm.Get("catalogSource", "pollInterval"); poll.Present() {
+	if poll := catalog.Get("pollInterval"); poll.Present() {
 		if interval, err := time.ParseDuration(poll.Text()); err == nil && interval > 0 && interval < minPollInterval {
-			issues = append(issues, addonIssue("api.value", "spec.olm.catalogSource.pollInterval", "Catalog pollInterval must be at least 1m.", "set catalogSource.pollInterval to 1m or more, or remove it"))
+			issues = append(issues, addonIssue("api.value", catalogField+".pollInterval", "Catalog pollInterval must be at least 1m.", "set catalogSource.pollInterval to 1m or more, or remove it"))
 		}
 	}
 	return issues

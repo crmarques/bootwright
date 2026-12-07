@@ -792,11 +792,11 @@
                     "securityContextConfig": "restricted"
                   },
                   "image": "icr.io/cpopen/isf-data-foundation-catalog@sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                  "priority": 100,
+                  "priority": -110,
                   "sourceType": "grpc"
                 }
               },
-              "desiredDigest": "72aa6e41ef94ed3f9308d60118e00dd41849fc7de87b7a3643a5f7e68b6fd842",
+              "desiredDigest": "ea8a4144bdf932666735019f7e543e98452d44a110b37b2b8e3ad0eea248008f",
               "kind": "CatalogSource",
               "name": "isf-data-foundation-catalog",
               "namespace": "openshift-marketplace",

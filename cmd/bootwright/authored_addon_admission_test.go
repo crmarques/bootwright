@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -50,6 +51,46 @@ func authoredAddonSources(t *testing.T, document string) desiredstate.Sources {
 	sources := exampleDirectory(t, "lab-sno")
 	sources.Files = append(sources.Files, desiredstate.NewSourceFile(filepath.Join(sources.Roots[0], "widgets.yaml"), []byte(document)))
 	return sources
+}
+
+func TestPackageCatalogDefaultsUseOwnedBounds(t *testing.T) {
+	for _, test := range []struct{ priority, poll, field string }{
+		{"100", "1m", "priority"},
+		{"-110", "5s", "pollInterval"},
+		{"-110", "0", "pollInterval"},
+	} {
+		t.Run(test.priority+"/"+test.poll, func(t *testing.T) {
+			env := serviceEnvironment + fmt.Sprintf(`  defaults:
+    ClusterAddonBinding:
+      packages:
+        fdf:
+          subscription:
+            catalogSource: {priority: %s, pollInterval: %q}
+`, test.priority, test.poll)
+			_, _, err := wireCompiler().Compile(t.Context(), controllerInputs(env, serviceHost))
+			want := "$.spec.defaults.ClusterAddonBinding.packages.fdf.subscription.catalogSource." + test.field
+			assertOneCatalogValueDiagnostic(t, err, want)
+		})
+	}
+}
+
+func TestNonpositiveAuthoredCatalogPollProducesOneDiagnostic(t *testing.T) {
+	document := strings.Replace(authoredAddon, "priority: -200", "priority: -200\n      pollInterval: \"0s\"", 1)
+	_, _, err := wireCompiler().Compile(t.Context(), authoredAddonSources(t, document))
+	assertOneCatalogValueDiagnostic(t, err, "$.spec.olm.catalogSource.pollInterval")
+}
+
+func assertOneCatalogValueDiagnostic(t *testing.T, err error, field string) {
+	t.Helper()
+	var found []diagnostics.Diagnostic
+	for _, diagnostic := range diagnostics.Of(err) {
+		if diagnostic.Field == field {
+			found = append(found, diagnostic)
+		}
+	}
+	if len(found) != 1 || found[0].Code != "api.value" {
+		t.Fatalf("diagnostics for %s = %+v, want one api.value (all %v)", field, found, diagnostics.Of(err))
+	}
 }
 
 func TestAuthoredExecutableAddonAdmission(t *testing.T) {

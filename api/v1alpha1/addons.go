@@ -29,15 +29,19 @@ func addonOLMSchema() *Shape {
 	return record(
 		required("namespace", record(required("name", name()), defaulted("management", enumeration("managed", "external"), StringValue("managed")), field("labels", stringsMap()))),
 		field("operatorGroup", record(field("name", dns()), field("targetNamespaces", array(name())))),
-		field("catalogSource", record(
-			required("name", name()), required("image", image()), required("priority", integer("", "")), field("pollInterval", duration()),
-			defaulted("securityContextConfig", enumeration("legacy", "restricted"), StringValue("restricted")),
-		)),
+		field("catalogSource", catalogSourceSchema()),
 		required("subscription", record(
 			field("name", dns()), required("package", nonempty()), required("channel", nonempty()), required("startingCSV", nonempty()),
 			required("source", dns()), defaulted("sourceNamespace", name(), StringValue("openshift-marketplace")),
 		)),
 		field("customResources", array(record(required("gate", nonemptyArray(array(addonReadinessSchema()))), required("resource", native())))),
+	)
+}
+
+func catalogSourceSchema() *Shape {
+	return record(
+		required("name", name()), required("image", image()), required("priority", integer("", "")), field("pollInterval", duration()),
+		defaulted("securityContextConfig", enumeration("legacy", "restricted"), StringValue("restricted")),
 	)
 }
 
@@ -124,7 +128,7 @@ type MetalLBL2 struct {
 }
 
 func packageSubscriptionSchema() *Shape {
-	return record(required("channel", nonempty()), required("startingCSV", nonempty()), field("source", dns()), defaulted("sourceNamespace", name(), StringValue("openshift-marketplace")), field("catalogSource", record(required("name", name()), required("image", image()), required("priority", integer("", "")), field("pollInterval", duration()), defaulted("securityContextConfig", enumeration("legacy", "restricted"), StringValue("restricted")))))
+	return record(required("channel", nonempty()), required("startingCSV", nonempty()), field("source", dns()), defaulted("sourceNamespace", name(), StringValue("openshift-marketplace")), field("catalogSource", catalogSourceSchema()))
 }
 func packageBaseSchema() *Shape {
 	return record(required("subscription", packageSubscriptionSchema()), defaulted("timeout", duration(), StringValue("30m")))

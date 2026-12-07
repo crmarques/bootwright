@@ -79,6 +79,13 @@ func ValidateAuthored(o api.Object, c api.Catalog) []api.Issue {
 
 // ValidatePartial rejects contradictions that do not need a complete object.
 func ValidatePartial(o api.Object, _ api.Catalog) []api.Issue {
+	if o.Kind() == api.ClusterAddonBinding {
+		var issues []api.Issue
+		for _, field := range o.Spec().Get("packages").Fields() {
+			issues = append(issues, validatePackagedCatalog(field.Name, field.Value.Get("subscription"))...)
+		}
+		return api.BoundIssues(issues)
+	}
 	if o.Kind() != api.ClusterAddon {
 		return nil
 	}
@@ -110,17 +117,7 @@ func validateDeclaration(o api.Object, c api.Catalog, partial bool) []api.Issue 
 	s := o.Spec()
 	issues := []api.Issue{}
 	olm := s.Get("olm")
-	if catalog := olm.Get("catalogSource"); catalog.Present() {
-		if source := olm.Get("subscription", "source"); source.Present() && catalog.Get("name").Text() != "" && source.Text() != catalog.Get("name").Text() {
-			issues = append(issues, addonIssue("api.invariant", "spec.olm.subscription.source", "Subscription source must match the shipped CatalogSource name.", "set olm.subscription.source to olm.catalogSource.name"))
-		}
-		if sourceNamespace := olm.Get("subscription", "sourceNamespace"); sourceNamespace.Present() && sourceNamespace.Text() != "openshift-marketplace" {
-			issues = append(issues, addonIssue("api.invariant", "spec.olm.subscription.sourceNamespace", "A shipped CatalogSource is created in openshift-marketplace, so subscription sourceNamespace must be openshift-marketplace.", "set olm.subscription.sourceNamespace to openshift-marketplace, or remove olm.catalogSource"))
-		}
-		if slices.Contains(DefaultCatalogs(), catalog.Get("name").Text()) {
-			issues = append(issues, addonIssue("api.invariant", "spec.olm.catalogSource.name", "Owned catalog "+catalog.Get("name").Text()+" has the name of a default catalog.", "choose a catalog name other than "+strings.Join(DefaultCatalogs(), ", ")))
-		}
-	}
+	issues = append(issues, validateOwnedCatalog(olm.Get("catalogSource"), olm.Get("subscription"), "spec.olm.catalogSource", "spec.olm.subscription")...)
 	for _, label := range olm.Get("namespace", "labels").Fields() {
 		if !api.ValidLexical(api.LexicalKubernetesLabelKey, label.Name) || !api.ValidLexical(api.LexicalKubernetesLabelValue, label.Value.Text()) {
 			issues = append(issues, addonIssue("api.value", "spec.olm.namespace.labels", "Namespace labels must have valid Kubernetes keys and values.", "use valid Kubernetes label keys and values in olm.namespace.labels"))
@@ -128,7 +125,6 @@ func validateDeclaration(o api.Object, c api.Catalog, partial bool) []api.Issue 
 		}
 	}
 	issues = append(issues, validateOLMNamespace(olm)...)
-	issues = append(issues, validateCatalogSource(olm)...)
 	if !partial && len(o.Name()) > MaxPackageNameBytes && AuthoredShapeRefusal(o) == "" {
 		issues = append(issues, addonIssue("api.invariant", "metadata.name", fmt.Sprintf("Executable add-on name %s is longer than the %d bytes an add-on selected as an instance may have.", o.Name(), MaxPackageNameBytes), fmt.Sprintf("rename ClusterAddon/%s to at most %d bytes", o.Name(), MaxPackageNameBytes)))
 	}

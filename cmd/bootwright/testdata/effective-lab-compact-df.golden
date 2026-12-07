@@ -789,7 +789,7 @@ spec:
         catalogSource:
           name: isf-data-foundation-catalog
           image: icr.io/cpopen/isf-data-foundation-catalog@sha256:2222222222222222222222222222222222222222222222222222222222222222
-          priority: 100
+          priority: -110
           securityContextConfig: restricted
       cephConsumerRef: compact-storage
       defaultStorageClass: false

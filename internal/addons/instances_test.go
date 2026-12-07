@@ -280,3 +280,62 @@ func TestAuthoredAfterRefsRefuseCyclesAndOtherClusters(t *testing.T) {
 		t.Fatal(refused)
 	}
 }
+
+func TestBothCatalogPathsRefuseTheSameBounds(t *testing.T) {
+	p := fixture("fixture")
+	p.OLM = &OLM{Namespace: "fixture-operators", Package: "fixture-operator", Approval: Exact}
+	registry, err := NewRegistry([]Package{p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ priority, poll, field string }{
+		{"-100", "1m", ".priority"},
+		{"0", "1m", ".priority"},
+		{"100", "1m", ".priority"},
+		{"2147483648", "1m", ".priority"},
+		{"-2147483649", "1m", ".priority"},
+		{"-110", "5s", ".pollInterval"},
+		{"-101", "1m", ""},
+		{"-2147483648", "2m", ""},
+	} {
+		t.Run(test.priority+"/"+test.poll, func(t *testing.T) {
+			catalog := m("name", s("independent-operators"), "priority", api.IntegerValue(test.priority), "pollInterval", s(test.poll))
+			subscription := m("source", s("independent-operators"), "sourceNamespace", s("openshift-marketplace"))
+			addon := obj(api.ClusterAddon, "fixture-addon", m("olm", m("namespace", m("name", s("fixture-operators")),
+				"catalogSource", catalog, "subscription", subscription)))
+			binding := packageBinding("fixture", m("fixture", m("timeout", s("30m"), "subscription", subscription.With("catalogSource", catalog))))
+			authored := ValidatePartial(addon, api.NewCatalog(nil))
+			packaged := ValidatePackages(binding, api.NewCatalog([]api.Object{binding}), registry, ClusterFacts{Name: "cluster"})
+
+			message := ""
+			for _, path := range []struct {
+				base   string
+				issues []api.Issue
+			}{
+				{"$.spec.olm.catalogSource", authored},
+				{"$.spec.packages.fixture.subscription.catalogSource", packaged},
+			} {
+				var found []api.Issue
+				for _, issue := range path.issues {
+					if strings.HasPrefix(issue.Field, path.base) {
+						found = append(found, issue)
+					}
+				}
+				if test.field == "" {
+					if len(found) != 0 {
+						t.Errorf("%s rejected admitted catalog bounds: %+v", path.base, found)
+					}
+					continue
+				}
+				if len(found) != 1 || found[0].Code != "api.value" || found[0].Field != path.base+test.field {
+					t.Errorf("%s catalog refusal = %+v", path.base, found)
+					continue
+				}
+				if message != "" && message != found[0].Message {
+					t.Errorf("catalog paths reported different messages: %q and %q", message, found[0].Message)
+				}
+				message = found[0].Message
+			}
+		})
+	}
+}

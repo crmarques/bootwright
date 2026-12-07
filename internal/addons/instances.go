@@ -249,24 +249,7 @@ func ValidatePackages(o api.Object, c api.Catalog, r Registry, facts ClusterFact
 			if source == "" {
 				add("subscription.source", "package "+p.Name+" has no catalog source", "name the catalog in subscription.source")
 			}
-			if catalog := sub.Get("catalogSource"); catalog.Present() {
-				name := catalog.Get("name").Text()
-				if slices.Contains(defaultCatalogs, name) {
-					add("subscription.catalogSource.name", "owned catalog "+name+" has the name of a default catalog", "choose a catalog name other than a default catalog")
-				}
-				if source != name {
-					add("subscription.source", "subscription source differs from owned catalog "+name, "set subscription.source to "+name)
-				}
-				if sub.Get("sourceNamespace").Text() != "openshift-marketplace" {
-					add("subscription.sourceNamespace", "owned catalogs belong to openshift-marketplace", "set subscription.sourceNamespace to openshift-marketplace")
-				}
-				if poll := catalog.Get("pollInterval"); poll.Present() {
-					d, e := time.ParseDuration(poll.Text())
-					if e != nil || d <= 0 {
-						add("subscription.catalogSource.pollInterval", "catalog poll interval must be positive", "set pollInterval to a positive duration")
-					}
-				}
-			}
+			issues = append(issues, validatePackagedCatalog(f.Name, sub)...)
 		}
 		if p.Admit != nil {
 			for _, issue := range p.Admit(Instance{Cluster: facts.Name, Binding: o.Name(), Config: v}, facts) {
