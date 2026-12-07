@@ -3,7 +3,7 @@
   ansible.builtin.include_tasks: os_release.yml
 
 - name: Prove first boot on the realized instance through its delivered host key
-  ansible.builtin.include_tasks: guest.yml
+  ansible.builtin.include_tasks: guest_read.yml
   vars:
     managedos_install_anaconda_guest_command:
       - /usr/bin/sudo

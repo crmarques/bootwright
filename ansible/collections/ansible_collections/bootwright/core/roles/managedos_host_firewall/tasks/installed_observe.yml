@@ -2,12 +2,14 @@
 - name: Read the machine through this invocation's private scratch
   block:
     - name: Prepare private connection files
+      check_mode: false
       bootwright.core.lifecycle_scratch:
         root: '{{ bootwright_run_scratch }}'
         scope: managedos-firewall
       register: managedos_host_firewall_scratch_ready
 
     - name: Open the pinned connection to the installed machine
+      check_mode: false
       bootwright.core.managedos_guest_session:
         state: present
         directory: '{{ managedos_host_firewall_scratch }}'
@@ -35,6 +37,7 @@
       no_log: true
 
     - name: Close the pinned connection to the installed machine
+      check_mode: false
       bootwright.core.managedos_guest_session:
         state: absent
         directory: '{{ managedos_host_firewall_scratch }}'
@@ -75,6 +78,7 @@
 
   always:
     - name: Remove private connection files
+      check_mode: false
       bootwright.core.lifecycle_scratch:
         root: '{{ bootwright_run_scratch }}'
         scope: managedos-firewall

@@ -289,7 +289,9 @@ def main():
         'image': {'type': 'str', 'default': '', 'no_log': True},
         'presented': {'type': 'list', 'elements': 'str', 'default': [], 'no_log': True},
         'operation': {'type': 'str', 'required': True, 'choices': ['publish', 'inspect', 'remove', 'sweep']},
-    }, supports_check_mode=False)
+    }, supports_check_mode=True)
+    if module.check_mode and module.params["operation"] != "inspect":
+        module.fail_json(msg="check mode permits only media token inspection")
     try:
         result = operate(**module.params)
     except LayoutError as error:

@@ -79,7 +79,7 @@ def test_fips_state_read_runs_through_guest_yml_after_network():
     assert observed[read]["when"][-1] == "managedos_install_anaconda_reachable.rc | default(1) == 0"
 
     security = flattened("host_security.yml")
-    guest = only(security, lambda task: task.get(INCLUDE) == "guest.yml", "read through the pinned connection")
+    guest = only(security, lambda task: task.get(INCLUDE) == "guest_read.yml", "read through the pinned connection")
     assert security[guest]["vars"] == {"managedos_install_anaconda_guest_command": ["/usr/bin/sh", "-c", READ, "bootwright-fips"]}
     assert security[guest]["when"] == [REQUESTED]
     assert not any("ansible.builtin.command" in task or task.get("become") for task in security)

@@ -475,8 +475,10 @@ def main():
             "timeout": {"type": "int", "required": True},
         },
         required_if=[("operation", "register", ("organization_file", "activation_key_file"))],
-        supports_check_mode=False,
+        supports_check_mode=True,
     )
+    if module.check_mode and module.params["operation"] != "inspect":
+        module.fail_json(msg="check mode permits only registration inspection")
     try:
         outcome = execute(module.params)
     except ArgumentError as error:

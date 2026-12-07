@@ -1070,6 +1070,8 @@ def module_run(monkeypatch, value, operation, bound, digest):
     reached = {}
 
     class Module:
+        check_mode = False
+
         def __init__(self, **options):
             del options
             self.params = {"request": value, "operation": operation, "digest": digest, "material": bound}

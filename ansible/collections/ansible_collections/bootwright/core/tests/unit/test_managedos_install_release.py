@@ -53,7 +53,7 @@ def only(listed, predicate, description):
 
 def command():
     read = tasks("os_release.yml")[0]
-    assert read[INCLUDE] == "guest.yml"
+    assert read[INCLUDE] == "guest_read.yml"
     return read["vars"]["managedos_install_anaconda_guest_command"]
 
 

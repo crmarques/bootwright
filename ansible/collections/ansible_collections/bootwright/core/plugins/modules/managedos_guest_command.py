@@ -165,8 +165,10 @@ def main():
             "stdin": {"type": "str"},
             "timeout": {"type": "int", "required": True},
         },
-        supports_check_mode=False,
+        supports_check_mode=True,
     )
+    if module.check_mode:
+        module.fail_json(msg="check mode cannot run an unrestricted guest command")
     module.exit_json(**execute(module.params))
 
 

@@ -742,6 +742,8 @@ def test_module_refusal_never_discloses_unbounded_native_error(monkeypatch):
         pass
 
     class FakeModule:
+        check_mode = False
+
         def __init__(self, **options):
             captured.update(options)
             self.params = {"operation": "observe", "request": {}, "digest": "", "material": {}, "values": {}}
@@ -754,7 +756,7 @@ def test_module_refusal_never_discloses_unbounded_native_error(monkeypatch):
     monkeypatch.setattr(discovery, "execute", lambda *args: (unused_value for unused_value in ()).throw(ValueError("synthetic-secret")))
     with pytest.raises(Finished):
         module.main()
-    assert captured["argument_spec"]["material"]["no_log"] is True and captured["supports_check_mode"] is False
+    assert captured["argument_spec"]["material"]["no_log"] is True and captured["supports_check_mode"] is True
     detail = captured["failure"].pop("detail")
     message = captured["failure"].pop("publicFailure")
     assert "adapter-exception" in message and "ValueError@ceph_image_resolve.main:" in message and "secret" not in message

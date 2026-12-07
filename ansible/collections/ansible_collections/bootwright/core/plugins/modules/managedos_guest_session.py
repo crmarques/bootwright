@@ -110,8 +110,10 @@ def main():
             "address": {"type": "str"},
             "host_key": {"type": "str", "no_log": False},
         },
-        supports_check_mode=False,
+        supports_check_mode=True,
     )
+    if module.check_mode:
+        module.fail_json(msg="check mode cannot create or remove pinned guest session files")
     try:
         outcome = execute(module.params)
     except ssh_key_policy.PolicyError as refused:

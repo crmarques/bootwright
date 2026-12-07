@@ -206,7 +206,9 @@ def main():
         "remove_root": {"type": "bool", "default": False},
         "scope": {"type": "str", "required": True, "choices": sorted(SCOPES)},
         "state": {"type": "str", "default": "present", "choices": ["present", "absent"]},
-    }, supports_check_mode=False)
+    }, supports_check_mode=True)
+    if module.check_mode:
+        module.fail_json(msg="check mode cannot create or remove invocation scratch")
     try:
         path = manage(module.params["root"], module.params["scope"], module.params["state"],
                       remove_root=module.params["remove_root"])

@@ -4,6 +4,7 @@
 # inspects: no material is lent to it and the worker changes nothing, which
 # the observe walk (cmd/bootwright) holds by the literal operation below.
 - name: Open the pinned connection to the installed machine
+  check_mode: false
   bootwright.core.managedos_guest_session:
     state: present
     directory: '{{ managedos_install_anaconda_scratch }}'
@@ -29,6 +30,7 @@
   no_log: true
 
 - name: Close the pinned connection to the installed machine
+  check_mode: false
   bootwright.core.managedos_guest_session:
     state: absent
     directory: '{{ managedos_install_anaconda_scratch }}'

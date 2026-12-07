@@ -327,7 +327,9 @@ def main():
         "ssh_address": {"type": "str", "default": ""},
         "ssh_port": {"type": "int", "default": 0},
         "ssh_sources": {"type": "list", "elements": "str", "default": []},
-    }, supports_check_mode=False)
+    }, supports_check_mode=True)
+    if module.check_mode and module.params["operation"] != "inspect":
+        module.fail_json(msg="check mode permits only host firewall inspection")
     try:
         result = execute(module.params)
     except ValueError:

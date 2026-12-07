@@ -15,6 +15,8 @@ step that never fires, or only after another step acted on what was refused.
 from __future__ import annotations
 
 import ast
+from hashlib import sha256
+import json
 import pathlib
 import re
 
@@ -490,6 +492,59 @@ def test_acknowledged_phases_run_only_in_serial_one_target_plays():
                     problems.append((relative, play.get("hosts"), play.get("serial"), sorted(phases)))
     assert handed == {"loaded", "prepared", "continue"}
     assert not problems, problems
+
+
+def test_only_fixed_guest_reads_bypass_check_mode():
+    role = ROLES / "managedos_install_anaconda"
+    defaults = role_tasks.role_defaults(role)
+    network_commands = {
+        "{{ managedos_install_anaconda_network_read }}": defaults["managedos_install_anaconda_network_read"],
+        "{{ managedos_install_anaconda_network_show }}": defaults["managedos_install_anaconda_network_show"],
+    }
+    observed = {}
+    for path in (role / "tasks").glob("*.yml"):
+        for task in role_tasks.flatten(load(path)):
+            target = role_tasks.included_file(task)
+            if target == "guest_read.yml":
+                options = task.get("vars", {})
+                command = options.get("managedos_install_anaconda_guest_command")
+                assert "managedos_install_anaconda_guest_stdin" not in options
+                if path.name == "network_observe.yml":
+                    command = network_commands[command]
+                assert isinstance(command, list), (path.name, command)
+                encoded = json.dumps(command, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+                observed.setdefault(path.name, []).append(sha256(encoded).hexdigest())
+            elif isinstance(target, str):
+                assert "{{" not in target, (path.name, target)
+    # The invocation bypasses check mode, so approval covers the entire argv,
+    # including each shell body. A changed read needs its own review.
+    assert observed == {
+        "clone_proof.yml": [
+            "0b09f350c0e220aaf0aee6515259d257253fd0aa11cd230a8b40ee31683ac99a",
+        ],
+        "clone_root.yml": [
+            "8af4f18c27c84382d324f3599546e2ae0333a8b1e611866ff1573400487e428b",
+        ],
+        "host_security.yml": [
+            "e974eabde497ba67b4500521a3f725ba0778fa4fd923d955a2719dbe8a71d33a",
+        ],
+        "network_observe.yml": [
+            "ac73dd729efdd48504afdaba58723e3448fb0175017fcdded941ff2807b3731d",
+            "9992e7b8aacd4ec5f683c82088a3e7c67f56cb073e679fdb569bb7b34d3c0ab0",
+        ],
+        "os_release.yml": [
+            "9b9cecab820e1d952ce7b0804c57e1e3cba5f0331b20216d7e39e77dad7aaa6f",
+        ],
+        "root_encryption.yml": [
+            "316b4d01b4c87e0cab17b8bbef9cbc5aaff01c023d645a5e0ac03d3ce065471c",
+        ],
+        "root_wwn.yml": [
+            "21e52bff6a827303adcd368304a1589d64173e2d67e1840d0966ca1556ebf5ca",
+        ],
+        "tpm.yml": [
+            "1c15a4affa8ffe1313ed750cd9b075f6fbc5f1e2a2a38ac54d120b0948d36e78",
+        ],
+    }
 
 
 def derived_variables():

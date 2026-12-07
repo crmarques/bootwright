@@ -137,8 +137,10 @@ def main():
             "values": {"type": "dict", "default": {}},
         },
         required_if=[("operation", "apply", ("step",))],
-        supports_check_mode=False,
+        supports_check_mode=True,
     )
+    if module.check_mode and module.params["operation"] != "observe":
+        module.fail_json(msg="check mode permits only Ceph host observation")
     params = module.params
     try:
         removal = params["values"].get("removal", "false")

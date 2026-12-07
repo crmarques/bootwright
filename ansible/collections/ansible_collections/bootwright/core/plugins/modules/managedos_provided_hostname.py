@@ -78,8 +78,10 @@ def main():
             "request": {"type": "str", "required": True},
             "hostname": {"type": "str", "required": True},
         },
-        supports_check_mode=False,
+        supports_check_mode=True,
     )
+    if module.check_mode and module.params["operation"] != "observe":
+        module.fail_json(msg="check mode permits only hostname observation")
     module.exit_json(**execute(module.params))
 
 

@@ -433,8 +433,10 @@ def main():
             "ssh_sources": {"type": "list", "elements": "str", "default": []},
             "timeout": {"type": "int", "default": 300},
         },
-        supports_check_mode=False,
+        supports_check_mode=True,
     )
+    if module.check_mode and module.params["operation"] != "inspect":
+        module.fail_json(msg="check mode permits only guest firewall inspection")
     try:
         outcome = execute(module.params)
     except ArgumentError as error:

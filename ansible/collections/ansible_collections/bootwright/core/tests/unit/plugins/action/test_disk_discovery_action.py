@@ -44,7 +44,7 @@ def test_action_converts_templated_arguments_to_native_json_types(monkeypatch, o
 
     monkeypatch.setattr(action, "execute", execute)
     plugin = action.ActionModule.__new__(action.ActionModule)
-    plugin._task = SimpleNamespace(args=templated)
+    plugin._task = SimpleNamespace(check_mode=False, args=templated)
     result = plugin.run(task_vars={})
     assert result == {"changed": operation != "observe", "evidence": {"completed": True}, "_ansible_no_log": True}
     assert canonical(templated) == canonical(arguments)
@@ -66,7 +66,7 @@ def test_action_normalization_preserves_invalid_source_sizes(monkeypatch, size):
 
     monkeypatch.setattr(action, "execute", execute)
     plugin = action.ActionModule.__new__(action.ActionModule)
-    plugin._task = SimpleNamespace(args=tagged)
+    plugin._task = SimpleNamespace(check_mode=False, args=tagged)
     result = plugin.run(task_vars={})
     assert result == {"changed": False, "failed": True, "discovery_failure": "source-size", "_ansible_no_log": True}
 
@@ -76,7 +76,7 @@ def test_action_refuses_non_json_material_before_native_execution(monkeypatch):
     execute = Mock()
     monkeypatch.setattr(action, "execute", execute)
     plugin = action.ActionModule.__new__(action.ActionModule)
-    plugin._task = SimpleNamespace(args={"operation": "apply", "request": {}, "digest": "a" * 64, "material": {"SECRET": object()}})
+    plugin._task = SimpleNamespace(check_mode=False, args={"operation": "apply", "request": {}, "digest": "a" * 64, "material": {"SECRET": object()}})
     result = plugin.run(task_vars={})
     assert result["failed"] and result["_ansible_no_log"]
     assert "SECRET" not in repr(result) and "exception" not in result
@@ -96,14 +96,14 @@ def test_action_publishes_progress_during_the_call_not_after_its_result(monkeypa
 
     monkeypatch.setattr(action, "execute", execute)
     plugin = action.ActionModule.__new__(action.ActionModule)
-    plugin._task = SimpleNamespace(args={"operation": "apply", "request": {}, "digest": "a" * 64, "material": {"password": "SECRET"}})
+    plugin._task = SimpleNamespace(check_mode=False, args={"operation": "apply", "request": {}, "digest": "a" * 64, "material": {"password": "SECRET"}})
     plugin._execute_module = Mock(side_effect=AssertionError("progress was hidden inside another module"))
     result = plugin.run(task_vars={})
     assert result["evidence"] == {"completed": True} and result["_ansible_no_log"] is True
     assert records[-1] == {"phase": "group", "group": "build-media", "status": "ok"}
     assert "SECRET" not in repr(records) + repr(result)
     plugin._execute_module.assert_not_called()
-    assert plugin._requires_connection is False and plugin._supports_check_mode is False and plugin._supports_async is False
+    assert plugin._requires_connection is False and plugin._supports_check_mode is True and plugin._supports_async is False
 
 
 @pytest.mark.parametrize("group,status", [("SECRET", "running"), ("build-media", "SECRET"), ([], "ok"), ("inspect-target", {})])
@@ -119,7 +119,7 @@ def test_action_returns_no_trace_or_exception_text(monkeypatch):
     monkeypatch.setattr(ActionBase, "run", lambda *args, **kwargs: {})
     monkeypatch.setattr(action, "execute", Mock(side_effect=RuntimeError("SECRET private URL")))
     plugin = action.ActionModule.__new__(action.ActionModule)
-    plugin._task = SimpleNamespace(args={"operation": "apply", "request": {}, "digest": "a" * 64, "material": {}})
+    plugin._task = SimpleNamespace(check_mode=False, args={"operation": "apply", "request": {}, "digest": "a" * 64, "material": {}})
     result = plugin.run(task_vars={})
     assert result["failed"] and result["_ansible_no_log"]
     assert "SECRET" not in repr(result) and "exception" not in result
@@ -163,3 +163,14 @@ def test_retry_notices_use_the_same_value_free_progress_channel(monkeypatch, cau
     action.report(cause, "failed")
     assert records == [{"phase": "group", "group": cause, "status": "failed"}]
     assert cause not in disk_discovery_progress.GROUPS
+
+
+@pytest.mark.parametrize("operation", ["apply", "destroy"])
+def test_check_mode_never_starts_disk_discovery_effects(monkeypatch, operation):
+    monkeypatch.setattr(ActionBase, "run", lambda *args, **kwargs: {})
+    native = Mock()
+    monkeypatch.setattr(action, "execute", native)
+    plugin = action.ActionModule.__new__(action.ActionModule)
+    plugin._task = SimpleNamespace(check_mode=True, args={"operation": operation})
+    assert plugin.run(task_vars={})["failed"] is True
+    native.assert_not_called()

@@ -27,6 +27,7 @@ BLOCKS = ("proof", "apply", "observe", "destroy")
 ROOT = ("root_reset", "root_read")
 SEED = ("seed_attach", "seed_start", "seed_stop", "seed_withdraw", "seedless_start")
 PORTS = ("pre_boot", "state_read", "power", "boot_media", "boot_disk", "media_insert", "media_eject")
+READ_BLOCKS_AND_PORTS = ("proof", "observe", "state_read", "pre_boot")
 UPLOAD_SECONDS = 1200
 
 
@@ -218,6 +219,8 @@ class ActionModule(ActionBase):
         try:
             if operation in SEED and self._task.check_mode:
                 result = {"failed": True, "msg": "a template seed mutation does not run in check mode"}
+            elif operation in BLOCKS + PORTS and operation not in READ_BLOCKS_AND_PORTS and self._task.check_mode:
+                result = {"failed": True, "msg": "a KubeVirt mutation does not run in check mode"}
             elif operation in SEED:
                 try:
                     result = bootstrap_seed(operation, connect(arguments["kubeconfig"], arguments["scratch"]), arguments)

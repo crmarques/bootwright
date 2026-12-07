@@ -8,7 +8,7 @@
     managedos_install_anaconda_fips_requested: '{{ bootwright_os_install_request.requires.fips }}'
 
 - name: Read the installed machine's FIPS state
-  ansible.builtin.include_tasks: guest.yml
+  ansible.builtin.include_tasks: guest_read.yml
   vars:
     managedos_install_anaconda_guest_command:
       - /usr/bin/sh

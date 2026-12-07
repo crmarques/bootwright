@@ -4,7 +4,7 @@
 # pinned fleet connection. The read writes nothing; each value is cut to the
 # characters and length the evidence admits, and a missing one reads empty.
 - name: Read the installed machine's release and running kernel
-  ansible.builtin.include_tasks: guest.yml
+  ansible.builtin.include_tasks: guest_read.yml
   vars:
     managedos_install_anaconda_guest_command:
       - /usr/bin/sh

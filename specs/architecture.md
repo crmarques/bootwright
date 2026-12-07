@@ -978,8 +978,12 @@ Not yet met: some roles declare nested
 members as bare mappings; tracked as [B431](milestones/backlog.md#b431).
 
 Every `observe` entrypoint runs only the modules the read-only allowlist
-names, each for a stated reason; `TestEveryObservePlaybookRunsOnlyAllowedTasks`
-holds it.
+names, each for a stated reason. The modules and actions support check mode.
+The allowlist permits `check_mode: false` for tasks that maintain private
+invocation scratch or pinned connection files, place an output in declared
+custody, or perform an explicitly named guest read.
+`TestEveryObservePlaybookRunsOnlyAllowedTasks` checks the reachable tasks and
+`TestObserveCheckModeExceptionsAreClosed` checks their overrides.
 
 ### Roles
 

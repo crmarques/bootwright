@@ -23,13 +23,15 @@ def report(group, status):
 class ActionModule(ActionBase):
     TRANSFERS_FILES = False
     _requires_connection = False
-    _supports_check_mode = False
+    _supports_check_mode = True
     _supports_async = False
 
     def run(self, tmp=None, task_vars=None):
         result = super().run(tmp, task_vars)
         result.update(changed=False, _ansible_no_log=True)
         try:
+            if self._task.check_mode and self._task.args.get("operation") != "observe":
+                raise ValueError("check mode permits only disk discovery observation")
             validate_arguments(self._task.args)
             # Restore the module transport's JSON boundary: templated values
             # carry Ansible tags, but native exact-type checks need JSON types.

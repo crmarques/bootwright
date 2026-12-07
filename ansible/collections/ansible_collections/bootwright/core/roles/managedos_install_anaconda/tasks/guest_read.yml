@@ -1,0 +1,8 @@
+---
+# These callers supply fixed reads. Session files and the read itself need to
+# run during an observation, while effect callers enter guest.yml directly.
+- name: Run the pinned guest read
+  ansible.builtin.include_tasks:
+    file: guest.yml
+    apply:
+      check_mode: false

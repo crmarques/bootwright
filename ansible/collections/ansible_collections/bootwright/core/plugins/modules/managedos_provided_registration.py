@@ -106,8 +106,10 @@ def main():
             "content_base_url": {"type": "str", "required": True},
             "ca_bundle": {"type": "str", "required": True, "no_log": True},
         },
-        supports_check_mode=False,
+        supports_check_mode=True,
     )
+    if module.check_mode and module.params["operation"] != "observe":
+        module.fail_json(msg="check mode permits only provided registration observation")
     module.exit_json(**execute(module.params))
 
 

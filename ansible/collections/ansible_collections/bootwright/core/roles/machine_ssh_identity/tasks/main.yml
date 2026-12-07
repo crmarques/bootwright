@@ -10,6 +10,7 @@
 # consuming role and never inherited from a shared fact, and the answers are
 # published under this role's own names.
 - name: Open the pinned connection to the machine
+  check_mode: false
   bootwright.core.managedos_guest_session:
     state: present
     directory: '{{ bootwright_machine_identity.work }}'
@@ -22,6 +23,7 @@
 # ends this attempt rather than the identity budget. A caller's deadline ends
 # the wait once no further read could start before it.
 - name: Read the install marker over that pinned connection
+  check_mode: false
   bootwright.core.managedos_guest_command:
     address: '{{ bootwright_machine_identity.address }}'
     user: '{{ bootwright_machine_identity.user }}'
@@ -63,6 +65,7 @@
   changed_when: false
 
 - name: Close the pinned connection to the machine
+  check_mode: false
   bootwright.core.managedos_guest_session:
     state: absent
     directory: '{{ bootwright_machine_identity.work }}'

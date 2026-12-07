@@ -1,6 +1,6 @@
 ---
 - name: Inspect the guest TPM resource manager and major version
-  ansible.builtin.include_tasks: guest.yml
+  ansible.builtin.include_tasks: guest_read.yml
   vars:
     managedos_install_anaconda_guest_command:
       - /usr/bin/sh

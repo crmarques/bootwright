@@ -278,7 +278,7 @@ def test_root_encryption_read_runs_through_guest_yml_after_network():
     assert observed[read]["when"] == observed[fips]["when"] and observed[read]["when"][-1] == REACHABLE
 
     encryption = flattened("root_encryption.yml")
-    guest = only(encryption, included("guest.yml"), "read through the pinned connection")
+    guest = only(encryption, included("guest_read.yml"), "read through the pinned connection")
     assert encryption[guest]["vars"] == {"managedos_install_anaconda_guest_command": COMMAND}
     assert encryption[guest]["when"] == [REQUESTED]
     assert not any("ansible.builtin.command" in task or task.get("become") for task in encryption)
@@ -321,7 +321,7 @@ def test_the_root_encryption_intent_is_the_frozen_request():
 # slot; root only lets it read the LUKS header and the device chain.
 def test_the_root_encryption_read_only_reads():
     encryption = flattened("root_encryption.yml")
-    script = encryption[only(encryption, included("guest.yml"), "read")]["vars"]["managedos_install_anaconda_guest_command"][4]
+    script = encryption[only(encryption, included("guest_read.yml"), "read")]["vars"]["managedos_install_anaconda_guest_command"][4]
     assert subprocess.run(["/bin/sh", "-n", "-c", script], check=False).returncode == 0
     assert script.replace("2>/dev/null", "").count(">") == 0
     for word in ("bind", "unbind", "regen", "luksAddKey", "luksKillSlot", "dracut", "tee", "rm ", "mv ", "cp "):

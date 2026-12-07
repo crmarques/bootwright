@@ -22,6 +22,8 @@ def failed(monkeypatch, error):
         pass
 
     class Module:
+        check_mode = False
+
         def __init__(self, **options):
             captured["spec"] = options["argument_spec"]
             self.params = {"operation": "apply", "request": {}, "digest": "", "material": {}, "values": {}}

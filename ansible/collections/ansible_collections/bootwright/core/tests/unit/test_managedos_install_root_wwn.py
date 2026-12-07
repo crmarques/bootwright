@@ -82,7 +82,7 @@ def test_the_wwn_is_read_exactly_when_the_frozen_request_requires_it(shape, froz
 
 def test_the_record_is_read_through_the_pinned_connection_and_writes_nothing():
     tasks = flattened("root_wwn.yml")
-    guest = tasks[only(tasks, included("guest.yml"), "read the record")]
+    guest = tasks[only(tasks, included("guest_read.yml"), "read the record")]
     assert guest["vars"] == {"managedos_install_anaconda_guest_command": ["/usr/bin/head", "-c", "258", "--", "/etc/bootwright/root-wwn"]}
     assert guest["when"] == [REQUIRED]
     assert not any("ansible.builtin.command" in task or task.get("become") for task in tasks)

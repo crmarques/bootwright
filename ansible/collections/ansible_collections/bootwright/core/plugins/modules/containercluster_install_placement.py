@@ -80,7 +80,9 @@ def main():
         "kubeconfig": {"type": "path", "required": True, "no_log": False},
         "nodes": {"type": "list", "elements": "dict", "required": True},
         "operation": {"type": "str", "required": True, "choices": ["observe", "place"]},
-    }, supports_check_mode=False)
+    }, supports_check_mode=True)
+    if module.check_mode and module.params["operation"] != "observe":
+        module.fail_json(msg="check mode permits only node placement observation")
     params = module.params
     try:
         nodes = placement.declared(params["nodes"])

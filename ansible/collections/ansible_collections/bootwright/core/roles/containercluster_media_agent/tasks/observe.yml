@@ -49,6 +49,7 @@
   no_log: true
 
 - name: Offer the kept administrator access for custody, unproved
+  check_mode: false
   ansible.builtin.copy:
     src: '{{ containercluster_media_agent_kubeconfig }}'
     dest: '{{ bootwright_cluster_media_output.kubeconfig }}'

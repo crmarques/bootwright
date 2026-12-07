@@ -9,6 +9,7 @@
 # The caller owns the budget. An apply waits for sshd to finish starting; an
 # observation takes the answer that is already true, because it may not wait.
 - name: Open the pinned connection to the installed machine
+  check_mode: false
   bootwright.core.managedos_guest_session:
     state: present
     directory: '{{ managedos_install_anaconda_scratch }}'
@@ -17,6 +18,7 @@
   register: managedos_install_anaconda_reachable_session
 
 - name: Try the fleet account on that exact key
+  check_mode: false
   bootwright.core.managedos_guest_command:
     address: '{{ bootwright_os_install_request.address }}'
     user: '{{ bootwright_os_install_request.user }}'
@@ -39,6 +41,7 @@
   no_log: true
 
 - name: Close the pinned connection to the installed machine
+  check_mode: false
   bootwright.core.managedos_guest_session:
     state: absent
     directory: '{{ managedos_install_anaconda_scratch }}'

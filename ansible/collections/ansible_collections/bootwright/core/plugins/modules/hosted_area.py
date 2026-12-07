@@ -64,7 +64,9 @@ def main():
         "context": {"type": "str", "required": True},
         "path": {"type": "list", "elements": "str", "required": True},
         "state": {"type": "str", "default": "present", "choices": ["present", "proved", "absent"]},
-    }, supports_check_mode=False)
+    }, supports_check_mode=True)
+    if module.check_mode and module.params["state"] != "proved":
+        module.fail_json(msg="check mode permits only proving hosted directories")
     context, path, state = module.params["context"], module.params["path"], module.params["state"]
     changed, exists, target = False, False, ""
     try:

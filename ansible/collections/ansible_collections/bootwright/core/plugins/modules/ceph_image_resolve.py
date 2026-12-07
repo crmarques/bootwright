@@ -90,7 +90,9 @@ def main():
         "digest": {"type": "str", "required": True},
         "material": {"type": "dict", "default": {}, "no_log": True},
         "values": {"type": "dict", "default": {}},
-    }, supports_check_mode=False)
+    }, supports_check_mode=True)
+    if module.check_mode and module.params["operation"] != "observe":
+        module.fail_json(msg="check mode permits only Ceph image observation")
     params = module.params
     try:
         result = discovery.execute(params["operation"], params["request"], params["digest"], params["values"] | params["material"])

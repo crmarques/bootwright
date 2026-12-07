@@ -45,6 +45,8 @@ def failed(module, execute, error, monkeypatch):
     captured = {}
 
     class FakeModule:
+        check_mode = False
+
         def __init__(self, **options):
             captured["spec"] = options["argument_spec"]
             self.params = {"request": {}, "operation": "apply", "step": "images", "plan_digest": "", "applied": [], "pull": "pull-ceph-image",

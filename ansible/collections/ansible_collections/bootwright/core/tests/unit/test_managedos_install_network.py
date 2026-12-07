@@ -81,7 +81,7 @@ def index_of(tasks, predicate, description):
 
 def runs(command):
     """Whether a task includes guest.yml with the named network command."""
-    return lambda task: task.get(INCLUDE) == "guest.yml" and (task.get("vars") or {}).get(GUEST) == (
+    return lambda task: task.get(INCLUDE) in ("guest.yml", "guest_read.yml") and (task.get("vars") or {}).get(GUEST) == (
         "{{ managedos_install_anaconda_network_%s }}" % command)
 
 
@@ -314,7 +314,7 @@ FORBIDDEN = ("nmstatectl apply", "commit", "rollback", "systemd-run", "poweroff"
 def test_observe_reads_network_read_only():
     tasks = flattened("network_observe.yml")
     included = [task["vars"][GUEST] for task in tasks if task.get(INCLUDE)]
-    assert all(task.get(INCLUDE) in (None, "guest.yml") for task in tasks)
+    assert all(task.get(INCLUDE) in (None, "guest_read.yml") for task in tasks)
     assert included == ["{{ managedos_install_anaconda_network_read }}", "{{ managedos_install_anaconda_network_show }}"]
     listed = commands()
     for name in ("managedos_install_anaconda_network_read", "managedos_install_anaconda_network_show"):
@@ -458,7 +458,7 @@ class Guest:
             return None
         if task.get(INCLUDE) in SHARED:
             return None
-        if task.get(INCLUDE) == "guest.yml":
+        if task.get(INCLUDE) in ("guest.yml", "guest_read.yml"):
             command = task["vars"][GUEST].rsplit("managedos_install_anaconda_network_", 1)[-1].strip(" }")
             self.ran.append(command)
             self.argv.setdefault(command, []).append([str(word) for word in templar.template(task["vars"][GUEST])])

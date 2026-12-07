@@ -15,6 +15,7 @@ import (
 const (
 	observeRoleRoot   = "collections/ansible_collections/bootwright/core/roles/"
 	observeCollection = "bootwright.core."
+	observePluginRoot = "collections/ansible_collections/bootwright/core/plugins/"
 )
 
 type observeTaskKey struct {
@@ -22,13 +23,16 @@ type observeTaskKey struct {
 }
 
 type observeAllowance struct {
-	reason string
-	holds  func(params, task map[string]any) bool
+	reason       string
+	holds        func(params, task map[string]any) bool
+	needsRealRun bool
 }
 
 var (
-	observeCustodyWhen = regexp.MustCompile(`^bootwright_[a-z_]+_output is defined$`)
-	observePlayKeys    = []string{"any_errors_fatal", "gather_facts", "hosts", "name", "serial", "strategy", "tasks"}
+	observeModuleRuntime = regexp.MustCompile(`\bAnsibleModule\b`)
+	observeModuleCheck   = regexp.MustCompile(`\bsupports_check_mode\s*=\s*True\b`)
+	observeActionSkip    = regexp.MustCompile(`\b_supports_check_mode\s*=\s*False\b`)
+	observePlayKeys      = []string{"any_errors_fatal", "gather_facts", "hosts", "name", "serial", "strategy", "tasks"}
 	// A later play reads every node at once within the frozen fan-out.
 	observeLaterPlayKeys = []string{"throttle", "vars"}
 	observeTaskKeys      = []string{
@@ -47,7 +51,10 @@ func observeAllowlist() map[observeTaskKey]observeAllowance {
 	read := func(map[string]any, map[string]any) bool { return true }
 	allow := map[observeTaskKey]observeAllowance{}
 	add := func(role, file, module, reason string, holds func(map[string]any, map[string]any) bool) {
-		allow[observeTaskKey{role, file, module}] = observeAllowance{reason, holds}
+		allow[observeTaskKey{role, file, module}] = observeAllowance{reason: reason, holds: holds}
+	}
+	addRealRun := func(role, file, module, reason string, holds func(map[string]any, map[string]any) bool) {
+		allow[observeTaskKey{role, file, module}] = observeAllowance{reason: reason, holds: holds, needsRealRun: true}
 	}
 	for role, protocol := range map[string]string{
 		"cluster_objects":                       "cluster_objects_protocol",
@@ -175,8 +182,19 @@ func observeAllowlist() map[observeTaskKey]observeAllowance {
 	add("containercluster_install_agent", "node_state.yml", "ansible.builtin.assert", "names a controller that did not answer", read)
 	add("containercluster_install_agent", "port.yml", "ansible.builtin.assert", "validates the fixed substrate binding", read)
 	add("containercluster_install_agent", "port.yml", "ansible.builtin.set_fact", "retains the port answer in memory", read)
-	addObserveReads(add, read)
-	addObserveScratch(add, read)
+	addObserveReads(add, addRealRun, read)
+	addObserveScratch(addRealRun)
+	for role, refusal := range map[string]string{
+		"containercluster_media_agent": "refuse.yml",
+		"substrate_kubevirt_machine":   "drift_refusal.yml",
+	} {
+		module := "containercluster_media_protocol"
+		if role == "substrate_kubevirt_machine" {
+			module = "substrate_kubevirt_protocol"
+		}
+		add(role, refusal, "ansible.builtin.fail", "stops the observation after publishing its typed refusal", read)
+		add(role, refusal, observeCollection+module, "publishes the typed refusal", observeIs("phase", "refused"))
+	}
 	for key, allowance := range maps.Clone(allow) {
 		if key.role == "managedos_host_firewall" && key.file == "observe.yml" && key.module != "ansible.builtin.assert" && key.module != observeCollection+"managedos_firewall_protocol" {
 			delete(allow, key)
@@ -192,9 +210,13 @@ func observeAllowlist() map[observeTaskKey]observeAllowance {
 	return allow
 }
 
-func addObserveReads(add func(string, string, string, string, func(map[string]any, map[string]any) bool), read func(map[string]any, map[string]any) bool) {
+func addObserveReads(add, addRealRun func(string, string, string, string, func(map[string]any, map[string]any) bool), read func(map[string]any, map[string]any) bool) {
 	add("containercluster_install_agent", "observe.yml", observeCollection+"containercluster_install_inspect", "reads what the installation recorded", read)
-	add("containercluster_install_agent", "observed.yml", "ansible.builtin.copy", "hands the kept kubeconfig to custody through the declared output", observeCustodyCopy)
+	addRealRun("containercluster_install_agent", "observed.yml", "ansible.builtin.copy", "hands kept administrator access to declared custody",
+		observeCustodyCopy("bootwright_cluster_install_output", map[string]string{
+			"{{ bootwright_cluster_install_output.kubeconfig }}":          "{{ containercluster_install_agent_kubeconfig }}",
+			"{{ bootwright_cluster_install_output['console-password'] }}": "{{ containercluster_install_agent_work }}/auth/kubeadmin-password",
+		}))
 	add("containercluster_install_agent", "observed.yml", observeCollection+"containercluster_install_protocol", "publishes the read-only evidence on the runner's own channel", func(params, _ map[string]any) bool {
 		return params["phase"] == "completed" && params["observed"] == true
 	})
@@ -212,8 +234,10 @@ func addObserveReads(add func(string, string, string, string, func(map[string]an
 	add("containercluster_media_agent", "observe.yml", observeCollection+"containercluster_media_inspect", "reads what the media block published", read)
 	add("containercluster_media_agent", "observe.yml", "ansible.builtin.stat", "reads the kept kubeconfig's metadata without following links", read)
 	add("containercluster_media_agent", "observe.yml", "ansible.builtin.slurp", "reads which context incarnation the build receipt records", read)
-	add("containercluster_media_agent", "observe.yml", "ansible.builtin.fail", "refuses the hand-over from a work area another context incarnation built", read)
-	add("containercluster_media_agent", "observe.yml", "ansible.builtin.copy", "hands the kept kubeconfig to custody through the declared output", observeCustodyCopy)
+	addRealRun("containercluster_media_agent", "observe.yml", "ansible.builtin.copy", "hands the kept kubeconfig to declared custody",
+		observeCustodyCopy("bootwright_cluster_media_output", map[string]string{
+			"{{ bootwright_cluster_media_output.kubeconfig }}": "{{ containercluster_media_agent_kubeconfig }}",
+		}))
 	add("infra_managed_service", "observe.yml", observeCollection+"infra_service_inspect", "reads the managed service's unit, container and answers", read)
 	add("machine_hardware", "observe.yml", observeCollection+"machine_hardware_read", "reads each network interface's permanent hardware address", read)
 	add("machine_hardware", "observe.yml", "ansible.builtin.fail", "refuses a host whose interfaces it could not read without touching it", read)
@@ -238,9 +262,10 @@ func addObserveReads(add func(string, string, string, string, func(map[string]an
 	add("substrate_machine", "dispatch.yml", "ansible.builtin.set_fact", "republishes the arm's answer in memory", read)
 	add("managedos_install_anaconda", "identity.yml", "ansible.builtin.set_fact", "takes the channel's answer in memory", read)
 	add("managedos_install_anaconda", "network_observe.yml", "ansible.builtin.set_fact", "names the network answers in memory", read)
-	add("managedos_install_anaconda", "reachable.yml", observeCollection+"managedos_guest_command", "runs /usr/bin/true over the pinned guest session", read)
-	add("managedos_install_anaconda", "guest.yml", observeCollection+"managedos_guest_command", "runs over the pinned guest session the fixed read network_observe.yml, host_security.yml, root_encryption.yml, root_wwn.yml or os_release.yml names; test_observe_reads_network_read_only, test_the_fips_read_only_reads, test_the_root_encryption_read_only_reads, test_the_record_is_read_through_the_pinned_connection_and_writes_nothing and test_the_release_read_only_reads hold it to those reads", read)
-	add("machine_ssh_identity", "main.yml", observeCollection+"managedos_guest_command", "runs /usr/bin/cat of the marker over the pinned guest session", read)
+	addRealRun("managedos_install_anaconda", "reachable.yml", observeCollection+"managedos_guest_command", "runs /usr/bin/true over the pinned guest session", observeGuestRead("/usr/bin/true"))
+	addRealRun("managedos_install_anaconda", "guest.yml", observeCollection+"managedos_guest_command", "runs over the pinned guest session the fixed read guest_read.yml admits from network, release, clone, TPM, FIPS, and root observations; test_observe_reads_network_read_only, test_the_fips_read_only_reads, test_the_root_encryption_read_only_reads, test_the_record_is_read_through_the_pinned_connection_and_writes_nothing and test_the_release_read_only_reads hold it to those reads", read)
+	addRealRun("machine_ssh_identity", "main.yml", observeCollection+"managedos_guest_command", "runs /usr/bin/cat of the marker over the pinned guest session",
+		observeGuestRead("/usr/bin/cat", "{{ bootwright_machine_identity.marker_path }}"))
 	add("managedos_install_anaconda", "network_observe.yml", observeCollection+"managedos_network_compare", "compares the declared network with the running one in memory", read)
 	add("managedos_install_anaconda", "host_security.yml", "ansible.builtin.set_fact", "names the FIPS answers in memory", read)
 	for _, file := range []string{"clone_proof.yml", "clone_root.yml", "clone_read.yml", "tpm.yml"} {
@@ -291,7 +316,7 @@ func addObserveReads(add func(string, string, string, string, func(map[string]an
 	add("machine_ssh_identity", "main.yml", "ansible.builtin.set_fact", "names the pinned connection answers in memory", read)
 }
 
-func addObserveScratch(add func(string, string, string, string, func(map[string]any, map[string]any) bool), read func(map[string]any, map[string]any) bool) {
+func addObserveScratch(add func(string, string, string, string, func(map[string]any, map[string]any) bool)) {
 	add("managedos_install_anaconda", "observe.yml", observeCollection+"lifecycle_scratch", "creates and removes this invocation's private bootwright_run_scratch", observeScratchRoot)
 	add("managedos_host_firewall", "observe.yml", observeCollection+"lifecycle_scratch", "creates and removes this invocation's private bootwright_run_scratch", observeScratchRoot)
 	add("managedos_host_firewall", "observe.yml", observeCollection+"managedos_guest_session", "writes and removes one connection's files in bootwright_run_scratch", observeIs("directory", "{{ managedos_host_firewall_scratch }}"))
@@ -304,6 +329,13 @@ func addObserveScratch(add func(string, string, string, string, func(map[string]
 func observeParams(task map[string]any, module string) map[string]any {
 	params, _ := task[module].(map[string]any)
 	return params
+}
+
+func observeGuestRead(arguments ...any) func(map[string]any, map[string]any) bool {
+	return func(params, _ map[string]any) bool {
+		argv, _ := params["argv"].([]any)
+		return slices.Equal(argv, arguments) && params["stdin"] == nil
+	}
 }
 
 func observeOperation(params, _ map[string]any) bool {
@@ -332,8 +364,14 @@ func observeWhens(task map[string]any) []string {
 	return nil
 }
 
-func observeCustodyCopy(_, task map[string]any) bool {
-	return slices.ContainsFunc(observeWhens(task), observeCustodyWhen.MatchString)
+func observeCustodyCopy(output string, sources map[string]string) func(map[string]any, map[string]any) bool {
+	return func(params, task map[string]any) bool {
+		dest, _ := params["dest"].(string)
+		source, allowed := sources[dest]
+		return allowed && params["src"] == source && len(params) == 6 && params["remote_src"] == true &&
+			params["owner"] == "root" && params["group"] == "root" && params["mode"] == "0600" && task["no_log"] == true &&
+			slices.Contains(observeWhens(task), output+" is defined")
+	}
 }
 
 func observeIs(field, want string) func(map[string]any, map[string]any) bool {
@@ -348,6 +386,7 @@ type observeWalk struct {
 	used          map[observeTaskKey]bool
 	portOperation string
 	portEntry     string
+	realRun       bool
 	visited       map[string]bool
 	errs          []string
 }
@@ -383,6 +422,9 @@ func (w *observeWalk) playbook(key, playbook string) {
 			return
 		}
 		task, _ := tasks[0].(map[string]any)
+		if _, found := task["check_mode"]; found {
+			w.reportf("%s: %s sets check_mode on its entrypoint import", key, playbook)
+		}
 		params := observeParams(task, "ansible.builtin.import_role")
 		role, ok := params["name"].(string)
 		entry, literal := params["tasks_from"].(string)
@@ -406,7 +448,7 @@ func (w *observeWalk) role(key, role, entry string) {
 
 func (w *observeWalk) file(key, role, file string) {
 	path := observeRoleRoot + role + "/tasks/" + file
-	visit := path + "/" + w.portOperation + "/" + w.portEntry
+	visit := fmt.Sprintf("%s/%s/%s/%t", path, w.portOperation, w.portEntry, w.realRun)
 	if w.visited[visit] {
 		return
 	}
@@ -437,6 +479,7 @@ func (w *observeWalk) tasks(key, role, file string, tasks []any) {
 
 func (w *observeWalk) task(key, role, file string, task map[string]any) {
 	if _, ok := task["block"]; ok {
+		w.noCheckOverride(key, role, file, task)
 		for _, section := range []string{"block", "rescue", "always"} {
 			nested, _ := task[section].([]any)
 			w.tasks(key, role, file, nested)
@@ -456,6 +499,18 @@ func (w *observeWalk) task(key, role, file string, task map[string]any) {
 	module := modules[0]
 	switch {
 	case slices.Contains(observeImports, module):
+		w.noCheckOverride(key, role, file, task)
+		previousRealRun := w.realRun
+		params := observeParams(task, module)
+		if applied, found := params["apply"]; found {
+			settings, _ := applied.(map[string]any)
+			if role == "managedos_install_anaconda" && file == "guest_read.yml" && module == "ansible.builtin.include_tasks" &&
+				params["file"] == "guest.yml" && len(settings) == 1 && settings["check_mode"] == false {
+				w.realRun = true
+			} else {
+				w.reportf("%s: %s/tasks/%s carries an unapproved include apply setting", key, role, file)
+			}
+		}
 		previous, previousEntry := w.portOperation, w.portEntry
 		if vars, ok := task["vars"].(map[string]any); ok {
 			if operation, ok := vars["containercluster_install_agent_port_operation"].(string); ok {
@@ -466,9 +521,13 @@ func (w *observeWalk) task(key, role, file string, task map[string]any) {
 			}
 		}
 		w.include(key, role, file, task[module])
-		w.portOperation, w.portEntry = previous, previousEntry
+		w.portOperation, w.portEntry, w.realRun = previous, previousEntry, previousRealRun
 	case slices.Contains(observeRoles, module):
+		w.noCheckOverride(key, role, file, task)
 		params := observeParams(task, module)
+		if _, found := params["apply"]; found {
+			w.reportf("%s: %s/tasks/%s carries an unapproved role apply setting", key, role, file)
+		}
 		name, _ := params["name"].(string)
 		entry, _ := params["tasks_from"].(string)
 		if entry == "{{ containercluster_install_agent_port_operation }}" && w.portOperation != "" && !strings.Contains(name, "{{") {
@@ -481,6 +540,12 @@ func (w *observeWalk) task(key, role, file string, task map[string]any) {
 		}
 	default:
 		w.module(key, observeTaskKey{role, file, module}, task)
+	}
+}
+
+func (w *observeWalk) noCheckOverride(key, role, file string, task map[string]any) {
+	if _, found := task["check_mode"]; found {
+		w.reportf("%s: %s/tasks/%s sets check_mode outside a named reader or writer", key, role, file)
 	}
 }
 
@@ -503,9 +568,34 @@ func (w *observeWalk) module(key string, at observeTaskKey, task map[string]any)
 		return
 	}
 	w.used[at] = true
+	setting, explicit := task["check_mode"]
+	if allowance.needsRealRun {
+		if !(setting == false || !explicit && w.realRun) {
+			w.reportf("%s: %s/tasks/%s runs %s without its required check_mode: false", key, at.role, at.file, at.module)
+		}
+	} else if explicit || w.realRun {
+		w.reportf("%s: %s/tasks/%s runs %s with an unapproved check_mode override", key, at.role, at.file, at.module)
+	}
+	if name, collection := strings.CutPrefix(at.module, observeCollection); collection && !w.supportsCheckMode(name) {
+		w.reportf("%s: %s/tasks/%s runs %s, which does not support check mode", key, at.role, at.file, at.module)
+	}
 	if !allowance.holds(observeParams(task, at.module), task) {
 		w.reportf("%s: %s/tasks/%s runs %s (%q) outside its constraint: %s", key, at.role, at.file, at.module, task["name"], allowance.reason)
 	}
+}
+
+func (w *observeWalk) supportsCheckMode(name string) bool {
+	module, hasModule := w.assets[observePluginRoot+"modules/"+name+".py"]
+	action, hasAction := w.assets[observePluginRoot+"action/"+name+".py"]
+	if hasAction && observeActionSkip.Match(action) {
+		return false
+	}
+	// An action can have a documentation-only counterpart. A real module
+	// must declare check-mode support even when an action dispatches to it.
+	if hasModule && (!hasAction || observeModuleRuntime.Match(module)) {
+		return observeModuleCheck.Match(module)
+	}
+	return hasAction
 }
 
 func walkObservePlaybooks(assets map[string][]byte) []string {
@@ -587,6 +677,38 @@ func TestEveryObservePlaybookRunsOnlyAllowedTasks(t *testing.T) {
 			t.Fatalf("the ungated copy was not reported: %v", problems)
 		}
 	})
+}
+
+func TestObserveCheckModeExceptionsAreClosed(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct{ name, asset, original, planted, want string }{
+		{"module can skip", observePluginRoot + "modules/hosted_area.py", "supports_check_mode=True", "supports_check_mode=False",
+			"bootwright.core.hosted_area, which does not support check mode"},
+		{"action can skip", observePluginRoot + "action/substrate_kubevirt_protocol.py", "class ActionModule(ActionBase):",
+			"class ActionModule(ActionBase):\n    _supports_check_mode = False", "bootwright.core.substrate_kubevirt_protocol, which does not support check mode"},
+		{"custody copy can skip", observeRoleRoot + "containercluster_media_agent/tasks/observe.yml", "  check_mode: false\n", "",
+			"ansible.builtin.copy without its required check_mode: false"},
+		{"custody writes outside its output", observeRoleRoot + "containercluster_media_agent/tasks/observe.yml",
+			"{{ bootwright_cluster_media_output.kubeconfig }}", "/fixture/not-custody",
+			"ansible.builtin.copy (\"Offer the kept administrator access for custody, unproved\") outside its constraint"},
+		{"assert bypasses check mode", observeRoleRoot + "containercluster_media_agent/tasks/observe.yml", "  ansible.builtin.assert:",
+			"  check_mode: false\n  ansible.builtin.assert:", "ansible.builtin.assert with an unapproved check_mode override"},
+		{"shared guest call loses its read wrapper", observeRoleRoot + "managedos_install_anaconda/tasks/network_observe.yml", "guest_read.yml", "guest.yml",
+			"bootwright.core.managedos_guest_command without its required check_mode: false"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			assets := ansible.Assets()
+			text := string(assets[test.asset])
+			if !strings.Contains(text, test.original) {
+				t.Fatalf("the plant no longer changes %s", test.asset)
+			}
+			assets[test.asset] = []byte(strings.Replace(text, test.original, test.planted, 1))
+			problems := walkObservePlaybooks(assets)
+			if !slices.ContainsFunc(problems, func(problem string) bool { return strings.Contains(problem, test.want) }) {
+				t.Fatalf("did not find %q in %v", test.want, problems)
+			}
+		})
+	}
 }
 
 func TestPhysicalEraseObservationRefusesEffectPhases(t *testing.T) {

@@ -255,7 +255,9 @@ def main():
         "trust": {"type": "str", "required": True, "no_log": True},
         "observe": {"type": "bool", "default": False},
         "timeout": {"type": "int", "default": 60},
-    }, supports_check_mode=False)
+    }, supports_check_mode=True)
+    if module.check_mode and not module.params["observe"]:
+        module.fail_json(msg="check mode permits only mirror image observation")
     params = module.params
     read, scratch = reader(params["username"], params["password"], params["trust"], params["timeout"], module.tmpdir)
     try:

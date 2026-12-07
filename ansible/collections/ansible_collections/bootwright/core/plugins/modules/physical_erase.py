@@ -144,8 +144,10 @@ def main():
             "material": {"type": "dict", "required": True, "no_log": True},
             "values": {"type": "dict", "default": {}},
         },
-        supports_check_mode=False,
+        supports_check_mode=True,
     )
+    if module.check_mode and module.params["phase"] != "observe":
+        module.fail_json(msg="check mode permits only physical erase observation")
     material = module.params["values"] | module.params["material"]
     controller = None
     try:

@@ -591,7 +591,9 @@ def main():
         ("mode", "read", ("release", "client", "mirror", "egress", "username", "password", "trust")),
         ("mode", "prepare", ("release", "client", "mirror", "egress", "username", "password", "trust", "auth", "scratch")),
         ("mode", "clean", ("scratch",)),
-    ], supports_check_mode=False)
+    ], supports_check_mode=True)
+    if module.check_mode and module.params["mode"] != "read":
+        module.fail_json(msg="check mode permits only reading the mirrored release")
     params = module.params
     if params["mode"] == "clean":
         try:

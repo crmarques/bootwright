@@ -106,8 +106,10 @@ def main():
             "values": {"type": "dict", "default": {}},
             "outputs": {"type": "dict", "default": {}, "no_log": True},
         },
-        supports_check_mode=False,
+        supports_check_mode=True,
     )
+    if module.check_mode and module.params["operation"] != "observe":
+        module.fail_json(msg="check mode permits only Ceph cluster observation")
     params = module.params
     try:
         values = params["values"]

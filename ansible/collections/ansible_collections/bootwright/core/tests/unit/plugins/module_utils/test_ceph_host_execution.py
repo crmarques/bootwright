@@ -434,10 +434,12 @@ def test_the_host_module_binds_its_transport_to_the_frozen_scope(host_request, m
     step = "images" if operation == "apply" else None
 
     class Module:
+        check_mode = False
+
         def __init__(self, **options):
             assert options["required_if"] == [("operation", "apply", ("step",))]
             self.params = {"request": copy.deepcopy(host_request), "operation": operation, "step": step, "plan_digest": "", "applied": [],
-                           "pull": "pull-ceph-image" if step else None, "seconds": 4285, "digest": DIGEST, "material": {}}
+                           "pull": "pull-ceph-image" if step else None, "seconds": 4285, "digest": DIGEST, "values": {}, "material": {}}
 
         def fail_json(self, **failure):
             raise AssertionError(failure)
@@ -466,9 +468,11 @@ def test_a_read_or_release_names_no_step(host_request, monkeypatch, operation):
     failures = []
 
     class Module:
+        check_mode = False
+
         def __init__(self, **options):
             self.params = {"request": copy.deepcopy(host_request), "operation": operation, "step": "packages", "plan_digest": "", "applied": [],
-                           "pull": None, "seconds": 4285, "digest": DIGEST, "material": {}}
+                           "pull": None, "seconds": 4285, "digest": DIGEST, "values": {}, "material": {}}
 
         def fail_json(self, **failure):
             failures.append(failure)
@@ -778,9 +782,11 @@ def test_host_module_strips_readonly_removal_selector_before_transport(host_requ
     reached = {}
 
     class Module:
+        check_mode = False
+
         def __init__(self, **unused):
             self.params = {"request": host_request, "operation": "observe", "step": None, "pull": None,
-                           "digest": DIGEST, "material": {"removal": "true"}}
+                           "digest": DIGEST, "values": {"removal": "true"}, "material": {}}
 
         def exit_json(self, **result):
             reached["result"] = result
@@ -852,9 +858,11 @@ def test_host_module_selects_the_waived_root_cleanup_beside_the_request(waived_h
     reached = {}
 
     class Module:
+        check_mode = False
+
         def __init__(self, **unused):
             self.params = {"request": waived_host_request, "operation": operation, "step": None, "pull": None,
-                           "digest": DIGEST, "material": dict(material)}
+                           "digest": DIGEST, "values": dict(material), "material": {}}
 
         def exit_json(self, **result):
             reached["result"] = result

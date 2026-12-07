@@ -1,6 +1,6 @@
 ---
 - name: Measure the mounted root's partition and filesystem after cloud-init growth
-  ansible.builtin.include_tasks: guest.yml
+  ansible.builtin.include_tasks: guest_read.yml
   vars:
     managedos_install_anaconda_guest_command:
       - /usr/bin/sudo

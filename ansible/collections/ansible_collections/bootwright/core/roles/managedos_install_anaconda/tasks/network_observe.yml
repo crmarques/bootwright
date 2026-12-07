@@ -4,7 +4,7 @@
 # compared with the declaration. An unreadable answer proves nothing, and
 # nothing is rolled back, committed, applied or restarted here.
 - name: Read the machine's network convergence state
-  ansible.builtin.include_tasks: guest.yml
+  ansible.builtin.include_tasks: guest_read.yml
   vars:
     managedos_install_anaconda_guest_command: '{{ managedos_install_anaconda_network_read }}'
 
@@ -16,7 +16,7 @@
          else (none | bootwright.core.managedos_network_state) }}
 
 - name: Read the network the machine runs
-  ansible.builtin.include_tasks: guest.yml
+  ansible.builtin.include_tasks: guest_read.yml
   vars:
     managedos_install_anaconda_guest_command: '{{ managedos_install_anaconda_network_show }}'
   when:

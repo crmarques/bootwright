@@ -43,6 +43,7 @@
   when: not (managedos_install_anaconda_observes_removal | bool)
   block:
     - name: Prepare private connection files
+      check_mode: false
       bootwright.core.lifecycle_scratch:
         root: '{{ bootwright_run_scratch }}'
         scope: managedos-install
@@ -108,6 +109,7 @@
 
   always:
     - name: Remove private connection files
+      check_mode: false
       bootwright.core.lifecycle_scratch:
         root: '{{ bootwright_run_scratch }}'
         scope: managedos-install
@@ -132,6 +134,7 @@
       {{ managedos_install_anaconda_marker | default('') == bootwright_os_install_values.marker }}
   block:
     - name: Prepare private connection files for the removal's read
+      check_mode: false
       bootwright.core.lifecycle_scratch:
         root: '{{ bootwright_run_scratch }}'
         scope: managedos-install
@@ -168,6 +171,7 @@
 
   always:
     - name: Remove private connection files of the removal's read
+      check_mode: false
       bootwright.core.lifecycle_scratch:
         root: '{{ bootwright_run_scratch }}'
         scope: managedos-install

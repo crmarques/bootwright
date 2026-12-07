@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from types import SimpleNamespace
 
 import pytest
 
@@ -84,3 +85,32 @@ def test_a_port_without_the_pin_refuses_before_any_request():
     with pytest.raises(arm.PortRefused):
         action.port("power", client(api), {"endpoint": "kubevirt:guests/" + VM, "power": "on"}, None)
     assert api.requests == []
+
+
+@pytest.mark.parametrize("operation", ("apply", "destroy", "power", "boot_disk", "boot_media", "media_insert", "media_eject"))
+def test_kubevirt_actions_refuse_mutations_before_connecting_in_check_mode(monkeypatch, operation):
+    def connect(*_args):
+        pytest.fail("check mode attempted to connect for an effect")
+
+    monkeypatch.setattr(action, "connect", connect)
+    arguments = {"operation": operation, "kubeconfig": "/fixture/config", "scratch": "/fixture/run"}
+    plugin = action.ActionModule.__new__(action.ActionModule)
+    plugin._task = SimpleNamespace(args=arguments, check_mode=True)
+    assert plugin.run() == {
+        "failed": True, "msg": "a KubeVirt mutation does not run in check mode", "_ansible_no_log": True,
+    }
+
+
+def test_kubevirt_check_mode_can_read_the_machine(monkeypatch):
+    fake = object()
+    monkeypatch.setattr(action, "connect", lambda *_args: fake)
+
+    def read(operation, connected, arguments):
+        assert operation == arguments["operation"] == "observe"
+        assert connected is fake
+        return False, {"postcondition": True}
+
+    monkeypatch.setattr(action, "block", read)
+    plugin = action.ActionModule.__new__(action.ActionModule)
+    plugin._task = SimpleNamespace(args={"operation": "observe", "kubeconfig": "/fixture/config", "scratch": "/fixture/run"}, check_mode=True)
+    assert plugin.run() == {"changed": False, "observation": {"postcondition": True}, "_ansible_no_log": True}
