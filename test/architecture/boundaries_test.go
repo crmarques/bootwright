@@ -73,6 +73,8 @@ func packageRoles() map[string]packageRole {
 		"internal/machine/disklocal":               adapterRole,
 		"internal/storage/preflightlocal":          adapterRole,
 		"internal/containercluster/preflightlocal": adapterRole,
+		"internal/containercluster/vipprobe":       domainRole,
+		"internal/containercluster/vipprobelocal":  adapterRole,
 		"internal/secrets/secretstore":             applicationRole,
 		"internal/secrets/localkeyring":            adapterRole,
 		"internal/secrets/material":                adapterRole,
@@ -740,7 +742,14 @@ func effectGrants() map[string][]string {
 		// from the invoking account's opener and opens no path itself, or
 		// downloads from one authorized endpoint; it runs no process and holds
 		// no state.
-		"internal/managedos/medialocal": {"net.DNSError", "net.Dialer", "net/http", "os"},
+		"internal/managedos/medialocal":      {"net.DNSError", "net.Dialer", "net/http", "os"},
+		"internal/containercluster/vipprobe": {"net.HardwareAddr"},
+		// TCP dials and kernel route/neighbour lookups have independent deadlines.
+		"internal/containercluster/vipprobelocal": {
+			"net.Conn", "net.Dialer", "net.HardwareAddr", "net.TCPAddr", "golang.org/x/sys/unix",
+			"syscall.ECONNREFUSED", "syscall.ECONNRESET", "syscall.EHOSTUNREACH", "syscall.ENETUNREACH",
+			"syscall.ENOENT", "syscall.ESRCH", "syscall.Conn", "syscall.Errno", "syscall.ParseNetlinkMessage",
+		},
 		// The composition root is the process boundary: it reads the process's
 		// arguments, environment and terminal and lists completion's paths. It
 		// only binds entropy and the media proxy selector, and holds no

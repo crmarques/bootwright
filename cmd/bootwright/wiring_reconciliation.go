@@ -18,6 +18,7 @@ import (
 	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
 	"github.com/crmarques/bootwright/internal/containercluster/networking"
+	"github.com/crmarques/bootwright/internal/containercluster/vipprobe"
 	"github.com/crmarques/bootwright/internal/controller/clients"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -83,6 +84,7 @@ type lifecycleDependencies struct {
 	Artifacts       artifactStore
 	Capacity        capacity.CapacityChecker
 	ControllerCheck environmentpreflight.ControllerChecker
+	VIPProbe        vipprobe.Probe
 	Enrollment      account.Remote
 	Paths           lifecycle.ContextPaths
 	Logs            logview.Workspace
@@ -481,7 +483,7 @@ func lifecycleComposition(deps lifecycleDependencies, controller controllerDepen
 	options := lifecycleOptions(deps, clock, runner)
 	options.DriveMachine = registeredMachineDriver(capabilities, runner, kubevirt.NewLender(runner))
 	options.Preparations = append(discoveryPreparations(capabilities), enrollmentPreparations(capabilities)...)
-	options.Admissions = lifecycleAdmissions(controller, deps.Capacity, deps.ControllerCheck)
+	options.Admissions = lifecycleAdmissions(controller, deps.Capacity, deps.ControllerCheck, deps.VIPProbe)
 	options.HostKeys = deps.HostKeys
 	if binder != nil {
 		options.Readiness = statusReadiness(binder, lifecycleMedia(deps))

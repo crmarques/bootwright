@@ -188,7 +188,7 @@ func TestTheCapacityRowGuardsEveryStepOfALibvirtPlacedMachine(t *testing.T) {
 		t.Fatal(err)
 	}
 	var row lifecycle.Admission
-	for _, admission := range lifecycleAdmissions(controllerDependencies{}, nil, nil) {
+	for _, admission := range lifecycleAdmissions(controllerDependencies{}, nil, nil, nil) {
 		if admission.ID == capacityAdmissionID {
 			row = admission
 		}

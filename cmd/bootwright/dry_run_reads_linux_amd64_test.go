@@ -79,7 +79,7 @@ func TestADryRunReadsNoCredentialAndNoRemoteHost(t *testing.T) {
 	secrets := wireSecrets(deps, compiler)
 	capabilities, options := lifecycleComposition(deps.Lifecycle, deps.Controller, secrets.binder)
 	var calls []string
-	options.Admissions = lifecycleAdmissions(deps.Controller, remoteObservations{calls: &calls}, nil)
+	options.Admissions = lifecycleAdmissions(deps.Controller, remoteObservations{calls: &calls}, nil, nil)
 	for index, admission := range options.Admissions {
 		if admission.ID == capacityAdmissionID {
 			options.Admissions[index].Check = capacityAdmission{checker: remoteObservations{calls: &calls}, project: remoteAllocations}

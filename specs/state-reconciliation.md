@@ -2832,6 +2832,7 @@ engine; the [preflight](cli/output.md#preflight) shows these rows.
 | `host-port` | invocation | the host ports each Machine must admit, from the desired state only | runs |
 | `capacity` | invocation, guarded by any starting step of a Machine the plan places on libvirt | [capacity admission](substrates.md#capacity-admission) of every provider host | runs while every declared libvirt guest is on the controller's host; deferred while any is on a remote provider host, whose observation needs its managed login and `sudo` |
 | `block-firewall` | attempt, guarded by a block that needs a socket a managed host firewall publishes | the controller firewall's admission of those sockets | deferred |
+| `vip-free` | invocation, guarded by a starting installer step without a completed record | a bounded TCP connect to each installer VIP and the local neighbour of an answering VIP | runs |
 | `deferred-stages` | invocation | the starting cluster, machine and add-on steps and the recorded states of what they wait for | one `deferred` row per cluster that waits for an unfinished step, and one per machine or add-on stage it starts |
 | `controller-prerequisites` | invocation, guarded by a starting controller step | the controller's own host and context prerequisites | runs; a context prerequisite apply prepares is `pending` |
 | `artifact-mirror` | invocation, guarded by a starting controller step and a declared artifact mirror | the size of each file the mirror serves, over HTTPS | runs; deferred when the mirror's trust bundle is a Secret |

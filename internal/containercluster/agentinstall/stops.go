@@ -45,6 +45,10 @@ var (
 		Meaning: "the published installer media and the pinned Machine proof name different logical root volumes",
 		Remedy:  "rebuild the boot media from the retained Machine proof, then repeat the apply",
 		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+	clusterVIPAnswered = diagnostics.Stop{Code: "cluster.vip-answered", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "a host answered on an installer VIP before the cluster installation began",
+		Remedy:  "free the VIP or change the endpoint address the message names, then repeat the command"}
 	openshiftKubeconfigUnnamed = diagnostics.Stop{Code: "openshift.kubeconfig-unnamed", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "an administrator kubeconfig the cluster produced names no single cluster authority and principal", Remedy: "repeat the operation, which reads the cluster's kubeconfig again"}
@@ -55,7 +59,12 @@ var (
 
 var stops = []diagnostics.Stop{openshiftPlanStateMissing, openshiftInputUnprojectable, openshiftSelectionUnsupported, openshiftAdapterUnconfigured,
 	openshiftOutcomeUnusable, openshiftRequestInvalid, openshiftMachineProofMissing, openshiftEvidenceInvalid, openshiftEvidenceUnsettled,
-	openshiftEvidenceMismatch, openshiftNodeRefused, clusterRootVolumeMismatch, openshiftKubeconfigUnnamed, openshiftKeptNodeHanded}
+	openshiftEvidenceMismatch, openshiftNodeRefused, clusterRootVolumeMismatch, clusterVIPAnswered, openshiftKubeconfigUnnamed, openshiftKeptNodeHanded}
+
+// RefuseAnsweredVIP reports a pre-install VIP collision with its endpoint remedy.
+func RefuseAnsweredVIP(message, remedy string) error {
+	return clusterVIPAnswered.Fail(message, remedy)
+}
 
 func Stops() []diagnostics.Stop {
 	catalog := slices.Clone(stops)

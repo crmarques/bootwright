@@ -9,6 +9,7 @@ import (
 	addonpackages "github.com/crmarques/bootwright/internal/addons/packages"
 	"github.com/crmarques/bootwright/internal/cli"
 	"github.com/crmarques/bootwright/internal/confirm"
+	"github.com/crmarques/bootwright/internal/containercluster/vipprobelocal"
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/controller/hostlinux"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
@@ -167,6 +168,7 @@ func localServiceDependencies(process processDependencies) (serviceDependencies,
 			Presenter: process.LifecyclePresenter, Progress: process.LifecycleProgress,
 			Confirmer: process.Confirmer, Executable: process.Executable,
 			Media: repository, Paths: repository, Logs: repository,
+			VIPProbe: vipprobelocal.Probe{},
 		},
 	}, release
 }
