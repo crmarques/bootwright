@@ -405,9 +405,9 @@ def test_machine_observation_carries_the_typed_persistent_definition():
 
 def test_machine_observation_keeps_a_domain_seen_without_ownership():
     observed = machine_observation(domain="guest", owned=False, controller="", unit="", listener=False, disks=[])
-    evidence, _, _ = substrate_libvirt_machine_protocol.completion(
+    evidence = substrate_libvirt_machine_protocol.completion(
         {"observed": True, "observation": observed, "digest": DIGEST, "power": "", "system": ""},
-    )
+    )[0]
     assert evidence["domain"] == "guest" and not evidence["absent"] and not evidence["owned"]
 
 
