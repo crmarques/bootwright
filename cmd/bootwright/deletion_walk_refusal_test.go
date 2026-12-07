@@ -11,17 +11,14 @@ import (
 	"testing"
 )
 
-// An entry of a context's tree the deletion cannot verify as the context's
-// own refuses both deletions naming the context, the entry relative to the
-// state root, why, and the exit; the deletion removes nothing, and once the
-// entry is removed by hand the deletion completes.
+// A purge blocked by an unsafe entry names the context, relative entry and
+// reason. An acknowledged purge detaches the context and preserves the entry.
 func TestTheDeletionWalkNamesItsContextEntryAndExit(t *testing.T) {
 	t.Parallel()
 	owner := strconv.Itoa(os.Geteuid()) + ":" + strconv.Itoa(os.Getegid())
 	for name, test := range map[string]struct {
-		damage    func(t *testing.T, base string) string
-		reason    string
-		removable bool
+		damage func(t *testing.T, base string) string
+		reason string
 	}{
 		"secrets symlink": {
 			damage: func(t *testing.T, base string) string {
@@ -31,7 +28,7 @@ func TestTheDeletionWalkNamesItsContextEntryAndExit(t *testing.T) {
 				}
 				return entry
 			},
-			reason: "it is a symbolic link", removable: true,
+			reason: "it is a symbolic link",
 		},
 		"secret mode": {
 			damage: func(t *testing.T, base string) string {
@@ -68,7 +65,7 @@ func TestTheDeletionWalkNamesItsContextEntryAndExit(t *testing.T) {
 				}
 				return entry
 			},
-			reason: "it is not part of a context's layout", removable: true,
+			reason: "it is not part of a context's layout",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -79,27 +76,22 @@ func TestTheDeletionWalkNamesItsContextEntryAndExit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := "  error  context.state\n    context alpha cannot be verified: " + entry + ": " + test.reason + "\n    Next: remove " + entry +
-				" beneath the state root, which this deletion never removes because it cannot verify it as the context's own, then repeat " +
-				"bootwright context delete --name alpha --purge, adding --allow-orphans when the deletion abandons what the context owns\n"
-			for _, args := range [][]string{
-				{"context", "delete", "--name", "alpha", "--purge", "--yes"},
-				{"context", "delete", "--name", "alpha", "--purge", "--allow-orphans", "--yes"},
-			} {
-				if _, stderr := contextRun(t, services, 1, args...); humanContent(stderr) != humanContent(want) || strings.Contains(stderr, root) {
-					t.Fatalf("%v refused with %q, want %q", args, stderr, want)
-				}
-			}
-			if _, err := os.Lstat(path); err != nil {
-				t.Fatalf("a refusal removed %s (%v)", entry, err)
-			}
-			if !test.removable {
-				return
-			}
-			if err := os.Remove(path); err != nil {
+			before, err := os.Lstat(path)
+			if err != nil {
 				t.Fatal(err)
 			}
-			contextRun(t, services, 0, "context", "delete", "--name", "alpha", "--purge", "--yes")
+			want := "  error  context.unsafe-delete\n    context alpha cannot be purged safely at contexts/alpha: context traversal contains unknown or unsafe state: " +
+				entry + ": " + test.reason + "\n    Next: detach the context and leave its directory in place with bootwright context delete --name alpha --purge --allow-orphans\n"
+			if _, stderr := contextRun(t, services, 1, "context", "delete", "--name", "alpha", "--purge", "--yes"); humanContent(stderr) != humanContent(want) || strings.Contains(stderr, root) {
+				t.Fatalf("the purge refused with %q, want %q", stderr, want)
+			}
+			out, _ := contextRun(t, services, 0, "context", "delete", "--name", "alpha", "--purge", "--allow-orphans", "--yes")
+			if !strings.Contains(out, "Context detached") || !strings.Contains(out, "Left in place") {
+				t.Fatalf("the acknowledged deletion reported %s", out)
+			}
+			if after, err := os.Lstat(path); err != nil || !os.SameFile(before, after) || before.Mode() != after.Mode() {
+				t.Fatalf("the unsafe entry %s changed (%v)", entry, err)
+			}
 			registry, _, err := repository.View(context.Background())
 			if err != nil || len(registry.Contexts) != 0 {
 				t.Fatalf("the registry still holds %+v (%v)", registry.Contexts, err)

@@ -11,16 +11,12 @@ import (
 	"testing"
 )
 
-// Mutation evidence the store refuses to open as its own refuses an update,
-// both deletions, status, apply and destroy naming the context, the entry and
-// the exit; the deletion never removes it, and once it is removed by hand the
-// acknowledged deletion abandons the context and leaves anything outside the
-// store intact.
+// Unsafe mutation evidence blocks ordinary operations. An acknowledged purge
+// detaches the context and preserves the original entry and its target.
 func TestUnsafeEvidenceIsRefusedNamingItsContextEntryAndExit(t *testing.T) {
 	t.Parallel()
 	prefix := "  error  context.state\n    context alpha cannot be verified: contexts/alpha/state/mutation.json: "
-	suffix := "\n    Next: remove contexts/alpha/state/mutation.json beneath the state root, which leaves nothing to prove what the context owns, " +
-		"then abandon whatever it owns with bootwright context delete --name alpha --purge --allow-orphans\n"
+	suffix := "\n    Next: detach the context and leave its directory in place with bootwright context delete --name alpha --purge --allow-orphans\n"
 	for name, damage := range map[string]func(evidence, outside string) error{
 		"permissions": func(evidence, _ string) error { return os.Chmod(evidence, 0644) },
 		"symlink": func(evidence, outside string) error {
@@ -55,10 +51,12 @@ func TestUnsafeEvidenceIsRefusedNamingItsContextEntryAndExit(t *testing.T) {
 			if err := damage(evidence, outside); err != nil {
 				t.Fatal(err)
 			}
+			before, err := os.Lstat(evidence)
+			if err != nil {
+				t.Fatal(err)
+			}
 			for _, args := range [][]string{
 				{"context", "update", "--name", "alpha", "--input-dir", input, "--yes"},
-				{"context", "delete", "--name", "alpha", "--purge", "--yes"},
-				{"context", "delete", "--name", "alpha", "--purge", "--allow-orphans", "--yes"},
 				{"status", "--context", "alpha"},
 				{"apply", "--context", "alpha", "--yes"},
 				{"destroy", "--context", "alpha", "--yes"},
@@ -68,21 +66,22 @@ func TestUnsafeEvidenceIsRefusedNamingItsContextEntryAndExit(t *testing.T) {
 					t.Fatalf("%v refused with %q", args, stderr)
 				}
 			}
-			if _, err := os.Lstat(evidence); err != nil {
-				t.Fatalf("a refusal removed the unsafe evidence (%v)", err)
+			_, stderr := contextRun(t, services, 1, "context", "delete", "--name", "alpha", "--purge", "--yes")
+			if !strings.HasPrefix(humanContent(stderr), humanContent("  error  context.unsafe-delete\n")) ||
+				!strings.Contains(stderr, "contexts/alpha/state/mutation.json") ||
+				!strings.HasSuffix(humanContent(stderr), humanContent(suffix)) || strings.Contains(stderr, root) {
+				t.Fatalf("the purge refused with %q", stderr)
 			}
-			if err := os.Remove(evidence); err != nil {
-				t.Fatal(err)
-			}
-			if out, _ := contextRun(t, services, 0, "context", "delete", "--name", "alpha", "--purge", "--allow-orphans", "--yes"); !strings.Contains(out, "Orphans abandoned  true") {
+			out, _ := contextRun(t, services, 0, "context", "delete", "--name", "alpha", "--purge", "--allow-orphans", "--yes")
+			if !strings.Contains(out, "Context detached") || !strings.Contains(out, "Left in place") || !strings.Contains(out, "Orphans abandoned  true") {
 				t.Fatalf("the acknowledged deletion reported %s", out)
 			}
 			registry, _, err := repository.View(context.Background())
 			if err != nil || len(registry.Contexts) != 0 {
 				t.Fatalf("the registry still holds %+v (%v)", registry.Contexts, err)
 			}
-			if _, err := os.Stat(filepath.Join(root, "contexts", "alpha")); !os.IsNotExist(err) {
-				t.Fatalf("the abandoned context remains (%v)", err)
+			if after, err := os.Lstat(evidence); err != nil || !os.SameFile(before, after) || before.Mode() != after.Mode() {
+				t.Fatalf("the unsafe evidence changed (%v)", err)
 			}
 			if name == "symlink" || name == "hard link" {
 				if kept, err := os.ReadFile(outside); err != nil || string(kept) != string(original) {

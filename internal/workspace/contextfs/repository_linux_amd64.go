@@ -719,14 +719,6 @@ func abandonRemediation(name string) string {
 	return "abandon it with bootwright context delete --name " + name + " --purge --allow-orphans: its directory is gone, so what it owned cannot be listed"
 }
 
-// evidenceRemediation is the exit of mutation evidence the store refuses to
-// open as its own: the deletion never removes an entry it cannot verify, so
-// the entry is removed by hand and the context is then abandoned as one whose
-// evidence is missing.
-func evidenceRemediation(name string) string {
-	return "remove contexts/" + name + "/state/mutation.json beneath the state root, which leaves nothing to prove what the context owns, then abandon whatever it owns with bootwright context delete --name " + name + " --purge --allow-orphans"
-}
-
 // contextDamage names a ready context whose mapping failed verification: the
 // context, the entry relative to the state root and the kernel's answer or the
 // store's own refusal, never the root's absolute path, with that damage's exit.
@@ -906,7 +898,7 @@ func readEvidence(ctx context.Context, dir *directory, absentReadsEmpty bool) ([
 		return []byte{}, nil
 	}
 	if err != nil && !errors.Is(err, syscall.ENOENT) && ctx.Err() == nil {
-		return nil, contextDamage(ctx, dir.Name, storeEntry(runtime, "mutation.json"), err, evidenceRemediation(dir.Name))
+		return nil, contextDamage(ctx, dir.Name, storeEntry(runtime, "mutation.json"), err, detachRemediation(dir.Name))
 	}
 	return data, err
 }
