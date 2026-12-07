@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"reflect"
 	"slices"
@@ -22,7 +23,16 @@ type TestConfig struct {
 }
 
 func NewForTest(c TestConfig) Service {
+	c.Options.Executable = fixtureExecutable(c.Options.Executable)
 	return New(c.Workspace, c.Compiler, c.Binder, c.Host, c.Automation, c.Guard, c.Capabilities, c.Options)
+}
+
+func fixtureExecutable(executable Executable) Executable {
+	if executable.SHA256 == "" {
+		stamp := fmt.Sprintf("%q %q %t", executable.Version, executable.Commit, executable.Modified)
+		executable.SHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(stamp)))
+	}
+	return executable
 }
 
 func (s Service) config() TestConfig {
@@ -54,6 +64,10 @@ func (s Service) reconfigured(edit func(*TestConfig)) Service {
 	}
 	config := s.config()
 	edit(&config)
+	before, after := s.options.Executable, &config.Options.Executable
+	if *after != before && after.SHA256 == before.SHA256 {
+		after.SHA256 = ""
+	}
 	return NewForTest(config)
 }
 

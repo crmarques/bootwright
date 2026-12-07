@@ -241,7 +241,7 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	}
 	if damaged {
 		uncompiled.Exit = "take back what operation " + operation.ID + " owns with " + contextCommand(view.Identity().Name, string(reconciliation.Destroy)) +
-			", which plans from its frozen plan, or continue it with the build that registered it, " + buildIdentity(operation.Executable)
+			", which plans from its frozen plan, or continue it with the build that registered it, " + operationstore.BuildIdentity(operation.Executable)
 		result.Damaged = append(result.Damaged, uncompiled)
 	}
 	plan, err := store.ReadPlan(ctx, operation.ID)
@@ -410,7 +410,7 @@ func (s engine) lifecycleSummary(ctx context.Context, view View, store Operation
 	summary := &LifecycleSummary{
 		Operation: operation.ID, Verb: string(operation.Verb), State: string(observedState(operation, plan, states)),
 		Next: next, Blocks: blocks, Logs: logs, Live: []LiveBlock{},
-		Executable: buildIdentity(operation.Executable), AnotherBuild: s.otherBuild(operation),
+		Executable: operationstore.BuildIdentity(operation.Executable), AnotherBuild: s.otherBuild(operation),
 	}
 	if summary.Logs == nil {
 		summary.Logs = []string{}
@@ -1008,14 +1008,6 @@ func realizedServices(services []ServiceSummary, realized map[string]Realization
 	return services
 }
 
-// buildIdentity names the build an operation recorded, in the spelling the
-// version command reports, so it can be read back as a command to run: a
-// build stamped with a commit and no version is devel, as that command calls
-// it. A record naming neither names no build.
-func buildIdentity(executable operationstore.Executable) string {
-	return operationstore.BuildIdentity(executable)
-}
-
 type UnfinishedOperation struct {
 	ID, Verb, State, Build string
 }
@@ -1030,9 +1022,17 @@ func ReadUnfinished(ctx context.Context, workspace Workspace, operations Operati
 			return err
 		}
 		operation, err := store.ReadOperation(ctx, index.Current)
-		if err != nil || operation.State == reconciliation.OperationDone {
+		if err != nil {
+			if build := operationstore.RegisteringIdentity(operationstore.RegisteringBuildHint(err)); build != "" {
+				found = UnfinishedOperation{ID: index.Current, Verb: "unknown", State: "unreadable", Build: build}
+			}
 			return err
 		}
+		if operation.State == reconciliation.OperationDone {
+			return nil
+		}
+		found = UnfinishedOperation{ID: operation.ID, Verb: string(operation.Verb), State: "unreadable",
+			Build: operationstore.RegisteringIdentity(operation.Executable)}
 		frozen, err := store.ReadPlan(ctx, operation.ID)
 		if err != nil {
 			return err
@@ -1041,7 +1041,7 @@ func ReadUnfinished(ctx context.Context, workspace Workspace, operations Operati
 		if err != nil {
 			return err
 		}
-		found, unfinished = UnfinishedOperation{ID: operation.ID, Verb: string(operation.Verb), State: string(observedState(operation, frozen, states)), Build: buildIdentity(operation.Executable)}, true
+		found.State, unfinished = string(observedState(operation, frozen, states)), true
 		return nil
 	})
 	return found, unfinished, err

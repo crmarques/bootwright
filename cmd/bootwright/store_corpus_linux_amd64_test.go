@@ -52,7 +52,7 @@ func (r corpusRecorder) register(id, source string, plan reconciliation.Plan, ed
 	operation := operationstore.Operation{
 		Contracts: fixtureContracts(r.t, plan), Version: operationstore.OperationVersion, ID: id, Verb: plan.Verb,
 		Context: "alpha", Revision: r.revision, InputDigest: r.input, PlanDigest: digest, AutomationDigest: strings.Repeat("b", 64),
-		Closure: exitClosure(), Source: source, Bindings: []string{}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp,
+		Executable: exitBuild().Executable, Closure: exitClosure(), Source: source, Bindings: []string{}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp,
 	}
 	if edit != nil {
 		edit(&operation)
@@ -162,7 +162,7 @@ type corpusEngine struct {
 func newCorpusEngine(t *testing.T, base string, host *corpusHost) *corpusEngine {
 	t.Helper()
 	root := filepath.Join(base, "state")
-	executable := lifecycle.Executable{Version: "corpus"}
+	executable := lifecycle.Executable{Version: "corpus", SHA256: strings.Repeat("c", 64)}
 	repository := contextfs.New(contextfs.Options{
 		Root: root, Logs: filepath.Join(base, "logs"), Owner: &contextfs.Ownership{UID: uint32(os.Getuid()), GID: uint32(os.Getgid())},
 		Operations: operationStores(systemClock{}, executable, nil),

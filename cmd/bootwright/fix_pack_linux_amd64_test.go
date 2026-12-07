@@ -230,7 +230,7 @@ func TestFixPackWorker(t *testing.T) {
 	deps.Lifecycle = lifecycleDependencies{
 		Workspace: repository, Setup: repository, Selection: deps.Selection,
 		Host: testLifecycleHost{}, Guard: testLifecycleGuard{}, Presenter: testLifecyclePresenter{},
-		Executable:   lifecycle.Executable{Version: build},
+		Executable:   lifecycle.Executable{Version: build, SHA256: strings.Repeat("c", 64)},
 		Capabilities: capabilityResolver{{kind: artifactserver.Kind, implementation: artifactserver.Implementation, family: managedservice.Family, capability: artifactserver.New(host, systemClock{})}},
 	}
 	services := assembleServices(deps)

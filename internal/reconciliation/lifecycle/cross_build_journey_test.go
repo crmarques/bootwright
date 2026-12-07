@@ -75,9 +75,9 @@ func noCluster(result lifecycle.RunResult) lifecycle.RunResult {
 func TestACephClusterLeftUnknownContinuesUnderARebuiltBinary(t *testing.T) {
 	t.Parallel()
 	const cluster, pool, client = "ceph-cluster-example", "ceph-pool-volumes", "ceph-client-consumer"
-	rebuilt := lifecycle.Executable{Version: "devel", Commit: "1234567"}
+	rebuilt := lifecycle.Executable{Version: "devel", Commit: "1234567", SHA256: strings.Repeat("3", 64)}
 	automation := strings.Repeat("9", 64)
-	ranUnderRebuilt := operationstore.Build{AutomationDigest: automation, ContentDigest: ceph.ContentDigest(), Executable: operationstore.Executable{Version: "devel", Commit: "1234567"}}
+	ranUnderRebuilt := operationstore.Build{AutomationDigest: automation, ContentDigest: ceph.ContentDigest(), Executable: rebuilt}
 	continuation := lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, Stages: []string{string(reconciliation.StageClusters)}, SkipConfirmation: true}
 	for _, test := range []struct {
 		name     string

@@ -1457,13 +1457,14 @@ root.
 
 `context list` also reports, for each context whose current operation is not
 finished, that operation's verb, its state and the build that registered it,
-as `<version> (<commit>)`, so an operator sees what to finish before
+as `<version> (<commit>) sha256:<digest>`, so an operator sees what to finish before
 installing another build. It never judges whether another build can continue
 the operation; only that build's plan preview does. A context whose
 operation cannot be read is listed as unreadable and never fails the listing
 (`TestReadUnfinishedNamesTheRegisteringBuild`,
 `TestContextListCarriesEachUnfinishedOperation`,
-`TestContextListMarksAnUnreadableOperationAndListsTheRest`).
+`TestContextListMarksAnUnreadableOperationAndListsTheRest`). The digest identifies
+the registering executable even when several builds report the same version and commit.
 
 A [damaged context](#damaged-contexts) never fails `context list` or
 `context current`: its entry carries the damage, with its code, entry,

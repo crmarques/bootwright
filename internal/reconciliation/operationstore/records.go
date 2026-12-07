@@ -95,20 +95,42 @@ type Index struct {
 }
 
 type Executable struct {
+	Version  string `json:"version"`
+	Commit   string `json:"commit"`
+	SHA256   string `json:"sha256"`
+	Modified bool   `json:"modified"`
+}
+
+func SameBinary(recorded, running Executable) bool {
+	return recorded.SHA256 != "" && recorded.SHA256 == running.SHA256
+}
+
+func BuildIdentity(e Executable) string {
+	label := e.Version
+	if e.Commit != "" {
+		if label == "" {
+			label = "devel"
+		}
+		label += " (" + e.Commit + ")"
+	}
+	return label
+}
+
+func RegisteringIdentity(e Executable) string {
+	label := BuildIdentity(e)
+	if e.SHA256 != "" {
+		return strings.TrimSpace(label + " sha256:" + e.SHA256)
+	}
+	return label
+}
+
+type earlierExecutable struct {
 	Version string `json:"version"`
 	Commit  string `json:"commit"`
 }
 
-func BuildIdentity(e Executable) string {
-	switch {
-	case e.Version == "" && e.Commit == "":
-		return ""
-	case e.Version == "":
-		return "devel (" + e.Commit + ")"
-	case e.Commit == "":
-		return e.Version
-	}
-	return e.Version + " (" + e.Commit + ")"
+func (e earlierExecutable) identity() Executable {
+	return Executable{Version: e.Version, Commit: e.Commit}
 }
 
 // Build is the build that ran one attempt or resolution; the operation keeps naming its registering build.
@@ -116,7 +138,6 @@ type Build struct {
 	AutomationDigest string     `json:"automationDigest"`
 	ContentDigest    string     `json:"contentDigest"`
 	Executable       Executable `json:"executable"`
-	Modified         bool       `json:"modified,omitempty"`
 }
 
 // OperationVersion is the operation record every registration writes and the
@@ -334,10 +355,25 @@ func onlyUnknownMembers(data []byte, target any) bool {
 	return json.Unmarshal(data, reflect.New(reflect.TypeOf(target).Elem()).Interface()) == nil
 }
 
+type unreadableRegistration struct {
+	error
+	executable Executable
+}
+
+func (r unreadableRegistration) Unwrap() error { return r.error }
+
+func RegisteringBuildHint(err error) Executable {
+	var registration unreadableRegistration
+	if errors.As(err, &registration) {
+		return registration.executable
+	}
+	return Executable{}
+}
+
 // An unreadable record cannot direct the operator back to status, which needs
 // the same record. Its unambiguous writer, or else its operation's registering
 // build, is a recovery hint only: no other format is read or adopted.
-func unsupportedRecord(data []byte, message string, target any, running *Executable, owner func() (Build, bool), unknown bool) error {
+func unsupportedRecord(data []byte, message string, target any, running *Executable, owner func() (Build, bool), unknown bool) (refusal error) {
 	version, moved := movedVersion(data, target)
 	writes := "the build that writes " + version
 	damaged := damagedRecordRemedy
@@ -359,7 +395,10 @@ func unsupportedRecord(data []byte, message string, target any, running *Executa
 		return operationsRecordUnsupported.Fail(message, damaged)
 	}
 	named := buildName(writer)
-	this := running != nil && *running != (Executable{}) && writer.Executable == *running && !writer.Modified
+	this := running != nil && SameBinary(writer.Executable, *running)
+	if _, operation := target.(*Operation); operation {
+		defer func() { refusal = unreadableRegistration{error: refusal, executable: writer.Executable} }()
+	}
 	switch {
 	case this && !registering:
 		return operationsRecordUnsupported.Fail(message+"; it names "+named+", this executable", damagedRecordRemedy)
@@ -385,11 +424,18 @@ func recordWriter(data []byte, target any) (Build, bool) {
 func operationWriter(data []byte) (Build, bool) {
 	var executable Executable
 	raw, found := recordMember(data, "executable")
-	if !found || canonicaljson.Decode(raw, &executable, canonicaljson.Bare) != nil ||
-		executable == (Executable{}) || len(executable.Version) > maxIdentifier || len(executable.Commit) > maxIdentifier {
+	if !found {
 		return Build{}, false
 	}
-	return Build{Executable: executable}, true
+	if canonicaljson.Decode(raw, &executable, canonicaljson.Bare) == nil {
+		return Build{Executable: executable}, validExecutable(executable)
+	}
+	var hint earlierExecutable
+	if canonicaljson.Decode(raw, &hint, canonicaljson.Bare) != nil {
+		return Build{}, false
+	}
+	executable = hint.identity()
+	return Build{Executable: executable}, executable != (Executable{}) && validSourceStamp(executable)
 }
 
 func validateIndex(index Index) error {
@@ -435,8 +481,8 @@ func validateOperation(operation Operation) error {
 			return recordError("lifecycle operation identity fields are incomplete")
 		}
 	}
-	if len(operation.Executable.Version) > maxIdentifier || len(operation.Executable.Commit) > maxIdentifier {
-		return recordError("lifecycle operation executable identity exceeds its bound")
+	if !validExecutable(operation.Executable) {
+		return recordError("lifecycle operation executable identity is invalid")
 	}
 	if operation.Bindings == nil || len(operation.Bindings) > MaxBindings || !slices.IsSorted(operation.Bindings) {
 		return recordError("lifecycle operation bindings must be a bounded ordered set")
@@ -696,11 +742,25 @@ func validateAttempt(record Attempt) error {
 // recordBuild is the canonical build of a record's one member spelled build in any case.
 func recordBuild(data []byte) (Build, bool) {
 	raw, found := recordMember(data, "build")
-	var build Build
-	if !found || canonicaljson.Decode(raw, &build, canonicaljson.Bare) != nil || validateBuild(build) != nil {
+	if !found {
 		return Build{}, false
 	}
-	return build, true
+	var build Build
+	if canonicaljson.Decode(raw, &build, canonicaljson.Bare) == nil {
+		return build, validateBuild(build) == nil
+	}
+	var hint struct {
+		AutomationDigest string            `json:"automationDigest"`
+		ContentDigest    string            `json:"contentDigest"`
+		Executable       earlierExecutable `json:"executable"`
+		Modified         bool              `json:"modified,omitempty"`
+	}
+	if canonicaljson.Decode(raw, &hint, canonicaljson.Bare) != nil {
+		return Build{}, false
+	}
+	build = Build{AutomationDigest: hint.AutomationDigest, ContentDigest: hint.ContentDigest, Executable: hint.Executable.identity()}
+	build.Executable.Modified = hint.Modified
+	return build, validDigest(build.AutomationDigest) && validDigest(build.ContentDigest) && validSourceStamp(build.Executable)
 }
 
 // recordMember extracts only a uniquely and exactly spelled member. This
@@ -731,22 +791,43 @@ func recordMember(data []byte, member string) (json.RawMessage, bool) {
 
 func buildName(build Build) string {
 	if build.Executable.Version == "" && build.Executable.Commit == "" {
-		return "the build with automation digest " + build.AutomationDigest
+		if build.Executable.SHA256 == "" {
+			return "the build with automation digest " + build.AutomationDigest
+		}
+		return "the build with executable digest sha256:" + build.Executable.SHA256
 	}
-	return "build " + strconv.Quote(build.Executable.Version) + " at commit " + strconv.Quote(build.Executable.Commit)
+	name := "build " + strconv.Quote(build.Executable.Version) + " at commit " + strconv.Quote(build.Executable.Commit)
+	if build.Executable.SHA256 != "" {
+		name += " (sha256:" + build.Executable.SHA256 + ")"
+	}
+	return name
 }
 
 func validateBuild(build Build) error {
-	for _, digest := range []string{build.AutomationDigest, build.ContentDigest} {
-		if decoded, err := hex.DecodeString(digest); err != nil || len(decoded) != 32 || hex.EncodeToString(decoded) != digest {
-			return recordError("lifecycle attempt build digests are invalid")
-		}
+	if !validDigest(build.AutomationDigest) || !validDigest(build.ContentDigest) {
+		return recordError("lifecycle attempt build digests are invalid")
 	}
-	executable := build.Executable
-	if len(executable.Version) > maxIdentifier || len(executable.Commit) > maxIdentifier || !utf8.ValidString(executable.Version) || !utf8.ValidString(executable.Commit) {
+	if !validExecutable(build.Executable) {
 		return recordError("lifecycle attempt build executable identity is invalid")
 	}
 	return nil
+}
+
+func validExecutable(executable Executable) bool {
+	return validDigest(executable.SHA256) && validSourceStamp(executable)
+}
+
+func validDigest(digest string) bool {
+	if len(digest) != 64 {
+		return false
+	}
+	decoded, err := hex.DecodeString(digest)
+	return err == nil && hex.EncodeToString(decoded) == digest
+}
+
+func validSourceStamp(executable Executable) bool {
+	return len(executable.Version) <= maxIdentifier && len(executable.Commit) <= maxIdentifier &&
+		utf8.ValidString(executable.Version) && utf8.ValidString(executable.Commit)
 }
 
 func validFailure(record Attempt) bool {

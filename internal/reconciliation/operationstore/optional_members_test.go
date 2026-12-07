@@ -85,7 +85,6 @@ var optionalRecordMembers = map[string]string{
 	"Attempt and resolution.failure.remediation": "No remedy accompanies the diagnostic.",
 	"Attempt and resolution.warnings":            "No adapter advisory.",
 	"Attempt and resolution.warnings[].object":   "The warning names no particular object.",
-	"Attempt and resolution.build.modified":      "The recorded executable stamp has no modified-tree flag.",
 
 	"Invocation ledger.receipts[].stages":      "Every stage is selected.",
 	"Invocation ledger.receipts[].until":       "No add-on stop was selected.",

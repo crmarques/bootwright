@@ -12,7 +12,9 @@
   },
   "executable": {
     "version": "devel",
-    "commit": "abcdef1"
+    "commit": "abcdef1",
+    "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "modified": false
   },
   "closure": {
     "digest": "3333333333333333333333333333333333333333333333333333333333333333",

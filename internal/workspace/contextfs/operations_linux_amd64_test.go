@@ -61,7 +61,7 @@ func TestTheOperationAreaAdmitsEveryRetainedOperation(t *testing.T) {
 	identity := func(index int) string { return fmt.Sprintf("op-%032x", index) }
 	clock := func() time.Time { return time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC) }
 	attempt := func(operations *operationstore.Store, id string, done bool) error {
-		number, err := operations.StartAttempt(ctx, id, "alpha", operationstore.Build{AutomationDigest: strings.Repeat("b", 64), ContentDigest: strings.Repeat("e", 64)})
+		number, err := operations.StartAttempt(ctx, id, "alpha", operationstore.Build{AutomationDigest: strings.Repeat("b", 64), ContentDigest: strings.Repeat("e", 64), Executable: operationstore.Executable{SHA256: strings.Repeat("c", 64)}})
 		if err != nil {
 			return err
 		}
@@ -100,7 +100,7 @@ func TestTheOperationAreaAdmitsEveryRetainedOperation(t *testing.T) {
 		operation := operationstore.Operation{
 			Version: operationstore.OperationVersion, ID: id, Verb: plan.Verb, Source: source, Context: record.Name, Revision: "rev-" + strings.Repeat("ef", 16),
 			InputDigest: strings.Repeat("1", 64), PlanDigest: digest, Contracts: fixtureOperationContracts(plan), AutomationDigest: strings.Repeat("2", 64),
-			Executable: operationstore.Executable{Version: "devel", Commit: "abcdef1"},
+			Executable: operationstore.Executable{Version: "devel", Commit: "abcdef1", SHA256: strings.Repeat("c", 64)},
 			Closure:    &operationstore.Closure{Digest: strings.Repeat("3", 64), Python: "3.14", Ansible: "2.21.4"},
 			Bindings:   []string{}, State: reconciliation.OperationRunning,
 			Created: "2026-09-30T12:00:00Z", Updated: "2026-09-30T12:00:00Z",
@@ -300,7 +300,7 @@ func TestTheOperationAreaKeepsTheReservedBytesForTheLastRemoval(t *testing.T) {
 		operation := operationstore.Operation{
 			Version: operationstore.OperationVersion, ID: id, Verb: plan.Verb, Source: source, Context: record.Name, Revision: "rev-" + strings.Repeat("ef", 16),
 			InputDigest: strings.Repeat("1", 64), PlanDigest: digest, Contracts: fixtureOperationContracts(plan), AutomationDigest: strings.Repeat("2", 64),
-			Executable: operationstore.Executable{Version: "devel", Commit: "abcdef1"},
+			Executable: operationstore.Executable{Version: "devel", Commit: "abcdef1", SHA256: strings.Repeat("c", 64)},
 			Closure:    &operationstore.Closure{Digest: strings.Repeat("3", 64), Python: "3.14", Ansible: "2.21.4"},
 			Bindings:   []string{}, State: reconciliation.OperationRunning,
 			Created: "2026-09-30T12:00:00Z", Updated: "2026-09-30T12:00:00Z",
@@ -320,7 +320,7 @@ func TestTheOperationAreaKeepsTheReservedBytesForTheLastRemoval(t *testing.T) {
 	}
 	kept := []string{}
 	attempt := func(operations *operationstore.Store, id string, state reconciliation.BlockState) error {
-		number, err := operations.StartAttempt(ctx, id, "alpha", operationstore.Build{AutomationDigest: strings.Repeat("b", 64), ContentDigest: strings.Repeat("e", 64)})
+		number, err := operations.StartAttempt(ctx, id, "alpha", operationstore.Build{AutomationDigest: strings.Repeat("b", 64), ContentDigest: strings.Repeat("e", 64), Executable: operationstore.Executable{SHA256: strings.Repeat("c", 64)}})
 		if err != nil {
 			return err
 		}

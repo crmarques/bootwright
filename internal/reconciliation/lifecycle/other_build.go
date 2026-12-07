@@ -26,8 +26,8 @@ func (p executionProof) ordered(plan reconciliation.Plan) reconciliation.Plan {
 }
 
 func (s Service) otherBuild(operation operationstore.Operation) bool {
-	current := operationstore.Executable{Version: s.options.Executable.Version, Commit: s.options.Executable.Commit}
-	return operation.AutomationDigest != s.automation.CatalogDigest() || operation.Executable != current || s.options.Executable.Modified
+	current := s.options.Executable
+	return operation.AutomationDigest != s.automation.CatalogDigest() || !operationstore.SameBinary(operation.Executable, current)
 }
 
 func (s Service) proveExecution(ctx context.Context, view View, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) executionProof {

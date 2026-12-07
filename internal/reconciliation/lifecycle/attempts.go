@@ -427,8 +427,7 @@ func (s Service) ranUnder(block reconciliation.Block) operationstore.Build {
 	return operationstore.Build{
 		AutomationDigest: s.automation.CatalogDigest(),
 		ContentDigest:    block.ContentDigest,
-		Executable:       operationstore.Executable{Version: s.options.Executable.Version, Commit: s.options.Executable.Commit},
-		Modified:         s.options.Executable.Modified,
+		Executable:       s.options.Executable,
 	}
 }
 

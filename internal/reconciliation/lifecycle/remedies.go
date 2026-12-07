@@ -48,7 +48,7 @@ func takeBackUnder(contextName, under string) string {
 // registeredWith names the build an operation registered under, as the
 // version command spells it, or the record itself when it names none.
 func registeredWith(executable operationstore.Executable) string {
-	if identity := buildIdentity(executable); identity != "" {
+	if identity := operationstore.BuildIdentity(executable); identity != "" {
 		return "bootwright " + identity
 	}
 	return "the executable its operation.json records"

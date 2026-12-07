@@ -801,7 +801,7 @@ func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, root
 	deps.Lifecycle = lifecycleDependencies{
 		Workspace: repository, Setup: repository, Selection: deps.Selection,
 		Host: testLifecycleHost{}, Guard: testLifecycleGuard{}, Presenter: testLifecyclePresenter{},
-		Executable: lifecycle.Executable{Version: "walk"}, Logs: repository,
+		Executable: lifecycle.Executable{Version: "walk", SHA256: strings.Repeat("c", 64)}, Logs: repository,
 		Capabilities: buildCapabilitiesWith(systemClock{}, controller, runner, exampleMediaRecords{}),
 		Capacity:     walkCapacity{},
 	}

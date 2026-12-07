@@ -519,7 +519,8 @@ func (s Service) List(ctx context.Context, _ ListRequest) (*ListResult, error) {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			if listed.OperationsUnreadable = err != nil; err == nil {
+			listed.OperationsUnreadable = err != nil
+			if err == nil || unfinished != nil && unfinished.State == "unreadable" {
 				listed.Unfinished = unfinished
 			}
 		}

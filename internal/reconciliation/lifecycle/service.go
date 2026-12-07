@@ -10,16 +10,14 @@ import (
 	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 // CurrentSelection resolves the invoking user's context when none is explicit.
 // It returns the selected name and identity so a stale marker is caught.
 type CurrentSelection func(context.Context) (string, error)
 
-type Executable struct {
-	Version, Commit string
-	Modified        bool
-}
+type Executable = operationstore.Executable
 
 // ExecutionContract identifies the current request, evidence, persisted formats and effect pins.
 type ExecutionContract struct {

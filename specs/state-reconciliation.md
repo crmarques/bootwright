@@ -915,9 +915,15 @@ member, every other record by its `build` member, each only when exactly
 one member is spelled so in any case and it holds a valid identity in its
 canonical encoding. A record of an operation directory that names none is
 named by that `operation.json`'s `executable`, as its registering build. The
-remedy is to continue or remove the operation with that build; when the record
-itself names the unmodified running executable, the refusal says so and
-offers the report and deletion below instead.
+remedy is to continue or remove the operation with that build. When the record
+itself names the running executable by SHA-256, the refusal says so and offers
+the report and deletion below instead.
+
+The controller hashes the executable it is running. The operation keeps the
+registering executable's digest, version, commit and source modification flag
+for its lifetime. Each attempt or resolution names the executable that performed
+it. The digest distinguishes builds with the same source stamp, and
+compatibility still requires the frozen contract and request proofs.
 
 ## Reading operation history
 
@@ -1145,6 +1151,8 @@ Machine access and power read the engine's decision state through
 | `.executable` | required | the registering executable |
 | `.executable.version` | required; may be empty | its version |
 | `.executable.commit` | required; may be empty | its commit |
+| `.executable.sha256` | required | the SHA-256 digest of the running executable |
+| `.executable.modified` | required | whether the source stamp records a modified checkout |
 | `.closure` | tagged `omitempty`, required by `validateClosure` | the controller runtime closure its effects run in |
 | `.closure.digest` | required | its identity over the runtime lock and interpreter ABI |
 | `.closure.python` | required | the interpreter ABI release |
@@ -1287,7 +1295,8 @@ Machine access and power read the engine's decision state through
 | `.build.executable` | required | the executable identity |
 | `.build.executable.version` | required; may be empty | its version |
 | `.build.executable.commit` | required; may be empty | its commit |
-| `.build.modified` | optional: absent means unmodified | set when the executable's stamp says so |
+| `.build.executable.sha256` | required | the SHA-256 digest of the running executable |
+| `.build.executable.modified` | required | whether the source stamp records a modified checkout |
 | `.started` | required | the canonical UTC start time |
 | `.updated` | required | the canonical UTC time of its last write |
 

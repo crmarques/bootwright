@@ -82,7 +82,7 @@ func registerUnknownApply(t *testing.T, repository *contextfs.Store) {
 		Contracts: fixtureContracts(t, plan),
 		Version:   operationstore.OperationVersion, ID: id, Verb: reconciliation.Apply, Context: "alpha", Revision: "rev-1",
 		InputDigest: strings.Repeat("a", 64), PlanDigest: digest, AutomationDigest: strings.Repeat("b", 64),
-		Closure: exitClosure(), Bindings: []string{}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp,
+		Executable: exitBuild().Executable, Closure: exitClosure(), Bindings: []string{}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp,
 	}
 	ctx := context.Background()
 	if err := repository.MutateLifecycle(ctx, "alpha", func(tx lifecycle.Transaction) error {

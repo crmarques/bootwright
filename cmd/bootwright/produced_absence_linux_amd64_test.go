@@ -52,7 +52,7 @@ func productionSourcesWiring(t *testing.T, name, example string, sources desired
 	deps.Lifecycle = lifecycleDependencies{
 		Workspace: repository,
 		Host:      testLifecycleHost{}, Guard: testLifecycleGuard{}, Selection: deps.Selection,
-		Presenter: testLifecyclePresenter{}, Confirmer: deps.Confirmer,
+		Presenter: testLifecyclePresenter{}, Confirmer: deps.Confirmer, Executable: exitBuild().Executable,
 		Capabilities: buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{}),
 	}
 	services := assembleServices(deps)

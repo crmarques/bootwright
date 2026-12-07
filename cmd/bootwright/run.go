@@ -114,8 +114,13 @@ func (b privilegeBoundary) run(ctx context.Context, args []string, stdout, stder
 	if classification.RequiresRoot && b.euid() != 0 {
 		return b.runElevated(ctx, classification, args, stdout, stderr, route)
 	}
+	digest, refusal := privilege.OperationExecutableDigest(classification.RequiresRoot)
+	if refusal != nil {
+		return refuseAtBoundary(classification, stdout, stderr, *refusal, 1)
+	}
 	b.enterRoot(classification)
 	process, hooks := interactiveProcess(classification, args, stdout, stderr, route)
+	process.Executable.SHA256 = digest
 	process.Delegated = delegated
 	process.Account = b.accounts
 	process.Command = classification.Command

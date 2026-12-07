@@ -64,6 +64,22 @@ func TestAnUnsupportedOperationMemberStillNamesItsRegisteringBuild(t *testing.T)
 	}
 }
 
+func TestAnEarlierOperationStampNamesItsWriterWithoutProvingTheSameBinary(t *testing.T) {
+	data, err := encode(testOperation(t, testPlan(t, "alpha")), MaxOperationBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = bytes.Replace(data, []byte(`,"sha256":"`+strings.Repeat("c", 64)+`","modified":false`), nil, 1)
+	running := Executable{Version: "devel", Commit: "abcdef1", SHA256: strings.Repeat("a", 64)}
+	var operation Operation
+	reported := diagnostics.Of(decodeUnder(data, MaxOperationBytes, &operation, &running))
+	if len(reported) != 1 || reported[0].Code != "operations.record-unsupported" ||
+		!strings.Contains(reported[0].Remediation, `build "devel" at commit "abcdef1"`) ||
+		strings.Contains(reported[0].Message, "this executable") {
+		t.Fatalf("an earlier operation stamp failed to identify the registering build: %+v", reported)
+	}
+}
+
 func TestUnreadableOperationDoesNotTrustAnAmbiguousExecutableHint(t *testing.T) {
 	const executable = `{"version":"devel","commit":"abcdef1"}`
 	for name, member := range map[string]string{
@@ -126,7 +142,7 @@ func TestPlanAndRemovalRecordEnvelopesFitTheReservedBytes(t *testing.T) {
 // remedy is the build that can read it, unless that build is this executable.
 func TestARecordWithAnUnknownMemberNamesTheBuildThatWroteIt(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
-	named := &Build{AutomationDigest: digest, ContentDigest: digest, Executable: Executable{Version: "v0.9.0", Commit: "abc123"}}
+	named := &Build{AutomationDigest: digest, ContentDigest: digest, Executable: Executable{Version: "v0.9.0", Commit: "abc123", SHA256: strings.Repeat("e", 64)}}
 	written := func(build *Build, member string) []byte {
 		var recorded Build
 		if build != nil {
@@ -141,20 +157,18 @@ func TestARecordWithAnUnknownMemberNamesTheBuildThatWroteIt(t *testing.T) {
 	}
 	plain := "lifecycle record is malformed or unsupported"
 	unsupported := operationsRecordUnsupported.Code
+	writer := `build "v0.9.0" at commit "abc123" (sha256:` + strings.Repeat("e", 64) + ")"
+	retry := "continue or remove this operation with " + writer + ", which reads the record"
 	for name, tc := range map[string]struct {
 		build                *Build
 		member               string
 		running              *Executable
 		message, remediation string
 	}{
-		"a named build": {named, "", nil, plain + `; build "v0.9.0" at commit "abc123" wrote it`,
-			`continue or remove this operation with build "v0.9.0" at commit "abc123", which reads the record`},
-		"another running build": {named, "", &Executable{Version: "v1.0.0", Commit: "def456"}, plain + `; build "v0.9.0" at commit "abc123" wrote it`,
-			`continue or remove this operation with build "v0.9.0" at commit "abc123", which reads the record`},
-		"the running build": {named, "", &Executable{Version: "v0.9.0", Commit: "abc123"}, plain + `; it names build "v0.9.0" at commit "abc123", this executable`, damagedRecordRemedy},
-		"an unidentified build": {&Build{AutomationDigest: digest, ContentDigest: digest}, "", &Executable{},
-			plain + "; the build with automation digest " + digest + " wrote it",
-			"continue or remove this operation with the build with automation digest " + digest + ", which reads the record"},
+		"a named build":          {named, "", nil, plain + "; " + writer + " wrote it", retry},
+		"another running build":  {named, "", &Executable{Version: "v1.0.0", Commit: "def456"}, plain + "; " + writer + " wrote it", retry},
+		"the running build":      {named, "", &named.Executable, plain + "; it names " + writer + ", this executable", damagedRecordRemedy},
+		"an unidentified build":  {&Build{AutomationDigest: digest, ContentDigest: digest}, "", &Executable{}, plain, laterBuildRemedy},
 		"an invalid build":       {&Build{AutomationDigest: "x", ContentDigest: digest}, "", nil, plain, laterBuildRemedy},
 		"no build":               {nil, "", nil, plain, laterBuildRemedy},
 		"a case-variant member":  {nil, `"Build":{"automationDigest":"` + digest + `","contentDigest":"` + digest + `","executable":{"version":"v0.9.0","commit":"abc123"}},`, nil, plain, laterBuildRemedy},
@@ -165,6 +179,24 @@ func TestARecordWithAnUnknownMemberNamesTheBuildThatWroteIt(t *testing.T) {
 		reported := diagnostics.Of(decodeUnder(written(tc.build, tc.member), MaxAttemptBytes, &record, tc.running))
 		if len(reported) != 1 || reported[0].Code != unsupported || reported[0].Message != tc.message || reported[0].Remediation != tc.remediation {
 			t.Errorf("%s: refusal = %+v, want %s %q remedied by %q", name, reported, unsupported, tc.message, tc.remediation)
+		}
+	}
+}
+
+func TestAnEarlierAttemptNamesItsOwnWriterInsteadOfTheRegisteringBuild(t *testing.T) {
+	digest := strings.Repeat("a", 64)
+	registering := func() (Build, bool) {
+		return Build{Executable: Executable{Version: "devel", Commit: "registering", SHA256: strings.Repeat("b", 64)}}, true
+	}
+	for _, modification := range []string{"", `,"modified":true`} {
+		data := []byte(`{"build":{"automationDigest":"` + digest + `","contentDigest":"` + digest +
+			`","executable":{"version":"devel","commit":"earlier"}` + modification + "}}\n")
+		reports := diagnostics.Of(unsupportedRecord(data, "the attempt record is unsupported", &Attempt{}, nil, registering, false))
+		if len(reports) != 1 || !strings.Contains(reports[0].Remediation, `commit "earlier"`) {
+			t.Fatalf("an unreadable attempt's earlier writer was not identified: %+v", reports)
+		}
+		if err := decode(data, MaxAttemptBytes, &Attempt{}); err == nil {
+			t.Fatal("a writer hint admitted a previous record shape")
 		}
 	}
 }

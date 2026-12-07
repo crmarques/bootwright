@@ -36,6 +36,22 @@ func otherBuilds() []struct {
 
 // Another build continues through current contract and strict request proofs;
 // the operation keeps its registering identity and exact saved plan.
+func TestAnotherBuildComparesTheExecutableDigest(t *testing.T) {
+	h := newHarness(t)
+	stamp := Executable{Version: "devel", Commit: "abcdef1", SHA256: strings.Repeat("a", 64), Modified: true}
+	h.reconfigure(func(c *TestConfig) { c.Options.Executable = stamp })
+	record := operationstore.Operation{Executable: stamp, AutomationDigest: h.service.automation.CatalogDigest()}
+	record.Executable.Version = "another spelling"
+	if h.service.otherBuild(record) {
+		t.Fatal("the same executable was reported as another build")
+	}
+	record.Executable = stamp
+	record.Executable.SHA256 = strings.Repeat("b", 64)
+	if !h.service.otherBuild(record) {
+		t.Fatal("different bytes were treated as the same build")
+	}
+}
+
 func TestAnotherBuildContinuesAnOperationWhoseBlocksItFreezesTheSame(t *testing.T) {
 	t.Parallel()
 	for _, build := range otherBuilds() {
@@ -271,7 +287,7 @@ func TestAContinuationWithNoSameBlocksProofRefusesUnderAnotherBuild(t *testing.T
 // running a block of contentDigest.
 func registeringBuild(contentDigest string) operationstore.Build {
 	return operationstore.Build{AutomationDigest: testAutomaton, ContentDigest: contentDigest,
-		Executable: operationstore.Executable{Version: "devel", Commit: "abcdef1"}}
+		Executable: fixtureExecutable(Executable{Version: "devel", Commit: "abcdef1"})}
 }
 
 // buildOf is the build the harness's service now runs a block of
@@ -279,7 +295,7 @@ func registeringBuild(contentDigest string) operationstore.Build {
 func buildOf(h *harness, contentDigest string) operationstore.Build {
 	executable := h.service.options.Executable
 	return operationstore.Build{AutomationDigest: h.service.automation.CatalogDigest(), ContentDigest: contentDigest,
-		Executable: operationstore.Executable{Version: executable.Version, Commit: executable.Commit}, Modified: executable.Modified}
+		Executable: executable}
 }
 
 func recordsOf(h *harness) *operationstore.Store {

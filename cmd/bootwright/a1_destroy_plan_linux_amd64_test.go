@@ -24,7 +24,7 @@ import (
 // lab-rhel+provided-time.
 const a1DestroyPlan = "testdata/a1-destroy-plan-lab-rhel+provided-time.json"
 
-var a1Build = operationstore.Executable{Version: "a1", Commit: "68a0d2e84f7005c4a576d3f71b09f86685115028"}
+var a1Build = operationstore.Executable{Version: "a1", Commit: "68a0d2e84f7005c4a576d3f71b09f86685115028", SHA256: strings.Repeat("c", 64)}
 
 // seedA1Destroy registers, beside the context's applied operation, a whole
 // destroy the A1 build registered with its frozen plan, whose hardware release

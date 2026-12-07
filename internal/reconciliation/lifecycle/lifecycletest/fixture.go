@@ -210,7 +210,7 @@ func New(definitions []reconciliation.BlockDefinition, options ...Option) *Fixtu
 			},
 			Concurrency: 1,
 			Selection:   func(context.Context) (string, error) { return ContextName, nil },
-			Executable:  lifecycle.Executable{Version: "devel", Commit: "abcdef1"},
+			Executable:  lifecycle.Executable{Version: "devel", Commit: "abcdef1", SHA256: strings.Repeat("c", 64)},
 			Operations: func(records, logs operationstore.Area) lifecycle.OperationStore {
 				return operationstore.New(records, logs, clock.Now)
 			},

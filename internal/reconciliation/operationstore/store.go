@@ -70,7 +70,7 @@ func (s *Store) AdmitsKeptContract(implementation string) KeptNeed {
 	return s.kept[implementation]
 }
 
-// Running names the unmodified executable that reads the store.
+// Running names the executable that reads the store.
 func (s *Store) Running(executable Executable) *Store {
 	s.running = &executable
 	return s
@@ -874,6 +874,9 @@ func (s *Store) UpdateOperation(ctx context.Context, operation Operation) error 
 	if operation.Source != previous.Source || operation.Predecessor != previous.Predecessor ||
 		operation.Restores != previous.Restores || operation.Replaces != previous.Replaces {
 		return defectError("an operation update cannot change its registration links")
+	}
+	if operation.Executable != previous.Executable || operation.AutomationDigest != previous.AutomationDigest {
+		return defectError("an operation update cannot change its registering build")
 	}
 	operation.PreviousPublished, operation.ApplyInvocation = previous.PreviousPublished, previous.ApplyInvocation
 	if err := validateOperation(operation); err != nil {

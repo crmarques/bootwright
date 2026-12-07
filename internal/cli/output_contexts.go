@@ -125,7 +125,7 @@ func writeContextList(out io.Writer, result *contexts.ListResult) error {
 	text.resourceTable([]string{"NAME", "MODE", "CURRENT", "INPUT"}, rows, tableStyle{Kind: "context", Identity: 0, States: []int{1}})
 	unfinished := [][]string{}
 	for _, summary := range summaries {
-		if summary.OperationsUnreadable {
+		if summary.OperationsUnreadable && summary.Unfinished == nil {
 			unfinished = append(unfinished, []string{summary.Name, "unknown", "unreadable", "unknown", "unknown"})
 		}
 		if operation := summary.Unfinished; operation != nil {

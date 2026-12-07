@@ -190,6 +190,9 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 	}
 	apply := goldenPlan(t)
 	applied := testOperation(t, apply)
+	applied.Executable.SHA256, applied.Executable.Modified = strings.Repeat("a", 64), true
+	testBuild := testBuild
+	testBuild.Executable.SHA256 = strings.Repeat("b", 64)
 	applied.Bindings = []string{"bind-" + strings.Repeat("cd", 16)}
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
@@ -272,7 +275,7 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 		reconciliation.EffectUnknown, reconciliation.BlockUnknown, nil); err != nil {
 		t.Fatal(err)
 	}
-	installed.Modified = true
+	installed.Executable.Modified = true
 	resolution, err := store.StartResolution(ctx, applied.ID, "install-node-01", 1, installed, false)
 	if err != nil || resolution != 1 {
 		t.Fatalf("starting the resolution: %d (%v)", resolution, err)

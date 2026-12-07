@@ -60,7 +60,7 @@ func registerDoneUnder(ctx context.Context, t *testing.T, store *operationstore.
 		Contracts: fixtureContracts(t, plan),
 		Version:   operationstore.OperationVersion, ID: id, Verb: plan.Verb, Context: "alpha", Revision: revision,
 		InputDigest: input, PlanDigest: digest, AutomationDigest: strings.Repeat("b", 64),
-		Closure: exitClosure(), Source: source, Bindings: []string{}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp,
+		Executable: exitBuild().Executable, Closure: exitClosure(), Source: source, Bindings: []string{}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp,
 	}
 	if plan.Verb == reconciliation.Apply {
 		ctx = admitFixtureApply(ctx, t, store, operation, plan)
@@ -117,7 +117,7 @@ func exitClosure() *operationstore.Closure {
 
 // exitBuild is the build each attempt these records start names.
 func exitBuild() operationstore.Build {
-	return operationstore.Build{AutomationDigest: strings.Repeat("b", 64), ContentDigest: strings.Repeat("e", 64)}
+	return operationstore.Build{AutomationDigest: strings.Repeat("b", 64), ContentDigest: strings.Repeat("e", 64), Executable: operationstore.Executable{SHA256: strings.Repeat("c", 64)}}
 }
 
 func writeRecords(t *testing.T, repository *contextfs.Store, write func(context.Context, *operationstore.Store)) {

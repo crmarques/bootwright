@@ -418,13 +418,14 @@ pin nested shapes.
 
 A `contexts` entry of `context list` whose context holds an operation that has
 not completed also carries `unfinished`, with the operation's `id`, `verb` and
-`state` and `build`, the build that registered it as `<version> (<commit>)`, or
-`devel (<commit>)` for one stamped with no version; `build` is omitted when the
-record names no executable. The member is omitted when the context holds no such
+`state` and `build`, the registering build as `<version> (<commit>) sha256:<digest>`.
+The version fallback is `devel (<commit>)` for a source stamp without a
+version. The member is omitted when the context holds no such
 operation. An entry whose current operation could not be read, because its
 directory is lost, its evidence is unreadable or its lock is busy, carries
-`operationsUnreadable: true` and no `unfinished`; the member is omitted
-otherwise, and such a read never fails the listing. An entry whose context is
+`operationsUnreadable: true`. If the registering build is known, `unfinished`
+names it with state `unreadable` and the verb if known. An earlier stamp may
+identify its source without a digest. The read never fails the listing. An entry whose context is
 [damaged](../contexts.md#damaged-contexts) carries `damage`, with its `code`,
 `entry` (relative to the state root), `message` and `exit`, and no
 `unfinished`; the member is omitted for a context with no damage. The listing says nothing

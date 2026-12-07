@@ -69,7 +69,7 @@ func (s *Store) AttemptHistory(ctx context.Context, id, block string) (BlockHist
 		}
 		last = record
 		build := BuildIdentity(record.Build.Executable)
-		if record.Build.Modified && build != "" {
+		if record.Build.Executable.Modified && build != "" {
 			build += " (modified)"
 		}
 		var code string

@@ -569,9 +569,7 @@ func operationStoreFactory(clock systemClock, executable lifecycle.Executable, c
 		store := operationstore.New(records, logs, clock.Now).
 			KeptContracts(operationstore.KeepsHosts, kept...).
 			KeptContracts(operationstore.BlanksRoots, reset...)
-		if !executable.Modified {
-			store.Running(operationstore.Executable{Version: executable.Version, Commit: executable.Commit})
-		}
+		store.Running(executable)
 		return store
 	}
 }

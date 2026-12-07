@@ -1,12 +1,18 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
+	"os"
+	"runtime"
 	"runtime/debug"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/cli"
 	"github.com/crmarques/bootwright/internal/controller"
+	"github.com/crmarques/bootwright/internal/controller/privilege"
+	"github.com/crmarques/bootwright/internal/nativeexec"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -37,5 +43,20 @@ func TestAnOperationRecordsTheBuildTheVersionCommandReports(t *testing.T) {
 	process, _ = interactiveProcess(cli.ClassifyInvocation([]string{"status"}), []string{"status"}, io.Discard, io.Discard, controller.Route{})
 	if want := (lifecycle.Executable{Version: "devel+" + revision + ".dirty", Commit: revision, Modified: true}); process.Executable != want {
 		t.Fatalf("a build stamped with a modified source records %+v, want %+v", process.Executable, want)
+	}
+}
+
+func TestRunningBuildDigestUsesTheExecutingBinary(t *testing.T) {
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		t.Skip("running executable digest is recorded on Linux amd64")
+	}
+	data, err := os.ReadFile(nativeexec.SelfExecutable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(data)
+	want := hex.EncodeToString(sum[:])
+	if got, err := privilege.OperationExecutableDigest(true); err != nil || got != want {
+		t.Fatalf("running executable digest = %s (%v), want %s", got, err, want)
 	}
 }

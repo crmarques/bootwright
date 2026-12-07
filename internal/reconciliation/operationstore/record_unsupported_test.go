@@ -59,7 +59,7 @@ func TestEveryUnreadableRecordRefusesRecordUnsupported(t *testing.T) {
 
 func TestAnUnsupportedAttemptNamesItsWriterBuild(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
-	build := Build{AutomationDigest: digest, ContentDigest: digest, Executable: Executable{Version: "v0.9.0", Commit: "abc123"}}
+	build := Build{AutomationDigest: digest, ContentDigest: digest, Executable: Executable{Version: "v0.9.0", Commit: "abc123", SHA256: strings.Repeat("e", 64)}}
 	data, err := encode(Attempt{Version: AttemptVersion + 1, Block: "alpha", Number: 1, Phase: "running", Build: build,
 		Started: "2026-10-26T00:00:00Z", Updated: "2026-10-26T00:00:00Z"}, MaxAttemptBytes)
 	if err != nil {
@@ -68,9 +68,10 @@ func TestAnUnsupportedAttemptNamesItsWriterBuild(t *testing.T) {
 	for name, running := range map[string]*Executable{"another build": {Version: "v1.0.0", Commit: "def456"}, "no build": nil} {
 		var record Attempt
 		reported := diagnostics.Of(decodeUnder(data, MaxAttemptBytes, &record, running))
+		writer := `build "v0.9.0" at commit "abc123" (sha256:` + strings.Repeat("e", 64) + ")"
 		if len(reported) != 1 || reported[0].Code != "operations.record-unsupported" ||
-			!strings.Contains(reported[0].Message, `build "v0.9.0" at commit "abc123" wrote it`) ||
-			!strings.Contains(reported[0].Remediation, `continue or remove this operation with build "v0.9.0" at commit "abc123"`) {
+			!strings.Contains(reported[0].Message, writer+" wrote it") ||
+			!strings.Contains(reported[0].Remediation, "continue or remove this operation with "+writer) {
 			t.Errorf("%s: refusal = %+v", name, reported)
 		}
 	}
@@ -86,7 +87,7 @@ func TestAnUnsupportedOperationNamingThisExecutableOffersTheReport(t *testing.T)
 	var record Operation
 	reported := diagnostics.Of(decodeUnder(data, MaxOperationBytes, &record, &operation.Executable))
 	if len(reported) != 1 || reported[0].Code != "operations.record-unsupported" ||
-		!strings.Contains(reported[0].Message, `it names build "devel" at commit "abcdef1", this executable`) ||
+		!strings.Contains(reported[0].Message, `it names build "devel" at commit "abcdef1" (sha256:`+strings.Repeat("c", 64)+"), this executable") ||
 		reported[0].Remediation != damagedRecordRemedy || strings.Contains(reported[0].Remediation, "continue or remove") {
 		t.Fatalf("refusal = %+v", reported)
 	}
@@ -110,7 +111,7 @@ func TestAVersionMovedRecordNamesTheBuildThatWritesIt(t *testing.T) {
 	ctx := context.Background()
 	plan := testPlan(t, "alpha")
 	operation := testOperation(t, plan)
-	operation.Executable = Executable{Version: "v0.9.0", Commit: "abc123"}
+	operation.Executable = Executable{Version: "v0.9.0", Commit: "abc123", SHA256: strings.Repeat("e", 64)}
 	written := func(t *testing.T, record any, maximum int) []byte {
 		data, err := encode(record, maximum)
 		if err != nil {

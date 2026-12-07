@@ -55,8 +55,8 @@ type unfinishedOperations struct {
 
 func (u unfinishedOperations) Unfinished(ctx context.Context, name string) (*contexts.Unfinished, error) {
 	found, unfinished, err := lifecycle.ReadUnfinished(ctx, u.workspace, u.operations, name)
-	if err != nil || !unfinished {
+	if !unfinished && found.ID == "" {
 		return nil, err
 	}
-	return &contexts.Unfinished{Operation: found.ID, Verb: found.Verb, State: found.State, Build: found.Build}, nil
+	return &contexts.Unfinished{Operation: found.ID, Verb: found.Verb, State: found.State, Build: found.Build}, err
 }

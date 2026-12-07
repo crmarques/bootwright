@@ -66,7 +66,7 @@ func testOperation(t *testing.T, plan reconciliation.Plan) Operation {
 		Version:   OperationVersion, ID: "op-" + strings.Repeat("ab", 16), Verb: plan.Verb,
 		Context: "example", Revision: "rev-" + strings.Repeat("ef", 16),
 		InputDigest: strings.Repeat("1", 64), PlanDigest: digest, AutomationDigest: strings.Repeat("2", 64),
-		Executable: Executable{Version: "devel", Commit: "abcdef1"},
+		Executable: Executable{Version: "devel", Commit: "abcdef1", SHA256: strings.Repeat("c", 64)},
 		Closure:    &Closure{Digest: strings.Repeat("3", 64), Python: "3.14", Ansible: "2.21.4"},
 		Bindings:   []string{}, State: reconciliation.OperationRunning,
 		Created: "2026-09-11T12:00:00Z", Updated: "2026-09-11T12:00:00Z",
@@ -89,7 +89,7 @@ func registerFixture(store *Store, ctx context.Context, operation Operation, pla
 // testBuild is the build that registered testOperation, running its blocks.
 var testBuild = Build{
 	AutomationDigest: strings.Repeat("2", 64), ContentDigest: strings.Repeat("a", 64),
-	Executable: Executable{Version: "devel", Commit: "abcdef1"},
+	Executable: Executable{Version: "devel", Commit: "abcdef1", SHA256: strings.Repeat("c", 64)},
 }
 
 func newStore(t *testing.T) (*Store, *memoryArea) {
@@ -836,7 +836,7 @@ func TestAnAttemptAndItsResolutionNameTheBuildTheyRanUnder(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := Build{AutomationDigest: strings.Repeat("4", 64), ContentDigest: testBuild.ContentDigest,
-		Executable: Executable{Version: "1.5.0", Commit: "0123abc"}, Modified: true}
+		Executable: Executable{Version: "1.5.0", Commit: "0123abc", SHA256: strings.Repeat("d", 64), Modified: true}}
 	if _, err := store.StartAttempt(ctx, operation.ID, "alpha", testBuild); err != nil {
 		t.Fatal(err)
 	}
@@ -877,7 +877,7 @@ func TestAnAdoptedStartNamesTheBuildThatAdoptsIt(t *testing.T) {
 	plan := testPlan(t, "alpha")
 	operation := testOperation(t, plan)
 	adopting := Build{AutomationDigest: strings.Repeat("4", 64), ContentDigest: testBuild.ContentDigest,
-		Executable: Executable{Version: "1.5.0", Commit: "0123abc"}}
+		Executable: Executable{Version: "1.5.0", Commit: "0123abc", SHA256: strings.Repeat("d", 64)}}
 	for name, interrupted := range map[string]Build{"under another build": testBuild} {
 		t.Run(name, func(t *testing.T) {
 			store, area := newStore(t)
@@ -927,9 +927,13 @@ func TestAStartRefusesAnInvalidBuild(t *testing.T) {
 	plan := testPlan(t, "alpha")
 	operation := testOperation(t, plan)
 	for name, mutate := range map[string]func(*Build){
-		"a short automation digest":    func(build *Build) { build.AutomationDigest = strings.Repeat("2", 63) },
-		"an uppercase content digest":  func(build *Build) { build.ContentDigest = strings.Repeat("A", 64) },
-		"no content digest":            func(build *Build) { build.ContentDigest = "" },
+		"a short automation digest":   func(build *Build) { build.AutomationDigest = strings.Repeat("2", 63) },
+		"an uppercase content digest": func(build *Build) { build.ContentDigest = strings.Repeat("A", 64) },
+		"no content digest":           func(build *Build) { build.ContentDigest = "" },
+		"no executable digest":        func(build *Build) { build.Executable.SHA256 = "" },
+		"an uppercase executable digest": func(build *Build) {
+			build.Executable.SHA256 = strings.Repeat("A", 64)
+		},
 		"an overlong commit":           func(build *Build) { build.Executable.Commit = strings.Repeat("c", maxIdentifier+1) },
 		"an overlong version":          func(build *Build) { build.Executable.Version = strings.Repeat("v", maxIdentifier+1) },
 		"a version that is not UTF-8":  func(build *Build) { build.Executable.Version = "devel\xff" },

@@ -98,5 +98,5 @@ func anotherBuildOf(operation operationstore.Operation, steps []PlanStep) *Anoth
 	if len(running) == 0 {
 		return nil
 	}
-	return &AnotherBuild{RegisteredBy: buildIdentity(operation.Executable), Steps: running}
+	return &AnotherBuild{RegisteredBy: operationstore.BuildIdentity(operation.Executable), Steps: running}
 }
