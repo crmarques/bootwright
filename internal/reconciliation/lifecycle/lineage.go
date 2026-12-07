@@ -20,6 +20,10 @@ type lineageMember struct {
 
 type lineage []lineageMember
 
+func readLineageMember(record operationstore.LineageMember) lineageMember {
+	return lineageMember{operation: record.Operation, plan: record.Plan, takenBack: record.TakenBack}
+}
+
 func lineageOf(ctx context.Context, store recordReader, head lineageMember) (lineage, error) {
 	members, err := operationstore.WalkLineage(ctx, store, head.operation, head.plan)
 	if err != nil {
@@ -27,9 +31,9 @@ func lineageOf(ctx context.Context, store recordReader, head lineageMember) (lin
 	}
 	chain := make(lineage, 0, len(members))
 	for _, earlier := range members[:len(members)-1] {
-		member := lineageMember{operation: earlier.Operation, plan: earlier.Plan, takenBack: earlier.TakenBack}
-		if earlier.Operation.Verb == reconciliation.Apply {
-			member.states, err = store.BlockStates(ctx, earlier.Operation.ID, earlier.Plan)
+		member := readLineageMember(earlier)
+		if member.operation.Verb == reconciliation.Apply {
+			member.states, err = store.BlockStates(ctx, member.operation.ID, member.plan)
 			if err != nil {
 				return nil, err
 			}
@@ -632,8 +636,7 @@ func replacedChain(ctx context.Context, store recordReader, operation operations
 	}
 	var chain lineage
 	for index := len(members) - 1; index >= 0; index-- {
-		member := members[index]
-		chain = append(chain, lineageMember{operation: member.Operation, plan: member.Plan})
+		chain = append(chain, readLineageMember(members[index]))
 	}
 	return chain, nil
 }

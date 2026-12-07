@@ -21,7 +21,7 @@ const lifecycleDirectory = "../../internal/reconciliation/lifecycle"
 func lifecycleFileClasses() map[string]string {
 	return map[string]string{
 		"admin_credential_run.go": "executor", "admin_credentials.go": "executor", "sign_on.go": "executor", "day_two.go": "executor", "admin_password.go": "reader",
-		"additive.go": "planner", "admit_change.go": "planner", "apply_scope.go": "planner", "authorization.go": "planner", "authorization_grammar.go": "planner", "erase_relaxation.go": "planner", "erase_relaxation_grammar.go": "planner", "claims.go": "planner", "commands.go": "planner", "next.go": "planner", "compile_cache.go": "planner",
+		"additive.go": "planner", "admit_change.go": "planner", "apply_scope.go": "planner", "authorization.go": "planner", "authorization_grammar.go": "planner", "erase_relaxation.go": "planner", "erase_relaxation_grammar.go": "planner", "claims.go": "planner", "commands.go": "planner", "next.go": "planner", "compile_cache.go": "planner", "plan_sites.go": "planner",
 		"contradictions.go": "planner", "decision.go": "planner", "graph.go": "planner", "lineage.go": "planner", "lineage_removal.go": "planner", "remains.go": "reader",
 		"operation_plan.go": "planner", "other_build.go": "planner", "planning.go": "planner", "presentation.go": "planner",
 		"block_facts.go": "planner", "refusals_template.go": "planner", "removal_inverse.go": "planner", "removal_dispositions.go": "planner", "removal_order.go": "planner", "removal_phases.go": "planner", "consumer_edges.go": "planner", "kept_modes.go": "planner", "host_needs.go": "planner", "removal_plan.go": "planner", "removal_recorded.go": "planner", "reservations.go": "planner", "reservations_plan.go": "planner", "secret_references.go": "planner",
@@ -35,6 +35,7 @@ func lifecycleFileClasses() map[string]string {
 		"diff.go": "reader", "diff_verdict.go": "reader", "diff_attribution.go": "reader", "diff_compare.go": "reader", "diff_overlay.go": "reader", "diff_observe.go": "reader", "shared_readings.go": "reader", "handoff.go": "reader",
 		"outdated_clients.go": "reader", "field_projection.go": "reader", "status.go": "reader", "status_live.go": "reader", "status_readiness.go": "reader",
 		"history.go": "reader", "resolution_proof.go": "reader", "update_policy.go": "reader", "capacity.go": "reader",
+		"diff_coverage.go": "reader", "machine_progress.go": "reader", "standing.go": "reader", "field_coverage.go": "shared", "detail_refusal.go": "shared",
 		"secret_holds.go": "reader", "status_resources.go": "reader", "unresolved.go": "reader",
 		"binding_proof.go": "shared", "byte_progress.go": "shared", "command.go": "shared", "contract_guard.go": "shared", "contracts.go": "shared", "derivations.go": "shared", "execution_contracts.go": "shared", "produced_inputs.go": "shared", "remedies.go": "shared",
 		"reproof.go": "shared", "requests.go": "shared", "service.go": "shared", "support.go": "shared",
@@ -67,6 +68,9 @@ func lifecycleForbiddenCalls() []string {
 		"Apply", "Destroy", "Observe", "ObserveRemoval", "Quiescent", "Keep",
 		"PublishEvidence", "Reserve", "Claim", "ReleaseReservations", "ReproveReservations", "ClientArea",
 		"SealClientArea", "RetireToolAreas", "RetainDependencies", "Secrets",
+		// Contracts and Readiness supply planner inputs without making changes.
+		"Options.DriveMachine", "Options.BeginInvocation", "Options.BeginPrompts", "Options.Pause",
+		"Options.ProveUpdateScalar", // Retain the guard if the scalar proof option is introduced.
 	}
 }
 
@@ -111,6 +115,7 @@ type lifecycleTypes struct {
 	fields     map[string]map[string]string
 	embedded   map[string][]string
 	named      map[string]bool
+	functions  map[string]string
 	interfaces map[string]bool
 	results    map[string][]string
 }
@@ -168,7 +173,7 @@ func loadLifecycleGraph(t *testing.T) *lifecycleGraph {
 func lifecycleGraphOf(files map[string]*ast.File) *lifecycleGraph {
 	types := lifecycleTypes{
 		fields: map[string]map[string]string{}, embedded: map[string][]string{}, named: map[string]bool{},
-		interfaces: map[string]bool{}, results: map[string][]string{},
+		functions: map[string]string{}, interfaces: map[string]bool{}, results: map[string][]string{},
 	}
 	graph := &lifecycleGraph{funcs: map[string]*lifecycleFunc{}, edges: map[string][]string{}, ports: map[string]map[string]bool{}, handles: map[string]bool{}}
 	for _, name := range sortedKeys(files) {
@@ -265,7 +270,9 @@ func (types lifecycleTypes) collect(declared *ast.GenDecl) {
 		name := typed.Name.Name
 		types.named[name] = true
 		params := lifecycleParamNames(typed.TypeParams)
-		switch body := typed.Type.(type) {
+		switch body := ast.Unparen(typed.Type).(type) {
+		case *ast.FuncType, *ast.Ident:
+			types.functions[name] = lifecycleTypeName(typed.Type)
 		case *ast.InterfaceType:
 			types.interfaces[name] = true
 			for _, method := range body.Methods.List {
@@ -317,6 +324,8 @@ func lifecycleResults(list *ast.FieldList, params map[string]bool) []string {
 
 func lifecycleTypeName(expression ast.Expr) string {
 	switch typed := expression.(type) {
+	case *ast.FuncType:
+		return "func"
 	case *ast.Ident:
 		return typed.Name
 	case *ast.StarExpr:
@@ -334,26 +343,9 @@ func lifecycleTypeName(expression ast.Expr) string {
 	}
 }
 
-// owner returns the declared type that supplies the method name for kind: kind
-// itself, or an embedded type (recursively) that promotes it.
 func (types lifecycleTypes) owner(kind, name string) (string, bool) {
-	return types.ownerSeen(kind, name, map[string]bool{})
-}
-
-func (types lifecycleTypes) ownerSeen(kind, name string, seen map[string]bool) (string, bool) {
-	if _, ok := types.results[kind+"."+name]; ok {
-		return kind, true
-	}
-	if seen[kind] {
-		return "", false
-	}
-	seen[kind] = true
-	for _, embedded := range types.embedded[kind] {
-		if owner, ok := types.ownerSeen(embedded, name, seen); ok {
-			return owner, true
-		}
-	}
-	return "", false
+	owner, _, method := types.selector(kind, name)
+	return owner, method
 }
 
 func (types lifecycleTypes) interfaceMethods(contract string, seen map[string]bool) []string {
@@ -373,22 +365,44 @@ func (types lifecycleTypes) interfaceMethods(contract string, seen map[string]bo
 	return methods
 }
 
-func (types lifecycleTypes) fieldType(kind, name string, seen map[string]bool) (string, bool) {
-	if fields, ok := types.fields[kind]; ok {
-		if found, ok := fields[name]; ok {
-			return found, true
+// selector finds a field or method at the shallowest embedding depth. In
+// compiled code, an ambiguous selector cannot refer to either declaration.
+func (types lifecycleTypes) selector(kind, name string) (owner, fieldKind string, method bool) {
+	seen := map[string]bool{}
+	for level := []string{kind}; len(level) != 0; {
+		var next []string
+		for _, candidate := range level {
+			if seen[candidate] {
+				continue
+			}
+			seen[candidate] = true
+			if field, found := types.fields[candidate][name]; found {
+				return candidate, field, false
+			}
+			if _, found := types.results[candidate+"."+name]; found {
+				return candidate, "", true
+			}
+			next = append(next, types.embedded[candidate]...)
 		}
+		level = next
 	}
-	if seen[kind] {
-		return "", false
-	}
-	seen[kind] = true
-	for _, embedded := range types.embedded[kind] {
-		if found, ok := types.fieldType(embedded, name, seen); ok {
-			return found, true
+	return "", "", false
+}
+
+func (types lifecycleTypes) isFunction(kind string) bool {
+	// A function signature is represented by the reserved word func.
+	// Package declarations can name that signature through other types.
+	for range len(types.functions) + 1 {
+		if kind == "func" {
+			return true
 		}
+		base, declared := types.functions[kind]
+		if !declared {
+			return false
+		}
+		kind = base
 	}
-	return "", false
+	return false
 }
 
 func (types lifecycleTypes) holdsTransaction(kind string, seen map[string]bool) bool {
@@ -500,8 +514,8 @@ func (types lifecycleTypes) typeOf(expression ast.Expr, scope *lifecycleScope) (
 		if _, declared := types.fields[owner]; !declared {
 			return ".", true
 		}
-		kind, ok := types.fieldType(owner, typed.Sel.Name, map[string]bool{})
-		return kind, ok && kind != "?"
+		_, kind, method := types.selector(owner, typed.Sel.Name)
+		return kind, !method && kind != "" && kind != "?"
 	case *ast.CallExpr:
 		if kinds := types.callResults(typed, scope); len(kinds) == 1 && kinds[0] != "?" {
 			return kinds[0], true
@@ -577,23 +591,23 @@ func (linker *lifecycleLinker) declare(scope *lifecycleScope, list *ast.FieldLis
 	}
 }
 
-// resolve returns the declared functions a selector may call, and whether the
-// call goes through a port: a receiver of unknown type or one of a
-// package-declared interface (directly or promoted by an embedded interface).
+// resolve returns the declared functions a selector may call and the name of
+// any port it calls through. Ports include receivers of unknown type,
+// package-declared interfaces and function-typed fields.
 // A receiver whose declared struct type is evident resolves to that type's
 // method alone, found through embedded fields; an interface or unknown
 // receiver over-approximates to every declared method with that name.
-func (linker *lifecycleLinker) resolve(selector *ast.SelectorExpr, scope *lifecycleScope) ([]string, bool) {
+func (linker *lifecycleLinker) resolve(selector *ast.SelectorExpr, scope *lifecycleScope) ([]string, string) {
 	name := selector.Sel.Name
 	types, graph := linker.types, linker.graph
 	if identifier, ok := selector.X.(*ast.Ident); ok {
 		if _, bound := scope.lookup(identifier.Name); !bound {
 			if linker.function.imports[identifier.Name] {
-				return nil, false
+				return nil, ""
 			}
 			if types.named[identifier.Name] {
 				if types.interfaces[identifier.Name] {
-					return linker.implementing(identifier.Name, name), true
+					return linker.implementing(identifier.Name, name), name
 				}
 				return linker.promoted(identifier.Name, name)
 			}
@@ -602,22 +616,27 @@ func (linker *lifecycleLinker) resolve(selector *ast.SelectorExpr, scope *lifecy
 	kind, known := types.typeOf(selector.X, scope)
 	switch {
 	case !known:
-		return graph.every(name), true
+		return graph.every(name), name
 	case types.interfaces[kind]:
-		return linker.implementing(kind, name), true
+		return linker.implementing(kind, name), name
 	}
 	return linker.promoted(kind, name)
 }
 
-func (linker *lifecycleLinker) promoted(kind, name string) ([]string, bool) {
-	owner, found := linker.types.owner(kind, name)
+func (linker *lifecycleLinker) promoted(kind, name string) ([]string, string) {
+	owner, fieldKind, method := linker.types.selector(kind, name)
 	switch {
-	case !found:
-		return nil, false
+	case owner == "":
+		return nil, ""
+	case !method:
+		if linker.types.isFunction(fieldKind) {
+			return nil, owner + "." + name
+		}
+		return nil, ""
 	case linker.types.interfaces[owner]:
-		return linker.implementing(owner, name), true
+		return linker.implementing(owner, name), name
 	}
-	return linker.graph.method(owner, name), false
+	return linker.graph.method(owner, name), ""
 }
 
 func (linker *lifecycleLinker) implementing(contract, name string) []string {
@@ -742,8 +761,8 @@ func (linker *lifecycleLinker) visit(visited ast.Node, scope *lifecycleScope) bo
 		}
 	case *ast.SelectorExpr:
 		callees, port := linker.resolve(typed, scope)
-		if port {
-			linker.graph.ports[linker.key][typed.Sel.Name] = true
+		if port != "" {
+			linker.graph.ports[linker.key][port] = true
 		}
 		for _, callee := range callees {
 			linker.callees[callee] = true
@@ -919,7 +938,23 @@ type store interface{ MutateLifecycle() error }
 
 type executes interface{ execute() }
 
-type Service struct{ store store }
+type Service struct {
+	store store
+	options Options
+}
+
+type Options struct {
+	DriveMachine func()
+	BeginInvocation InvocationStarter
+}
+
+type InvocationStarter = (BeginInvocation)
+
+type BeginInvocation func()
+
+type hooks struct{ drive func(*Service) }
+
+type worker struct{ hooks }
 
 type wrapper struct{ *Service }
 
@@ -953,6 +988,14 @@ func helper(s *Service) { s.direct() }
 
 func (s *Service) throughPort() { _ = s.store.MutateLifecycle() }
 
+func (s *Service) throughFunctionField() { s.options.DriveMachine() }
+
+func (s *Service) throughNamedFunctionField() { s.options.BeginInvocation() }
+
+func (s *Service) throughShadowingMethod(w worker) { w.drive(s) }
+
+func (w worker) drive(s *Service) { s.execute() }
+
 func (s *Service) holding(state holder) {}
 
 func (s *Service) run() { s.planFrom() }
@@ -963,8 +1006,9 @@ func (s *Service) runClean() { s.execute() }
 // TestLifecyclePartitionRefusesWhatItGuards proves the partition rules on a
 // planted package: each planner entry reaches the effect through the call
 // form its name says (directly, through an interface, an embedded field, a
-// receiver of unknown type, a closure or a package function), through a port,
-// or takes a Transaction; an exempted call and edge pass and a stale exemption
+// receiver of unknown type, a closure or a package function), through an
+// interface method or function-typed field, or takes a Transaction. An
+// exempted call and edge pass and a stale exemption
 // fails; and an executor entry that re-plans fails where one that executes
 // passes.
 func TestLifecyclePartitionRefusesWhatItGuards(t *testing.T) {
@@ -974,7 +1018,7 @@ func TestLifecyclePartitionRefusesWhatItGuards(t *testing.T) {
 	}
 	graph := lifecycleGraphOf(map[string]*ast.File{"fixture.go": syntax})
 	sinks := map[string]bool{"Service.execute": true}
-	forbidden := []string{"MutateLifecycle"}
+	forbidden := lifecycleForbiddenCalls()
 	effect := func(chain ...string) []string {
 		return []string{"planner reaches effect Service.execute: " + strings.Join(append(chain, "Service.execute"), " -> ")}
 	}
@@ -991,6 +1035,9 @@ func TestLifecyclePartitionRefusesWhatItGuards(t *testing.T) {
 		{"Service.throughClosure", nil, nil, effect("Service.throughClosure")},
 		{"Service.throughHelper", nil, nil, effect("Service.throughHelper", "helper", "Service.direct")},
 		{"Service.throughPort", nil, nil, []string{"planner reaches Service.throughPort, which calls MutateLifecycle: Service.throughPort"}},
+		{"Service.throughFunctionField", nil, nil, []string{"planner reaches Service.throughFunctionField, which calls Options.DriveMachine: Service.throughFunctionField"}},
+		{"Service.throughNamedFunctionField", nil, nil, []string{"planner reaches Service.throughNamedFunctionField, which calls Options.BeginInvocation: Service.throughNamedFunctionField"}},
+		{"Service.throughShadowingMethod", nil, nil, effect("Service.throughShadowingMethod", "worker.drive")},
 		{"Service.holding", nil, nil, []string{"planner reaches Service.holding, which takes a Transaction: Service.holding"}},
 		{"Service.throughPort", nil, []string{"Service.throughPort:MutateLifecycle"}, nil},
 		{"Service.direct", []string{"Service.direct>Service.execute"}, nil, nil},

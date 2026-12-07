@@ -27,7 +27,7 @@ func restoredLineage(ctx context.Context, store recordReader, removal operations
 	if err != nil {
 		return nil, err
 	}
-	return append(held, lineageMember{operation: restored.Operation, plan: restored.Plan, takenBack: restored.TakenBack}), nil
+	return append(held, readLineageMember(restored)), nil
 }
 
 type restorePlan struct {

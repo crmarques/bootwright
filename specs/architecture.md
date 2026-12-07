@@ -1618,11 +1618,15 @@ owning spec, which names the check.
   floor no name was measured for. A refreshed floor sits a margin below the
   figure, which absorbs a run-to-run variation; a refresh never lowers one.
   Code that runs only in a child process counts as unrun.
-- Hold the lifecycle's planner and executor apart, the operation plan being the
-  only hand-off from one to the other: `TestLifecyclePlannerReachesNoEffect`,
-  `TestLifecycleExecutorNeverReplans` and `TestLifecycleFilesAreClassified` in
-  `test/architecture/lifecycle_partition_test.go` walk the package's call graph,
-  and `TestOperationPlanHoldsNoHandles` in
+- Hold the lifecycle's planner and executor apart. The operation plan is the
+  only hand-off. `TestLifecyclePlannerReachesNoEffect`
+  and `TestLifecycleExecutorNeverReplans` in
+  `test/architecture/lifecycle_partition_test.go` walk the package's call graph.
+  The planner check traces effect calls through interface methods and
+  function-typed fields, including fields whose function type is named in the
+  package. `TestLifecycleFilesAreClassified` checks that every file has a role
+  label. The two call-graph checks determine allowed calls.
+  `TestOperationPlanHoldsNoHandles` in
   `internal/reconciliation/lifecycle/operation_plan_test.go` keeps the plan free
   of ports, functions, channels and secret material.
 - `make quick` tests, besides the fitness packages under `test/`, each package
