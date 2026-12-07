@@ -3226,9 +3226,9 @@ and are open; an answer that adopts new work opens its item.
 | Q128 | Is the stretch NVMe-oF refusal at ceph.md's stretch services stated on a vendor requirement? | (a) Restate it on a Bootwright-owned basis, such as gateway placement per data site, and widen the vendor-support lint to vendor-attributed requirements.; (b) Keep the vendor-cited reason pending D203's review. | (a), reviewed with D203. | [D203](#d203) | open |
 | Q129 | Does a shut-off foreign guest that references a retiring libvirt network or bridge refuse its removal? | (a) Refuse when any foreign domain, shut off included, references it.; (b) Refuse only for domains that are not shut off, accepting that a shut-off one loses its start path. An unreadable inventory refuses under either answer. | (a) | [B567](delivered.md#b567) | open |
 | Q130 | How does a context prove ownership across a recreation under the same name? | (a) Mint a random incarnation, persist it atomically, bind every ownership proof to it, and refuse old stores and marks with a named retirement path.; (b) Keep name-derived ownership with the D155 warning. | (a), with the cut-over and whole-store restore defined before code. | [B568](#b568) | answered by [D298](#d298) |
-| Q131 | Does an interrupted Ceph enrollment continue forward? | (a) Continue only from a matching frozen request, durable per-host receipts and live FSID, host and daemon proofs; unrecorded native state stays unknown.; (b) Keep refusing; the abandoning purge stays the only exit. | (a), with its journal states and commit points defined first. | [B659](m2.md#b659) | open |
-| Q132 | How does a host with partial OSD DB/WAL metadata recover? | (a) Classify first, then a journaled clear of narrowly enumerated owned shapes whose device identity is proved.; (b) A documented operator repair procedure only; Bootwright keeps refusing. | (a), narrowly; foreign or unknown metadata keeps refusing. | [B662](m2.md#b662) | open |
-| Q133 | Is owned storage removed while its hosts survive? | (a) Per family, with client quiescence or fencing, exact native inverses and data-loss authorization, one family per slice.; (b) Keep refusing removal while hosts survive. | (a), incrementally, after primary-source research. | [B491](m2.md#b491) | open |
+| Q131 | Does an interrupted Ceph enrollment continue forward? | (a) Continue only from a matching frozen request, durable per-host receipts and live FSID, host and daemon proofs; unrecorded native state stays unknown.; (b) Keep refusing; the abandoning purge stays the only exit. | (a), with its journal states and commit points defined first. | [B659](m2.md#b659) | answered by [D306](#d306) |
+| Q132 | How does a host with partial OSD DB/WAL metadata recover? | (a) Classify first, then a journaled clear of narrowly enumerated owned shapes whose device identity is proved.; (b) A documented operator repair procedure only; Bootwright keeps refusing. | (a), narrowly; foreign or unknown metadata keeps refusing. | [B662](m2.md#b662) | answered by [D306](#d306) |
+| Q133 | Is owned storage removed while its hosts survive? | (a) Per family, with client quiescence or fencing, exact native inverses and data-loss authorization, one family per slice.; (b) Keep refusing removal while hosts survive. | (a), incrementally, after primary-source research. | [B491](m2.md#b491) | answered by [D306](#d306) |
 | Q134 | What does a supported store restore guarantee about rolled-back seal counters? | (a) An explicit complete-store restore that validates a coherent snapshot and activates a fresh sealing key before any write.; (b) (a) plus an external monotonic anchor that detects out-of-band rollback.; (c) Keep no supported restore. | (a) | [B103](#b103) | open |
 
 ### B1611
@@ -10013,3 +10013,36 @@ changed paths and risk. Release qualification carries the widest in-tree
 suite. See the [verification tiers](../../.agents/skills/code-implementation/references/verification.md).
 Delivers X1067 and revises D223's requirement to run the full gate on every
 integration.
+
+### D306
+
+**owner** (2026-12-07), after reviewing the Phase 8 and 9 choices and
+alternatives: “I accept recommendations. Proceed”. This authorizes local
+implementation of [audit 010](../../audits/010-lifecycle-coherence/report-fable.md)
+phases 8 and 9, in package order. WP8.1 governs the integration workflow.
+X1068 through X1134 track WP8.2 through WP8.68. X1135 through X1161
+track WP9.1 through WP9.27. [D299](#d299) and
+[D304](#d304) remain in force. Phase 8 implementation can be prepared in
+isolation while [B2084](m1.md#b2084) remains pending. Window B's lab rehearsal,
+owner drain date, old-build drain and owner acceptance follow the audit. Phase
+9 starts after Window B lands on main, and any package that relies on a
+failed acceptance part waits for that part's rerun.
+
+| Decisions | Accepted choice |
+| --- | --- |
+| OD38, OD61, OD62 | Proved object-scoped take-back, forward Secret rotation on surviving holders, and UID-checked online removal of one add-on. OD62 selects Q32(c) for Window B. |
+| OD53, OD54 | Fingerprint capability contracts and rendered built-in add-on content. |
+| OD55–OD57 | Restore found power after interrupted work; retain provided settings and release their rollback records, with explicit adoption of foreign records; require explicit provided-host renaming. |
+| OD58–OD60 | Erase requested discovered roots only by proved recorded identity, amending D275(3); confirm withdrawal of access material for a surviving released cluster; confirm loss of credentials handed out beyond the plan. |
+| OD63–OD66 | Keep a checked summary after whole destroy and use rolling retention under D304; raise a stage to its latest prerequisite; keep D299's graph-only ordering for independent installs; refuse host bootstrap cycles at compile. |
+| OD67–OD72, OD75 | Verify signatures of all mirrored releases; check and record firewall package signers; route public registry origins through the mirror; journal actor UID and login; exclude checkout paths from revision identity; cancel on first interrupt with declared grace; generate the stop catalog from Go with one rename. |
+| OD96–OD100 | Resume Ceph enrollment from a matching frozen request, receipts and live proofs; allow narrowly proved, journaled OSD DB/WAL recovery; fence and remove owned Ceph resources incrementally after native research and with data-loss approval; store the least-privilege LDAP bind password in the gateway service; use managed DNS publications or a read-only resolution check. These answer Q131–Q133(a), Q154(a) and Q43(a). |
+| OD73, OD101 | Charge the full configured memory of marked libvirt domains, with thin-disk overcommit explicit. Prefer VM anti-affinity and qualify one-node loss before adding the capacity report, answering Q147(a) with (c) later. |
+| OD74, OD76–OD78 | Bind unattended typed authorizations to a reviewed plan digest, rename once after the glossary, put rule IDs on table rows and Held by lines, and then split the lifecycle spec when live acceptance eases. |
+| OD79–OD82, OD84 | Start production readiness after Window B; use advisory nightly host simulation; keep safety rules in specs with tests; keep the two registry login consumers; retire Secret ID reservations that compacted retained records no longer reference. |
+
+Alternatives are recorded in the [audit's owner decisions](../../audits/010-lifecycle-coherence/report-fable.md)
+and in D299 and D304. The owning contracts are [contexts](../contexts.md),
+[reconciliation](../state-reconciliation.md), [CLI output](../cli/output.md)
+and [security](../security.md). Operator effects, release and push require
+separate authorization.
