@@ -138,6 +138,9 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 	if err := validateRegistration(operation); err != nil {
 		return err
 	}
+	if err := s.checkLinks(ctx, operation); err != nil {
+		return err
+	}
 	digest, err := plan.Digest()
 	if err != nil {
 		return err
@@ -867,6 +870,10 @@ func (s *Store) UpdateOperation(ctx context.Context, operation Operation) error 
 	var previous Operation
 	if err := decodeUnder(expected, MaxOperationBytes, &previous, s.running); err != nil {
 		return err
+	}
+	if operation.Source != previous.Source || operation.Predecessor != previous.Predecessor ||
+		operation.Restores != previous.Restores || operation.Replaces != previous.Replaces {
+		return defectError("an operation update cannot change its registration links")
 	}
 	operation.PreviousPublished, operation.ApplyInvocation = previous.PreviousPublished, previous.ApplyInvocation
 	if err := validateOperation(operation); err != nil {

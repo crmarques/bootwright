@@ -826,7 +826,28 @@ secret bindings, durable state and log-fault flag. The `operation.json` of a
 removal that replaces or widens another removal also names that removal
 (`replaces`),
 and an apply that adds to a completed one names it (`predecessor`), each an
-optional member, below. `plan.json` is the
+optional member, below.
+
+#### Registration links
+
+Registration checks those links against
+`previousPublished` before writing the plan, record or index. A contradiction
+refuses `operations.defect`.
+
+| Registration | Required links |
+| --- | --- |
+| Fresh apply | No `predecessor`, `restores`, `source` or `replaces`. |
+| Additive apply | `predecessor` names the previously published apply. |
+| Restoring apply | `restores` names the previously published completed staged destroy, and `predecessor` is that destroy's `source`. |
+| Fresh destroy | `source` names the previously published apply, with no `replaces`. |
+| Replacement destroy | `replaces` names the previously published destroy and both name the same `source`. |
+
+An apply has no `source` or `replaces`. After registration, an operation
+update preserves its links.
+
+#### Frozen plans and block records
+
+`plan.json` is the
 immutable frozen plan: every block with its
 description, dependencies, impacts, presentation groups, resolved
 implementation identity, content digest and canonical secret-free request, and
@@ -907,8 +928,8 @@ revision of each operation reachable from the current index, alongside the
 A ready context without desired input has an empty selection history. The read takes
 the shared root hold. Each registration records the operation previously
 published by the index, including across a completed destroy and a fresh
-apply. The first registration writes an empty `previousPublished`. This link
-carries chronology only: ownership and removal read `source`, `predecessor`,
+apply. The first registration writes an empty `previousPublished`. After
+registration, this link carries chronology. Ownership and removal read `source`, `predecessor`,
 `replaces` and `restores` ([step life](#step-life)), never it. History walks published, source, predecessor, restore and replacement
 links and reports linked operations before the ones that refer to them. The
 result includes those links, the floor and cluster scope of each staged
@@ -1129,7 +1150,7 @@ Machine access and power read the engine's decision state through
 | `.closure.digest` | required | its identity over the runtime lock and interpreter ABI |
 | `.closure.python` | required | the interpreter ABI release |
 | `.closure.ansible` | required | the ansible-core release |
-| `.previousPublished` | required; may be empty, empty for the first registration | the operation the index published before this one, chronology only |
+| `.previousPublished` | required; may be empty, empty for the first registration | the operation the index published before this one, checked at [registration](#registration-links) and retained for chronology |
 | `.applyInvocation` | optional: absent means a destroy; an apply carries it | the [invocation receipt](#reading-operation-history) sequence that registered it |
 | `.source` | required; may be empty, a destroy names its source | the applied operation a destroy removes |
 | `.replaces` | optional: absent means it replaces no removal | the failed removal a fresh removal replaces or widens |

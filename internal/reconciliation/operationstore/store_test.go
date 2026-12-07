@@ -275,8 +275,14 @@ func TestDestroyOperationRequiresItsSource(t *testing.T) {
 		t.Fatal("a destroy registered without the applied operation it removes")
 	}
 	operation.Source = "op-" + strings.Repeat("11", 16)
+	requireLinkStop(t, registerFixture(store, ctx, operation, inverse), operationsDefect.Code)
+	applied := testOperation(t, plan)
+	applied.ID = operation.Source
+	if err := registerFixture(store, ctx, applied, plan); err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
 	if err := registerFixture(store, ctx, operation, inverse); err != nil {
-		t.Fatal(err)
+		t.Fatal(diagnostics.Of(err))
 	}
 }
 
@@ -326,6 +332,10 @@ func TestAReplacingRemovalNamesWhatItReplaces(t *testing.T) {
 			}
 			operation, frozen := arrange()
 			err := registerFixture(store, ctx, operation, frozen)
+			if operation.Verb == reconciliation.Apply {
+				requireLinkStop(t, err, operationsDefect.Code)
+				return
+			}
 			if !reflect.DeepEqual(diagnostics.Of(err), diagnostics.Of(recordError("lifecycle operation replacement is invalid"))) {
 				t.Fatalf("a removal replacing %s registered: %v", name, diagnostics.Of(err))
 			}
@@ -337,6 +347,18 @@ func TestAReplacingRemovalNamesWhatItReplaces(t *testing.T) {
 			t.Fatal(err)
 		}
 		operation, frozen := removal()
+		applied := testOperation(t, plan)
+		applied.ID = operation.Source
+		if err := registerFixture(store, ctx, applied, plan); err != nil {
+			t.Fatal(diagnostics.Of(err))
+		}
+		if replaces != "" {
+			previous := operation
+			previous.ID = replaces
+			if err := registerFixture(store, ctx, previous, frozen); err != nil {
+				t.Fatal(diagnostics.Of(err))
+			}
+		}
 		operation.Replaces = replaces
 		if err := registerFixture(store, ctx, operation, frozen); err != nil {
 			t.Fatal(err)
@@ -1779,7 +1801,8 @@ func TestTheRefusalsAtTheRetainedOperationBoundAreKnownAsSuch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	apply := "op-" + strings.Repeat("cd", 16)
+	applied := testOperation(t, plan)
+	candidate := "op-" + strings.Repeat("cd", 16)
 	for bound, fill := range map[string]func(*memoryArea){
 		"directories": func(area *memoryArea) {
 			for index := range MaxOperations {
@@ -1794,18 +1817,21 @@ func TestTheRefusalsAtTheRetainedOperationBoundAreKnownAsSuch(t *testing.T) {
 		"bytes": func(area *memoryArea) { area.files["filled/output"] = make([]byte, MaxBytes) },
 	} {
 		store, area := newStore(t)
+		if err := registerFixture(store, ctx, applied, plan); err != nil {
+			t.Fatal(diagnostics.Of(err))
+		}
 		fill(area)
 		removal := testOperation(t, removalPlan)
-		removal.ID, removal.Source = "op-"+strings.Repeat("ef", 16), apply
-		for verb, err := range map[string]error{"apply": store.Claim(ctx, apply, plan), "removal": registerFixture(store, ctx, removal, removalPlan)} {
+		removal.ID, removal.Source = "op-"+strings.Repeat("ef", 16), applied.ID
+		for verb, err := range map[string]error{"apply": store.Claim(ctx, candidate, plan), "removal": registerFixture(store, ctx, removal, removalPlan)} {
 			if refused := diagnostics.Of(err); !AtTheBound(err) || len(refused) != 1 || refused[0].Code != "operations.retention-full" || !strings.HasPrefix(refused[0].Message, retainedMaximum+": ") {
 				t.Fatalf("the %s refused at the %s bound with %+v (%v), want a refusal known to be at the bound", verb, bound, refused, err)
 			}
 		}
 	}
 	store, area := newStore(t)
-	area.directories[apply] = true
-	for reason, err := range map[string]error{"an invalid identity": store.Claim(ctx, "op-invalid", plan), "a claimed identity": store.Claim(ctx, apply, plan)} {
+	area.directories[candidate] = true
+	for reason, err := range map[string]error{"an invalid identity": store.Claim(ctx, "op-invalid", plan), "a claimed identity": store.Claim(ctx, candidate, plan)} {
 		if len(diagnostics.Of(err)) != 1 || AtTheBound(err) {
 			t.Fatalf("a claim refused for %s reported %v, known to be at the bound: %t", reason, err, AtTheBound(err))
 		}

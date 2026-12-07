@@ -317,11 +317,9 @@ func TestEveryReaderOfALineageRefusesAMissingPredecessorRecord(t *testing.T) {
 	h, _ := producerAndConsumer(t)
 	f := newLineageFixture(t, h, consumerDefinition())
 	orphan := f.head
-	orphan.Predecessor = "op-" + strings.Repeat("9f", 16)
 	destroyed := operationstore.Operation{Verb: reconciliation.Destroy, Source: f.head.ID}
-	if err := f.store.UpdateOperation(ctx, orphan); err != nil {
-		t.Fatal(err)
-	}
+	// Simulate a lost predecessor record without modifying an immutable link.
+	delete(h.workspace.area.files, f.root.ID+"/operation.json")
 	states := reconciliation.BlockStates{}
 	for name, read := range map[string]func() error{
 		"the lineage":            func() error { _, err := appliedLineage(ctx, f.store, orphan); return err },

@@ -602,6 +602,14 @@ func validateRegistration(operation Operation) error {
 	if operation.Version != OperationVersion {
 		return defectError("a lifecycle operation registers only at the current record version")
 	}
+	if operation.Verb == reconciliation.Apply {
+		if operation.Source != "" || operation.Replaces != "" {
+			return defectError("an apply registers with no removal source or replacement")
+		}
+		if operation.Restores != "" && operation.Predecessor == "" {
+			return defectError("a restoring apply registers with an apply predecessor")
+		}
+	}
 	return validateOperation(operation)
 }
 

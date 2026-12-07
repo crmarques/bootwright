@@ -1534,6 +1534,45 @@ func TestAJourneyKilledAtAnyWriteLeavesAUsableStoreAndConvergesOnRetry(t *testin
 	}
 }
 
+func TestARefusedRegistrationReachesNoKillPoint(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	rig := newKillRig(t)
+	if err := killInvoke(ctx, rig.harness.service, reconciliation.Apply); err != nil {
+		t.Fatalf("seed apply: %+v", diagnostics.Of(err))
+	}
+	applied, _ := durableOperation(t, rig.harness)
+	store := lineageReader(rig.harness)
+	plan, err := store.ReadPlan(ctx, applied.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inverse, err := plan.Inverse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	removal := applied
+	removal.ID = "op-" + strings.Repeat("dd", 16)
+	removal.Verb = reconciliation.Destroy
+	removal.Source = "op-" + strings.Repeat("ee", 16)
+	removal.PlanDigest, err = inverse.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	area := rig.harness.workspace.area
+	files, directories := maps.Clone(area.files), maps.Clone(area.directories)
+	points := &killPoints{at: 1, counts: map[string]int{}}
+	rig.arm(points)
+	defer rig.disarm()
+	err = store.Register(ctx, removal, inverse)
+	if firstCode(err) != "operations.defect" {
+		t.Fatalf("refused registration: %+v", diagnostics.Of(err))
+	}
+	if len(points.keys) != 0 || !maps.Equal(directories, area.directories) || !maps.EqualFunc(files, area.files, bytes.Equal) {
+		t.Fatalf("refused registration reached %v or changed the operation area", points.keys)
+	}
+}
+
 // The producer's capture and the removal's withdrawal are durable writes of
 // their journeys, so the harness kills at each of them rather than only
 // around them.

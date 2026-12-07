@@ -22,12 +22,6 @@ func TestOperationRecordsOfTheOptionalMembersMatchTheirGoldens(t *testing.T) {
 	store, area := newStore(t)
 	root := goldenPlan(t)
 	applied := testOperation(t, root)
-	if _, err := store.Index(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := registerFixture(store, ctx, applied, root); err != nil {
-		t.Fatal(err)
-	}
 	inverse, err := root.Inverse()
 	if err != nil {
 		t.Fatal(err)
@@ -46,29 +40,27 @@ func TestOperationRecordsOfTheOptionalMembersMatchTheirGoldens(t *testing.T) {
 		Floor: reconciliation.StageClusters, Clusters: []string{"example"}, TakenBack: slices.Sorted(slices.Values(taken)),
 		KeptPower: []KeptPower{{Block: slices.Sorted(slices.Values(taken))[0], Machine: "node-01", Power: PoweredOff}},
 	}
-	if err := registerFixture(store, ctx, staged, inverse); err != nil {
-		t.Fatalf("registering the staged removal: %v", diagnostics.Of(err))
+	// The encoding fixture predates link validation. Read its bytes through
+	// the production decoder, and exercise valid registration separately.
+	match := func(golden string, operation Operation) {
+		t.Helper()
+		data, err := encode(operation, MaxOperationBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		matchesGolden(t, golden, data, true)
+		area.directories[operation.ID] = true
+		area.files[path.Join(operation.ID, "operation.json")] = data
+		if stored, err := store.ReadOperation(ctx, operation.ID); err != nil || !reflect.DeepEqual(stored, operation) {
+			t.Fatalf("%s read back as %+v (%v)", golden, stored, err)
+		}
 	}
-	matchesGolden(t, "operation-destroy-staged", area.files[path.Join(staged.ID, "operation.json")], true)
-	fresh := New(area, area.logs, fixedClock())
-	if stored, err := fresh.ReadOperation(ctx, staged.ID); err != nil || !reflect.DeepEqual(stored, staged) {
-		t.Fatalf("the staged removal read back as %+v (%v)", stored, err)
-	}
+	match("operation-destroy-staged", staged)
 	restoring := additiveOperation(t, root, applied.ID)
 	restoring.ID, restoring.PreviousPublished, restoring.Restores = "op-"+strings.Repeat("ee", 16), staged.ID, staged.ID
 	restoring.Bindings = []string{"bind-" + strings.Repeat("33", 16)}
 	restoring.Rebound = map[string]string{"bind-" + strings.Repeat("11", 16): restoring.Bindings[0]}
-	staged.State = reconciliation.OperationDone
-	if err := store.UpdateOperation(ctx, staged); err != nil {
-		t.Fatalf("finishing the staged removal: %v", diagnostics.Of(err))
-	}
-	if err := registerFixture(store, ctx, restoring, root); err != nil {
-		t.Fatalf("registering the restoring apply: %v", diagnostics.Of(err))
-	}
-	matchesGolden(t, "operation-restore", area.files[path.Join(restoring.ID, "operation.json")], true)
-	if stored, err := fresh.ReadOperation(ctx, restoring.ID); err != nil || !reflect.DeepEqual(stored, restoring) {
-		t.Fatalf("the restoring apply read back as %+v (%v)", stored, err)
-	}
+	match("operation-restore", restoring)
 }
 
 // An attempt that kept warnings, a removal's resolution, and an unknown
