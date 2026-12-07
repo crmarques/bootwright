@@ -1,0 +1,147 @@
+[
+  {
+    "case": "private image withdrawn",
+    "records": [
+      [
+        {
+          "phase": "completed",
+          "outcome": "changed",
+          "evidence": {
+            "absent": false,
+            "address": "198.51.100.11",
+            "fips": false,
+            "hostKey": "ssh-ed25519 AAAA",
+            "image": false,
+            "marker": "{\"context\":\"lab\"}",
+            "media": "",
+            "network": true,
+            "networkDifferences": [],
+            "networkReboot": true,
+            "os": {
+              "id": "",
+              "kernel": "",
+              "versionId": ""
+            },
+            "postcondition": true,
+            "power": "On",
+            "private": false,
+            "reachable": true,
+            "registration": {
+              "consumer": "",
+              "state": ""
+            },
+            "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "rootEncryption": false,
+            "rootWWN": "",
+            "tree": true,
+            "treeContent": false,
+            "treeIdentity": "",
+            "treeStaging": false,
+            "update": {
+              "kernel": "",
+              "packages": 0,
+              "pin": "",
+              "rebooted": false,
+              "release": "",
+              "state": "none",
+              "transaction": 0
+            },
+            "work": false
+          }
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "private image still published",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the installation did not reach its postcondition; not proved: private installer image still published"
+    }
+  },
+  {
+    "case": "private material still published",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the installation did not reach its postcondition; not proved: private material still published"
+    }
+  },
+  {
+    "case": "public image remains",
+    "records": [
+      [
+        {
+          "phase": "completed",
+          "outcome": "changed",
+          "evidence": {
+            "absent": false,
+            "address": "198.51.100.11",
+            "fips": false,
+            "hostKey": "ssh-ed25519 AAAA",
+            "image": true,
+            "marker": "{\"context\":\"lab\"}",
+            "media": "",
+            "network": true,
+            "networkDifferences": [],
+            "networkReboot": true,
+            "os": {
+              "id": "",
+              "kernel": "",
+              "versionId": ""
+            },
+            "postcondition": true,
+            "power": "On",
+            "private": false,
+            "reachable": true,
+            "registration": {
+              "consumer": "",
+              "state": ""
+            },
+            "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "rootEncryption": false,
+            "rootWWN": "",
+            "tree": true,
+            "treeContent": false,
+            "treeIdentity": "",
+            "treeStaging": false,
+            "update": {
+              "kernel": "",
+              "packages": 0,
+              "pin": "",
+              "rebooted": false,
+              "release": "",
+              "state": "none",
+              "transaction": 0
+            },
+            "work": false
+          }
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "channel refused",
+    "records": [
+      [
+        {
+          "phase": "loaded"
+        },
+        true
+      ]
+    ],
+    "result": {
+      "failed": true,
+      "msg": "the installation capability result could not be published"
+    }
+  }
+]

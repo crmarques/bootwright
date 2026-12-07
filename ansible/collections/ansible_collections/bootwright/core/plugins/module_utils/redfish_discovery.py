@@ -336,8 +336,8 @@ def security_service(manager):
     """The security service a manager links, or the empty string.
 
     The standard top-level link wins. A manager that links it only under its
-    vendor's `Oem` section, as the captured iBMC does with a null top-level
-    property, is read there without naming the vendor, vendors in name order.
+    vendor's `Oem` section is read there, in vendor name order. The captured
+    iBMC omits the top-level property. An explicit null also supplies no link.
     """
     if not isinstance(manager, dict):
         return ""

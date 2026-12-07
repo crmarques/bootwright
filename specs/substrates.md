@@ -2501,8 +2501,10 @@ template-snapshot Machine, and a libvirt Machine that authors
 any other KubeVirt Machine uses neither channel. The installation delivers the host
 key the installed system will present, so the key is known before the machine
 is ever contacted, and the operation reads the machine over SSH pinned to
-exactly that key and to the fleet identity. What makes this a proof is the
-order: the key is declared in desired state and bound with the plan, the
+exactly that key and to the fleet identity. The SSH connection also pins
+`HostKeyAlgorithms` to the delivered key's type under the
+[managed-OS installation rule](managed-os.md#installation). The order
+establishes the proof: the key is declared in desired state and bound with the plan, the
 installation writes it, and the read accepts no other key, so a machine
 answering on the network can neither be substituted nor be trusted on first
 sight. A reachable machine that presents a different key is not this

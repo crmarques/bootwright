@@ -217,6 +217,15 @@ CASES = {
         {"observation": {"image": True, "treeStaging": True}, "requires": INSTALL["requires"]},
         dict(INSTALL, power="Spinning"),
     ),
+    "managedos_install_private_delivery": [
+        ("private image withdrawn", completed(INSTALL, privateDelivery=True,
+                                              observation={"image": False, "private": False, "tree": True})),
+        ("private image still published", completed(INSTALL, privateDelivery=True,
+                                                    observation={"image": True, "private": False, "tree": True})),
+        ("private material still published", completed(INSTALL, privateDelivery=True,
+                                                       observation={"image": False, "private": True, "tree": True})),
+        ("public image remains", completed(INSTALL, privateDelivery=False)),
+    ],
     "containercluster_install_protocol": common([
         {"reason": "hardware-mismatch", "node": 0}, {"reason": "identity-mismatch", "node": "2"},
         {"reason": "machine-running", "node": 999}, {"reason": "machine-running", "node": 1000},
@@ -284,9 +293,9 @@ CASES = {
 }
 
 
-# A golden of a kind the one managed unit plugin serves, by the plugin and the
-# kind each of its tasks names; every other golden is its plugin's own.
+# Independently scoped goldens can share a plugin and pass fixed arguments.
 KINDS = {
+    "managedos_install_private_delivery": ("managedos_install_protocol", {}),
     "artifact_server_protocol": ("infra_service_protocol", {"kind": "artifact-server"}),
     "infra_service_protocol": ("infra_service_protocol", {"kind": "managed-service"}),
 }

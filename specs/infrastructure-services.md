@@ -647,9 +647,16 @@ The physical installation proves its `install.iso`, `identity` and
 managed-OS installation proves its `install.iso` this way before the insert,
 and its `recovery` right before it, when its boot publishes it.
 
-A consumer that hands its private URL to a remote fetcher, such as a
-management controller it asks to fetch an image, sends it only over a
-verified channel, because whoever reads that channel holds the token.
+A consumer sends a private URL to a remote fetcher over a verified channel
+because anyone reading that channel holds the token. The
+[OpenShift boot-media rules](openshift-clusters.md#boot-media) apply the
+separate Redfish and artifact-listener proofs to the cluster's agent image.
+A physical BMC's explicit media-verification exception governs its fetch
+from the listener.
+
+The artifact server sends one completion record per request to its
+[unit journal](substrates.md#adapter-boundary) without the request URI.
+Its error log uses level `warn`.
 
 Published material is removed as soon as the work that needed it completes,
 and its absence is part of that block's completion evidence, because material

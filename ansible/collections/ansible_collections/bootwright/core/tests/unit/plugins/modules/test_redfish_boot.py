@@ -475,7 +475,7 @@ def xfusion():
         system: lambda f: (200, system_body(f), {"ETag": 'W/"x1"'}),
         system + "/EthernetInterfaces": {"Members": [{"@odata.id": nic}]},
         nic: {"@odata.id": nic, "MACAddress": "aa:bb:cc:dd:ee:71"},
-        manager: {"@odata.id": manager, "FirmwareVersion": "0.0.0-test", "SecurityService": None,
+        manager: {"@odata.id": manager, "FirmwareVersion": "0.0.0-test",
                   "VirtualMedia": {"@odata.id": views[1]},
                   "Oem": {"xFusion": {"SecurityService": {"@odata.id": SECURITY_SERVICE}}}},
         SECURITY_SERVICE: lambda f: {"@odata.id": SECURITY_SERVICE, "Id": "SecurityService",

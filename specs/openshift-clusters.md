@@ -757,9 +757,11 @@ URL or a token
 
 The [private publication contract](infrastructure-services.md#private-consumer-publication)
 owns when the fetcher verifies and its one unverified exception. A physical
-management controller verifies under the trust its Machine declares. An
-[emulated BMC](substrates.md#machine-realization) imports the same serving
-certificate and verifies the fetch whether the server is local or remote.
+management controller uses the verified Redfish connection to receive
+the URL and verifies the fetch under the trust its Machine declares. An
+[emulated BMC](substrates.md#machine-realization) receives the URL over
+verified HTTPS, imports the artifact serving certificate and verifies the
+fetch whether the server is local or remote.
 
 **Pushed delivery.** A cluster whose every node takes pushed delivery needs no
 artifact server: the block builds its image in the work area

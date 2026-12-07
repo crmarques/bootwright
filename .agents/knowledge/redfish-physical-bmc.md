@@ -101,7 +101,10 @@ https://address:8443/name.iso reads back as https://address/name.iso (the
 capture of 15:55Z, the device's first read). So the client compares scheme,
 host without case, path and query, leaves the port uncompared when the echo
 names none, and refuses an echo that names a port other than the requested one
-(or the scheme's default when the request names none).
+(or the scheme's default when the request names none). When the echo omits
+its port, two URLs with the same scheme, host, path and query on different
+ports look identical to the read-back. The device supplies no stronger
+port proof in that shape.
 
 An eject answers 202 with a task too. The device read in the same second still
 presented the image, an insert sent then ended in `ConnectionOccupied`, and the

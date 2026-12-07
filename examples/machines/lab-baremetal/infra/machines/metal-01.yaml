@@ -9,6 +9,8 @@ spec:
 
     bmc:
       address: https://bmc-01.metal.example.test/redfish/v1/Systems/1
+      # If this BMC already trusts the serving certificate through installed
+      # anchors, select virtualMedia.tls.trust: established for this Machine.
 
     # Proved before media is inserted: the installation refuses a machine
     # whose BMC does not report these, and never changes them.

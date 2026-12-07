@@ -123,11 +123,13 @@ def test_a_message_identifier_is_kept_only_when_it_is_one(body, found):
     assert redfish_discovery.message_id(body) == found
 
 
-# A manager links its security service at the top level, or, as the captured
-# iBMC does beside a null top-level property, under its vendor's Oem section.
+# The captured iBMC omits the top-level property and links under Oem.
+# An explicit null is a separate shape that also supplies no standard link.
 @pytest.mark.parametrize("manager, found", [
     ({"SecurityService": {"@odata.id": "/redfish/v1/Managers/1/SecurityService"}},
      "/redfish/v1/Managers/1/SecurityService"),
+    ({"Oem": {"Acme": {"SecurityService": {"@odata.id": "/redfish/v1/Managers/1/Sec"}}}},
+     "/redfish/v1/Managers/1/Sec"),
     ({"SecurityService": None, "Oem": {"Acme": {"SecurityService": {"@odata.id": "/redfish/v1/Managers/1/Sec"}}}},
      "/redfish/v1/Managers/1/Sec"),
     ({"SecurityService": {"@odata.id": "/top"}, "Oem": {"Acme": {"SecurityService": {"@odata.id": "/oem"}}}}, "/top"),

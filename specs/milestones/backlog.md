@@ -1046,30 +1046,17 @@ release-time, journal-volume, and README measurements.
 
 ### B452
 
-Wording and tests X45 left narrower than they read (found in X45): the
-protocol-record goldens for the managed-OS installation hold no
-`privateDelivery` case, so its postcondition cases live only in the role's own
-test; the substrates spec's delivered-key identity paragraph does not say the
-pinned connection also pins `HostKeyAlgorithms` to the delivered key's type,
-which the managed-OS spec does; the infrastructure-services spec does not state
-that the managed artifact server logs each completed request without its URI to
-its unit's journal and keeps its error log at warn, which the substrates spec
-does; the sentence that a consumer sends a private URL only over a verified
-channel, in the infrastructure-services spec and in the doc comment of the
-private publication path, reads against the container cluster's agent image
-posted to a plain-HTTP emulated controller, an exception the container-clusters
-spec already records, so it needs a pointer to it; the docstring of the
-security-service discovery says the physical BMC under test has a null
-top-level property where the capture shows it absent, so it and its fixtures
-need to distinguish absent and null top-level properties; the relaxed echo rule treats a device showing
-`https://host/x.iso` as already holding `https://host:8443/x.iso`, so a device
-serving the same path on another port of the same host is taken as inserted,
-which is a recorded limit and a stronger proof is the owner's call; and the
-lab-baremetal example still declares the default `import-certificate`
-virtual-media trust, where the owner's physical BMC under test needs
-`established`. **Exit
-evidence:** each stated in its owner's file or covered by a test that fails when
-its guard is removed, or withdrawn by the owner.
+**Outcome:** hold the managed-OS private-delivery completion in the protocol
+golden and state the delivered-key algorithm pin, artifact listener journal,
+verified Redfish and fetch legs, and the absent and null SecurityService
+shapes at their owners. The physical example documents the
+`established` option for a controller with installed trust anchors.
+
+**Exit evidence:** the private-delivery protocol golden and the two native
+SecurityService shapes. The former plain-HTTP emulated Redfish leg was
+retired by [verified emulated controller trust](delivered.md#x47--verified-emulated-controller-trust-and-bounds).
+The [portless echo limit](../../.agents/knowledge/redfish-physical-bmc.md#a-request-is-not-an-outcome)
+remains in the Redfish knowledge page.
 
 ### B460
 
