@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
@@ -147,8 +148,7 @@ func (s Service) observeServing(ctx context.Context, run invocation, proof Block
 	}
 	defer clear(lent)
 	view, name := run.tx.Controller(), run.tx.Identity().Name
-	var observed Observation
-	var unobserved error
+	var reading servingReading
 	err = s.withPython(ctx, run.approved, func(launch prerequisites.PythonLaunch) error {
 		proved, err := s.applyDependencies(ctx, run.store, proof.Operation, proof.Block.ID)
 		if err != nil {
@@ -169,34 +169,63 @@ func (s Service) observeServing(ctx context.Context, run invocation, proof Block
 			return err
 		}
 		defer done()
-		execution.LendProduced = lend
+		var borrowed atomic.Bool
+		execution.LendProduced = func(inner context.Context, input ProducedInput) (secrets.Material, error) {
+			value, err := lend(inner, input)
+			if err == nil {
+				borrowed.Store(true)
+			}
+			return value, err
+		}
 		if execution.PreviousEvidence, err = previousBlockEvidence(ctx, run.store, proof.Operation, proof.Block.ID); err != nil {
 			return err
 		}
-		observed, unobserved = capability.Observe(ctx, execution)
+		observed, unobserved := capability.Observe(ctx, execution)
+		produced := len(observed.Produced) != 0
+		defer ClearProduced(observed.Produced)
 		observed = acceptedObservation(capability, proof.Block, reconciliation.Apply, observed, unobserved)
-		ClearProduced(observed.Produced)
-		observed.Produced = nil
-		return nil
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		reading, err = reportedServing(capability, execution, observed, unobserved, borrowed.Load() || produced)
+		return err
 	})
-	switch {
-	case err != nil:
-		return servingReading{}, err
-	case ctx.Err() != nil:
-		return servingReading{}, ctx.Err()
-	case engineFault(unobserved):
-		return servingReading{}, unobserved
-	case unobserved != nil:
-		return servingReading{read: "unknown (" + firstMessage(unobserved) + ")"}, nil
-	case observed.Effect == reconciliation.EffectCompleted:
+	if err == nil {
+		err = ctx.Err()
+	}
+	return reading, err
+}
+
+// The observer may have cleared produced material before returning its details.
+func reportedServing(capability Capability, execution Execution, observed Observation, unobserved error, produced bool) (servingReading, error) {
+	if unobserved == nil && observed.Effect == reconciliation.EffectCompleted {
 		return servingReading{ready: true}, nil
 	}
-	read := string(observed.Effect)
-	if observed.Unknown != nil {
-		return servingReading{read: read + " (" + observed.Unknown.Unresolved().Reason + ")"}, nil
+	effect := observed.Effect
+	if unobserved != nil || !reconciliation.ValidEffectState(effect) {
+		effect = reconciliation.EffectUnknown
 	}
-	if reason, explained := capability.Unresolved(reconciliation.Apply, proof.Block, observed.Evidence, nil); explained && reason.Reason != "" {
-		read += " (" + reason.Reason + ")"
+	read := string(effect)
+	if produced {
+		return servingReading{read: read}, nil
+	}
+	var detail string
+	switch {
+	case engineFault(unobserved):
+		if len(execution.Material) == 0 {
+			return servingReading{}, unobserved
+		}
+	case unobserved != nil:
+		detail = firstMessage(unobserved)
+	case observed.Unknown != nil:
+		detail = observed.Unknown.Unresolved().Reason
+	default:
+		if reason, explained := capability.Unresolved(reconciliation.Apply, execution.Block, observed.Evidence, nil); explained {
+			detail = reason.Reason
+		}
+	}
+	if detail != "" && !carriesLent([][]byte{[]byte(detail)}, execution.Material) {
+		read += " (" + detail + ")"
 	}
 	return servingReading{read: read}, nil
 }

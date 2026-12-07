@@ -634,7 +634,7 @@ func manifestBound(sizes provenMappings, damaged map[string]contexts.Damage) err
 	}
 	names, exits := slices.Sorted(maps.Keys(damaged)), []string{}
 	for _, name := range names {
-		exits = append(exits, damaged[name].Exit)
+		exits = append(exits, name+": "+damaged[name].Exit)
 	}
 	bound := strconv.Itoa(maxManifest>>20) + " MiB bound"
 	counted := "context " + names[0] + " cannot be verified and counts at its " + bound
@@ -645,7 +645,7 @@ func manifestBound(sizes provenMappings, damaged map[string]contexts.Damage) err
 		Scope:   contexts.StoreDamage,
 		Code:    "context.state",
 		Message: "aggregate referenced manifest bytes exceed their limit: " + counted,
-		Exit:    "delete each with its exit: " + strings.Join(exits, "; "),
+		Exit:    "follow the remedy for each affected context: " + strings.Join(exits, "; "),
 	}.Refusal()
 }
 

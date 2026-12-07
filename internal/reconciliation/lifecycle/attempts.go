@@ -67,9 +67,6 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 	if err != nil {
 		return "", false, err
 	}
-	if err := s.claimProved(ctx, tx, plan, block, proved); err != nil {
-		return "", false, err
-	}
 	applyProved, preparations, err := s.ownedApplyRecords(ctx, store, operation, block.ID)
 	if err != nil {
 		return "", false, err
@@ -88,7 +85,7 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 			return "", false, err
 		}
 	}
-	number, err := s.startAttempt(ctx, run, block)
+	number, err := s.startAttempt(ctx, run, block, proved...)
 	if err != nil {
 		return "", false, err
 	}
@@ -170,14 +167,16 @@ func (held retryHeld) stop(block, command string) error {
 	return engineOutcomeUnknown.Fail("the outcome of "+block+" is still unknown: "+reason, "repeat "+command+" to observe it again")
 }
 
-// startAttempt is the one place an attempt starts, and reads first whether
-// its block still waits on an observation, whatever an earlier call returned.
-func (s Service) startAttempt(ctx context.Context, run invocation, block reconciliation.Block) (int, error) {
+// startAttempt rechecks observation and dependency gates before recording an attempt.
+func (s Service) startAttempt(ctx context.Context, run invocation, block reconciliation.Block, proved ...BlockEvidence) (int, error) {
 	if retryUnobserved(ctx, run.store, run.operation, block.ID) {
 		_, unreadable := retryWaiting(ctx, run.store, run.operation, block.ID)
 		return 0, retryHeld{block: block.ID, unreadable: unreadable}
 	}
 	if err := startAdmitted(ctx, run, block); err != nil {
+		return 0, err
+	}
+	if err := s.claimProved(ctx, run.tx, run.plan, block, proved); err != nil {
 		return 0, err
 	}
 	return run.store.StartAttempt(ctx, run.operation.ID, block.ID, s.ranUnder(block))
@@ -204,6 +203,31 @@ func startAdmitted(ctx context.Context, run invocation, block reconciliation.Blo
 		return engineDependencyUnsettled.Fail("the attempt of the block "+block.ID+" was refused: its frozen dependency "+refusal.WaitsOn+" is "+string(refusal.State)+", not done, so it performed no effect", "")
 	case refusal != (reconciliation.StartRefusal{}):
 		return engineDependencyUnsettled.Fail("the attempt of the block "+block.ID+" was refused: the block is "+string(refusal.State)+", neither pending nor failed, so it performed no effect", "")
+	}
+	return prerequisitesAdmitted(ctx, run, block)
+}
+
+func prerequisitesAdmitted(ctx context.Context, run invocation, block reconciliation.Block) error {
+	if run.operation.Verb != reconciliation.Apply || len(block.Prerequisites) == 0 {
+		return nil
+	}
+	chain, err := lineageOf(ctx, run.store, lineageMember{operation: run.operation, plan: run.plan})
+	if err != nil {
+		return err
+	}
+	held := chain.owners()
+	for _, id := range block.Prerequisites {
+		owner, _, found := held.of(id)
+		if !found {
+			return applyPrerequisiteLost.Fail("no apply of the lineage of "+run.operation.ID+" holds the prerequisite "+id, "")
+		}
+		record, err := run.store.Block(ctx, owner.operation.ID, id)
+		if err != nil {
+			return err
+		}
+		if record.State != reconciliation.BlockDone {
+			return engineDependencyUnsettled.Fail("the attempt of the block "+block.ID+" was refused: its frozen prerequisite "+id+" of apply "+owner.operation.ID+" is "+string(record.State)+", not done, so it performed no effect", "")
+		}
 	}
 	return nil
 }

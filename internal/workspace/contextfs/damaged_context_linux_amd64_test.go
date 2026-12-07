@@ -476,3 +476,20 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 		}
 	})
 }
+
+func TestManifestBoundNamesTheSupportedRemedyForEachDamagedContext(t *testing.T) {
+	t.Parallel()
+	sizes := provenMappings{contexts.Record{Name: "healthy"}: maxAllManifests}
+	err := manifestBound(sizes, map[string]contexts.Damage{
+		"removable": {Exit: purgeRemediation("removable")},
+		"unsafe":    {Exit: unsafeEntryRemediation},
+	})
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 {
+		t.Fatalf("the aggregate limit reported %+v", reported)
+	}
+	if remedy := reported[0].Remediation; !strings.Contains(remedy, "removable: "+purgeRemediation("removable")) ||
+		!strings.Contains(remedy, "unsafe: "+unsafeEntryRemediation) || strings.Contains(remedy, "delete each") {
+		t.Fatalf("the aggregate limit gave the remedy %q", remedy)
+	}
+}

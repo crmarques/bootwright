@@ -395,3 +395,130 @@ func TestTheStartGuardRefusesADependencyThatMovedUnderTheScheduler(t *testing.T)
 	}
 	requireUnstarted(t, run, "install-0", reconciliation.BlockFailed, 1)
 }
+
+func TestTheStartGuardRefusesAPrerequisiteThatMovedDuringItsReproof(t *testing.T) {
+	t.Parallel()
+	f, _, root := servedLineage(t)
+	state := path.Join(root.ID, "blocks", "producer-a", "state.json")
+	moved := false
+	f.capability.observeHold = func(id string) {
+		if id != "producer-a" {
+			return
+		}
+		f.workspace.area.mutex.Lock()
+		defer f.workspace.area.mutex.Unlock()
+		done := []byte(`"done"`)
+		moved = bytes.Count(f.workspace.area.files[state], done) == 1
+		f.workspace.area.files[state] = bytes.Replace(f.workspace.area.files[state], done, []byte(`"failed"`), 1)
+	}
+	f.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
+	applied := len(f.capability.applies)
+	_, err := apply(f.harness)
+	if !moved {
+		t.Fatal("the prerequisite's record never moved during re-proof")
+	}
+	want := "frozen prerequisite producer-a of apply " + root.ID + " is failed"
+	if !slices.ContainsFunc(diagnostics.Of(err), func(d diagnostics.Diagnostic) bool {
+		return d.Code == "engine.dependency-unsettled" && strings.Contains(d.Message, want)
+	}) {
+		t.Fatalf("a start over a prerequisite that moved = %+v", diagnostics.Of(err))
+	}
+	if len(f.capability.applies) != applied {
+		t.Fatalf("the refused start ran %v", f.capability.applies[applied:])
+	}
+	requireUnstarted(t, unsettledRun(t, f.harness), "addon-nmstate", reconciliation.BlockPending, 0)
+}
+
+func TestARefusedServingReproofPublishesNoProvedClaim(t *testing.T) {
+	t.Parallel()
+	h, run := stoppedServer(t)
+	h.capability.claims = map[string][]string{"server": {"synthetic-proved-reservation"}}
+	resetCalls(h, reconciliation.EffectPartial)
+	if _, err := apply(h); firstCode(err) != "apply.serving-unready" {
+		t.Fatalf("the continuation reported %+v", diagnostics.Of(err))
+	}
+	if len(h.workspace.reservations) != 0 {
+		t.Fatalf("the refused consumer published %+v", h.workspace.reservations)
+	}
+	requireUnstarted(t, run, "install-0", reconciliation.BlockFailed, 1)
+}
+
+type servingDiagnostic struct {
+	Capability
+	reason string
+}
+
+func (c servingDiagnostic) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []OwnedBlock) (Unresolved, bool) {
+	return Unresolved{Reason: c.reason}, true
+}
+
+func TestServingDiagnosticsOnlyReportSafeDetails(t *testing.T) {
+	t.Parallel()
+	const value = "synthetic-readiness-material"
+	lent := secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(value)})
+	defer lent.Clear()
+	execution := Execution{Material: map[string]secrets.Material{"fixture": lent}}
+	basic := Observation{Effect: reconciliation.EffectUnknown}
+	for _, tc := range []struct {
+		name     string
+		observed Observation
+		err      error
+		hook     string
+		want     string
+	}{
+		{name: "observer error", observed: basic, err: errors.New(value), want: "unknown"},
+		{name: "unknown cause", observed: Observation{Effect: reconciliation.EffectUnknown, Unknown: &UnknownCause{Kind: UnknownForeign, Detail: value}}, want: "unknown"},
+		{name: "hook reason", observed: basic, hook: value, want: "unknown"},
+		{name: "safe detail", observed: basic, hook: "the response was incomplete", want: "unknown (the response was incomplete)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reading, err := reportedServing(servingDiagnostic{reason: tc.hook}, execution, tc.observed, tc.err, false)
+			if err != nil || reading.ready || reading.read != tc.want {
+				t.Fatalf("reported availability = %+v (%v), want %q", reading, err, tc.want)
+			}
+		})
+	}
+}
+
+type servingProducedObservation struct{ borrowedObservationCapability }
+
+func (servingProducedObservation) Contract() capability.Contract {
+	return capability.Contract{ServesDependants: true}
+}
+
+func TestServingReadinessKeepsProducedInputOutOfItsRefusal(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{
+		definition("producer-a"), dependent("server", "producer-a"), dependent("install-0", "server"),
+	})
+	const value = "synthetic-produced-readiness-material"
+	capability := servingProducedObservation{borrowedObservationCapability{
+		lendingCapability: &lendingCapability{
+			testCapability: h.capability,
+			references: map[string][]ProducedInput{
+				"server": {{Kind: "ArtifactServer", Object: "producer-a", Output: "access"}},
+			},
+		},
+		effect: reconciliation.EffectPartial,
+	}}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: capability} })
+	h.capability.outcomeFor = map[string]Result{
+		"producer-a": {Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"ok":true}`), Produced: []Produced{{
+			Name: "access", Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(value)}),
+		}}},
+		"install-0": {Outcome: reconciliation.OutcomeFailed},
+	}
+	if _, err := apply(h); err == nil {
+		t.Fatal("the first apply completed")
+	}
+	run := unsettledRun(t, h)
+	_, err := apply(h)
+	reported := diagnostics.Of(err)
+	if firstCode(err) != "apply.serving-unready" || !strings.Contains(reported[0].Message, "observation read partial") {
+		t.Fatalf("the continuation reported %+v", reported)
+	}
+	if strings.Contains(reported[0].Message, value) {
+		t.Fatal("the readiness refusal published its produced input")
+	}
+	requireUnstarted(t, run, "install-0", reconciliation.BlockFailed, 1)
+}
