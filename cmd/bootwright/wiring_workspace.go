@@ -24,7 +24,7 @@ func wireContexts(deps serviceDependencies, compiler compilation.Compiler, secre
 		InitializeSecrets:     secrets.Initialize,
 	}
 	if deps.Lifecycle.Workspace != nil {
-		options.Operations = unfinishedOperations{workspace: deps.Lifecycle.Workspace, operations: operationStores(systemClock{}, deps.Lifecycle.Executable)}
+		options.Operations = unfinishedOperations{workspace: deps.Lifecycle.Workspace, operations: operationStores(systemClock{}, deps.Lifecycle.Executable, deps.Lifecycle.Capabilities)}
 	}
 	if reconciler != nil {
 		options.AddsTo = func(ctx context.Context, name string, candidate desiredstate.Sources) string {

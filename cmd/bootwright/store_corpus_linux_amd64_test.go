@@ -165,7 +165,7 @@ func newCorpusEngine(t *testing.T, base string, host *corpusHost) *corpusEngine 
 	executable := lifecycle.Executable{Version: "corpus"}
 	repository := contextfs.New(contextfs.Options{
 		Root: root, Logs: filepath.Join(base, "logs"), Owner: &contextfs.Ownership{UID: uint32(os.Getuid()), GID: uint32(os.Getgid())},
-		Operations: operationStores(systemClock{}, executable),
+		Operations: operationStores(systemClock{}, executable, nil),
 	})
 	deps := testContextWiring(t, root)
 	deps.Repository, deps.Workspace, deps.Trust = repository, repository, repository

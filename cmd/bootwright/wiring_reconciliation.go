@@ -481,6 +481,7 @@ func lifecycleComposition(deps lifecycleDependencies, controller controllerDepen
 		capabilities = deps.Capabilities
 	}
 	options := lifecycleOptions(deps, clock, runner)
+	options.Operations = operationStores(clock, deps.Executable, capabilities)
 	options.DriveMachine = registeredMachineDriver(capabilities, runner, kubevirt.NewLender(runner))
 	options.Preparations = append(discoveryPreparations(capabilities), enrollmentPreparations(capabilities)...)
 	options.Admissions = lifecycleAdmissions(controller, deps.Capacity, deps.ControllerCheck, deps.VIPProbe)
@@ -514,16 +515,16 @@ func lifecycleOptions(deps lifecycleDependencies, clock systemClock, runner ansi
 		Clock: clock, Entropy: rand.Read, Selection: currentSelection(deps.Selection),
 		BeginInvocation: withEnrollmentInvocation(runner.BeginInvocation), BeginPrompts: account.BeginInvocation, EffectBearing: effectBearing,
 		Executable: deps.Executable,
-		Operations: operationStores(clock, deps.Executable),
 		Setup:      deps.Setup,
 		Paths:      deps.Paths,
 	}
 }
 
 func wireLogs(deps lifecycleDependencies) logview.Service {
+	open := operationStoreFactory(systemClock{}, deps.Executable, deps.Capabilities)
 	return logview.New(deps.Logs, logview.Options{
 		Operations: func(records, logs operationstore.Area) logview.OperationStore {
-			return operationStore(systemClock{}, deps.Executable, records, logs)
+			return open(records, logs)
 		},
 		Selection: currentSelection(deps.Selection),
 		ToolLog: func(name string, block reconciliation.Block) (logview.ToolLog, bool) {
@@ -539,20 +540,40 @@ func wireLogs(deps lifecycleDependencies) logview.Service {
 	})
 }
 
-func operationStores(clock systemClock, executable lifecycle.Executable) lifecycle.OperationStoreFactory {
+func operationStores(clock systemClock, executable lifecycle.Executable, capabilities lifecycle.CapabilityResolver) lifecycle.OperationStoreFactory {
+	open := operationStoreFactory(clock, executable, capabilities)
 	return func(records, logs operationstore.Area) lifecycle.OperationStore {
-		return operationStore(clock, executable, records, logs)
+		return open(records, logs)
 	}
 }
 
-func operationStore(clock systemClock, executable lifecycle.Executable, records, logs operationstore.Area) *operationstore.Store {
-	store := operationstore.New(records, logs, clock.Now).
-		KeptContracts(operationstore.KeepsHosts, ceph.KeptImplementation, ceph.KeptHostImplementation).
-		KeptContracts(operationstore.BlanksRoots, libvirt.RootResetImplementation, kubevirt.RootResetImplementation)
-	if !executable.Modified {
-		store.Running(operationstore.Executable{Version: executable.Version, Commit: executable.Commit})
+func operationStoreFactory(clock systemClock, executable lifecycle.Executable, capabilities lifecycle.CapabilityResolver) func(operationstore.Area, operationstore.Area) *operationstore.Store {
+	if capabilities == nil {
+		capabilities = buildCapabilitiesWith(clock, controllerDependencies{}, nil, nil)
 	}
-	return store
+	var kept, reset []string
+	for _, binding := range capabilities.Bindings() {
+		bound, found := capabilities.Resolve(binding.Kind, binding.Implementation)
+		if !found {
+			continue
+		}
+		contract := bound.Contract()
+		if id := contract.KeptHosts.Implementation; id != "" {
+			kept = append(kept, id)
+		}
+		if id := contract.RootReset.Implementation; id != "" {
+			reset = append(reset, id)
+		}
+	}
+	return func(records, logs operationstore.Area) *operationstore.Store {
+		store := operationstore.New(records, logs, clock.Now).
+			KeptContracts(operationstore.KeepsHosts, kept...).
+			KeptContracts(operationstore.BlanksRoots, reset...)
+		if !executable.Modified {
+			store.Running(operationstore.Executable{Version: executable.Version, Commit: executable.Commit})
+		}
+		return store
+	}
 }
 
 // currentSelection resolves an omitted context name through the invoking

@@ -123,7 +123,7 @@ func wireServices(process processDependencies) (cli.Services, func()) {
 }
 
 func repositoryOptions(process processDependencies) contextfs.Options {
-	return contextfs.Options{LibvirtImages: substrate.ImagePrefix, Command: process.Command, Clock: time.Now, Operations: operationStores(systemClock{}, process.Executable)}
+	return contextfs.Options{LibvirtImages: substrate.ImagePrefix, Command: process.Command, Clock: time.Now, Operations: operationStores(systemClock{}, process.Executable, nil)}
 }
 
 // localServiceDependencies binds every local adapter to its port, and also
