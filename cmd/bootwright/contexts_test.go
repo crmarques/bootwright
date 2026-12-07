@@ -919,10 +919,3 @@ func TestHealthyContextsRunBesideADamagedOne(t *testing.T) {
 		t.Fatalf("the status of beta refused with %q", stderr)
 	}
 }
-
-func refusalStatus(command string) int {
-	if cli.RefusedBeforeStart(command) {
-		return 4
-	}
-	return 1
-}

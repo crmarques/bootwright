@@ -260,3 +260,10 @@ func TestComposedValidationPreservesTypedInputFailures(t *testing.T) {
 		t.Fatalf("typed input failure: %d %s %s %v", code, out.String(), errOut.String(), err)
 	}
 }
+
+func refusalStatus(command string) int {
+	if cli.RefusedBeforeStart(command) {
+		return 4
+	}
+	return 1
+}
