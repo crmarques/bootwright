@@ -101,7 +101,7 @@ def test_the_argument_spec_keys_the_request_by_its_frozen_implementation():
     served = [specs[ARTIFACT_ENTRY + operation]["options"] for operation in OPERATIONS]
     assert served[0] == served[1] == served[2]
     assert sorted(served[0]) == ["bootwright_artifact_server_digest", "bootwright_artifact_server_material",
-                                 "bootwright_artifact_server_request"]
+                                 "bootwright_artifact_server_request", "bootwright_artifact_server_values"]
     assert served[0]["bootwright_artifact_server_request"]["options"]["version"]["choices"] == [ARTIFACT_IMPLEMENTATION]
     assert sorted(implementations()) == sorted(network_implementations() + [ARTIFACT_IMPLEMENTATION])
     assert implementations()[ARTIFACT_IMPLEMENTATION]["protocol"] == "artifact-server"

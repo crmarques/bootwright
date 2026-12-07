@@ -2,6 +2,8 @@ argument_specs:
   apply:
     short_description: Realize one frozen VirtualMachine and its root disk.
     options: &request
+      bootwright_substrate_kubevirt_machine_values:
+        type: dict
       bootwright_substrate_kubevirt_machine_request:
         type: dict
         required: true

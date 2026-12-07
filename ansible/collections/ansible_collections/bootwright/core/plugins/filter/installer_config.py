@@ -83,7 +83,8 @@ def registry_bindings(request, material):
 
 def installer_config(request, material, values):
     """The frozen install configuration with every bound value substituted."""
-    if not isinstance(request, dict) or not isinstance(material, dict) or "pullSecret" not in material or not isinstance(values, dict) or not isinstance(values.get("sshKey"), str):
+    if (not isinstance(request, dict) or not isinstance(material, dict) or "pullSecret" not in material
+            or not isinstance(values, dict) or not isinstance(values.get("sshKey"), str)):
         raise AnsibleFilterError("installer_config: the media request or its material is malformed")
     config = dict(request["installConfig"])
     config["pullSecret"] = merge_registry_credentials(bound(material, "pullSecret").strip(), registry_bindings(request, material))

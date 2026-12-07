@@ -315,7 +315,7 @@ def censored_messages(path, tasks, parents=(), ancestors=()):
         censored = next((item["no_log"] for item in (task, *reversed(visit.parents)) if "no_log" in item), False)
         if str(censored).strip().lower() in {"", "false", "no", "off", "none", "0", "n", "f"}:
             continue
-        parsed, args, _ = ModuleArgsParser(task).parse(skip_action_validation=True)
+        parsed, args, _delegate = ModuleArgsParser(task).parse(skip_action_validation=True)
         action_name = parsed.rsplit(".", 1)[-1]
         if action_name in {"assert", "fail"} and args.keys() & {"fail_msg", "msg"}:
             yield path.relative_to(COLLECTION).as_posix(), task.get("name", "<unnamed task>")

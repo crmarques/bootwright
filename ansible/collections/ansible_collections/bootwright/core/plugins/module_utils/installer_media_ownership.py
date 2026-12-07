@@ -1,5 +1,7 @@
 """Classify a recorded media member against this installation's publication URLs."""
 
+from __future__ import annotations
+
 import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -25,7 +27,7 @@ def decide(member, expected):
     if not isinstance(expected, list) or not 1 <= len(expected) <= MAX_EXPECTED_URLS:
         raise ValueError("expected between one and sixteen installer publication URLs")
     publications = [(image, _url(image)) for image in expected]
-    if not all(_publication(url) for _, url in publications):
+    if not all(_publication(url) for _image, url in publications):
         raise ValueError("expected HTTP or HTTPS publication URLs with an authority and path without credentials")
 
     present = media_present(member)

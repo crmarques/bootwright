@@ -23,6 +23,7 @@ import stat
 import sys
 
 from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish, bounded_process
+from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_firewall_ready import vendor_dropins
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import DEVICE, identity, legs_of, trunks_of
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_vlan_refusal import (
@@ -64,6 +65,8 @@ MAX_OUTPUT = 1 << 20
 MAX_DEVICES = 64
 MAX_PREFIXES = 128
 ROUTING_KEYS = frozenset(("forwarding", "keptPrefixes", "managedDevices", "natPrefixes", "routed", "unit"))
+
+
 def executable(path):
     return os.path.isfile(path) and os.access(path, os.X_OK)
 
@@ -421,7 +424,7 @@ def canonical_listing(items, table):
             chain = entry.get("chain")
             if not isinstance(chain, str) or not isinstance(entry.get("expr"), list):
                 return None
-            rules.setdefault(chain, []).append(json.dumps(value, sort_keys=True))
+            rules.setdefault(chain, []).append(canonical(value))
             continue
         name = entry.get("name")
         if kind not in ("table", "set", "chain") or not isinstance(name, str) or (kind, name) in entities:
@@ -430,10 +433,10 @@ def canonical_listing(items, table):
             elements = value["elem"]
             if not isinstance(elements, list):
                 elements = [elements]
-            value["elem"] = sorted(elements, key=lambda element: json.dumps(element, sort_keys=True))
+            value["elem"] = sorted(elements, key=canonical)
         if kind == "table" and value.get("comment") != TABLE_MARK + table["unit"]:
             return None
-        entities[kind, name] = json.dumps(value, sort_keys=True)
+        entities[kind, name] = canonical(value)
     if ("table", table["table"]) not in entities or any(("chain", chain) not in entities for chain in rules):
         return None
     if any(("set", name) not in entities for name in REFERENCE_SETS):

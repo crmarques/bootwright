@@ -50,6 +50,8 @@ options:
       - package-artifact
       - package-drift
       - package-journal
+      - package-source-moved
+      - cephadm-payload-size
       - package-license
       - package-limit
       - package-timeout

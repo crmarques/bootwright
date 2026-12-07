@@ -3,6 +3,8 @@ argument_specs:
   apply:
     short_description: Collect an authenticated inventory through a RAM boot
     options: &discovery_options
+      bootwright_disk_discovery_values:
+        type: dict
       bootwright_disk_discovery_request:
         type: dict
         required: true

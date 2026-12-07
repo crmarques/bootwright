@@ -124,7 +124,8 @@ def test_the_receipt_keeps_its_lineage_while_every_other_material_value_stays_ma
     receipt = {"state": "complete", "originalAttempt": attempt, "work": "/var/lib/bootwright-hosted/lab/" + apply_operation, "leak": secret}
     monkeypatch.setattr(custody.Controller, "poll", lambda self: {"answer": "complete", "receipt": receipt})
     material = {"originalAttempt": attempt, "applyOperation": apply_operation, "fleetIdentity": secret}
-    polled = run_module(module, dict(arguments("poll"), material=material))
+    values = {"originalAttempt": attempt, "applyOperation": apply_operation}
+    polled = run_module(module, dict(arguments("poll"), material={"fleetIdentity": secret}, values=values))
     assert polled["receipt"]["originalAttempt"] == attempt
     assert polled["receipt"]["work"] == receipt["work"]
     assert secret not in json.dumps(polled)

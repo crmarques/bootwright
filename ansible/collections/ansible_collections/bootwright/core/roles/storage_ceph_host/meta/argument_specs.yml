@@ -2,6 +2,8 @@ argument_specs:
   prepare:
     short_description: Prepare one Ceph host for its frozen cluster.
     options: &request
+      bootwright_ceph_host_values:
+        type: dict
       bootwright_ceph_host_request:
         type: dict
         required: true

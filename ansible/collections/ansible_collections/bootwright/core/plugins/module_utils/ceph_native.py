@@ -88,10 +88,12 @@ SUBVOLUME_PATH = re.compile(r"/volumes/(?:_nogroup|[A-Za-z0-9][A-Za-z0-9_.-]{0,1
 CORE_PHASES = frozenset(("prerequisites", "claim", "devices", "osd_prepare", "tunnel_preflight", "authorize", "registry_refresh", "bootstrap",
                          "tunnel_configure", "tunnel_mount",
                          "cache", "enroll", "license", "services", "stretch_locate", "stretch_enable", "dashboard", "dashboard_read", "dashboard_present",
-                         "observe", "unrecorded_observe", "project_observe", "bootstrap_state", "host_state", "destroy", "tiebreaker_observe", "tiebreaker_remove",
+                         "observe", "unrecorded_observe", "project_observe", "bootstrap_state", "host_state", "destroy",
+                         "tiebreaker_observe", "tiebreaker_remove",
                          "physical_host_observe", "physical_host_remove", "managers_observe", "managers_stop",
                          "kept_managers_observe", "kept_managers_stop", "kept_host_observe", "kept_host_remove", "kept_unused"))
-CORE_READ_ONLY_PHASES = frozenset(("prerequisites", "devices", "tunnel_preflight", "observe", "unrecorded_observe", "project_observe", "bootstrap_state", "host_state",
+CORE_READ_ONLY_PHASES = frozenset(("prerequisites", "devices", "tunnel_preflight", "observe", "unrecorded_observe", "project_observe",
+                                   "bootstrap_state", "host_state",
                                    "dashboard_read", "dashboard_present", "tiebreaker_observe", "physical_host_observe", "managers_observe",
                                    "kept_managers_observe", "kept_host_observe"))
 # The cluster observation of a read no operation records, such as `bootwright diff --observe`: the only phase that lists the cluster's
@@ -3044,15 +3046,7 @@ class Worker:
             pending = self.verify_manager_mounts(daemons, observing=True)
         self.config_database()
         status = self.ceph("status")
-        require(isinstance(status, dict) and status.get("fsid") == self.request["fsid"], "native-output")
-        require(isinstance(status.get("health"), dict), "native-output")
-        evidence["health"], healthy = self.readiness_health(status["health"])
-        license_state = self.license_state()
-        license_ready = license_state in ("", "accepted", "unneeded")
-        if not license_ready:
-            self.blocking = sorted(set(self.blocking) | {"IBM_LICENSE_NOT_ACCEPTED"})[:16]
-        pg_ready = placement_groups_ready(status, self.request["action"])
-        evidence["readiness"] = dict(self.health_facts, pgs=placement_group_counts(status), license=license_state)
+        checks_ready = self.observe_cluster_health(evidence, status)
         self.call_home_state()
         quorum = self.ceph("quorum_status")
         mgr = self.ceph("mgr", "dump")
@@ -3132,11 +3126,23 @@ class Worker:
         evidence["removed"] = evidence["owned"] and not evidence["exists"]
         # A manager container this host is restarting is unfinished work, named beside the blocking health checks.
         self.blocking = (pending + self.blocking)[:16]
-        evidence["ready"] = self.with_stretch(evidence, ready and pg_ready and healthy and license_ready and not pending)
+        evidence["ready"] = self.with_stretch(evidence, ready and checks_ready and not pending)
         evidence["partial"] = evidence["exists"] and not evidence["ready"]
         if projects and evidence["owned"]:
             self.projection = cluster_projection(hosts, running)
         return evidence
+
+    def observe_cluster_health(self, evidence, status):
+        require(isinstance(status, dict) and status.get("fsid") == self.request["fsid"], "native-output")
+        require(isinstance(status.get("health"), dict), "native-output")
+        evidence["health"], healthy = self.readiness_health(status["health"])
+        license_state = self.license_state()
+        license_ready = license_state in ("", "accepted", "unneeded")
+        if not license_ready:
+            self.blocking = sorted(set(self.blocking) | {"IBM_LICENSE_NOT_ACCEPTED"})[:16]
+        pg_ready = placement_groups_ready(status, self.request["action"])
+        evidence["readiness"] = dict(self.health_facts, pgs=placement_group_counts(status), license=license_state)
+        return healthy and license_ready and pg_ready
 
     def observe_cluster_reads(self, evidence, expected_mons, monmap):
         """A cluster block's monitor addresses and dashboard; only an unrecorded observation also lists its pools and the OSDs no

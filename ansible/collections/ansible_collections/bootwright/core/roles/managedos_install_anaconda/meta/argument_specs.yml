@@ -2,6 +2,8 @@ argument_specs:
   apply:
     short_description: Install one Bootwright-managed operating system and prove it completed.
     options: &request
+      bootwright_os_install_values:
+        type: dict
       bootwright_os_install_request:
         type: dict
         required: true

@@ -72,7 +72,8 @@ HOST_REASONS = (
     "route-probe", "device-identity", "runtime-profile", "not-ready",
     "device-serial-absent", "device-serial-ambiguous", "device-serial-mismatch", "device-alias", "device-root",
     "package-acquisition", "package-resolution", "package-signature", "package-transaction", "request", "artifact", "ownership", "evidence",
-    "material", "packages", "package-source-moved", "package-artifact", "package-drift", "package-journal", "package-license",
+    "material", "packages", "package-source-moved", "package-artifact", "package-drift",
+    "package-journal", "package-license",
     "package-limit", "package-timeout", "package-platform", "package-host", "foreign-cluster", "native-command", "native-timeout", "native-output",
     "unknown", "transport", "remote-refusal", "adapter-exception", "ssh-policy-host-excluded", "ssh-policy-unavailable",
     "tiebreaker-foreign", "not-removed", "native-option-undeclared", "cryptsetup-absent",
@@ -94,7 +95,8 @@ CLUSTER_REASONS = (
     "dashboard-identity", "dashboard-tls-identity", "monitoring-template-identity", "dashboard-drift", "dashboard-policy",
     "dashboard-verify", "pool-identity", "pool-drift", "client-quiescence-unqualified", "native-option-undeclared", "call-home-unqualified",
     "dashboard-manager", "hostname-mismatch", "time-unsynchronized",
-    "request", "artifact", "ownership", "evidence", "material", "packages", "package-source-moved", "package-artifact", "package-drift", "package-journal", "package-license",
+    "request", "artifact", "ownership", "evidence", "material", "packages", "package-source-moved", "package-artifact", "package-drift",
+    "package-journal", "package-license",
     "package-limit", "package-timeout", "package-platform", "package-host", "call-home-drift", "config-drift", "partial-cluster", "not-ready",
     "readiness-timeout", "not-removed", "cluster-unavailable", "device", "foreign-cluster", "native-command", "native-timeout", "native-output", "unknown",
     "transport",
@@ -842,7 +844,8 @@ def admit_selectors(request, operation, outputs, retirement, reading, shared=Non
     """The closed selectors beside the material: a tiebreaker's or the managers' retirement; the unrecorded reading only a cluster
     observation with no output takes; and the host reading a resource observation with no output either takes or replays, never both."""
     ceph_native.require(retirement in (None, "tiebreaker", MANAGERS_RETIREMENT, KEPT_RETIREMENT), "request")
-    ceph_native.require(reading in (None, HOSTS_READING) or reading in (UNRECORDED_READING, PROJECTION_READING) and operation == "observe" and retirement is None
+    ceph_native.require(reading in (None, HOSTS_READING) or reading in (UNRECORDED_READING, PROJECTION_READING)
+                        and operation == "observe" and retirement is None
                         and request["action"] == "cluster" and not outputs, "request")
     hosts = reading == HOSTS_READING or shared is not None
     ceph_native.require(not hosts or operation == "observe" and retirement is None and request["action"] in ceph_native_resources.ACTIONS
@@ -1017,7 +1020,8 @@ def postcondition(request, operation, request_digest, transport, bootstrap, pend
     blocking checks into pending."""
     bound = () if until is None else (until,)
     observation = (wait_ready(request, request_digest, bootstrap, transport, now, pause, *bound) if operation == "apply"
-                   else observe_state(request, request_digest, bootstrap, transport, blocking=pending, unrecorded=reading in (UNRECORDED_READING, PROJECTION_READING),
+                   else observe_state(request, request_digest, bootstrap, transport, blocking=pending,
+                                      unrecorded=reading in (UNRECORDED_READING, PROJECTION_READING),
                                       shared=shared, projection=projection))
     # Read-only observations may return partial evidence. Mutation completion
     # is not claimed until the actual desired postcondition is observed.

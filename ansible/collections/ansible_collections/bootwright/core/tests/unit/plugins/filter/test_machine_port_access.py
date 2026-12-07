@@ -17,11 +17,12 @@ PORT = {"endpoint": "https://bmc.example.test/redfish/v1/Systems/1", "verify": T
         "passwordVariable": "controllerPasswordNode1", "caVariable": "controllerCANode1",
         "pinnedUUIDVariable": "pinnedUUIDBase64Node1", "pinnedSerialVariable": "pinnedSerialBase64Node1"}
 MATERIAL = {"controllerUserNode1": "/run/user-1", "controllerPasswordNode1": "/run/password-1", "controllerCANode1": "/run/ca-1",
-            "controllerUserNode0": "/run/user-0", "pinnedUUIDBase64Node1": "dXVpZA==", "pinnedSerialBase64Node0": "b3RoZXI="}
+            "controllerUserNode0": "/run/user-0"}
+VALUES = {"pinnedUUIDBase64Node1": "dXVpZA==", "pinnedSerialBase64Node0": "b3RoZXI="}
 
 
 def test_the_access_reads_only_the_material_its_port_names():
-    assert machine_port_access(PORT, MATERIAL) == {
+    assert machine_port_access(PORT, MATERIAL, values=VALUES) == {
         "endpoint": PORT["endpoint"], "verify": True, "user": "/run/user-1", "password": "/run/password-1", "ca": "/run/ca-1",
         "pinned_uuid_base64": "dXVpZA==", "pinned_serial_base64": ""}
 

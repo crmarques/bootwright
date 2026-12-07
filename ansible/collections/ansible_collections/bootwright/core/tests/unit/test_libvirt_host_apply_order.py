@@ -239,7 +239,7 @@ def test_every_trunk_and_leg_refusal_comes_before_the_first_host_effect():
     refusals = [
         asserting(tasks, "substrate_libvirt_host_running.observation.connectionRefusals | length == 0"),
         index_of(tasks, lambda task: task.get("ansible.builtin.include_tasks") == "refuse.yml"
-                         and "observation.trunks" in str(task.get("loop")), "refuses an in-use trunk"),
+                 and "observation.trunks" in str(task.get("loop")), "refuses an in-use trunk"),
     ]
     for index in refusals[1:]:
         assert "drifted" in str(tasks[index].get("loop"))
@@ -280,7 +280,7 @@ def test_the_routing_table_loads_before_any_leg_comes_up():
         asserting(tasks, "substrate_libvirt_host_running.observation.connectionRefusals | length == 0"),
         asserting(tasks, "substrate_libvirt_host_running.observation.routingRefusals | length == 0"),
         index_of(tasks, lambda task: task.get("ansible.builtin.include_tasks") == "refuse.yml"
-                         and "observation.trunks" in str(task.get("loop")), "refuses an in-use trunk"),
+                 and "observation.trunks" in str(task.get("loop")), "refuses an in-use trunk"),
     ]
     for index in refusals[2:]:
         assert "drifted" in str(tasks[index].get("loop"))
@@ -321,7 +321,7 @@ def test_legs_are_removed_before_the_trunk_and_the_table_last():
         asserting(tasks, "observation.connections | rejectattr('answered')"),
         asserting(tasks, "observation.routingRefusals | length == 0"),
         index_of(tasks, lambda task: task.get("ansible.builtin.include_tasks") == "refuse.yml"
-                         and "observation.trunks" in str(task.get("loop")), "refuses an in-use trunk"),
+                 and "observation.trunks" in str(task.get("loop")), "refuses an in-use trunk"),
     ]
     assert "selectattr(\"present\")" in str(tasks[refusals[2]].get("loop"))
     connections, routing, vlan = (module_at(tasks, module) for module in (CONNECTIONS, ROUTING, VLAN_REFUSAL))
@@ -355,6 +355,7 @@ def test_bridge_netfilter_refusal_is_apply_only_and_precedes_the_first_effect():
     assert apply[observed]["bootwright.core.libvirt_host_inspect"]["check_routing_apply"] is True
     assert not any(task.get("bootwright.core.libvirt_host_inspect", {}).get("check_routing_apply") for task in destroy)
     assert "routingApplyRefusals" not in str(destroy)
+
 
 @pytest.mark.parametrize(("material", "presence"), [
     ({}, True), ({"quiescence": "true"}, False), ({"removalObservation": "true"}, False),

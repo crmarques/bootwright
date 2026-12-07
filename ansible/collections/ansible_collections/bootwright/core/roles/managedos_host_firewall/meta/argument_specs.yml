@@ -2,6 +2,8 @@ argument_specs:
   apply:
     short_description: Realize the host firewalld services of one installed machine.
     options: &request
+      bootwright_os_firewall_values:
+        type: dict
       bootwright_os_firewall_request:
         type: dict
         required: true

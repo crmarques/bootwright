@@ -2,6 +2,8 @@ argument_specs:
   read:
     short_description: Observe one physical Machine through its Redfish controller.
     options:
+      bootwright_machine_power_read_values:
+        type: dict
       bootwright_machine_power_read_request:
         type: dict
         required: true

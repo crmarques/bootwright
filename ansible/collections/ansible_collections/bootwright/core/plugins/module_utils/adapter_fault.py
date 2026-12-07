@@ -28,13 +28,13 @@ LIBRARY_FAULTS = {
 
 def from_status(status):
     """The fault proved by an HTTP status at the adapter's refusal site."""
-    return HTTP_FAULTS.get(status) if type(status) is int else None
+    return HTTP_FAULTS.get(status) if isinstance(status, int) and not isinstance(status, bool) else None
 
 
 def classify(error):
     """Classify typed failures and known wrappers without any exception text."""
     pending, seen = [error], set()
-    for _ in range(16):
+    for _depth in range(16):
         if not pending:
             break
         current = pending.pop(0)

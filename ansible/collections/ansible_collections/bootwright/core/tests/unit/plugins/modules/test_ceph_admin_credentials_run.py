@@ -47,7 +47,8 @@ def private(path, content):
 def test_prepare_asks_the_bootstrap_host_for_a_candidate_and_keeps_it_privately(tmp_path, transport, run_module):
     transport["reply"] = {"private": '{"password": "candidate-secret"}'}
     output = tmp_path / "candidate.json"
-    arguments = {"operation": "prepare", "request": REQUEST, "material": {"incarnation": "inc-1", "login": "dashboard", "sshKey": "/run/lent/key"},
+    arguments = {"operation": "prepare", "request": REQUEST, "material": {"sshKey": "/run/lent/key"},
+                 "values": {"incarnation": "inc-1", "login": "dashboard"},
                  "output": str(output), "login": "dashboard"}
     result = run_module(module, arguments)
     assert result["changed"] is False and result["proved"] is True and "candidate-secret" not in json.dumps(result)
@@ -59,7 +60,8 @@ def test_prepare_asks_the_bootstrap_host_for_a_candidate_and_keeps_it_privately(
 
 def test_update_applies_the_retained_candidate_and_needs_the_host_to_prove_it(tmp_path, transport, run_module):
     retained = private(tmp_path / "update.json", '{"guard": {}, "password": "retained"}')
-    arguments = {"operation": "update", "request": REQUEST, "material": {"incarnation": "inc-1", "login": "dashboard", "update": retained},
+    arguments = {"operation": "update", "request": REQUEST, "material": {"update": retained},
+                 "values": {"incarnation": "inc-1", "login": "dashboard"},
                  "login": "dashboard"}
     transport["reply"] = {"proved": True}
     applied = run_module(module, arguments)
@@ -72,7 +74,7 @@ def test_update_applies_the_retained_candidate_and_needs_the_host_to_prove_it(tm
 
 def test_an_oversized_candidate_a_host_failure_and_a_request_without_its_bootstrap_host_fail_with_one_message(tmp_path, transport, run_module):
     output = tmp_path / "never.json"
-    prepare = {"operation": "prepare", "request": REQUEST, "material": {"incarnation": "inc-1", "login": "dashboard"}, "output": str(output),
+    prepare = {"operation": "prepare", "request": REQUEST, "material": {}, "values": {"incarnation": "inc-1", "login": "dashboard"}, "output": str(output),
                "login": "dashboard"}
     transport["reply"] = {"private": "x" * 16385}
     assert run_module(module, prepare)["msg"] == FAILURE
@@ -86,34 +88,38 @@ def test_an_oversized_candidate_a_host_failure_and_a_request_without_its_bootstr
 def test_a_monitoring_login_sends_its_login_and_the_phase_material(tmp_path, transport, run_module):
     transport["unit"] = {"login_prepare": {"grafanaAdminPassword": "bound-v1"}, "login_update": {"grafanaAdminPassword": "bound-v1"}}
     output = tmp_path / "guard.json"
-    material = {"incarnation": "inc-1", "login": "grafana", "grafanaAdminPassword": "/run/lent/grafana"}
+    material = {"grafanaAdminPassword": "/run/lent/grafana"}
+    values = {"incarnation": "inc-1", "login": "grafana"}
     transport["reply"] = {"private": '{"guard": {"login": "grafana"}}'}
-    prepared = run_module(module, {"operation": "prepare", "request": REQUEST, "material": dict(material), "output": str(output), "login": "grafana"})
+    prepared = run_module(module, {"operation": "prepare", "request": REQUEST, "material": dict(material),
+                                   "values": values, "output": str(output), "login": "grafana"})
     assert prepared["proved"] is True and output.read_text(encoding="utf-8") == '{"guard": {"login": "grafana"}}'
     assert transport["built"][0][1] == {"grafanaAdminPassword": "/run/lent/grafana"}
     retained = private(tmp_path / "update.json", '{"guard": {}, "password": "candidate-v2", "user": "admin"}')
     transport["reply"] = {"proved": True}
-    updated = run_module(module, {"operation": "update", "request": REQUEST, "material": dict(material, update=retained), "login": "grafana"})
+    updated = run_module(module, {"operation": "update", "request": REQUEST, "material": dict(material, update=retained), "values": values, "login": "grafana"})
     assert updated["changed"] is True and "candidate-v2" not in json.dumps(updated)
     assert transport["calls"] == [
         ("ceph-0", "login_prepare", {"grafanaAdminPassword": "bound-v1", "incarnation": "inc-1", "login": "grafana"}, 120),
         ("ceph-0", "login_update", {"grafanaAdminPassword": "bound-v1", "incarnation": "inc-1", "login": "grafana",
                                     "update": {"guard": {}, "password": "candidate-v2", "user": "admin"}}, 270)]
     transport["calls"].clear()
-    gateway = run_module(module, {"operation": "update", "request": REQUEST, "material": {"incarnation": "inc-1", "login": "prometheus", "update": retained},
-                                  "login": "prometheus"})
+    gateway = run_module(module, {"operation": "update", "request": REQUEST, "material": {"update": retained},
+                                  "values": {"incarnation": "inc-1", "login": "prometheus"}, "login": "prometheus"})
     assert gateway["changed"] is True and [call[1:4:2] for call in transport["calls"]] == [("login_update", 330)]
 
 
 def test_a_login_that_differs_from_the_lent_value_fails_before_any_call(tmp_path, transport, run_module):
-    result = run_module(module, {"operation": "prepare", "request": REQUEST, "material": {"incarnation": "inc-1", "login": "dashboard"},
+    result = run_module(module, {"operation": "prepare", "request": REQUEST, "material": {}, "values": {"incarnation": "inc-1", "login": "dashboard"},
                                  "output": str(tmp_path / "never.json"), "login": "prometheus"})
     assert result["failed"] is True and result["msg"] == FAILURE
     assert transport["calls"] == [] and transport["built"] == []
 
 
-PREPARE = {"operation": "prepare", "request": REQUEST, "material": {"incarnation": "inc-1", "login": "dashboard", "sshKey": "/run/lent/key"},
-           "login": "dashboard"}
+PREPARE = {
+    "operation": "prepare", "request": REQUEST, "material": {"sshKey": "/run/lent/key"},
+    "values": {"incarnation": "inc-1", "login": "dashboard"}, "login": "dashboard",
+}
 
 
 @pytest.mark.parametrize("login", module.LOGINS)
@@ -121,7 +127,7 @@ PREPARE = {"operation": "prepare", "request": REQUEST, "material": {"incarnation
 def test_a_named_native_refusal_is_published_as_its_reason_and_nothing_else(tmp_path, transport, run_module, reason, login):
     for error in (ceph_native.RemoteRefusal("native-refusal:" + reason + "@ceph_monitoring_logins_native.login_update:282"), ceph_native.Refusal(reason)):
         transport["reply"] = error
-        arguments = dict(PREPARE, login=login, material=dict(PREPARE["material"], login=login), output=str(tmp_path / "never.json"))
+        arguments = dict(PREPARE, login=login, values=dict(PREPARE["values"], login=login), output=str(tmp_path / "never.json"))
         result = run_module(module, arguments)
         assert result["failed"] is True and result["msg"] == FAILURE and result["reason"] == reason
         assert set(result) - {"invocation"} == {"failed", "msg", "reason"}, result

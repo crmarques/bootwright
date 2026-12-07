@@ -2,6 +2,8 @@ argument_specs:
   apply:
     short_description: Build one cluster's agent boot image and publish it privately.
     options: &request
+      bootwright_cluster_media_values:
+        type: dict
       bootwright_cluster_media_request:
         type: dict
         required: true

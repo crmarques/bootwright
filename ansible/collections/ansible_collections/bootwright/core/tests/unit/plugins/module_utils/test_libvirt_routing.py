@@ -785,7 +785,6 @@ def test_trunks_refuse_while_br_netfilter_passes_bridged_frames(tmp_path, namesp
         assert refused == []
 
 
-
 def test_a_missing_parent_cannot_prove_bridge_hooks_off(tmp_path):
     proc, interfaces = tmp_path / "proc" / "bridge", tmp_path / "net"
     table = {"trunks": ["br-lab"]}
@@ -796,6 +795,7 @@ def test_a_missing_parent_cannot_prove_bridge_hooks_off(tmp_path):
     assert any("network interfaces directory" in refusal for refusal in routing.bridge_netfilter(table, proc, interfaces))
     interfaces.mkdir()
     assert routing.bridge_netfilter(table, proc, interfaces) == []
+
 
 def test_a_removal_never_reads_br_netfilter(monkeypatch):
     reads = []

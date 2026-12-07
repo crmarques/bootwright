@@ -94,7 +94,10 @@ def scope(registering=True, **extra):
         "bootwright_run_scratch": "/var/tmp/bootwright-scratch-1-1",
         "bootwright_os_install_request": request,
         "bootwright_os_install_digest": DIGEST,
-        "bootwright_os_install_material": {"fleetIdentity": "/run/material/fleet-id", "rhsmOrganization": "/run/material/rhsm-organization", "rhsmActivationKey": "/run/material/rhsm-activation-key", "rhsmSatelliteCA": "/run/material/rhsm-satellite-ca"},
+        "bootwright_os_install_material": {
+            "fleetIdentity": "/run/material/fleet-id", "rhsmOrganization": "/run/material/rhsm-organization",
+            "rhsmActivationKey": "/run/material/rhsm-activation-key", "rhsmSatelliteCA": "/run/material/rhsm-satellite-ca",
+        },
         "bootwright_os_install_values": {"unregister": "guest"},
     })
     values.update(extra)
@@ -349,7 +352,8 @@ def guest(answered=True, marker=MARKER, host_key="ssh-ed25519 AAAAGUEST", **extr
         "managedos_install_anaconda_answered": answered,
         "managedos_install_anaconda_marker": marker,
         "managedos_install_anaconda_host_key": host_key,
-        "bootwright_os_install_material": {"fleetIdentity": "/run/material/fleet-id"}, "bootwright_os_install_values": {"marker": MARKER, "unregister": "guest"},
+        "bootwright_os_install_material": {"fleetIdentity": "/run/material/fleet-id"},
+        "bootwright_os_install_values": {"marker": MARKER, "unregister": "guest"},
     })
     values.update(extra)
     return values
@@ -499,7 +503,8 @@ def test_destroy_skips_the_guest_unless_told_to_unregister(unregister):
     assert destroy_validated(scope(False, bootwright_os_install_material={}))
     if unregister == "probe":
         assert not destroy_validated(scope(**dict(variables, bootwright_os_install_values=dict(material, probeSeconds="0"))))
-        assert not destroy_validated(scope(**dict(variables, bootwright_os_install_material={}, bootwright_os_install_values={"marker": MARKER, "unregister": "probe"})))
+        inputs = dict(variables, bootwright_os_install_material={}, bootwright_os_install_values={"marker": MARKER, "unregister": "probe"})
+        assert not destroy_validated(scope(**inputs))
     assert render(trust_as_template("{{ managedos_install_anaconda_unregisters }}"), **variables) is (unregister == "guest")
     if unregister not in ("guest", "probe", "skip"):
         return
@@ -587,7 +592,8 @@ def test_destroy_probe_boots_only_the_installed_disk():
     assert holds(booted["when"], **guest(**off, bootwright_os_install_material={}, bootwright_os_install_values={"marker": MARKER, "unregister": "probe"}))
     for other in ({"managedos_install_anaconda_answered": True, "substrate_machine_port_result": {"power": "Off"}},
                   {"managedos_install_anaconda_answered": False, "substrate_machine_port_result": {"power": "On"}}):
-        assert not holds(booted["when"], **guest(**other, bootwright_os_install_material={}, bootwright_os_install_values={"marker": MARKER, "unregister": "probe"}))
+        inputs = guest(**other, bootwright_os_install_material={}, bootwright_os_install_values={"marker": MARKER, "unregister": "probe"})
+        assert not holds(booted["when"], **inputs)
     retries = probe[wait]["vars"]["managedos_install_anaconda_identity_retries"]
     budgets = {"identity": {"attempts": 120, "delaySeconds": 30}, "sessions": {}}
     request = dict(scope()["bootwright_os_install_request"], budgets=budgets)

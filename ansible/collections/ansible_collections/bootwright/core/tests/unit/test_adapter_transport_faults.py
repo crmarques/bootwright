@@ -47,7 +47,7 @@ def http_failure(status):
 
 def publish(plugin, monkeypatch, reason, detail):
     records = []
-    monkeypatch.setattr(plugin, "emit", lambda record: records.append(record))
+    monkeypatch.setattr(plugin, "emit", records.append)
     action = plugin.ActionModule.__new__(plugin.ActionModule)
     action._task = SimpleNamespace(args={"phase": "refused", "reason": reason, "detail": detail})
     assert action.run() == {"changed": False}
@@ -279,7 +279,7 @@ def test_ceph_connect_retains_the_outer_proxy_fault_and_the_original_retry_polic
 ])
 def test_only_declared_transport_refusals_publish_closed_fault_details(monkeypatch, plugin, reason, detail, return_legacy):
     records = []
-    monkeypatch.setattr(plugin, "emit", lambda record: records.append(record))
+    monkeypatch.setattr(plugin, "emit", records.append)
     action = plugin.ActionModule.__new__(plugin.ActionModule)
     action._task = SimpleNamespace(args={"phase": "refused", "reason": reason, "detail": detail})
     result = action.run()
@@ -305,7 +305,7 @@ def test_redfish_power_read_and_write_expose_the_closed_fault(monkeypatch, run_m
 
     root = Path(__file__).resolve().parents[2] / "roles" / "machine_power"
     records = []
-    monkeypatch.setattr(machine_power_protocol, "emit", lambda record: records.append(record))
+    monkeypatch.setattr(machine_power_protocol, "emit", records.append)
 
     def execute(task, templar):
         plugin = machine_power_protocol.ActionModule.__new__(machine_power_protocol.ActionModule)
@@ -342,7 +342,7 @@ def test_redfish_cached_media_probe_keeps_the_certificate_failure(monkeypatch):
     monkeypatch.setattr(redfish_control, "_opener", lambda *_: SimpleNamespace(open=refused(error)))
     client = redfish_control.Client("https://adapter.example.test/redfish/v1/Systems/1", "user", "secret")
     monkeypatch.setattr(client, "_discover", lambda: client._read("/redfish/v1/Managers/1"))
-    for _ in range(2):
+    for _poll in range(2):
         with pytest.raises(redfish_control.UnverifiedCertificate) as outcome:
             client.media_member()
         assert outcome.value.fault == "certificate"

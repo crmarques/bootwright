@@ -401,11 +401,13 @@ def test_the_machine_state_lies_beneath_its_hosted_machine_directory():
         assert proof["bootwright.core.hosted_area"]["state"] == "proved", entry
 
 
-def test_the_not_shut_off_refusal_names_its_context():
+@pytest.mark.parametrize(("state", "expected"), [("running", "machine-not-shut-off"), ("", "machine-shutdown-unproved")])
+def test_an_unsafe_removal_names_the_libvirt_read_that_refused(state, expected):
     tasks = load_machine("destroy.yml")
     guard = tasks[named(tasks, "Refuse to remove a machine that is not shut off")]
-    message = Templar(loader=LOADER, variables=machine_variables()).template(guard["ansible.builtin.assert"]["fail_msg"])
-    assert "bootwright machine stop --context lab --name rhel-01" in message
+    variables = machine_variables(substrate_libvirt_machine_before={"observation": {"state": state}})
+    assert guard["ansible.builtin.include_tasks"] == "refuse.yml"
+    assert Templar(loader=LOADER, variables=variables).template(guard["vars"]["substrate_libvirt_machine_refusal"]) == expected
 
 
 @pytest.mark.parametrize("value,expected", [("9000\n", 9000), ("unknown", 0)])

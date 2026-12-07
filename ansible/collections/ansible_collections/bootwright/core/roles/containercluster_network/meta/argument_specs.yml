@@ -2,6 +2,8 @@ argument_specs:
   apply:
     short_description: Install one frozen cluster network.
     options:
+      bootwright_cluster_network_values:
+        type: dict
       bootwright_cluster_network_request:
         type: dict
         required: true
@@ -45,6 +47,8 @@ argument_specs:
   observe:
     short_description: Observe one frozen cluster network.
     options:
+      bootwright_cluster_network_values:
+        type: dict
       bootwright_cluster_network_request:
         type: dict
         required: true

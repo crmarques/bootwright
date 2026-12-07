@@ -844,7 +844,7 @@ def test_the_cephadm_bound_reaches_both_probes_and_allows_the_full_payload_and_e
         return answer
 
     engine = Engine([full_payload, full_payload])
-    worker, _ = contained_worker(request_value, tmp_path, engine)
+    worker, _marker = contained_worker(request_value, tmp_path, engine)
     facts = worker.facts(IMAGE_ID)
     assert len(runtime.decode_payload(facts["cephadm"])) == 8 << 20
     assert runtime.crypto_policy(facts["cryptoPolicy"]) == native_policy
@@ -863,7 +863,7 @@ def test_the_profile_names_the_measured_oversized_cephadm_before_a_second_probe(
         return json.dumps(answer).encode()
 
     engine = Engine([exceeds_limit])
-    worker, _ = contained_worker(request_value, tmp_path, engine)
+    worker, _marker = contained_worker(request_value, tmp_path, engine)
     with pytest.raises(ceph_native.NativeFailure, match="^cephadm-payload-size$") as refused:
         worker.facts(IMAGE_ID)
     assert refused.value.native_error == {

@@ -672,6 +672,7 @@ def test_the_foreign_read_is_bounded_in_one_argv_and_failure_is_unanswered():
     assert nm.foreign_devices(runner, listing, []) is None and len(seen) == 1
     assert seen[0][-6:] == ["uuid", listing[0]["uuid"], "uuid", listing[1]["uuid"], "uuid", listing[2]["uuid"]]
 
+
 def test_quiet_passes_each_guest_to_the_refusal_by_its_proved_owner():
     guests = ["Machine rhel-01", "domain stray"]
     with pytest.raises(nm.GuestsRefusal) as refusal:

@@ -36,10 +36,10 @@ def dns_settings(configuration):
     known = {"listen-address", "port", "bind-interfaces", "no-resolv", "no-hosts", "domain-needed", "bogus-priv",
              "local", "address", "host-record", "server"}
     configured = [line.partition("=") for line in lines(configuration)]
-    if any(key not in known for key, _, _ in configured) or ("no-resolv", "", "") not in configured:
+    if any(key not in known for key, _separator, _value in configured) or ("no-resolv", "", "") not in configured:
         return None
     forwarders, zones = set(), {}
-    for key, _, value in configured:
+    for key, _separator, value in configured:
         if key != "server":
             continue
         if value.startswith("/"):
@@ -188,7 +188,7 @@ def registry_settings(configuration):
         if indent % 2 or indent // 2 > len(parents):
             return None
         del parents[indent // 2:]
-        key, _, value = line.strip().partition(":")
+        key, _separator, value = line.strip().partition(":")
         field = tuple(parents + [key])
         if field in values:
             return None
@@ -203,7 +203,7 @@ SERVICES = {
     "dns-server-dnsmasq-v1": ("dnsmasq.conf", "/etc/dnsmasq.conf", "/usr/sbin/dnsmasq",
                               r"--keep-in-foreground --conf-file=/etc/dnsmasq.conf", dns_settings),
     "ntp-server-chrony-v1": ("chrony.conf", "/etc/chrony/chrony.conf", "/usr/sbin/chronyd",
-                            r"-d -x -[46] -f /etc/chrony/chrony.conf", ntp_settings),
+                             r"-d -x -[46] -f /etc/chrony/chrony.conf", ntp_settings),
     "proxy-squid-v1": ("squid.conf", "/etc/squid/squid.conf", "/usr/sbin/squid",
                        r"-f /etc/squid/squid.conf -N", proxy_settings),
     "registry-distribution-v1": ("config.yml", "/etc/distribution/config.yml", "/bin/registry",

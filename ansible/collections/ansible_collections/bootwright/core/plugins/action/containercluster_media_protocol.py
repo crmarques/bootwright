@@ -16,6 +16,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 
 REFUSALS = ("tooling-not-installed", "build-source-unreachable", "build-refused", "media-held", "media-foreign")
 
+
 def recorded(value):
     """One receipt field, bounded and never a path or a token."""
     value = str(value or "").strip()

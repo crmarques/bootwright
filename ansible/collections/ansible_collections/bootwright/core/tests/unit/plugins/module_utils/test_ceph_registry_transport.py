@@ -106,8 +106,8 @@ def raised_fixture(monkeypatch):
     """Every refusal a lost or failed transport produced, in order."""
     made, original = [], discovery.lost
 
-    def recorded(cause):
-        made.append(original(cause))
+    def recorded(cause, fault=None):
+        made.append(original(cause, fault))
         return made[-1]
 
     monkeypatch.setattr(discovery, "lost", recorded)

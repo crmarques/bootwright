@@ -217,7 +217,7 @@ def test_stream_names_a_frozen_package_source_the_satellite_repositories_moved_a
         reads.append("read")
         return [record(kind, baseurl=[moved + "/" + kind + "/os"]) for kind in ("baseos", "appstream")]
 
-    value, _, _ = acquisition(package_request, monkeypatch, reader=reader)
+    value, _calls, _packages = acquisition(package_request, monkeypatch, reader=reader)
     monkeypatch.setattr(value, "attempt", lambda *_args, **_kwargs: downloads.append("fetch"))
     output = io.BytesIO()
     with pytest.raises(ceph_native.Refusal, match="^package-source-moved$"):
@@ -302,7 +302,7 @@ def test_repository_reader_warning_and_missing_repositories_refuse_before_downlo
     dnf.Base = Base
     for name, module in (("dnf", dnf), ("dnf.conf", dnf.conf), ("dnf.rpm", dnf.rpm)):
         monkeypatch.setitem(sys.modules, name, module)
-    value, _, _ = acquisition(package_request, monkeypatch, reader=sources.read_redhat_repo)
+    value, _calls, _packages = acquisition(package_request, monkeypatch, reader=sources.read_redhat_repo)
     monkeypatch.setattr(value, "stream", lambda *_args, **_kwargs: pytest.fail("a failed repository read attempted a download"))
     with pytest.warns(RuntimeWarning, match="synthetic repository parse warning"):
         with pytest.raises(ceph_native.Refusal, match="^packages$"):
@@ -311,7 +311,7 @@ def test_repository_reader_warning_and_missing_repositories_refuse_before_downlo
 
 @pytest.mark.parametrize("wrapped", [False, True])
 def test_satellite_rejecting_the_entitlement_certificate_refuses_the_package_source(package_request, monkeypatch, wrapped):
-    value, _, _ = acquisition(package_request, monkeypatch)
+    value, _calls, _packages = acquisition(package_request, monkeypatch)
     error = ssl.SSLError("synthetic entitlement TLS alert")
     error.reason = "TLSV1_ALERT_UNKNOWN_CA"
 
@@ -332,7 +332,7 @@ def test_satellite_rejecting_the_entitlement_certificate_refuses_the_package_sou
 
 @pytest.mark.parametrize("status", [401, 403])
 def test_satellite_http_access_denial_reports_access_without_assuming_a_bad_certificate(package_request, monkeypatch, status):
-    value, _, _ = acquisition(package_request, monkeypatch)
+    value, _calls, _packages = acquisition(package_request, monkeypatch)
 
     def denied(request, timeout):
         raise urllib.error.HTTPError(request.full_url, status, "private fixture", {}, io.BytesIO(b"private fixture body"))

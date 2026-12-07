@@ -52,7 +52,8 @@ def checked_keys(channel, generated="ssh-ed25519"):
         "bootwright_os_install_request": {"fleetKeyRef": "fleet", "identity": {"object": "rhel-01"}, "target": {
             "channel": channel, "hostKeyRef": "host",
         }},
-        "bootwright_os_install_material": {}, "bootwright_os_install_values": {"fleetKeyType": "ssh-rsa", "hostKeyType": "ssh-ed25519", "generatedHostKeyType": generated},
+        "bootwright_os_install_material": {},
+        "bootwright_os_install_values": {"fleetKeyType": "ssh-rsa", "hostKeyType": "ssh-ed25519", "generatedHostKeyType": generated},
     })
     return templar.template(tasks[check]["block"][0]["bootwright.core.ssh_key_policy"]["keys"])
 

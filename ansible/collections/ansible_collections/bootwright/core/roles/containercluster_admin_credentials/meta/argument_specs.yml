@@ -2,6 +2,8 @@ argument_specs:
   prepare:
     short_description: Prepare the existing administrator credential.
     options:
+      bootwright_cluster_admin_values:
+        type: dict
       bootwright_cluster_admin_request:
         type: dict
         required: true
@@ -23,6 +25,8 @@ argument_specs:
   update:
     short_description: Update the existing administrator credential.
     options:
+      bootwright_cluster_admin_values:
+        type: dict
       bootwright_cluster_admin_request:
         type: dict
         required: true

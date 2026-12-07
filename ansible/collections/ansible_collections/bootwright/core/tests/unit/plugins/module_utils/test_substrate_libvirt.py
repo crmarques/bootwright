@@ -1344,6 +1344,7 @@ def test_a_refused_uuid_lookup_proves_no_holder_only_beside_a_listing_without_th
         answers["list --all --uuid"] = listing
     assert uuid_holder(runner_for(answers), "qemu:///system", DOMAIN_UUID, "bootwright-lab-rhel-01") is None
 
+
 def test_definition_fields_reads_the_closed_set():
     xml = """<domain>
       <memory unit='KiB'>1048576</memory><vcpu placement='static'>2</vcpu>

@@ -2,6 +2,8 @@ argument_specs:
   apply:
     short_description: Realize a frozen Ceph core resource.
     options: &request
+      bootwright_ceph_values:
+        type: dict
       bootwright_ceph_request:
         type: dict
         required: true

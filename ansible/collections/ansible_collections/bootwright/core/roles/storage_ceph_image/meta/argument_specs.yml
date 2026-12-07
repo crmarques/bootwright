@@ -2,6 +2,8 @@ argument_specs:
   resolve:
     short_description: Resolve the selected IBM Ceph tag or direct digest.
     options: &request
+      bootwright_ceph_image_values:
+        type: dict
       bootwright_ceph_image_request:
         type: dict
         required: true

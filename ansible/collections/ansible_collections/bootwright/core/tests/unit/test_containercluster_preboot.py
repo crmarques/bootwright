@@ -160,8 +160,8 @@ def test_a_connect_answer_refuses_with_vip_answered():
 
 
 def test_two_connect_answers_publish_one_terminal_refusal():
-    probe = Probe([IPV6, OFF_NETWORK], {}, connects=[(IPV6['address'], 6443),
-                                                    (OFF_NETWORK['address'], 443)]).run()
+    connected = [(IPV6['address'], 6443), (OFF_NETWORK['address'], 443)]
+    probe = Probe([IPV6, OFF_NETWORK], {}, connects=connected).run()
     assert probe.refusals == [{'phase': 'refused', 'reason': 'vip-answered', 'slot': 'api'}]
     assert probe.stopped
 

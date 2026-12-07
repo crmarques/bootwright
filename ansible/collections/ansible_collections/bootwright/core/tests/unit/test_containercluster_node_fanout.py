@@ -40,6 +40,11 @@ def test_no_task_file_walks_the_nodes_through_their_ports_one_at_a_time():
     for path in sorted(TASKS.glob('*.yml')):
         for task in role_tasks.flatten(yaml.safe_load(path.read_text()) or []):
             included = task.get('ansible.builtin.include_tasks') or task.get('ansible.builtin.import_tasks')
+            if included == 'root_volume_refused.yml':
+                refusal = yaml.safe_load((TASKS / included).read_text())
+                assert {module for part in role_tasks.flatten(refusal) for module in part if module.startswith(('ansible.builtin.', 'bootwright.core.'))} == {
+                    'bootwright.core.containercluster_install_protocol', 'ansible.builtin.fail'}
+                continue
             if 'loop' in task and included:
                 assert 'bootwright_cluster_install_request.nodes' not in str(task['loop']), (path.name, task['name'])
 

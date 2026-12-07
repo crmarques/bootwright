@@ -167,7 +167,7 @@ def wait_detail(request, milestone, outcome, record, registration, restored):
                               if isinstance(check, str) and check in VALIDATION_IDS})
         omitted |= len(validations) > 2
         unready.append((position, ".".join(("node", str(position), status, *validations[:2]))))
-    reports = ["missing.%d" % position for position in missing] + [report for _, report in sorted(unready)]
+    reports = ["missing.%d" % position for position in missing] + [report for _position, report in sorted(unready)]
     for report in reports:
         if len(":".join((*detail, report))) > DETAIL_BYTES - len(":more"):
             omitted = True

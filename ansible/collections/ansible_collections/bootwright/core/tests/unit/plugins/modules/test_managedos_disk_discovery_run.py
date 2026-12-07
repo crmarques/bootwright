@@ -31,7 +31,7 @@ def stubbed_runtime(monkeypatch):
 def test_a_proved_inventory_ends_the_task_with_the_runtimes_evidence(executed, run_module):
     result = run_module(module, ARGUMENTS)
     assert result["changed"] is False and result["evidence"] == {"drives": 2} and not result.get("failed")
-    assert executed["params"] == [ARGUMENTS]
+    assert executed["params"] == [dict(ARGUMENTS, values={})]
     assert "lent-secret" not in str(result)
 
 

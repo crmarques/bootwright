@@ -534,7 +534,7 @@ def guests_detail(arguments):
         if not isinstance(guest, str):
             omitted = True
             continue
-        owner, _, name = guest.partition(" ")
+        owner, _separator, name = guest.partition(" ")
         if not DETAIL_NAME.fullmatch(name) or owner not in ("Machine", "domain"):
             omitted = True
             continue

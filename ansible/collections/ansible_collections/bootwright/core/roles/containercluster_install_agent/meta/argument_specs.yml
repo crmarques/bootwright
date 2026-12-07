@@ -2,6 +2,8 @@ argument_specs:
   apply:
     short_description: Boot one cluster's nodes and wait for it to install.
     options: &request
+      bootwright_cluster_install_values:
+        type: dict
       bootwright_cluster_install_request:
         type: dict
         required: true

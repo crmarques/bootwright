@@ -96,6 +96,7 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.bootwright.core.plugins.module_utils import native_diagnostics
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_transport
 
+
 def main():
     module = AnsibleModule(
         argument_spec={

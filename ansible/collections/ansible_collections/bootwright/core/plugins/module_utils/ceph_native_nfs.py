@@ -392,7 +392,7 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
         return canonical(intent["native"]), ()
 
     @staticmethod
-    def projection(native):
+    def export_fields(native):
         """The stored export as authored: no generated ID, cluster or CephFS principal, its protocol and transport lists in one order."""
         result = {key: value for key, value in native.items() if key not in ("export_id", "cluster_id")}
         result["fsal"] = {key: value for key, value in native["fsal"].items() if key != "user_id" or native["fsal"].get("name") == "RGW"}
@@ -402,7 +402,7 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
         return result
 
     def matches(self, info, intent):
-        return canonical(self.projection(info)) == canonical(self.projection(intent["native"]))
+        return canonical(self.export_fields(info)) == canonical(self.export_fields(intent["native"]))
 
     @staticmethod
     def identity_of(info):

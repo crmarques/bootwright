@@ -2,6 +2,8 @@ argument_specs:
   read:
     short_description: Read the power state of every machine one host reaches a controller for.
     options:
+      bootwright_machine_power_read_values:
+        type: dict
       bootwright_machine_power_read_request:
         type: dict
         required: true

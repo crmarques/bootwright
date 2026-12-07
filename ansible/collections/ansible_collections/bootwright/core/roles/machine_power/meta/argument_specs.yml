@@ -2,6 +2,8 @@ argument_specs:
   power:
     short_description: Drive one machine to a requested power state through its substrate machine port.
     options:
+      bootwright_machine_power_values:
+        type: dict
       bootwright_machine_power_request:
         type: dict
         required: true

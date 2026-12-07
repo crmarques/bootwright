@@ -2,6 +2,8 @@ argument_specs:
   apply:
     short_description: Realize one frozen libvirt provider host.
     options: &request
+      bootwright_substrate_host_values:
+        type: dict
       bootwright_substrate_host_request:
         type: dict
         required: true

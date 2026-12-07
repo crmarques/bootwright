@@ -3,6 +3,8 @@ argument_specs:
   destroy:
     short_description: Execute one frozen offline physical erase
     options: &erase_options
+      bootwright_physical_erase_values:
+        type: dict
       bootwright_physical_erase_request:
         type: dict
         required: true

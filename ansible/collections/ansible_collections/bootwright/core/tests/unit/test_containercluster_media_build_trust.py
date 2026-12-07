@@ -217,7 +217,8 @@ def wrapper(tmp_path):
     client = tmp_path / "client"
     client.write_text("#!/bin/sh\nfor argument do printf '%s\\n' \"$argument\"; done\n")
     client.chmod(0o700)
-    content = render(task("block", WRAP)["ansible.builtin.copy"]["content"], scope(bundles=(), bootwright_cluster_media_material={}, bootwright_cluster_media_values={"oc": str(client)}))
+    variables = scope(bundles=(), bootwright_cluster_media_material={}, bootwright_cluster_media_values={"oc": str(client)})
+    content = render(task("block", WRAP)["ansible.builtin.copy"]["content"], variables)
     script = tmp_path / "oc"
     script.write_text(content)
     script.chmod(0o700)

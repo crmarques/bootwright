@@ -579,7 +579,7 @@ def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=No
 def definition_fields(runner, uri, name):
     """Read the bounded persistent definition fields an apply's define can change."""
     try:
-        code, output, _ = virsh_reason(runner, uri, "dumpxml", "--inactive", name)
+        code, output, _detail = virsh_reason(runner, uri, "dumpxml", "--inactive", name)
         if code != 0 or len(output) >= MAX_OUTPUT or "<!DOCTYPE" in output:
             return None
         root = ElementTree.fromstring(output)

@@ -77,7 +77,7 @@ def test_projected_settings_match_the_golden():
     (projection.artifact_settings, NGINX.replace("ssl_protocols TLSv1.3;", "ssl_protocols TLSv1.3;\nssl_conf_command MinProtocol TLSv1.2;")),
     (projection.artifact_settings, NGINX.replace("listen 192.0.2.1:8080;", "listen 192.0.2.1:8080 ssl;")),
     (projection.artifact_settings, NGINX.replace("    server {",
-                                                "    server { listen 192.0.2.1:8444 ssl; ssl_protocols TLSv1.2; } server {", 1)),
+                                                 "    server { listen 192.0.2.1:8444 ssl; ssl_protocols TLSv1.2; } server {", 1)),
     (projection.artifact_settings, NGINX.replace("ssl_protocols TLSv1.3;", "").replace("http {", "http {\nssl_protocols TLSv1.3;")),
 ])
 def test_unknown_configuration_forms_prove_no_projected_setting(read, configuration):
@@ -108,7 +108,10 @@ def inspect_answer(unit, configuration, instance="a" * 64):
 def test_an_edited_forwarder_appears_only_after_the_container_starts_with_it(dns_container):
     unit, configuration, request, observed = dns_container
     started = inspect_answer(unit, configuration)
-    runner = lambda argv, **_kw: (0, " ".join(started), "")
+
+    def runner(argv, **_kw):
+        return (0, " ".join(started), "")
+
     first = projection.observe_projection(runner, request, observed, [str(configuration)])
     assert first["settings"]["forwarders"] == ["192.0.2.10"]
     configuration.write_text(NEW_FORWARDER)
@@ -125,12 +128,18 @@ def test_an_edited_forwarder_appears_only_after_the_container_starts_with_it(dns
 def test_unqualified_startup_units_do_not_release_configuration(dns_container, override):
     unit, configuration, request, observed = dns_container
     unit.write_text(unit.read_text() + override)
-    runner = lambda argv, **_kw: (0, " ".join(inspect_answer(unit, configuration)), "")
+
+    def runner(argv, **_kw):
+        return (0, " ".join(inspect_answer(unit, configuration)), "")
+
     assert projection.observe_projection(runner, request, observed, [str(configuration)]) == {"version": "1", "image": IMAGE}
 
 
 def test_a_replaced_container_cannot_supply_the_first_instances_settings(dns_container):
     unit, configuration, request, observed = dns_container
     snapshots = iter([inspect_answer(unit, configuration), inspect_answer(unit, configuration, "b" * 64)])
-    runner = lambda argv, **_kw: (0, " ".join(next(snapshots)), "")
+
+    def runner(argv, **_kw):
+        return (0, " ".join(next(snapshots)), "")
+
     assert projection.observe_projection(runner, request, observed, [str(configuration)]) is None

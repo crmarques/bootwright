@@ -681,7 +681,7 @@ class Client:
             status, body = self._probe(member, True)
             if self._member is None:
                 raise _failure(doing, member, status, body, transient=self._busy(status),
-                           fault=self.fault if status == 0 else None)
+                               fault=self.fault if status == 0 else None)
         return self._member
 
     def media_state(self):
@@ -697,7 +697,7 @@ class Client:
             status, body = self._probe(member, True)
             if status != 404 and self._member is None:
                 raise _failure("reading", member, status, body, transient=self._busy(status),
-                           fault=self.fault if status == 0 else None)
+                               fault=self.fault if status == 0 else None)
         if not member or self._member is None:
             return False, ""
         present = redfish_discovery.media_present(self._member)
