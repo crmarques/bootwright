@@ -339,3 +339,183 @@ func TestTheCorpusGuardProtectsLocallyConfiguredTerms(t *testing.T) {
 		}
 	}
 }
+
+const capturedFixtureSuffix = ".capture.txt"
+
+var (
+	capturedFields           = []string{"hostnames", "users", "addresses", "machine-id", "boot-id", "invocation-ids", "timestamps", "paths"}
+	capturedUsers            = []string{"ALL", "root", "fixture-user", "fixture-group"}
+	capturedIDs              = regexp.MustCompile("(?i)(?:\\b[0-9a-f]{32}\\b|\\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\b)")
+	capturedDate             = regexp.MustCompile("\\b[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}")
+	capturedHeader           = regexp.MustCompile("^(?:Matching Defaults entries for|Runas and Command-specific defaults for|User) +([^ :]+)(?: +(?:may run the following commands +)?on +([^ :]+))?")
+	capturedHome             = regexp.MustCompile("/home/([^/[:space:]]+)")
+	capturedRunAs            = regexp.MustCompile("^\\s*(?:RunAsUsers|RunAsGroups):\\s*(.*)$")
+	capturedDefaultsIdentity = regexp.MustCompile("^\\s*Defaults[>:]\\s*([^,[:space:]]+(?:\\s*,\\s*[^,[:space:]]+)*)")
+)
+
+func capturedFixtureLeaks(data []byte, privateTerms []string) []string {
+	header, body, _ := strings.Cut(string(data), "\n")
+	fields, present := strings.CutPrefix(header, "Scrubbed: ")
+	if !present {
+		return []string{"no declared scrub fields"}
+	}
+	if fields != "none" {
+		seen := map[string]bool{}
+		for _, field := range strings.Split(fields, ", ") {
+			if !slices.Contains(capturedFields, field) || seen[field] {
+				return []string{"invalid or repeated scrub field"}
+			}
+			seen[field] = true
+		}
+	}
+	if strings.TrimSpace(body) == "" {
+		return []string{"no captured output"}
+	}
+	if len(corpusFileLeaks(capturedFixtureSuffix, []byte(body), privateTerms)) != 0 {
+		return []string{"unapproved address, hostname, identifier or private term"}
+	}
+	var leaks []string
+	for _, line := range strings.Split(body, "\n") {
+		if matched := capturedHeader.FindStringSubmatch(line); matched != nil {
+			if !slices.Contains(capturedUsers, matched[1]) {
+				leaks = append(leaks, "unapproved sudo user")
+			}
+			if host := matched[2]; host != "" && host != "localhost" && !strings.HasSuffix(host, ".example.test") {
+				leaks = append(leaks, "unapproved sudo hostname")
+			}
+		}
+		for _, pattern := range []*regexp.Regexp{capturedRunAs, capturedDefaultsIdentity} {
+			if matched := pattern.FindStringSubmatch(line); matched != nil {
+				for _, identity := range strings.Split(matched[1], ",") {
+					if !slices.Contains(capturedUsers, strings.TrimLeft(strings.TrimSpace(identity), "!%")) {
+						leaks = append(leaks, "unapproved sudo binding identity")
+					}
+				}
+			}
+		}
+		for _, match := range capturedHome.FindAllStringSubmatch(line, -1) {
+			if !slices.Contains(capturedUsers, match[1]) {
+				leaks = append(leaks, "unapproved home directory")
+			}
+		}
+		for _, id := range capturedIDs.FindAllString(line, -1) {
+			if strings.Trim(id, "0-") != "" {
+				leaks = append(leaks, "unreplaced identifier")
+			}
+		}
+		for _, timestamp := range capturedDate.FindAllString(line, -1) {
+			if timestamp != "2000-01-01 00:00:00" && timestamp != "2000-01-01T00:00:00" {
+				leaks = append(leaks, "unreplaced timestamp")
+			}
+		}
+	}
+	return leaks
+}
+
+// The owner stages only scrubbed fixtures. Missing roots are valid until
+// the first captures are available, including on a clean pre-capture tree.
+func TestCapturedFixturesPassTheNameAndAddressGuard(t *testing.T) {
+	t.Parallel()
+	privateTerms := strings.Split(os.Getenv("BOOTWRIGHT_CORPUS_PRIVATE_TERMS"), "\n")
+	for _, root := range []string{
+		"internal/controller/privilege/testdata",
+		"internal/desiredstate/inputfs/testdata",
+		"ansible/collections/ansible_collections/bootwright/core/tests/unit/fixtures/unit-removal",
+	} {
+		path := filepath.Join("..", "..", root)
+		err := filepath.WalkDir(path, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(path, capturedFixtureSuffix) {
+				return err
+			}
+			if !entry.Type().IsRegular() {
+				t.Errorf("%s must be a plain capture file", root)
+				return nil
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			for _, leak := range capturedFixtureLeaks(data, privateTerms) {
+				t.Errorf("%s: %s", root, leak)
+			}
+			return nil
+		})
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Error(err)
+		}
+	}
+}
+
+func TestCapturedFixtureGuardRefusesUnscrubbedFields(t *testing.T) {
+	t.Parallel()
+	const header = "Scrubbed: hostnames, users, addresses\n"
+	clean := header + "Matching Defaults entries for fixture-user on fixture.example.test:\n    log_input\n" +
+		"User fixture-user may run the following commands on fixture.example.test:\n    RunAsUsers: ALL, root\n" +
+		"Listen=192.0.2.12\n"
+	if got := capturedFixtureLeaks([]byte(clean), nil); len(got) != 0 {
+		t.Fatalf("scrubbed sample: %v", got)
+	}
+	for name, plant := range map[string]string{
+		"address":      clean + "Listen=8.8.8.8\n",
+		"domain":       clean + "Host=internal.invalid-domain.com\n",
+		"username":     strings.ReplaceAll(clean, "fixture-user", "unscrubbed-user"),
+		"host":         strings.ReplaceAll(clean, "fixture.example.test", "barehost"),
+		"missing":      strings.TrimPrefix(clean, header),
+		"unknown":      strings.Replace(clean, "addresses", "unsupported", 1),
+		"invocation":   clean + "InvocationID=0123456789abcdeffedcba9876543210\n",
+		"time":         clean + "ActiveEnterTimestamp=Mon 2026-12-06 12:00:00 UTC\n",
+		"partial time": clean + "ActiveEnterTimestamp=Sat 2000-01-01 14:37:52 UTC\n",
+		"run-as":       strings.Replace(clean, "ALL, root", "ALL, localuser", 1),
+		"defaults":     clean + "    Defaults>root, sample-local-user log_input\n",
+		"home":         clean + "WorkingDirectory=/home/localuser/\n",
+		"policy term":  clean + "PRIVATE-CAPTURE-EXAMPLE\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := capturedFixtureLeaks([]byte(plant), []string{"private-capture-example"}); len(got) == 0 {
+				t.Fatal("guard accepted the planted field")
+			}
+		})
+	}
+}
+
+func captureHostCommandChanges(data string) []string {
+	allowed := []string{
+		"record listing /usr/bin/sudo -n -ll",
+		"record show /usr/bin/systemctl --no-pager show --property=LoadState,ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,Type,NeedDaemonReload,Result -- \"$unit\"",
+		"record status /usr/bin/systemctl --no-pager --lines=0 status -- \"$unit\"",
+	}
+	seen := map[string]bool{}
+	var changes []string
+	for _, line := range strings.Split(data, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "#") || !strings.Contains(line, "systemctl") && !strings.Contains(line, "sudo ") {
+			continue
+		}
+		if !slices.Contains(allowed, line) || seen[line] {
+			changes = append(changes, line)
+		}
+		seen[line] = true
+	}
+	for _, line := range allowed {
+		if !seen[line] {
+			changes = append(changes, "missing "+line)
+		}
+	}
+	return changes
+}
+
+func TestHostFactCaptureUsesOnlyApprovedNativeQueries(t *testing.T) {
+	t.Parallel()
+	script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "capture-host-facts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changes := captureHostCommandChanges(string(script)); len(changes) != 0 {
+		t.Fatalf("capture query allowlist differs: %v", changes)
+	}
+	for _, command := range []string{"/usr/bin/systemctl stop sample.service", "/usr/bin/sudo -n /usr/bin/id"} {
+		if changes := captureHostCommandChanges(string(script) + "\n" + command); !slices.Contains(changes, command) {
+			t.Fatalf("capture query check misses %q", command)
+		}
+	}
+}

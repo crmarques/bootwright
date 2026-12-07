@@ -384,3 +384,77 @@ later cases.
 Use [Controller teardown and manual recovery](controller-teardown.md) to
 retire the shared controller installation or recover orphaned libvirt resources
 after a failed run.
+
+## Capture host facts
+
+B463 and the libvirt barrier part of B681 need native evidence from a
+Fedora 44 and a RHEL 9.8 lab host. The owner runs
+[`scripts/capture-host-facts`](../scripts/capture-host-facts) from the
+checkout. Its capture phases read the sudo listing, selected systemd
+properties and status, or two path errors. It keeps each command's stdout,
+stderr and exit status under a new phase directory. Keep all raw output in
+an owner-controlled directory outside the checkout with mode `0700`.
+Agents and CI use the scrubbed fixtures.
+
+1. Use a test account whose effective sudo policy enables `log_input`.
+   Under that account, create a private capture directory with `mktemp -d`,
+   set `CAPTURE_DIR` to it, and check that the sudo capture contains a
+   successful policy listing. If the policy requires cached authentication,
+   prepare that separately under the lab's normal sudo policy.
+2. Create a disposable service with `Type=oneshot` and
+   `ExecStart=/usr/bin/false`. Use a unique name confirmed unused in both
+   systemd and the unit directories. Reload the manager, start only this
+   service and wait for `failed`. Set `TEST_UNIT` to its name. Capture
+   the failed state. Stop the service, retain its stop output and exit
+   status privately, then capture again as `stopped-failed`.
+3. Remove the disposable unit file and any disposable drop-ins and reload.
+   Capture as `unloaded`. With the unit definition absent and the failed
+   record still present, stop that exact test unit again. Save its output and
+   exit status before clearing the failed record. Separately, after verifying
+   the unit is unloaded, run the owner-only `systemctl reset-failed` check
+   and save its output and exit status. Keep the separate before and after
+   reads in distinct private capture directories.
+4. After a lab removes its own libvirt firewall readiness barrier and its
+   files are gone, set `BARRIER_UNIT` to that lab's barrier unit name.
+   Record the observed state with `barrier`. Use a fresh private capture
+   directory for each pass so repeated phases preserve separate results.
+5. Capture `path`. It opens a symlink and FIFO with
+   `O_PATH|O_NOFOLLOW|O_DIRECTORY` in a disposable directory inside the
+   capture and records the two results, then removes the probe entries.
+
+```sh
+scripts/capture-host-facts "$CAPTURE_DIR" sudo
+scripts/capture-host-facts "$CAPTURE_DIR" failed "$TEST_UNIT"
+scripts/capture-host-facts "$CAPTURE_DIR" stopped-failed "$TEST_UNIT"
+scripts/capture-host-facts "$CAPTURE_DIR" unloaded "$TEST_UNIT"
+scripts/capture-host-facts "$CAPTURE_DIR" barrier "$BARRIER_UNIT"
+scripts/capture-host-facts "$CAPTURE_DIR" path
+```
+
+Separately, prepare a scrubbed copy. Keep the native formatting, relevant
+property values, option order and exit code. Remove unrelated policy entries,
+command lines, environment values and user data. Use the replacements below
+where those fields appear. Preserve raw evidence outside Git.
+
+| Field | Replacement |
+| --- | --- |
+| Host names | `fixture.example.test` |
+| Users and groups | `fixture-user` and `fixture-group`, with the native `root` and `ALL` literals allowed |
+| Addresses | A documentation address such as `192.0.2.12` or `2001:db8::12` |
+| Machine ID, boot ID and invocation IDs | All-zero identifiers of the original length and layout |
+| Timestamps | `2000-01-01 00:00:00 UTC` or the zero monotonic value, preserving the source layout |
+| Paths and unit labels | Generic test unit and paths such as `/home/fixture-user`, keeping the native unit state and owned-path shape |
+
+Put `Scrubbed: ` on the first line of each fixture followed by the
+comma-separated fields actually replaced. Use the names `hostnames`,
+`users`, `addresses`, `machine-id`, `boot-id`,
+`invocation-ids`, `timestamps` and `paths`, or `none`
+when no field required replacement. Keep that header outside the native
+parser input. Name the file with a `.capture.txt` suffix and place it in
+the `testdata/` directory of the
+[privilege package](../internal/controller/privilege/) or the
+[input reader](../internal/desiredstate/inputfs/), or the
+`fixtures/unit-removal` directory of the collection unit tests. Run `TestCapturedFixturesPassTheNameAndAddressGuard`
+before staging. The guard recognizes the known native forms. Review the full
+scrubbed output against the private source and the replacement list before
+it enters Git. Record the tested OS and build separately from the raw output.

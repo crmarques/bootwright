@@ -1092,7 +1092,7 @@ by the owner.
 X46 proved these only in-tree, each for D59's closing run or the first host that
 runs the journey (found in X46): the layout of the `sudo -ll` listing the
 input-logging check parses, from sudo's display code and not a recorded listing,
-on Fedora 43 and RHEL 9.8 under a policy that sets `log_input`; that the
+on Fedora and RHEL 9.8 under a policy that sets `log_input`; that the
 operator's terminal is left sane after the elevated child's exit on a second
 signal under `use_pty`, which skips its deferred cleanup ([B339](delivered.md#x93--the-owner-run-of-2026-10-14)'s
 run); a browse-mode autofs path and an NFSv3 export without READDIRPLUS under
@@ -1103,6 +1103,14 @@ failed units are not collected, that `reset-failed` on an unloaded unit fails an
 that stopping a failed unit with no definition succeeds. **Exit evidence:** each
 observed on a host and recorded in the [acceptance ledger](../../docs/acceptance.md)
 or the knowledge page with the build commit, or withdrawn by the owner.
+
+**Capture:** the owner runs the [read-only capture](../../e2e/README.md#capture-host-facts)
+on Fedora 44 and RHEL 9.8. Fedora 44 replaces the original Fedora 43
+capture target. The sudo policy, systemd removal and path
+captures qualify the native fixture replacements after scrubbing. Browse-mode
+autofs and the NFSv3 root-squash case without READDIRPLUS require their own
+host evidence. The elevated second-signal terminal observation remains in
+B339's run scope.
 
 ### B464
 

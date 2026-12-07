@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Owner-run capture of read-only host queries. The private directory receives raw output.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+
+if (( $# < 2 )); then
+    printf 'usage: %s PRIVATE_DIRECTORY sudo|failed|stopped-failed|unloaded|barrier|path [UNIT]\n' "$0" >&2
+    exit 2
+fi
+
+root=$1
+phase=$2
+unit=''
+case "$phase" in
+    sudo|path)
+        test "$#" -eq 2
+        ;;
+    failed|stopped-failed|unloaded|barrier)
+        test "$#" -eq 3
+        unit=$3
+        if [[ ! $unit =~ ^[a-zA-Z0-9][a-zA-Z0-9_.@-]*[.]service$ ]]; then
+            printf 'expected one service unit name\n' >&2
+            exit 2
+        fi
+        ;;
+    *)
+        printf 'unknown capture phase\n' >&2
+        exit 2
+        ;;
+esac
+
+if [[ ! -d $root || -L $root || $(stat --format='%a:%u' -- "$root") != "700:$EUID" ]]; then
+    printf 'use an existing private directory owned by the current user with mode 0700\n' >&2
+    exit 2
+fi
+out=$root/$phase
+mkdir -m 0700 -- "$out"
+
+record() {
+    local name=$1 code=0
+    shift
+    "$@" > "$out/$name.stdout" 2> "$out/$name.stderr" || code=$?
+    printf '%s\n' "$code" > "$out/$name.exit"
+}
+
+case "$phase" in
+    sudo)
+        record listing /usr/bin/sudo -n -ll
+        ;;
+    failed|stopped-failed|unloaded|barrier)
+        record show /usr/bin/systemctl --no-pager show --property=LoadState,ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,Type,NeedDaemonReload,Result -- "$unit"
+        record status /usr/bin/systemctl --no-pager --lines=0 status -- "$unit"
+        ;;
+    path)
+        record probe python3 -I - "$out" <<'PY'
+import errno
+import os
+import sys
+import tempfile
+
+with tempfile.TemporaryDirectory(dir=sys.argv[1]) as path:
+    flags = os.O_PATH | os.O_NOFOLLOW | os.O_DIRECTORY
+    directory = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.symlink("missing", "link", dir_fd=directory)
+        os.mkfifo("fifo", dir_fd=directory)
+        for entry in ("link", "fifo"):
+            try:
+                fd = os.open(entry, flags, dir_fd=directory)
+            except OSError as error:
+                print(entry, errno.errorcode.get(error.errno, str(error.errno)))
+            else:
+                os.close(fd)
+                print(entry, "opened")
+    finally:
+        os.close(directory)
+PY
+        ;;
+esac
