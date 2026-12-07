@@ -22,6 +22,7 @@ type statusResult struct {
 	Machines        []statusMachine        `json:"machines,omitempty"`
 	Shared          []statusService        `json:"shared"`
 	Owned           []statusOwned          `json:"owned,omitempty"`
+	AddonObjects    []statusAddonObject    `json:"addonObjects,omitempty"`
 	Secrets         statusSecrets          `json:"secrets"`
 	Readiness       []statusReadiness      `json:"readiness"`
 	NextSteps       []string               `json:"nextSteps"`
@@ -40,6 +41,16 @@ type statusOwned struct {
 	Name     string `json:"name"`
 	Life     string `json:"life"`
 	Declared *bool  `json:"declared,omitempty"`
+}
+
+type statusAddonObject struct {
+	Instance  string `json:"instance"`
+	Step      string `json:"step"`
+	Group     string `json:"group"`
+	Kind      string `json:"kind"`
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+	UID       string `json:"uid"`
 }
 
 type statusMachine struct {
@@ -323,6 +334,14 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 			row.Declared = &owned.Declared
 		}
 		out.Owned = append(out.Owned, row)
+	}
+	for _, object := range result.AddonObjects {
+		out.AddonObjects = append(out.AddonObjects, statusAddonObject{
+			Instance: escapeDisplayLine(object.Instance), Step: escapeDisplayLine(object.Step),
+			Group: escapeDisplayLine(object.Group), Kind: escapeDisplayLine(object.Kind),
+			Namespace: escapeDisplayLine(object.Namespace), Name: escapeDisplayLine(object.Name),
+			UID: escapeDisplayLine(object.UID),
+		})
 	}
 	for _, machine := range result.Machines {
 		row := statusMachine{

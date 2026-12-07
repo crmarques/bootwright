@@ -513,6 +513,16 @@ type OwnedObjectSummary struct {
 	DeclarationUnreadable bool
 }
 
+type AddonClusterObject struct {
+	Group, Kind, Namespace, Name, UID string
+}
+
+type AddonObjectSummary struct {
+	Instance string
+	Step     string
+	AddonClusterObject
+}
+
 type MachineSummary struct {
 	Name                  string
 	Site                  string
@@ -535,6 +545,7 @@ type StatusResult struct {
 	Machines        []MachineSummary
 	Shared          []ServiceSummary
 	Owned           []OwnedObjectSummary
+	AddonObjects    []AddonObjectSummary
 	Secrets         SecretSummary
 	Readiness       []ReadinessGap
 	NextSteps       []string

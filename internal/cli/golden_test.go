@@ -932,6 +932,17 @@ func cliGoldens() []cliGolden {
 		// which offers no next step, and an idle context, whose empty row
 		// sections are omitted from text and whose lifecycle is null.
 		{golden: "cli-status", args: "status", record: func(r *dispatchRecord) { r.result.lifecycleStatus = status() }},
+		{golden: "cli-status-addon-objects-json", args: "status --output json", record: func(r *dispatchRecord) {
+			r.result.lifecycleStatus = &lifecycle.StatusResult{
+				Context: lifecycle.ContextIdentity{Name: "lab", Mode: "ready"},
+				Lifecycle: &lifecycle.LifecycleSummary{Operation: operationID, Verb: "apply", State: "done",
+					Blocks: []lifecycle.BlockResult{{ID: "addon-widget-ocp-01", Description: "install add-on widget", Stage: "add-ons", State: "done", Attempts: 1}}},
+				AddonObjects: []lifecycle.AddonObjectSummary{
+					{Instance: "ocp-01.widget", Step: "addon-widget-ocp-01", AddonClusterObject: lifecycle.AddonClusterObject{Kind: "Namespace", Name: "widget-ns", UID: "uid-widget-ns"}},
+					{Instance: "ocp-01.widget", Step: "addon-widget-ocp-01", AddonClusterObject: lifecycle.AddonClusterObject{Group: "example.test", Kind: "Widget", Namespace: "widget-ns", Name: "widget", UID: "uid-widget"}},
+				},
+			}
+		}},
 		{golden: "cli-status-json", args: "status --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = status() }},
 		{golden: "cli-status-another-build", args: "status", record: func(r *dispatchRecord) { r.result.lifecycleStatus = anotherBuild() }},
 		{golden: "cli-status-another-build-json", args: "status --output json", record: func(r *dispatchRecord) { r.result.lifecycleStatus = anotherBuild() }},

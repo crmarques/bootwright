@@ -8,6 +8,7 @@ binding OpenShiftClusterNetwork cluster-network-v1 cluster-network
   retires-offline=true
 binding ClusterAddonBinding addon-instance-v1 addon-instance
   AdditionAnswerer
+  AddonObjectInventory
   ApplyOnlyMaterial
   DeltaAdmitter
   HostedConsumer

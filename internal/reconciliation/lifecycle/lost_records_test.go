@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"path"
@@ -518,6 +519,81 @@ func TestAFailedDestroysLostRecordIsNoContradiction(t *testing.T) {
 				t.Fatalf("status = %+v (%v), want contradictions %q and steps %q", status, err, test.contradictions, test.steps)
 			}
 			requireDecidesIfOffered(t, h, reconciliation.Destroy, offers(test.steps, reconciliation.Destroy), leftOut{destroy: engineRecordsContradict})
+		})
+	}
+}
+
+type inventoriedTestCapability struct{ *testCapability }
+
+func (c inventoriedTestCapability) Apply(ctx context.Context, execution Execution) (Result, error) {
+	result, err := c.testCapability.Apply(ctx, execution)
+	if err == nil && execution.Block.ID == "charlie" {
+		result.Evidence = json.RawMessage(`{"uid":"fixture-uid"}`)
+	}
+	return result, err
+}
+
+func (inventoriedTestCapability) OwnedClusterObjects(block reconciliation.Block, evidence json.RawMessage) []AddonClusterObject {
+	if block.ID == "charlie" && len(evidence) != 0 {
+		return []AddonClusterObject{{Kind: "Namespace", Name: "fixture", UID: "fixture-uid"}}
+	}
+	return nil
+}
+
+func TestStatusWithholdsAddonObjectsWhenRemovalRecordsAreLost(t *testing.T) {
+	t.Parallel()
+	for _, replace := range []bool{false, true} {
+		t.Run(map[bool]string{false: "running removal", true: "unstarted replacement"}[replace], func(t *testing.T) {
+			ctx := t.Context()
+			h := newPlannedHarness(t, chainedDefinitions())
+			h.reconfigure(func(c *TestConfig) {
+				resolver := c.Capabilities.(testResolver)
+				resolver.capability = inventoriedTestCapability{h.capability}
+				c.Capabilities = resolver
+			})
+			read := func() *StatusResult {
+				t.Helper()
+				status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return status
+			}
+			applyChained(t, h, nil)
+			if rows := read().AddonObjects; len(rows) != 1 {
+				t.Fatalf("the completed apply reported %+v, want one add-on row", rows)
+			}
+			request := DestroyRequest{ContextName: testContextName, SkipConfirmation: true}
+			h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeFailed}}
+			if _, err := h.service.Destroy(ctx, request); err == nil {
+				t.Fatal("the failed removal succeeded")
+			}
+			removal := currentOperation(t, h)
+			lose(h, path.Join(removal, "blocks", "charlie", "state.json"))
+			if rows := read().AddonObjects; len(rows) != 0 {
+				t.Fatalf("the failed removal's missing record left unproved rows: %+v", rows)
+			}
+			if replace {
+				stopped := false
+				h.workspace.area.landing = func(_ string, target string, _ map[string][]byte) error {
+					if path.Base(target) == "state.json" && strings.Contains(target, "/blocks/") {
+						stopped = true
+						return errors.New("interrupted before the replacement started a block")
+					}
+					return nil
+				}
+				_, err := h.service.Destroy(ctx, request)
+				h.workspace.area.landing = nil
+				if err == nil || !stopped || currentOperation(t, h) == removal {
+					t.Fatalf("replacement did not register and stop before its first block: %v", err)
+				}
+			} else {
+				leaveExecutorDead(t, h, "bravo")
+			}
+			status := read()
+			if len(status.AddonObjects) != 0 || !replace && !slices.Contains(status.Contradictions, lostRecord("charlie")) {
+				t.Fatalf("status reported %+v alongside %q", status.AddonObjects, status.Contradictions)
+			}
 		})
 	}
 }

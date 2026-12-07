@@ -605,7 +605,10 @@ An instance's completion evidence names its package, cluster and provided
 capabilities, every owned object by kind, namespace, name and `uid`, the
 installed CSV and each readiness result; it names no Secret value and no
 vendor payload. Handoff transfers no ownership: a GitOps source must exclude
-what the evidence lists. The listed objects stay as applied: a change to one
+what the evidence lists. Run `bootwright status --context <context> --output json`
+and read `result.addonObjects` for each held instance's proved identities
+and owning step, including the API group and object UID. The list comes from
+apply completion records and requires no cluster access. The listed objects stay as applied: a change to one
 goes through the change route
 ([lifecycle unit](state-reconciliation.md#lifecycle-unit),
 [D153](milestones/backlog.md#d153)), and approving an upgrade of

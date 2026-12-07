@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "v1alpha1",
+  "command": "status",
+  "ok": true,
+  "exitCode": 0,
+  "result": {
+    "kind": "ContextStatus",
+    "context": {
+      "name": "lab",
+      "mode": "ready"
+    },
+    "verdict": "ok",
+    "mutationActive": false,
+    "setupChecks": [],
+    "desired": {
+      "revision": "",
+      "environment": "",
+      "counts": {
+        "filesSeen": 0,
+        "objectsDecoded": 0
+      }
+    },
+    "clusters": [],
+    "storageClusters": [],
+    "shared": [],
+    "addonObjects": [
+      {
+        "instance": "ocp-01.widget",
+        "step": "addon-widget-ocp-01",
+        "group": "",
+        "kind": "Namespace",
+        "namespace": "",
+        "name": "widget-ns",
+        "uid": "uid-widget-ns"
+      },
+      {
+        "instance": "ocp-01.widget",
+        "step": "addon-widget-ocp-01",
+        "group": "example.test",
+        "kind": "Widget",
+        "namespace": "widget-ns",
+        "name": "widget",
+        "uid": "uid-widget"
+      }
+    ],
+    "secrets": {
+      "declared": 0,
+      "bindings": 0
+    },
+    "readiness": [],
+    "nextSteps": [],
+    "lifecycle": {
+      "operation": "op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a",
+      "verb": "apply",
+      "state": "done",
+      "next": "",
+      "anotherBuild": false,
+      "blocks": [
+        {
+          "id": "addon-widget-ocp-01",
+          "description": "install add-on widget",
+          "stage": "add-ons",
+          "state": "done",
+          "outcome": "done",
+          "attempts": 1
+        }
+      ],
+      "logs": [],
+      "live": []
+    },
+    "handoff": {
+      "ready": false,
+      "reasons": []
+    },
+    "contradictions": []
+  },
+  "diagnostics": [],
+  "logs": []
+}

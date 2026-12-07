@@ -171,6 +171,13 @@ func (r sharedResolver) Resolve(kind, implementation string) (Capability, bool) 
 	recorded, records := p.Capability.(RecordedRemoval)
 	p.nodes = !reads && !records
 	switch {
+	case !reads && !records:
+		if inventory, ok := p.Capability.(AddonObjectInventory); ok {
+			return struct {
+				plannedCapability
+				AddonObjectInventory
+			}{p, inventory}, true
+		}
 	case reads && records:
 		return struct {
 			plannedCapability

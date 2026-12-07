@@ -289,7 +289,7 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if err := s.statusInventory(ctx, view, store, operation, plan, states, declarations, result); err != nil {
 		return nil, nil, err
 	}
-	if slices.ContainsFunc(result.Damaged, func(damage contexts.Damage) bool { return damage.Scope == contexts.OperationRecordDamage }) {
+	if hasOperationRecordDamage(result) {
 		return result, selected, nil
 	}
 	if result.NextSteps, err = s.offered(ctx, view, store, operation, plan, states, summary.Next, summary.Restore, result.Contradictions); err != nil {
@@ -315,6 +315,12 @@ func (s engine) statusHandoff(ctx context.Context, view View, store OperationSto
 	return nil
 }
 
+func hasOperationRecordDamage(result *StatusResult) bool {
+	return slices.ContainsFunc(result.Damaged, func(damage contexts.Damage) bool {
+		return damage.Scope == contexts.OperationRecordDamage
+	})
+}
+
 func (s engine) statusInventory(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, states reconciliation.BlockStates, declarations *api.Catalog, result *StatusResult) error {
 	read, err := readInventory(ctx, store, operation, plan, states)
 	realized := read.objects
@@ -327,6 +333,12 @@ func (s engine) statusInventory(ctx context.Context, view View, store OperationS
 	result.StorageClusters = realizedStorage(result.StorageClusters, realized)
 	result.Shared = realizedServices(result.Shared, realized)
 	addOwnedStatusRows(result, declarations, read)
+	if len(result.Contradictions) == 0 && !hasOperationRecordDamage(result) {
+		result.AddonObjects, err = s.addonObjectInventory(ctx, store, read)
+		if err = s.tolerated(ctx, view, operation, result, err); err != nil {
+			return err
+		}
+	}
 	var progress map[string][]machine.HeldBlock
 	var progressErr error
 	if read.inventory != nil {

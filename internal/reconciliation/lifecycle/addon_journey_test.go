@@ -253,6 +253,53 @@ func TestAddonInstanceEngineContinuesLostOutcomeAndSettledApplyContactsNothing(t
 		}
 	})
 }
+func TestAddonStatusShowsOnlyHeldCompletionEvidence(t *testing.T) {
+	t.Parallel()
+	eachAddon(t, func(t *testing.T, subject addonSubject) {
+		journey, adapter, step := addonJourney(t, subject, true)
+		ctx := t.Context()
+		apply := lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}
+		status := func() []lifecycle.AddonObjectSummary {
+			t.Helper()
+			calls := len(adapter.calls)
+			result, err := journey.Service.Status(ctx, lifecycle.StatusRequest{ContextName: lifecycle.JourneyContext})
+			if err != nil || len(adapter.calls) != calls {
+				t.Fatalf("status read the adapter or failed: %v", err)
+			}
+			return result.AddonObjects
+		}
+		if _, err := journey.Service.Apply(ctx, apply); err == nil || len(status()) != 0 {
+			t.Fatal("an unproved apply reported owned objects")
+		}
+		if _, err := journey.Service.Apply(ctx, apply); err != nil {
+			t.Fatal(err)
+		}
+		rows := status()
+		if len(rows) == 0 {
+			t.Fatal("the completed add-on has no objects")
+		}
+		for _, row := range rows {
+			if row.Step != step || row.Instance == "" || row.UID != "uid-"+row.Name {
+				t.Fatalf("unexpected ownership row: %+v", row)
+			}
+		}
+		want := lifecycle.AddonClusterObject{Kind: "Secret", Namespace: "fixture", Name: "credentials", UID: "uid-credentials"}
+		if !subject.secret {
+			want = lifecycle.AddonClusterObject{Group: "example.test", Kind: "Widget", Namespace: "widget-ns", Name: "widget", UID: "uid-widget"}
+		}
+		if !slices.ContainsFunc(rows, func(row lifecycle.AddonObjectSummary) bool { return row.AddonClusterObject == want }) {
+			t.Fatalf("expected %+v among %+v", want, rows)
+		}
+		adapter.unreachable = true
+		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
+			t.Fatal(err)
+		}
+		if rows := status(); len(rows) != 0 {
+			t.Fatalf("taken-back add-on objects are still listed: %+v", rows)
+		}
+	})
+}
+
 func TestAddonInstanceUnknownRetiresAfterAFailedApplyObservation(t *testing.T) {
 	t.Parallel()
 	eachAddon(t, func(t *testing.T, subject addonSubject) {
@@ -349,6 +396,10 @@ func TestAddonInstanceRefusesAForeignObjectAndRetiresAfterAFailedApplyObservatio
 		records := journey.Records(t, block)
 		if len(records) == 0 || records[len(records)-1].Effect == reconciliation.EffectCompleted {
 			t.Fatal(records)
+		}
+		status, err := journey.Service.Status(ctx, lifecycle.StatusRequest{ContextName: lifecycle.JourneyContext})
+		if err != nil || len(status.AddonObjects) != 0 {
+			t.Fatalf("status listed objects from foreign or incomplete evidence: %+v, %v", status, err)
 		}
 		adapter.unreachable = true
 		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
