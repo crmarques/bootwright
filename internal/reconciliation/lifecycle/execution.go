@@ -132,19 +132,7 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 	if decided, err = s.admitRebinds(ctx, name, decided, rebinds); err != nil {
 		return nil, err
 	}
-	if err := s.adviseStartPower(ctx, identity, decided); err != nil {
-		return nil, err
-	}
-	if !skipConfirmation {
-		binding, err := s.planBinding(decided)
-		if err != nil {
-			return nil, err
-		}
-		if err := confirm.Required(s.options.Confirmer).Confirm(ctx, confirm.Question{Kind: confirm.Kind(verb), Context: name, Plan: binding}); err != nil {
-			return nil, err
-		}
-	}
-	if err := s.promptStart(ctx, name, decided); err != nil {
+	if err := s.confirmStart(ctx, identity, decided, skipConfirmation); err != nil {
 		return nil, err
 	}
 	var check func(View) error
@@ -155,6 +143,23 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 		}
 	}
 	return s.execute(ctx, name, decided, check)
+}
+
+func (s engine) confirmStart(ctx context.Context, identity ContextIdentity, decided operationPlan, skipConfirmation bool) error {
+	if err := s.adviseStartPower(ctx, identity, decided); err != nil {
+		return err
+	}
+	if !skipConfirmation {
+		binding, err := s.planBinding(decided)
+		if err != nil {
+			return err
+		}
+		question := confirm.Question{Kind: confirm.Kind(decided.verb), Context: identity.Name, Plan: binding}
+		if err := confirm.Required(s.options.Confirmer).Confirm(ctx, question); err != nil {
+			return err
+		}
+	}
+	return s.promptStart(ctx, identity.Name, decided)
 }
 
 func (s engine) admitApply(ctx context.Context, name string, decided operationPlan) error {

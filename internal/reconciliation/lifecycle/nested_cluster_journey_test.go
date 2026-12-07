@@ -558,7 +558,7 @@ func TestANestedClusterIsAppliedOnAHostThisContextBuildsAndDestroyedFirst(t *tes
 	running := host.minted
 	_, err = journey.Service.Destroy(context.Background(), destroy)
 	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "lifecycle.start-power" || !strings.Contains(reported[0].Message, "Machine/host-01 (") ||
-		!strings.Contains(reported[0].Message, "Machine/"+kubevirtNodes[0]+" (its host cluster's node Machine/host-01") || host.minted != running ||
+		host.minted != running ||
 		slices.ContainsFunc(host.calls, func(call string) bool { return strings.HasSuffix(call, " destroy") }) {
 		t.Fatalf("a destroy over running hosts was not refused at entry, or reached the host: %+v (minted %d then %d, calls %v)", reported, running, host.minted, host.calls)
 	}

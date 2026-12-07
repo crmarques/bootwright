@@ -23,19 +23,16 @@ type Entry struct {
 // Area is a held, uninterpreted Workspace subtree for operation records or logs.
 // Read reports absence separately from an I/O error so recovery can use missing evidence.
 type Area interface {
-	// Read, Entries and Usage make no durability changes.
 	Read(ctx context.Context, path string, maximum int) ([]byte, bool, error)
 	Entries(ctx context.Context, path string) ([]Entry, error)
 	Usage(ctx context.Context) (entries int, bytes int64, err error)
 	// EnsureDirectory makes a directory and each newly created parent durable.
 	EnsureDirectory(ctx context.Context, path string) error
-	// WriteExclusive refuses an existing destination, so a reused attempt
-	// number can never overwrite durable evidence. It makes the file and its
-	// directory entry durable before returning success.
+	// WriteExclusive refuses an existing destination. On success the file
+	// and its directory entry are durable.
 	WriteExclusive(ctx context.Context, path string, data []byte) error
-	// Replace publishes atomically after proving the destination still holds
-	// exactly expected. A nil expectation requires the destination to be absent.
-	// It makes the replacement data and directory entry durable on success.
+	// Replace atomically and durably publishes over exactly expected bytes.
+	// A nil expectation requires the destination to be absent.
 	Replace(ctx context.Context, path string, data, expected []byte) error
 	// Append makes the appended bytes and any new log name durable on success.
 	// An interrupted append can leave a partial tail. Logs are never evidence.

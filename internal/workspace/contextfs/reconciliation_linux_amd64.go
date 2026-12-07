@@ -232,9 +232,7 @@ func (s *Store) ReadLifecycle(ctx context.Context, name string, callback func(li
 	})
 }
 
-// ReadLifecycleUnderLease observes one context while holding its shared
-// context lease. The root lock is released before the callback, and the view
-// grants no tool publishing or log writes.
+// ReadLifecycleUnderLease holds a shared context lease and releases the root before inspection.
 func (s *Store) ReadLifecycleUnderLease(ctx context.Context, name string, callback func(lifecycle.View) error) error {
 	if callback == nil {
 		return state("leased lifecycle inspection callback is missing")

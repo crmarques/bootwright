@@ -11,7 +11,6 @@ import (
 func (s engine) addonObjectInventory(ctx context.Context, store OperationStore, read inventoryRead) ([]AddonObjectSummary, error) {
 	var objects []AddonObjectSummary
 	lostRecords := map[int][]string{}
-holdings:
 	for _, holding := range read.fold.Holdings() {
 		if holding.Incarnation < 0 || holding.Life != reconciliation.LifeRealized {
 			continue
@@ -21,23 +20,12 @@ holdings:
 		if !ok {
 			continue
 		}
-		for index := holding.Incarnation + 1; index <= holding.Holder; index++ {
-			member := read.lineage[index]
-			if member.operation.Verb != reconciliation.Destroy || member.states.Of(block.ID) != reconciliation.BlockPending {
-				continue
-			}
-			lost, loaded := lostRecords[index]
-			if !loaded {
-				var err error
-				lost, err = store.LostBlockRecords(ctx, member.operation.ID, member.plan)
-				if err != nil {
-					return nil, err
-				}
-				lostRecords[index] = lost
-			}
-			if slices.Contains(lost, block.ID) {
-				continue holdings
-			}
+		lost, err := read.lineage.lostPendingRemoval(ctx, store, holding, lostRecords)
+		if err != nil {
+			return nil, err
+		}
+		if lost {
+			continue
 		}
 		owner := read.lineage[holding.Incarnation].operation.ID
 		evidence, err := settledPreviousEvidence(ctx, store, owner, block.ID)

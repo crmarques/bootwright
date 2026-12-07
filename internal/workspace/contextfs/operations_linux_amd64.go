@@ -509,9 +509,8 @@ func (a *operationArea) EnsureDirectory(ctx context.Context, target string) (err
 	return nil
 }
 
-// RemoveDirectory removes one empty directory of this subtree and syncs its
-// parent. The kernel refuses a directory that holds anything, so a record is
-// never removed through it, and one already absent is left so.
+// RemoveDirectory durably removes an empty directory. A record or a
+// directory holding entries refuses.
 func (a *operationArea) RemoveDirectory(ctx context.Context, target string) (err error) {
 	defer func() { a.forget(err) }()
 	if err := a.available(ctx, true); err != nil {
@@ -591,9 +590,7 @@ func (a *operationArea) RemoveRecord(ctx context.Context, target string, expecte
 	return nil
 }
 
-// A previous unlink can have succeeded before a failed fsync. A retry
-// that finds the path absent still has to persist that absence. If a
-// containing directory disappeared too, sync the directory that held it.
+// Commit an unlink that was visible to a retry after a failed directory sync.
 func (a *operationArea) syncSurvivingParent(ctx context.Context, parts []string) error {
 	for {
 		parent, release, err := a.directory(ctx, parts, false)

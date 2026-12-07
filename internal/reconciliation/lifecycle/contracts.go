@@ -256,19 +256,15 @@ type Capability interface {
 	Contract() capability.Contract
 }
 
-// AddonObjectInventory reads a held add-on's owned cluster objects from its
-// frozen apply request and completion evidence. It performs no live reads.
+// AddonObjectInventory reports owned objects from completion records without live reads.
 type AddonObjectInventory interface {
 	OwnedClusterObjects(reconciliation.Block, json.RawMessage) []AddonClusterObject
 }
 
-// Keeper is the optional half of a capability whose removal deletes a copy of
-// produced material another block's custody entry would hold, such as the
-// administrator kubeconfig an installation keeps in the work area its media
-// block's removal deletes. Keeps names that entry for one frozen block, and
-// Keep reads the copy, read-only, and hands it over, or nothing when there is
-// none. Before that removal runs, the engine moves the copy into custody,
-// marked unproved, whenever custody holds no such entry (D124).
+// Keeper preserves another block's produced material before removal deletes
+// the copy it left, such as a kubeconfig in an installer's work area. Keeps
+// names the entry and Keep reads the copy. The engine stores it as unproved
+// before removal when custody has no entry (D124).
 type Keeper interface {
 	Keeps(reconciliation.Block) (KeptEntry, bool, error)
 	Keep(context.Context, Execution) ([]Produced, error)

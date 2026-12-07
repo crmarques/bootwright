@@ -12,6 +12,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -29,6 +30,8 @@ type descriptionPolicyPlanner struct {
 	lifecycle.Capability
 	definition reconciliation.BlockDefinition
 }
+
+func (descriptionPolicyPlanner) Contract() capability.Contract { return capability.Contract{} }
 
 func (p descriptionPolicyPlanner) Plan(context.Context, lifecycle.PlanInput) (lifecycle.CapabilityPlan, error) {
 	return lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{p.definition}}, nil

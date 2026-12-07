@@ -33,7 +33,7 @@ func lifecycleFileClasses() map[string]string {
 		"scheduler.go": "executor", "scheduler_priority.go": "executor", "stops.go": "shared", "scheduler_readiness.go": "executor", "settle.go": "executor",
 		"automatic_preparation.go": "orchestrator", "preparation.go": "orchestrator", "execution.go": "orchestrator", "finalization.go": "orchestrator",
 		"diff.go": "reader", "diff_verdict.go": "reader", "diff_attribution.go": "reader", "diff_compare.go": "reader", "diff_overlay.go": "reader", "diff_observe.go": "reader", "shared_readings.go": "reader", "handoff.go": "reader",
-		"outdated_clients.go": "reader", "field_projection.go": "reader", "status.go": "reader", "status_live.go": "reader", "status_readiness.go": "reader",
+		"outdated_clients.go": "reader", "field_projection.go": "reader", "status.go": "reader", "status_addon_objects.go": "reader", "status_live.go": "reader", "status_readiness.go": "reader",
 		"history.go": "reader", "resolution_proof.go": "reader", "update_policy.go": "reader", "capacity.go": "reader",
 		"diff_coverage.go": "reader", "machine_progress.go": "reader", "standing.go": "reader", "field_coverage.go": "shared", "detail_refusal.go": "shared",
 		"secret_holds.go": "reader", "status_resources.go": "reader", "unresolved.go": "reader",

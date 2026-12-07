@@ -101,6 +101,28 @@ func (l lineage) members() []reconciliation.Member {
 	return members
 }
 
+func (l lineage) lostPendingRemoval(ctx context.Context, store decisionRecords, holding reconciliation.Holding, lostRecords map[int][]string) (bool, error) {
+	for index := holding.Incarnation + 1; index <= holding.Holder; index++ {
+		member := l[index]
+		if member.operation.Verb != reconciliation.Destroy || member.states.Of(holding.Block.ID) != reconciliation.BlockPending {
+			continue
+		}
+		lost, loaded := lostRecords[index]
+		if !loaded {
+			var err error
+			lost, err = store.LostBlockRecords(ctx, member.operation.ID, member.plan)
+			if err != nil {
+				return false, err
+			}
+			lostRecords[index] = lost
+		}
+		if slices.Contains(lost, holding.Block.ID) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (l lineage) ownership() reconciliation.Ownership { return reconciliation.Fold(l.members()...) }
 
 type owners struct {

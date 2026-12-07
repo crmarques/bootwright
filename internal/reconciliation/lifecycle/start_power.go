@@ -218,9 +218,7 @@ type startPowerWorkspace interface {
 	ReadLifecycleUnderLease(context.Context, string, func(View) error) error
 }
 
-// adviseStartPower checks credentialed native targets under a shared lease.
-// A known live target can save the operator a confirmation and password
-// prompts. Unavailable readings are left to the final proof.
+// A known live target refuses early. The final proof handles unavailable readings.
 func (s engine) adviseStartPower(ctx context.Context, identity ContextIdentity, decided operationPlan) error {
 	if !s.startsFlow(decided) || len(decided.entry) == 0 {
 		return nil
@@ -263,13 +261,7 @@ func nativeStartTargets(targets []startTarget) []int {
 	return native
 }
 
-func (s engine) proveStartPower(ctx context.Context, name string, decided operationPlan, targets []startTarget, launch prerequisites.PythonLaunch, scoped func([]string) string, advisory bool) error {
-	if s.options.BeginInvocation != nil {
-		var release func()
-		ctx, release = s.options.BeginInvocation(ctx)
-		defer release()
-	}
-
+func (s engine) readNativeStartPower(ctx context.Context, targets []startTarget, launch prerequisites.PythonLaunch, rebinds []string, advisory bool) []startReading {
 	native := nativeStartTargets(targets)
 	finished := make(chan startReading, max(1, min(s.concurrency(), len(native))))
 	readings := make([]startReading, len(targets))
@@ -283,7 +275,7 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 				s.report(ctx, event)
 			}
 			go func() {
-				power, err := s.readStartPower(ctx, target, launch, decided.rebinds)
+				power, err := s.readStartPower(ctx, target, launch, rebinds)
 				finished <- startReading{event: event, power: power, err: err}
 			}()
 			next++
@@ -304,6 +296,18 @@ func (s engine) proveStartPower(ctx context.Context, name string, decided operat
 		}
 		readings[reading.event.Position-1] = reading
 	}
+
+	return readings
+}
+
+func (s engine) proveStartPower(ctx context.Context, name string, decided operationPlan, targets []startTarget, launch prerequisites.PythonLaunch, scoped func([]string) string, advisory bool) error {
+	if s.options.BeginInvocation != nil {
+		var release func()
+		ctx, release = s.options.BeginInvocation(ctx)
+		defer release()
+	}
+
+	readings := s.readNativeStartPower(ctx, targets, launch, decided.rebinds, advisory)
 
 	if err := ctx.Err(); err != nil {
 		return err

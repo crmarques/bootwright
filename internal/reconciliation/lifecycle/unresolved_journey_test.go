@@ -164,8 +164,8 @@ func lostMachineJourney(t *testing.T) (*lifecycle.CapabilityJourney, *hypervisor
 	if _, err := journey.Service.Apply(context.Background(), lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err == nil {
 		t.Fatal("the lost apply attempt completed")
 	}
-	if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "apply"}) {
-		t.Fatalf("the entry power read and the lost apply ran %v", calls)
+	if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "observe", "apply"}) {
+		t.Fatalf("the advisory, entry power read and the lost apply ran %v", calls)
 	}
 	return journey, adapter
 }
@@ -214,8 +214,8 @@ func requireRefusal(t *testing.T, journey *lifecycle.CapabilityJourney, adapter 
 	if got := withoutObjects(diagnostics.Of(err)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("the refusal reported %+v, want %+v", got, want)
 	}
-	if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "observe", "observe"}) {
-		t.Fatalf("the refused removal ran %v, want its entry power read and only its resolution's observations, the apply's and then the removal's", calls)
+	if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "observe", "observe", "observe"}) {
+		t.Fatalf("the refused removal ran %v, want its advisory and entry power reads followed by its resolution's observations, the apply's and then the removal's", calls)
 	}
 	if !slices.EqualFunc(journey.Reservations(), before, func(x, y infrastructureservices.HostReservation) bool {
 		return x.Context == y.Context && slices.Equal(x.Keys, y.Keys)
@@ -236,8 +236,8 @@ func requireRemoved(t *testing.T, journey *lifecycle.CapabilityJourney, adapter 
 	if err != nil || result.Receipt.Verb != "destroy" || result.Receipt.State != "done" {
 		t.Fatalf("the removal = %+v (%v)", result, err)
 	}
-	if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "observe", "observe", "observe", "destroy"}) {
-		t.Fatalf("the removal ran %v, want its entry power read, its resolution's two observations, its quiescence probe and its removal", calls)
+	if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "observe", "observe", "observe", "observe", "destroy"}) {
+		t.Fatalf("the removal ran %v, want its advisory and entry power reads, its resolution's two observations, its quiescence probe and its removal", calls)
 	}
 	if held := journey.Reservations(); len(held) != 0 {
 		t.Fatalf("the completed removal kept %v", held)
@@ -310,8 +310,8 @@ func TestALostLibvirtMachineIsRecoveredOnlyOnceItsObservationProvesIt(t *testing
 			if result != nil || len(reported) == 0 || reported[0].Code != "lifecycle.start-power" || !strings.Contains(reported[0].Message, "Machine/rhel-01") {
 				t.Fatalf("the removal over a host whose entry power read fails = %+v, %+v", result, reported)
 			}
-			if calls := adapter.took(); !slices.Equal(calls, []string{"observe"}) {
-				t.Fatalf("the refused removal ran %v, want only its entry power read", calls)
+			if calls := adapter.took(); !slices.Equal(calls, []string{"observe", "observe"}) {
+				t.Fatalf("the refused removal ran %v, want its advisory and entry power reads", calls)
 			}
 			if !slices.EqualFunc(journey.Reservations(), before, func(x, y infrastructureservices.HostReservation) bool {
 				return x.Context == y.Context && slices.Equal(x.Keys, y.Keys)
