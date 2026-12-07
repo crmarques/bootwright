@@ -1369,7 +1369,12 @@ repeats the frozen names.
 ### Physical removal
 
 The physical claim and ordinary installation cleanup retain the installed
-system. A non-retain `onRemoval`
+system, including the product-owned `bootwright` account with passwordless
+sudo, the fleet SSH public key, and the SSH daemon drop-in. The removal plan
+records the fleet key and sudoers entry as a retained credential effect at
+the Machine's root.
+
+A non-retain `onRemoval`
 ([disk actions](api/machines.md#data-disks-and-disk-actions)) plans a separate Managed OS erase
 capability before the installation so removal runs cleanup first, offline erase
 second and claim release last. Its
