@@ -43,9 +43,7 @@ type Group struct {
 	Machines    []string `json:"machines"`
 }
 
-// ObjectRef names one API object whose realization a block waits for. A
-// capability states its requirements in these terms, so it never learns
-// another capability's block-identity grammar.
+// ObjectRef is one required realization on a declared API object.
 type ObjectRef struct {
 	Kind   string
 	Object string
@@ -223,9 +221,7 @@ type Plan struct {
 	Blocks      []Block           `json:"blocks"`
 }
 
-// NewPlan orders definitions deterministically and freezes their request
-// digests. Equal definitions in any input order produce an identical plan, so
-// the digest identifies intent rather than iteration order.
+// NewPlan orders definitions deterministically and freezes canonical requests.
 func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
 	if verb != Apply && verb != Destroy {
 		return Plan{}, planError("lifecycle plan verb is not recognized")
@@ -451,9 +447,7 @@ func RequestDigest(definition BlockDefinition) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-// ResolveRequirements turns each capability's API-object requirements into
-// block dependencies. A block never depends on itself, and a requirement no
-// block in this plan realizes refuses before the plan exists.
+// ResolveRequirements converts declared API dependencies into block edges.
 func ResolveRequirements(definitions []BlockDefinition) ([]BlockDefinition, error) {
 	resolved, _, err := ResolveRequirementsBeside(definitions, nil)
 	return resolved, err
@@ -597,10 +591,7 @@ func order(definitions []BlockDefinition) ([]BlockDefinition, error) {
 	return ordered, nil
 }
 
-// waves measures how deep each block sits in the graph: a block that waits for
-// nothing is in the first wave, and every other block is one wave past the
-// deepest block it waits for. A plan whose dependencies cannot all be measured
-// contains a cycle.
+// waves computes the longest dependency path for each block.
 func waves(known map[string]BlockDefinition) (map[string]int, error) {
 	remaining := make(map[string]int, len(known))
 	dependents := make(map[string][]string, len(known))
@@ -668,9 +659,7 @@ type Schedule struct {
 	Widest int
 }
 
-// ScheduleOf measures a frozen plan. A plan this executable produced is
-// already ordered by wave, so the answer restates its own shape rather than
-// deriving a different one.
+// ScheduleOf measures concurrency over the frozen graph without changing its order.
 func ScheduleOf(plan Plan, throttle int) Schedule {
 	known := make(map[string]BlockDefinition, len(plan.Blocks))
 	for _, block := range plan.Blocks {

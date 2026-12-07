@@ -138,8 +138,7 @@ func namedListField(path string, shape *api.Shape) ([]string, string, string) {
 	return parts, nameKey(shape), field
 }
 
-// A projector can address observed fields by a list key whose full set the
-// presence check proved. Every projected member must name one applied member.
+// A named projection member must match one applied member after the full key set was proved.
 func repeatsAppliedKeys(key string, previous, next api.Value) bool {
 	if previous.Type() != api.Sequence || next.Type() != api.Sequence || previous.Len() != next.Len() {
 		return false
@@ -203,8 +202,7 @@ func projectionReadingCarriesLent(reading json.RawMessage, material map[string]s
 		return false
 	}
 	texts := [][]byte{reading}
-	// The decoder exposes every string and member name even if the wire
-	// spelling escaped part of a lent value.
+	// Screen every decoded string and key, including values escaped on the wire.
 	decoder := json.NewDecoder(bytes.NewReader(reading))
 	for token, err := decoder.Token(); err == nil; token, err = decoder.Token() {
 		if value, stringToken := token.(string); stringToken {

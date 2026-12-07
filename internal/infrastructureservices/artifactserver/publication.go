@@ -53,14 +53,9 @@ func PublicPath(catalog api.Catalog, server api.Object, selection api.Value, con
 	}, nil
 }
 
-// PrivatePath is the subtree a consumer owns for material only one machine may
-// read, and the certificate that machine verifies the fetch against. It may
-// also carry that machine's own image, when the image names the private URL.
-// The unguessable final segment is not here: the attempt that publishes mints
-// it, so the plan, the evidence and every log name only the parent. A consumer
-// sends the URL to a remote fetcher over a verified channel. The OpenShift
-// boot-media contract in specs/openshift-clusters.md defines the Redfish
-// connection and separately governs the BMC's artifact fetch.
+// PrivatePath returns the one-Machine publication parent and its HTTPS trust reference. It can also carry that Machine's image.
+// The publishing attempt mints the private segment. Plans, evidence and logs name only the parent.
+// The OpenShift boot-media contract governs verified delivery over Redfish and the BMC's own fetch.
 func PrivatePath(catalog api.Catalog, server api.Object, selection api.Value, contextName, consumer, object, identity string) (Publication, string, error) {
 	base, err := infrastructureservices.ResolveEndpointURL(catalog, server, selection.Get("endpointRef").Text(), identity)
 	if err != nil {

@@ -6,9 +6,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 )
 
-// AuthoredFieldCoverage classifies the rest of a kind's declared comparison
-// paths as unobserved. A capability supplies its observed and proved fields or
-// a more specific reason as exact kind and path overrides.
+// AuthoredFieldCoverage supplies unobserved defaults for paths without a capability override.
 func AuthoredFieldCoverage(kind api.Kind, classified ...FieldCoverage) []FieldCoverage {
 	fields := slices.Clone(classified)
 	paths, authored := api.AuthoredComparisonPaths(kind)

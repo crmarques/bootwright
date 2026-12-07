@@ -27,8 +27,7 @@ type HeldBlock struct {
 	OwnershipState
 }
 
-// HoldsMachine includes only steps responsible for the Machine itself whose
-// removal has yet to prove absence.
+// HoldsMachine counts own steps whose effects remain.
 func (b HeldBlock) HoldsMachine() bool {
 	return b.Relation.Own() && b.Life != LifeAbsent && !b.takenBack()
 }
@@ -37,9 +36,7 @@ func (b HeldBlock) takenBack() bool {
 	return b.Verb == VerbDestroy && b.State == BlockDone && (b.Life == "" || b.Life == LifeAbsent)
 }
 
-// Progress chooses the least settled own step, using a completed removal of
-// the realization or claim only when no own step remains. Removing all of a
-// provided Machine's preparations leaves it available for a fresh apply.
+// Progress picks the least settled own step. A provided Machine whose preparations are all removed can apply again.
 func Progress(blocks []HeldBlock) OwnershipState {
 	var current, removed OwnershipState
 	for _, block := range blocks {
@@ -91,7 +88,6 @@ func residueRank(life string) int {
 	}
 }
 
-// Settlement ranks the step an operator must act on first.
 func Settlement(state string) int {
 	switch state {
 	case BlockRunning:
@@ -115,8 +111,7 @@ type ProgressRow struct {
 	Blocking  []string
 }
 
-// ProgressRows lists the selected Machines and Machines with remaining own
-// effects in name order. A nil catalog leaves declaration membership unknown.
+// ProgressRows lists Machines with declarations or retained effects. A nil catalog leaves declarations unknown.
 func ProgressRows(catalog *api.Catalog, held map[string][]HeldBlock) []ProgressRow {
 	names := map[string]api.Object{}
 	if catalog != nil {
@@ -159,10 +154,7 @@ const (
 	LifecycleUnknown    = "unknown"
 )
 
-// LifecyclePosition translates the frozen verb and the least settled state its blocks
-// reached into the position an operator reads. A verb that has not completed
-// names itself in progress, because a Machine halfway through a removal still
-// owns what is not yet removed and must not read as one nothing has touched.
+// LifecyclePosition treats an unfinished removal as owned work in progress.
 func LifecyclePosition(evidence OwnershipState) string {
 	destroying := evidence.Verb == VerbDestroy
 	switch evidence.State {

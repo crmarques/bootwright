@@ -17,10 +17,9 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets/custody"
 )
 
-// RuntimeRequest names the context whose controller runtime a bounded operation
-// runs inside, and the Secret declarations that operation reads.
-// Retain holds output until the caller finishes presenting it. A reading
-// with no hold discards what its adapter prints.
+// RuntimeRequest names the context whose controller runtime a bounded operation runs inside, and the
+// Secret declarations that operation reads. Retain holds output until the caller finishes presenting it.
+// A reading with no hold discards what its adapter prints.
 type RuntimeRequest struct {
 	ContextName string
 	Secrets     []string

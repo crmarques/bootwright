@@ -817,8 +817,7 @@ func (s Service) abandonment(ctx context.Context, tx Transaction, plan *Deletion
 	return nil
 }
 
-// DescribeOwnedObjects limits the deletion preview, refusal, and prompt to
-// 64 names. The deletion result retains every object in the checked list.
+// DescribeOwnedObjects shows at most 64 names. The checked result retains the full list.
 func DescribeOwnedObjects(name string, owned []OwnedObject) string {
 	const visible = 64
 	entries := make([]string, 0, min(visible, len(owned)))

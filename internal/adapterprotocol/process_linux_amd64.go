@@ -379,11 +379,8 @@ func (s *session) receive(ctx context.Context, record Record) {
 	}
 }
 
-// acknowledge answers a record's token and tells the judge once it is
-// delivered. EPIPE proves no process holds the channel's read end, so nothing
-// was delivered and nothing ever can be: the protocol ends with no failure of
-// its own, and the adapter's exit decides the outcome as if it had been read
-// first. Any other failed write may have reached the adapter.
+// acknowledge echoes the token before telling the judge. EPIPE proves no delivery and leaves the adapter's exit to decide.
+// Other write failures leave delivery uncertain.
 func (s *session) acknowledge(record Record) {
 	_, err := s.input.Write([]byte("proceed " + record.Ack + "\n"))
 	switch {

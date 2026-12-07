@@ -65,9 +65,7 @@ func (l *Log) Failed() bool { return l != nil && l.failed != nil }
 
 func OperationLogPath(id string) string { return path.Join(id, "operation.jsonl") }
 
-// LogDirectory names where one operation's logs are written on the host, so a
-// result can point an operator at work still in flight. It is empty when the
-// log area reports no host location.
+// LogDirectory names the host location of one operation's retained logs.
 func (s *Store) LogDirectory(id string) string {
 	location := s.logs.Location()
 	if location == "" || id == "" {
@@ -144,12 +142,8 @@ func validOutputNumber(value, prefix string) bool {
 	return found && err == nil
 }
 
-// AdapterOutput retains what one adapter process printed on its own standard
-// output and error, raw and unparsed. It is troubleshooting material only:
-// nothing reads it back, and neither a full buffer nor a failed write ever
-// changes the outcome the operation records. Tasks touching bound material
-// use no_log. The lifecycle runner filters lent material before this writer
-// receives it.
+// AdapterOutput retains bounded output from one adapter on an already held log area.
+// A write fault is latched separately from operation evidence.
 type AdapterOutput struct {
 	// ctx is held because io.Writer has none and the writes arrive on the
 	// adapter process's own goroutine. Close takes the live one instead.
@@ -176,10 +170,7 @@ const (
 	adapterOutputDelay = time.Second
 )
 
-// OpenAdapterOutput prepares the retained output beside an already open attempt
-// log, whose own directory it shares. It cannot fail, because retention is not
-// a precondition of the effect it records, and it is cut short once the log
-// area holds MaxContextLogBytes.
+// OpenAdapterOutput opens retained output beside its attempt log.
 func (s *Store) OpenAdapterOutput(ctx context.Context, target string) *AdapterOutput {
 	return &AdapterOutput{ctx: ctx, area: s.logs, path: target, limit: MaxAdapterOutputBytes, store: s, delay: adapterOutputDelay}
 }

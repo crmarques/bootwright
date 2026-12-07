@@ -23,8 +23,7 @@ type redactedPart struct {
 	output int
 }
 
-// advance tracks the longest possible match that ends at the latest byte.
-// The prefix table also finds a suffix that starts inside a completed match.
+// advance tracks the longest suffix that is still a possible match.
 func (p *redactedPart) advance(match int, chunk []byte, found func(int)) int {
 	for offset := 0; offset < len(chunk); offset++ {
 		if match == 0 {
@@ -65,13 +64,11 @@ func prefixLengths(value []byte) []int32 {
 	return prefix
 }
 
-// redactor keeps enough uncommitted output to match a lent value across writes.
-// One subprocess output stream owns it until Wait returns.
+// redactor holds enough stream output to match lent values across writes.
 type redactor struct {
-	out     io.Writer
-	parts   []redactedPart
-	pending []byte
-	// Each start holds the one-based index of its longest complete match.
+	out      io.Writer
+	parts    []redactedPart
+	pending  []byte
 	starts   []int32
 	head     int
 	covered  int
@@ -156,8 +153,7 @@ func (r *redactor) Close() error {
 	return r.failed
 }
 
-// flush publishes the decided prefix. A match can cover bytes in the held tail.
-// Each overlapping match extends the interval already masked.
+// flush publishes only decided output, including overlaps with the held suffix.
 func (r *redactor) flush(keep int) error {
 	limit := len(r.pending) - keep
 	covered := r.covered
@@ -198,7 +194,6 @@ func (r *redactor) flush(keep int) error {
 	return nil
 }
 
-// compact only moves the held suffix when the next chunk needs the space.
 func (r *redactor) compact() {
 	remaining := copy(r.pending, r.pending[r.head:])
 	clear(r.pending[remaining:])
@@ -218,7 +213,6 @@ func (r *redactor) safeText(named, anonymous string) string {
 			return candidate
 		}
 	}
-	// This is shorter than any part the filter admits.
 	return "***"
 }
 
@@ -236,8 +230,7 @@ func (r *redactor) writePlain(value []byte) error {
 	return nil
 }
 
-// A marker must neither complete a lent value with preceding output nor
-// leave a possible prefix that later output could complete.
+// A marker can neither complete a lent value nor leave a prefix for later output.
 func (r *redactor) markerFits(marker []byte) bool {
 	for i := range r.parts {
 		part := &r.parts[i]
@@ -261,7 +254,6 @@ func (r *redactor) writeMarker(part redactedPart) error {
 			return r.write(marker)
 		}
 	}
-	// Preserve the preceding safe output if none of the markers can follow it.
 	r.cut = true
 	return nil
 }

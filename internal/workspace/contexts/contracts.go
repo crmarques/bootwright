@@ -12,7 +12,6 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
-// Holder names a process with a verified context lease record.
 type Holder struct {
 	Command string
 	PID     int
@@ -111,7 +110,7 @@ type Transaction interface {
 	// evidence; OperationIndex, the operation index read with it, or nil.
 	MutationState(context.Context, string) ([]byte, error)
 	OperationIndex(context.Context, string) ([]byte, error)
-	// OwnedObjects reads the inventory under the lease taken by MutationState.
+	// OwnedObjects reads inventory under the lease taken by MutationState.
 	OwnedObjects(context.Context, string) ([]OwnedObject, error)
 	CurrentOperation(context.Context, string) (*CurrentOperation, error)
 	// HostReservations names the host resource keys the controller record

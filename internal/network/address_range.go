@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-// LastAddress is the last IP in a valid prefix.
 func LastAddress(p netip.Prefix) netip.Addr {
 	a := p.Masked().Addr()
 	b := a.As16()
@@ -27,8 +26,6 @@ func LastAddress(p netip.Prefix) netip.Addr {
 
 var ErrMixedAddressRange = errors.New("reversed or mixed")
 
-// ParseAddressRange reads a canonical CIDR or inclusive first-last address range.
-// On a noncanonical input, it returns the spelling to use instead.
 func ParseAddressRange(entry string) (netip.Addr, netip.Addr, string, error) {
 	if strings.Contains(entry, "/") {
 		p, err := netip.ParsePrefix(entry)

@@ -590,8 +590,7 @@ func adapterRefusal(request lifecycle.RunRequest, record adapterprotocol.Record)
 		if len(found) == 0 {
 			return nil
 		}
-		// A typed explanation of a network failure can accompany a named
-		// proof refusal. Keep its original certainty and any error signals.
+		// Transport detail keeps the named proof refusal's certainty and error signals.
 		return keepSignals(named, &diagnostics.Failure{
 			Diagnostics: append(found, diagnostics.Of(classified)...), Usage: diagnostics.IsUsage(named),
 		})

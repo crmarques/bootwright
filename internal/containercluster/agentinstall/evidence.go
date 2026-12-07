@@ -229,8 +229,7 @@ func ValidateInstallPresence(data []byte, request InstallRequest, digest string)
 	return nil
 }
 
-// The cluster reader uses the declared node names as the missing set when it
-// cannot list nodes. Its result can name which nodes it did not confirm.
+// If node listing fails, report the declared node names as unconfirmed.
 func installReadDetail(data []byte, request InstallRequest, digest string) string {
 	evidence, err := decodeInstallEvidence(data, digest)
 	if err != nil || evidence.Absent || evidence.Identity == "" || evidence.Cluster != evidence.Identity {

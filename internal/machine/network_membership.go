@@ -11,7 +11,6 @@ import (
 	"github.com/crmarques/bootwright/internal/network"
 )
 
-// Site is the site declared by the Machine.
 func Site(o api.Object) string { return o.Spec().Get("site").Text() }
 
 func assignmentNetwork(o api.Object, c api.Catalog, address netip.Addr) (network.Held, []network.Held, []network.Held) {

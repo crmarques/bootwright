@@ -133,10 +133,7 @@ const subscriptionRepositoryRule = api.LexicalKickstartToken
 
 var repositoryIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,239}$`)
 
-// RepositoryID reports whether s is a repository ID dnf accepts: ASCII letters,
-// digits and "-_.:" (dnf's _REPOID_CHARS and libdnf's Repo::verifyId). The ID
-// also names /etc/yum.repos.d/bootwright-<id>.repo, whose base name is at most
-// 255 bytes, so the ID is at most 239 bytes, and neither "." nor "..".
+// RepositoryID checks the identifier grammar accepted by dnf.
 func RepositoryID(s string) bool {
 	return repositoryIDPattern.MatchString(s) && s != "." && s != ".."
 }

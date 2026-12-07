@@ -33,8 +33,7 @@ func (s Service) Evidence(ctx context.Context, contextName, kind, object string)
 	return s.objectEvidence(ctx, contextName, kind, object, evidenceOwners, false)
 }
 
-// MachinePowerEvidence includes completed take-backs alongside live evidence
-// so a replacement's pending realizer cannot hide a preceding removal.
+// MachinePowerEvidence includes completed take-backs to expose previous removal to a pending replacement.
 func (s Service) MachinePowerEvidence(ctx context.Context, contextName, object string) ([]BlockEvidence, error) {
 	return s.objectEvidence(ctx, contextName, "Machine", object, evidenceOwners, true)
 }
@@ -83,8 +82,7 @@ func (s Service) HeldApplyEvidence(ctx context.Context, contextName, kind, objec
 	}
 	var found []BlockEvidence
 	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
-		// The shared root read excludes a new mutation. An existing writer
-		// can hold the context lease after releasing the root.
+		// A shared root hold excludes new mutations. An existing writer can still hold the context lease.
 		if err := checkMutationLease(ctx, view); err != nil {
 			return err
 		}

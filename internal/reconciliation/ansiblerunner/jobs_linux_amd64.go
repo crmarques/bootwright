@@ -24,9 +24,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-// Every invocation owns a job directory and a scratch directory, named as
-// os.MkdirTemp names them. The scratch name carries its job's random part, so
-// scratch is tied to the job that made it without anything written inside it.
+// Job and scratch directories share an invocation name. Only a held job proves ownership.
 const (
 	jobPrefix        = "bootwright-run-"
 	scratchPrefix    = "bootwright-scratch-"

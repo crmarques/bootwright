@@ -122,7 +122,6 @@ type RunRequest struct {
 // RefusalAdapterTransport names a classified failure with no capability diagnosis.
 const RefusalAdapterTransport = "adapter-transport"
 
-// OutputRedactedWarning names the runner's own warning about retained output.
 const OutputRedactedWarning = "runner.output-redacted"
 
 const ObserveOperation = "observe"

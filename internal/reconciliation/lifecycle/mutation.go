@@ -148,8 +148,7 @@ func (s Service) observeForReport(ctx context.Context, store recordReader, head 
 	observation, err := observe(ctx, execution)
 	produced := len(observation.Produced) != 0
 	observation = acceptedObservation(capability, execution.Block, verb, observation, err)
-	// A diagnostic may carry a copy of material already cleared by the
-	// capability or evidence validation.
+	// A diagnostic may carry a copy of material already cleared by the capability or evidence validation.
 	if !execution.Projecting {
 		observation.Projected = nil
 	}

@@ -70,8 +70,7 @@ func appliedLineage(ctx context.Context, store recordReader, operation operation
 
 func (l lineage) head() lineageMember { return l[len(l)-1] }
 
-// restoredByHead returns the member checked and inserted before a restoring
-// apply. Its take-back set comes from the same read that proved the lineage.
+// restoredByHead returns the take-back already vetted during the lineage walk.
 func (l lineage) restoredByHead() (lineageMember, bool) {
 	if len(l) < 2 {
 		return lineageMember{}, false
@@ -400,8 +399,7 @@ func ownedLineage(ctx context.Context, store recordReader, current lineageMember
 	return lineage{current}, nil
 }
 
-// ReadInventory reads the indexed ownership for an abandonment preview.
-// Missing records prevent the caller from confirming a partial list.
+// ReadInventory requires the complete indexed ownership for an abandonment preview.
 func ReadInventory(ctx context.Context, store OperationStore) ([]reconciliation.OwnedObject, error) {
 	current, err := indexedInventoryMember(ctx, store)
 	if err != nil {
@@ -449,8 +447,7 @@ func (m lineageMember) standingView() Standing {
 	}
 }
 
-// A carried take-back can name the preceding removal as its holder without
-// having a step in that plan. Find the plan that actually froze its request.
+// Read the original removal plan when a replacement carries the take-back.
 func (l lineage) hostFactContracts(holding reconciliation.Holding) map[string]string {
 	if l[holding.Holder].operation.Verb == reconciliation.Apply {
 		return l[holding.Holder].operation.Contracts

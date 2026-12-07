@@ -403,8 +403,7 @@ func (d decider) settleApply(ctx context.Context, view View, read facts, additiv
 	return operationPlan{noop: true, verb: reconciliation.Apply, operation: operation, plan: frozen, states: states}, nil
 }
 
-// settleInert records the selected revision while the existing members keep
-// every effect. Neither the new member nor its decision observes a Machine.
+// settleInert records the selected revision without reading Machines or changing their effects.
 func (d decider) settleInert(ctx context.Context, view View, store recordReader, read facts) (operationPlan, error) {
 	operation := read.operation
 	before, after, ok := d.compiledBoth(ctx, view, operation)

@@ -65,7 +65,6 @@ var stops = []diagnostics.Stop{openshiftPlanStateMissing, openshiftInputUnprojec
 	openshiftOutcomeUnusable, openshiftRequestInvalid, openshiftMachineProofMissing, openshiftEvidenceInvalid, openshiftEvidenceUnsettled,
 	openshiftEvidenceMismatch, openshiftNodeRefused, clusterRootVolumeMismatch, clusterVIPAnswered, clusterBootVIPRefused, openshiftKubeconfigUnnamed, openshiftKeptNodeHanded}
 
-// RefuseAnsweredVIP reports a pre-install VIP collision with its endpoint remedy.
 func RefuseAnsweredVIP(message, remedy string) error {
 	return clusterVIPAnswered.Fail(message, remedy)
 }

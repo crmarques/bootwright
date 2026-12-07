@@ -33,8 +33,6 @@ func VirtualIPs(catalog api.Catalog, cluster api.Object, controller string) []Vi
 	return result
 }
 
-// InstallerVIPs returns the effective addresses owned by the installer.
-// The frozen request's libvirt bridge projection remains in VirtualIPs.
 func InstallerVIPs(cluster api.Object) []VirtualIP {
 	result := []VirtualIP{}
 	if !installerHoldsVIPs(cluster) {

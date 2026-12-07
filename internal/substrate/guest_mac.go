@@ -8,15 +8,13 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 )
 
-// GuestMAC is one address held by a Machine NIC or a provider's tagged trunk.
-// A trunk names its bridge in NIC and leaves Machine empty.
+// GuestMAC identifies a Machine NIC or a trunk that names its bridge as NIC.
 type GuestMAC struct {
 	MAC, Machine, NIC, Provider string
 	Derived                     bool
 }
 
-// GuestMACClaims lists the addresses a context's realized Machines and
-// provider trunks use. It derives only names and reads no host.
+// GuestMACClaims derives Machine and provider trunk addresses without host reads.
 func GuestMACClaims(catalog api.Catalog, contextName string) []GuestMAC {
 	var claims []GuestMAC
 	for _, provider := range catalog.OfKind(api.InfraProvider) {
@@ -76,8 +74,7 @@ func (claim GuestMAC) owner() string {
 	return "Machine/" + claim.Machine + " NIC " + claim.NIC
 }
 
-// GuestMACCollision refuses the first collision involving a derived address.
-// Admission already compares addresses that both Machines authored.
+// GuestMACCollision reports derived-address collisions. Admission checks authored pairs.
 func GuestMACCollision(catalog api.Catalog, contextName string) error {
 	seen := map[string]GuestMAC{}
 	for _, claim := range GuestMACClaims(catalog, contextName) {

@@ -1,7 +1,6 @@
 package lifecycle
 
-// DetailRefusal renders a named adapter refusal with bounded detail. Without
-// a detail, Render describes what is known from the request and the reason.
+// DetailRefusal renders a named refusal using bounded adapter detail when present.
 type DetailRefusal struct {
 	Render func(detail string) error
 }

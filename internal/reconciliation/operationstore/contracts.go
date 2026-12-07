@@ -20,12 +20,8 @@ type Entry struct {
 	Modified  time.Time
 }
 
-// Area is the Workspace-held filesystem capability this store publishes
-// through. It is valid only inside its owning callback, confines every path to
-// one subtree, the context's operation records or one of its log directories,
-// and performs no interpretation of content.
-// Read reports whether the object exists rather than treating absence as an
-// error, because absence is ordinary evidence during recovery.
+// Area is a held, uninterpreted Workspace subtree for operation records or logs.
+// Read reports absence separately from an I/O error so recovery can use missing evidence.
 type Area interface {
 	Read(ctx context.Context, path string, maximum int) ([]byte, bool, error)
 	Entries(ctx context.Context, path string) ([]Entry, error)
@@ -64,9 +60,7 @@ type Area interface {
 	Reference() string
 }
 
-// LogRetention is what a log area keeping many operations' logs also offers.
-// Register calls both once the index names the new operation, best effort:
-// logs are troubleshooting material, so neither changes a registration.
+// LogRetention maintains logs after index publication. Its best-effort changes do not affect registration.
 type LogRetention interface {
 	Retain(ctx context.Context, keep []string)
 	MarkCurrent(ctx context.Context, id string)

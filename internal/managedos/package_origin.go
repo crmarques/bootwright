@@ -7,7 +7,6 @@ import (
 	"github.com/crmarques/bootwright/internal/machine"
 )
 
-// Origin identifies the source that can account for a host's RHEL packages.
 type Origin string
 
 const (
@@ -20,17 +19,14 @@ const (
 	OriginNone                 Origin = "no proved RHEL package source"
 )
 
-// PackageOrigin derives the package source from the selected installation and
-// any updates that can replace its packages. A consumer can identify its own
-// application repositories by ID so they do not count as RHEL update sources.
+// PackageOrigin derives package source from installation and updates, excluding a consumer's own repository IDs.
 func PackageOrigin(host, profile api.Object, catalog api.Catalog, applicationRepositories []string) Origin {
 	spec := profile.Spec()
 	registration := spec.Get("subscription", "entitlementRef").Text()
 	packages := spec.Get("installer", "anaconda", "packageSource")
 	subscription := packages.Has("subscription")
 	if api.MachineProvided(host) {
-		// Provided repository IDs belong to that host. An installation
-		// profile's matching ID cannot prove their content or signer.
+		// A provided host's repository ID proves neither content nor signer.
 		configured := len(machine.ProvidedUpdateRepositories(host)) != 0
 		pin := machine.ProvidedUpdatePackageTree(host)
 		policy := machine.ProvidedUpdatePolicy(host)

@@ -7,9 +7,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-// LineageMember identifies an apply or removal and the part of its frozen plan
-// that contributes to the lineage. A completed staged destroy contributes its
-// take-back list without its executable removal plan.
+// LineageMember records a plan member or a completed staged removal's take-back list.
 type LineageMember struct {
 	Operation Operation
 	Plan      reconciliation.Plan
@@ -93,8 +91,7 @@ func RestoresApply(removal Operation, predecessor string) bool {
 	return removal.Verb == reconciliation.Destroy && removal.Stage != nil && removal.State == reconciliation.OperationDone && removal.Source == predecessor
 }
 
-// WalkReplaced reads the removals of the same source from nearest to oldest.
-// The bound includes the supplied removal, which is excluded from the result.
+// WalkReplaced reads nearest first, counting the supplied removal only toward the bound.
 func WalkReplaced(ctx context.Context, reader LineageReader, head Operation) ([]LineageMember, error) {
 	seen := map[string]bool{head.ID: true}
 	var chain []LineageMember

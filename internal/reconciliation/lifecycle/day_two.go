@@ -43,11 +43,10 @@ type dayTwoAction[B any] struct {
 	clear            func()
 	skipConfirmation bool
 	afterConfirm     func(context.Context, string, B) error
-	// recheck can enforce an action's write-side port before re-reading.
-	recheck func(context.Context, Transaction, OperationStore) (B, error)
-	same    func(B, B) bool
-	moved   func(string) error
-	act     func(context.Context, Transaction, OperationStore, B, B, prerequisites.PythonLaunch) error
+	recheck          func(context.Context, Transaction, OperationStore) (B, error)
+	same             func(B, B) bool
+	moved            func(string) error
+	act              func(context.Context, Transaction, OperationStore, B, B, prerequisites.PythonLaunch) error
 }
 
 func runDayTwo[B any](ctx context.Context, d dayTwo, contextName string, action dayTwoAction[B]) error {

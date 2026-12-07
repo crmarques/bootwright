@@ -46,10 +46,7 @@ type Session struct {
 	ForceTTY bool
 }
 
-// SessionResult is what an access command reports once the client has exited.
-// The exit status is the client's, so nothing here describes success: the
-// remote process already said what happened on its own streams. Sessions holds
-// each Machine's result when one invocation ran several; ExitCode is the highest.
+// SessionResult reports the executed client's exit and copied bytes without interpreting remote output.
 type SessionResult struct {
 	Context  string
 	Machine  string

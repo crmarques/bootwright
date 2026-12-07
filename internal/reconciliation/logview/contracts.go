@@ -8,18 +8,14 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
-// Workspace reads a context's logs under its shared root lock, held only while
-// the callback runs, and lends no input, evidence or controller state. A file
-// it opens stays readable after the callback returns, outside every lock.
+// Workspace supplies a brief shared root hold for each log read.
 type Workspace interface {
 	ReadLogs(ctx context.Context, name string, callback func(View) error) error
 	OpenRun(ctx context.Context, name, run string) (Stream, bool, error)
 	OpenSetup(ctx context.Context, setup string) (Stream, bool, error)
 }
 
-// View is valid only inside its ReadLogs callback. Mutating reports whether an
-// exclusive context lease holder is alive, by a non-blocking test released at
-// once.
+// View is valid inside ReadLogs and reports the context's mutation status.
 type View interface {
 	Records() operationstore.Area
 	Logs() operationstore.Area

@@ -8,8 +8,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 )
 
-// DescribeMACDifference names the changes between two ordered MAC sets.
-// The report is bounded and never prints a value that is not a MAC address.
+// DescribeMACDifference reports only valid MAC changes, within a fixed bound.
 func DescribeMACDifference(wanted, reported []string) string {
 	var details []string
 	for _, comparison := range []struct {

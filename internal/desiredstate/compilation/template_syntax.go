@@ -12,9 +12,6 @@ const templatePathBytes = 256
 
 const templateInputImport = ". Then import the corrected input with bootwright context update --name <context> --input-dir <dir>"
 
-// Read the authored syntax before inheritance or normalization can copy its
-// values into another object's requests. Walk native maps as authored while
-// keeping arbitrary key text out of diagnostic paths.
 func (d *decoder) refuseTemplateSyntax(node *desiredstate.Node, shape *api.Shape, path []string) {
 	if node == nil || d.sink.stopped() {
 		return

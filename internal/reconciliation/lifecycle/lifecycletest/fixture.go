@@ -1,6 +1,4 @@
-// Package lifecycletest builds a lifecycle Service over in-memory ports and a
-// scripted capability, so a test outside the engine renders the results the
-// engine itself returns. Only tests import it.
+// Package lifecycletest builds a real lifecycle service over scripted, in-memory ports.
 package lifecycletest
 
 import (

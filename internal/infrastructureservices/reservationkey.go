@@ -53,9 +53,7 @@ func QualifiedKeys(qualifier Qualifier, keys []string) []string {
 	return qualified
 }
 
-// ControllerReservationKey claims one physical machine by its controller, so
-// two contexts never drive one server. The host and port come from the
-// endpoint itself, which is already normalized.
+// ControllerReservationKey claims one physical Machine by the normalized endpoint's host and port.
 func ControllerReservationKey(endpoint string) Key {
 	parsed, err := url.Parse(endpoint)
 	if err != nil {

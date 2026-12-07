@@ -2,15 +2,11 @@ package v1alpha1
 
 import "slices"
 
-// AuthoredComparisonPaths names the API paths outside a capability's projected coverage.
 func AuthoredComparisonPaths(kind Kind) ([]string, bool) {
 	paths, found := authoredComparisonPaths[kind]
 	return slices.Clone(paths), found
 }
 
-// These paths explicitly name each field or record left unobserved. A field with a
-// capability-specific class has its own path here so the two cannot overlap.
-// The API supplies the inert paths, including descriptions, independently.
 var authoredComparisonPaths = map[Kind][]string{
 	ArtifactServer: {
 		"bindAddress", "endpoints", "image", "listeners", "machineRef", "management", "retention", "tls",

@@ -7,8 +7,6 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-// The protocol names a path in the VM shape the adapter builds. A parent
-// field is valid when the host omitted the entire object, list or subtree.
 var frozenLeaves = []string{
 	"runStrategy",
 	"dataVolumeTemplates.#.spec.source.blank",

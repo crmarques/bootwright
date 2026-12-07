@@ -69,10 +69,9 @@ type View interface {
 type RunView interface {
 	View
 	Runs() operationstore.Area
-	// OpenRun makes room among the newest runs, removing the oldest no live run
-	// holds, then creates the next run's file exclusively, numbered past the
-	// highest, and hands its lock to hold. It returns that file's path in
-	// the area. A failure leaves no file it created.
+	// OpenRun makes room among the newest runs, removing the oldest no live run holds, then creates the
+	// next run's file exclusively, numbered past the highest, and hands its lock to hold. It returns that
+	// file's path in the area. A failure leaves no file it created.
 	OpenRun(ctx context.Context, hold *RunHold) (string, error)
 }
 

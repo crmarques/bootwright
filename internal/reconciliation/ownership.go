@@ -218,11 +218,9 @@ func (o Ownership) Holding(id string) (Holding, bool) {
 
 func (o Ownership) Holdings() []Holding { return slices.Clone(o.holdings) }
 
-// Err reports an inconsistency discovered while folding the lineage.
 func (o Ownership) Err() error { return o.damage }
 
-// OwnedObject projects the deciding step of an API object. Blocks remain
-// in the fold's member and plan order.
+// OwnedObject projects the deciding step and lists blocks in member and plan order.
 type OwnedObject struct {
 	Kind      string
 	Object    string
@@ -231,11 +229,9 @@ type OwnedObject struct {
 	Operation string
 	State     BlockState
 	Life      Life
-	// MixedOwnership marks an object with some steps held and others
-	// taken back. It does not say whether the taken-back steps ever ran.
+	// MixedOwnership means some steps are held and others taken back, regardless of whether the latter ran.
 	MixedOwnership bool
-	// CurrentRemoval and PreviousRemoval summarize actual removal plan
-	// steps. Carried take-backs may represent steps that never ran.
+	// CurrentRemoval and PreviousRemoval report actual removal steps rather than carried take-backs.
 	CurrentRemoval  ObjectRemoval
 	PreviousRemoval BlockState
 	Retained        bool
@@ -243,9 +239,7 @@ type OwnedObject struct {
 	hasHeldStep     bool
 }
 
-// HeldLife describes the effects attributed to the object for inventory
-// listings. The deciding step can be absent while a sibling holds effects.
-// An untouched replacement preserves residue left by its prior removal.
+// HeldLife accounts for held siblings and preserves residue across an untouched replacement.
 func (o OwnedObject) HeldLife() Life {
 	switch {
 	case len(o.Abandoned) != 0:
@@ -259,8 +253,7 @@ func (o OwnedObject) HeldLife() Life {
 	}
 }
 
-// ObjectRemoval records the least settled started step and whether the
-// current removal has pending steps for this object.
+// ObjectRemoval holds an object's least settled started step and presence of pending steps.
 type ObjectRemoval struct {
 	Started BlockState
 	Pending bool
@@ -289,9 +282,7 @@ type inventoryRow struct {
 	kept      bool
 }
 
-// Inventory groups the verified holdings by kind and object. A damaged
-// fold returns nil. A verified fold with no named holdings returns an
-// empty slice.
+// Inventory returns nil for a damaged fold and an empty slice for a verified empty fold.
 func (o Ownership) Inventory() []OwnedObject {
 	if o.damage != nil {
 		return nil
@@ -340,11 +331,8 @@ func (o Ownership) Inventory() []OwnedObject {
 	o.readObjectRemovals(rows)
 	out := make([]OwnedObject, 0, len(rows))
 	for _, row := range rows {
-		// A replacement can inherit a taken-back block that its own plan
-		// never names. Only partial progress in the same removal makes a
-		// pending sibling unknown. A taken-back step, including one
-		// discarded before it ran or inherited by a replacement,
-		// prevents a kept apply sibling from proving the whole object.
+		// A carried or never-started take-back prevents an apply sibling proving the whole object.
+		// Only partial progress in the same removal makes a pending sibling unknown.
 		if (row.done && row.pending || row.takenBack && row.kept) && row.rank > inventoryFailed {
 			row.object.Verb, row.object.Operation = Destroy, o.members[row.current].Operation
 			row.object.State, row.object.Life = BlockUnknown, LifeUnproved
@@ -358,10 +346,7 @@ func (o Ownership) Inventory() []OwnedObject {
 	return out
 }
 
-// readObjectRemovals keeps each object's current and preceding removal
-// state distinct. The nearest earlier removal that started the object is
-// the one an untouched replacement can describe. A restored incarnation
-// cannot inherit an older step's removal state.
+// readObjectRemovals finds the nearest earlier removal that touched the current incarnation.
 func (o Ownership) readObjectRemovals(rows map[[2]string]*inventoryRow) {
 	last := len(o.members) - 1
 	for index := last; index >= 0 && o.members[index].Plan.Verb == Destroy; index-- {
@@ -408,9 +393,7 @@ func inventoryRank(holding Holding) int {
 		return inventoryWorking
 	case holding.State == BlockFailed || holding.Life == LifePartial || holding.Life == LifeInconclusive || holding.Life == LifeNoEffect:
 		return inventoryFailed
-	// A pending removal takes precedence over settled siblings even when
-	// it inherits an earlier apply's life. Otherwise a multi-step Machine
-	// can appear as a completed apply while one of its steps is being removed.
+	// A pending removal takes precedence over a completed sibling or its inherited apply state.
 	case holding.State == BlockPending:
 		return inventoryPending
 	case holding.Life == LifeAbandoned:

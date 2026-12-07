@@ -281,8 +281,7 @@ func (s *session) readOperation(ctx context.Context, view View, store OperationS
 }
 
 func (s *session) readPlan(plan reconciliation.Plan, follow bool) {
-	// Treat a frozen ID as exact, including an ID consisting only of
-	// digits. Otherwise a number selects a place in the verified plan.
+	// An exact block ID wins, including a numeric ID.
 	if _, found := plan.Block(s.selection.Block); !found {
 		if position, err := strconv.Atoi(s.selection.Block); err == nil &&
 			position > 0 && position <= len(plan.Blocks) && strconv.Itoa(position) == s.selection.Block {
@@ -476,8 +475,7 @@ func (s *session) jsonl() []*tracked {
 	return files
 }
 
-// logStreams compares the next event of each file. Taking only the first
-// event keeps time corrections from reordering lines within their own file.
+// logStreams compares file heads so clock corrections preserve each file's order.
 type logStreams [][]keyedEvent
 
 func (streams logStreams) Len() int      { return len(streams) }

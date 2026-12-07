@@ -6,7 +6,6 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
-// Standing is the part of lifecycle state that determines a Machine remedy.
 type Standing struct {
 	Held                bool
 	Verb                string
@@ -20,8 +19,7 @@ type Standings interface {
 	Standing(context.Context, string) (Standing, error)
 }
 
-// ReadStanding allows a caller to give safe advice even when the lifecycle
-// state cannot be read. The advice cannot grant admission to a power or SSH run.
+// ReadStanding provides advice on unreadable evidence without granting admission.
 func ReadStanding(ctx context.Context, source Standings, contextName string) Standing {
 	if source == nil {
 		return Standing{}
@@ -33,13 +31,11 @@ func ReadStanding(ctx context.Context, source Standings, contextName string) Sta
 	return standing
 }
 
-// NextStep names the command the recorded operation admits for this Machine.
 func NextStep(standing Standing, realization OwnershipState, contextName, identity string) (diagnostics.Exit, string) {
 	return NextStepForTarget(standing, realization, contextName, identity, "correct the BMC or provider of "+identity)
 }
 
-// NextStepForTarget supplies a binding-specific correction if the context
-// stands applied and the target can be fixed without a lifecycle command.
+// NextStepForTarget prefers a target-local correction for an applied Machine.
 func NextStepForTarget(standing Standing, realization OwnershipState, contextName, identity, correction string) (diagnostics.Exit, string) {
 	args := []string{"--context", contextName}
 	apply := "bootwright apply --context " + contextName

@@ -551,11 +551,8 @@ func logObservationFailures(ctx context.Context, boundary *logBoundary, log *ope
 
 // resolutionReading is the observation a resolution resolves block by, and
 // whether that is the removal's own check of observed, read for verb. A fresh
-// removal first reads the apply's own observation (D123): one that proves it
-// completed resolves it done, so what it produced is captured before any
-// inverse runs. Anything less, which the log records, is resolved by the
-// removal's own check (D119). Every other resolution reads observed once, for
-// verb.
+// During removal, observe the apply first and capture any output it proves complete (D123).
+// If that does not settle the effect, use the removal's proof (D119).
 func resolutionReading(ctx context.Context, boundary *logBoundary, log *operationstore.Log, applied reconciliation.Verb, block, observed reconciliation.Block, verb reconciliation.Verb, removal bool, read func(reconciliation.Block, reconciliation.Verb) (Observation, error)) (Observation, bool, error) {
 	if applied == reconciliation.Destroy && verb == reconciliation.Destroy && observed.Relaxation == Abandon {
 		return Observation{Effect: reconciliation.EffectNoEffect}, false, nil

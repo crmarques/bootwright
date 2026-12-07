@@ -48,8 +48,6 @@ type Identity struct {
 	ContentDigest  string
 }
 
-// Convergible names the frozen request fields a replay may reconcile under
-// the guard in Reason. It describes replay of the same request.
 type Convergible struct {
 	Fields []string
 	Reason string
