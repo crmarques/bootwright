@@ -581,31 +581,35 @@ func signOnFields(contextName, cluster, state string) []field {
 }
 
 func writeManagedCeph(text *display, contextName, cluster string, ceph *inspection.ManagedCeph, commands []inspection.AccessCommand, full bool) {
-	writeAccessCommands(text, contextName, cluster, commands, full)
+	var access []field
 	if ceph.Status == inspection.StatusReady {
-		monitors := make([]field, 0, len(ceph.Monitors))
 		for index, monitor := range ceph.Monitors {
 			label := ""
 			if index == 0 {
 				label = "Monitors"
 			}
-			monitors = append(monitors, field{Label: label, Value: monitor.Host + "  " + monitor.FQDN + "  " + monitor.Address})
+			access = append(access, field{Label: label, Value: monitor.Host + "  " + monitor.FQDN + "  " + monitor.Address})
 		}
-		text.mutedFields(monitors...)
-		text.mutedVerbatimFields(field{Label: "Ceph command", Value: ceph.CephCommand, Tone: "command"})
+		access = append(access, field{Label: "Ceph command", Value: ceph.CephCommand, Tone: "command"})
 	}
 	if ceph.Dashboard != nil {
-		text.mutedFields(dashboardAccessFields(ceph.Dashboard, ceph.Endpoints)...)
+		access = append(access, dashboardAccessFields(ceph.Dashboard, ceph.Endpoints)...)
 	}
-	if len(ceph.Monitoring) != 0 {
-		text.mutedFields(monitoringAccessFields(ceph.Monitoring)...)
-	}
+	access = append(access, monitoringAccessFields(ceph.Monitoring)...)
 	if ceph.SignOn != "" {
-		text.mutedFields(signOnFields(contextName, cluster, ceph.SignOn)...)
+		access = append(access, signOnFields(contextName, cluster, ceph.SignOn)...)
 	}
-	if rows := endpointAccessFields(ceph.Endpoints, full); len(rows) != 0 {
-		text.mutedFields(rows...)
+	access = append(access, endpointAccessFields(ceph.Endpoints, full)...)
+	width := 0
+	for _, value := range access {
+		width = max(width, displayCellWidth(escapeDisplayLine(value.Label)))
 	}
+	for _, command := range commands {
+		width = max(width, displayCellWidth(escapeDisplayLine(command.Command)))
+	}
+	text.emphasizedSubsection("Access")
+	writeAccessCommandRows(text, contextName, cluster, commands, full, width)
+	text.mutedFieldsAligned(width, access...)
 	text.emphasizedSubsection("Evidence")
 	fields := []field{{Label: "Status", Value: ceph.Status, Tone: "state"}}
 	if ceph.Status != inspection.StatusReady {
@@ -747,11 +751,10 @@ func colonHex(digest string) string {
 
 func writeAccessCommands(text *display, contextName, cluster string, commands []inspection.AccessCommand, full bool) {
 	text.emphasizedSubsection("Access")
-	writeAccessCommandRows(text, contextName, cluster, commands, full)
+	writeAccessCommandRows(text, contextName, cluster, commands, full, 0)
 }
 
-func writeAccessCommandRows(text *display, contextName, cluster string, commands []inspection.AccessCommand, full bool) {
-	width := 0
+func writeAccessCommandRows(text *display, contextName, cluster string, commands []inspection.AccessCommand, full bool, width int) {
 	for _, command := range commands {
 		width = max(width, displayCellWidth(escapeDisplayLine(command.Command)))
 	}
@@ -760,8 +763,7 @@ func writeAccessCommandRows(text *display, contextName, cluster string, commands
 		if command.Status == inspection.StatusNotApplicable || command.Status == inspection.StatusNotImplemented {
 			tone = "muted"
 		}
-		label := command.Command + strings.Repeat(" ", width-displayCellWidth(escapeDisplayLine(command.Command)))
-		text.mutedFields(field{Label: label, Value: command.Status, Tone: tone})
+		text.mutedFieldsAligned(width, field{Label: command.Command, Value: command.Status, Tone: tone})
 		switch command.Status {
 		case inspection.StatusReady:
 			text.commandLines([]string{accessTemplate(contextName, cluster, command)})

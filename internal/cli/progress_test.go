@@ -877,3 +877,19 @@ func TestInterruptedProgressDiscardsQueuedAndLateOutput(t *testing.T) {
 		t.Fatalf("notice %q was followed by progress %q", notice.String(), strings.TrimPrefix(out.String(), before))
 	}
 }
+
+func TestProgressFieldsWrapAtTheirValueColumn(t *testing.T) {
+	presenter, _, out := newTestTerminalProgress(36)
+	presenter.fields(
+		field{Label: "Message", Value: "one two three four five six seven"},
+		field{Label: "Follow", Value: "bootwright logs --context sample --follow", Tone: "command"},
+		field{Label: "Logs", Value: "/example of a long local location/logs", Tone: "path"},
+	)
+	want := "  Message  one two three four five\n" +
+		"           six seven\n" +
+		"  Follow   bootwright logs --context sample --follow\n" +
+		"  Logs     /example of a long local location/logs\n"
+	if !strings.HasSuffix(out.String(), want) {
+		t.Fatalf("progress fields = %q, want suffix %q", out.String(), want)
+	}
+}

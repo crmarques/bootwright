@@ -470,12 +470,35 @@ func (p *progressPresenter) fields(values ...field) {
 		width = max(width, displayCellWidth(escapeDisplayLine(value.Label)))
 	}
 	separatePresentation(p.out)
-	group := ""
+	var group strings.Builder
+	options := presentationFor(p.out)
+	if p.columns != nil {
+		options.Columns = p.columns
+	}
+	columns := options.columns()
 	for _, value := range values {
 		label := escapeDisplayLine(value.Label)
-		group += displayIndent + label + strings.Repeat(" ", width-displayCellWidth(label)+displayGap) + escapeDisplayLine(value.Value) + "\n"
+		prefix := displayIndent + label + strings.Repeat(" ", width-displayCellWidth(label)+displayGap)
+		body := escapeDisplayLine(value.Value)
+		if value.keepsLine() {
+			if columns-displayCellWidth(prefix) < 12 {
+				prefix = displayIndent + label + strings.Repeat(" ", displayGap)
+			}
+			group.WriteString(prefix + body + "\n")
+			continue
+		}
+		if columns-displayCellWidth(prefix) < 12 {
+			prefix = displayIndent
+			if label != "" {
+				body = label + ": " + body
+			}
+		}
+		for _, line := range wrapDisplayText(body, columns-displayCellWidth(prefix)) {
+			group.WriteString(prefix + line + "\n")
+			prefix = strings.Repeat(" ", displayCellWidth(prefix))
+		}
 	}
-	io.WriteString(p.out, group)
+	io.WriteString(p.out, group.String())
 }
 
 // openHeading prints a heading the first time it is needed. The blank line

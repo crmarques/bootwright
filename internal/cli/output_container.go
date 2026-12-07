@@ -119,7 +119,7 @@ func writeContainerInfo(text *display, contextName string, cluster inspection.Co
 	text.emphasizedSubsection("Access")
 	writeContainerEndpoints(text, details)
 	writeConsoleCredentials(text, cluster.Name, details.Console)
-	writeAccessCommandRows(text, contextName, cluster.Name, cluster.AccessCommands, full)
+	writeAccessCommandRows(text, contextName, cluster.Name, cluster.AccessCommands, full, 0)
 	writeContainerTopology(text, details)
 	text.emphasizedSubsection("Evidence")
 	text.mutedFields(field{Label: "Installation", Value: details.Status, Tone: "state", Note: "  (recorded locally)"})

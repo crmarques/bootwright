@@ -138,7 +138,7 @@ func logFields(location string, hint logsHint) []field {
 	if location == "" {
 		return nil
 	}
-	fields := []field{{Label: logLocationLabel, Value: location}}
+	fields := []field{{Label: logLocationLabel, Value: location, Tone: "path"}}
 	if command := logsCommand(hint); command != "" {
 		fields = append(fields, field{Label: followLabel, Value: command, Tone: "command"})
 	}

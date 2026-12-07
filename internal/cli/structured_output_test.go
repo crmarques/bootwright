@@ -42,6 +42,33 @@ func structuredDocument(t *testing.T, output string) map[string]any {
 	return document
 }
 
+func structuredWireDocument(t *testing.T, output, format string) map[string]any {
+	t.Helper()
+	if format != "json" {
+		return structuredDocument(t, output)
+	}
+	var document map[string]any
+	if err := json.Unmarshal([]byte(output), &document); err != nil {
+		t.Fatalf("invalid JSON document: %v\n%s", err, output)
+	}
+	if document["schemaVersion"] != "v1alpha1" || strings.Contains(output, "\x1b") {
+		t.Fatalf("invalid envelope: %s", output)
+	}
+	return document
+}
+
+func structuredExitCode(document map[string]any) int {
+	switch code := document["exitCode"].(type) {
+	case int:
+		return code
+	case float64:
+		if integer := int(code); code == float64(integer) {
+			return integer
+		}
+	}
+	return -1
+}
+
 func TestEveryCommandHasUniversalStructuredHelp(t *testing.T) {
 	for _, spec := range commandCatalog() {
 		for _, format := range []string{"json", "yaml"} {
@@ -52,7 +79,7 @@ func TestEveryCommandHasUniversalStructuredHelp(t *testing.T) {
 				if code != 0 || errOut != "" || record.calls != 0 {
 					t.Fatalf("code %d stderr %q calls %d", code, errOut, record.calls)
 				}
-				document := structuredDocument(t, out)
+				document := structuredWireDocument(t, out, format)
 				result := document["result"].(map[string]any)
 				target := spec.path
 				if target == "help" {
@@ -68,24 +95,25 @@ func TestEveryCommandHasUniversalStructuredHelp(t *testing.T) {
 
 func TestStructuredPresentationAndUsageAreSingleDocuments(t *testing.T) {
 	for _, invocation := range []struct {
-		args []string
-		code int
+		args   []string
+		code   int
+		format string
 	}{
-		{[]string{"version", "-oyaml"}, 0},
-		{[]string{"help", "context", "init", "-o=json"}, 0},
-		{[]string{"completion", "bash", "--output", "yaml"}, 0},
-		{[]string{"render", "-o", "yaml"}, 0},
-		{[]string{"--output", "yaml", "unknown"}, 2},
-		{[]string{"version", "--bad", "-o", "yaml"}, 2},
-		{[]string{"context", "init", "-o", "yaml"}, 0},
-		{[]string{"version", "--width", "23", "-o", "json"}, 2},
+		{[]string{"version", "-oyaml"}, 0, "yaml"},
+		{[]string{"help", "context", "init", "-o=json"}, 0, "json"},
+		{[]string{"completion", "bash", "--output", "yaml"}, 0, "yaml"},
+		{[]string{"render", "-o", "yaml"}, 0, "yaml"},
+		{[]string{"--output", "yaml", "unknown"}, 2, "yaml"},
+		{[]string{"version", "--bad", "-o", "yaml"}, 2, "yaml"},
+		{[]string{"context", "init", "-o", "yaml"}, 0, "yaml"},
+		{[]string{"version", "--width", "23", "-o", "json"}, 2, "json"},
 	} {
 		code, out, errOut, record := runRecorded(invocation.args)
 		if code != invocation.code || errOut != "" || record.calls != 0 {
 			t.Fatalf("%v: code %d stderr %q calls %d stdout %s", invocation.args, code, errOut, record.calls, out)
 		}
-		document := structuredDocument(t, out)
-		if document["exitCode"] != code || document["ok"] != (code == 0) {
+		document := structuredWireDocument(t, out, invocation.format)
+		if structuredExitCode(document) != code || document["ok"] != (code == 0) {
 			t.Fatalf("%v: %s", invocation.args, out)
 		}
 	}
@@ -103,7 +131,7 @@ func TestStructuredSessionsRefuseBeforeOpening(t *testing.T) {
 			if code != 2 || errOut != "" || record.calls != 0 {
 				t.Fatalf("%v: %d %q %q calls %d", args, code, out, errOut, record.calls)
 			}
-			structuredDocument(t, out)
+			structuredWireDocument(t, out, format)
 			if ClassifyInvocation(args).RequiresRoot {
 				t.Fatalf("refused session acquired privilege: %v", args)
 			}
@@ -162,7 +190,7 @@ func TestStructuredContextAndPlanUseReturnedFacts(t *testing.T) {
 			if code != 0 || errOut != "" || record.calls != 1 {
 				t.Fatalf("%v: %d %s %q", args, code, out, errOut)
 			}
-			document := structuredDocument(t, out)
+			document := structuredWireDocument(t, out, format)
 			result := document["result"].(map[string]any)
 			if _, present := result[test.field]; !present {
 				t.Fatalf("missing result fact %s: %s", test.field, out)
@@ -185,7 +213,7 @@ func TestStructuredExportsPreserveBytesAndWarnings(t *testing.T) {
 				t.Fatalf("raw bytes changed: %q", out)
 			}
 		} else {
-			document := structuredDocument(t, out)
+			document := structuredWireDocument(t, out, format)
 			export := document["result"].(map[string]any)["export"].(map[string]any)
 			decoded, err := base64.StdEncoding.DecodeString(export["content"].(string))
 			if err != nil || export["encoding"] != "base64" || !bytes.Equal(decoded, value) {
@@ -200,7 +228,7 @@ func TestStructuredExportsPreserveBytesAndWarnings(t *testing.T) {
 		if code != 0 || errOut != "" {
 			t.Fatalf("%s: %d %q %q", format, code, out, errOut)
 		}
-		document := structuredDocument(t, out)
+		document := structuredWireDocument(t, out, format)
 		if len(document["diagnostics"].([]any)) != 1 {
 			t.Fatalf("warning missing: %s", out)
 		}
@@ -234,8 +262,8 @@ func TestStructuredLifecycleFailuresAndInterruptionsKeepEvidence(t *testing.T) {
 				if code != want || errOut.Len() != 0 || strings.Contains(out.String(), operation.LogLocation) {
 					t.Fatalf("%s: %d %s %q", format, code, out.String(), errOut.String())
 				}
-				document := structuredDocument(t, out.String())
-				if document["exitCode"] != want || document["result"] == nil || len(document["logs"].([]any)) != 1 {
+				document := structuredWireDocument(t, out.String(), format)
+				if structuredExitCode(document) != want || document["result"] == nil || len(document["logs"].([]any)) != 1 {
 					t.Fatal(document)
 				}
 			}
@@ -258,6 +286,31 @@ func TestResolvePresentationPreservesInjectedCapabilities(t *testing.T) {
 		t.Fatalf("boundary %d %q", code, errOut.String())
 	}
 	structuredDocument(t, out.String())
+}
+
+func TestJSONEffectiveResultPreservesNextLineCharacter(t *testing.T) {
+	const value = "before\u0085after"
+	raw, err := json.Marshal([]map[string]string{{"annotation": value}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	writer := WithPresentation(&out, PresentationOptions{Format: "json"})
+	if err := writeStructuredResult(writer, "render effective", effectiveResult{EffectiveState: json.RawMessage(raw)}, nil, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		Result struct {
+			EffectiveState []map[string]string
+		}
+	}
+	if err := json.Unmarshal(out.Bytes(), &document); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	got := document.Result.EffectiveState
+	if len(got) != 1 || got[0]["annotation"] != value {
+		t.Fatalf("JSON changed the next-line character: %q", got)
+	}
 }
 
 func TestYAMLAcceptsRawEffectiveJSONWithoutRetypingStrings(t *testing.T) {
@@ -325,7 +378,7 @@ func TestStructuredControllerRetainsNextAndExecutionEvidence(t *testing.T) {
 			if code != want || errOut != "" || strings.Contains(out, report.LogLocation) {
 				t.Fatalf("%s: %d %s %q", format, code, out, errOut)
 			}
-			shown := structuredDocument(t, out)["result"].(map[string]any)
+			shown := structuredWireDocument(t, out, format)["result"].(map[string]any)
 			if shown["next"] != report.Next || shown["context"] != report.ContextName || len(shown["progress"].([]any)) != 1 {
 				t.Fatal(shown)
 			}
@@ -340,7 +393,7 @@ func TestStructuredInstallModesHaveDistinctResults(t *testing.T) {
 		if code != 0 || errOut != "" {
 			t.Fatalf("%s dry run: %d %s %q", format, code, out, errOut)
 		}
-		shown := structuredDocument(t, out)["result"].(map[string]any)
+		shown := structuredWireDocument(t, out, format)["result"].(map[string]any)
 		if shown["outcome"] != "planned" || shown["checks"] != nil || len(shown["actions"].([]any)) != len(plan.Actions) || len(shown["files"].([]any)) != len(plan.Files) {
 			t.Fatal(shown)
 		}
@@ -350,7 +403,7 @@ func TestStructuredInstallModesHaveDistinctResults(t *testing.T) {
 		if code != 0 || errOut != "" {
 			t.Fatalf("%s check: %d %s %q", format, code, out, errOut)
 		}
-		shown = structuredDocument(t, out)["result"].(map[string]any)
+		shown = structuredWireDocument(t, out, format)["result"].(map[string]any)
 		if shown["outcome"] != "ready" || shown["actions"] != nil || shown["files"] != nil || len(shown["checks"].([]any)) != len(check.Checks) {
 			t.Fatal(shown)
 		}
@@ -381,7 +434,7 @@ func TestStructuredMutationsUseMetadataResults(t *testing.T) {
 			if code != 0 || errOut != "" || record.calls != 1 {
 				t.Fatalf("%v: %d %s %q calls %d", args, code, out, errOut, record.calls)
 			}
-			shown := structuredDocument(t, out)["result"].(map[string]any)
+			shown := structuredWireDocument(t, out, format)["result"].(map[string]any)
 			if _, present := shown[test.field]; !present {
 				t.Fatalf("%v: missing %s: %s", args, test.field, out)
 			}
@@ -431,9 +484,9 @@ func TestYAMLQuotesEveryStringValue(t *testing.T) {
 	}
 }
 
-func exportedContent(t *testing.T, output string) []byte {
+func exportedContent(t *testing.T, output, format string) []byte {
 	t.Helper()
-	export := structuredDocument(t, output)["result"].(map[string]any)["export"].(map[string]any)
+	export := structuredWireDocument(t, output, format)["result"].(map[string]any)["export"].(map[string]any)
 	content, _ := export["content"].(string)
 	switch export["encoding"] {
 	case "utf-8":
@@ -459,7 +512,7 @@ func TestStructuredExportsCarryControlBytesExactly(t *testing.T) {
 			if code != 0 || errOut != "" {
 				t.Fatalf("%q %s: %d %q %q", content, format, code, out, errOut)
 			}
-			if got := exportedContent(t, out); !bytes.Equal(got, value) {
+			if got := exportedContent(t, out, format); !bytes.Equal(got, value) {
 				t.Fatalf("%q %s: secret bytes changed to %q: %s", content, format, got, out)
 			}
 			kubeconfig := &containeraccess.KubeconfigResult{Cluster: "demo", Unproved: true, Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: bytes.Clone(value)})}
@@ -467,7 +520,7 @@ func TestStructuredExportsCarryControlBytesExactly(t *testing.T) {
 			if code != 0 || errOut != "" {
 				t.Fatalf("%q %s: %d %q %q", content, format, code, out, errOut)
 			}
-			if got := exportedContent(t, out); !bytes.Equal(got, value) {
+			if got := exportedContent(t, out, format); !bytes.Equal(got, value) {
 				t.Fatalf("%q %s: kubeconfig bytes changed to %q: %s", content, format, got, out)
 			}
 		}
@@ -484,7 +537,7 @@ func TestSchemaWritesTheAdvisoryExport(t *testing.T) {
 		t.Fatalf("schema: code %d stderr %q calls %d stdout %.200s", code, errOut, record.calls, out)
 	}
 	code, out, _, _ = runRecorded([]string{"catalog", "schema", "--format", "json-schema", "-o", "json"})
-	result, _ := structuredDocument(t, out)["result"].(map[string]any)
+	result, _ := structuredWireDocument(t, out, "json")["result"].(map[string]any)
 	schema, _ := result["schema"].(map[string]any)
 	if code != 0 || result["format"] != "json-schema" || schema["$schema"] != api.JSONSchemaDialect {
 		t.Fatalf("schema -o json: code %d stdout %.300s", code, out)
@@ -509,7 +562,7 @@ func TestBillOfMaterialsWritesTheCycloneDXDocument(t *testing.T) {
 		t.Fatalf("sbom: code %d stdout %.200s", code, out)
 	}
 	code, out = run(Config{BillOfMaterials: compose}, "sbom", "--format", "cyclonedx-json", "-o", "json")
-	result, _ := structuredDocument(t, out)["result"].(map[string]any)
+	result, _ := structuredWireDocument(t, out, "json")["result"].(map[string]any)
 	bom, _ := result["bom"].(map[string]any)
 	if code != 0 || result["format"] != "cyclonedx-json" || bom["bomFormat"] != "CycloneDX" {
 		t.Fatalf("sbom -o json: code %d stdout %.300s", code, out)

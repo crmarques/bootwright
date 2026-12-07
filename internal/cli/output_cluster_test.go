@@ -333,3 +333,48 @@ func TestObjectUserOutputFailureClearsAllBorrowedMaterial(t *testing.T) {
 		}
 	}
 }
+
+func TestManagedCephAccessFieldsAlignAndKeepTheFingerprintWhole(t *testing.T) {
+	var text string
+	for _, fixture := range clusterGoldens() {
+		if fixture.golden == "cli-cluster-info-gateway" {
+			text = renderTextFixture(t, fixture)
+			break
+		}
+	}
+	_, access, found := strings.Cut(text, "\n    Access\n")
+	if !found {
+		t.Fatal("missing Ceph Access section")
+	}
+	access, _, found = strings.Cut(access, "\n    Evidence\n")
+	if !found {
+		t.Fatal("missing end of Ceph Access section")
+	}
+	fingerprint := "CD" + strings.Repeat(":0E", 31)
+	values := map[string]string{
+		"cluster exec":          "ready",
+		"Monitors":              "rhel-01",
+		"Ceph command":          "bootwright cluster exec",
+		"Dashboard":             "https://mgr.storage.lab.test:9443/",
+		"Certificate SHA-256":   fingerprint,
+		"Alertmanager":          "https://mgr.storage.lab.test:9443/alertmanager/",
+		"Endpoint mgmt-gateway": "ready",
+	}
+	column := -1
+	for _, line := range strings.Split(access, "\n") {
+		for label, value := range values {
+			if !strings.HasPrefix(line, "      "+label+" ") {
+				continue
+			}
+			index := strings.Index(line, value)
+			if index < 0 || column >= 0 && column != index {
+				t.Errorf("Access field %s puts %q at %d, want column %d: %s", label, value, index, column, line)
+			}
+			column = index
+			delete(values, label)
+		}
+	}
+	if len(values) != 0 {
+		t.Fatalf("missing Access values: %v", values)
+	}
+}

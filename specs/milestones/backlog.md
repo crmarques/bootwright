@@ -181,7 +181,7 @@ Alias cell.
 | [B676](#b676) | new, 2026-10-19 (X103) | product | Controller | `spec.dependencyVersions.libvirt` honours a NEVRA pin through host `dnf`, or the field leaves the grammar | Implementation scope, not a compatibility rule |
 | [B677](#b677) | new, 2026-10-19 (X102) | enabling | Storage | The misnamed `unsupported-release` Ceph refusal token is renamed `unsupported-coordinates` | Cosmetic, and it collides with the closed reason lists the m2c lanes edit |
 | [B679](#b679) | new, 2026-10-19 (X102) | enabling | Storage and State reconciliation | The edges X102's lanes and reviews left untested, unmeasured or unreconciled are tested or recorded | Found in X102; each is hardening of a path no known input reaches |
-| [B681](#b681) | new, 2026-10-19 (X103) | enabling | CLI, Substrate and Docs | The edges X103's lanes and reviews left untested, unmeasured or unreconciled are tested or recorded | Found in X103; each is hardening of output or removal paths no known input breaks |
+| [B681](#b681) | new, 2026-10-19 (X103) | enabling | Substrate | Qualify the libvirt readiness barrier removal when the unit files are gone | Owner capture is part of B463 |
 | [B682](#b682) | new, 2026-10-20 (X57; parked by D160, OD7, kept by D161) | product | Storage and Secrets | A StorageCluster binds the direct MGR dashboard's certificate | The management gateway fronts the dashboard with a bound certificate; X70's self-signed dashboard certificate stays |
 | [B683](#b683) | new, 2026-10-20 (X57; parked by D160, OD7, kept by D161) | product | Storage and Secrets | Declared dashboard roles and local users with protected passwords | No approved API; SSO grants only system roles, and X70's administrator stays |
 | [B684](#b684) | new, 2026-10-20 (X57) | product | Storage | The manager prometheus exporter serves external scrapers without a Prometheus service | No consumer; without a declared service the module would have no owner, so `spec.ceph.mgrModules` refuses it |
@@ -1986,34 +1986,20 @@ recorded measurements.
 
 ### B681
 
-X103's lanes and reviews left these edges, none reached by a known input:
+**Outcome:** qualify the libvirt readiness barrier when systemd retains a
+failed unit after the unit files are gone. The current refusal offers reset
+when the barrier is failed and disabled. Widen that condition only if the
+host evidence establishes that systemd still reports its unit-file state.
 
-- compact managed Ceph `cluster info` emits its Access group in several calls,
-  so values start at different columns inside one visual group, and the 95-cell
-  Certificate SHA-256 token overflows a 96-column row on a line of its own, which
-  the never-split rule accepts;
-- the progress presenter's `field()` never wraps, `internal/cli/output_controller.go`
-  builds `field` with unkeyed literals, and `wrapDisplayText` yields a trailing
-  empty line for a value that ends in spaces after an over-wide token, as it did
-  before X103;
-- the status headline test reads goldens instead of rendering each fixture, and
-  the structured-output test decodes JSON output with a YAML decoder, which folds
-  NEL; a JSON-only regression is better checked with `encoding/json`;
-- the destroy guard cannot see whether the readiness unit file exists, so its
-  remedy shows when the barrier is failed and not enabled; the fake's `Unit X not
-  loaded.` text is taken from systemd's D-Bus manager source from memory, and no
-  real host ran the removal path;
-- `ansible-lint` warns `jinja[spacing]` for the multi-line `fail_msg` in
-  `roles/substrate_libvirt_host/tasks/destroy.yml`, and the readiness wait's
-  attempt count (31 at two seconds) follows ansible-core 2.21;
-- the [operator guide](../../docs/operator-guide.md) section "M1 closing
-  validation" still carries a closing framing and a present-tense X48 sentence
-  although M1 is accepted.
+**Requires:** [B463](#b463). **Definition:** Specified.
+**Exit evidence:** the [owner's barrier capture](../../e2e/README.md#capture-host-facts)
+replaces the invented unit-removal output. A test holds the resulting remedy
+to the captured state.
 
-**Outcome:** each edge has a test that fails without its guard, a measurement,
-or a recorded reason it needs none. **Requires:** none. **Definition:**
-`Specified`. **Exit evidence:** the named tests, mutation-checked, and the
-recorded measurements.
+The output edges from X103 have direct rendering checks. The 95-cell
+fingerprint remains whole under the CLI's
+[layout rules](../cli/output.md#human-output). The readiness polling
+attempt count stays governed by the existing Ansible retry proof.
 
 ### B682
 

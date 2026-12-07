@@ -1140,9 +1140,10 @@ rate`, and a worker no session reaches reads `waiting for the erase worker at
 <address>, no answer for <n> min`
 ([long-running progress](../specs/cli/output.md#long-running-progress)).
 
-## M1 closing validation
+## Repeat the accepted managed-OS qualification
 
-Run every repository gate from the M1 worktree:
+To repeat the repository checks from the managed-OS qualification, run these
+commands from the checkout under test:
 
 ```sh
 make -k check docs-check race
@@ -1154,8 +1155,8 @@ if any gate fails. A known reachable vulnerability on the pinned Go toolchain
 is not a pass. This command installs no controller packages and runs no lab
 effects.
 
-M1's closing operator gate, D59's extended lab-rhel journey, was accepted
-under D154 and D156 ([X98](../specs/milestones/delivered.md#x98--m1-owner-acceptance)).
+The owner accepted the extended lab-rhel journey under D154 and D156
+([X98](../specs/milestones/delivered.md#x98--m1-owner-acceptance)).
 To repeat it, run the e2e [`lab-rhel`](../e2e/lab-rhel/runbook.md#run) case
 through its [destroy](../e2e/lab-rhel/runbook.md#destroy) on a clean committed
 build, then the extended checks below. The
@@ -1168,9 +1169,9 @@ does not qualify that part of the gate. Record setup's timings, its plan and
 the receipt table in the [setup row](acceptance.md#setup-fresh-install-row).
 Keep a local run record outside Git.
 
-X48 adds the three-node RHEL journey of the
-[`lab-rhel-3-nodes` example](../examples/machines/lab-rhel-3-nodes/README.md)
-to that gate. Prove actual overlapping service work, machine realization and
+The accepted qualification included the three-node RHEL journey of the
+[`lab-rhel-3-nodes` example](../examples/machines/lab-rhel-3-nodes/README.md).
+To repeat it, prove actual overlapping service work, machine realization and
 three same-profile installation waits, with exactly one package-tree
 publication. Keep timestamped progress and operation logs locally; graph
 waves and total runtime alone do not qualify the overlap. Repeat apply and
@@ -1212,9 +1213,7 @@ leaves its observation unrun.
 
 Record command results, build commit, clean source stamp and operation-log
 digests following [record a run](#record-a-run); the human owner accepts the
-[ledger row](acceptance.md#row-format). The owner accepted these host gates,
-B466's among them, under D154 and D156; a repeat run is a re-qualification, not
-an open M1 requirement.
+[ledger row](acceptance.md#row-format). Record a repeat run as re-qualification.
 
 ## Record a run
 

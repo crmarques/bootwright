@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from jinja2 import Template
 
 from ansible_collections.bootwright.core.plugins.action import substrate_host_protocol as protocol
 
@@ -52,6 +53,18 @@ def test_destroy_keeps_barrier_until_resources_are_removed_and_proves_foreign_ow
     pool = next(i for i, task in enumerate(destroy) if "pool-undefine" in argv(task))
     assert guard < stop < pool < remove
     assert destroy[remove][READY]["state"] == "absent"
+
+
+@pytest.mark.parametrize("state,enabled,remedy", [("failed", False, True), ("failed", True, False), ("inactive", False, False)])
+def test_destroy_barrier_refusal_renders_the_conditional_reset_remedy(state, enabled, remedy):
+    guard = next(task for task in tasks("destroy") if "unknown firewall readiness" in task["name"])
+    template = Template(guard["ansible.builtin.assert"]["fail_msg"])
+    unit = "bootwright-example-host-firewalld-ready.service"
+    rendered = template.render(substrate_libvirt_host_barrier={"name": unit, "state": state, "enabled": enabled})
+    expected = "The provider firewall readiness barrier is unknown or belongs to another owner; restore it before removal"
+    if remedy:
+        expected += f"; systemctl reset-failed {unit} clears a failed readiness unit whose files are gone; then repeat"
+    assert rendered == expected
 
 
 @pytest.mark.parametrize("field,value", [("answered", False), ("present", True), ("owned", True), ("enabled", True), ("ready", True), ("state", "inactive")])

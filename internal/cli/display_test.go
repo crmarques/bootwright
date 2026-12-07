@@ -30,6 +30,7 @@ func TestWrapDisplayTextNeverOpensALineWithASpace(t *testing.T) {
 		{strings.Repeat("A", 20) + "  (note here)", 10, []string{strings.Repeat("A", 20), "(note", "here)"}},
 		{"aaa bbb  ccc", 7, []string{"aaa bbb", "ccc"}},
 		{" lead", 10, []string{" lead"}},
+		{strings.Repeat("A", 20) + "  ", 10, []string{strings.Repeat("A", 20)}},
 	} {
 		if got := wrapDisplayText(test.value, test.width); !reflect.DeepEqual(got, test.want) {
 			t.Errorf("wrapDisplayText(%q, %d) = %q, want %q", test.value, test.width, got, test.want)
@@ -97,7 +98,7 @@ func TestHumanGoldensKeepPathsAndCommandsOnOneLine(t *testing.T) {
 		{"cli-apply-failed", "Logs    /var/log/bootwright/contexts/lab/operations/op-01010101010101010101010101010101"},
 		{"cli-apply-failed", "Follow  bootwright logs --context lab --operation op-01010101010101010101010101010101"},
 		{"cli-status", "/var/log/bootwright/contexts/lab/operations/op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a"},
-		{"cli-cluster-info", "Ceph command  bootwright cluster exec --context lab --name storage --node rhel-01 -- sudo -n ceph --conf " +
+		{"cli-cluster-info", "bootwright cluster exec --context lab --name storage --node rhel-01 -- sudo -n ceph --conf " +
 			"/var/lib/bootwright/ceph/6b8f1c2e-4d7a-5e3f-9a1b-0c2d4e6f8a1b/ceph.conf --keyring " +
 			"/var/lib/bootwright/ceph/6b8f1c2e-4d7a-5e3f-9a1b-0c2d4e6f8a1b/ceph.client.admin.keyring"},
 	} {
@@ -108,5 +109,21 @@ func TestHumanGoldensKeepPathsAndCommandsOnOneLine(t *testing.T) {
 		if !strings.Contains(string(data), test.want+"\n") {
 			t.Errorf("%s: %q is not whole on one line", test.golden, test.want)
 		}
+	}
+}
+
+func TestNarrowAlignedFieldsLeaveUnlabeledDetailsAndCommandsIntact(t *testing.T) {
+	var text display
+	text.mutedFieldsAligned(28,
+		field{Value: "standby monitor"},
+		field{Label: "Ceph command", Value: "bootwright cluster exec --name storage", Tone: "command"},
+	)
+	var out bytes.Buffer
+	if err := text.writeTo(WithPresentation(&out, PresentationOptions{Width: 36, Color: "never"})); err != nil {
+		t.Fatal(err)
+	}
+	want := "      standby monitor\n      Ceph command  bootwright cluster exec --name storage\n"
+	if out.String() != want {
+		t.Fatalf("aligned fields = %q, want %q", out.String(), want)
 	}
 }

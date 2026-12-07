@@ -21,6 +21,11 @@ type field struct {
 	Label, Value string
 	Tone, Note   string
 }
+
+func (f field) keepsLine() bool {
+	return f.Tone == "command" || f.Tone == "path"
+}
+
 type step struct {
 	Text    string
 	Effects []string
@@ -91,12 +96,16 @@ func (d *display) separate() { d.section("") }
 
 func (d *display) fields(values ...field) {
 	copy := append([]field(nil), values...)
-	d.custom(func(r *displayRenderer) { r.fields(copy, false, false) })
+	d.custom(func(r *displayRenderer) { r.fields(copy, false, false, 0) })
 }
 
 func (d *display) mutedFields(values ...field) {
+	d.mutedFieldsAligned(0, values...)
+}
+
+func (d *display) mutedFieldsAligned(width int, values ...field) {
 	copy := append([]field(nil), values...)
-	d.custom(func(r *displayRenderer) { r.fields(copy, true, false) })
+	d.custom(func(r *displayRenderer) { r.fields(copy, true, false, width) })
 }
 
 func (d *display) resourceTable(headers []string, rows [][]string, style tableStyle) {
@@ -162,12 +171,12 @@ func (d *display) commandLines(items []string) {
 
 func (d *display) verbatimFields(values ...field) {
 	copy := append([]field(nil), values...)
-	d.custom(func(r *displayRenderer) { r.fields(copy, false, true) })
+	d.custom(func(r *displayRenderer) { r.fields(copy, false, true, 0) })
 }
 
 func (d *display) mutedVerbatimFields(values ...field) {
 	copy := append([]field(nil), values...)
-	d.custom(func(r *displayRenderer) { r.fields(copy, true, true) })
+	d.custom(func(r *displayRenderer) { r.fields(copy, true, true, 0) })
 }
 
 func (d *display) mutedLines(items []string) {
@@ -265,8 +274,7 @@ func (r *displayRenderer) styledParagraph(escaped, indent, tone string) {
 	}
 }
 
-func (r *displayRenderer) fields(values []field, muted, verbatim bool) {
-	labelWidth := 0
+func (r *displayRenderer) fields(values []field, muted, verbatim bool, labelWidth int) {
 	for _, value := range values {
 		labelWidth = max(labelWidth, displayCellWidth(escapeDisplayLine(value.Label)))
 	}
@@ -292,17 +300,25 @@ func (r *displayRenderer) fields(values []field, muted, verbatim bool) {
 			body += styleMuted(note, r.options)
 		}
 		prefix := label + strings.Repeat(" ", labelWidth-displayCellWidth(label)+displayGap)
-		if !verbatim && value.Tone != "command" && r.options.columns()-displayCellWidth(indent+prefix) < 12 {
-			if value.Tone == "" && value.Note == "" {
-				r.paragraph(value.Label+": "+value.Value, indent, tone)
-			} else {
-				r.styledParagraph(r.tone(label+": ", labelTone)+body, indent, "plain")
-			}
-			continue
-		}
 		width := r.options.columns() - displayCellWidth(indent+prefix)
+		if width < 12 {
+			if verbatim || value.keepsLine() {
+				prefix = label + strings.Repeat(" ", displayGap)
+				width = r.options.columns() - displayCellWidth(indent+prefix)
+			} else {
+				switch {
+				case label == "":
+					r.styledParagraph(body, indent, "plain")
+				case value.Tone == "" && value.Note == "":
+					r.paragraph(value.Label+": "+value.Value, indent, tone)
+				default:
+					r.styledParagraph(r.tone(label+": ", labelTone)+body, indent, "plain")
+				}
+				continue
+			}
+		}
 		lines := []string{body}
-		if !verbatim && value.Tone != "command" {
+		if !verbatim && !value.keepsLine() {
 			lines = wrapDisplayText(body, width)
 		}
 		for n, line := range lines {
@@ -318,6 +334,7 @@ func (r *displayRenderer) fields(values []field, muted, verbatim bool) {
 
 // Wrap at spaces; a token wider than a whole row keeps a line of its own, unsplit.
 func wrapDisplayText(value string, width int) []string {
+	value = strings.TrimRight(value, " ")
 	width = max(1, width)
 	var lines []string
 	line := ""
@@ -469,7 +486,7 @@ func (r *displayRenderer) narrowTable(headers []string, rows [][]string, style t
 			}
 			values = append(values, field{Label: headers[col], Value: value, Tone: tone})
 		}
-		r.fields(values, true, false)
+		r.fields(values, true, false, 0)
 	}
 }
 
