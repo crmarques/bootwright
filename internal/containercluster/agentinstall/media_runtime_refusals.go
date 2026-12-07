@@ -9,23 +9,59 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
+var mediaSetup = diagnostics.Exit{Kind: diagnostics.ExitRun, Verb: "apply", Args: []string{"--stage", "controller"}}
+
 var mediaRefusalStops = []namedStop{
-	makeNamedStop("tooling-not-installed", "cluster.media-tooling-not-installed", diagnostics.CertaintyPossible, diagnostics.CauseEnvironment,
-		"the published installer did not report the cluster's frozen release",
-		"apply the controller stage to install the frozen installer tooling, then repeat the apply",
-		diagnostics.Exit{Kind: diagnostics.ExitRun, Verb: "apply", Args: []string{"--stage", "controller"}}, waitRepeat),
-	makeNamedStop("build-source-unreachable", "cluster.media-build-source-unreachable", diagnostics.CertaintyPossible, diagnostics.CauseEnvironment,
-		"the installer could not extract the release's base image and fell back to a download",
-		"repair the release mirror or registry trust, then repeat the apply", waitFix, waitRepeat),
-	makeNamedStop("build-refused", "cluster.media-build-refused", diagnostics.CertaintyPossible, diagnostics.CauseTarget,
-		"the installer failed while building the boot image",
-		"read the retained installer log before repeating the apply", waitFix, waitRepeat),
-	makeNamedStop("media-held", "cluster.media-held", diagnostics.CertaintyPossible, diagnostics.CauseTarget,
-		"a node may have been handed the boot image, so the work area cannot be rebuilt",
-		"preview taking back the installation before rebuilding the boot media", waitRemove),
-	makeNamedStop("media-foreign", "cluster.media-foreign", diagnostics.CertaintyPossible, diagnostics.CauseTarget,
-		"the work area belongs to an earlier context incarnation",
-		"verify the area is unused and preserve its administrator access before resolving the foreign work area", waitFix, waitRepeat),
+	{reason: "tooling-not-installed", stop: diagnostics.Stop{
+		Code:      "cluster.media-tooling-not-installed",
+		Level:     diagnostics.LevelAdapterRun,
+		Certainty: diagnostics.CertaintyPossible,
+		Cause:     diagnostics.CauseEnvironment,
+		Meaning:   "the published installer did not report the cluster's frozen release",
+		Remedy:    "apply the controller stage to install the frozen installer tooling, then repeat the apply",
+		Recovery:  mediaSetup.Recovery(),
+		Exits:     []diagnostics.Exit{mediaSetup, waitRepeat},
+	}},
+	{reason: "build-source-unreachable", stop: diagnostics.Stop{
+		Code:      "cluster.media-build-source-unreachable",
+		Level:     diagnostics.LevelAdapterRun,
+		Certainty: diagnostics.CertaintyPossible,
+		Cause:     diagnostics.CauseEnvironment,
+		Meaning:   "the installer could not extract the release's base image and fell back to a download",
+		Remedy:    "repair the release mirror or registry trust, then repeat the apply",
+		Recovery:  waitFix.Recovery(),
+		Exits:     []diagnostics.Exit{waitFix, waitRepeat},
+	}},
+	{reason: "build-refused", stop: diagnostics.Stop{
+		Code:      "cluster.media-build-refused",
+		Level:     diagnostics.LevelAdapterRun,
+		Certainty: diagnostics.CertaintyPossible,
+		Cause:     diagnostics.CauseTarget,
+		Meaning:   "the installer failed while building the boot image",
+		Remedy:    "read the retained installer log before repeating the apply",
+		Recovery:  waitFix.Recovery(),
+		Exits:     []diagnostics.Exit{waitFix, waitRepeat},
+	}},
+	{reason: "media-held", stop: diagnostics.Stop{
+		Code:      "cluster.media-held",
+		Level:     diagnostics.LevelAdapterRun,
+		Certainty: diagnostics.CertaintyPossible,
+		Cause:     diagnostics.CauseTarget,
+		Meaning:   "a node may have been handed the boot image, so the work area cannot be rebuilt",
+		Remedy:    "preview taking back the installation before rebuilding the boot media",
+		Recovery:  waitRemove.Recovery(),
+		Exits:     []diagnostics.Exit{waitRemove},
+	}},
+	{reason: "media-foreign", stop: diagnostics.Stop{
+		Code:      "cluster.media-foreign",
+		Level:     diagnostics.LevelAdapterRun,
+		Certainty: diagnostics.CertaintyPossible,
+		Cause:     diagnostics.CauseTarget,
+		Meaning:   "the work area belongs to an earlier context incarnation",
+		Remedy:    "verify the area is unused and preserve its administrator access before resolving the foreign work area",
+		Recovery:  waitFix.Recovery(),
+		Exits:     []diagnostics.Exit{waitFix, waitRepeat},
+	}},
 }
 
 func mediaRefusals(execution lifecycle.Execution, request MediaRequest, operation string) map[string]error {

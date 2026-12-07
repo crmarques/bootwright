@@ -24,55 +24,235 @@ const (
 	restoreRoute      = "restore the pinned route from the publishing host or use the Machine console, then repeat the apply"
 )
 
-var convergenceStops = []diagnostics.Stop{
-	convergenceStop("network-unreadable", diagnostics.CertaintyUnproved, diagnostics.CauseTarget,
-		"the installed Machine did not report a readable network convergence state", repeatConvergence, convergenceRepeat),
-	convergenceStop("network-not-applicable", diagnostics.CertaintyPossible, diagnostics.CauseInput,
-		"the installed Machine has no nmstatectl and cannot apply its declared network",
-		"preview the Machines stage of destroy before taking it back, correct the install source so it carries nmstate, then apply again", convergenceTakeBack, convergenceRepeat),
-	convergenceStop("network-still-running", diagnostics.CertaintyPossible, diagnostics.CauseTarget,
-		"the network change was still running when its wait budget ended", repeatConvergence, convergenceRepeat, convergenceTakeBack),
-	convergenceStop("network-rollback-refused", diagnostics.CertaintyPossible, diagnostics.CauseTarget,
-		"NetworkManager refused to roll back an uncommitted network checkpoint", repeatConvergence, convergenceRepeat, convergenceTakeBack),
-	convergenceStop("network-refused", diagnostics.CertaintyPossible, diagnostics.CauseTarget,
-		"the Machine did not take, start or complete its declared network change", repeatConvergence, convergenceRepeat, convergenceTakeBack),
-	convergenceStop("network-uncommitted", diagnostics.CertaintyPossible, diagnostics.CauseTarget,
-		"the network change still held an uncommitted checkpoint when the connection returned", repeatConvergence, convergenceRepeat, convergenceTakeBack),
-	convergenceStop("network-cut-off", diagnostics.CertaintyPossible, diagnostics.CauseInput,
-		"the publishing host lost its connection during the network change or the Machine's checkpoint expired before commit", takeBackNetwork, convergenceTakeBack, convergenceRepeat),
-	convergenceStop("network-no-checkpoint", diagnostics.CertaintyPossible, diagnostics.CauseTarget,
-		"nmstatectl did not report a checkpoint the controller could commit", repeatConvergence, convergenceRepeat, convergenceTakeBack),
-	convergenceStop("network-unanswered", diagnostics.CertaintyUnproved, diagnostics.CauseEnvironment,
-		"the publishing host could not read the installed Machine after a network change or restart", restoreRoute, convergenceFix, convergenceRepeat),
-	convergenceStop("network-commit-refused", diagnostics.CertaintyPossible, diagnostics.CauseTarget,
-		"NetworkManager did not confirm the commit of the declared network", repeatConvergence, convergenceRepeat),
-	convergenceStop("network-marker-refused", diagnostics.CertaintyPossible, diagnostics.CauseTarget,
-		"the publishing host could not record the committed network on the installed Machine", repeatConvergence, convergenceRepeat),
-	convergenceStop("network-differs", diagnostics.CertaintyPossible, diagnostics.CauseInput,
-		"the installed network differs from its declaration after restarting", takeBackNetwork, convergenceTakeBack, convergenceRepeat),
-	convergenceStop("network-drifted", diagnostics.CertaintyPossible, diagnostics.CauseTarget,
-		"the running network differs from the declaration an earlier attempt proved", "restore the committed network and repeat the apply", convergenceFix, convergenceTakeBack),
-	convergenceStop("restart-unanswered", diagnostics.CertaintyUnproved, diagnostics.CauseTarget,
-		"the installed Machine or its management controller did not confirm a step of the restart",
-		"verify the Machine's power and pinned route, then repeat the apply", convergenceFix, convergenceRepeat),
-	convergenceStop("restart-unproved", diagnostics.CertaintyUnproved, diagnostics.CauseTarget,
-		"the installed Machine did not prove the power or boot identity the restart needs",
-		"verify the installed disk and the Machine's power at its management controller, then repeat the apply", convergenceFix, convergenceRepeat),
-	convergenceStop("update-boot-unread", diagnostics.CertaintyUnproved, diagnostics.CauseTarget,
-		"the publishing host could not read the Machine's boot identity before restarting for its update", restoreRoute, convergenceFix, convergenceRepeat),
-	convergenceStop("update-restart-unanswered", diagnostics.CertaintyUnproved, diagnostics.CauseTarget,
-		"the updated Machine did not answer after the restart", restoreRoute, convergenceFix, convergenceRepeat),
-	convergenceStop("tooling-not-installed", diagnostics.CertaintyPossible, diagnostics.CauseEnvironment,
-		"the publishing host lacks tools that build the installer image or package tree",
-		"apply the controller stage of this context to provide the tooling, then repeat the apply", convergenceSetup, convergenceRepeat),
-	convergenceStop("marker-absent", diagnostics.CertaintyUnproved, diagnostics.CauseTarget,
-		"the installed Machine did not prove the marker and identity required by the frozen installation",
-		"verify the installed disk and pinned identity, then repeat the apply", convergenceFix, convergenceRepeat),
+var convergenceStopNetworkUnreadable = diagnostics.Stop{
+	Code:      "install.network-unreadable",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyUnproved,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceRepeat.Recovery(),
+	Meaning:   "the installed Machine did not report a readable network convergence state",
+	Remedy:    repeatConvergence,
+	Exits:     []diagnostics.Exit{convergenceRepeat},
 }
 
-func convergenceStop(reason string, certainty diagnostics.Certainty, cause diagnostics.Cause, meaning, remedy string, exits ...diagnostics.Exit) diagnostics.Stop {
-	return diagnostics.Stop{Code: "install." + reason, Level: diagnostics.LevelAdapterRun, Certainty: certainty, Cause: cause,
-		Meaning: meaning, Remedy: remedy, Recovery: exits[0].Recovery(), Exits: exits}
+var convergenceStopNetworkNotApplicable = diagnostics.Stop{
+	Code:      "install.network-not-applicable",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyPossible,
+	Cause:     diagnostics.CauseInput,
+	Recovery:  convergenceTakeBack.Recovery(),
+	Meaning:   "the installed Machine has no nmstatectl and cannot apply its declared network",
+	Remedy:    "preview the Machines stage of destroy before taking it back, correct the install source so it carries nmstate, then apply again",
+	Exits:     []diagnostics.Exit{convergenceTakeBack, convergenceRepeat},
+}
+
+var convergenceStopNetworkStillRunning = diagnostics.Stop{
+	Code:      "install.network-still-running",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyPossible,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceRepeat.Recovery(),
+	Meaning:   "the network change was still running when its wait budget ended",
+	Remedy:    repeatConvergence,
+	Exits:     []diagnostics.Exit{convergenceRepeat, convergenceTakeBack},
+}
+
+var convergenceStopNetworkRollbackRefused = diagnostics.Stop{
+	Code:      "install.network-rollback-refused",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyPossible,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceRepeat.Recovery(),
+	Meaning:   "NetworkManager refused to roll back an uncommitted network checkpoint",
+	Remedy:    repeatConvergence,
+	Exits:     []diagnostics.Exit{convergenceRepeat, convergenceTakeBack},
+}
+
+var convergenceStopNetworkRefused = diagnostics.Stop{
+	Code:      "install.network-refused",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyPossible,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceRepeat.Recovery(),
+	Meaning:   "the Machine did not take, start or complete its declared network change",
+	Remedy:    repeatConvergence,
+	Exits:     []diagnostics.Exit{convergenceRepeat, convergenceTakeBack},
+}
+
+var convergenceStopNetworkUncommitted = diagnostics.Stop{
+	Code:      "install.network-uncommitted",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyPossible,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceRepeat.Recovery(),
+	Meaning:   "the network change still held an uncommitted checkpoint when the connection returned",
+	Remedy:    repeatConvergence,
+	Exits:     []diagnostics.Exit{convergenceRepeat, convergenceTakeBack},
+}
+
+var convergenceStopNetworkCutOff = diagnostics.Stop{
+	Code:      "install.network-cut-off",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyPossible,
+	Cause:     diagnostics.CauseInput,
+	Recovery:  convergenceTakeBack.Recovery(),
+	Meaning:   "the publishing host lost its connection during the network change or the Machine's checkpoint expired before commit",
+	Remedy:    takeBackNetwork,
+	Exits:     []diagnostics.Exit{convergenceTakeBack, convergenceRepeat},
+}
+
+var convergenceStopNetworkNoCheckpoint = diagnostics.Stop{
+	Code:      "install.network-no-checkpoint",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyPossible,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceRepeat.Recovery(),
+	Meaning:   "nmstatectl did not report a checkpoint the controller could commit",
+	Remedy:    repeatConvergence,
+	Exits:     []diagnostics.Exit{convergenceRepeat, convergenceTakeBack},
+}
+
+var convergenceStopNetworkUnanswered = diagnostics.Stop{
+	Code:      "install.network-unanswered",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyUnproved,
+	Cause:     diagnostics.CauseEnvironment,
+	Recovery:  convergenceFix.Recovery(),
+	Meaning:   "the publishing host could not read the installed Machine after a network change or restart",
+	Remedy:    restoreRoute,
+	Exits:     []diagnostics.Exit{convergenceFix, convergenceRepeat},
+}
+
+var convergenceStopNetworkCommitRefused = diagnostics.Stop{
+	Code:      "install.network-commit-refused",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyPossible,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceRepeat.Recovery(),
+	Meaning:   "NetworkManager did not confirm the commit of the declared network",
+	Remedy:    repeatConvergence,
+	Exits:     []diagnostics.Exit{convergenceRepeat},
+}
+
+var convergenceStopNetworkMarkerRefused = diagnostics.Stop{
+	Code:      "install.network-marker-refused",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyPossible,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceRepeat.Recovery(),
+	Meaning:   "the publishing host could not record the committed network on the installed Machine",
+	Remedy:    repeatConvergence,
+	Exits:     []diagnostics.Exit{convergenceRepeat},
+}
+
+var convergenceStopNetworkDiffers = diagnostics.Stop{
+	Code:      "install.network-differs",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyPossible,
+	Cause:     diagnostics.CauseInput,
+	Recovery:  convergenceTakeBack.Recovery(),
+	Meaning:   "the installed network differs from its declaration after restarting",
+	Remedy:    takeBackNetwork,
+	Exits:     []diagnostics.Exit{convergenceTakeBack, convergenceRepeat},
+}
+
+var convergenceStopNetworkDrifted = diagnostics.Stop{
+	Code:      "install.network-drifted",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyPossible,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceFix.Recovery(),
+	Meaning:   "the running network differs from the declaration an earlier attempt proved",
+	Remedy:    "restore the committed network and repeat the apply",
+	Exits:     []diagnostics.Exit{convergenceFix, convergenceTakeBack},
+}
+
+var convergenceStopRestartUnanswered = diagnostics.Stop{
+	Code:      "install.restart-unanswered",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyUnproved,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceFix.Recovery(),
+	Meaning:   "the installed Machine or its management controller did not confirm a step of the restart",
+	Remedy:    "verify the Machine's power and pinned route, then repeat the apply",
+	Exits:     []diagnostics.Exit{convergenceFix, convergenceRepeat},
+}
+
+var convergenceStopRestartUnproved = diagnostics.Stop{
+	Code:      "install.restart-unproved",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyUnproved,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceFix.Recovery(),
+	Meaning:   "the installed Machine did not prove the power or boot identity the restart needs",
+	Remedy:    "verify the installed disk and the Machine's power at its management controller, then repeat the apply",
+	Exits:     []diagnostics.Exit{convergenceFix, convergenceRepeat},
+}
+
+var convergenceStopUpdateBootUnread = diagnostics.Stop{
+	Code:      "install.update-boot-unread",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyUnproved,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceFix.Recovery(),
+	Meaning:   "the publishing host could not read the Machine's boot identity before restarting for its update",
+	Remedy:    restoreRoute,
+	Exits:     []diagnostics.Exit{convergenceFix, convergenceRepeat},
+}
+
+var convergenceStopUpdateRestartUnanswered = diagnostics.Stop{
+	Code:      "install.update-restart-unanswered",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyUnproved,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceFix.Recovery(),
+	Meaning:   "the updated Machine did not answer after the restart",
+	Remedy:    restoreRoute,
+	Exits:     []diagnostics.Exit{convergenceFix, convergenceRepeat},
+}
+
+var convergenceStopToolingNotInstalled = diagnostics.Stop{
+	Code:      "install.tooling-not-installed",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyPossible,
+	Cause:     diagnostics.CauseEnvironment,
+	Recovery:  convergenceSetup.Recovery(),
+	Meaning:   "the publishing host lacks tools that build the installer image or package tree",
+	Remedy:    "apply the controller stage of this context to provide the tooling, then repeat the apply",
+	Exits:     []diagnostics.Exit{convergenceSetup, convergenceRepeat},
+}
+
+var convergenceStopMarkerAbsent = diagnostics.Stop{
+	Code:      "install.marker-absent",
+	Level:     diagnostics.LevelAdapterRun,
+	Certainty: diagnostics.CertaintyUnproved,
+	Cause:     diagnostics.CauseTarget,
+	Recovery:  convergenceFix.Recovery(),
+	Meaning:   "the installed Machine did not prove the marker and identity required by the frozen installation",
+	Remedy:    "verify the installed disk and pinned identity, then repeat the apply",
+	Exits:     []diagnostics.Exit{convergenceFix, convergenceRepeat},
+}
+
+var convergenceStops = []diagnostics.Stop{
+	convergenceStopNetworkUnreadable,
+	convergenceStopNetworkNotApplicable,
+	convergenceStopNetworkStillRunning,
+	convergenceStopNetworkRollbackRefused,
+	convergenceStopNetworkRefused,
+	convergenceStopNetworkUncommitted,
+	convergenceStopNetworkCutOff,
+	convergenceStopNetworkNoCheckpoint,
+	convergenceStopNetworkUnanswered,
+	convergenceStopNetworkCommitRefused,
+	convergenceStopNetworkMarkerRefused,
+	convergenceStopNetworkDiffers,
+	convergenceStopNetworkDrifted,
+	convergenceStopRestartUnanswered,
+	convergenceStopRestartUnproved,
+	convergenceStopUpdateBootUnread,
+	convergenceStopUpdateRestartUnanswered,
+	convergenceStopToolingNotInstalled,
+	convergenceStopMarkerAbsent,
 }
 
 func convergenceRefusals(execution lifecycle.Execution, request Request) map[string]error {

@@ -28,6 +28,10 @@ func TestEveryLifecycleDiagnosticIsBuiltFromADeclaredStop(t *testing.T) {
 	counted := map[string]int{}
 	for code, places := range codes.emitted {
 		for _, place := range places {
+			// Retained-output redaction is cataloged as a progress and log warning.
+			if code == "runner.output-redacted" && place.source.path == "internal/reconciliation/lifecycle/invocation.go" {
+				continue
+			}
 			if declared[place] {
 				if len(places) != 1 {
 					t.Errorf("stop %s is declared at %s and also raised without it at %d other places", code, place, len(places)-1)
