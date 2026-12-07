@@ -162,7 +162,11 @@ type corpusEngine struct {
 func newCorpusEngine(t *testing.T, base string, host *corpusHost) *corpusEngine {
 	t.Helper()
 	root := filepath.Join(base, "state")
-	repository := contextfs.New(contextfs.Options{Root: root, Logs: filepath.Join(base, "logs"), Owner: &contextfs.Ownership{UID: uint32(os.Getuid()), GID: uint32(os.Getgid())}})
+	executable := lifecycle.Executable{Version: "corpus"}
+	repository := contextfs.New(contextfs.Options{
+		Root: root, Logs: filepath.Join(base, "logs"), Owner: &contextfs.Ownership{UID: uint32(os.Getuid()), GID: uint32(os.Getgid())},
+		Operations: operationStores(systemClock{}, executable),
+	})
 	deps := testContextWiring(t, root)
 	deps.Repository, deps.Workspace, deps.Trust = repository, repository, repository
 	lock, err := runtimelock.Embedded()
@@ -173,7 +177,7 @@ func newCorpusEngine(t *testing.T, base string, host *corpusHost) *corpusEngine 
 	deps.Lifecycle = lifecycleDependencies{
 		Workspace: repository, Setup: repository, Selection: deps.Selection,
 		Host: testLifecycleHost{}, Guard: testLifecycleGuard{}, Presenter: testLifecyclePresenter{},
-		Executable: lifecycle.Executable{Version: "corpus"}, Logs: repository,
+		Executable: executable, Logs: repository,
 		Capabilities: capabilityResolver{{kind: artifactserver.Kind, implementation: artifactserver.Implementation, family: managedservice.Family, capability: artifactserver.New(host, systemClock{})}},
 	}
 	return &corpusEngine{t: t, root: root, repository: repository, services: assembleServices(deps), host: host}

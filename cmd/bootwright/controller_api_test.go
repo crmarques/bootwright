@@ -122,7 +122,7 @@ func TestExcludedClusterControllerMembershipDoesNotAffectSelectedGraph(t *testin
 func TestControllerProxyRetainsItsServiceDependencies(t *testing.T) {
 	t.Parallel()
 	env := serviceEnvironment + "  containerClusters: [trust-cluster]\n"
-	proxyHost := strings.Replace(serviceHost, "name: service-host", "name: proxy-host", 1)
+	proxyHost := strings.NewReplacer("name: service-host", "name: proxy-host", "192.0.2.10", "192.0.2.11").Replace(serviceHost)
 	proxyHost = strings.Replace(proxyHost, "access: {local: {}}", "access: {ssh: {auth: {operatorIdentity: {}}}}", 1)
 	proxy := "apiVersion: bootwright.io/v1alpha1\nkind: Proxy\nmetadata: {name: egress}\nspec:\n  management: managed\n  implementation: squid\n  machineRef: proxy-host\n  endpoints: [{name: controller, addressRef: service}]\n"
 	inputs := trustInputs(env, "", proxyHost, proxy)

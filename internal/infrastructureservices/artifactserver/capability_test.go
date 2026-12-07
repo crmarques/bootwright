@@ -478,7 +478,7 @@ func TestAnApplyHandsTheRunnerItsForeignListenerRefusal(t *testing.T) {
 		t.Fatalf("adapter invocations = %d", len(recorder.requests))
 	}
 	refusals := recorder.requests[0].Refusals
-	if keys := slices.Sorted(maps.Keys(refusals)); !slices.Equal(keys, []string{"certificate-mismatch-8080", "certificate-mismatch-8443", "container-runtime-8080", "container-runtime-8443", "foreign-listener-8080", "foreign-listener-8443", "listener-failed-8080", "listener-failed-8443", "readiness-timeout-8080", "readiness-timeout-8443", "readiness-unproved-8080", "readiness-unproved-8443", "unassigned-bind-address-8080", "unassigned-bind-address-8443"}) {
+	if keys := slices.Sorted(maps.Keys(refusals)); !slices.Equal(keys, []string{"certificate-mismatch-8080", "certificate-mismatch-8443", "container-runtime-8080", "container-runtime-8443", "content-unpublished", "foreign-listener-8080", "foreign-listener-8443", "listener-failed-8080", "listener-failed-8443", "readiness-timeout-8080", "readiness-timeout-8443", "readiness-unproved-8080", "readiness-unproved-8443", "unassigned-bind-address-8080", "unassigned-bind-address-8443"}) {
 		t.Fatalf("the runner was handed refusals %v, want foreign and unassigned refusals per listener port", keys)
 	}
 	runtime := diagnostics.Of(refusals["container-runtime-8443"])

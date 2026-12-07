@@ -41,6 +41,7 @@ func collectionEvidenceGoldens() map[string][]reflect.Type {
 		"protocol_records/infrastructureservices_mirror_release_protocol.json": {reflect.TypeFor[mirrorfill.ReleaseEvidence]()},
 		"protocol_records/machine_hardware_protocol.json":                      {reflect.TypeFor[hardware.Evidence]()},
 		"protocol_records/machine_power_protocol.json":                         {reflect.TypeFor[power.Evidence](), reflect.TypeFor[power.ReadEvidence]()},
+		"protocol_records/managedos_install_private_delivery.json":             {reflect.TypeFor[installation.Evidence]()},
 		"protocol_records/managedos_install_protocol.json":                     {reflect.TypeFor[installation.Evidence]()},
 		"protocol_records/managedos_tree_protocol.json":                        {reflect.TypeFor[installation.TreeEvidence]()},
 		"protocol_records/substrate_host_protocol.json":                        {reflect.TypeFor[libvirt.HostEvidence]()},

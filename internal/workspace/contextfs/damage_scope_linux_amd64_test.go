@@ -122,14 +122,14 @@ func TestTheManifestTotalCountsAnUnprovedContextAtItsBound(t *testing.T) {
 			name := fmt.Sprintf("d%d", index+1)
 			records = append(records, publish(t, store, name, sources))
 			names = append(names, name)
-			exits = append(exits, purgeRemediation(name))
+			exits = append(exits, name+": "+purgeRemediation(name))
 		}
 		for _, name := range names {
 			damage(t, store, "contexts/"+name+"/context.yaml")
 		}
 		_, err := tryPublish(store, "gamma", sources)
 		want := "aggregate referenced manifest bytes exceed their limit: contexts " + strings.Join(names, ", ") + " cannot be verified and count at their 4 MiB bound"
-		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "context.state" || reported[0].Message != want || reported[0].Remediation != "delete each with its exit: "+strings.Join(exits, "; ") {
+		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "context.state" || reported[0].Message != want || reported[0].Remediation != "follow the remedy for each affected context: "+strings.Join(exits, "; ") {
 			t.Fatalf("the init beside eight damaged contexts = %v %#v", err, reported)
 		}
 		if _, state, err := purge(ctx, store, records[0]); state != nil || err != nil {

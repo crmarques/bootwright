@@ -85,7 +85,7 @@ func TestAnApplyPreviewNamesTheExternalTargetsNoStepWaitsFor(t *testing.T) {
 	sources.Files = append(sources.Files, desiredstate.NewSourceFile(filepath.Join(base, "infra", "components", "site-dns.yaml"), []byte(external)))
 	services, _ := productionSourcesContext(t, "lab-compact-df", "lab-compact-df", sources)
 	out, errOut := contextRun(t, services, 4, "apply", "--dry-run", "--context", "lab-compact-df")
-	if !strings.Contains(out, "DNSServer/site-dns, run outside this context; no step waits for them") {
+	if !strings.Contains(strings.Join(strings.Fields(out), " "), "DNSServer/site-dns, run outside this context; no step waits for them") {
 		t.Fatalf("the preview does not name the external DNSServer:\n%s\n%s", out, errOut)
 	}
 	plain, _ := contextRun(t, services, 4, "apply", "--dry-run", "--context", "lab-compact-df", "--output", "json")

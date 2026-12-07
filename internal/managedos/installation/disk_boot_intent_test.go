@@ -136,7 +136,7 @@ func TestAnInstallationStoppedAfterItsWithdrawalBeforeItsNetworkReadsPartialAndB
 			}
 			call.ApplyPreparations = nil
 			for _, template := range recorded {
-				if template != "{{ bootwright_os_install_material.marker }}" {
+				if template != "{{ bootwright_os_install_values.marker }}" {
 					t.Fatalf("the before-state names %q, not the frozen marker", template)
 				}
 				quoted, _ := json.Marshal(string(marker))

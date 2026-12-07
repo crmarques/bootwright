@@ -292,6 +292,24 @@ func (l *composedLab) act(id, operation string) ledgeredAct {
 	default:
 		act.Outcome = reconciliation.OutcomeUnchanged
 	}
+	if operation == "apply" && block.Implementation == installation.Implementation {
+		request, err := installation.DecodeRequest(block.Request)
+		if err != nil {
+			l.t.Errorf("read the frozen installer request for %s: %v", id, err)
+			return ledgeredAct{Fail: true}
+		}
+		marker, err := installation.MarkerFor(request, block.RequestDigest)
+		if err != nil {
+			l.t.Errorf("derive the installer marker for %s: %v", id, err)
+			return ledgeredAct{Fail: true}
+		}
+		encoded, err := json.Marshal(map[string]string{"marker": string(marker)})
+		if err != nil {
+			l.t.Errorf("encode the installer marker for %s: %v", id, err)
+			return ledgeredAct{Fail: true}
+		}
+		act.Preparation = string(encoded)
+	}
 	act.Evidence = string(l.evidence(block, l.isPresent(id)))
 	return act
 }

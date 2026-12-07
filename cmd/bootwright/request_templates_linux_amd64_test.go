@@ -178,8 +178,9 @@ func TestEveryProvenPathToARequestRefusesItsTemplateDelimiter(t *testing.T) {
 			name:    "a key ansible-core reserves in an open NMState document",
 			example: "lab-sno",
 			edits:   []exampleEdit{{"infra/networkconfigs/lab-guests.yaml", "        mtu: 1500\n", "        mtu: 1500\n        __ansible_vault: kept\n"}},
-			edited:  []string{"NetworkConfig/lab-guests"},
-			want:    map[string]string{"OpenShiftCluster/sno": "agentConfig.hosts[0].networkConfig.interfaces[0]"},
+			// The installer also refuses because the rejected network supplies its API endpoint.
+			edited: []string{"NetworkConfig/lab-guests", "OpenShiftCluster/sno"},
+			want:   map[string]string{"OpenShiftCluster/sno": "agentConfig.hosts[0].networkConfig.interfaces[0]"},
 		},
 		{
 			name:    "an ordinary key of an open NMState document",

@@ -738,8 +738,11 @@ func TestAnUninstallRenamesBackATreeThatChangedAcrossItsRename(t *testing.T) {
 	}
 	uninstallDiagnostic(t, err, "context.state", "renamed it back: "+filepath.Join(base, "bootwright"))
 	entries, err := os.ReadDir(base)
-	if err != nil || len(entries) != 1 || entries[0].Name() != "bootwright" {
+	if err != nil || len(entries) != 2 || entries[0].Name() != "bootwright" || entries[1].Name() != "bootwright-holders" {
 		t.Fatalf("the parent holds %v (%v)", entries, err)
+	}
+	if holders, err := os.ReadDir(store.holdersPath()); err != nil || len(holders) != 0 {
+		t.Fatalf("the refused uninstall left holders %v (%v)", holders, err)
 	}
 	if _, err := store.ReadSetup(context.Background()); err != nil {
 		t.Fatalf("the restored store does not read: %#v", diagnostics.Of(err))

@@ -17,7 +17,10 @@ import (
 )
 
 func testRepository(root string) *contextfs.Store {
-	return contextfs.New(contextfs.Options{Root: root, Owner: &contextfs.Ownership{UID: uint32(os.Getuid()), GID: uint32(os.Getgid())}})
+	return contextfs.New(contextfs.Options{
+		Root: root, Owner: &contextfs.Ownership{UID: uint32(os.Getuid()), GID: uint32(os.Getgid())},
+		Operations: operationStores(systemClock{}, lifecycle.Executable{Modified: true}),
+	})
 }
 
 func testContextWiring(t *testing.T, root string) serviceDependencies {

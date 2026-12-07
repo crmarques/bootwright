@@ -24,7 +24,7 @@ const maximalCatalog = `        timeout: 40m
           catalogSource:
             name: %CATALOG%
             image: registry.example.test/catalogs/%CATALOG%@sha256:2222222222222222222222222222222222222222222222222222222222222222
-            priority: 100
+            priority: -101
             pollInterval: 15m
             securityContextConfig: legacy
 `
