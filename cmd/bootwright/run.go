@@ -366,6 +366,12 @@ func stampedBuildInformation(info cli.BuildInfo, stamp *debug.BuildInfo) cli.Bui
 			}
 		}
 	}
+	if strings.TrimSpace(info.Version) == "" && info.Commit != "" {
+		info.Version = "devel+" + info.Commit
+		if info.Source == "modified" {
+			info.Version += ".dirty"
+		}
+	}
 	return info
 }
 

@@ -10,10 +10,8 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-// An operation records the build the version command reports, so a build the
-// linker stamped with no version, as make build cut from no tag is, or that
-// only the toolchain stamped, as a plain go build of a checkout is, records its
-// commit, and status names devel with that commit rather than no build at all.
+// An operation records the build the version command reports, including the
+// development version derived from an untagged checkout's commit.
 func TestAnOperationRecordsTheBuildTheVersionCommandReports(t *testing.T) {
 	const revision = "9f2c1ab0123456789abcdef0123456789abcdef0"
 	injected, stamped, stamp := version, commit, buildStamp
@@ -23,7 +21,7 @@ func TestAnOperationRecordsTheBuildTheVersionCommandReports(t *testing.T) {
 		return &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}, Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: revision}}}, true
 	}
 	process, _ := interactiveProcess(cli.ClassifyInvocation([]string{"status"}), []string{"status"}, io.Discard, io.Discard, controller.Route{})
-	if want := (lifecycle.Executable{Commit: revision}); process.Executable != want {
+	if want := (lifecycle.Executable{Version: "devel+" + revision, Commit: revision}); process.Executable != want {
 		t.Fatalf("an operation records the build %+v, want %+v", process.Executable, want)
 	}
 	version, commit = "1.4.0", "abcdef1"
@@ -37,7 +35,7 @@ func TestAnOperationRecordsTheBuildTheVersionCommandReports(t *testing.T) {
 			{Key: "vcs.revision", Value: revision}, {Key: "vcs.modified", Value: "true"}}}, true
 	}
 	process, _ = interactiveProcess(cli.ClassifyInvocation([]string{"status"}), []string{"status"}, io.Discard, io.Discard, controller.Route{})
-	if want := (lifecycle.Executable{Commit: revision, Modified: true}); process.Executable != want {
+	if want := (lifecycle.Executable{Version: "devel+" + revision + ".dirty", Commit: revision, Modified: true}); process.Executable != want {
 		t.Fatalf("a build stamped with a modified source records %+v, want %+v", process.Executable, want)
 	}
 }

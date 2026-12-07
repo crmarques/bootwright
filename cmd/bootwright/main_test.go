@@ -73,6 +73,14 @@ func TestCompositionIdentifiesTheBuild(t *testing.T) {
 			want:  cli.BuildInfo{Source: "clean"},
 		},
 		{
+			name: "a local development build records the modified stamp",
+			stamp: &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}, Settings: []debug.BuildSetting{
+				{Key: "vcs.revision", Value: "1111111111111111111111111111111111111111"},
+				{Key: "vcs.modified", Value: "true"},
+			}},
+			want: cli.BuildInfo{Version: "devel+1111111111111111111111111111111111111111.dirty", Commit: "1111111111111111111111111111111111111111", Source: "modified"},
+		},
+		{
 			name: "no linked stamp identifies nothing",
 			want: cli.BuildInfo{},
 		},

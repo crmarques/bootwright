@@ -704,7 +704,10 @@ artifacts only and are never executed by render.
 document that this executable composes from what it embeds, so it reads no
 context, contacts nothing and is the same for every run of one build. Its
 metadata names `bootwright` with the version, commit and source state
-`version` reports. Its components, sorted by `bom-ref`, name what the
+`version` reports. The checkout build records a modified source when Git
+reports edits or untracked files. A clean checkout built at a tag uses that
+tag. Other checkout builds use `devel+<commit>` and append `.dirty` for a
+modified source. Its components, sorted by `bom-ref`, name what the
 executable carries with scope `required`: the Go standard library of its
 toolchain and each Go module its build stamp names, with the `go.sum` hash;
 each wheel of the [runtime lock](controller.md#the-runtime-lock) the

@@ -8,9 +8,9 @@ VULNDB ?= https://vuln.go.dev
 # unidentified build instead of claiming a revision it cannot prove. Every one
 # is expanded by the two build recipes and the release recipes alone, so no
 # other target runs Git.
-VERSION ?= $(shell git describe --tags --dirty 2>/dev/null)
 COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
-SOURCE ?= $(if $(COMMIT),$(if $(shell git status --porcelain --untracked-files=no 2>/dev/null),modified,clean))
+SOURCE ?= $(if $(COMMIT),$(shell if state=$$(git status --porcelain --untracked-files=normal 2>/dev/null); then if test -n "$$state"; then echo modified; else echo clean; fi; fi))
+VERSION ?= $(if $(COMMIT),$(or $(if $(filter clean,$(SOURCE)),$(shell git describe --tags --exact-match HEAD 2>/dev/null)),devel+$(COMMIT)$(if $(filter modified,$(SOURCE)),.dirty)))
 STAMP = -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.source=$(SOURCE) -X main.vulnerabilityCheck=$(VULNERABILITY_CHECK)
 
 # The vulnerability gate runs before every build, and the build stamps its
