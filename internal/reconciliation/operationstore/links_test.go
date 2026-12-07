@@ -109,7 +109,6 @@ func TestUpdateOperationKeepsItsRegistration(t *testing.T) {
 		},
 		"replaces":               func(op *Operation) { op.Replaces = other },
 		"registering executable": func(op *Operation) { op.Executable.SHA256 = strings.Repeat("a", 64) },
-		"registering automation": func(op *Operation) { op.AutomationDigest = strings.Repeat("b", 64) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()

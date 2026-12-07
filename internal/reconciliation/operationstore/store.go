@@ -875,7 +875,7 @@ func (s *Store) UpdateOperation(ctx context.Context, operation Operation) error 
 		operation.Restores != previous.Restores || operation.Replaces != previous.Replaces {
 		return defectError("an operation update cannot change its registration links")
 	}
-	if operation.Executable != previous.Executable || operation.AutomationDigest != previous.AutomationDigest {
+	if operation.Executable != previous.Executable {
 		return defectError("an operation update cannot change its registering build")
 	}
 	operation.PreviousPublished, operation.ApplyInvocation = previous.PreviousPublished, previous.ApplyInvocation

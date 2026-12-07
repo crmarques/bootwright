@@ -254,7 +254,7 @@
         {
           "resource": "operationBytes",
           "unit": "bytes",
-          "used": 9566,
+          "used": 10403,
           "limit": 142606336
         }
       ],
