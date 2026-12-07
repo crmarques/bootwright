@@ -154,7 +154,7 @@ func TestMachineEvidenceMatchesItsGoldens(t *testing.T) {
 	validators := map[string]func([]byte) error{
 		"presence": func(data []byte) error { return ValidateMachinePresence(data, request, evidenceDigest) },
 		"absence":  func(data []byte) error { return ValidateMachineAbsence(data, evidenceDigest) },
-		"partial":  func(data []byte) error { return ValidateMachinePartial(data, evidenceDigest) },
+		"partial":  func(data []byte) error { return ValidateMachinePartial(data, request, evidenceDigest) },
 	}
 	// Each case names the substrate_libvirt_machine_protocol.py call it mirrors.
 	for name, test := range map[string]struct {
@@ -167,7 +167,7 @@ func TestMachineEvidenceMatchesItsGoldens(t *testing.T) {
 		// image, listening, and answering for this machine's system.
 		"completed": {
 			MachineEvidence{
-				Answered: true, Controller: request.Controller.Image, Disks: disks, Domain: request.Domain,
+				Answered: true, Controller: request.Controller.Image, Definition: definitionForTest(request), Disks: disks, Domain: request.Domain,
 				Listener: observed(true), Owned: true, Postcondition: true, Power: "Off", Request: evidenceDigest,
 				State: domainOff, System: request.UUID, Unit: "active",
 			},

@@ -1,5 +1,5 @@
 implementation: machine-libvirt-v1
-content-digest: 27d017d249d6121f4e3dab49d246824d3c5a534fa867a2a923ce49ca5748381f
+content-digest: 1a69edf6636f6998b4a10b61f8962cfbff57b567d2a9b977264a5b5dd8f20329
 request-version: machine-libvirt-v1
 automation-formats: https://bootwright.io/substrate/v1
 mark-formats: https://bootwright.io/substrate/v1
@@ -13,6 +13,7 @@ effect-pins:
   shared-bmc-claim
   attached-disk-evidence-v1
   verified-media-default
+  typed-domain-definition-evidence-v1
 request-identity:
   identity.context
   identity.object
@@ -95,6 +96,22 @@ evidence-schema:
   attached[].sizeGiB int
   attached[].target string omitempty
   controller string
+  definition *struct libvirt.MachineDefinition omitempty
+  definition.bootOrder []string
+  definition.currentMemoryBytes uint64
+  definition.currentVCPU uint32
+  definition.deviceBootOrder []struct libvirt.DeviceBoot
+  definition.deviceBootOrder[].order uint32
+  definition.deviceBootOrder[].target string
+  definition.deviceBootOrder[].type string
+  definition.interfaces []struct libvirt.DefinitionInterface
+  definition.interfaces[].bridge string
+  definition.interfaces[].mac string
+  definition.interfaces[].network string
+  definition.interfaces[].type string
+  definition.memoryBytes uint64
+  definition.tpm *string
+  definition.vcpu uint32
   disks []struct libvirt.DiskEvidence
   disks[].bus string omitempty
   disks[].name string

@@ -20,6 +20,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle/lifecycletest"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/secrets/material"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
@@ -317,7 +318,8 @@ func (h *hostDomains) Run(_ context.Context, run lifecycle.RunRequest) (lifecycl
 	}
 	return lifecycle.RunResult{Outcome: outcome, Evidence: evidenceOf(libvirt.MachineEvidence{
 		Answered: true, Controller: request.Controller.Image, Disks: []libvirt.DiskEvidence{{Name: "root", Present: true, SizeGiB: 60}},
-		Domain: request.Domain, Listener: held(true), Owned: true, Postcondition: true, Power: power, Request: run.Digest,
+		Definition: lifecycletest.LibvirtDefinition(request),
+		Domain:     request.Domain, Listener: held(true), Owned: true, Postcondition: true, Power: power, Request: run.Digest,
 		State: state, System: request.UUID, Unit: "active",
 	})}, nil
 }

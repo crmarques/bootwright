@@ -126,7 +126,7 @@ func contractRecipes() map[string]digestRecipe {
 			partPin(strings.Join(libvirt.HypervisorPackages(), ",")), partPin(substrate.ImagePrefix), partPin(substrate.Prefix), partPin(strings.Join(libvirt.ServiceUnits(), ",")), partPin("bridge-use-claim"), partPin("vlan-refusal-v1"), partPin("nm-trunk-legs-v1"), partPin("routing-table-v1"), partPin("nm-unfrozen-connections-v1"), partPin("routing-ruleset-file-v1"), partPin("nm-carrier-policy-v1"), partPin("/etc/NetworkManager/conf.d")),
 		libvirt.MachineImplementation: digestOf(partDomain("bootwright.substrate.libvirt.machine-v1"), partImplementation(libvirt.MachineImplementation), partRequest("machine-libvirt-v1"),
 			partPin("quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e"),
-			partPin(substrate.ImagePrefix), partPin(substrate.Prefix), partPin("data-media-ssd-scsi-v1"), partPin("shared-bmc-claim"), partPin("attached-disk-evidence-v1"), partPin(substrate.RedfishMediaPolicy)),
+			partPin(substrate.ImagePrefix), partPin(substrate.Prefix), partPin("data-media-ssd-scsi-v1"), partPin("shared-bmc-claim"), partPin("attached-disk-evidence-v1"), partPin(substrate.RedfishMediaPolicy), partPin("typed-domain-definition-evidence-v1")),
 		libvirt.RootResetImplementation: digestOf(partDomain("bootwright.substrate.libvirt.machine-root-reset-v1"), partImplementation(libvirt.RootResetImplementation), partRequest("machine-libvirt-v1"),
 			partPin("blank-root-image-v1"), partPin(libvirt.RootResetMark)),
 		kubevirt.RootResetImplementation: digestOf(partDomain("bootwright.substrate.kubevirt.machine-root-reset-v1"), partImplementation(kubevirt.RootResetImplementation), partRequest("machine-kubevirt-v1"),

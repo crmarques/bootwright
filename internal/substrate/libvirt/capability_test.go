@@ -329,7 +329,7 @@ func TestControllerReadsAndRemovalReceiveNoServingPrivateKey(t *testing.T) {
 	request := machineRequest(t)
 	for _, operation := range []string{"observe", "destroy"} {
 		runner := &fakeRunner{}
-		_, err := NewMachine(runner).run(context.Background(), lifecycle.Execution{}, operation, request)
+		_, err := NewMachine(runner).runMachine(context.Background(), lifecycle.Execution{}, operation, request, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -346,6 +346,26 @@ func TestControllerReadsAndRemovalReceiveNoServingPrivateKey(t *testing.T) {
 	}
 }
 
+func definitionForTest(request MachineRequest) *MachineDefinition {
+	tpm := DefinitionName("")
+	if request.TPM {
+		tpm = "tpm-crb"
+	}
+	interfaces := make([]DefinitionInterface, 0, len(request.Interfaces))
+	for _, nic := range request.Interfaces {
+		entry := DefinitionInterface{MAC: DefinitionMAC(nic.MACAddress), Type: "network", Network: DefinitionName(nic.Network)}
+		if nic.Network == "" {
+			entry.Type = "bridge"
+			entry.Bridge = DefinitionName(nic.Bridge)
+		}
+		interfaces = append(interfaces, entry)
+	}
+	return &MachineDefinition{
+		VCPU: uint32(request.VCPU), CurrentVCPU: uint32(request.VCPU), MemoryBytes: uint64(request.MemoryMiB) * 1048576, CurrentMemoryBytes: uint64(request.MemoryMiB) * 1048576,
+		TPM: &tpm, BootOrder: []BootDevice{"hd", "cdrom"}, DeviceBootOrder: []DeviceBoot{}, Interfaces: interfaces,
+	}
+}
+
 // machineEvidence is what a correct adapter returns for the frozen request.
 func machineEvidence(request MachineRequest, digest string) json.RawMessage {
 	disks := make([]DiskEvidence, 0, len(request.Disks))
@@ -353,7 +373,7 @@ func machineEvidence(request MachineRequest, digest string) json.RawMessage {
 		disks = append(disks, DiskEvidence{Name: disk.Name, Present: true, SizeGiB: disk.SizeGiB})
 	}
 	data, _ := json.Marshal(MachineEvidence{
-		Answered: true, Controller: request.Controller.Image, Disks: disks, Domain: request.Domain, Listener: observed(true),
+		Answered: true, Controller: request.Controller.Image, Definition: definitionForTest(request), Disks: disks, Domain: request.Domain, Listener: observed(true),
 		Owned: true, Postcondition: true, Power: "Off", Request: digest, System: request.UUID, Unit: "active",
 	})
 	return data
@@ -448,6 +468,9 @@ func TestObservationMapsEvidenceToTheEffectItProves(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			observation, err := NewMachine(test.runner).Observe(context.Background(), execution)
+			if len(test.runner.requests) != 1 || test.runner.requests[0].MaterialValues["inspectDefinition"] != "true" {
+				t.Fatal("apply observation did not request persistent definition evidence")
+			}
 			if !errors.Is(err, test.runner.err) || observation.Effect != test.want {
 				t.Fatalf("observation = %+v (%v)", observation, err)
 			}
@@ -828,6 +851,9 @@ func TestMachineQuiescenceAdmitsOnlyAShutOffDomain(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(t, tc.evidence)}}
 			state, err := NewMachine(runner).Quiescent(context.Background(), probe)
+			if len(runner.requests) != 1 || runner.requests[0].MaterialValues["inspectDefinition"] != "" {
+				t.Fatal("quiescence asked for a persistent definition")
+			}
 			if err != nil || state.State != tc.want {
 				t.Fatalf("quiescence = %+v (%v), want %s", state, err, tc.want)
 			}

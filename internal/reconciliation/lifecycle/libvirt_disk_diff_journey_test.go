@@ -11,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle/lifecycletest"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 )
 
@@ -33,6 +34,7 @@ func (h resizingHypervisor) Run(_ context.Context, run lifecycle.RunRequest) (li
 	evidence := libvirt.MachineEvidence{
 		Answered: true, Controller: h.request.Controller.Image, Domain: h.request.Domain, Listener: held(true), Owned: true,
 		Disks:         []libvirt.DiskEvidence{{Name: "root", Present: true, SizeGiB: size}},
+		Definition:    lifecycletest.LibvirtDefinition(h.request),
 		Postcondition: run.Operation != "observe" || !h.stopped,
 		Power:         "On", Request: run.Digest, State: "running", System: h.request.UUID, Unit: "active",
 	}
@@ -100,24 +102,26 @@ func observedObject(t *testing.T, journey *lifecycle.CapabilityJourney, kind api
 	return lifecycle.ObjectDiff{}
 }
 
-func TestALibvirtDiskResizedByHandShowsAsAHunk(t *testing.T) {
+func TestALibvirtDiskResizedByHandRemainsUnknown(t *testing.T) {
 	t.Parallel()
-	journey := diskDiffJourney(t, resizingHypervisor{observedGiB: 100, stopped: true})
-	provider := observedObject(t, journey, api.InfraProvider, "lab-libvirt")
-	if provider.Real.State != "partial" || provider.Real.Source != "observed" || provider.Real.Object == nil || provider.Desired == nil {
-		t.Fatalf("the provider reads %+v", provider.Real)
-	}
-	realized := provider.Real.Object.Spec().Get("libvirt", "machineProfiles").Items()
-	declared := provider.Desired.Spec().Get("libvirt", "machineProfiles").Items()
-	if len(realized) != 1 || len(declared) != 1 || realized[0].Get("name").Text() != "rhel" ||
-		realized[0].Get("diskGiB").Text() != "100" || declared[0].Get("diskGiB").Text() != "60" {
-		t.Fatalf("realized %+v, declared %+v", realized, declared)
-	}
-	if provider.Desired.Spec().Equal(provider.Real.Object.Spec()) {
-		t.Fatal("the resized disk shows no difference")
-	}
-	machine := observedObject(t, journey, api.Machine, "rhel-01")
-	if got := machine.Real.Object.Spec().Get("hardware", "providerRef").Text(); got != "lab-libvirt" {
-		t.Fatalf("the machine reads providerRef %q", got)
+	for _, scenario := range []struct {
+		name    string
+		stopped bool
+	}{{name: "BMC running"}, {name: "BMC stopped", stopped: true}} {
+		t.Run(scenario.name, func(t *testing.T) {
+			journey := diskDiffJourney(t, resizingHypervisor{observedGiB: 100, stopped: scenario.stopped})
+			machine := observedObject(t, journey, api.Machine, "rhel-01")
+			if machine.Real.State != "unknown" || machine.Real.Reason == "" {
+				t.Fatalf("the resized machine reads %+v", machine.Real)
+			}
+			provider := observedObject(t, journey, api.InfraProvider, "lab-libvirt")
+			if provider.Real.Source != "applied" || provider.Real.Object == nil {
+				t.Fatalf("the provider reads %+v", provider.Real)
+			}
+			frozen := provider.Real.Object.Spec().Get("libvirt", "machineProfiles").Items()
+			if len(frozen) != 1 || frozen[0].Get("diskGiB").Text() != "60" {
+				t.Fatalf("the provider no longer reports its recorded profile: %+v", frozen)
+			}
+		})
 	}
 }

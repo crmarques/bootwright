@@ -2,6 +2,26 @@
   "absent": false,
   "answered": true,
   "controller": "quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e",
+  "definition": {
+    "bootOrder": [
+      "hd",
+      "cdrom"
+    ],
+    "currentMemoryBytes": 8589934592,
+    "currentVCPU": 4,
+    "deviceBootOrder": [],
+    "interfaces": [
+      {
+        "bridge": "",
+        "mac": "52:54:00:83:2c:63",
+        "network": "bootwright-lab-lab-guests",
+        "type": "network"
+      }
+    ],
+    "memoryBytes": 8589934592,
+    "tpm": "tpm-crb",
+    "vcpu": 4
+  },
   "disks": [
     {
       "name": "root",

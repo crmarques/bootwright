@@ -9,6 +9,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle/lifecycletest"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 )
 
@@ -18,6 +19,7 @@ func originalDiskProof(t *testing.T, host Host) lifecycle.BlockEvidence {
 	request := libvirt.MachineRequest{
 		Version: "machine-libvirt-v1", Identity: libvirt.Identity{Context: "original", Object: host.Machine},
 		Domain: "owned-" + host.Machine, UUID: "12345678-1234-5678-1234-123456789abc",
+		MemoryMiB: 8192, VCPU: 4,
 		Controller: libvirt.Controller{Image: "registry.example.test/emulator@sha256:" + strings.Repeat("a", 64)},
 		Disks:      []libvirt.Disk{{Name: "root", Target: "vda", SizeGiB: 60}, {Name: "data", Target: "vdb", Serial: disk.Serial, SizeGiB: int(disk.SizeBytes >> 30)}},
 	}
@@ -43,7 +45,8 @@ func originalDiskProof(t *testing.T, host Host) lifecycle.BlockEvidence {
 	evidence, err := json.Marshal(libvirt.MachineEvidence{
 		Answered: true, Request: digest, Domain: request.Domain, Owned: true, Postcondition: true,
 		Controller: request.Controller.Image, System: request.UUID, Unit: "active", Power: "On",
-		Disks: []libvirt.DiskEvidence{{Name: "root", Present: true, SizeGiB: 60}, diskEvidence},
+		Definition: lifecycletest.LibvirtDefinition(request),
+		Disks:      []libvirt.DiskEvidence{{Name: "root", Present: true, SizeGiB: 60}, diskEvidence},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -121,7 +121,13 @@ def main():
                 observation["answered"] = observation["answered"] and holder is not None
             result = {"observation": observation}
         if module.params["definition"] or module.params["definition_only"]:
-            result["definition"] = definition_fields(runner, request["uri"], request["domain"])
+            definition, owned = definition_fields(runner, request["uri"], request["domain"], request["identity"], request["uuid"])
+            result["definition"] = definition
+            result["definitionOwned"] = owned
+            if not module.params["definition_only"]:
+                result["observation"] = dict(result["observation"], definition=definition)
+                if owned is not None and (not owned or not result["observation"].get("domain")):
+                    result["observation"].update(domain=request["domain"], owned=False)
     except (OSError, ValueError, KeyError) as failure:
         module.fail_json(msg="the machine could not be observed: %s" % type(failure).__name__)
         return

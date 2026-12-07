@@ -41,6 +41,7 @@
 
 - name: Observe the machine without changing any of it
   bootwright.core.libvirt_domain_inspect:
+    definition: '{{ bootwright_substrate_machine_values.inspectDefinition | default(false) | bool }}'
     bootstrap: '{{ bootwright_substrate_machine_values.bootstrap | default(false) | bool }}'
     power_only: '{{ bootwright_substrate_machine_values.startPower | default(false) | bool }}'
     request: '{{ bootwright_substrate_machine_request }}'

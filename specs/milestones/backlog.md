@@ -1364,13 +1364,13 @@ the adapter's postcondition stays true, `ValidateMachinePresence` refuses the
 size, and `machineEffect` (`internal/substrate/libvirt/capability.go`) accepts
 neither the presence nor the partial reading, so the engine never calls the
 projector and `diff --observe` shows the size refusal as the reason and no
-hunk. The journey `TestALibvirtDiskResizedByHandShowsAsAHunk` reaches the hunk
-only beside a stopped controller, which reads partial. The projector also emits
-one note per missing frozen disk, so a machine missing more than eight disks
-reads unknown under the eight-note bound instead of projecting. **Outcome:** an
-owned, answered domain whose only difference is a disk size reads partial for
-the apply observation, so a running resized machine projects its observed size
-and the missing-disk notes fold into one bounded note. **Requires:** none.
+hunk. Window B's `TestALibvirtDiskResizedByHandRemainsUnknown` proves that a
+resize also leaves the Machine unknown with a stopped controller. The projector
+emits one note per missing frozen disk, so a machine missing more than eight
+disks reads unknown under the eight-note bound instead of projecting.
+**Outcome:** project the observed size for an owned, answered disk when apply
+resolution remains unknown, and fold missing-disk notes into one bounded note.
+**Requires:** none.
 **Definition:** Specified. **Exit evidence:** a journey case with the
 controller running that asserts the InfraProvider reads changed with the
 observed size, and a projection test over nine missing disks that still

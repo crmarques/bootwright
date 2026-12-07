@@ -1122,8 +1122,13 @@ it, as a physical Machine's registration refuses while this one holds it
 shared.
 
 **Evidence.** Completion proves the domain name, ownership, UUID, frozen disk
-sizes, the active BMC unit on its pinned image, and the ComputerSystem answering
-with the bound credential and power state. Each apply rewrites the persistent
+sizes, the active BMC unit on its pinned image, the ComputerSystem answering
+with the bound credential and power state, and the persistent domain
+definition. Go compares the reported maximum and startup vCPU count and memory in bytes,
+each interface's MAC and network or bridge in device order, the TPM model and both forms of boot
+order with the frozen request. An unreadable definition cannot establish
+completion. Redefining an existing domain requires proving the owner in its
+persistent XML before writing it. Each apply rewrites the persistent
 definition, which a running domain takes at its next power cycle. It reports
 `changed` when inactive reads differ in vCPU, memory, interface MAC or network
 source, TPM model, or boot order, or either read cannot answer. Replay restores
@@ -1205,10 +1210,10 @@ listens on. The removal stops the BMC unit first, so a unit that is not active
 may be its first effect. The adapter's postcondition is the apply's, so it
 plays no part in a removal.
 
-Not yet met: completion evidence and later observations omit vCPU, memory,
-interfaces, TPM and boot order. A hand edit to those fields can still read
-done and is absent from the observed diff, tracked as
-[B576](milestones/backlog.md#b576).
+An owned domain with a readable definition that differs from the frozen
+request reads partial. An unreadable definition leaves an otherwise complete
+apply observation unknown. Disk sizes are proved independently. A reported size mismatch leaves apply
+observation unknown and the next apply refuses it.
 
 **Unresolved.** An observation that proves nothing
 [names why](state-reconciliation.md#attempts-and-unknown-outcomes), first

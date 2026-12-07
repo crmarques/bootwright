@@ -77,7 +77,7 @@ func HostContentDigest() string {
 
 func MachineContentDigest() string {
 	return reconciliation.ContentDigestOf("bootwright.substrate.libvirt.machine-v1", MachineImplementation, MachineRequestVersion,
-		emulatorImage, substrate.ImagePrefix, substrate.Prefix, "data-media-ssd-scsi-v1", "shared-bmc-claim", "attached-disk-evidence-v1", substrate.RedfishMediaPolicy)
+		emulatorImage, substrate.ImagePrefix, substrate.Prefix, "data-media-ssd-scsi-v1", "shared-bmc-claim", "attached-disk-evidence-v1", substrate.RedfishMediaPolicy, "typed-domain-definition-evidence-v1")
 }
 
 func EmulatorImage() string { return emulatorImage }

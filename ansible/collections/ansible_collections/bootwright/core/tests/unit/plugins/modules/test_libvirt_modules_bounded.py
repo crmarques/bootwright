@@ -16,6 +16,7 @@ import pytest
 from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.testing import patch_module_args
 
+from ansible_collections.bootwright.core.plugins.action import substrate_libvirt_machine_protocol
 from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, substrate_libvirt
 from ansible_collections.bootwright.core.plugins.modules import (
     guest_agent_read,
@@ -104,28 +105,52 @@ def test_the_guest_agent_read_is_bounded_and_an_unfinished_one_is_unanswered(mon
     assert (result["answered"], result["reason"]) == (False, "the guest agent answer could not be read")
 
 
-def test_opt_in_persistent_definition_is_bounded_and_outside_observation(monkeypatch, capsys, bounded):
+def test_opt_in_persistent_definition_is_bounded_and_included_in_observation(monkeypatch, capsys, bounded):
     calls, answer = bounded
-    observation = {"domain": "guest", "answered": True}
+    observation = {"domain": "guest", "answered": True, "owned": True}
     monkeypatch.setattr(libvirt_domain_inspect, "observe_machine", lambda *_args: observation)
-    arguments = {"request": {"uri": "qemu:///system", "domain": "guest"}}
+    uuid = "27bceb1d-a7fc-41e4-97e0-c9876a3be8de"
+    arguments = {"request": {"uri": "qemu:///system", "domain": "guest", "uuid": uuid, "identity": {"context": "lab", "object": "guest"}}}
     original = result_of(libvirt_domain_inspect, arguments, capsys)
     assert "definition" not in original and original["observation"] == observation and calls == []
     arguments["definition"] = True
-    answer["result"] = bounded_process.Result(0, b'<domain><memory unit="KiB">1024</memory><vcpu>2</vcpu></domain>', b"")
+    xml = f"""<domain><uuid>{uuid}</uuid><memory unit="KiB">1024</memory><vcpu>2</vcpu>
+      <metadata><bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
+        <bw:context>lab</bw:context><bw:machine>guest</bw:machine>
+      </bw:owner></metadata></domain>"""
+    answer["result"] = bounded_process.Result(0, xml.encode(), b"")
     inspected = result_of(libvirt_domain_inspect, arguments, capsys)
-    assert inspected["observation"] == observation and inspected["definition"]["vcpu"] == "2"
+    assert inspected["definitionOwned"] is True and inspected["definition"]["vcpu"] == 2
+    assert inspected["observation"] == dict(observation, definition=inspected["definition"])
     assert calls[0]["argv"] == [substrate_libvirt.VIRSH, "--connect", "qemu:///system", "dumpxml", "--inactive", "guest"]
     assert calls[0]["timeout"] == substrate_libvirt.COMMAND_SECONDS and calls[0]["limit"] == 4 * substrate_libvirt.MAX_OUTPUT
+    answer["result"] = bounded_process.Result(0, xml.replace(">lab<", ">foreign<").encode(), b"")
+    foreign = result_of(libvirt_domain_inspect, arguments, capsys)
+    assert foreign["observation"] == dict(observation, definition=None, owned=False)
+    assert foreign["definitionOwned"] is False
+    observation["domain"] = ""
+    foreign = result_of(libvirt_domain_inspect, arguments, capsys)
+    assert foreign["observation"] == dict(observation, definition=None, domain="guest", owned=False)
+    observation.update(owned=False, listener=False, disks=[])
+    answer["result"] = bounded_process.Result(0, xml.encode(), b"")
+    appeared = result_of(libvirt_domain_inspect, arguments, capsys)
+    assert appeared["observation"]["domain"] == "guest" and appeared["definition"] is not None
+    evidence, unused, unused_reason = substrate_libvirt_machine_protocol.completion(
+        {"observed": True, "observation": appeared["observation"], "digest": "a" * 64, "power": "", "system": ""},
+    )
+    assert evidence["domain"] == "guest" and not evidence["absent"] and not evidence["owned"]
     answer["failure"] = "timeout"
     unavailable = result_of(libvirt_domain_inspect, arguments, capsys)
-    assert unavailable["observation"] == observation and unavailable["definition"] is None
+    assert unavailable["observation"] == dict(observation, definition=None) and unavailable["definition"] is None
+    assert unavailable["definitionOwned"] is None
 
 
 def test_comparison_reads_only_the_definition_after_a_define(monkeypatch, capsys, bounded):
     calls, answer = bounded
     monkeypatch.setattr(libvirt_domain_inspect, "observe_machine", lambda *_args: pytest.fail("ran the full observation"))
-    arguments = {"definition_only": True, "request": {"uri": "qemu:///system", "domain": "guest"}}
+    request = {"uri": "qemu:///system", "domain": "guest", "uuid": "27bceb1d-a7fc-41e4-97e0-c9876a3be8de",
+               "identity": {"context": "lab", "object": "guest"}}
+    arguments = {"definition_only": True, "request": request}
     answer["failure"] = "timeout"
     inspected = result_of(libvirt_domain_inspect, arguments, capsys)
     assert not inspected.get("failed") and "observation" not in inspected and inspected["definition"] is None

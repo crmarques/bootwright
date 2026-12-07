@@ -103,6 +103,8 @@ def presence(observation, power, system, request_digest):
         and all(entry["present"] for entry in evidence["disks"]) and bool(evidence["disks"])
     )
     evidence["postcondition"] = complete
+    if observation.get("definition") is not None:
+        evidence["definition"] = observation["definition"]
     attached = attached_of(observation)
     if attached:
         evidence["attached"] = attached

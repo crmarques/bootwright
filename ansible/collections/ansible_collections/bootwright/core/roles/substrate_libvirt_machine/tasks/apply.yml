@@ -50,6 +50,15 @@
       repeat the apply
     quiet: true
 
+- name: Prove the persistent owner before redefining an existing domain
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_machine_before.observation.domainAnswered is sameas true
+      - substrate_libvirt_machine_before.observation.domain | length == 0
+        or substrate_libvirt_machine_before.definitionOwned is sameas true
+    fail_msg: libvirt did not prove that this domain is absent or that its persistent definition belongs to this Machine
+    quiet: true
+
 - name: Refuse an owned disk whose size is not the size the profile froze
   ansible.builtin.assert:
     that:
@@ -440,6 +449,7 @@
 
 - name: Prove the machine carries everything the request froze
   bootwright.core.libvirt_domain_inspect:
+    definition: true
     request: '{{ bootwright_substrate_machine_request }}'
   register: substrate_libvirt_machine_after
 

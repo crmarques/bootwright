@@ -939,6 +939,16 @@ def test_the_listener_is_read_where_the_controller_unit_listens():
     assert asked == ["/proc/1/net/tcp"]
 
 
+def test_domain_absence_needs_a_completed_hypervisor_listing():
+    name = "bootwright-lab-rhel-01"
+    missing = "error: failed to get domain '%s'" % name
+    unread = observe_machine(runner_for({}), machine_request(), reader())
+    absent = observe_machine(runner_for({"dumpxml " + name: (1, "", missing), "list --all --name": (0, "", "")}),
+                             machine_request(), reader())
+    assert unread["domain"] == absent["domain"] == ""
+    assert unread["domainAnswered"] is False and absent["domainAnswered"] is True
+
+
 # A leftover disk the apply would skip recreating must never read absent, so
 # presence is whatever exists at the path; its image decides only the size.
 def test_a_disk_that_exists_is_present_whatever_its_image_reports(tmp_path):
@@ -1357,15 +1367,32 @@ def test_definition_fields_reads_the_closed_set():
       </devices>
     </domain>"""
     runner = runner_for({"dumpxml --inactive guest": (0, xml, "")})
-    assert definition_fields(runner, "qemu:///system", "guest") == {
-        "vcpu": "2", "memory": {"size": "1048576", "unit": "KiB"},
+    assert definition_fields(runner, "qemu:///system", "guest")[0] == {
+        "vcpu": 2, "currentVCPU": 2, "memoryBytes": 1073741824, "currentMemoryBytes": 1073741824,
         "interfaces": [
             {"mac": "52:54:00:12:34:56", "type": "network", "network": "guests", "bridge": ""},
             {"mac": "52:54:00:12:34:57", "type": "bridge", "network": "", "bridge": "uplink"},
         ],
         "tpm": "tpm-crb",
-        "boot": {"os": ["hd", "cdrom"], "devices": [[3, "interface", "52:54:00:12:34:57"], [7, "disk", "vda"]]},
+        "bootOrder": ["hd", "cdrom"],
+        "deviceBootOrder": [{"order": 3, "type": "interface", "target": "52:54:00:12:34:57"}, {"order": 7, "type": "disk", "target": "vda"}],
     }
+
+
+def test_the_definition_is_proved_against_its_own_domain_uuid_and_owner():
+    uuid = "27bceb1d-a7fc-41e4-97e0-c9876a3be8de"
+    xml = f"""<domain><uuid>{uuid}</uuid><memory unit='MiB'>2</memory><currentMemory unit='KiB'>1024</currentMemory>
+      <vcpu current='1'>2</vcpu>
+      <metadata><bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
+        <bw:context>lab</bw:context><bw:machine>guest</bw:machine>
+      </bw:owner></metadata></domain>"""
+    runner = runner_for({"dumpxml --inactive guest": (0, xml, "")})
+    identity = {"context": "lab", "object": "guest"}
+    definition, owned = definition_fields(runner, "qemu:///system", "guest", identity, uuid)
+    assert owned and definition["memoryBytes"] == 2097152 and definition["currentMemoryBytes"] == 1048576
+    assert definition["vcpu"] == 2 and definition["currentVCPU"] == 1
+    assert definition_fields(runner, "qemu:///system", "guest", identity, "different") == (None, False)
+    assert definition_fields(runner, "qemu:///system", "guest", dict(identity, context="foreign"), uuid) == (None, False)
 
 
 @pytest.mark.parametrize("reply", [
@@ -1375,7 +1402,7 @@ def test_definition_fields_reads_the_closed_set():
 ])
 def test_an_unread_persistent_definition_returns_none(reply):
     runner = runner_for({"dumpxml --inactive guest": reply})
-    assert definition_fields(runner, "qemu:///system", "guest") is None
+    assert definition_fields(runner, "qemu:///system", "guest") == (None, None)
 
 
 def test_only_an_apply_observation_reads_the_bridge_hooks(monkeypatch, tmp_path, nft_installed):

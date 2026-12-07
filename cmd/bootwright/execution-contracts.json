@@ -56,8 +56,8 @@
     "fingerprint": "ccaed82fac961105f1149e0327c7724468920b4e61b4f08309c903c93522b185"
   },
   "machine-libvirt-v1": {
-    "contentDigest": "27d017d249d6121f4e3dab49d246824d3c5a534fa867a2a923ce49ca5748381f",
-    "fingerprint": "492574a8defa3bc4847b76e06b4d78a3155f194af4ca9818c64b747044dc552f"
+    "contentDigest": "1a69edf6636f6998b4a10b61f8962cfbff57b567d2a9b977264a5b5dd8f20329",
+    "fingerprint": "02396c3fcd3cf5d39701d28e09afc45ae4c6e7c64cedd8a9efad13df4add5921"
   },
   "machine-vsphere-v1": {
     "contentDigest": "76b9bbce5229bfe1a439d8a2a70ec427e42126f273bbb7fbab4d8aa78dc300ca",

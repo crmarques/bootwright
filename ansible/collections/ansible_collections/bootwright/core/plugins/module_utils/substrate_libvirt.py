@@ -576,40 +576,104 @@ def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=No
     return result
 
 
-def definition_fields(runner, uri, name):
-    """Read the bounded persistent definition fields an apply's define can change."""
+DEFINITION_NAME = re.compile(r"[A-Za-z0-9_.-]{1,255}\Z")
+DEFINITION_MAC = re.compile(r"[0-9a-f]{2}(?::[0-9a-f]{2}){5}\Z")
+DEFINITION_LIMIT = 32
+MEMORY_UNITS = {
+    "b": 1, "bytes": 1,
+    "kb": 1000, "mb": 1000 ** 2, "gb": 1000 ** 3, "tb": 1000 ** 4,
+    "k": 1024, "kib": 1024, "m": 1024 ** 2, "mib": 1024 ** 2,
+    "g": 1024 ** 3, "gib": 1024 ** 3, "t": 1024 ** 4, "tib": 1024 ** 4,
+}
+
+
+def definition_number(value, maximum):
+    if not 1 <= len(value) <= 20 or not value.isascii() or not value.isdigit():
+        raise ValueError("domain definition number")
+    number = int(value)
+    if not 0 < number <= maximum:
+        raise ValueError("domain definition number")
+    return number
+
+
+def definition_interfaces(root):
+    interfaces = []
+    for item in root.findall("./devices/interface"):
+        mac = _attribute(item, "mac", "address").lower()
+        kind = item.get("type", "")
+        network = _attribute(item, "source", "network") if kind == "network" else ""
+        bridge = _attribute(item, "source", "bridge") if kind == "bridge" else ""
+        if not DEFINITION_MAC.fullmatch(mac) or not DEFINITION_NAME.fullmatch(kind):
+            raise ValueError("domain definition interface")
+        if any(value and not DEFINITION_NAME.fullmatch(value) for value in (network, bridge)):
+            raise ValueError("domain definition interface source")
+        interfaces.append({"mac": mac, "type": kind, "network": network, "bridge": bridge})
+    if len({entry["mac"] for entry in interfaces}) != len(interfaces):
+        raise ValueError("domain definition interfaces")
+    return interfaces
+
+
+def definition_boot(root):
+    order = [element.get("dev", "") for element in root.findall("./os/boot")]
+    devices = []
+    for item in root.findall("./devices/*"):
+        if not (value := _attribute(item, "boot", "order")):
+            continue
+        target = _attribute(item, "target", "dev") or _attribute(item, "mac", "address").lower()
+        if not DEFINITION_NAME.fullmatch(item.tag) or not (DEFINITION_NAME.fullmatch(target) or DEFINITION_MAC.fullmatch(target)):
+            raise ValueError("domain definition boot target")
+        devices.append({"order": definition_number(value, (1 << 32) - 1), "type": item.tag, "target": target})
+    if len(order) > 4 or any(item not in ("fd", "hd", "cdrom", "network") for item in order) or len(devices) > DEFINITION_LIMIT:
+        raise ValueError("domain definition boot order")
+    if len({device["order"] for device in devices}) != len(devices):
+        raise ValueError("domain definition device boot order")
+    return order, sorted(devices, key=lambda device: device["order"])
+
+
+def definition_memory(memory):
+    scale = MEMORY_UNITS[memory.get("unit", "KiB").lower()]
+    return definition_number((memory.text or "").strip(), ((1 << 64) - 1) // scale) * scale
+
+
+def definition_fields(runner, uri, name, identity=None, uuid=""):
+    """Read the persistent definition and whether its own XML carries the frozen owner."""
+    owned = None
     try:
         code, output, _detail = virsh_reason(runner, uri, "dumpxml", "--inactive", name)
         if code != 0 or len(output) >= MAX_OUTPUT or "<!DOCTYPE" in output:
-            return None
+            return None, owned
         root = ElementTree.fromstring(output)
-        memory = root.find("memory")
-        vcpu = (root.findtext("vcpu") or "").strip()
-        if root.tag != "domain" or memory is None or not vcpu:
-            return None
-        memory_size = (memory.text or "").strip()
-        if not memory_size:
-            return None
+        if root.tag != "domain":
+            return None, owned
+        if identity is not None:
+            owned = root.findtext("uuid") == uuid and names_owner(root, identity["context"], "machine", identity["object"])
+            if not owned:
+                return None, owned
+        memory, vcpu = root.find("memory"), root.find("vcpu")
+        if memory is None or vcpu is None:
+            return None, owned
+        size = definition_memory(memory)
+        current_memory = root.find("currentMemory")
+        current_size = size if current_memory is None else definition_memory(current_memory)
+        cpus = definition_number((vcpu.text or "").strip(), (1 << 32) - 1)
+        current_cpus = definition_number(vcpu.get("current", str(cpus)), cpus)
+        tpms = root.findall("./devices/tpm")
+        tpm = tpms[0].get("model", "") if tpms else ""
+        if len(tpms) > 1 or (tpms and not DEFINITION_NAME.fullmatch(tpm)) or current_size > size:
+            return None, owned
+        order, devices = definition_boot(root)
         return {
-            "vcpu": vcpu,
-            "memory": {"size": memory_size, "unit": memory.get("unit", "")},
-            "interfaces": [
-                {"mac": _attribute(interface, "mac", "address"), "type": interface.get("type", ""),
-                 "network": _attribute(interface, "source", "network"), "bridge": _attribute(interface, "source", "bridge")}
-                for interface in root.findall("./devices/interface")
-            ],
-            "tpm": _attribute(root, "./devices/tpm", "model"),
-            "boot": {
-                "os": [element.get("dev", "") for element in root.findall("./os/boot")],
-                "devices": sorted(
-                    [int(order), device.tag, _attribute(device, "target", "dev") or _attribute(device, "mac", "address")]
-                    for device in root.findall("./devices/*")
-                    if (order := _attribute(device, "boot", "order"))
-                ),
-            },
-        }
-    except (OSError, ValueError, ElementTree.ParseError):
-        return None
+            "vcpu": cpus,
+            "currentVCPU": current_cpus,
+            "memoryBytes": size,
+            "currentMemoryBytes": current_size,
+            "interfaces": definition_interfaces(root),
+            "tpm": tpm,
+            "bootOrder": order,
+            "deviceBootOrder": devices,
+        }, owned
+    except (OSError, ValueError, KeyError, ElementTree.ParseError):
+        return None, owned
 
 
 def _attribute(parent, path, name):
@@ -1120,6 +1184,7 @@ def observe_machine(runner, request, read=None):
     unit, image = reads or ("", "")
     observation = {
         "answered": metadata["answered"] and reads is not None,
+        "domainAnswered": metadata["answered"],
         "controller": image,
         "disks": disks,
         "domain": request["domain"] if metadata["present"] else "",

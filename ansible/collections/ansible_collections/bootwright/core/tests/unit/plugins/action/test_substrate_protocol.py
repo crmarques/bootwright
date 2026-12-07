@@ -393,6 +393,16 @@ def test_only_an_observation_publishes_an_unmet_postcondition():
         assert not protocol.publishes({"postcondition": False}, None)
 
 
+def test_machine_observation_carries_the_typed_persistent_definition():
+    definition = {"vcpu": 4, "currentVCPU": 4, "memoryBytes": 8 * 1024 ** 3, "currentMemoryBytes": 8 * 1024 ** 3,
+                  "bootOrder": ["hd", "cdrom"], "deviceBootOrder": [], "tpm": "tpm-crb",
+                  "interfaces": [{"mac": "52:54:00:83:2c:63", "type": "network", "bridge": "", "network": "bootwright-guests"}]}
+    observed = machine_observation(definition=definition)
+    evidence = substrate_libvirt_machine_protocol.presence(observed, "Off", "uuid", DIGEST)
+    assert evidence["definition"] == definition
+    assert "definition" not in substrate_libvirt_machine_protocol.absence(GONE, None, None, DIGEST)
+
+
 # The domain's own state is what a removal reads to prove the machine is not in
 # use, so it is carried as evidence and never invented. A removal proving
 # absence reports no state at all, because a domain that is gone has none, and

@@ -562,7 +562,7 @@ def fields_from(xml):
         assert argv[-3:] == ["dumpxml", "--inactive", "guest"]
         return 0, xml, ""
 
-    return substrate_libvirt.definition_fields(runner, "qemu:///system", "guest")
+    return substrate_libvirt.definition_fields(runner, "qemu:///system", "guest")[0]
 
 
 @pytest.mark.parametrize(("before", "after"), [
@@ -590,18 +590,25 @@ def test_an_unanswered_definition_read_reports_changed(material, definitions):
     assert controller_attempt(material, definitions=definitions) == (False, "changed")
 
 
-def test_the_published_observation_carries_no_definition():
+def test_the_published_observation_reads_the_final_definition():
     tasks = load(MACHINE, "apply.yml")
     before = only(tasks, lambda task: task.get("register") == "substrate_libvirt_machine_before", "reads the original domain")
+    proof = only(tasks, lambda task: task.get("name") == "Prove the persistent owner before redefining an existing domain", "proves the persistent owner")
     define = only(tasks, lambda task: "define" in argv_of(task), "defines the domain")
     compared = only(tasks, lambda task: task.get("register") == "substrate_libvirt_machine_defined", "reads the new definition")
     after = only(tasks, lambda task: task.get("register") == "substrate_libvirt_machine_after", "reads completion evidence")
     publish = only(tasks, lambda task: (task.get("bootwright.core.substrate_libvirt_machine_protocol") or {}).get("phase") == "completed",
                    "publishes completion")
-    assert in_order(tasks, before, define, compared, after, publish)
+    assert in_order(tasks, before, proof, define, compared, after, publish)
     assert before["bootwright.core.libvirt_domain_inspect"]["definition"] is True
+    conditions = proof["ansible.builtin.assert"]["that"]
+    for presence, expected in ((True, True), (False, False)):
+        observation = {"domain": "", "domainAnswered": presence}
+        variables = {"substrate_libvirt_machine_before": {"observation": observation, "definitionOwned": None}}
+        templar = Templar(loader=LOADER, variables=variables)
+        assert all(templar.evaluate_conditional(condition) for condition in conditions) is expected
     assert compared["bootwright.core.libvirt_domain_inspect"]["definition_only"] is True
-    assert "definition" not in after["bootwright.core.libvirt_domain_inspect"]
+    assert after["bootwright.core.libvirt_domain_inspect"]["definition"] is True
     assert publish["bootwright.core.substrate_libvirt_machine_protocol"]["observation"] == "{{ substrate_libvirt_machine_after.observation }}"
 
 

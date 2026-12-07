@@ -2,10 +2,13 @@ package libvirt
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 func hostRequest(t *testing.T) HostRequest {
@@ -307,6 +310,69 @@ func TestMachinePresenceRequiresEveryProof(t *testing.T) {
 	}
 }
 
+func TestMachineObservationDistinguishesDefinitionDriftFromAnUnknownReading(t *testing.T) {
+	request := machineRequest(t)
+	const digest = "digest"
+	fields := []struct {
+		name string
+		edit func(*MachineEvidence)
+		want reconciliation.EffectState
+	}{
+		{"unchanged", func(*MachineEvidence) {}, reconciliation.EffectCompleted},
+		{"memory", func(e *MachineEvidence) { e.Definition.MemoryBytes += 1024 }, reconciliation.EffectPartial},
+		{"vCPU", func(e *MachineEvidence) { e.Definition.VCPU++ }, reconciliation.EffectPartial},
+		{"startup vCPU", func(e *MachineEvidence) { e.Definition.CurrentVCPU-- }, reconciliation.EffectPartial},
+		{"startup memory", func(e *MachineEvidence) { e.Definition.CurrentMemoryBytes -= 1024 }, reconciliation.EffectPartial},
+		{"MAC", func(e *MachineEvidence) { e.Definition.Interfaces[0].MAC = "52:54:00:ff:ff:ff" }, reconciliation.EffectPartial},
+		{"network", func(e *MachineEvidence) { e.Definition.Interfaces[0].Network = "foreign" }, reconciliation.EffectPartial},
+		{"TPM", func(e *MachineEvidence) { e.Definition.TPM = new(DefinitionName("tpm-tis")) }, reconciliation.EffectPartial},
+		{"boot order", func(e *MachineEvidence) { e.Definition.BootOrder = []BootDevice{"cdrom", "hd"} }, reconciliation.EffectPartial},
+		{"device order", func(e *MachineEvidence) {
+			e.Definition.DeviceBootOrder = []DeviceBoot{{Order: 1, Type: "disk", Target: "vda"}}
+		}, reconciliation.EffectPartial},
+		{"unreadable", func(e *MachineEvidence) { e.Definition = nil }, reconciliation.EffectUnknown},
+		{"bad boot device", func(e *MachineEvidence) { e.Definition.BootOrder = []BootDevice{"unexpected"} }, reconciliation.EffectUnknown},
+		{"resize and memory drift", func(e *MachineEvidence) { e.Disks[0].SizeGiB++; e.Definition.MemoryBytes++ }, reconciliation.EffectUnknown},
+		{"another system and memory drift", func(e *MachineEvidence) { e.System = "another"; e.Definition.MemoryBytes++ }, reconciliation.EffectUnknown},
+	}
+	for _, field := range fields {
+		t.Run(field.name, func(t *testing.T) {
+			var evidence MachineEvidence
+			if err := json.Unmarshal(machineEvidence(request, digest), &evidence); err != nil {
+				t.Fatal(err)
+			}
+			field.edit(&evidence)
+			got, err := lifecycle.ReadEffect(machineReading(request, digest), reconciliation.Apply, encode(t, evidence))
+			if got != field.want {
+				t.Fatalf("effect %s, want %s (%v)", got, field.want, err)
+			}
+		})
+	}
+}
+
+func TestMachineDefinitionKeepsAllInterfacesInRequestOrderWithinTheEvidenceBudget(t *testing.T) {
+	request := machineRequest(t)
+	request.Interfaces = nil
+	for index := range 33 {
+		request.Interfaces = append(request.Interfaces, Interface{MACAddress: fmt.Sprintf("52:54:00:00:00:%02x", index), Network: "guests"})
+	}
+	definition := definitionForTest(request)
+	if _, err := request.Canonical(); err != nil || !validDefinition(*definition) || !matchesMachineDefinition(definition, request) {
+		t.Fatalf("33 interfaces did not round trip: %v", err)
+	}
+	definition.Interfaces[0], definition.Interfaces[1] = definition.Interfaces[1], definition.Interfaces[0]
+	if matchesMachineDefinition(definition, request) {
+		t.Fatal("the definition still matches after two interfaces change device order")
+	}
+	request.Interfaces = make([]Interface, 200)
+	for index := range request.Interfaces {
+		request.Interfaces[index] = Interface{MACAddress: fmt.Sprintf("52:54:00:00:00:%02x", index), Network: strings.Repeat("n", 250)}
+	}
+	if _, err := request.Canonical(); err == nil {
+		t.Fatal("a frozen definition exceeding the interface evidence budget was accepted")
+	}
+}
+
 // A hypervisor that did not answer reports no domain either, so only evidence
 // that says it answered proves the domain gone, and the controller's socket is
 // released only once nothing listens on it.
@@ -446,13 +512,14 @@ func TestHostPartialRequiresSomethingThisContextOwns(t *testing.T) {
 }
 
 func TestMachinePartialRequiresSomethingThisContextOwns(t *testing.T) {
+	request := machineRequest(t)
 	for name, evidence := range map[string]MachineEvidence{
 		"owned domain":    {Request: "digest", Domain: "bootwright-lab-rhel-01", Owned: true},
 		"controller only": {Request: "digest", Unit: "active"},
-		"disk only":       {Request: "digest", Disks: []DiskEvidence{{Name: "root", Present: true, SizeGiB: 40}}},
+		"disk only":       {Request: "digest", Disks: []DiskEvidence{{Name: "root", Present: true, SizeGiB: request.Disks[0].SizeGiB}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := ValidateMachinePartial(encode(t, evidence), "digest"); err != nil {
+			if err := ValidateMachinePartial(encode(t, evidence), request, "digest"); err != nil {
 				t.Fatalf("partial evidence was refused: %v", err)
 			}
 		})
@@ -464,7 +531,7 @@ func TestMachinePartialRequiresSomethingThisContextOwns(t *testing.T) {
 		"already absent":   {Request: "digest", Absent: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := ValidateMachinePartial(encode(t, evidence), "digest"); err == nil {
+			if err := ValidateMachinePartial(encode(t, evidence), request, "digest"); err == nil {
 				t.Fatal("evidence that proves no partial realization was accepted")
 			}
 		})

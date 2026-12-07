@@ -449,17 +449,17 @@ func (MachineCapability) Facts(block reconciliation.Block) (lifecycle.Facts, err
 }
 
 func (c MachineCapability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	return lifecycle.MutateBlock(ctx, c.mutation("apply"), execution, "apply")
+	return lifecycle.MutateBlock(ctx, c.mutation("apply", false), execution, "apply")
 }
 
 func (c MachineCapability) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	return lifecycle.MutateBlock(ctx, c.mutation("destroy"), execution, "destroy")
+	return lifecycle.MutateBlock(ctx, c.mutation("destroy", false), execution, "destroy")
 }
 
-func (c MachineCapability) mutation(operation string) lifecycle.Mutation[MachineRequest] {
+func (c MachineCapability) mutation(operation string, inspectDefinition bool) lifecycle.Mutation[MachineRequest] {
 	return lifecycle.Mutation[MachineRequest]{
 		Prepare: c.prepare, Run: func(ctx context.Context, execution lifecycle.Execution, _ string, request MachineRequest) (lifecycle.RunResult, error) {
-			return c.run(ctx, execution, operation, request)
+			return c.runMachine(ctx, execution, operation, request, inspectDefinition)
 		}, Reading: machineReading,
 		Unusable: libvirtOutcomeUnusable.Fail("the machine adapter reported no usable outcome", ""),
 	}
@@ -469,7 +469,7 @@ func (c MachineCapability) mutation(operation string) lifecycle.Mutation[Machine
 // positive no effect; this context's own domain, controller or disks part way
 // realized is positive partial; a foreign domain stays unknown.
 func (c MachineCapability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	return lifecycle.ObserveBlock(ctx, c.mutation("observe"), execution, reconciliation.Apply)
+	return lifecycle.ObserveBlock(ctx, c.mutation("observe", true), execution, reconciliation.Apply)
 }
 
 // ObserveRemoval reads the same observation for what a removal takes back, not
@@ -482,7 +482,7 @@ func (c MachineCapability) Observe(ctx context.Context, execution lifecycle.Exec
 // converges, whatever the apply's postcondition says. A listener alone is not
 // proved to be this Machine's, so it stays unknown.
 func (c MachineCapability) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	return lifecycle.ObserveBlock(ctx, c.mutation("observe"), execution, reconciliation.Destroy)
+	return lifecycle.ObserveBlock(ctx, c.mutation("observe", false), execution, reconciliation.Destroy)
 }
 
 // machineReading reads a machine observation for the verb the block was frozen
@@ -491,7 +491,7 @@ func machineReading(request MachineRequest, digest string) lifecycle.EffectReadi
 	return lifecycle.EffectReading{
 		Presence:   func(evidence []byte) error { return ValidateMachinePresence(evidence, request, digest) },
 		Absence:    func(evidence []byte) error { return ValidateMachineAbsence(evidence, digest) },
-		Partial:    func(evidence []byte) error { return ValidateMachinePartial(evidence, digest) },
+		Partial:    func(evidence []byte) error { return ValidateMachinePartial(evidence, request, digest) },
 		Unremoved:  func(evidence []byte) error { return ValidateMachineUnremoved(evidence, request, digest) },
 		Unfinished: func(evidence []byte) error { return ValidateMachineRemovalUnfinished(evidence, request, digest) },
 	}
@@ -515,7 +515,7 @@ func (c MachineCapability) prepare(ctx context.Context, execution lifecycle.Exec
 	return DecodeMachineRequest(execution.Block.Request)
 }
 
-func (c MachineCapability) run(ctx context.Context, execution lifecycle.Execution, operation string, request MachineRequest) (lifecycle.RunResult, error) {
+func (c MachineCapability) runMachine(ctx context.Context, execution lifecycle.Execution, operation string, request MachineRequest, inspectDefinition bool) (lifecycle.RunResult, error) {
 	canonical, err := request.Canonical()
 	if err != nil {
 		return lifecycle.RunResult{}, err
@@ -529,10 +529,14 @@ func (c MachineCapability) run(ctx context.Context, execution lifecycle.Executio
 		materials = append(materials, lifecycle.MaterialFile{Name: "bmc-private-key", Part: secrets.PrivateKeyPart, Secret: request.Controller.CertificateRef, Variable: "controllerPrivateKey"})
 		materials = append(materials, request.Controller.ImageSource.Materials()...)
 	}
-	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
+	invocation := lifecycle.Invocation{
 		Implementation: MachineImplementation, Operation: operation, Variable: machineVariable,
 		Canonical: canonical, Placement: request.Placement, Materials: materials, Refusals: machineRefusals(execution, request, operation),
-	}))
+	}
+	if inspectDefinition {
+		invocation.Values = map[string]string{"inspectDefinition": "true"}
+	}
+	return c.runner.Run(ctx, lifecycle.RunFor(execution, invocation))
 }
 
 // Unsupported refuses every selected object neither capability can realize,
@@ -563,7 +567,7 @@ func (c MachineCapability) Quiescent(ctx context.Context, probe lifecycle.Probe)
 		return lifecycle.Quiescence{}, err
 	}
 	stop := "bootwright machine stop --context " + execution.Context + " --name " + request.Identity.Object
-	result, err := c.run(ctx, execution, "observe", request)
+	result, err := c.runMachine(ctx, execution, "observe", request, false)
 	if err != nil {
 		if ctx.Err() != nil {
 			return lifecycle.Quiescence{}, ctx.Err()

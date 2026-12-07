@@ -116,11 +116,12 @@ type MachineEvidence struct {
 	// reports an empty Domain and State too, and neither then proves anything,
 	// so an empty Domain means absent only while Answered is true. Evidence
 	// without the field decodes as silent.
-	Answered   bool           `json:"answered"`
-	Attached   []DiskEvidence `json:"attached,omitempty"`
-	Controller string         `json:"controller"`
-	Disks      []DiskEvidence `json:"disks"`
-	Domain     string         `json:"domain"`
+	Answered   bool               `json:"answered"`
+	Attached   []DiskEvidence     `json:"attached,omitempty"`
+	Controller string             `json:"controller"`
+	Definition *MachineDefinition `json:"definition,omitempty"`
+	Disks      []DiskEvidence     `json:"disks"`
+	Domain     string             `json:"domain"`
 	// HostIdle is a power admission's proof that no hypervisor daemon or guest
 	// process runs on the provider host, so no domain there can be running.
 	HostIdle bool `json:"hostIdle,omitempty"`
@@ -138,6 +139,108 @@ type MachineEvidence struct {
 	State  string `json:"state"`
 	System string `json:"system"`
 	Unit   string `json:"unit"`
+}
+
+// MachineDefinition describes the persistent domain fields compared to a frozen MachineRequest.
+type MachineDefinition struct {
+	BootOrder          []BootDevice          `json:"bootOrder"`
+	CurrentMemoryBytes uint64                `json:"currentMemoryBytes"`
+	CurrentVCPU        uint32                `json:"currentVCPU"`
+	DeviceBootOrder    []DeviceBoot          `json:"deviceBootOrder"`
+	Interfaces         []DefinitionInterface `json:"interfaces"`
+	MemoryBytes        uint64                `json:"memoryBytes"`
+	TPM                *DefinitionName       `json:"tpm"`
+	VCPU               uint32                `json:"vcpu"`
+}
+
+type DefinitionName string
+type DefinitionMAC string
+type BootDevice string
+
+type DefinitionInterface struct {
+	Bridge  DefinitionName `json:"bridge"`
+	MAC     DefinitionMAC  `json:"mac"`
+	Network DefinitionName `json:"network"`
+	Type    DefinitionName `json:"type"`
+}
+
+type DeviceBoot struct {
+	Order  uint32         `json:"order"`
+	Target DefinitionName `json:"target"`
+	Type   DefinitionName `json:"type"`
+}
+
+const maxDefinitionEntries = 32
+
+var definitionName = regexp.MustCompile(`\A[A-Za-z0-9_.-]{1,255}\z`)
+var definitionMAC = regexp.MustCompile(`\A[0-9a-f]{2}(?::[0-9a-f]{2}){5}\z`)
+
+func validDefinition(definition MachineDefinition) bool {
+	if definition.CurrentVCPU == 0 || definition.CurrentVCPU > definition.VCPU ||
+		definition.CurrentMemoryBytes == 0 || definition.CurrentMemoryBytes > definition.MemoryBytes || definition.TPM == nil ||
+		definition.BootOrder == nil || definition.DeviceBootOrder == nil || definition.Interfaces == nil ||
+		len(definition.BootOrder) > 4 || len(definition.DeviceBootOrder) > maxDefinitionEntries {
+		return false
+	}
+	if *definition.TPM != "" && !definitionName.MatchString(string(*definition.TPM)) {
+		return false
+	}
+	for _, boot := range definition.BootOrder {
+		switch boot {
+		case "fd", "hd", "cdrom", "network":
+		default:
+			return false
+		}
+	}
+	var previousOrder uint32
+	for _, device := range definition.DeviceBootOrder {
+		if device.Order <= previousOrder || !definitionName.MatchString(string(device.Type)) ||
+			(!definitionName.MatchString(string(device.Target)) && !definitionMAC.MatchString(string(device.Target))) {
+			return false
+		}
+		previousOrder = device.Order
+	}
+	seen := make(map[DefinitionMAC]bool, len(definition.Interfaces))
+	for _, nic := range definition.Interfaces {
+		if seen[nic.MAC] || !definitionMAC.MatchString(string(nic.MAC)) || !definitionName.MatchString(string(nic.Type)) ||
+			(nic.Bridge != "" && !definitionName.MatchString(string(nic.Bridge))) ||
+			(nic.Network != "" && !definitionName.MatchString(string(nic.Network))) {
+			return false
+		}
+		seen[nic.MAC] = true
+	}
+	return true
+}
+
+func matchesMachineDefinition(observed *MachineDefinition, frozen MachineRequest) bool {
+	if observed == nil || uint64(observed.VCPU) != uint64(frozen.VCPU) || observed.CurrentVCPU != observed.VCPU ||
+		observed.MemoryBytes != uint64(frozen.MemoryMiB)<<20 || observed.CurrentMemoryBytes != observed.MemoryBytes ||
+		!slices.Equal(observed.BootOrder, []BootDevice{"hd", "cdrom"}) || len(observed.DeviceBootOrder) != 0 ||
+		len(observed.Interfaces) != len(frozen.Interfaces) {
+		return false
+	}
+	tpm := DefinitionName("")
+	if frozen.TPM {
+		tpm = "tpm-crb"
+	}
+	if observed.TPM == nil || *observed.TPM != tpm {
+		return false
+	}
+	for index, nic := range frozen.Interfaces {
+		if observed.Interfaces[index] != definitionInterface(nic) {
+			return false
+		}
+	}
+	return true
+}
+
+func definitionInterface(nic Interface) DefinitionInterface {
+	expected := DefinitionInterface{MAC: DefinitionMAC(nic.MACAddress), Type: "network", Network: DefinitionName(nic.Network)}
+	if nic.Network == "" {
+		expected.Type = "bridge"
+		expected.Bridge = DefinitionName(nic.Bridge)
+	}
+	return expected
 }
 
 type DiskEvidence struct {
@@ -568,6 +671,19 @@ func ValidateMachinePresence(data []byte, request MachineRequest, digest string)
 	if err != nil {
 		return err
 	}
+	if err := machinePresence(evidence, request); err != nil {
+		return err
+	}
+	if evidence.Definition == nil {
+		return libvirtHostSilent.Fail("the hypervisor did not prove the persistent domain definition", "")
+	}
+	if !matchesMachineDefinition(evidence.Definition, request) {
+		return libvirtHostDrifted.Fail("the persistent domain does not carry its frozen definition", "")
+	}
+	return nil
+}
+
+func machinePresence(evidence MachineEvidence, request MachineRequest) error {
 	if !evidence.Postcondition || evidence.Absent {
 		return libvirtPostconditionUnproved.Fail("the machine adapter did not prove its postcondition", "")
 	}
@@ -727,13 +843,31 @@ func machineUnremoved(evidence MachineEvidence, request MachineRequest) error {
 // one of its disks is present while the whole is not. A same-name domain
 // without this context's ownership is foreign and is never converged, so it
 // leaves the effect unknown rather than failed.
-func ValidateMachinePartial(data []byte, digest string) error {
+func ValidateMachinePartial(data []byte, request MachineRequest, digest string) error {
 	evidence, err := freshMachineEvidence(data, digest)
 	if err != nil {
 		return err
 	}
-	if evidence.Postcondition || evidence.Absent {
-		return libvirtEvidenceMismatch.Fail("the machine evidence proves a settled state, not a partial one", "")
+	if evidence.Absent || evidence.Domain != "" && evidence.Domain != request.Domain {
+		return libvirtEvidenceMismatch.Fail("the machine evidence does not name a partial realization of this request", "")
+	}
+	for _, disk := range evidence.Disks {
+		if !disk.Present {
+			continue
+		}
+		for _, frozen := range request.Disks {
+			if disk.Name == frozen.Name && disk.SizeGiB != frozen.SizeGiB {
+				return libvirtHostDrifted.Fail("a machine disk is not the size the profile froze", "")
+			}
+		}
+	}
+	if evidence.Postcondition {
+		if evidence.Definition == nil || matchesMachineDefinition(evidence.Definition, request) {
+			return libvirtEvidenceMismatch.Fail("the machine evidence proves no partial realization", "")
+		}
+		if err := machinePresence(evidence, request); err != nil {
+			return err
+		}
 	}
 	return holdsMachine(evidence)
 }
@@ -779,6 +913,9 @@ func decodeMachineEvidence(data []byte, digest string) (MachineEvidence, error) 
 	}
 	if !evidence.Answered {
 		evidence.Postcondition = false
+	}
+	if evidence.Definition != nil && !validDefinition(*evidence.Definition) {
+		return MachineEvidence{}, libvirtEvidenceMismatch.Fail("the machine evidence has an unreadable persistent definition", "")
 	}
 	if slices.ContainsFunc(evidence.Attached, func(disk DiskEvidence) bool { return !attachedTarget.MatchString(disk.Target) }) {
 		return MachineEvidence{}, libvirtEvidenceMismatch.Fail("the machine evidence lists an attached disk under a target no host observation reports", "")

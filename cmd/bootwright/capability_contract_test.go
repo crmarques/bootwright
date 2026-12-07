@@ -57,6 +57,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/providedupdate"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle/lifecycletest"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
 	"github.com/crmarques/bootwright/internal/substrate/baremetal"
@@ -1681,6 +1682,7 @@ func contractMachinePresence(t *testing.T, execution lifecycle.Execution) map[st
 	return map[string]any{
 		"postcondition": true, "answered": true, "domain": request.Domain, "owned": true, "state": "running",
 		"unit": "active", "controller": request.Controller.Image, "system": request.UUID, "power": "On", "disks": disks,
+		"definition": lifecycletest.LibvirtDefinition(request),
 	}
 }
 

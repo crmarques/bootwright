@@ -1,6 +1,7 @@
 package libvirt
 
 import (
+	"encoding/json"
 	"net/netip"
 	"slices"
 	"strings"
@@ -147,6 +148,9 @@ func (r HostRequest) Canonical() ([]byte, error) {
 }
 
 func (r MachineRequest) Canonical() ([]byte, error) {
+	if err := validateDefinitionEvidenceBudget(r.Interfaces); err != nil {
+		return nil, err
+	}
 	return reconciliation.Freeze(r, "machine")
 }
 
@@ -159,7 +163,23 @@ func DecodeMachineRequest(data []byte) (MachineRequest, error) {
 	if err != nil {
 		return r, err
 	}
+	if err := validateDefinitionEvidenceBudget(r.Interfaces); err != nil {
+		return r, err
+	}
 	return r, validateDiskMedia(r.Disks)
+}
+
+func validateDefinitionEvidenceBudget(interfaces []Interface) error {
+	definition := make([]DefinitionInterface, len(interfaces))
+	for index, nic := range interfaces {
+		definition[index] = definitionInterface(nic)
+	}
+	encoded, err := json.Marshal(definition)
+	// Reserve the other half of the evidence budget for the remaining fields.
+	if err != nil || len(encoded) > maxEvidenceBytes/2 {
+		return libvirtFrozenInvalid.Fail("the declared interface sources do not fit the machine evidence budget", "use a smaller interface definition")
+	}
+	return nil
 }
 
 func validateDiskMedia(disks []Disk) error {
