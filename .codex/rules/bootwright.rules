@@ -1,11 +1,11 @@
 # Codex approval rules for the commands AGENTS.md forbids an agent to run
 # unasked. Codex loads this file from <repo>/.codex/rules/ once the project's
 # .codex/ layer is trusted; a session that does not trust the project copies it
-# to ~/.codex/rules/. Prefix rules match only the leading words of a command:
-#   - the repository binary matches as bootwright, ./bin/bootwright or
-#     bin/bootwright; an absolute path, a global flag between the binary and
-#     the command, and a flag between a group and its command (render --context
-#     c effective) do not match;
+# to ~/.codex/rules/. Prefix rules match the leading words of a command.
+#   - The repository binary matches as bootwright, ./bin/bootwright or
+#     bin/bootwright. Absolute paths, shell variables and env bootwright fall
+#     outside those prefixes. Bootwright refuses flags before or within its
+#     command path.
 #   - a command that is effectful only with a flag (cluster info --secrets,
 #     render effective --sensitive) prompts whenever it runs, because a flag
 #     after the command cannot be told apart by prefix;

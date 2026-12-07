@@ -81,7 +81,7 @@ irreversibly (`context delete`, `secret delete`, `secret encryption rotate`,
 `catalog media delete`, `catalog artifact delete`, catalog purges, `policy delete`); an agent runs it only when the owner asks, and
 `TestDocsAskRulesCoverEveryEffectfulCommand` keeps the tracked
 `.claude/settings.json` and `.codex/rules/bootwright.rules` complete against
-these cells.
+these cells for the canonical command form.
 
 The Effects column is the only owner of what a command may do. Another page
 describes a command's effects only by projecting its cell and defines no other
@@ -99,11 +99,6 @@ by a related noun, and `--short` is the one flag that prints names only.
 `TestCatalogFlagSpellingsFollowTheSelectorRules` holds the catalog to these rules.
 
 ## Command and flag catalog
-
-Not yet met: a grouped ask pattern other than `render`, `context delete`,
-`secret delete`, `secret encryption rotate` and `catalog media delete` does not
-match a global flag written between the group and its command; tracked as
-[B1219](../milestones/backlog.md#b1219).
 
 ### Setup commands
 

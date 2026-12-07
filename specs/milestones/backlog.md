@@ -25,7 +25,7 @@ Alias cell.
 | [B2047](#b2047) | split from B510, 2026-12-03 (X912) | defect | Workspace | The artifact, media, controller bundle and secret areas and the state root's own creation sync the parent of a directory they find | Found in the review of X912; no milestone depends on it: each window is microseconds wide and the winner's failed sync fails its own operation |
 | [B2035](#b2035) | new, 2026-12-02 (X893 review) | defect | State reconciliation | `status --history` verifies receipts against a directory's birth time, so a file-level restore cannot pass it | Relates to the unsupported restore of a store; the owner's policy on it decides the outcome |
 | [B2040](#b2040) | new, 2026-12-02 (D297) | defect | State reconciliation | A required-log write fault is admitted by free-space check, runs on reserved log space, cancels no sibling step and leaves a log gap record (audit 009 finding U6-01) | [D297](#d297) package G1.4 changed only the fault's wording ([X891](delivered.md#x891--a-waived-erase-the-required-log-fault-and-the-log-retention-say-what-the-code-does)) |
-| [B2010](#b2010) | new, 2026-12-02 (D296) | safety | Agent guidance | Codex ask rules prompt for a Bootwright command whatever flags precede it (audit 010 finding K16-F01) | No Codex rule form matches a flag before the command today |
+| [B2010](#b2010) | new, 2026-12-02 (D296) | safety | Agent guidance | The CLI refuses a flag before an asked command and the canonical command prompts under Codex rules | WP7.28 records delivery at Phase 7 integration |
 | [B1846](#b1846) | new, 2026-11-25 (X746 dependency audit) | enabling | Verification tooling | Retire vulnerable Ansible test-only pip, Pylint and floor pytest pins | The qualified ansible-test owns the pip and Pylint pins, and fixed pytest releases require Python 3.10 or newer |
 | [B1848](#b1848) | new, 2026-11-25 (X746 image scan) | enabling | Infrastructure services and Substrate | Qualify updated managed-service and emulated-BMC images with fewer high and critical findings | Digest changes move execution contracts and need capability-specific validation |
 | [B1611](#b1611) | new, 2026-11-18 (proxy audit) | product | Managed OS, Container cluster and State reconciliation | Observe installed proxy drift and support an owned transition between direct and proxy | Changing a completed installation needs a separate rollout and recovery contract |
@@ -268,7 +268,7 @@ Alias cell.
 | [B1211](#b1211) | new, 2026-11-07 (X323) | product | Machine and Substrate | A NIC's segment derived from the Networks its stack carries | Explicit `segmentRef` with the sole-segment default covers every input; derivation only saves authoring on multi-segment providers |
 | [B1212](#b1212) | new, 2026-11-07 (X323 review) | product | Network | Several subnets of one family on one Network | One subnet per family and one untagged Network per segment (D240 (1)) refuse two subnets on one untagged L2 domain; no tracked input needs it since libvirt-6-nodes-ceph-pools moved to VLAN 140 |
 | [B1217](#b1217) | new, 2026-11-08 (X326 review) | defect | Substrate, with Managed OS | The capacity gate attributes each publication to its own filesystem and reads a stage-scoped apply's completed installs | A mount below a per-context content root is unusual, and the owner's staged applies continue one operation |
-| [B1219](#b1219) | new, 2026-11-08 (X327 review) | safety | CLI, with agent guidance | Every grouped ask pattern also matches global flags written between the group and its command | Predates X327, which fixes only the `render` patterns; `TestDocsAskRuleCatchesGlobalFlagsBetweenAGroupAndItsCommand` holds that case |
+| [B1219](#b1219) | new, 2026-11-08 (X327 review) | safety | CLI, with agent guidance | The CLI refuses flags between grouped command words and the canonical form prompts under both rule files | WP7.28 records delivery at Phase 7 integration |
 | [B1226](#b1226) | new, 2026-11-08 (D244 (5)) | product | Reconciliation, with CLI | Operation events are also written to the system journal, by context, operation and block | `bootwright logs` (B1223) answers where to look; the journal duplicates `operation.jsonl` |
 | [B1227](#b1227) | new, 2026-11-08 (D244 (5)) | product | CLI | A JSON `apply` or `destroy` can stream its progress events | No machine consumer has asked; it changes the one-document contract of JSON output |
 | [B1229](#b1229) | new, 2026-11-09 (X332's review) | defect | Substrate | A provider host that stops defining managed Networks removes the refusal and firewall-ready units an earlier apply installed | The units stay owned and refuse only the subnets they held; the firewall-ready unit's gap predates X332 |
@@ -412,13 +412,13 @@ running and the log gap named. Parked because G1 changes only the wording.
 
 ### B2010
 
-**Owner:** Agent guidance. **Kind:** safety. **Requires:** none. **Definition:** Candidate.
-**Outcome:** a Codex ask rule prompts for a Bootwright command whatever flags are written before
-the command, so a flag-first spelling of an asked command cannot skip the owner's prompt. Audit
-010 finding K16-F01, recorded under [D296](#d296) with package WP1.25, which only states the
-limit in [AGENTS.md](../../AGENTS.md) ([X877](delivered.md#x877--agentsmd-states-that-a-codex-ask-rule-misses-a-flag-before-the-command)). **Exit evidence:** a rule test in
-which an asked command with a flag before it still prompts. Parked because no Codex rule form
-matches a flag before the command today.
+**Owner:** Agent guidance. **Kind:** safety. **Requires:** none.
+**Definition:** Specified in WP7.28 for audit 010 finding K16-F01, following
+[D296](#d296) and [X877](delivered.md#x877--agentsmd-states-that-a-codex-ask-rule-misses-a-flag-before-the-command).
+**Outcome:** a leading flag refuses before an asked command can run.
+**Exit evidence:** `TestEveryNonCanonicalSpellingIsAUsageRefusal` and
+`TestDocsAskRulesCoverEveryEffectfulCommand` in the
+[canonical command form](../cli.md#parsing-and-input-conventions).
 
 ### B1927
 
@@ -2958,17 +2958,11 @@ installed Machine's media are never counted twice.
 ### B1219
 
 **Owner:** CLI, with agent guidance. **Kind:** safety. **Requires:** X327.
-**Definition:** `Specified`, from the review of X327: the parser accepts
-inherited flags between a command group and its command, so
-`bootwright machine --context lab exec --name m -- id` runs `machine exec`, and
-an ask pattern of `.claude/settings.json` spelled `*machine exec*` does not
-match it; `secret show`, `cluster info --secrets`, the session, power and trust
-commands and `controller rebind` share the gap. Spell each grouped pattern with
-a wildcard between the group and its command, as X327 does for `render`, and
-list every grouped command in `askRuleGroupFlagCommands`. **Exit evidence:**
-`TestDocsAskRulesCoverEveryEffectfulCommand` checking the group-position form of
-every grouped command with effects. **Outcome:** no effectful command escapes
-its ask rule through a flag written after its group.
+**Definition:** Specified in WP7.28 following the review of X327.
+**Outcome:** an interleaved flag refuses before an asked command can run.
+**Exit evidence:** `TestEveryNonCanonicalSpellingIsAUsageRefusal` checks
+interleaved flags and `TestDocsAskRulesCoverEveryEffectfulCommand` checks the
+accepted command forms against both rule files.
 
 Owning text: [command and flag catalog](../cli/commands.md#command-and-flag-catalog).
 

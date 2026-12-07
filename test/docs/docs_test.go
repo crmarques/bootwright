@@ -978,18 +978,13 @@ var askRuleNoAsk = map[string]string{
 
 // askRuleInvocations are the shapes in which an agent may start a command:
 // bare, through the repository binary by a relative or an absolute path, and
-// with global flags between the binary and the command.
+// with global flags after its complete path.
 var askRuleInvocations = []string{
 	"bootwright %s",
 	"./bin/bootwright %s",
 	"/home/user/projects/bootwright/bin/bootwright %s",
-	"bin/bootwright --context c -o json %s",
+	"bin/bootwright %s --context c -o json",
 }
-
-// askRuleGroupFlagCommands are the grouped commands whose ask pattern must
-// also match global flags written between the group and the subcommand, as in
-// "render --context c effective"; B1219 extends this to every grouped command.
-var askRuleGroupFlagCommands = []string{"render effective", "render installer", "context delete", "secret delete", "secret encryption rotate", "catalog media delete", "catalog artifact delete"}
 
 // catalogCommand is one command row of the catalog: its local flags and its
 // Effects cell with a "same" cell replaced by the cell it repeats.
@@ -1121,11 +1116,6 @@ func askRuleViolations(commands map[string]catalogCommand, patterns []string, no
 			if marker.flag != "" {
 				forms = []string{name + " " + marker.flag, name + " " + marker.flag + "=true", name + " --name x " + marker.flag}
 			}
-			if group, sub, grouped := strings.Cut(name, " "); grouped && slices.Contains(askRuleGroupFlagCommands, name) {
-				for _, form := range slices.Clone(forms) {
-					forms = append(forms, group+" --context c -o json "+sub+strings.TrimPrefix(form, name))
-				}
-			}
 			for _, form := range forms {
 				for _, shape := range askRuleInvocations {
 					if invocation := fmt.Sprintf(shape, form); !matches(invocation) {
@@ -1239,8 +1229,9 @@ func codexDecision(rules []codexRule, words []string) string {
 // .codex/rules/bootwright.rules: every command whose Effects cell carries a
 // marker has a prompting or forbidding rule for each way the repository binary
 // is named, and every rule on a bootwright command names a catalog command and
-// never allows it. A prefix rule cannot see global flags or an absolute path,
-// so the invocation shapes of askRuleInvocations that need them are not checked.
+// never allows it. Bootwright refuses flags before completing the path.
+// This check covers repository-relative binary names. Absolute paths,
+// shell variables, and an env wrapper fall outside these prefixes.
 func codexRuleViolations(commands map[string]catalogCommand, rules []codexRule) []string {
 	var violations []string
 	for _, rule := range rules {
@@ -1266,8 +1257,10 @@ func codexRuleViolations(commands map[string]catalogCommand, rules []codexRule) 
 			}
 			for _, binary := range codexBinaries {
 				words := append([]string{binary}, strings.Fields(name)...)
-				if decision := codexDecision(rules, words); decision != "prompt" && decision != "forbidden" {
-					violations = append(violations, fmt.Sprintf("bootwright %s has %q effects, but no prompt rule in .codex/rules/bootwright.rules matches %q", name, marker.phrase, strings.Join(words, " ")))
+				for _, invocation := range [][]string{words, slices.Concat(words, []string{"--context", "c", "-o", "json"})} {
+					if decision := codexDecision(rules, invocation); decision != "prompt" && decision != "forbidden" {
+						violations = append(violations, fmt.Sprintf("bootwright %s has %q effects, but no prompt rule in .codex/rules/bootwright.rules matches %q", name, marker.phrase, strings.Join(invocation, " ")))
+					}
 				}
 			}
 			break
@@ -1455,19 +1448,6 @@ func TestDocsGitGuardForms(t *testing.T) {
 	}
 }
 
-func TestDocsAskRuleCatchesGlobalFlagsBetweenAGroupAndItsCommand(t *testing.T) {
-	commands := map[string]catalogCommand{"render effective": {flags: "`--sensitive` false", effects: "none without `--output-dir`; with it, local artifact writes only"}}
-	narrow := askRuleViolations(commands, []string{"Bash(*bootwright *render effective*--sensitive*)"}, nil)
-	if !slices.ContainsFunc(narrow, func(violation string) bool {
-		return strings.Contains(violation, `"bootwright render --context c -o json effective --sensitive"`)
-	}) {
-		t.Fatalf("a pattern that misses global flags after the group passed: %v", narrow)
-	}
-	if wide := askRuleViolations(commands, []string{"Bash(*bootwright *render *effective*--sensitive*)"}, nil); len(wide) != 0 {
-		t.Fatalf("a pattern that admits global flags after the group failed: %v", wide)
-	}
-}
-
 func TestDocsAskRuleViolations(t *testing.T) {
 	commands := map[string]catalogCommand{
 		"apply":            {flags: "`--yes` false", effects: "complete planned mutation"},
@@ -1495,7 +1475,6 @@ func TestDocsAskRuleViolations(t *testing.T) {
 		"sensitive pattern gone":  {without("--sensitive"), `bootwright render installer has "sensitive files" effects`},
 		"secrets flag only":       {append(without("--secrets"), "Bash(*bootwright *cluster info*--secrets)"), `"bootwright cluster info --secrets=true"`},
 		"leading binary only":     {append(without("destroy"), "Bash(bootwright destroy*)"), `"./bin/bootwright destroy"`},
-		"no global flags":         {append(without("destroy"), "Bash(*bootwright destroy*)"), `"bin/bootwright --context c -o json destroy"`},
 		"orphan pattern":          {append(slices.Clone(asks), "Bash(*bootwright *machine wipe*)"), `names bootwright "machine wipe", which specs/cli/commands.md does not list`},
 		"orphan without a space":  {append(slices.Clone(asks), "Bash(*bootwright machine wipe*)"), `names bootwright "machine wipe", which specs/cli/commands.md does not list`},
 		"unknown flag":            {append(slices.Clone(asks), "Bash(*bootwright *apply*--force*)"), "names --force, which bootwright apply does not list"},

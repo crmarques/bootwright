@@ -28,8 +28,8 @@ contract change; add future detail only when a requested feature needs it.
 Agents never run `ansible-playbook` against a host, or a Bootwright command the
 [catalog](specs/cli/commands.md#command-and-flag-catalog) marks as asked, unless
 the owner asks in the conversation; `.claude/settings.json` and
-`.codex/rules/bootwright.rules` ask before each. A Codex rule does not prompt
-for a flag before the command.
+`.codex/rules/bootwright.rules` ask before each. Codex rules miss absolute
+paths and shell variables.
 
 For every tracked edit, follow
 [code-implementation](.agents/skills/code-implementation/SKILL.md), the single
