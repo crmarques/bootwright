@@ -769,13 +769,15 @@ def test_trunks_refuse_while_br_netfilter_passes_bridged_frames(tmp_path, namesp
     interfaces.mkdir()
     if namespace is not None:
         proc.mkdir()
-        for family, value in zip(("iptables", "ip6tables"), namespace, strict=True):
+        assert len(namespace) == 2
+        for family, value in zip(("iptables", "ip6tables"), namespace):
             if value is not None:
                 (proc / ("bridge-nf-call-" + family)).write_text(value + "\n")
     if per_bridge is not None:
         path = interfaces / "br-lab" / "bridge"
         path.mkdir(parents=True)
-        for family, value in zip(("iptables", "ip6tables"), per_bridge, strict=True):
+        assert len(per_bridge) == 2
+        for family, value in zip(("iptables", "ip6tables"), per_bridge):
             if value is not None:
                 (path / ("nf_call_" + family)).write_text(value + "\n")
     refused = routing.bridge_netfilter({"trunks": trunks}, proc, interfaces)
