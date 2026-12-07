@@ -47,7 +47,7 @@ Each case is linked from exactly one place: the `E2E case` cell of a row of the
 or the [add-on acceptance profiles](../specs/add-on-coverage.md#acceptance-profiles),
 or the table below, for a case that qualifies no coverage profile. A profile
 with no case says `no e2e case`. `make docs-check` holds the links, and holds
-each runbook's `## Drills` section to the
+each runbook's `## Drills` and optional `## Facts` sections to the
 [Journey row](../docs/acceptance.md#journey-row) form.
 
 | Case | Why it has no coverage profile |
@@ -73,9 +73,9 @@ fill their disks, the published package tree, about the DVD's size (about
 15.5 GB for RHEL 9.8), and about 3 GB per installed guest, its installer image
 as the artifact server publishes it (about 1.5 GB) plus the copy staged in the
 provider's virtual-media pool ([B1213](../specs/milestones/delivered.md#x444--owner-acceptance-of-validated-operator-gates)).
-A 16-CPU, 32 GiB laptop leaves at most about 28 GiB
-available, so the cases marked "larger host" need one. Run one case at a time:
-they share the bridge `virbr-e2e`, the guest subnet `198.51.100.0/24` and the
+A 16-CPU, 32 GiB laptop leaves at most about 28 GiB available. Use a larger
+host for addons-df, addons-hub and the cases marked "larger host". Run one
+case at a time, since they share the bridge `virbr-e2e`, the guest subnet `198.51.100.0/24` and the
 service ports.
 
 ## Conventions

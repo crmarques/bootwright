@@ -60,6 +60,24 @@ var e2eRenders = map[string][]e2eRender{
 			"fdf.catalog.image=icr.io/cpopen/isf-data-foundation-catalog@sha256:2222222222222222222222222222222222222222222222222222222222222222",
 		)},
 	},
+	"lab-6-nodes-ocp-ceph-df": {
+		{name: "red hat catalog", sets: dataFoundationSubscription()},
+		{name: "ibm catalog", sets: append(dataFoundationSubscription(),
+			"fdf.subscription.source=ibm",
+			"fdf.catalog.image=icr.io/cpopen/isf-data-foundation-catalog@sha256:2222222222222222222222222222222222222222222222222222222222222222",
+		)},
+	},
+	"lab-3-nodes-ocp-hub": {
+		{name: "default", sets: []string{
+			"acm.subscription.channel=release-2.16",
+			"acm.subscription.startingCSV=advanced-cluster-management.v2.16.0",
+			"acm.mce.channel=stable-2.11",
+			"acm.mce.startingCSV=multicluster-engine.v2.11.0",
+			"gitops.subscription.channel=gitops-1.18",
+			"gitops.subscription.startingCSV=openshift-gitops-operator.v1.18.0",
+			"gitops.bootstrap.repoURL=https://git.example.test/platform/bootstrap.git",
+		}},
+	},
 	"lab-network-variants": {
 		{name: "default"},
 		{name: "fips", sets: []string{"security.fips=true"}},

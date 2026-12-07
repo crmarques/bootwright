@@ -1,0 +1,61 @@
+# Default input of the lab-3-nodes-ocp-hub case. Override keys with e2e/render.sh
+# --set or a --values file.
+
+host:
+  # The controller address the managed services bind and the guests reach;
+  # "auto" takes this host's default-route source address at render time.
+  address: auto
+  domain: e2e.example.test
+
+  upstreamDNS:
+    - 1.1.1.1
+
+  upstreamNTP:
+    - 162.159.200.1
+
+  # The NAT network Bootwright creates for the guests.
+  bridge: virbr-e2e
+  cidr: 198.51.100.0/24
+  gateway: 198.51.100.1
+  prefix: 24
+
+openshift:
+  version: 4.22.21
+
+# Three schedulable control-plane masters, no workers.
+guest:
+  addresses:
+    - 198.51.100.41
+    - 198.51.100.42
+    - 198.51.100.43
+  cpu: 8
+  memoryMiB: 24576
+  diskGiB: 120
+
+# The installer holds both virtual IPs with keepalived on the masters; they sit
+# inside host.cidr, apart from every guest, the gateway and the MetalLB pool.
+vips:
+  api: 198.51.100.50
+  ingress: 198.51.100.51
+
+# Select published pins from the same release and catalog used by the lab.
+acm:
+  subscription:
+    channel: ""
+    startingCSV: ""
+
+  mce:
+    channel: ""
+    startingCSV: ""
+
+gitops:
+  subscription:
+    channel: ""
+    startingCSV: ""
+
+  bootstrap:
+    repoURL: ""
+    targetRevision: main
+    path: clusters/compact
+    destinationNamespace: bootstrap-demo
+    clusterRole: bootwright-e2e-bootstrap

@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephConsumer
+metadata:
+  name: compact-storage
+
+spec:
+  clusterRef: ceph-e2e
+
+  dataFoundation:
+    rbdPoolRef: rbd-data
+    filesystemRef: files
+    objectGatewayRef: objects
+    cephxKeyType: {{ .Values.fdf.cephxKeyType }}

@@ -1,0 +1,35 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ClusterAddonBinding
+metadata:
+  name: compact-hub
+
+spec:
+  clusterRef: compact
+
+  packages:
+    acm:
+      subscription:
+        channel: {{ required "set acm.subscription.channel" .Values.acm.subscription.channel | quote }}
+        startingCSV: {{ required "set acm.subscription.startingCSV" .Values.acm.subscription.startingCSV | quote }}
+
+      mce:
+        channel: {{ required "set acm.mce.channel" .Values.acm.mce.channel | quote }}
+        startingCSV: {{ required "set acm.mce.startingCSV" .Values.acm.mce.startingCSV | quote }}
+
+    gitops:
+      subscription:
+        channel: {{ required "set gitops.subscription.channel" .Values.gitops.subscription.channel | quote }}
+        startingCSV: {{ required "set gitops.subscription.startingCSV" .Values.gitops.subscription.startingCSV | quote }}
+
+      bootstrap:
+        repoURL: {{ required "set gitops.bootstrap.repoURL" .Values.gitops.bootstrap.repoURL | quote }}
+        targetRevision: {{ .Values.gitops.bootstrap.targetRevision | quote }}
+        path: {{ .Values.gitops.bootstrap.path | quote }}
+        destinationNamespace: {{ .Values.gitops.bootstrap.destinationNamespace | quote }}
+        credentialsRef: bootstrap-repository
+
+        access:
+          clusterRole: {{ .Values.gitops.bootstrap.clusterRole | quote }}
+
+        sync:
+          automated: true

@@ -1,0 +1,134 @@
+# Default input of the lab-6-nodes-ocp-ceph-df case. Override keys with e2e/render.sh
+# --set or a --values file. fdf.subscription.channel and .startingCSV have no
+# default: a render without them fails with `required`.
+
+host:
+  # The controller address the managed services bind and the guests reach;
+  # "auto" takes this host's default-route source address at render time.
+  address: auto
+  domain: e2e.example.test
+
+  upstreamDNS:
+    - 1.1.1.1
+
+  upstreamNTP:
+    - 162.159.200.1
+
+  # The NAT network Bootwright creates for the guests.
+  bridge: virbr-e2e
+  cidr: 198.51.100.0/24
+  gateway: 198.51.100.1
+  prefix: 24
+
+openshift:
+  version: 4.22.21
+
+# Three schedulable control-plane masters, no workers.
+guest:
+  addresses:
+    - 198.51.100.41
+    - 198.51.100.42
+    - 198.51.100.43
+  cpu: 6
+  memoryMiB: 16384
+  diskGiB: 120
+
+# The installer holds both virtual IPs with keepalived on the masters; they sit
+# inside host.cidr, apart from every guest, the gateway and the MetalLB pool.
+vips:
+  api: 198.51.100.50
+  ingress: 198.51.100.51
+
+# Media names as added with `bootwright catalog media add --name`.
+rhel:
+  version: "9.8"
+  bootMedia: rhel-9.8-x86_64-boot.iso
+  dvdMedia: rhel-9.8-x86_64-dvd.iso
+
+# The Ceph guests rhel-01 to rhel-03, in this order. Each gets one virtual SSD
+# of osdDiskGiB GiB for its OSD.
+cephNodes:
+  addresses:
+    - 198.51.100.11
+    - 198.51.100.12
+    - 198.51.100.13
+
+  cpu: 4
+  memoryMiB: 13312
+  diskGiB: 60
+  osdDiskGiB: 80
+
+# IBM Storage Ceph. A release moves these together: release, packageVersion,
+# ansiblePackageVersion, image, callHome and the auxiliary images below. These
+# are the pins of the owner-accepted IBM Storage Ceph 9.9.1.2 run of
+# lab-3-nodes-ceph on 2026-11-03 (X289), its image by the digest it pulled.
+ceph:
+  release: 9.9.1.2
+  packageVersion: 20.2.1-405.el9cp
+  ansiblePackageVersion: 5.0.3-1.el9cp
+
+  # enabled for 20.2.x builds (9.9.1.2, 9.9.2.0); disabled for 20.1.0-221
+  # (9.9.0.3), whose Call Home is opt-in.
+  callHome: enabled
+
+  image:
+    base: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9
+    version: sha256:8dae4b5b8f07c7fa95bd1d68b22d4c1dd4c2d323d533d807dc1ceae4e329cb7f
+
+  # The guests' package repository for the release's RPMs.
+  repository:
+    id: ibm-storage-ceph-9
+    displayName: IBM Storage Ceph 9 packages
+    baseURL: https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/9/rhel9/x86_64/
+    gpgKeyURL: https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/RPM-GPG-KEY-IBM-CEPH
+
+  # Auxiliary images, authored as digests of the build above (D171): the
+  # prometheus digest that 9.9.1.2 run pulled. Only the prometheus service the
+  # CephConsumer admission requires is deployed here.
+  # Move it with ceph.image. The digest must identify the linux/amd64 platform
+  # manifest, not the image index; see e2e/lab-3-nodes-ceph/values.yaml.
+  images:
+    prometheus:
+      base: cp.icr.io/cp/ibm-ceph/prometheus
+      version: sha256:6483d0ca844408e25a0477bf8f0b2ba46105202a080fcf550ee9933189741bf2
+
+# IBM Fusion Data Foundation (the fdf package) in external mode over the Ceph
+# cluster above.
+fdf:
+  # The type of every CephX key the CephConsumer mints. The IBM Storage Ceph
+  # 9.9.x monitors allow only aes256k, and the consumer refuses a key type the
+  # monitor policy disallows before it mints anything (see
+  # .agents/knowledge/cephx-key-types.md, "Current native key evidence"). Data
+  # Foundation then needs a release that reads AES256K keys, per the IBM
+  # advisory cited there: on 4.22, 4.22.4 or later.
+  cephxKeyType: aes256k
+
+  # OLM channel and exact CSV of the odf-operator package. The channel is
+  # Data Foundation 4.22's, matching openshift.version; no default can supply
+  # the CSV: read the channel's head from
+  #   oc get packagemanifest odf-operator -n openshift-marketplace -o json
+  # (status.channels[].currentCSV) on a cluster of the same release and
+  # catalog, 4.22.4 or later. The render fails with `required` while it is
+  # empty.
+  subscription:
+    channel: stable-4.22
+    startingCSV: ""
+
+    # redhat-operators installs Red Hat OpenShift Data Foundation from the
+    # cluster's Red Hat catalog. ibm installs IBM Fusion Data Foundation through
+    # the owned catalog source isf-data-foundation-catalog below, and then the
+    # cluster declares a cp.icr.io login from the Secret ibm-registry.
+    source: redhat-operators
+
+  # Used only with source ibm: the IBM catalog image the operator chooses, by
+  # tag or digest, and the explicit priority of its catalog source.
+  catalog:
+    image: ""
+    priority: -110
+
+  # Make ocs-external-storagecluster-ceph-rbd the cluster's default
+  # StorageClass.
+  defaultStorageClass: false
+
+  # How long Bootwright waits for the operator and the StorageCluster.
+  timeout: 1h

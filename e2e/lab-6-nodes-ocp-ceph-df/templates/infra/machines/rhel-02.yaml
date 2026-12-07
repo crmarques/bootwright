@@ -1,0 +1,28 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: rhel-02
+
+spec:
+  hardware:
+    providerRef: lab-libvirt
+    profileRef: ceph
+
+    nics:
+      - name: enp1s0
+
+  os:
+    install:
+      profileRef: rhel
+
+  network:
+    configRef: lab-guests
+    installAddressRef: ip
+
+    addresses:
+      - name: fqdn
+        address: rhel-02.{{ .Values.host.domain }}
+
+      - name: ip
+        address: {{ index .Values.cephNodes.addresses 1 }}
+        interface: enp1s0
