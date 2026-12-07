@@ -288,7 +288,7 @@ func (s runHoldPower) Start(_ context.Context, request power.PowerRequest) (*pow
 	if request.Hold == nil {
 		return nil, io.ErrClosedPipe
 	}
-	if err := request.Hold.Keep(func() (io.Closer, error) { return s.output, nil }); err != nil {
+	if err := request.Hold.Keep(func() (func() error, error) { return s.output.Close, nil }); err != nil {
 		return nil, err
 	}
 	if s.cancel != nil {

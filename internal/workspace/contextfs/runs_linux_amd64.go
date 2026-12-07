@@ -5,7 +5,6 @@ package contextfs
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,7 +55,7 @@ func (r *lifecycleRun) OpenRun(ctx context.Context, hold *lifecycle.RunHold) (st
 		return "", state("bounded run output requires a hold")
 	}
 	var output string
-	err := hold.Keep(func() (io.Closer, error) {
+	err := hold.Keep(func() (func() error, error) {
 		if err := r.runs.available(ctx, true); err != nil {
 			return nil, err
 		}
@@ -76,7 +75,7 @@ func (r *lifecycleRun) OpenRun(ctx context.Context, hold *lifecycle.RunHold) (st
 			return nil, state("bounded lifecycle run capability has closed")
 		}
 		output = name
-		return run, nil
+		return run.Close, nil
 	})
 	if errors.Is(err, lifecycle.ErrRunHoldClosed) {
 		err = state(err.Error())

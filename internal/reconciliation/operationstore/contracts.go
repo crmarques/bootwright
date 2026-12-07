@@ -3,7 +3,15 @@ package operationstore
 import (
 	"context"
 	"time"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
+
+// LineageReader reads the frozen operation and plan.
+type LineageReader interface {
+	ReadOperation(context.Context, string) (Operation, error)
+	ReadPlan(context.Context, string) (reconciliation.Plan, error)
+}
 
 type Entry struct {
 	Name      string

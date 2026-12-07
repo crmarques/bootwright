@@ -28,7 +28,7 @@ func applicationValues() packageSymbols {
 		"internal/workspace/contexts":       {"Configuration": true, "Damage": true},
 		"internal/workspace/catalogpurge":   {"Kind": true, "Entry": true},
 		// A frozen installation request owns bytes and derivations, with no service.
-		"internal/managedos/installation": {"Request": true, "DetailRefusal": true},
+		"internal/managedos/installation": {"Request": true},
 		// ScopedFailure is the failure value a dependency adapter raises for
 		// its caller's scope to render; it binds no replaceable service.
 		"internal/controller/prerequisites": {"ScopedFailure": true},
@@ -51,11 +51,14 @@ func applicationValues() packageSymbols {
 		// the engine reports and a presenter or log reads, and the closed cause
 		// an unknown observation carries, binding no service. Facts is what a
 		// capability answers about one block's hosts.
-		"internal/reconciliation/lifecycle": {"Probe": true, "Quiescence": true, "KeptHostAnswer": true, "ByteProgress": true, "ByteMeter": true, "UnknownCause": true, "Facts": true},
+		// History is a read result. RunHold owns the output releases passed
+		// to one invocation, with the workspace providing its files.
+		// Execution carries an invocation. DetailRefusal carries its diagnostic.
+		"internal/reconciliation/lifecycle": {"Probe": true, "Quiescence": true, "KeptHostAnswer": true, "ByteProgress": true, "ByteMeter": true, "UnknownCause": true, "Facts": true, "History": true, "RunHold": true, "Execution": true, "DetailRefusal": true},
 		// The two private records an operation opens and hands to the work it
 		// is recording. Each is an owned handle over the area it was opened
-		// from, not a replaceable service.
-		"internal/reconciliation/operationstore": {"Log": true, "AdapterOutput": true, "InvocationOutcome": true},
+		// from. OutputRef is the validated address of a recorded output.
+		"internal/reconciliation/operationstore": {"Log": true, "AdapterOutput": true, "InvocationOutcome": true, "OutputRef": true},
 	}
 }
 

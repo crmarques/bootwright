@@ -77,7 +77,8 @@ func replacedProofs(ctx context.Context, store recordReader, held lineage, opera
 	}
 	for _, replaced := range members {
 		member := readLineageMember(replaced)
-		id, frozen := member.operation.ID, member.plan
+		id := member.operation.ID
+		frozen, _ := member.record()
 		if own, found := frozen.Block(block.ID); found {
 			if carry && len(preparations) == 0 && own.RequestDigest == block.RequestDigest {
 				preparations, err = attemptPreparations(ctx, store, id, own.ID)

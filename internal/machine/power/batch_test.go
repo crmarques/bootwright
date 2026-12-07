@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"reflect"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -428,8 +426,8 @@ func TestEveryPowerRunIsKeptByTheCommandsHold(t *testing.T) {
 			if len(runtime.holds) != count || slices.ContainsFunc(runtime.holds, func(got *lifecycle.RunHold) bool { return got != hold }) {
 				t.Fatalf("the caller's hold %p did not receive all %d runs: %v", hold, count, runtime.holds)
 			}
-			if err := hold.Keep(func() (io.Closer, error) {
-				return io.NopCloser(strings.NewReader("")), nil
+			if err := hold.Keep(func() (func() error, error) {
+				return func() error { return nil }, nil
 			}); err != nil {
 				t.Fatalf("power released the caller's hold: %v", err)
 			}

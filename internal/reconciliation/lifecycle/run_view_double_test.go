@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"sync"
 	"sync/atomic"
 )
@@ -66,7 +65,7 @@ func (v *testView) OpenRun(ctx context.Context, hold *RunHold) (string, error) {
 		return "", err
 	}
 	var output string
-	err := hold.Keep(func() (io.Closer, error) {
+	err := hold.Keep(func() (func() error, error) {
 		area := held.memoryArea
 		area.mutex.Lock()
 		defer area.mutex.Unlock()
@@ -91,7 +90,7 @@ func (v *testView) OpenRun(ctx context.Context, hold *RunHold) (string, error) {
 		ledger.opened = append(ledger.opened, name)
 		ledger.holders[name] = &holder.closed
 		output = name
-		return holder, nil
+		return holder.Close, nil
 	})
 	return output, err
 }

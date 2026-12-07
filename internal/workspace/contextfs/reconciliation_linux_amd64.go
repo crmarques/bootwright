@@ -368,13 +368,11 @@ func (t *transaction) OwnedObjects(ctx context.Context, name string) ([]contexts
 	live := func() bool { return active }
 	records := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, active: live, readOnly: true}
 	logs := &operationArea{store: t.store, subtree: operationLogs, context: dir, name: name, active: live, readOnly: true, logged: true}
-	var store lifecycle.OperationStore
-	if makeStore := t.store.options.Operations; makeStore != nil {
-		store = makeStore(records, logs)
-	} else {
-		store = operationstore.New(records, logs, nil)
+	makeStore := t.store.options.Operations
+	if makeStore == nil {
+		return nil, state("the context store has no operation reader for its owned inventory")
 	}
-	inventory, err := lifecycle.ReadInventory(ctx, store)
+	inventory, err := lifecycle.ReadInventory(ctx, makeStore(records, logs))
 	if err != nil {
 		if operationstore.RecordUnreadable(err) || slices.ContainsFunc(diagnostics.Of(err), func(reported diagnostics.Diagnostic) bool {
 			return reported.Cause == diagnostics.CauseRecords && reported.Recovery == diagnostics.RecoveryAbandonContext ||

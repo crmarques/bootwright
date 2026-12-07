@@ -3,7 +3,6 @@ package lifecycle
 import (
 	"context"
 	"errors"
-	"io"
 	"path"
 	"strings"
 	"sync"
@@ -33,7 +32,7 @@ type RuntimeRequest struct {
 // until the invocation's result has been written.
 type RunHold struct {
 	mutex    sync.Mutex
-	files    []io.Closer
+	releases []func() error
 	released bool
 }
 
@@ -43,17 +42,17 @@ var ErrRunHoldClosed = errors.New("bounded run output hold has closed")
 
 // Keep opens an output while the hold is live and retains it until release.
 // The hold owns the newly opened file once open returns it successfully.
-func (h *RunHold) Keep(open func() (io.Closer, error)) error {
+func (h *RunHold) Keep(open func() (func() error, error)) error {
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 	if h.released {
 		return ErrRunHoldClosed
 	}
-	file, err := open()
+	release, err := open()
 	if err != nil {
 		return err
 	}
-	h.files = append(h.files, file)
+	h.releases = append(h.releases, release)
 	return nil
 }
 
@@ -64,10 +63,10 @@ func (h *RunHold) Release() {
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 	h.released = true
-	for _, file := range h.files {
-		_ = file.Close()
+	for _, release := range h.releases {
+		_ = release()
 	}
-	h.files = nil
+	h.releases = nil
 }
 
 type Drive struct {

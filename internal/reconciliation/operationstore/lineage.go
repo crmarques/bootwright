@@ -7,12 +7,6 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-// LineageReader reads the frozen identity and plan of an operation.
-type LineageReader interface {
-	ReadOperation(context.Context, string) (Operation, error)
-	ReadPlan(context.Context, string) (reconciliation.Plan, error)
-}
-
 // LineageMember identifies an apply or removal and the part of its frozen plan
 // that contributes to the lineage. A completed staged destroy contributes its
 // take-back list without its executable removal plan.
@@ -24,13 +18,16 @@ type LineageMember struct {
 
 // Lineage uses non-replacing reads when a store sizes a prospective removal.
 func (s *Store) Lineage(ctx context.Context, head Operation, plan reconciliation.Plan) ([]LineageMember, error) {
-	return WalkLineage(ctx, retainedLineageReads{s}, head, plan)
+	return WalkLineage(ctx, retainedLineageReads{LineageReader: s, read: s.readOperation}, head, plan)
 }
 
-type retainedLineageReads struct{ *Store }
+type retainedLineageReads struct {
+	LineageReader
+	read func(context.Context, string) (Operation, []byte, error)
+}
 
 func (s retainedLineageReads) ReadOperation(ctx context.Context, id string) (Operation, error) {
-	operation, _, err := s.readOperation(ctx, id)
+	operation, _, err := s.read(ctx, id)
 	return operation, err
 }
 

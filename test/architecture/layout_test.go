@@ -109,13 +109,14 @@ func TestServicePackagesFollowTheFileConvention(t *testing.T) {
 func TestCLIImportsOnlyServicePackagesAndSharedValues(t *testing.T) {
 	roles := packageRoles()
 	allowed := map[string]bool{
-		"github.com/crmarques/bootwright/api/v1alpha1":          true,
-		"github.com/crmarques/bootwright/internal/availability": true,
-		"github.com/crmarques/bootwright/internal/confirm":      true,
-		"github.com/crmarques/bootwright/internal/diagnostics":  true,
-		"github.com/crmarques/bootwright/internal/machine":      true,
-		"github.com/crmarques/bootwright/internal/secrets":      true,
-		"github.com/crmarques/bootwright/internal/trust":        true,
+		"github.com/crmarques/bootwright/api/v1alpha1":            true,
+		"github.com/crmarques/bootwright/internal/availability":   true,
+		"github.com/crmarques/bootwright/internal/confirm":        true,
+		"github.com/crmarques/bootwright/internal/diagnostics":    true,
+		"github.com/crmarques/bootwright/internal/machine":        true,
+		"github.com/crmarques/bootwright/internal/reconciliation": true,
+		"github.com/crmarques/bootwright/internal/secrets":        true,
+		"github.com/crmarques/bootwright/internal/trust":          true,
 	}
 	allowed["github.com/crmarques/bootwright/internal/infrastructureservices/artifactcatalog"] = true
 	const module = "github.com/crmarques/bootwright/"
