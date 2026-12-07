@@ -23,6 +23,8 @@ def remaining(observation):
         names.append("container")
     if observation.get("contentRoot"):
         names.append("contentRoot")
+    if observation.get("claimHeld"):
+        names.append("claimHeld")
     return names
 
 
@@ -73,7 +75,7 @@ def managed_unit_capability(name, subject, refusals, list_key, entry, projection
         """Presence evidence; a service that started before a file it runs from runs an earlier one."""
         if len(entries) > MAX_ENTRIES:
             raise ValueError("%s count" % list_key)
-        return ordered({
+        evidence = {
             "absent": False,
             "container": str(observation.get("container", "")),
             "contentRoot": bool(observation.get("contentRoot", False)),
@@ -86,7 +88,10 @@ def managed_unit_capability(name, subject, refusals, list_key, entry, projection
             "request": adapter_protocol.request_digest(request_digest),
             "startedAfterFiles": bool(observation.get("startedAfterFiles", False)),
             "unit": str(observation.get("unit", "")),
-        })
+        }
+        if observation.get("claimHeld"):
+            evidence["claimHeld"] = True
+        return ordered(evidence)
 
     def absence(observation, request_digest):
         gone = (
@@ -94,6 +99,7 @@ def managed_unit_capability(name, subject, refusals, list_key, entry, projection
             and not observation.get("container")
             and not observation.get("containerPresent")
             and not observation.get("contentRoot")
+            and not observation.get("claimHeld")
         )
         return ordered({
             "absent": True,

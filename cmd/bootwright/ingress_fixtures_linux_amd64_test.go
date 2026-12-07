@@ -194,7 +194,7 @@ func selectedIngressImages(t *testing.T, fixture ingressFixture) []ceph.Auxiliar
 func planIngressFixture(t *testing.T, state *compilation.State, name string) reconciliation.Plan {
 	t.Helper()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	input := lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: name}, State: state, Controller: "controller"}
+	input := lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: name}, State: state, Controller: "controller"}
 	var definitions []reconciliation.BlockDefinition
 	for _, binding := range resolver.Bindings() {
 		capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)

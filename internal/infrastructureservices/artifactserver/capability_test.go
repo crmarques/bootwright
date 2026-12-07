@@ -40,7 +40,7 @@ func planInput(t *testing.T, verb reconciliation.Verb, objects ...api.Object) li
 	catalog := catalogOf(objects...)
 	return lifecycle.PlanInput{
 		Verb:       verb,
-		Context:    lifecycle.ContextIdentity{Name: testContext, Revision: "rev-1"},
+		Context:    lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner, Revision: "rev-1"},
 		State:      compilation.NewState(catalog, catalog, nil),
 		Controller: "controller",
 	}
@@ -209,7 +209,7 @@ func execution(t *testing.T, material secrets.Material) lifecycle.Execution {
 		t.Fatal(err)
 	}
 	return lifecycle.Execution{
-		Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0],
+		ApplyOperation: testCreator, Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0],
 		Material: map[string]secrets.Material{"artifact-server-tls": material},
 	}
 }
@@ -443,6 +443,9 @@ func TestDestroyRequiresPositiveAbsence(t *testing.T) {
 	}
 	if runner.requests[0].Operation != "destroy" {
 		t.Fatalf("adapter operation = %q", runner.requests[0].Operation)
+	}
+	if runner.requests[0].MaterialValues["creator"] != testCreator || request.Identity.OwnershipID != testOwner {
+		t.Fatal("the removal did not preserve the original owner and creator")
 	}
 	present := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: presenceEvidence(request, call.Block.RequestDigest, fingerprint)}}
 	result, err = New(present, fixedClock{}).Destroy(context.Background(), call)

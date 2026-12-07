@@ -50,6 +50,7 @@ func serviceHostPorts(catalog api.Catalog) ([]hostfirewall.HostPortRequirement, 
 		return nil, err
 	}
 	var requirements []hostfirewall.HostPortRequirement
+	identity := lifecycle.ContextIdentity{Name: "firewall-requirements"}
 	add := func(host, publisher string, addresses []string, ports []hostfirewall.HostPort) {
 		if !machine.ManagesFirewall(catalog, host) {
 			return
@@ -65,7 +66,7 @@ func serviceHostPorts(catalog api.Catalog) ([]hostfirewall.HostPortRequirement, 
 		requirements = append(requirements, hostfirewall.HostPortRequirement{Machine: host, Publisher: publisher, Addresses: slices.Compact(addresses), Ports: ports})
 	}
 	for _, definition := range managedServiceDefinitions() {
-		requests, err := managedservice.NewCapability(definition, nil).Requests(catalog, controller, "firewall-requirements")
+		requests, err := managedservice.NewCapability(definition, nil).Requests(catalog, controller, identity)
 		if err != nil {
 			return nil, err
 		}
@@ -80,7 +81,7 @@ func serviceHostPorts(catalog api.Catalog) ([]hostfirewall.HostPortRequirement, 
 			add(request.Placement.Machine, request.Identity.Block, request.ProbeTargets(), ports)
 		}
 	}
-	requests, err := artifactserver.Requests(catalog, controller, "firewall-requirements")
+	requests, err := artifactserver.Requests(catalog, controller, identity)
 	if err != nil {
 		return nil, err
 	}

@@ -225,7 +225,7 @@ func TestLabSNOExamplePlansTheWholeGraph(t *testing.T) {
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 	input := lifecycle.PlanInput{
 		Verb: reconciliation.Apply, State: state, Controller: "controller",
-		Context: lifecycle.ContextIdentity{Name: "lab-sno"},
+		Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-sno"},
 	}
 	if unsupported := lifecycle.Unsupported(resolver, state, effectBearing); len(unsupported) != 0 {
 		t.Fatalf("the example declares objects no capability claims: %v", unsupported)

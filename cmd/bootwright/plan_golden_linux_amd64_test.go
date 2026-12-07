@@ -465,7 +465,7 @@ func TestLabServicesRemovalOnlyRemovesAndCloses(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 	state, _ := compileAcceptance(t, exampleDirectory(t, "lab-services"))
-	planned, err := lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{Name: "lab-services"}, state, nil)
+	planned, err := lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-services"}, state, nil)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}

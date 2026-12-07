@@ -22,6 +22,10 @@ import (
 )
 
 const testContext = "lab"
+const testOwner = "ctx-cccccccccccccccccccccccccccccccc"
+const testCreator = "op-dddddddddddddddddddddddddddddddd"
+
+var testIdentity = lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner}
 
 func field(name string, value api.Value) api.FieldValue {
 	return api.FieldValue{Name: name, Value: value}
@@ -74,11 +78,14 @@ func firstCode(err error) string {
 
 func TestRequestsDeriveTheFrozenLocalPlacement(t *testing.T) {
 	capability := NewCapability(testDefinition(), nil)
-	requests, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testContext)
+	requests, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testIdentity)
 	if err != nil || len(requests) != 1 {
 		t.Fatalf("requests = %+v (%v)", requests, err)
 	}
 	request := requests[0]
+	if request.Identity.OwnershipID != testOwner {
+		t.Fatalf("ownership ID = %q", request.Identity.OwnershipID)
+	}
 	if request.Placement.Connection != machineref.ConnectionLocal || request.Placement.Machine != "controller" {
 		t.Fatalf("placement = %+v", request.Placement)
 	}
@@ -100,7 +107,7 @@ func TestRequestsDeriveTheFrozenLocalPlacement(t *testing.T) {
 // unchanged and refuse anything a reader could interpret differently.
 func TestRequestCanonicalFormIsStableAndOrdered(t *testing.T) {
 	capability := NewCapability(testDefinition(), nil)
-	requests, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testContext)
+	requests, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +154,7 @@ func TestSSHPlacementRequiresKeyAndHostKeyAndClaimsOnItsHostAlone(t *testing.T) 
 	capability := NewCapability(testDefinition(), nil)
 	plan, err := capability.Plan(context.Background(), lifecycle.PlanInput{
 		Verb: reconciliation.Apply, Controller: "controller",
-		Context: lifecycle.ContextIdentity{Name: testContext},
+		Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State:   compilation.NewState(catalogOf(controller(), remote, placed), catalogOf(controller(), remote, placed), nil),
 	})
 	if err != nil || len(plan.Definitions) != 1 {
@@ -171,7 +178,7 @@ func TestSSHPlacementRequiresKeyAndHostKeyAndClaimsOnItsHostAlone(t *testing.T) 
 			field("auth", api.MapValue(field("operatorIdentity", api.MapValue()))),
 		)))),
 	))
-	if _, err := capability.Requests(catalogOf(controller(), unusable, placed), "controller", testContext); err == nil {
+	if _, err := capability.Requests(catalogOf(controller(), unusable, placed), "controller", testIdentity); err == nil {
 		t.Fatal("operator SSH identity was accepted for managed service placement")
 	}
 }
@@ -179,12 +186,12 @@ func TestSSHPlacementRequiresKeyAndHostKeyAndClaimsOnItsHostAlone(t *testing.T) 
 func TestImageSelectionRequiresADigestPin(t *testing.T) {
 	capability := NewCapability(testDefinition(), nil)
 	tagged := service(api.Proxy, "lab-proxy", field("image", api.MapValue(text("public", "docker.io/library/squid:6"))))
-	if _, err := capability.Requests(catalogOf(controller(), tagged), "controller", testContext); firstCode(err) != "api.value" {
+	if _, err := capability.Requests(catalogOf(controller(), tagged), "controller", testIdentity); firstCode(err) != "api.value" {
 		t.Fatalf("a floating tag was accepted: %v", err)
 	}
 	pinned := service(api.Proxy, "lab-proxy", field("image", api.MapValue(
 		text("local", "registry.lab.example.test/squid@sha256:"+strings.Repeat("b", 64)))))
-	requests, err := capability.Requests(catalogOf(controller(), pinned), "controller", testContext)
+	requests, err := capability.Requests(catalogOf(controller(), pinned), "controller", testIdentity)
 	if err != nil || !strings.HasSuffix(requests[0].Image, strings.Repeat("b", 64)) {
 		t.Fatalf("image = %+v (%v)", requests, err)
 	}
@@ -192,7 +199,7 @@ func TestImageSelectionRequiresADigestPin(t *testing.T) {
 
 func TestReservationKeysCoverTheUnitPathAndSocket(t *testing.T) {
 	capability := NewCapability(testDefinition(), nil)
-	requests, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testContext)
+	requests, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +219,7 @@ func TestReservationKeysCoverTheUnitPathAndSocket(t *testing.T) {
 		text("bindAddress", "0.0.0.0"), field("port", api.IntegerValue("3128")),
 		field("endpoints", api.ListValue(api.MapValue(text("name", "ip"), text("addressRef", "ip")))),
 	))
-	requests, err = capability.Requests(catalogOf(controller(), wildcard), "controller", testContext)
+	requests, err = capability.Requests(catalogOf(controller(), wildcard), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +287,7 @@ func TestAServiceBoundToAManagedBridgeRequiresItsProvider(t *testing.T) {
 			catalog := catalogOf(append([]api.Object{host, bound(test.bind, test.endpoint)}, test.provider...)...)
 			plan, err := NewCapability(testDefinition(), nil).Plan(context.Background(), lifecycle.PlanInput{
 				Verb: reconciliation.Apply, Controller: "controller",
-				Context: lifecycle.ContextIdentity{Name: testContext},
+				Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 				State:   compilation.NewState(catalog, catalog, nil),
 			})
 			if err != nil || len(plan.Definitions) != 1 {
@@ -323,7 +330,7 @@ func TestAServiceBoundToAManagedBridgeRequiresItsProvider(t *testing.T) {
 func TestRequestsRefuseAnInvalidContextName(t *testing.T) {
 	capability := NewCapability(testDefinition(), nil)
 	for _, name := range []string{"", "Lab", "-lab", "lab-", "lab/other", strings.Repeat("c", 64)} {
-		if _, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", name); err == nil {
+		if _, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", lifecycle.ContextIdentity{Name: name, OwnershipID: testOwner}); err == nil {
 			t.Fatalf("context name %q was accepted", name)
 		}
 	}
@@ -331,7 +338,7 @@ func TestRequestsRefuseAnInvalidContextName(t *testing.T) {
 
 func TestPresenceRequiresEveryDeclaredAnswer(t *testing.T) {
 	capability := NewCapability(testDefinition(), nil)
-	requests, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testContext)
+	requests, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +418,7 @@ func TestAbsenceRequiresEveryOwnedResourceGone(t *testing.T) {
 // and a service all present whose listener stays silent is ours and not yet
 // ready rather than something no observation can prove.
 func TestPartialRequiresSomethingThisContextOwns(t *testing.T) {
-	requests, err := NewCapability(testDefinition(), nil).Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testContext)
+	requests, err := NewCapability(testDefinition(), nil).Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +475,7 @@ func TestPartialRequiresSomethingThisContextOwns(t *testing.T) {
 func TestAnApplyObservationReadsAPresentServiceWithASilentListenerAsPartial(t *testing.T) {
 	catalog := catalogOf(controller(), service(api.Proxy, "lab-proxy"))
 	plan, err := NewCapability(testDefinition(), nil).Plan(context.Background(), lifecycle.PlanInput{
-		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 	})
 	if err != nil {
@@ -478,7 +485,7 @@ func TestAnApplyObservationReadsAPresentServiceWithASilentListenerAsPartial(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	call := lifecycle.Execution{Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}
+	call := lifecycle.Execution{ApplyOperation: testCreator, Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}
 	request, err := DecodeRequest(call.Block.Request, testDefinition().Version)
 	if err != nil {
 		t.Fatal(err)
@@ -537,7 +544,7 @@ func (r *scriptedRunner) Run(_ context.Context, request lifecycle.RunRequest) (l
 func TestARemovalObservationReadsWhatTheRemovalProves(t *testing.T) {
 	catalog := catalogOf(controller(), service(api.Proxy, "lab-proxy"))
 	plan, err := NewCapability(testDefinition(), nil).Plan(context.Background(), lifecycle.PlanInput{
-		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 	})
 	if err != nil {
@@ -547,7 +554,7 @@ func TestARemovalObservationReadsWhatTheRemovalProves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	call := lifecycle.Execution{Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}
+	call := lifecycle.Execution{ApplyOperation: testCreator, Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}
 	request, err := DecodeRequest(call.Block.Request, testDefinition().Version)
 	if err != nil {
 		t.Fatal(err)
@@ -814,7 +821,7 @@ func TestClientsAdmitOnlyInstallNetworksAndDeclaredHosts(t *testing.T) {
 func TestAnApplyHandsTheRunnerItsForeignListenerRefusal(t *testing.T) {
 	catalog := catalogOf(controller(), service(api.Proxy, "lab-proxy"))
 	plan, err := NewCapability(testDefinition(), nil).Plan(context.Background(), lifecycle.PlanInput{
-		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 	})
 	if err != nil {
@@ -824,15 +831,23 @@ func TestAnApplyHandsTheRunnerItsForeignListenerRefusal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	call := lifecycle.Execution{Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}
+	call := lifecycle.Execution{ApplyOperation: testCreator, Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}
 	request, err := DecodeRequest(call.Block.Request, testDefinition().Version)
 	if err != nil {
 		t.Fatal(err)
 	}
 	reason := "foreign-listener-" + infrastructureservices.FormatPort(request.Port)
 	recorder := &scriptedRunner{err: errors.New("unused")}
+	unattributed := call
+	unattributed.ApplyOperation = ""
+	if _, err := NewCapability(testDefinition(), recorder).Apply(context.Background(), unattributed); err == nil || len(recorder.requests) != 0 {
+		t.Fatalf("an unattributed request reached the adapter (%v)", err)
+	}
 	if _, err := NewCapability(testDefinition(), recorder).Apply(context.Background(), call); err == nil {
 		t.Fatal("a failed run was accepted")
+	}
+	if len(recorder.requests) != 1 || recorder.requests[0].MaterialValues["creator"] != testCreator {
+		t.Fatal("the runner did not receive the original creator")
 	}
 	if len(recorder.requests) != 1 || len(recorder.requests[0].Refusals) != 6 || recorder.requests[0].Refusals["content-unpublished"] == nil || recorder.requests[0].Refusals[reason] == nil || recorder.requests[0].Refusals["unassigned-bind-address-"+infrastructureservices.FormatPort(request.Port)] == nil {
 		t.Fatalf("the runner was handed refusals %v, want foreign and unassigned socket refusals", recorder.requests[0].Refusals)
@@ -870,7 +885,7 @@ func TestAnApplyHandsTheRunnerItsForeignListenerRefusal(t *testing.T) {
 func TestAnObservationReturnsTheRunnersFailure(t *testing.T) {
 	catalog := catalogOf(controller(), service(api.Proxy, "lab-proxy"))
 	plan, err := NewCapability(testDefinition(), nil).Plan(context.Background(), lifecycle.PlanInput{
-		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 	})
 	if err != nil {
@@ -881,7 +896,7 @@ func TestAnObservationReturnsTheRunnersFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	logged := 0
-	call := lifecycle.Execution{Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0], Log: func(context.Context, operationstore.LogRecord) error {
+	call := lifecycle.Execution{ApplyOperation: testCreator, Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0], Log: func(context.Context, operationstore.LogRecord) error {
 		logged++
 		return nil
 	}}
@@ -913,7 +928,7 @@ func TestTwoDefinitionsOfOneKindPlanEachObjectExactlyOnce(t *testing.T) {
 	planned := map[string][]string{}
 	for _, definition := range []Definition{squid, other} {
 		plan, err := NewCapability(definition, nil).Plan(context.Background(), lifecycle.PlanInput{
-			Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+			Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 			State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 		})
 		if err != nil {
@@ -951,7 +966,7 @@ func TestAnApplyOnAnSSHPlacementHandsTheRunnerItsContainerRuntimeRefusal(t *test
 	))
 	catalog := catalogOf(controller(), remote, placed)
 	input := lifecycle.PlanInput{
-		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 	}
 	plan, err := NewCapability(testDefinition(), nil).Plan(context.Background(), input)
@@ -971,7 +986,7 @@ func TestAnApplyOnAnSSHPlacementHandsTheRunnerItsContainerRuntimeRefusal(t *test
 		t.Fatal(err)
 	}
 	block, _ := frozen.Block(plan.Definitions[0].ID)
-	call := lifecycle.Execution{Operation: "op-1", Attempt: 1, Block: block}
+	call := lifecycle.Execution{ApplyOperation: testCreator, Operation: "op-1", Attempt: 1, Block: block}
 	recorder := &scriptedRunner{err: errors.New("unused")}
 	if _, err := NewCapability(testDefinition(), recorder).Apply(context.Background(), call); err == nil {
 		t.Fatal("a failed run was accepted")
@@ -1022,7 +1037,7 @@ func TestAServiceOnAProviderHostMachineReachedOverSSHRequiresTheHostBlock(t *tes
 	} {
 		catalog := catalogOf(controller(), remote, hosted(test.host), placed(test.machine))
 		plan, err := NewCapability(testDefinition(), nil).Plan(context.Background(), lifecycle.PlanInput{
-			Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+			Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 			State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 		})
 		if err != nil || len(plan.Definitions) != 1 {
@@ -1037,7 +1052,7 @@ func TestAServiceOnAProviderHostMachineReachedOverSSHRequiresTheHostBlock(t *tes
 func TestADestroyRefusesAHeldSocketAsAFailedRemoval(t *testing.T) {
 	catalog := catalogOf(controller(), service(api.Proxy, "lab-proxy"))
 	plan, err := NewCapability(testDefinition(), nil).Plan(context.Background(), lifecycle.PlanInput{
-		Verb: reconciliation.Destroy, Context: lifecycle.ContextIdentity{Name: testContext},
+		Verb: reconciliation.Destroy, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 	})
 	if err != nil {
@@ -1047,7 +1062,7 @@ func TestADestroyRefusesAHeldSocketAsAFailedRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	call := lifecycle.Execution{Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}
+	call := lifecycle.Execution{ApplyOperation: testCreator, Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}
 	request, err := DecodeRequest(call.Block.Request, testDefinition().Version)
 	if err != nil {
 		t.Fatal(err)

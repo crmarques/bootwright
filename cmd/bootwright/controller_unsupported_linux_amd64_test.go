@@ -58,7 +58,7 @@ func TestUnsupportedControllerShapesRefuseBeforeRegistration(t *testing.T) {
 			}
 			_, err := capability.Plan(context.Background(), lifecycle.PlanInput{
 				Verb: reconciliation.Apply, State: state, Controller: "controller",
-				Context: lifecycle.ContextIdentity{Name: "lab-rhel"},
+				Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-rhel"},
 			})
 			reported := diagnostics.Of(err)
 			if len(reported) != 1 || reported[0].Code != "controller.unsupported" || reported[0].Message != test.reason || reported[0].Remediation != test.remedy {

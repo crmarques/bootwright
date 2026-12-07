@@ -1,5 +1,5 @@
 # content digests
-content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 content ceph-export-v1 779a3fd693839b85bcc6923373b06badd2d0a3562e91968f5a8a61d48caa95a6
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content machine-baremetal-v1 6e57381a45700b2ebe2c119278761057eea0347af980ff6f84c5b759b3e43ed8
@@ -37,7 +37,7 @@ block controller-prerequisites
   group publish-clients machines controller
   group verify-clients machines controller
 block artifact-server-artifact-server
-  managed-service ArtifactServer/artifact-server artifact-server-nginx-v1 stage infrastructure-services request 262483e2d9785e2d
+  managed-service ArtifactServer/artifact-server artifact-server-nginx-v1 stage infrastructure-services request 7055182e5003f43b
   depends controller-prerequisites os-firewall-controller os-firewall-prepare-controller
   impact create-container-unit bootwright-physical-tiebreaker-signon-artifacts-artifact-server
   impact create-path /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server
@@ -972,7 +972,7 @@ block physical-erase-ceph-dc2-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-artifact-server
-  ArtifactServer/artifact-server artifact-server-nginx-v1 stage infrastructure-services request 262483e2d9785e2d
+  ArtifactServer/artifact-server artifact-server-nginx-v1 stage infrastructure-services request 7055182e5003f43b
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   impact close-listener 192.0.2.10:8443
   impact close-listener controller.example.test:8443

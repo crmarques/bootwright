@@ -38,7 +38,7 @@ func plannedInstallations(t *testing.T, name, controllerMachine, contextName str
 	state, _ := compileAcceptance(t, exampleDirectory(t, name))
 	plan, err := installation.New(nil).WithMedia(exampleMediaRecords{}).Plan(context.Background(), lifecycle.PlanInput{
 		Verb: reconciliation.Apply, State: state, Controller: controllerMachine,
-		Context: lifecycle.ContextIdentity{Name: contextName},
+		Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: contextName},
 	})
 	if err != nil {
 		t.Fatalf("planning %s: %v", name, diagnostics.Of(err))
@@ -66,7 +66,7 @@ func TestLabRHELExamplePlanRefusesAnImageMissingFromTheStore(t *testing.T) {
 	}
 	_, err := capability.Plan(context.Background(), lifecycle.PlanInput{
 		Verb: reconciliation.Apply, State: state, Controller: "controller",
-		Context: lifecycle.ContextIdentity{Name: "lab-rhel"},
+		Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-rhel"},
 	})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || !strings.Contains(reported[0].Message, "holds no image rhel-9.8-x86_64-dvd.iso") ||
@@ -103,7 +103,7 @@ func TestLabRHELExamplePlanRefusesAnImageTheStoreCannotRead(t *testing.T) {
 	}
 	_, err := capability.Plan(context.Background(), lifecycle.PlanInput{
 		Verb: reconciliation.Apply, State: state, Controller: "controller",
-		Context: lifecycle.ContextIdentity{Name: "lab-rhel"},
+		Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-rhel"},
 	})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || !strings.Contains(reported[0].Message, "cannot read its image rhel-9.8-x86_64-dvd.iso") ||

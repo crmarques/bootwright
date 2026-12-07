@@ -16,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices/proxy"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 )
@@ -26,9 +27,10 @@ func controllerSockets(catalog api.Catalog, name string) ([]firewall.Socket, err
 		return nil, err
 	}
 	machine := selected.MachineName()
+	identity := lifecycle.ContextIdentity{Name: name}
 	var sockets []firewall.Socket
 	for _, definition := range []managedservice.Definition{dnsServerDefinition(), ntpserver.Definition(), proxy.Definition(), registryDefinition()} {
-		requests, err := managedservice.NewCapability(definition, nil).Requests(catalog, machine, name)
+		requests, err := managedservice.NewCapability(definition, nil).Requests(catalog, machine, identity)
 		if err != nil {
 			return nil, err
 		}
@@ -53,7 +55,7 @@ func controllerSockets(catalog api.Catalog, name string) ([]firewall.Socket, err
 			}
 		}
 	}
-	artifacts, err := artifactserver.Requests(catalog, machine, name)
+	artifacts, err := artifactserver.Requests(catalog, machine, identity)
 	if err != nil {
 		return nil, err
 	}

@@ -5,6 +5,13 @@
     phase: loaded
   no_log: true
 
+- name: Prove the original apply owns the managed service
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: proved
+  register: infra_managed_service_ownership
+
 # A service with a client credential is probed under no_log, which would also
 # hide every other service's readiness failures, so only it is.
 - name: Observe the managed service without changing it
@@ -15,7 +22,9 @@
     projection: '{{ true if infra_managed_service_projecting | bool else omit }}'
     attempts: 1
   register: infra_managed_service_observation_open
-  when: bootwright_managed_service_request.credentialsRef is not defined
+  when:
+    - infra_managed_service_ownership.held
+    - bootwright_managed_service_request.credentialsRef is not defined
   no_log: '{{ infra_managed_service_projecting | bool }}'
 
 - name: Observe the managed service without changing it with its client credential
@@ -32,7 +41,9 @@
   vars:
     material: '{{ bootwright_managed_service_material }}'
   register: infra_managed_service_observation_hidden
-  when: bootwright_managed_service_request.credentialsRef is defined
+  when:
+    - infra_managed_service_ownership.held
+    - bootwright_managed_service_request.credentialsRef is defined
   no_log: true
 
 - name: Publish bounded managed service observation evidence
@@ -42,16 +53,22 @@
     observed: true
     outcome: unchanged
     digest: '{{ bootwright_managed_service_digest }}'
-    observation: '{{ infra_managed_service_observed.observation }}'
+    observation: '{{ infra_managed_service_owned_observation }}'
     answers: '{{ infra_managed_service_observed.answers | default(omit) }}'
     listeners: '{{ infra_managed_service_observed.listeners | default(omit) }}'
     projection: '{{ infra_managed_service_observed.projection | default(omit) }}'
     removed: >-
-      {{ not infra_managed_service_observed.observation.unit
-         and not infra_managed_service_observed.observation.containerPresent
-         and not infra_managed_service_observed.observation.contentRoot }}
+      {{ not infra_managed_service_owned_observation.unit
+         and not infra_managed_service_owned_observation.containerPresent
+         and not infra_managed_service_owned_observation.contentRoot
+         and not infra_managed_service_owned_observation.claimHeld }}
   vars:
     infra_managed_service_observed: >-
-      {{ infra_managed_service_observation_hidden if bootwright_managed_service_request.credentialsRef is defined
-         else infra_managed_service_observation_open }}
+      {{ (infra_managed_service_observation_hidden if bootwright_managed_service_request.credentialsRef is defined
+          else infra_managed_service_observation_open)
+         if infra_managed_service_ownership.held
+         else {'observation': {'unit': '', 'container': '', 'containerPresent': false, 'contentRoot': false, 'startedAfterFiles': false}} }}
+    infra_managed_service_owned_observation: >-
+      {{ infra_managed_service_observed.observation
+         | combine({'claimHeld': infra_managed_service_ownership.held}) }}
   no_log: true

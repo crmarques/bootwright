@@ -3,14 +3,18 @@ package managedservice
 // RequestVersion is the one frozen request shape every managed network service writes and reads.
 const RequestVersion = "managed-service-v1"
 
+// OwnershipContract pins the service claims, directory marks and Quadlet labels.
+const OwnershipContract = "hosted-service-owner-v1"
+
 // Variable names the one role's request, digest and material variables.
 const Variable = "bootwright_managed_service"
 
-// Identity names the block, context and service one request belongs to.
+// Identity names the block, context incarnation and service one request belongs to.
 type Identity struct {
-	Block   string `json:"block"`
-	Context string `json:"context"`
-	Service string `json:"service"`
+	Block       string `json:"block"`
+	Context     string `json:"context"`
+	OwnershipID string `json:"ownershipId"`
+	Service     string `json:"service"`
 }
 
 // Egress is the placement Machine's own route for image acquisition. It comes

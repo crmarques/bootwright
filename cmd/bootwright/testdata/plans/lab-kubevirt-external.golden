@@ -2,9 +2,9 @@
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
-content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-kubevirt-v1 30dc161ec4deb9d15ecd17091d357d4571a2a740c2b85e193836f8dc66c0d4e5
-content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content substrate-host-kubevirt-v1 955661297223c45dd890e46953f5bc4cf4a872150e2f65e839b0cdfc4f5c4ee9
 # apply
 block controller-prerequisites
@@ -24,7 +24,7 @@ block cluster-media-kubevirt
   impact create-path /var/lib/bootwright-hosted/lab-kubevirt-external/clusters/kubevirt
   group build-image machines controller
 block dns-lab-dns
-  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 27aa68f0525bfa3d
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request f5a8f748c3832cd4
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-kubevirt-external-dns-lab-dns
   impact create-path /var/lib/bootwright-hosted/lab-kubevirt-external/services/dns/lab-dns
@@ -34,7 +34,7 @@ block dns-lab-dns
   group start-service machines controller
   group verify-readiness machines controller
 block ntp-lab-ntp
-  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 92b9404c612edfd1
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 59f139e04a56509c
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-kubevirt-external-ntp-lab-ntp
   impact create-path /var/lib/bootwright-hosted/lab-kubevirt-external/services/ntp/lab-ntp
@@ -119,7 +119,7 @@ block cluster-media-kubevirt
   on-kept records
   on-released leaves
 block dns-lab-dns
-  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 27aa68f0525bfa3d
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request f5a8f748c3832cd4
   depends cluster-install-kubevirt
   impact close-listener 192.0.2.1:53
   impact remove-container-unit bootwright-lab-kubevirt-external-dns-lab-dns
@@ -185,7 +185,7 @@ block machine-kubevirt-03
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
-  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 92b9404c612edfd1
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 59f139e04a56509c
   depends cluster-install-kubevirt
   impact close-listener 192.0.2.1:123
   impact remove-container-unit bootwright-lab-kubevirt-external-ntp-lab-ntp

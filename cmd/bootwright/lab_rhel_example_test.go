@@ -250,7 +250,7 @@ func TestLabRHELExamplePlansTheWholeGraph(t *testing.T) {
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 	input := lifecycle.PlanInput{
 		Verb: reconciliation.Apply, State: state, Controller: "controller",
-		Context: lifecycle.ContextIdentity{Name: "lab-rhel"},
+		Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-rhel"},
 	}
 	var definitions []reconciliation.BlockDefinition
 	var claims []infrastructureservices.HostReservation
@@ -336,7 +336,7 @@ func TestLabRHELExampleDestroyPlanDescribesOnlyRemoval(t *testing.T) {
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 	input := lifecycle.PlanInput{
 		Verb: reconciliation.Destroy, State: state, Controller: "controller",
-		Context: lifecycle.ContextIdentity{Name: "lab-rhel"},
+		Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-rhel"},
 	}
 	described := map[string]string{}
 	for _, binding := range resolver.Bindings() {
@@ -386,7 +386,7 @@ func TestLabRHELExampleDestroyRetainsTheSharedClients(t *testing.T) {
 	}
 	contribution, err := capability.Plan(context.Background(), lifecycle.PlanInput{
 		Verb: reconciliation.Destroy, State: state, Controller: "controller",
-		Context: lifecycle.ContextIdentity{Name: "lab-rhel"},
+		Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-rhel"},
 	})
 	if err != nil || len(contribution.Definitions) != 1 {
 		t.Fatalf("contributed %d blocks (%v)", len(contribution.Definitions), err)
@@ -412,7 +412,7 @@ func TestLabRHELRequestsCarryTheirDerivedIntent(t *testing.T) {
 		}
 		contribution, err := capability.Plan(context.Background(), lifecycle.PlanInput{
 			Verb: reconciliation.Apply, State: state, Controller: "controller",
-			Context: lifecycle.ContextIdentity{Name: "lab-rhel"},
+			Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-rhel"},
 		})
 		if err != nil || len(contribution.Definitions) != 1 {
 			t.Fatalf("%s contributed %d blocks (%v)", kind, len(contribution.Definitions), err)
@@ -595,7 +595,7 @@ func TestLabRHELExamplePlansOneControllerPrerequisitesBlock(t *testing.T) {
 	}
 	contribution, err := capability.Plan(context.Background(), lifecycle.PlanInput{
 		Verb: reconciliation.Apply, State: state, Controller: "controller",
-		Context: lifecycle.ContextIdentity{Name: "lab-rhel"},
+		Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-rhel"},
 	})
 	if err != nil || len(contribution.Definitions) != 1 {
 		t.Fatalf("contributed %d blocks (%v)", len(contribution.Definitions), err)

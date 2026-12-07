@@ -425,8 +425,8 @@ removal, a content root that is not exactly
 `/var/lib/bootwright-hosted/<context>/services/<kind>/<name>` in normal form:
 one with a `.` or `..` component, an empty component from a repeated or
 trailing slash, or another depth
-(`test_a_content_root_not_in_normal_form_refuses_before_any_removal`). Nothing
-else on the host is created, modified or removed.
+(`test_a_content_root_not_in_normal_form_refuses_before_any_removal`).
+The service also holds the host-local ownership record described below.
 
 **TLS.** The [schema](api/infrastructure-services.md#artifactserver) requires a
 serving certificate exactly when an effective listener uses HTTPS. A
@@ -495,23 +495,34 @@ each published again when its bytes differ; a running service whose label
 names other content, or whose label cannot be read, which is restarted,
 because the service reads only what it started with, while one started from
 them all is not, whatever the file times (`test_a_replay_over_a_service_started_from_its_files_restarts_nothing`);
-a service an earlier build started carries no label and restarts once; and any owned unit, container or content root
-that is missing, which is created again. An apply stopped between publishing a
-file and restarting the service is therefore completed by its next attempt.
-Everything it owns carries the context in its name, so a same-name object
-another live context created cannot occur without a reservation conflict
-refusing first. An object an abandoned context of the same name left on the
-host reads as this context's, because no native identity distinguishes the
-two.
+a missing unit, container or content root is recreated under the same claim.
+An apply stopped between publishing a file and restarting the service is
+completed by its next attempt.
 
-Not yet met: no ownershipId enters an ownership marker; tracked as
-[B568](milestones/backlog.md#b568).
+**Ownership claim.** Every managed network service and artifact server freezes
+the context's full `ownershipId`. Before acquiring the image, the original
+apply admits the unit, content root and listening sockets in one root-owned
+ledger under the hosted root and one host-wide lock. The ledger also carries
+the original apply operation. The content directory is published with a mark
+bound to its inode. The Quadlet and its container carry the owner, creator
+and footprint digest. A same-name resource without those proofs, including a
+resource left by an earlier build, refuses before any service effect. An
+external listener or an unanswered systemd or Podman query cannot supply
+ownership. Configure an unmarked service with the earlier owning build or
+clear that footprint through the host administrator before retrying.
+
+Not yet met: artifact publishers do not prove the server's ownership claim
+before changing its served tree, tracked as [B568](milestones/backlog.md#b568).
 
 **Inverse.** Destroy stops the service, removes the unit definition, resets
 the failed state systemd still lists the unit in, as a unit whose daemon exited
 at each start until its start limit is left
 (`test_a_destroy_resets_a_unit_it_finds_failed`), removes the container,
-removes the owned content root and then reobserves. Positive absence requires
+removes the owned content root and then reobserves. It first records the
+directory identity and moves the marked tree to a private sibling name. A
+retry verifies that identity before continuing removal, and the walk never
+traverses symlinks or nested mounts. The claim stays held through this work
+and is released only after verifying absence. Positive absence requires
 the unit absent, neither defined nor listed failed, the container absent, the
 content root absent and every reserved socket free. Its final read takes the
 host's socket tables once the unit is inactive and no container exists, as
@@ -521,8 +532,7 @@ still held at an address its bind covers refuses `service.socket-held`, or
 absence evidence, so the removal stays `failed`, the context keeps its host
 reservation, and a repeat converges once the holder is stopped
 (`test_a_destroy_refuses_a_held_socket`,
-`TestADestroyRefusesAHeldSocketAsAFailedRemoval`). The removal's own
-observation of an unknown destroy attempt reads no socket table. An
+`TestADestroyRefusesAHeldSocketAsAFailedRemoval`). An
 already-absent service reports `completed` with that same absence evidence.
 Destroy removes no image from the host store and no unrelated file.
 
@@ -722,12 +732,12 @@ its destroy is reset by it, as the
 configuration inside it and one unit definition. The content root and its
 directories are `0755`, except the private directories its implementation
 selects, which are `0700` (the [Registry's](#managed-registry) `tls`, `auth` and
-`data`; `test_the_content_root_is_0755_and_only_the_registrys_private_directories_are_0700`);
+`data`; `test_the_service_configuration_is_0755_and_the_registrys_private_directories_are_0700`);
 the [hosted directories](contexts.md#hosted-root)
 above it are created and removed as the artifact server's are, and the hosted
-root itself is retained. Each service's apply and destroy refuse a content
-root not in normal form before any effect, as the artifact server's do. Nothing else on the host is created, modified or
-removed, and no managed service writes to the
+root itself is retained. Each service's apply and destroy use the artifact
+server's [ownership claim](#managed-artifact-serving) and require its content
+root in normal form before any effect. A managed service never writes to the
 host's own resolver, proxy or time configuration. A controller that must
 resolve names a managed DNSServer serves, as a container-cluster installation
 polling its cluster does, is routed to that server by the operator;

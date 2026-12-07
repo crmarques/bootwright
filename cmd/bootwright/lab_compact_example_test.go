@@ -21,7 +21,7 @@ func compactExamplePlan(t *testing.T) reconciliation.Plan {
 	t.Helper()
 	state, _ := compileAcceptance(t, exampleDirectory(t, "lab-compact"))
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{Name: "lab-compact"}}
+	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-compact"}}
 	var definitions []reconciliation.BlockDefinition
 	for _, binding := range resolver.Bindings() {
 		capability, ok := resolver.Resolve(binding.Kind, binding.Implementation)

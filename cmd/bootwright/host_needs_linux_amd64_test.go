@@ -348,7 +348,7 @@ func TestAFortyEightNodePhysicalRemovalFitsItsHostColumnInOnePlan(t *testing.T) 
 	if err != nil {
 		t.Fatalf("the forty-eight-node input does not compile: %v", diagnostics.Of(err))
 	}
-	frozen, err := lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{Name: "lab-physical-48"}, state, nil)
+	frozen, err := lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-physical-48"}, state, nil)
 	if err != nil {
 		t.Fatalf("the forty-eight-node input does not plan: %v", diagnostics.Of(err))
 	}

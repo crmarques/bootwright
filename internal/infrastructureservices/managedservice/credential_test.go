@@ -17,7 +17,7 @@ func TestAPasswordFileOverAnUnboundCredentialRefusesNamingTheReopen(t *testing.T
 		"no Secret":   {},
 		"no password": {"registry-client": secrets.NewMaterial(map[secrets.Part][]byte{secrets.UsernamePart: []byte("client")})},
 	} {
-		_, err := definition.passwordFile(lifecycle.Execution{Context: "lab", Continuation: "bootwright apply --context lab", Material: material}, request)
+		_, err := definition.passwordFile(lifecycle.Execution{ApplyOperation: testCreator, Context: "lab", Continuation: "bootwright apply --context lab", Material: material}, request)
 		reported := diagnostics.Of(err)
 		if len(reported) != 1 || !strings.HasPrefix(reported[0].Code, "secret.") || !strings.Contains(reported[0].Remediation, "reopens this operation's Secret bindings") {
 			t.Errorf("%s: the password file was derived with %+v", name, reported)

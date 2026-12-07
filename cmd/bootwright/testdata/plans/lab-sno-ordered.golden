@@ -1,13 +1,13 @@
 # content digests
 content addon-instance-v1 993b57e89d799b7d6b525517aa2dd88e8f31ece5cba2c1f1dcf19e590385f16c
-content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
-content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-libvirt-v1 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
-content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
-content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
+content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
 content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
 # apply
 block controller-prerequisites
@@ -30,7 +30,7 @@ block controller-prerequisites
   group publish-clients machines controller
   group verify-clients machines controller
 block artifact-server-lab-artifacts
-  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 47c26b8cd0847c52
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 50aa3c7cb7a997ce
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-sno-ordered-artifacts-lab-artifacts
   impact create-path /var/lib/bootwright-hosted/lab-sno-ordered/services/artifact-server/lab-artifacts
@@ -41,7 +41,7 @@ block artifact-server-lab-artifacts
   group start-service machines controller
   group verify-readiness machines controller
 block dns-lab-dns
-  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request d36bcddd0e3ed60a
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request b93dc56292f1b681
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-sno-ordered-dns-lab-dns
   impact create-path /var/lib/bootwright-hosted/lab-sno-ordered/services/dns/lab-dns
@@ -51,7 +51,7 @@ block dns-lab-dns
   group start-service machines controller
   group verify-readiness machines controller
 block ntp-lab-ntp
-  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 68f96d8330396037
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request c9a70b1111a9cf7c
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-sno-ordered-ntp-lab-ntp
   impact create-path /var/lib/bootwright-hosted/lab-sno-ordered/services/ntp/lab-ntp
@@ -61,7 +61,7 @@ block ntp-lab-ntp
   group start-service machines controller
   group verify-readiness machines controller
 block proxy-lab-proxy
-  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request c1b63bd7e5706c1f
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 1321b7d146e6acb8
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-sno-ordered-proxy-lab-proxy
   impact create-path /var/lib/bootwright-hosted/lab-sno-ordered/services/proxy/lab-proxy
@@ -137,7 +137,7 @@ block addon-metallb-sno
   on-kept with-cluster
   on-released leaves
 block proxy-lab-proxy
-  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request c1b63bd7e5706c1f
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 1321b7d146e6acb8
   depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-lab-sno-ordered-proxy-lab-proxy
@@ -183,7 +183,7 @@ block cluster-media-sno
   on-kept records
   on-released leaves
 block dns-lab-dns
-  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request d36bcddd0e3ed60a
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request b93dc56292f1b681
   depends cluster-install-sno
   impact close-listener 192.0.2.1:53
   impact remove-container-unit bootwright-lab-sno-ordered-dns-lab-dns
@@ -220,7 +220,7 @@ block machine-sno-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
-  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 68f96d8330396037
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request c9a70b1111a9cf7c
   depends cluster-install-sno
   impact close-listener 192.0.2.1:123
   impact remove-container-unit bootwright-lab-sno-ordered-ntp-lab-ntp
@@ -235,7 +235,7 @@ block ntp-lab-ntp
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
-  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 47c26b8cd0847c52
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 50aa3c7cb7a997ce
   depends cluster-media-sno
   impact close-listener 192.0.2.1:8080
   impact close-listener 192.0.2.1:8443

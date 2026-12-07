@@ -1,15 +1,15 @@
 # content digests
-content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
-content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-hardware-v1 c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1
 content machine-libvirt-v1 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
-content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
 content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
 content os-provided-hostname-v1 030299f00c5d2d4bc7b7f83c4c04ff2d8987c2122061c1c84c6f8bb4d5c28175
 content os-provided-time-v1 4819cd4506a2a6d5428fc494fce756c4e69e3e7b20851101de6e2d6e5fe1b5e8
-content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
 content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
 # apply
 block controller-prerequisites
@@ -33,7 +33,7 @@ block controller-prerequisites
   group publish-clients machines controller
   group verify-clients machines controller
 block artifact-server-lab-artifacts
-  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 238ff71246762c70
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 21e7daa4a7bbeb8b
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-rhel-provided-time-artifacts-lab-artifacts
   impact create-path /var/lib/bootwright-hosted/lab-rhel-provided-time/services/artifact-server/lab-artifacts
@@ -44,7 +44,7 @@ block artifact-server-lab-artifacts
   group start-service machines controller
   group verify-readiness machines controller
 block dns-lab-dns
-  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request ae3c705a5df20dee
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 4234ad15a54087be
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-rhel-provided-time-dns-lab-dns
   impact create-path /var/lib/bootwright-hosted/lab-rhel-provided-time/services/dns/lab-dns
@@ -59,7 +59,7 @@ block machine-hardware-witness
   impact claim-machine 192.0.2.234:22
   group read-hardware machines witness
 block ntp-lab-ntp
-  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ca7fa00733c892f9
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request faba0386d0847f7b
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-rhel-provided-time-ntp-lab-ntp
   impact create-path /var/lib/bootwright-hosted/lab-rhel-provided-time/services/ntp/lab-ntp
@@ -69,7 +69,7 @@ block ntp-lab-ntp
   group start-service machines controller
   group verify-readiness machines controller
 block proxy-lab-proxy
-  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0701fba561ded0e9
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request bab006fa58d864d0
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-rhel-provided-time-proxy-lab-proxy
   impact create-path /var/lib/bootwright-hosted/lab-rhel-provided-time/services/proxy/lab-proxy
@@ -162,7 +162,7 @@ block os-time-witness
   on-kept untouched
   on-released leaves
 block proxy-lab-proxy
-  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0701fba561ded0e9
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request bab006fa58d864d0
   depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-lab-rhel-provided-time-proxy-lab-proxy
@@ -178,7 +178,7 @@ block proxy-lab-proxy
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block dns-lab-dns
-  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request ae3c705a5df20dee
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 4234ad15a54087be
   depends os-install-rhel-01
   impact close-listener 192.0.2.1:53
   impact remove-container-unit bootwright-lab-rhel-provided-time-dns-lab-dns
@@ -214,7 +214,7 @@ block machine-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
-  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ca7fa00733c892f9
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request faba0386d0847f7b
   depends os-install-rhel-01 os-time-witness
   impact close-listener 192.0.2.1:123
   impact remove-container-unit bootwright-lab-rhel-provided-time-ntp-lab-ntp
@@ -247,7 +247,7 @@ block os-package-tree-rhel-9-8
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
-  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 238ff71246762c70
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 21e7daa4a7bbeb8b
   depends os-install-rhel-01 os-package-tree-rhel-9-8
   impact close-listener 192.0.2.1:8080
   impact close-listener 192.0.2.1:8443

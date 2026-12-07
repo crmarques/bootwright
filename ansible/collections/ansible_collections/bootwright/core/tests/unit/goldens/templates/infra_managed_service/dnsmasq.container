@@ -6,6 +6,7 @@ Wants=network-online.target
 [Container]
 Image=registry.example.test/dns-server-dnsmasq@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 ContainerName=bootwright-lab-rhel-dns-server-dnsmasq-dns
+Label=io.bootwright.service-owner=ctx-cccccccccccccccccccccccccccccccc.op-dddddddddddddddddddddddddddddddd.c9b90dcae6fd26cbfeb20668d713d6d1e3da93f6e9d520a935d9637f7f9d9cb7
 Label=run-content-sha256=
 Network=host
 User=0

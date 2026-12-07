@@ -20,11 +20,9 @@ from ansible_collections.bootwright.core.tests.unit.test_managed_service_role im
     LOADER,
     MANAGED,
     SHARED,
-    argv_of,
     holds,
     index_of,
     load_tasks,
-    shared_variables,
     validate_of,
     variables,
 )
@@ -81,7 +79,6 @@ DESTROYS = [
     ("destroy.yml", "bootwright_managed_service", dict(MANAGED)),
     ("artifact_server_destroy.yml", "bootwright_artifact_server", dict(ARTIFACT, unit="bootwright-lab-artifact-server-media")),
 ]
-NOT_LOADED = "Failed to reset failed state of unit x.service: Unit x.service not loaded."
 
 
 @pytest.mark.parametrize("context, planted", PLANTED, ids=[root for _context, root in PLANTED])
@@ -117,71 +114,36 @@ def test_a_request_without_a_unit_refuses_before_any_effect(role, entry, prefix,
     assert not admitted
 
 
-def role_variables(prefix, request_):
-    found = variables(prefix, request_)
-    found.update(shared_variables(SHARED))
-    return found
-
-
-def is_reset(task):
-    return argv_of(task)[:2] == ["/usr/bin/systemctl", "reset-failed"]
-
-
 def evaluate(templar, conditions):
     if not isinstance(conditions, list):
         conditions = [conditions]
     return all(templar.evaluate_conditional(trust_as_template(str(condition))) for condition in conditions)
 
 
-@pytest.mark.parametrize("entry, prefix, request_", DESTROYS, ids=["managed service", "artifact server"])
-def test_a_destroy_resets_a_unit_it_finds_failed(entry, prefix, request_):
+@pytest.mark.parametrize("entry", [destroy[0] for destroy in DESTROYS])
+def test_a_destroy_resets_a_unit_it_finds_failed(entry):
     tasks = load_tasks(SHARED, entry)
-    reset = index_of(tasks, is_reset, "resets the failed unit")
-    stop = index_of(tasks, lambda task: argv_of(task)[:2] == ["/usr/bin/systemctl", "stop"], "stops the unit")
-    reload_ = index_of(tasks, lambda task: argv_of(task)[:2] == ["/usr/bin/systemctl", "daemon-reload"], "reloads")
-    show = index_of(tasks, lambda task: argv_of(task)[:3] == ["/usr/bin/systemctl", "show", "--property=ActiveState"], "observes the unit")
+    ownership = "bootwright.core.infra_service_ownership"
+    stop = index_of(tasks, lambda task: task.get(ownership, {}).get("state") == "stopped", "stops the owned unit")
+    retire = index_of(tasks, lambda task: task.get(ownership, {}).get("state") == "removed-unit", "retires the proved unit")
+    root = index_of(tasks, lambda task: task.get(ownership, {}).get("state") == "removed-directory", "removes the owned tree")
     proof = index_of(tasks, lambda task: task.get("name") == "Prove every owned resource is gone", "proves absence")
-    assert stop < reload_ < show < reset < proof
-    templar = Templar(loader=LOADER, variables=role_variables(prefix, request_))
-    assert templar.template(tasks[reset]["ansible.builtin.command"]["argv"][2]) == request_["unit"] + ".service"
-    assert templar.template(tasks[show]["ansible.builtin.command"]["argv"][-1]) == request_["unit"] + ".service"
-    assert tasks[show]["register"] == SHARED + "_listed"
-    listed = Templar(loader=LOADER, variables={SHARED + "_listed": {"stdout": "failed"}})
-    assert evaluate(listed, tasks[reset]["when"])
+    release = index_of(tasks, lambda task: task.get(ownership, {}).get("state") == "released", "releases the claim")
+    assert stop < retire < root < proof < release
+    assert tasks[stop]["when"] == "infra_managed_service_ownership.held"
+    assert "when" not in tasks[release]
 
 
 @pytest.mark.parametrize("entry", [destroy[0] for destroy in DESTROYS])
-def test_a_destroy_ignores_a_unit_that_is_not_loaded(entry):
-    tasks = load_tasks(SHARED, entry)
-    reset = tasks[index_of(tasks, is_reset, "resets the failed unit")]
-    for shown in ("inactive", "active", ""):
-        listed = Templar(loader=LOADER, variables={SHARED + "_listed": {"stdout": shown}})
-        assert not evaluate(listed, reset["when"]), shown
-    for result, failed, changed in [
-        ({"rc": 1, "stderr": NOT_LOADED}, False, False),
-        ({"rc": 1, "stderr": "Access denied"}, True, False),
-        ({"rc": 0, "stderr": ""}, False, True),
-    ]:
-        templar = Templar(loader=LOADER, variables={SHARED + "_reset": result})
-        assert evaluate(templar, reset["failed_when"]) is failed, result
-        assert evaluate(templar, reset["changed_when"]) is changed, result
-
-
-@pytest.mark.parametrize("entry", [destroy[0] for destroy in DESTROYS])
-def test_a_destroy_counts_a_reset_as_a_change(entry):
+def test_a_destroy_counts_unit_retirement_as_a_change(entry):
     tasks = load_tasks(SHARED, entry)
     completion = tasks[index_of(tasks, lambda task: "removal evidence" in str(task.get("name", "")), "publishes the evidence")]
     module = next(value for key, value in completion.items() if key.endswith("_protocol"))
     unchanged = {"changed": False}
-    base = {
-        SHARED + "_unit_removed": unchanged,
-        SHARED + "_root_removed": unchanged,
-        SHARED + "_parents": unchanged,
-        SHARED + "_before": {"observation": {"unit": ""}},
-    }
-    for reset, outcome in [({"changed": True}, "changed"), ({"changed": False, "skipped": True}, "unchanged")]:
-        templar = Templar(loader=LOADER, variables=dict(base, **{SHARED + "_reset": reset}))
-        assert str(templar.template(module["outcome"])).strip() == outcome, reset
+    base = {SHARED + name: unchanged for name in ("_root_removed", "_parents", "_stopped", "_release")}
+    for unit, outcome in [({"changed": True}, "changed"), ({"changed": False, "skipped": True}, "unchanged")]:
+        templar = Templar(loader=LOADER, variables=dict(base, **{SHARED + "_unit_removed": unit}))
+        assert str(templar.template(module["outcome"])).strip() == outcome, unit
 
 
 def protocol_of(task):

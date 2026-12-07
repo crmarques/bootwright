@@ -17,7 +17,7 @@ func TestClusterInfoResourcesRows(t *testing.T) {
 	t.Parallel()
 	state, _ := compileAcceptance(t, exampleDirectory(t, blockFileExample))
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{Name: blockFileExample}}
+	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: blockFileExample}}
 	var definitions []reconciliation.BlockDefinition
 	for _, binding := range resolver.Bindings() {
 		capability, ok := resolver.Resolve(binding.Kind, binding.Implementation)

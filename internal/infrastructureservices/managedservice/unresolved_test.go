@@ -20,7 +20,7 @@ import (
 func TestUnresolvedNamesTheRefusingCheck(t *testing.T) {
 	catalog := catalogOf(controller(), service(api.Proxy, "lab-proxy"))
 	plan, err := NewCapability(testDefinition(), nil).Plan(context.Background(), lifecycle.PlanInput{
-		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 	})
 	if err != nil {

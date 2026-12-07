@@ -54,7 +54,7 @@ func capacityWritesFixture(t *testing.T) writesFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: controller, Context: lifecycle.ContextIdentity{Name: "lab"}}
+	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: controller, Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab"}}
 	installs, err := installation.New(nil).WithMedia(exampleMediaRecords{}).Plan(context.Background(), input)
 	if err != nil {
 		t.Fatal(err)

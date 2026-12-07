@@ -227,7 +227,7 @@ func planCorpus(resolver lifecycle.CapabilityResolver, inputs []planningInput) (
 		state, _, err := compiledAcceptance(input.sources)
 		var frozen lifecycle.OfflinePlan
 		if err == nil {
-			frozen, err = lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{Name: strings.ReplaceAll(input.name, "+", "-")}, state, nil)
+			frozen, err = lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: strings.ReplaceAll(input.name, "+", "-")}, state, nil)
 		}
 		got, want := refusalTuples(err), listedTuples(input.refuses)
 		switch {

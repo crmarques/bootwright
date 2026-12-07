@@ -1,8 +1,8 @@
 implementation: registry-distribution-v1
-content-digest: ab7691f481d99811bee30ccdff566e66b40cd54ecb12e76346b31808b59d9241
+content-digest: 0ab5e5f9e8beccdea4a890002dc79bdd07dc2a3173e2b8daea0ac230c64f277b
 request-version: managed-service-v1
-automation-formats: none
-mark-formats: none
+automation-formats: hosted-service-owner-v1
+mark-formats: .bootwright-service-owner, io.bootwright.service-owner
 proof-ids: none
 fixed-places: none
 effect-pins:
@@ -10,8 +10,10 @@ effect-pins:
   /var/lib/bootwright-hosted
   services
   bootwright
+  hosted-service-owner-v1
 request-identity:
   identity.context
+  identity.ownershipId
   identity.service
   identity.block
   contentRoot
@@ -42,6 +44,7 @@ request-schema:
   identity struct managedservice.Identity
   identity.block string
   identity.context string
+  identity.ownershipId string
   identity.service string
   image string
   imageSource *struct managedservice.ImageSource omitempty
@@ -81,6 +84,7 @@ evidence-schema:
   answers[].answer string
   answers[].fingerprint string omitempty
   answers[].port int
+  claimHeld bool omitempty
   container string
   contentRoot bool
   postcondition bool

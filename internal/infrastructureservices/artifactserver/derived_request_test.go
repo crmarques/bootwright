@@ -11,7 +11,7 @@ import (
 // A decoded request names the content root and unit its identity derives, and
 // the block and context it runs in, or the decode refuses it.
 func TestAnArtifactServerRequestThatNamesAnotherRootUnitContextOrBlockIsRefused(t *testing.T) {
-	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testContext)
+	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestAnArtifactServerRequestThatNamesAnotherRootUnitContextOrBlockIsRefused(
 	if _, err := New(nil, fixedClock{}).SecretReferences(other); err == nil {
 		t.Fatal("a request frozen for another block was read as this one")
 	}
-	_, err = New(&fakeRunner{}, fixedClock{}).Apply(context.Background(), lifecycle.Execution{Operation: "op-1", Attempt: 1, Context: "other", Block: own})
+	_, err = New(&fakeRunner{}, fixedClock{}).Apply(context.Background(), lifecycle.Execution{ApplyOperation: testCreator, Operation: "op-1", Attempt: 1, Context: "other", Block: own})
 	if err == nil {
 		t.Fatal("a request frozen for another context ran in this one")
 	}

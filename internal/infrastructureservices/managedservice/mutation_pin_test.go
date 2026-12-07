@@ -39,7 +39,7 @@ type pinnedForm struct {
 func pinnedExecution(t *testing.T, definition Definition, objects ...api.Object) (lifecycle.Execution, Request) {
 	catalog := catalogOf(append([]api.Object{controller()}, objects...)...)
 	plan, err := NewCapability(definition, nil).Plan(context.Background(), lifecycle.PlanInput{
-		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 	})
 	if err != nil {
@@ -49,7 +49,7 @@ func pinnedExecution(t *testing.T, definition Definition, objects ...api.Object)
 	if err != nil {
 		t.Fatal(err)
 	}
-	call := lifecycle.Execution{Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0], Context: testContext}
+	call := lifecycle.Execution{ApplyOperation: testCreator, Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0], Context: testContext}
 	request, err := DecodeRequest(call.Block.Request, definition.Version)
 	if err != nil {
 		t.Fatal(err)

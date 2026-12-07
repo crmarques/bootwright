@@ -6,6 +6,7 @@ Wants=network-online.target
 [Container]
 Image=registry.example.test/proxy-squid@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 ContainerName=bootwright-lab-rhel-proxy-squid-egress
+Label=io.bootwright.service-owner=ctx-cccccccccccccccccccccccccccccccc.op-dddddddddddddddddddddddddddddddd.7cb7c421ae2526fe3a8bd34557790b95bbc319e8fffa534ea6415d669a797717
 Label=run-content-sha256=
 Network=host
 User=0

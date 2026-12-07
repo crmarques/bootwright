@@ -58,7 +58,7 @@ func TestTheArtifactSocketBoundKeepsAClaimWithinItsKeys(t *testing.T) {
 	spec := server.Spec().With("endpoints", addressedEndpoints("https", infrastructureservices.MaxReservationSockets-1))
 	server = api.NewObject(api.ArtifactServer, server.Name(), api.Value{}, spec)
 	machine := crowdedController(infrastructureservices.MaxReservationSockets - 1)
-	requests, err := Requests(catalogOf(machine, server), "controller", testContext)
+	requests, err := Requests(catalogOf(machine, server), "controller", testIdentity)
 	if err != nil || len(requests) != 1 {
 		t.Fatalf("requests = %d (%v)", len(requests), err)
 	}

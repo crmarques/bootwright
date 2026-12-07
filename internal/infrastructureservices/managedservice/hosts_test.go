@@ -34,7 +34,7 @@ func TestAServiceListensOnItsPlacementMachineUnlessLocal(t *testing.T) {
 			catalog := catalogOf(test.objects...)
 			owner := NewCapability(testDefinition(), nil)
 			plan, err := owner.Plan(context.Background(), lifecycle.PlanInput{
-				Verb: reconciliation.Apply, Controller: "controller", Context: lifecycle.ContextIdentity{Name: testContext},
+				Verb: reconciliation.Apply, Controller: "controller", Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 				State: compilation.NewState(catalog, catalog, nil),
 			})
 			if err != nil || len(plan.Definitions) != 1 {

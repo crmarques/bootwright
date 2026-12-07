@@ -617,6 +617,8 @@ type contractExample struct {
 	plans   map[lifecycle.CapabilityBinding]lifecycle.CapabilityPlan
 }
 
+const fixtureOwnershipID = "ctx-cccccccccccccccccccccccccccccccc"
+
 func contractExampleOf(t *testing.T, resolver capabilityResolver, runner *contractRunner, name string) contractExample {
 	t.Helper()
 	if name == "contract-secondary-network" {
@@ -629,7 +631,7 @@ func contractExampleOf(t *testing.T, resolver capabilityResolver, runner *contra
 	if name == "addon-fixture" {
 		state = contractAddonState(state)
 	}
-	identity := lifecycle.ContextIdentity{Name: strings.ReplaceAll(name, "+", "-")}
+	identity := lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: strings.ReplaceAll(name, "+", "-")}
 	example := contractExample{
 		applied: map[string][]lifecycle.BlockEvidence{},
 		state:   state,

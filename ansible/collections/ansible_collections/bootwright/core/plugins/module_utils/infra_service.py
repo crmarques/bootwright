@@ -15,11 +15,16 @@ import stat
 import struct
 import time
 
-from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, host_sockets, unit_content
+from ansible_collections.bootwright.core.plugins.module_utils import (
+    bounded_process, host_sockets, hosted_area, owned_service_directory, service_claims, unit_content,
+)
+from ansible_collections.bootwright.core.plugins.module_utils.systemd_dropins import vendor_dropins
 
 SYSTEMCTL = "/usr/bin/systemctl"
 PODMAN = "/usr/bin/podman"
 UNIT_DIRECTORY = "/etc/containers/systemd/"
+QUADLET_SEARCH = ("/run/containers/systemd", "/usr/share/containers/systemd")
+MAX_QUADLET_ENTRIES = 4096
 
 MAX_OUTPUT = 4096
 MAX_STATUS = 128
@@ -88,6 +93,247 @@ def podman(runner, arguments):
 
 class Unanswered(OSError):
     """A read the host did not answer, which proves neither presence nor absence."""
+
+
+def systemd_properties(runner, unit, properties):
+    options = ["--property=" + key for key in properties]
+    code, output = invoke(runner, [SYSTEMCTL, "show", *options, unit + ".service"])
+    fields = [line.split("=", 1) for line in output.splitlines()]
+    if code not in (0, 4) or len(fields) != len(properties) or any(len(field) != 2 for field in fields):
+        raise Unanswered("systemctl show")
+    values = dict(fields)
+    if values.keys() != set(properties):
+        raise Unanswered("systemctl show")
+    return values
+
+
+def named_unit(runner, unit):
+    """Answer whether systemd knows this name, including an overriding non-Quadlet unit."""
+    values = systemd_properties(runner, unit, ("LoadState", "ActiveState"))
+    if (values.get("LoadState") not in ("stub", "loaded", "not-found", "bad-setting", "error", "merged", "masked")
+            or values.get("ActiveState") not in (*UNIT_STATES, "reloading", "maintenance")):
+        raise Unanswered("systemctl show")
+    return values["LoadState"] != "not-found" or values["ActiveState"] != "inactive"
+
+
+def has_path(path):
+    """Report any occupied name, including a dangling symlink."""
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def pending_removal(claim):
+    """An unpublished content directory is still held while its removal is pending."""
+    parent = os.path.dirname(claim.root)
+    return has_path(quadlet_path(claim, retiring=True)) or any(
+        has_path(os.path.join(parent, entry)) for entry in owned_service_directory.removal_names(claim))
+
+
+def footprint_absent(runner, claim, transports, read_sockets=None):
+    """Prove the hosted service's exact unit, content root, container and listener names are all free."""
+    hosted_area.prove(claim.context, ["services", os.path.basename(os.path.dirname(claim.root))])
+    if has_path(claim.root) or has_path(UNIT_DIRECTORY + claim.unit + ".container") or named_unit(runner, claim.unit):
+        return False
+    if pending_removal(claim) or quadlet_overrides(claim):
+        return False
+    code, _output = podman(runner, ["container", "exists", claim.unit])
+    if code not in (0, 1):
+        raise Unanswered("podman container exists")
+    return code == 1 and not host_sockets.foreign_sockets(claim.address, claim.ports, transports, read_sockets or host_sockets.table_lines)
+
+
+def content_root_owner(claim):
+    """Read an existing directory's mark through its held parent and directory."""
+    kind, name = claim.root.rsplit("/", 2)[1:]
+    held, paths, _created = hosted_area.walk(claim.context, ["services", kind], hosted_area.ROOT, 0, False)
+    try:
+        if paths[-1] != os.path.dirname(claim.root):
+            return None
+        return owned_service_directory.proved(held[-1], name, claim)
+    finally:
+        for descriptor in held:
+            os.close(descriptor)
+
+
+def quadlet_path(claim, *, retiring=False):
+    name = "." + claim.unit + ".retiring" if retiring else claim.unit + ".container"
+    return os.path.join(UNIT_DIRECTORY, name)
+
+
+def quadlet_overrides(claim):
+    """Refuse a competing definition or an applicable Quadlet source override."""
+    dropins = {"container.d", claim.unit + ".container.d"}
+    dropins.update(claim.unit[:index + 1] + ".container.d" for index, value in enumerate(claim.unit) if value == "-")
+    pending = [UNIT_DIRECTORY, *QUADLET_SEARCH]
+    seen = set()
+    count = 0
+    while pending:
+        path = pending.pop()
+        try:
+            info = os.stat(path)
+        except FileNotFoundError:
+            continue
+        identity = (info.st_dev, info.st_ino)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        with os.scandir(path) as entries:
+            for entry in entries:
+                count += 1
+                if count > MAX_QUADLET_ENTRIES:
+                    raise Unanswered("Quadlet source search exceeds the read bound")
+                if entry.name == claim.unit + ".container" and entry.path != quadlet_path(claim):
+                    return True
+                if entry.name in dropins:
+                    with os.scandir(entry.path) as overrides:
+                        for item in overrides:
+                            count += 1
+                            if count > MAX_QUADLET_ENTRIES:
+                                raise Unanswered("Quadlet source search exceeds the read bound")
+                            if item.name.endswith(".conf"):
+                                return True
+                elif not entry.name.endswith(".d") and entry.name != "users" and entry.is_dir():
+                    pending.append(entry.path)
+    return False
+
+
+def quadlet_file_owner(claim, owner=0, *, retiring=False):
+    """Return ownership for a single, regular root-owned Quadlet definition."""
+    path = quadlet_path(claim, retiring=retiring)
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != owner or info.st_mode & 0o022:
+            return False
+        if info.st_size > MAX_RUN_FILE:
+            raise Unanswered("unit definition exceeds the read bound")
+        data = stream.read(MAX_RUN_FILE + 1)
+    if len(data) != info.st_size:
+        raise Unanswered("unit definition changed during ownership read")
+    label = ("Label=" + service_claims.UNIT_LABEL + "=").encode("ascii")
+    section, found = b"", []
+    for line in data.splitlines():
+        if line.strip().startswith(b"["):
+            section = line.strip()
+        if line.strip().startswith(label):
+            found.append((section, line))
+    return found == [(b"[Container]", label + service_claims.ownership_label(claim).encode("ascii"))]
+
+
+def container_identity(runner, claim):
+    """Read the running container's native ID or refuse an unmarked container."""
+    code, _output = podman(runner, ["container", "exists", claim.unit])
+    if code == 1:
+        return None
+    if code != 0:
+        raise Unanswered("podman container exists")
+    specification = '{{.ID}}\n{{.Name}}\n{{with index .Config.Labels "%s"}}{{.}}{{else}}-{{end}}' % service_claims.UNIT_LABEL
+    code, output = podman(runner, ["inspect", "--type", "container", "--format", specification, claim.unit])
+    if code != 0 or not output:
+        raise Unanswered("podman inspect")
+    fields = output.splitlines()
+    if len(fields) != 3 or len(fields[0]) != 64 or set(fields[0]) - set("0123456789abcdef"):
+        raise Unanswered("podman inspect")
+    if fields[1:] != [claim.unit, service_claims.ownership_label(claim)]:
+        raise service_claims.Refused("the container has an unmarked or foreign owner")
+    return fields[0]
+
+
+def container_owner(runner, claim):
+    """Answer whether the container is present and proves the entire claim."""
+    return True if container_identity(runner, claim) is not None else None
+
+
+def systemctl_effect(runner, *arguments):
+    code, _output = invoke(runner, [SYSTEMCTL, *arguments])
+    if code:
+        raise Unanswered("systemctl " + arguments[0])
+
+
+def stop_owned_unit(runner, claim):
+    unit = claim.unit + ".service"
+    state = systemd_properties(runner, claim.unit, ("ActiveState",))["ActiveState"]
+    if state not in ("inactive", "failed"):
+        if state not in ("active", "activating", "deactivating", "reloading"):
+            raise Unanswered("systemctl show")
+        systemctl_effect(runner, "stop", unit)
+        return True
+    return False
+
+
+def remove_owned_unit(runner, claim):
+    """Retire a marked Quadlet under the host claim, retaining its mark through reload."""
+    changed = stop_owned_unit(runner, claim)
+    container = container_identity(runner, claim)
+    if container is not None:
+        code, _output = podman(runner, ["rm", "--force", "--ignore", container])
+        if code or container_identity(runner, claim) is not None:
+            raise Unanswered("podman rm")
+        changed = True
+    filed, retiring = quadlet_file_owner(claim), quadlet_file_owner(claim, retiring=True)
+    if filed is None and retiring is None:
+        return changed
+    directory = os.open(UNIT_DIRECTORY, hosted_area.FLAGS)
+    try:
+        current = os.path.basename(quadlet_path(claim))
+        stage = os.path.basename(quadlet_path(claim, retiring=True))
+        if filed is True and retiring is None:
+            owned_service_directory.rename_exclusive(directory, current, stage)
+        elif filed is not None or retiring is not True:
+            raise service_claims.Refused("the service's Quadlet cannot be retired")
+        os.fsync(directory)
+        systemctl_effect(runner, "daemon-reload")
+        state = systemd_properties(runner, claim.unit, ("ActiveState",))["ActiveState"]
+        if state == "failed":
+            code, _output = invoke(runner, [SYSTEMCTL, "reset-failed", claim.unit + ".service"])
+            if code and named_unit(runner, claim.unit):
+                raise Unanswered("systemctl reset-failed")
+        if named_unit(runner, claim.unit):
+            raise service_claims.Refused("the retired Quadlet is still loaded")
+        if quadlet_file_owner(claim, retiring=True) is not True:
+            raise service_claims.Refused("the retiring Quadlet has no matching owner mark")
+        os.unlink(stage, dir_fd=directory)
+        os.fsync(directory)
+        return True
+    finally:
+        os.close(directory)
+
+
+def prove_ownership(runner, directory, claim, transports, read_sockets=None):
+    """Return whether the exact claim and any of its marked native resources are held."""
+    if directory is None or not service_claims.matching(service_claims.read(directory), claim):
+        if footprint_absent(runner, claim, transports, read_sockets):
+            if directory is not None:
+                os.fsync(directory)
+            return False, False
+        raise service_claims.Refused("a hosted-service target is present without a matching claim")
+    content = content_root_owner(claim)
+    definition = quadlet_file_owner(claim)
+    retired = quadlet_file_owner(claim, retiring=True)
+    container = container_owner(runner, claim)
+    loaded = named_unit(runner, claim.unit)
+    if quadlet_overrides(claim):
+        raise service_claims.Refused("a Quadlet override applies to the claimed service")
+    if definition is not None and retired is not None:
+        raise service_claims.Refused("the service has both a current and a retiring Quadlet definition")
+    unit_mark = definition is True or retired is True
+    if loaded:
+        properties = systemd_properties(runner, claim.unit, ("SourcePath", "DropInPaths", "LoadState", "FragmentPath"))
+        unloaded = retired is True and properties["LoadState"] == "not-found" and not properties["FragmentPath"]
+        if (properties["SourcePath"] != quadlet_path(claim) and not unloaded) or not vendor_dropins(properties["DropInPaths"]):
+            raise service_claims.Refused("the loaded service uses a different or overridden definition")
+    if (False in (content, definition, retired, container) or loaded and not unit_mark
+            or container is True and (content is not True or not unit_mark)):
+        raise service_claims.Refused("the hosted-service target has an unmarked or foreign resource")
+    if container is not True and host_sockets.foreign_sockets(claim.address, claim.ports, transports, read_sockets or host_sockets.table_lines):
+        raise service_claims.Refused("another process holds a hosted-service socket")
+    return True, any(value is True for value in (content, definition, retired, container))
 
 
 def unit_state(runner, unit_path, service):

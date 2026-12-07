@@ -27,6 +27,7 @@ from xml.etree import ElementTree
 
 import pytest
 from ansible.template import Templar, trust_as_template
+from ansible_collections.bootwright.core.plugins.module_utils import service_claims
 from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt import domain_disk_bindings
 from ansible_collections.bootwright.core.tests.unit import role_tasks
 from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
@@ -37,6 +38,8 @@ UPDATE = os.environ.get("BOOTWRIGHT_UPDATE_GOLDENS") == "1"
 
 DIGEST = "0123456789abcdef" * 4
 CONTEXT = "lab-rhel"
+OWNERSHIP_ID = "ctx-" + "c" * 32
+CREATOR = "op-" + "d" * 32
 EGRESS = {"noProxy": ["192.0.2.0/24", "lab.example.test"]}
 LOCAL = {"connection": "local", "machine": "controller"}
 
@@ -48,7 +51,7 @@ def service(kind, slug, name, port, **fields):
         "contentRoot": "/var/lib/bootwright-hosted/%s/services/%s/%s" % (CONTEXT, slug, name),
         "egress": EGRESS,
         "endpoints": [{"address": "192.0.2.1:%d" % port, "name": name}],
-        "identity": {"block": "service-" + name, "context": CONTEXT, "service": name},
+        "identity": {"block": "service-" + name, "context": CONTEXT, "ownershipId": OWNERSHIP_ID, "service": name},
         "image": "registry.example.test/%s@sha256:%s" % (slug, DIGEST),
         "implementation": {"DNSServer": "dns-server-dnsmasq-v1", "NTPServer": "ntp-server-chrony-v1", "Proxy": "proxy-squid-v1",
                            "Registry": "registry-distribution-v1"}[kind],
@@ -67,7 +70,7 @@ ARTIFACT_SERVER = {
     "contentRoot": "/var/lib/bootwright-hosted/%s/services/artifact-server/media" % CONTEXT,
     "egress": EGRESS,
     "endpoints": [{"address": "http://192.0.2.1:8080", "name": "http"}, {"address": "https://192.0.2.1:8443", "name": "https"}],
-    "identity": {"block": "service-media", "context": CONTEXT, "service": "media"},
+    "identity": {"block": "service-media", "context": CONTEXT, "ownershipId": OWNERSHIP_ID, "service": "media"},
     "image": "registry.example.test/nginx-124@sha256:" + DIGEST,
     "listeners": [{"name": "http", "port": 8080, "protocol": "http"}, {"name": "https", "port": 8443, "protocol": "https"}],
     "placement": LOCAL,
@@ -191,6 +194,9 @@ def scope(role, variables):
     found = dict(LOADER.load_from_file(str(ROLES / role / "defaults" / "main.yml"), trusted_as_template=True) or {})
     found.update(role_vars(role))
     found.update(copy.deepcopy(variables))
+    if role == "infra_managed_service":
+        claim = service_claims.for_request(found["bootwright_managed_service_request"], CREATOR)
+        found["infra_managed_service_claim"] = {"mark": service_claims.ownership_label(claim)}
     return found
 
 

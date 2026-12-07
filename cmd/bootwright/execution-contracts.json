@@ -4,8 +4,8 @@
     "fingerprint": "0a77f456eaad8c3050f9e09fa3957fe390b466a771ec789b4839679baa4e0fe9"
   },
   "artifact-server-nginx-v1": {
-    "contentDigest": "2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283",
-    "fingerprint": "0f10c6b14dbbf4ef74d7f57b50ac4f64bb3736586398e62adaf923074b5608f5"
+    "contentDigest": "c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b",
+    "fingerprint": "1023ecef2b61ef3e8a25bcb29992173f845ae6256a188164587bb2c25f932f02"
   },
   "ceph-export-v1": {
     "contentDigest": "779a3fd693839b85bcc6923373b06badd2d0a3562e91968f5a8a61d48caa95a6",
@@ -28,8 +28,8 @@
     "fingerprint": "eb419120c46632a43ea4b9edf51df1b2550a37e42ba0a8faab876273c759f4cc"
   },
   "dns-server-dnsmasq-v1": {
-    "contentDigest": "544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df",
-    "fingerprint": "01ddea1c5e7e1ec98aa9cfa1fa4947ce4857c3770cd02dd5afc9f2f520b465a1"
+    "contentDigest": "f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c",
+    "fingerprint": "f83b9630c0b3a6f412621eb939abfea7f4bb9c612adbbeeb93fb4b5eb5d786e7"
   },
   "machine-baremetal-v1": {
     "contentDigest": "6e57381a45700b2ebe2c119278761057eea0347af980ff6f84c5b759b3e43ed8",
@@ -76,8 +76,8 @@
     "fingerprint": "7c57f765f0d13347b7ddab36b0c4c8bfe98fc1883c4c6121ce7d493d39922bc1"
   },
   "ntp-server-chrony-v1": {
-    "contentDigest": "ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029",
-    "fingerprint": "1b802386ede89af4b4c1e8d9e027c632501ed46433452c8e1a20a483b3dfe6f4"
+    "contentDigest": "1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6",
+    "fingerprint": "9db201ccf54aa279cdfeffc745f08acc4001c0448715f981375ee08f6ecc9066"
   },
   "os-disk-discovery-v1": {
     "contentDigest": "c486dd025e43ee3fc0882d0dc706b6c0fa35cecc7ac8a9c5497b49c45f18be6e",
@@ -116,12 +116,12 @@
     "fingerprint": "8126f44c9b407e716e896414bd9b2f4afcdf5a39271144514bcb7db6343bc854"
   },
   "proxy-squid-v1": {
-    "contentDigest": "f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16",
-    "fingerprint": "f3c4cbfa7e2c675ea6418ab371265a34645b2b7ebbf8fa994a1f3092e4db1a65"
+    "contentDigest": "29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1",
+    "fingerprint": "502aeb97fb1be418950d4b602d1321598f5da017b39a356e1d436ed87551bd3a"
   },
   "registry-distribution-v1": {
-    "contentDigest": "ab7691f481d99811bee30ccdff566e66b40cd54ecb12e76346b31808b59d9241",
-    "fingerprint": "1eecaf0c47e91cc2d912c53cfcd363d63c95e63b14fde7e450324dde6213c064"
+    "contentDigest": "0ab5e5f9e8beccdea4a890002dc79bdd07dc2a3173e2b8daea0ac230c64f277b",
+    "fingerprint": "52af3a3455df4b4d12132ccc0517d785a518d47ff5bdaa60c105671ea6cc84f1"
   },
   "storage-ceph-core-v1": {
     "contentDigest": "09af30089de7b53b872f7ffc61ab9d977f5a7b78def4e52eb3b04995d0da0c33",

@@ -72,6 +72,9 @@ func DecodeRequest(data []byte, version string) (Request, error) {
 // service's own.
 func VerifyDerived(frame Frame, rootSlug, unitSlug, noun string) error {
 	identity := frame.Identity
+	if !reconciliation.ValidContextOwnershipID(identity.OwnershipID) {
+		return serviceRequestInvalid.Fail("the frozen "+noun+" request has no valid context ownership identity", "")
+	}
 	if !ValidContextName(identity.Context) || !SafeSegment(identity.Service) ||
 		frame.ContentRoot != ContentRoot(identity.Context, rootSlug, identity.Service) || frame.Unit != UnitName(identity.Context, unitSlug, identity.Service) {
 		return serviceRequestInvalid.Fail("the frozen "+noun+" request names a content root or unit that its identity does not derive", "")

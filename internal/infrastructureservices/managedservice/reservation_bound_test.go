@@ -21,7 +21,7 @@ func TestTheReservationSocketBoundKeepsAClaimWithinItsKeys(t *testing.T) {
 	}
 	machine := api.NewObject(api.Machine, "controller", api.Value{}, controller().Spec().With("network", api.MapValue(field("addresses", api.ListValue(named...)))))
 	object := api.NewObject(api.Proxy, "lab-proxy", api.Value{}, service(api.Proxy, "lab-proxy").Spec().With("bindAddress", api.StringValue("0.0.0.0")).With("endpoints", api.ListValue(endpoints...)))
-	requests, err := NewCapability(testDefinition(), nil).Requests(catalogOf(machine, object), "controller", testContext)
+	requests, err := NewCapability(testDefinition(), nil).Requests(catalogOf(machine, object), "controller", testIdentity)
 	if err != nil || len(requests) != 1 {
 		t.Fatalf("requests = %d (%v)", len(requests), err)
 	}

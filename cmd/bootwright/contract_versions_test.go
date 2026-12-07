@@ -199,7 +199,12 @@ func validated(reason string) automationFormat {
 // mark, by where each is written and read.
 func automationFormats() map[string]automationFormat {
 	host, core := persistedBy(ceph.HostImplementation), persistedBy(ceph.Implementation)
+	services := []string{artifactserver.Implementation, dnsserver.Implementation, ntpserver.Implementation, proxy.Implementation, registry.Implementation}
 	formats := map[string]automationFormat{
+		managedservice.OwnershipContract:     persistedBy(services...),
+		".bootwright-service-owner":          fixedBy(kindMark, "the inode-bound service content directory mark", services...),
+		"io.bootwright.service-owner":        fixedBy(kindMark, "the exact owner label on a Quadlet and its container", services...),
+		"io.bootwright.service-owner=":       validated("the Quadlet template spells the owner label with its value separator"),
 		vsphere.RequestVersion:               {class: formatMirrored},
 		instance.RequestVersion:              {class: formatMirrored},
 		ceph.ConsumerVersion:                 {class: formatMirrored},

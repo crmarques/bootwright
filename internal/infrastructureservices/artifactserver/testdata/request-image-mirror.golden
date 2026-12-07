@@ -20,6 +20,7 @@
     "identity": {
       "block": "artifact-server-lab-artifacts",
       "context": "lab",
+      "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
       "service": "lab-artifacts"
     },
     "image": "mirror.example.test/images/quay.io/bootwright/nginx@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

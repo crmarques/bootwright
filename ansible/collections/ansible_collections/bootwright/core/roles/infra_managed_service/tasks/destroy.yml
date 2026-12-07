@@ -45,19 +45,20 @@
     status: running
   no_log: true
 
-- name: Observe the managed service before removal
-  bootwright.core.infra_service_inspect:
+- name: Prove the original apply owns the service before removal
+  bootwright.core.infra_service_ownership:
     request: '{{ bootwright_managed_service_request }}'
-  register: infra_managed_service_before
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: proved
+  register: infra_managed_service_ownership
 
 - name: Stop the managed service
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/systemctl
-      - stop
-      - '{{ infra_managed_service_service }}'
-  when: infra_managed_service_before.observation.unit | length > 0
-  changed_when: infra_managed_service_before.observation.unit | length > 0
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: stopped
+  when: infra_managed_service_ownership.held
+  register: infra_managed_service_stopped
 
 - name: Report service stop completion
   bootwright.core.infra_service_protocol:
@@ -77,15 +78,11 @@
 
 - name: Take back the unit, its container and its content root
   ansible.builtin.include_tasks: unit_removal.yml
+  when: infra_managed_service_ownership.held
   vars:
     infra_managed_service_owned:
-      unit: '{{ bootwright_managed_service_request.unit }}'
-      service: '{{ infra_managed_service_service }}'
-      unit_path: '{{ infra_managed_service_unit_path }}'
-      content_root: '{{ bootwright_managed_service_request.contentRoot }}'
       context: '{{ bootwright_managed_service_request.identity.context }}'
       area: '{{ infra_managed_service_area }}'
-      container_present: '{{ infra_managed_service_before.observation.containerPresent }}'
 
 - name: Report configuration removal completion
   bootwright.core.infra_service_protocol:
@@ -133,6 +130,13 @@
       }}{{ '' if loop.last else '; ' }}{% endfor %}
   when: infra_managed_service_after.foreign | length > 0
 
+- name: Release the service footprint after proving absence
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: released
+  register: infra_managed_service_release
+
 - name: Report absence verification completion
   bootwright.core.infra_service_protocol:
     kind: '{{ infra_managed_service_implementation.protocol }}'
@@ -150,8 +154,8 @@
          if (infra_managed_service_unit_removed is changed
              or infra_managed_service_root_removed is changed
              or infra_managed_service_parents is changed
-             or infra_managed_service_reset is changed
-             or infra_managed_service_before.observation.unit | length > 0)
+             or infra_managed_service_stopped is changed
+             or infra_managed_service_release is changed)
          else 'unchanged' }}
     digest: '{{ bootwright_managed_service_digest }}'
     observation: '{{ infra_managed_service_after.observation }}'

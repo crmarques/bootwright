@@ -1,18 +1,18 @@
 # content digests
-content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
-content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-hardware-v1 c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1
 content machine-libvirt-v1 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
 content mirror-files-v1 3dac3ac33068752fddf0d022458fa7ec0a0c3eb1e62f5f288985d68d8538efe4
 content mirror-images-v1 c45de799c2c391b50126647a5dba104b0e2b84fdaa1af59833cfd4f912934eb6
 content mirror-release-v1 27d9509c78b99d6a48e06a4fd4c323842671c278518708bbb62770041b532a71
-content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content os-provided-hostname-v1 030299f00c5d2d4bc7b7f83c4c04ff2d8987c2122061c1c84c6f8bb4d5c28175
-content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
-content registry-distribution-v1 ab7691f481d99811bee30ccdff566e66b40cd54ecb12e76346b31808b59d9241
+content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
+content registry-distribution-v1 0ab5e5f9e8beccdea4a890002dc79bdd07dc2a3173e2b8daea0ac230c64f277b
 content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
 # apply
 block controller-prerequisites
@@ -37,7 +37,7 @@ block machine-hardware-mirror
   impact claim-machine 203.0.113.20:22
   group read-hardware machines mirror
 block artifact-server-mirror-artifacts
-  managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request fccce8f6263565b6
+  managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request ef9755f571e30b90
   depends controller-prerequisites machine-hardware-mirror
   impact create-container-unit bootwright-lab-sno-release-mirror-artifacts-mirror-artifacts
   impact create-path /var/lib/bootwright-hosted/lab-sno-release-mirror/services/artifact-server/mirror-artifacts
@@ -61,7 +61,7 @@ block controller-mirrored-clients
   group publish-clients machines controller
   group verify-clients machines controller
 block artifact-server-lab-artifacts
-  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request d3bde6876c60c78f
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 3977a91ceb11db40
   depends controller-mirrored-clients controller-prerequisites
   impact create-container-unit bootwright-lab-sno-release-mirror-artifacts-lab-artifacts
   impact create-path /var/lib/bootwright-hosted/lab-sno-release-mirror/services/artifact-server/lab-artifacts
@@ -77,7 +77,7 @@ block os-hostname-mirror
   depends controller-mirrored-clients controller-prerequisites machine-hardware-mirror
   impact set the static and kernel hostname of mirror to mirror.lab.example.test
 block registry-mirror-registry
-  managed-service Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request 1f58f8a4fd77a70c
+  managed-service Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request 4343146b075b4caf
   depends controller-mirrored-clients controller-prerequisites machine-hardware-mirror
   impact create-container-unit bootwright-lab-sno-release-mirror-registry-mirror-registry
   impact create-path /var/lib/bootwright-hosted/lab-sno-release-mirror/services/registry/mirror-registry
@@ -110,7 +110,7 @@ block mirror-release-sno
   impact publish-content 203.0.113.20:5000/quay.io/openshift-release-dev/ocp-v4.0-art-dev
   impact publish-content 203.0.113.20:5000/quay.io/openshift-release-dev/ocp-release:4.21.15-x86_64
 block dns-lab-dns
-  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request efa1105db081ab08
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request f38d4b155df73905
   depends controller-mirrored-clients controller-prerequisites mirror-images-lab-sno-release-mirror registry-mirror-registry
   impact create-container-unit bootwright-lab-sno-release-mirror-dns-lab-dns
   impact create-path /var/lib/bootwright-hosted/lab-sno-release-mirror/services/dns/lab-dns
@@ -133,7 +133,7 @@ block machine-sno-01
   group verify-controller machines sno-01
   cluster-owner sno
 block ntp-lab-ntp
-  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request d3bae94624c4dc65
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 47e33dd36b28b02a
   depends controller-mirrored-clients controller-prerequisites mirror-images-lab-sno-release-mirror registry-mirror-registry
   impact create-container-unit bootwright-lab-sno-release-mirror-ntp-lab-ntp
   impact create-path /var/lib/bootwright-hosted/lab-sno-release-mirror/services/ntp/lab-ntp
@@ -143,7 +143,7 @@ block ntp-lab-ntp
   group start-service machines controller
   group verify-readiness machines controller
 block proxy-lab-proxy
-  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request c7c262d1785ab975
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request aed5072cd1a50883
   depends controller-mirrored-clients controller-prerequisites mirror-images-lab-sno-release-mirror registry-mirror-registry
   impact create-container-unit bootwright-lab-sno-release-mirror-proxy-lab-proxy
   impact create-path /var/lib/bootwright-hosted/lab-sno-release-mirror/services/proxy/lab-proxy
@@ -208,7 +208,7 @@ block cluster-media-sno
   on-kept records
   on-released leaves
 block dns-lab-dns
-  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request efa1105db081ab08
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request f38d4b155df73905
   depends cluster-install-sno
   impact close-listener 192.0.2.1:53
   impact remove-container-unit bootwright-lab-sno-release-mirror-dns-lab-dns
@@ -245,7 +245,7 @@ block machine-sno-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
-  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request d3bae94624c4dc65
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 47e33dd36b28b02a
   depends cluster-install-sno
   impact close-listener 192.0.2.1:123
   impact remove-container-unit bootwright-lab-sno-release-mirror-ntp-lab-ntp
@@ -260,7 +260,7 @@ block ntp-lab-ntp
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
-  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request d3bde6876c60c78f
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 3977a91ceb11db40
   depends cluster-media-sno
   impact close-listener 192.0.2.1:8080
   impact close-listener 192.0.2.1:8443
@@ -287,7 +287,7 @@ block mirror-release-sno
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block proxy-lab-proxy
-  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request c7c262d1785ab975
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request aed5072cd1a50883
   depends cluster-install-sno cluster-media-sno
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-lab-sno-release-mirror-proxy-lab-proxy
@@ -327,7 +327,7 @@ block mirror-images-lab-sno-release-mirror
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block registry-mirror-registry
-  Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request 1f58f8a4fd77a70c
+  Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request 4343146b075b4caf
   depends dns-lab-dns machine-sno-01 mirror-images-lab-sno-release-mirror mirror-release-sno ntp-lab-ntp proxy-lab-proxy
   impact close-listener 203.0.113.20:5000
   impact remove-container-unit bootwright-lab-sno-release-mirror-registry-mirror-registry
@@ -361,7 +361,7 @@ block mirror-files-lab-sno-release-mirror
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-mirror-artifacts
-  ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request fccce8f6263565b6
+  ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request ef9755f571e30b90
   depends controller-mirrored-clients mirror-files-lab-sno-release-mirror
   impact close-listener 203.0.113.20:443
   impact remove-container-unit bootwright-lab-sno-release-mirror-artifacts-mirror-artifacts

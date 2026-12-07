@@ -89,7 +89,7 @@ func contractNetworkExample(t *testing.T, resolver capabilityResolver) contractE
 	}
 	sources.Files = append(sources.Files, desiredstate.NewSourceFile(filepath.Join(sources.Roots[0], "network-operators.yaml"), data))
 	state, _ := compileAcceptance(t, sources)
-	identity := lifecycle.ContextIdentity{Name: "contract-secondary-network"}
+	identity := lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "contract-secondary-network"}
 	example := contractExample{state: state, apply: lifecycle.PlanInput{Verb: reconciliation.Apply, Context: identity, State: state, Controller: "controller"}, destroy: lifecycle.PlanInput{Verb: reconciliation.Destroy, Context: identity, State: state, Controller: "controller"}, plans: map[lifecycle.CapabilityBinding]lifecycle.CapabilityPlan{}}
 	definitions := []reconciliation.BlockDefinition{}
 	for _, binding := range resolver.Bindings() {

@@ -233,7 +233,7 @@ func TestEachPlacementRowRefusesWhatItsPlanBackstopRefuses(t *testing.T) {
 		if len(Refusals(catalog)) != 1 {
 			t.Fatalf("the %q graph is refused %+v, want one row", row.name, Refusals(catalog))
 		}
-		if _, err := Requests(catalog, "controller", testContext); err == nil {
+		if _, err := Requests(catalog, "controller", testIdentity); err == nil {
 			t.Fatalf("the %q graph is refused before registration yet its plan backstop accepts it", row.name)
 		}
 	}
@@ -258,7 +258,7 @@ func TestAServiceOnAnInstalledMachineRequiresItsInstallation(t *testing.T) {
 		if refused := capability.Unsupported(compilation.NewState(catalog, catalog, nil)); len(refused) != 0 {
 			t.Fatalf("a %s on an installed Machine was refused %+v", definition.Kind, refused)
 		}
-		requests, err := capability.Requests(catalog, "controller", testContext)
+		requests, err := capability.Requests(catalog, "controller", testIdentity)
 		if err != nil || len(requests) != 1 || !requests[0].Placement.Installed() || requests[0].Placement.KnownHostsRef != "" {
 			t.Fatalf("a %s on an installed Machine was placed %+v (%+v)", definition.Kind, requests, diagnostics.Of(err))
 		}
@@ -280,7 +280,7 @@ func TestAServiceOnAnInstalledMachineRequiresItsInstallation(t *testing.T) {
 	if refused := Refusals(catalog); len(refused) != 0 {
 		t.Fatalf("the artifact mirror's server on an installed Machine was refused %+v", refused)
 	}
-	requests, err := Requests(catalog, "controller", testContext)
+	requests, err := Requests(catalog, "controller", testIdentity)
 	if err != nil || len(requests) != 1 || !requests[0].Placement.Installed() || !(Capability{}).PrecedesController(planned(t, catalog)) {
 		t.Fatalf("the artifact mirror's server on an installed Machine was placed %+v (%v)", requests, err)
 	}
@@ -290,7 +290,7 @@ func TestAServiceOnAnInstalledMachineRequiresItsInstallation(t *testing.T) {
 func planned(t *testing.T, catalog api.Catalog) reconciliation.BlockDefinition {
 	t.Helper()
 	plan, err := New(nil, nil).Plan(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, State: compilation.NewState(catalog, catalog, nil),
-		Controller: "controller", Context: lifecycle.ContextIdentity{Name: testContext}})
+		Controller: "controller", Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner}})
 	if err != nil || len(plan.Definitions) != 1 || len(plan.SSHReservations) != 1 || !plan.SSHReservations[0].Installed {
 		t.Fatalf("plan = %+v (%v)", plan, err)
 	}

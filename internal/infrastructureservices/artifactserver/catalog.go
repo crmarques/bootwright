@@ -31,6 +31,7 @@ func ContentDigest() string {
 		managedservice.HostedRoot,
 		managedservice.ServicesArea,
 		managedservice.UnitPrefix,
+		managedservice.OwnershipContract,
 	)
 }
 

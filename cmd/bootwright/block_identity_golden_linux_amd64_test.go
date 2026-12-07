@@ -35,7 +35,7 @@ func TestEveryExampleBlockIdentityKeepsItsBytes(t *testing.T) {
 	var text strings.Builder
 	for _, name := range examples {
 		state, _ := compileAcceptance(t, exampleDirectory(t, name))
-		input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{Name: name}}
+		input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: name}}
 		var lines []string
 		for _, binding := range resolver.Bindings() {
 			capability, ok := resolver.Resolve(binding.Kind, binding.Implementation)

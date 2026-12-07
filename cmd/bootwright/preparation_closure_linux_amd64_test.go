@@ -131,7 +131,7 @@ func prepareAgentNodes(t *testing.T, state *compilation.State, targets ...string
 	resolver := inventoriedCapabilities(t)
 	options := offlineOptions()
 	options.Preparations = discoveryPreparations(resolver)
-	identity := lifecycle.ContextIdentity{Name: "agent-node-pending", Incarnation: "example-incarnation"}
+	identity := lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "agent-node-pending", Incarnation: "example-incarnation"}
 	_, err := lifecycle.PlanOffline(context.Background(), resolver, options, identity, state, nil)
 	if reported := diagnostics.Of(err); len(reported) == 0 || reported[0].Code != "plan.object-unsupported" {
 		t.Fatalf("the full apply of pending Agent nodes refuses %+v", reported)

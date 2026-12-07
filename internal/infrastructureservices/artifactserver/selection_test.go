@@ -12,6 +12,10 @@ import (
 )
 
 const testContext = "lab"
+const testOwner = "ctx-cccccccccccccccccccccccccccccccc"
+const testCreator = "op-dddddddddddddddddddddddddddddddd"
+
+var testIdentity = lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner}
 
 func field(name string, value api.Value) api.FieldValue {
 	return api.FieldValue{Name: name, Value: value}
@@ -58,7 +62,7 @@ func artifactServer(fields ...api.FieldValue) api.Object {
 func catalogOf(objects ...api.Object) api.Catalog { return api.NewCatalog(objects) }
 
 func TestRequestsDeriveTheFrozenLocalPlacement(t *testing.T) {
-	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testContext)
+	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testIdentity)
 	if err != nil || len(requests) != 1 {
 		t.Fatalf("requests = %d (%v)", len(requests), err)
 	}
@@ -90,7 +94,7 @@ func TestRequestsDeriveTheFrozenLocalPlacement(t *testing.T) {
 }
 
 func TestRequestCanonicalFormIsStableAndOrdered(t *testing.T) {
-	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testContext)
+	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +134,7 @@ func TestSSHPlacementRequiresKeyAndHostKey(t *testing.T) {
 		text("knownHostsRef", "services-host-key"),
 	)
 	server := artifactServer(text("machineRef", "services"))
-	requests, err := Requests(catalogOf(host(complete), server), "controller", testContext)
+	requests, err := Requests(catalogOf(host(complete), server), "controller", testIdentity)
 	if err != nil || len(requests) != 1 {
 		t.Fatalf("ssh placement = %v", err)
 	}
@@ -149,7 +153,7 @@ func TestSSHPlacementRequiresKeyAndHostKey(t *testing.T) {
 		"non-root user":     {complete.With("user", api.StringValue("operator")), "machine.placement-escalates"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := Requests(catalogOf(host(refusal.auth), server), "controller", testContext)
+			_, err := Requests(catalogOf(host(refusal.auth), server), "controller", testIdentity)
 			reported := diagnostics.Of(err)
 			if err == nil || len(reported) != 1 || reported[0].Code != refusal.code || !strings.Contains(reported[0].Message, "lifecycle placement") {
 				t.Fatalf("an unsupported SSH posture was not refused as a lifecycle placement: %+v", reported)
@@ -157,7 +161,7 @@ func TestSSHPlacementRequiresKeyAndHostKey(t *testing.T) {
 		})
 	}
 	bare := api.NewObject(api.Machine, "services", api.Value{}, controller().Spec().Without("access"))
-	if _, err := Requests(catalogOf(bare, server), "controller", testContext); err == nil {
+	if _, err := Requests(catalogOf(bare, server), "controller", testIdentity); err == nil {
 		t.Fatal("a host with neither controller nor SSH access produced a request")
 	}
 }
@@ -165,7 +169,7 @@ func TestSSHPlacementRequiresKeyAndHostKey(t *testing.T) {
 // Neither a request of another version nor a placement naming an escalation
 // Secret decodes, so a removal names the executable that froze it.
 func TestAnotherVersionOrAnEscalatingPlacementRefuses(t *testing.T) {
-	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testContext)
+	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +208,7 @@ func TestImageSelectionRequiresADigestPin(t *testing.T) {
 		"public":     api.MapValue(text("public", digest)),
 	} {
 		t.Run(name, func(t *testing.T) {
-			requests, err := Requests(catalogOf(controller(), artifactServer(field("image", image))), "controller", testContext)
+			requests, err := Requests(catalogOf(controller(), artifactServer(field("image", image))), "controller", testIdentity)
 			if err != nil || requests[0].Image != digest {
 				t.Fatalf("image = %v (%v)", requests, err)
 			}
@@ -217,7 +221,7 @@ func TestImageSelectionRequiresADigestPin(t *testing.T) {
 		"uppercase":    "registry.example.test/nginx@sha256:" + strings.Repeat("A", 64),
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := Requests(catalogOf(controller(), artifactServer(field("image", api.MapValue(text("public", reference))))), "controller", testContext)
+			_, err := Requests(catalogOf(controller(), artifactServer(field("image", api.MapValue(text("public", reference))))), "controller", testIdentity)
 			reported := diagnostics.Of(err)
 			if err == nil || len(reported) != 1 || !strings.Contains(reported[0].Remediation, "@sha256:") {
 				t.Fatalf("an unpinned image was accepted: %+v", reported)
@@ -234,7 +238,7 @@ func TestEgressFollowsThePlacementMachineProxyChoice(t *testing.T) {
 	host := api.NewObject(api.Machine, "controller", api.Value{}, controller().Spec().With("proxy", api.MapValue(
 		text("proxyRef", "egress"), field("noProxy", api.StringList(".lab.example.test")),
 	)))
-	requests, err := Requests(catalogOf(host, external, artifactServer()), "controller", testContext)
+	requests, err := Requests(catalogOf(host, external, artifactServer()), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,11 +249,11 @@ func TestEgressFollowsThePlacementMachineProxyChoice(t *testing.T) {
 	managed := api.NewObject(api.Proxy, "egress", api.Value{}, api.MapValue(
 		text("management", "managed"), text("machineRef", "controller"), text("implementation", "squid"),
 	))
-	if _, err := Requests(catalogOf(host, managed, artifactServer()), "controller", testContext); err == nil {
+	if _, err := Requests(catalogOf(host, managed, artifactServer()), "controller", testIdentity); err == nil {
 		t.Fatal("a managed Proxy was accepted as service egress")
 	}
 	httpOnly := external.WithSpec(external.Spec().With("connection", api.MapValue(text("httpProxy", "http://proxy.example.test:3128"))))
-	if _, err := Requests(catalogOf(host, httpOnly, artifactServer()), "controller", testContext); err == nil {
+	if _, err := Requests(catalogOf(host, httpOnly, artifactServer()), "controller", testIdentity); err == nil {
 		t.Fatal("an HTTP-only Proxy was accepted for HTTPS image acquisition")
 	}
 	authenticated := api.NewObject(api.Proxy, "egress", api.Value{}, api.MapValue(
@@ -259,7 +263,7 @@ func TestEgressFollowsThePlacementMachineProxyChoice(t *testing.T) {
 			field("auth", api.MapValue(text("proxyAuthRef", "proxy-credentials"))),
 		)),
 	))
-	if _, err := Requests(catalogOf(host, authenticated, artifactServer()), "controller", testContext); err == nil {
+	if _, err := Requests(catalogOf(host, authenticated, artifactServer()), "controller", testIdentity); err == nil {
 		t.Fatal("an authenticated proxy was accepted for image acquisition")
 	}
 }
@@ -283,7 +287,7 @@ func TestUnsupportedArtifactServersAreListedInCanonicalOrder(t *testing.T) {
 }
 
 func TestReservationKeysCoverEverySocketUnitAndPath(t *testing.T) {
-	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testContext)
+	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +305,7 @@ func TestReservationKeysCoverEverySocketUnitAndPath(t *testing.T) {
 		t.Fatalf("keys are unordered: %v", keys)
 	}
 	wildcard := artifactServer(text("bindAddress", "0.0.0.0"))
-	requests, err = Requests(catalogOf(controller(), wildcard), "controller", testContext)
+	requests, err = Requests(catalogOf(controller(), wildcard), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +318,7 @@ func TestReservationKeysCoverEverySocketUnitAndPath(t *testing.T) {
 }
 
 func TestProbeTargetsFollowTheEffectiveBind(t *testing.T) {
-	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testContext)
+	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +326,7 @@ func TestProbeTargetsFollowTheEffectiveBind(t *testing.T) {
 	if len(targets) != 2 || targets[0].Name != "http" || targets[0].Address != "192.0.2.1" || targets[1].Protocol != "https" {
 		t.Fatalf("targets = %+v", targets)
 	}
-	requests, err = Requests(catalogOf(controller(), artifactServer(text("bindAddress", "0.0.0.0"))), "controller", testContext)
+	requests, err = Requests(catalogOf(controller(), artifactServer(text("bindAddress", "0.0.0.0"))), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +339,7 @@ func TestProbeTargetsFollowTheEffectiveBind(t *testing.T) {
 
 func TestRequestsRefuseAnInvalidContextName(t *testing.T) {
 	for _, name := range []string{"", "Lab", "-lab", "lab-", "lab/other", strings.Repeat("a", 64)} {
-		if _, err := Requests(catalogOf(controller(), artifactServer()), "controller", name); err == nil {
+		if _, err := Requests(catalogOf(controller(), artifactServer()), "controller", lifecycle.ContextIdentity{Name: name, OwnershipID: testOwner}); err == nil {
 			t.Fatalf("context name %q produced requests", name)
 		}
 	}

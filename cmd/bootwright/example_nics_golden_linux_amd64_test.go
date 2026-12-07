@@ -167,7 +167,7 @@ func deriveExampleNICs(t *testing.T, state *compilation.State, contextName strin
 	}
 	plan, err := installation.New(nil).WithMedia(exampleMediaRecords{}).Plan(context.Background(), lifecycle.PlanInput{
 		Verb: reconciliation.Apply, State: state, Controller: controller,
-		Context: lifecycle.ContextIdentity{Name: contextName},
+		Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: contextName},
 	})
 	if !refused("installation", err) {
 		for _, definition := range plan.Definitions {

@@ -17,7 +17,7 @@ import re
 import stat
 
 from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish
-from ansible_collections.bootwright.core.plugins.module_utils.libvirt_firewall_ready import vendor_dropins
+from ansible_collections.bootwright.core.plugins.module_utils.systemd_dropins import vendor_dropins
 
 SYSTEMD = "/etc/systemd/system"
 SYSTEMCTL = "/usr/bin/systemctl"

@@ -6,6 +6,7 @@ Wants=network-online.target
 [Container]
 Image=registry.example.test/ntp-server-chrony@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 ContainerName=bootwright-lab-rhel-ntp-server-chrony-time
+Label=io.bootwright.service-owner=ctx-cccccccccccccccccccccccccccccccc.op-dddddddddddddddddddddddddddddddd.37eac8c2a414d51a7bc533c467ff984951ffd2dc41495ac1bab7478426cb6e25
 Label=run-content-sha256=
 Network=host
 User=0

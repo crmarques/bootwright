@@ -109,7 +109,7 @@ func TestACephClusterOnAManagedHostWaitsForItsFirewallAndLeavesBeforeIt(t *testi
 	state := compilation.NewState(catalog, catalog, nil)
 	runner := &contractRunner{}
 	resolver := withContractHostPorts(buildCapabilitiesWith(systemClock{}, exampleControllerPorts(t), runner, exampleMediaRecords{}), runner)
-	input := lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "ceph-lab"}, State: state, Controller: "controller"}
+	input := lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "ceph-lab"}, State: state, Controller: "controller"}
 	var definitions []reconciliation.BlockDefinition
 	for _, binding := range resolver.Bindings() {
 		capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)

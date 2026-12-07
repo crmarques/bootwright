@@ -55,7 +55,7 @@ func TestComposedAutomaticDiscoveryPlansFleetProofWithoutInstallation(t *testing
 	if len(preparations) != 1 || preparations[0].Automatic == nil {
 		t.Fatal("automatic inventory is not registered")
 	}
-	input := lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "automatic-inventory", Incarnation: "example-incarnation"}, Controller: controller, State: compilation.NewState(catalog, catalog, nil), AppliedEvidence: func(context.Context, string, string) ([]lifecycle.BlockEvidence, error) { return nil, nil }}
+	input := lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "automatic-inventory", Incarnation: "example-incarnation"}, Controller: controller, State: compilation.NewState(catalog, catalog, nil), AppliedEvidence: func(context.Context, string, string) ([]lifecycle.BlockEvidence, error) { return nil, nil }}
 	definition := preparations[0]
 	selection, err := reconciliation.ParseSelection([]string{"controller"}, "")
 	if err != nil {

@@ -6,6 +6,7 @@ Wants=network-online.target
 [Container]
 Image=registry.example.test/registry@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 ContainerName=bootwright-lab-rhel-registry-mirror
+Label=io.bootwright.service-owner=ctx-cccccccccccccccccccccccccccccccc.op-dddddddddddddddddddddddddddddddd.322d4867a8c564f31269cc90e133bceab9afb84b4de5909206c79096c7a2e2ed
 Label=run-content-sha256=
 Network=host
 User=0

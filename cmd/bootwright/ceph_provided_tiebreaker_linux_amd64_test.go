@@ -74,7 +74,7 @@ func tiebreakerPlan(t *testing.T, sources desiredstate.Sources) ([]reconciliatio
 		t.Fatalf("validation refuses a stretch cluster with a provided tiebreaker: %+v", diagnostics.Of(err))
 	}
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{Name: "stretch"}}
+	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "stretch"}}
 	var definitions []reconciliation.BlockDefinition
 	for _, binding := range resolver.Bindings() {
 		capability, ok := resolver.Resolve(binding.Kind, binding.Implementation)

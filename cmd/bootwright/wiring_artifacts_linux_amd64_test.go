@@ -57,7 +57,7 @@ func TestCatalogHelmSelectionReachesTheProductionMirrorPlan(t *testing.T) {
 		t.Fatalf("Helm did not scope its trust anchor to the configured port: %+v", trust)
 	}
 	capability := mirrorfill.NewFiles(nil, acquisitionTools().MirrorFiles)
-	args := lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: example}, Controller: "controller", State: state}
+	args := lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: example}, Controller: "controller", State: state}
 	if _, err := capability.Plan(t.Context(), args); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "artifact.catalog" {
 		t.Fatalf("explicit catalog requirement produced %v without a catalog", err)
 	}

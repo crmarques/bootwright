@@ -49,7 +49,7 @@ func (d Definition) BlockID(service string) string {
 func (d Definition) ContentDigest() string {
 	return reconciliation.ContentDigestOf(
 		"bootwright.infrastructureservices.managed-service-v1",
-		d.Implementation, d.Version, d.Image, HostedRoot, ServicesArea, UnitPrefix,
+		d.Implementation, d.Version, d.Image, HostedRoot, ServicesArea, UnitPrefix, OwnershipContract,
 	)
 }
 
@@ -98,19 +98,20 @@ func (c Capability) Kind() string { return string(c.definition.Kind) }
 
 func (Capability) PrecedesController(reconciliation.BlockDefinition) bool { return true }
 
-// Requests derives one frozen request per managed service of this kind, in
-// canonical object order. It reads no host, endpoint or Secret material.
-func (c Capability) Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Request, error) {
-	return c.definition.requests(catalog, controllerMachine, contextName)
+// Requests derives one request per managed service in canonical object order.
+// A caller projecting listeners may supply the context name alone. Planning
+// requires the ownership ID before freezing any request.
+func (c Capability) Requests(catalog api.Catalog, controllerMachine string, identity lifecycle.ContextIdentity) ([]Request, error) {
+	return c.definition.requests(catalog, controllerMachine, identity)
 }
 
-func (d Definition) requests(catalog api.Catalog, controllerMachine, contextName string) ([]Request, error) {
-	if !ValidContextName(contextName) {
+func (d Definition) requests(catalog api.Catalog, controllerMachine string, identity lifecycle.ContextIdentity) ([]Request, error) {
+	if !ValidContextName(identity.Name) {
 		return nil, serviceRequestInvalid.Fail("the lifecycle context identity is invalid", "")
 	}
 	var requests []Request
 	for _, object := range ManagedObjects(catalog, d) {
-		request, err := d.requestFor(catalog, object, controllerMachine, contextName)
+		request, err := d.requestFor(catalog, object, controllerMachine, identity)
 		if err != nil {
 			return nil, err
 		}
@@ -119,7 +120,8 @@ func (d Definition) requests(catalog api.Catalog, controllerMachine, contextName
 	return requests, nil
 }
 
-func (d Definition) requestFor(catalog api.Catalog, object api.Object, controllerMachine, contextName string) (Request, error) {
+func (d Definition) requestFor(catalog api.Catalog, object api.Object, controllerMachine string, identity lifecycle.ContextIdentity) (Request, error) {
+	contextName := identity.Name
 	name := object.Name()
 	if !SafeSegment(name) {
 		return Request{}, serviceNameUnsafe.Fail("the managed service name is not a safe host identifier", "rename "+object.Identity())
@@ -162,7 +164,7 @@ func (d Definition) requestFor(catalog api.Catalog, object api.Object, controlle
 		ContentRoot:    ContentRoot(contextName, d.Slug, name),
 		Egress:         egress,
 		Endpoints:      endpoints,
-		Identity:       Identity{Block: d.BlockID(name), Context: contextName, Service: name},
+		Identity:       Identity{Block: d.BlockID(name), Context: contextName, OwnershipID: identity.OwnershipID, Service: name},
 		Image:          image,
 		ImageSource:    source,
 		Implementation: d.Implementation,

@@ -1,12 +1,12 @@
 # content digests
-content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
-content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-libvirt-v1 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
-content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
 content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
-content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
 content storage-ceph-core-v1 09af30089de7b53b872f7ffc61ab9d977f5a7b78def4e52eb3b04995d0da0c33
 content storage-ceph-host-v1 2d0ad7b93839e55115fa215a0910337bdf37a1861069bfbeaf37e1ceebb27f2f
 content storage-ceph-image-v1 f0822b3d0eb59977829abbed7248c391a51d33a21602d3cbba5e3035d50b62d8
@@ -33,7 +33,7 @@ block controller-prerequisites
   group publish-clients machines controller
   group verify-clients machines controller
 block artifact-server-lab-artifacts
-  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 3f43636b0c6df83b
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ca1a24ac7f7c2694
   depends controller-prerequisites
   impact create-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-artifacts-lab-artifacts
   impact create-path /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts
@@ -48,7 +48,7 @@ block ceph-image-ceph-lab
   depends controller-prerequisites
   impact resolve-image cp.icr.io/cp/ibm-ceph/ceph-9-rhel10:v9.9.2-26947
 block dns-lab-dns
-  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 4252fffc23cb01f6
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request b363621e10515aea
   depends controller-prerequisites
   impact create-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-dns-lab-dns
   impact create-path /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/dns/lab-dns
@@ -58,7 +58,7 @@ block dns-lab-dns
   group start-service machines controller
   group verify-readiness machines controller
 block ntp-lab-ntp
-  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ea6e63c27e71177c
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ea3caf35b7e2fd52
   depends controller-prerequisites
   impact create-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-ntp-lab-ntp
   impact create-path /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/ntp/lab-ntp
@@ -68,7 +68,7 @@ block ntp-lab-ntp
   group start-service machines controller
   group verify-readiness machines controller
 block proxy-lab-proxy
-  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fbad6590f5c5f370
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 3cb579b24e4be874
   depends controller-prerequisites
   impact create-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-proxy-lab-proxy
   impact create-path /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/proxy/lab-proxy
@@ -374,7 +374,7 @@ block ceph-service-ceph-lab-crash
   on-kept online
   on-released leaves
 block proxy-lab-proxy
-  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request fbad6590f5c5f370
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 3cb579b24e4be874
   depends gate-pre-stop
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-proxy-lab-proxy
@@ -456,7 +456,7 @@ block ceph-image-ceph-lab
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block dns-lab-dns
-  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 4252fffc23cb01f6
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request b363621e10515aea
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03
   impact close-listener 192.0.2.1:53
   impact remove-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-dns-lab-dns
@@ -547,7 +547,7 @@ block machine-rhel-03
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
-  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ea6e63c27e71177c
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request ea3caf35b7e2fd52
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03
   impact close-listener 192.0.2.1:123
   impact remove-container-unit bootwright-libvirt-3-nodes-ceph-host-variants-ntp-lab-ntp
@@ -573,7 +573,7 @@ block os-package-tree-rhel-9-8
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
-  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 3f43636b0c6df83b
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ca1a24ac7f7c2694
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 os-package-tree-rhel-9-8
   impact close-listener 192.0.2.1:8080
   impact close-listener 192.0.2.1:8443

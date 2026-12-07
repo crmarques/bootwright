@@ -1,8 +1,8 @@
 implementation: artifact-server-nginx-v1
-content-digest: 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content-digest: c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 request-version: artifact-server-nginx-v1
-automation-formats: none
-mark-formats: none
+automation-formats: hosted-service-owner-v1
+mark-formats: .bootwright-service-owner, io.bootwright.service-owner
 proof-ids: none
 fixed-places: none
 effect-pins:
@@ -10,8 +10,10 @@ effect-pins:
   /var/lib/bootwright-hosted
   services
   bootwright
+  hosted-service-owner-v1
 request-identity:
   identity.context
+  identity.ownershipId
   identity.service
   identity.block
   contentRoot
@@ -33,6 +35,7 @@ request-schema:
   identity struct managedservice.Identity
   identity.block string
   identity.context string
+  identity.ownershipId string
   identity.service string
   image string
   imageSource *struct managedservice.ImageSource omitempty
@@ -62,6 +65,7 @@ request-schema:
 evidence-schema:
   startedAfterFiles bool
   absent bool
+  claimHeld bool omitempty
   container string
   contentRoot bool
   listeners []struct artifactserver.ListenerEvidence

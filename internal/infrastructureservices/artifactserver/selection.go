@@ -28,10 +28,11 @@ func Refusals(catalog api.Catalog) []lifecycle.Refusal {
 	return lifecycle.SortRefusals(found)
 }
 
-// Requests derives one frozen request per managed artifact server, in
-// canonical object order. It reads no host, endpoint or Secret material.
-func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Request, error) {
-	if !api.ValidLexical(api.LexicalName, contextName) {
+// Requests derives one request per managed artifact server in canonical object
+// order. A caller projecting listeners may supply the context name alone.
+// Planning requires the ownership ID before freezing any request.
+func Requests(catalog api.Catalog, controllerMachine string, identity lifecycle.ContextIdentity) ([]Request, error) {
+	if !api.ValidLexical(api.LexicalName, identity.Name) {
 		return nil, artifactContextInvalid.Fail("the lifecycle context identity is invalid", "")
 	}
 	servers := catalog.OfKind(api.ArtifactServer)
@@ -41,7 +42,7 @@ func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Req
 		if server.Spec().Get("management").Text() != "managed" {
 			continue
 		}
-		request, err := requestFor(catalog, server, controllerMachine, contextName)
+		request, err := requestFor(catalog, server, controllerMachine, identity)
 		if err != nil {
 			return nil, err
 		}
@@ -50,7 +51,8 @@ func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Req
 	return requests, nil
 }
 
-func requestFor(catalog api.Catalog, server api.Object, controllerMachine, contextName string) (Request, error) {
+func requestFor(catalog api.Catalog, server api.Object, controllerMachine string, identity lifecycle.ContextIdentity) (Request, error) {
+	contextName := identity.Name
 	name := server.Name()
 	if !managedservice.SafeSegment(name) {
 		return Request{}, artifactNameUnsafe.Fail("the artifact server name is not a safe host identifier", "rename "+server.Identity())
@@ -89,7 +91,7 @@ func requestFor(catalog api.Catalog, server api.Object, controllerMachine, conte
 		ContentRoot: ContentRoot(contextName, name),
 		Egress:      egress,
 		Endpoints:   endpoints,
-		Identity:    Identity{Block: BlockID(name), Context: contextName, Service: name},
+		Identity:    Identity{Block: BlockID(name), Context: contextName, OwnershipID: identity.OwnershipID, Service: name},
 		Image:       image,
 		ImageSource: source,
 		Listeners:   listeners,

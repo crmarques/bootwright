@@ -1,6 +1,6 @@
 # content digests
 content addon-instance-v1 993b57e89d799b7d6b525517aa2dd88e8f31ece5cba2c1f1dcf19e590385f16c
-content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 content ceph-export-v1 779a3fd693839b85bcc6923373b06badd2d0a3562e91968f5a8a61d48caa95a6
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
@@ -54,7 +54,7 @@ block os-firewall-controller
   depends controller-prerequisites os-firewall-prepare-controller
   impact configure-host-firewall controller
 block artifact-server-artifact-server
-  managed-service ArtifactServer/artifact-server artifact-server-nginx-v1 stage infrastructure-services request 6b98f001c3758f23
+  managed-service ArtifactServer/artifact-server artifact-server-nginx-v1 stage infrastructure-services request d5146dfcda43db4c
   depends controller-prerequisites os-firewall-controller os-firewall-prepare-controller
   impact create-container-unit bootwright-env-ha-shape-artifacts-artifact-server
   impact create-path /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server
@@ -1915,7 +1915,7 @@ block mirror-files-env-ha-shape
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-artifact-server
-  ArtifactServer/artifact-server artifact-server-nginx-v1 stage infrastructure-services request 6b98f001c3758f23
+  ArtifactServer/artifact-server artifact-server-nginx-v1 stage infrastructure-services request d5146dfcda43db4c
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter cluster-media-ocp-east cluster-media-ocp-west controller-mirrored-clients mirror-files-env-ha-shape os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc1-03 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-firewall-ceph-dc2-03 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc1-03 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-install-ceph-dc2-03 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   impact close-listener 192.0.2.10:8443
   impact close-listener controller.example.test:8443

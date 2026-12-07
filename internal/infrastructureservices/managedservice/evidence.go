@@ -27,6 +27,7 @@ const AnyCertificate = "*"
 type Evidence struct {
 	Absent            bool     `json:"absent"`
 	Answers           []Answer `json:"answers"`
+	ClaimHeld         bool     `json:"claimHeld,omitempty"`
 	Container         string   `json:"container"`
 	ContentRoot       bool     `json:"contentRoot"`
 	Postcondition     bool     `json:"postcondition"`
@@ -49,7 +50,7 @@ func decodeEvidence[E any](noun string, data []byte) (E, error) {
 
 func (e Evidence) Observed() Observed {
 	return Observed{
-		Absent: e.Absent, Answered: len(e.Answers) != 0, Container: e.Container, ContentRoot: e.ContentRoot,
+		Absent: e.Absent, Answered: len(e.Answers) != 0, ClaimHeld: e.ClaimHeld, Container: e.Container, ContentRoot: e.ContentRoot,
 		Postcondition: e.Postcondition, Request: e.Request, StartedAfterFiles: e.StartedAfterFiles, Unit: e.Unit,
 	}
 }
@@ -156,7 +157,7 @@ func Partial[R Frozen, E Reported[R]](noun string, data []byte, request R, diges
 		return refuse(servicePostconditionUnmet, noun, "evidence proves a settled state, not a partial one")
 	case observed.Postcondition && (observed.Unit != "active" || !observed.ContentRoot || !observed.StartedAfterFiles):
 		return refuse(serviceEvidenceMismatch, noun, "evidence claims a postcondition it does not report")
-	case observed.Unit == "" && observed.Container == "" && !observed.ContentRoot:
+	case observed.Unit == "" && observed.Container == "" && !observed.ContentRoot && !observed.ClaimHeld:
 		return refuse(servicePostconditionUnmet, noun, "evidence reports nothing this context owns")
 	case Presence[R, E](noun, data, request, digest, fingerprint) == nil:
 		return refuse(servicePostconditionUnmet, noun, "evidence proves it complete, not partial")
@@ -191,7 +192,7 @@ func RemovalUnfinished[R Frozen, E Reported[R]](noun string, data []byte, reques
 	if err != nil {
 		return err
 	}
-	if observed.Unit == "" && observed.Container == "" && !observed.ContentRoot {
+	if observed.Unit == "" && observed.Container == "" && !observed.ContentRoot && !observed.ClaimHeld {
 		return refuse(servicePostconditionUnmet, noun, "evidence reports nothing its removal takes back")
 	}
 	if unremoved(observed, request.Frame()) {
@@ -234,7 +235,7 @@ func Absence[R Frozen, E Reported[R]](noun string, data []byte, digest string) e
 		return refuse(serviceEvidenceMismatch, noun, "evidence names another request")
 	case !observed.Postcondition || !observed.Absent:
 		return refuse(servicePostconditionUnmet, noun, "removal proved no absence")
-	case observed.Unit != "" || observed.Container != "" || observed.ContentRoot || observed.StartedAfterFiles || observed.Answered:
+	case observed.Unit != "" || observed.Container != "" || observed.ContentRoot || observed.ClaimHeld || observed.StartedAfterFiles || observed.Answered:
 		return refuse(servicePostconditionUnmet, noun, "removal left an owned resource behind")
 	}
 	return nil

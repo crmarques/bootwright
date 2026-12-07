@@ -13,6 +13,7 @@ import (
 type Evidence struct {
 	StartedAfterFiles bool               `json:"startedAfterFiles"`
 	Absent            bool               `json:"absent"`
+	ClaimHeld         bool               `json:"claimHeld,omitempty"`
 	Container         string             `json:"container"`
 	ContentRoot       bool               `json:"contentRoot"`
 	Listeners         []ListenerEvidence `json:"listeners"`
@@ -89,7 +90,7 @@ func probedAddresses(r Request) []string {
 
 func (e Evidence) Observed() managedservice.Observed {
 	return managedservice.Observed{
-		Absent: e.Absent, Answered: len(e.Listeners) != 0, Container: e.Container, ContentRoot: e.ContentRoot,
+		Absent: e.Absent, Answered: len(e.Listeners) != 0, ClaimHeld: e.ClaimHeld, Container: e.Container, ContentRoot: e.ContentRoot,
 		Postcondition: e.Postcondition, Request: e.Request, StartedAfterFiles: e.StartedAfterFiles, Unit: e.Unit,
 	}
 }

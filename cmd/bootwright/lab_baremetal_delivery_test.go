@@ -183,7 +183,7 @@ func TestLabBaremetalExampleRefusesAnUnverifiedController(t *testing.T) {
 				t.Fatalf("unsupported = %+v", unsupported)
 			}
 			_, err = capability.Plan(context.Background(), lifecycle.PlanInput{
-				Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "metal"}, State: state, Controller: "controller",
+				Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "metal"}, State: state, Controller: "controller",
 			})
 			reported := diagnostics.Of(err)
 			if len(reported) != 1 || reported[0].Code != "install.unsupported" || reported[0].Message != reason || reported[0].Remediation != remedy {
@@ -211,7 +211,7 @@ func TestLabBaremetalExampleFreezesItsExplicitMediaOptOut(t *testing.T) {
 		t.Fatalf("unsupported = %+v", unsupported)
 	}
 	plan, err := capability.Plan(context.Background(), lifecycle.PlanInput{
-		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "metal"}, State: state, Controller: "controller",
+		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "metal"}, State: state, Controller: "controller",
 	})
 	if err != nil || len(plan.Definitions) != 1 {
 		t.Fatalf("private installation plan: %v %v", plan, err)

@@ -30,6 +30,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from ansible.template import Templar, trust_as_template
+from ansible_collections.bootwright.core.plugins.module_utils import service_claims
 from ansible_collections.bootwright.core.plugins.modules import infra_service_inspect
 from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 
@@ -116,10 +117,10 @@ def test_each_implementation_selects_only_its_own_templates():
     assert sorted(selected) == carried
 
 
-def test_the_content_root_is_0755_and_only_the_registrys_private_directories_are_0700():
+def test_the_service_configuration_is_0755_and_the_registrys_private_directories_are_0700():
     tasks = {task["name"]: task["ansible.builtin.file"] for task in yaml.safe_load((ROLE / "tasks" / "apply.yml").read_text())
              if "ansible.builtin.file" in task}
-    assert tasks["Create the owned service directories"]["mode"] == "0755"
+    assert tasks["Create the owned service's configuration and publication directories"]["mode"] == "0755"
     assert tasks["Create the implementation's private directories"]["mode"] == "0700"
     private = {name: row["private_directories"] for name, row in implementations().items() if "private_directories" in row}
     assert private == {"registry-distribution-v1": ["tls", "auth", "data"]}
@@ -172,7 +173,7 @@ PROXY = {
     ],
     "egress": {"noProxy": []},
     "endpoints": [{"address": "192.0.2.1:3128", "name": "egress"}],
-    "identity": {"block": "proxy-egress", "context": "lab", "service": "egress"},
+    "identity": {"block": "proxy-egress", "context": "lab", "ownershipId": "ctx-" + "c" * 32, "service": "egress"},
     "image": "registry.example.test/squid@sha256:" + "0" * 64,
     "implementation": "proxy-squid-v1",
     "kind": "Proxy",
@@ -188,6 +189,9 @@ def squid_configuration(request, template="squid.conf.j2"):
     found = dict(LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True) or {})
     found.update(LOADER.load_from_file(str(ROLE / "vars" / "main.yml"), trusted_as_template=True) or {})
     found["bootwright_managed_service_request"] = request
+    if template.endswith(".container.j2"):
+        claim = service_claims.for_request(request, "op-" + "d" * 32)
+        found["infra_managed_service_claim"] = {"mark": service_claims.ownership_label(claim)}
     source = ROLE / "templates" / template
     templar = Templar(loader=LOADER, variables=found).copy_with_new_env(searchpath=[str(source.parent)], available_variables=found)
     return templar.template(trust_as_template(source.read_text()), escape_backslashes=False,
@@ -492,15 +496,17 @@ def test_the_hosted_ancestors_are_proved_right_after_the_handoff(kind, prefix, r
     assert templar.template(proof[HOSTED]["path"]) == area
 
 
-@pytest.mark.parametrize("entry, prefix, request_, area", DESTROYS, ids=["managed service", "artifact server"])
-def test_the_apply_creates_its_hosted_ancestors_before_the_content_root(entry, prefix, request_, area):
+@pytest.mark.parametrize("entry", ["", ARTIFACT_ENTRY], ids=["managed service", "artifact server"])
+def test_the_apply_claims_its_hosted_footprint_before_publishing_content(entry):
     role = SHARED
     tasks = load_tasks(role, entry + "apply.yml")
-    create = index_of(tasks, lambda task: task.get(HOSTED, {}).get("state") == "present", "creates the hosted ancestors")
-    directories = index_of(tasks, lambda task: task.get("name") == "Create the owned service directories", "creates the content root")
-    assert create == directories - 1
-    templar = Templar(loader=LOADER, variables=role_scope(role, prefix, request_))
-    assert templar.template(tasks[create][HOSTED]["path"]) == area
+    ownership = "bootwright.core.infra_service_ownership"
+    claim = index_of(tasks, lambda task: task.get(ownership, {}).get("state") == "claimed", "claims the service footprint")
+    create = index_of(tasks, lambda task: task.get(ownership, {}).get("state") == "directory", "publishes the owned content root")
+    directories = index_of(tasks, lambda task: task.get("name") == "Create the owned service's configuration and publication directories",
+                           "creates the directories under the content root")
+    assert claim < create == directories - 1
+    assert tasks[claim][ownership]["creator"] == tasks[create][ownership]["creator"] == "{{ bootwright_managed_service_values.creator }}"
 
 
 def test_a_destroy_reports_a_removed_parent_as_a_change():

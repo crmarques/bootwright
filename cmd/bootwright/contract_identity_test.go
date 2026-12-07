@@ -173,7 +173,7 @@ func contractRecipes() map[string]digestRecipe {
 			partPin("clusters"), partPin(agentinstall.ImageFile), partPin("/var/lib/bootwright-hosted"), partPin("clusters"), partPin("openshift-install"), partPin("openshift-clients"), partPin("substrate-access-kubevirt-v1"), partPin("lend-bound-secret"), partPin("booted-never-no-effect"), partPin("insert-recorded-before-media"), partPin(substrate.RedfishMediaPolicy), partPin(substrate.PhysicalBootProof), partPin("physical-root-and-release-proof"), partPin("linux-single-disk-preflight"), partPin("agent-preflight-per-machine-media-trust")),
 		artifactserver.Implementation: digestOf(partDomain("bootwright.infrastructureservices.artifact-server-v1"), partImplementation(artifactserver.Implementation), partRequest("artifact-server-nginx-v1"),
 			partPin("registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56"),
-			partPin("/var/lib/bootwright-hosted"), partPin("services"), partPin("bootwright")),
+			partPin("/var/lib/bootwright-hosted"), partPin("services"), partPin("bootwright"), partPin("hosted-service-owner-v1")),
 		ceph.Implementation: digestOf(partImplementation(ceph.Implementation), partRequest(ceph.Version), partVersion(ceph.EvidenceVersion), partVersion(ceph.PackageVersion),
 			partVersion(ceph.RetirementVersion), partVersion(ceph.TiebreakerEvidenceVersion), partVersion(ceph.ManagersEvidenceVersion),
 			partPin("managers-stopped-before-fsid-removal"), partPin("registered-manager-power-and-stop-receipt"), partPin("selected-tunnel-image-v1"),
@@ -199,7 +199,8 @@ func contractRecipes() map[string]digestRecipe {
 	}
 	for _, definition := range managedServiceDefinitions() {
 		recipes[definition.Implementation] = digestOf(partDomain("bootwright.infrastructureservices.managed-service-v1"), partImplementation(definition.Implementation),
-			partRequest(definition.Version), partPin(definition.Image), partPin(managedservice.HostedRoot), partPin(managedservice.ServicesArea), partPin(managedservice.UnitPrefix))
+			partRequest(definition.Version), partPin(definition.Image), partPin(managedservice.HostedRoot), partPin(managedservice.ServicesArea), partPin(managedservice.UnitPrefix),
+			partPin("hosted-service-owner-v1"))
 	}
 	return recipes
 }
@@ -209,7 +210,7 @@ func contractRecipes() map[string]digestRecipe {
 // resource: what a removal reads from the request its apply froze rather than
 // from the build in hand. Each must be a member of the request schema.
 func requestIdentities() map[string][]string {
-	service := []string{"identity.context", "identity.service", "identity.block", "contentRoot", "unit", "bindAddress", "port", "placement.machine"}
+	service := []string{"identity.context", "identity.ownershipId", "identity.service", "identity.block", "contentRoot", "unit", "bindAddress", "port", "placement.machine"}
 	identities := map[string][]string{
 		instance.Implementation:   {"cluster", "package", "binding", "placement.machine"},
 		networking.Implementation: {"cluster", "placement.machine"},
@@ -244,7 +245,7 @@ func requestIdentities() map[string][]string {
 		agentinstall.MediaImplementation: {"identity.context", "identity.cluster", "identity.block", "workRoot", "image.path", "placement.machine"},
 		agentinstall.InstallImplementation: {"identity.context", "identity.cluster", "identity.block", "workRoot", "image.path", "nodes[].name",
 			"nodes[].machine", "vips[].address", "placement.machine"},
-		artifactserver.Implementation: {"identity.context", "identity.service", "identity.block", "contentRoot", "unit", "bindAddress",
+		artifactserver.Implementation: {"identity.context", "identity.ownershipId", "identity.service", "identity.block", "contentRoot", "unit", "bindAddress",
 			"listeners[].port", "placement.machine"},
 		ceph.Implementation: {"cluster", "fsid", "owner", "clusterSSHUser", "cephadm.path", "hosts[].name", "hosts[].machine",
 			"hosts[].devices[].path", "hosts[].devices[].serial", "hosts[].devices[].sizeBytes", "hosts[].devices[].wwn", "pool.name", "rbd.name", "filesystem.name",

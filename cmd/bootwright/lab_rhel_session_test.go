@@ -96,7 +96,7 @@ func TestLabRHELInstalledGuestSessionDialsTheInstallAddress(t *testing.T) {
 	}
 	contribution, err := capability.Plan(context.Background(), lifecycle.PlanInput{
 		Verb: reconciliation.Apply, State: state, Controller: "controller",
-		Context: lifecycle.ContextIdentity{Name: "lab-rhel"},
+		Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-rhel"},
 	})
 	if err != nil || len(contribution.Definitions) != 1 || contribution.Definitions[0].Object != "rhel-01" {
 		t.Fatalf("the installation planned %+v (%v)", contribution.Definitions, err)

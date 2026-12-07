@@ -15,7 +15,7 @@ import (
 func TestTheServiceValidatesItsOwnEvidence(t *testing.T) {
 	catalog := catalogOf(controller(), service(api.Proxy, "lab-proxy"))
 	plan, err := NewCapability(testDefinition(), nil).Plan(context.Background(), lifecycle.PlanInput{
-		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 	})
 	if err != nil {
@@ -25,7 +25,7 @@ func TestTheServiceValidatesItsOwnEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	call := lifecycle.Execution{Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}
+	call := lifecycle.Execution{ApplyOperation: testCreator, Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}
 	request, err := DecodeRequest(call.Block.Request, testDefinition().Version)
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +54,15 @@ func TestTheServiceValidatesItsOwnEvidence(t *testing.T) {
 	removed, err := NewCapability(testDefinition(), runner(absent)).ObserveRemoval(context.Background(), call)
 	if err != nil || removed.Effect != reconciliation.EffectCompleted {
 		t.Fatalf("removal observation = %+v (%v)", removed, err)
+	}
+	claim := encode(t, Evidence{ClaimHeld: true, Answers: []Answer{}, Request: digest})
+	claimOnly := NewCapability(testDefinition(), runner(claim))
+	for name, observe := range map[string]func(context.Context, lifecycle.Execution) (lifecycle.Observation, error){
+		"apply": claimOnly.Observe, "destroy": claimOnly.ObserveRemoval,
+	} {
+		if result, err := observe(context.Background(), call); err != nil || result.Effect != reconciliation.EffectPartial {
+			t.Errorf("a claim-only %s observed %+v (%v), want partial", name, result, err)
+		}
 	}
 	capability := NewCapability(testDefinition(), nil)
 	for name, written := range map[string]struct {

@@ -22,7 +22,7 @@ func TestBuiltinAddonExamplePlansGolden(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			state, _ := compileAcceptance(t, exampleDirectory(t, name))
 			resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-			input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{Name: name}}
+			input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: name}}
 			definitions := []reconciliation.BlockDefinition{}
 			for _, binding := range resolver.Bindings() {
 				capability, ok := resolver.Resolve(binding.Kind, binding.Implementation)
@@ -90,7 +90,7 @@ func TestExportConsumerRetirementFactsReachTheRemovalEngine(t *testing.T) {
 	t.Parallel()
 	state, _ := compileAcceptance(t, exampleDirectory(t, "lab-compact-df"))
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{Name: "lab-compact-df"}}
+	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "lab-compact-df"}}
 	blocks := map[string]reconciliation.Block{}
 	removed := map[string]bool{}
 	for _, binding := range resolver.Bindings() {

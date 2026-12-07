@@ -22,7 +22,7 @@ func listenerImpacts(t *testing.T, bind string) (string, string) {
 	catalog := catalogOf(controller(), server)
 	capability := NewCapability(testDefinition(), nil)
 	plan, err := capability.Plan(context.Background(), lifecycle.PlanInput{
-		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 	})
 	if err != nil || len(plan.Definitions) != 1 {

@@ -40,6 +40,7 @@ type Frame struct {
 type Observed struct {
 	Absent            bool
 	Answered          bool
+	ClaimHeld         bool
 	Container         string
 	ContentRoot       bool
 	Postcondition     bool
@@ -64,7 +65,7 @@ type KindPort[R Frozen] struct {
 	UnitSlug      string
 	ContentDigest string
 	Steps         [][2]string
-	Requests      func(catalog api.Catalog, controllerMachine, contextName string) ([]R, error)
+	Requests      func(catalog api.Catalog, controllerMachine string, identity lifecycle.ContextIdentity) ([]R, error)
 	Bound         func(material map[string]secrets.Material, secret, contextName string) error
 	Certificate   Certificate
 	Materials     func(execution lifecycle.Execution, request R, operation string) (lifecycle.Execution, []lifecycle.MaterialFile, error)
@@ -127,9 +128,12 @@ func (s Service[R, E]) Plan(ctx context.Context, input lifecycle.PlanInput) (lif
 		return lifecycle.CapabilityPlan{}, serviceRequestInvalid.Fail("lifecycle planning requires compiled desired state", "")
 	}
 	catalog := input.State.Effective()
-	requests, err := s.port.Requests(catalog, input.Controller, input.Context.Name)
+	requests, err := s.port.Requests(catalog, input.Controller, input.Context)
 	if err != nil {
 		return lifecycle.CapabilityPlan{}, err
+	}
+	if len(requests) != 0 && !reconciliation.ValidContextOwnershipID(input.Context.OwnershipID) {
+		return lifecycle.CapabilityPlan{}, serviceRequestInvalid.Fail("the lifecycle context has no valid ownership identity", "")
 	}
 	plan := lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{}}
 	for _, request := range requests {
@@ -350,6 +354,9 @@ func (s Service[R, E]) prepare(ctx context.Context, execution lifecycle.Executio
 	if err != nil {
 		return none, "", err
 	}
+	if !reconciliation.ValidOperationID(execution.ApplyOperation) {
+		return none, "", serviceRequestInvalid.Fail("the frozen "+s.port.Noun+" has no original apply operation authorizing its ownership", "")
+	}
 	frame := request.Frame()
 	if frame.CredentialsRef != "" && verify {
 		if err := ProveCredential(execution.Material, frame.CredentialsRef, execution.Context, true); err != nil {
@@ -415,7 +422,7 @@ func (s Service[R, E]) run(ctx context.Context, execution lifecycle.Execution, o
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
-	values := map[string]string{}
+	values := map[string]string{"creator": execution.ApplyOperation}
 	if execution.Projecting && operation == lifecycle.ObserveOperation {
 		values["projection"] = "1"
 	}

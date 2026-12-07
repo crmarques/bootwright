@@ -1180,7 +1180,8 @@ window B (packages WP8.3 and WP8.7), and an edit of fields no step reads does no
 for it; [identity and selection](../contexts.md#identity-and-selection) states the target.
 The first implementation checkpoint ties registry publication and operation
 attribution to the Libvirt and installer consumers. Full activation requires
-the combined ownership and recovery tests.
+the combined ownership and recovery tests, including the
+[artifact publication ownership proof](../infrastructure-services.md#managed-artifact-serving).
 
 ### B573
 

@@ -76,7 +76,7 @@ func TestEveryExampleObjectIsClaimedOncePerFamily(t *testing.T) {
 		planned := map[lifecycle.CapabilityBinding]map[string]bool{}
 		for _, binding := range resolver.Bindings() {
 			capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)
-			contribution, _ := capability.Plan(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: name}, State: state, Controller: "controller"})
+			contribution, _ := capability.Plan(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: name}, State: state, Controller: "controller"})
 			planned[binding] = map[string]bool{}
 			for _, definition := range contribution.Definitions {
 				planned[binding][definition.Kind+"/"+definition.Object] = true
@@ -93,7 +93,7 @@ func TestEveryExampleObjectIsClaimedOncePerFamily(t *testing.T) {
 			}
 		}
 		for _, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
-			input := lifecycle.PlanInput{Verb: verb, Context: lifecycle.ContextIdentity{Name: name}, State: state, Controller: "controller"}
+			input := lifecycle.PlanInput{Verb: verb, Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: name}, State: state, Controller: "controller"}
 			holders := map[string]string{}
 			for _, binding := range resolver.Bindings() {
 				capability, _ := resolver.Resolve(binding.Kind, binding.Implementation)

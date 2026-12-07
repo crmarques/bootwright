@@ -86,7 +86,7 @@ func TestAManagedServicePullsFromTheMirrorWithItsSecretsBound(t *testing.T) {
 	definition.Image = "quay.io/bootwright/squid@sha256:" + strings.Repeat("a", 64)
 	capability := NewCapability(definition, runner)
 	plan, err := capability.Plan(context.Background(), lifecycle.PlanInput{
-		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller",
 	})
 	if err != nil {
@@ -110,19 +110,19 @@ func TestAManagedServicePullsFromTheMirrorWithItsSecretsBound(t *testing.T) {
 	if err != nil || !slices.Equal(references, []string{"mirror-ca", "mirror-pull"}) {
 		t.Fatalf("secret references = %v (%v)", references, err)
 	}
-	if _, err := capability.Apply(context.Background(), lifecycle.Execution{Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}); err == nil && len(runner.requests) == 0 {
+	if _, err := capability.Apply(context.Background(), lifecycle.Execution{ApplyOperation: testCreator, Operation: "op-1", Attempt: 1, Block: frozen.Blocks[0]}); err == nil && len(runner.requests) == 0 {
 		t.Fatal("the apply ran no adapter")
 	}
 	if len(runner.requests) == 0 || !slices.Equal(runner.requests[0].Materials, request.ImageSource.Materials()) {
 		t.Fatalf("the adapter was lent %+v", runner.requests)
 	}
-	_, _ = capability.Destroy(context.Background(), lifecycle.Execution{Operation: "op-2", Attempt: 1, Block: frozen.Blocks[0]})
+	_, _ = capability.Destroy(context.Background(), lifecycle.Execution{ApplyOperation: testCreator, Operation: "op-2", Attempt: 1, Block: frozen.Blocks[0]})
 	if len(runner.requests) != 2 || len(runner.requests[1].Materials) != 0 {
 		t.Fatalf("a removal was lent the mirror's material: %+v", runner.requests)
 	}
 	local := "registry.example.test/local@sha256:" + strings.Repeat("b", 64)
 	pinned := catalogOf(controller(), service(api.Proxy, "lab-proxy", field("image", api.MapValue(text("local", local)))), mirrorEnvironment(), mirrorRegistry())
-	requests, err := capability.Requests(pinned, "controller", testContext)
+	requests, err := capability.Requests(pinned, "controller", testIdentity)
 	if err != nil || requests[0].Image != local || requests[0].ImageSource != nil {
 		t.Fatalf("a local image moved: %+v (%v)", requests, err)
 	}

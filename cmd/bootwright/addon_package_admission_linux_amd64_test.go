@@ -30,7 +30,7 @@ func withBinding(t *testing.T, example, binding string) desiredstate.Sources {
 func planAddOns(t *testing.T, state *compilation.State, name string) []reconciliation.BlockDefinition {
 	t.Helper()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{Name: name}}
+	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: name}}
 	var definitions []reconciliation.BlockDefinition
 	for _, binding := range resolver.Bindings() {
 		if binding.Implementation != instance.Implementation {

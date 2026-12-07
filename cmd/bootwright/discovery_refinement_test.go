@@ -46,7 +46,7 @@ func TestDiscoveryRefinesRenderedDiskPoliciesBeforeInstallation(t *testing.T) {
 	}
 	owner := diskdiscovery.New(nil).WithMedia(exampleMediaRecords{}).WithIdentities(refinementIdentity{}).WithProtections(cephcluster.RootDiskProtections).WithRefinements(cephcluster.RootDiskRefinement)
 	state := func(catalog api.Catalog) *compilation.State { return compilation.NewState(catalog, catalog, nil) }
-	contextID := lifecycle.ContextIdentity{Name: "chart-discovery", Incarnation: "chart-incarnation"}
+	contextID := lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "chart-discovery", Incarnation: "chart-incarnation"}
 	input := lifecycle.PlanInput{Verb: reconciliation.Apply, Context: contextID, Controller: controller, State: state(before)}
 	raw, err := owner.Plan(ctx, input)
 	if err != nil {

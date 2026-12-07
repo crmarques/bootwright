@@ -10,7 +10,7 @@ import (
 // A server references its serving certificate and the keys its SSH placement
 // names, and nothing else.
 func TestAServerReportsTheSecretsItsRequestReferences(t *testing.T) {
-	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testContext)
+	requests, err := Requests(catalogOf(controller(), artifactServer()), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}

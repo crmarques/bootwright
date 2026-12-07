@@ -150,6 +150,13 @@
       }}{{ '' if loop.last else '; ' }}{% endfor %}
   when: infra_managed_service_sockets.foreign | length > 0
 
+- name: Claim the service footprint for the original apply
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: claimed
+  register: infra_managed_service_claim
+
 - name: Report image acquisition
   bootwright.core.infra_service_protocol:
     kind: '{{ infra_managed_service_implementation.protocol }}'
@@ -183,13 +190,14 @@
     status: running
   no_log: true
 
-- name: Create the context's private hosted service directories top-down
-  bootwright.core.hosted_area:
-    context: '{{ bootwright_managed_service_request.identity.context }}'
-    path: '{{ infra_managed_service_area }}'
-    state: present
+- name: Publish the owned service content directory
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: directory
+  register: infra_managed_service_content_directory
 
-- name: Create the owned service directories
+- name: Create the owned service's configuration and publication directories
   ansible.builtin.file:
     path: '{{ item }}'
     state: directory
@@ -197,7 +205,7 @@
     group: root
     mode: '0755'
   loop: >-
-    {{ [bootwright_managed_service_request.contentRoot, infra_managed_service_config_dir]
+    {{ [infra_managed_service_config_dir]
        + ([infra_managed_service_served_dir] if infra_managed_service_artifact_server else []) }}
   register: infra_managed_service_directories
 
@@ -383,6 +391,12 @@
     request: '{{ bootwright_managed_service_request }}'
   register: infra_managed_service_before
 
+- name: Prove ownership before starting the managed service
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: proved
+
 - name: Start the service, or restart it when it runs other content
   ansible.builtin.include_tasks: unit_start.yml
   vars:
@@ -476,7 +490,9 @@
     phase: completed
     outcome: >-
       {{ 'changed'
-         if (infra_managed_service_directories is changed
+         if (infra_managed_service_claim is changed
+             or infra_managed_service_content_directory is changed
+             or infra_managed_service_directories is changed
              or infra_managed_service_private_directories is changed
              or infra_managed_service_data_labeled is changed
              or infra_managed_service_certificate is changed
@@ -489,7 +505,7 @@
              or infra_managed_service_before.observation.unit != 'active')
          else 'unchanged' }}
     digest: '{{ bootwright_managed_service_digest }}'
-    observation: '{{ infra_managed_service_after.observation }}'
+    observation: "{{ infra_managed_service_after.observation | combine({'claimHeld': true}) }}"
     answers: '{{ infra_managed_service_after.answers | default(omit) }}'
     listeners: '{{ infra_managed_service_after.listeners | default(omit) }}'
   no_log: true

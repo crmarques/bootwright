@@ -25,7 +25,7 @@ func offlineOptions() lifecycle.Options {
 func planOffline(t *testing.T, state *compilation.State, name string) (lifecycle.OfflinePlan, error) {
 	t.Helper()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	return lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{Name: name}, state, nil)
+	return lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: name}, state, nil)
 }
 
 // refusalCodes are the diagnostic codes an error carries, in order.
@@ -83,7 +83,7 @@ func TestThePlanningCorpusFailsOnAPlantedCapabilityPlanError(t *testing.T) {
 		t.Fatalf("a refusal with an unlisted code fails %v", failures)
 	}
 	state, _ := compileAcceptance(t, input.sources)
-	_, err := lifecycle.PlanOffline(context.Background(), planted, offlineOptions(), lifecycle.ContextIdentity{Name: input.name}, state, nil)
+	_, err := lifecycle.PlanOffline(context.Background(), planted, offlineOptions(), lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: input.name}, state, nil)
 	code := refusalCodes(err)
 	if len(code) != 1 {
 		t.Fatalf("the planted Plan error refuses with %v", code)
@@ -135,7 +135,7 @@ func TestTheServiceAndPlanOfflineFreezeTheSamePlanForEveryExample(t *testing.T) 
 			state, _ := compileAcceptance(t, exampleDirectory(t, name))
 			resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 			if servedErr != nil {
-				identity = lifecycle.ContextIdentity{Name: name}
+				identity = lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: name}
 			}
 			offline, offlineErr := lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), identity, state, nil)
 			if servedErr != nil || offlineErr != nil {

@@ -12,7 +12,7 @@ import (
 // A managed service references only the keys its SSH placement names.
 func TestAManagedServiceReportsTheSecretsItsPlacementNames(t *testing.T) {
 	capability := NewCapability(testDefinition(), nil)
-	requests, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testContext)
+	requests, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}

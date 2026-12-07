@@ -1,8 +1,8 @@
 implementation: dns-server-dnsmasq-v1
-content-digest: 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content-digest: f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 request-version: managed-service-v1
-automation-formats: none
-mark-formats: none
+automation-formats: hosted-service-owner-v1
+mark-formats: .bootwright-service-owner, io.bootwright.service-owner
 proof-ids: none
 fixed-places: none
 effect-pins:
@@ -10,8 +10,10 @@ effect-pins:
   /var/lib/bootwright-hosted
   services
   bootwright
+  hosted-service-owner-v1
 request-identity:
   identity.context
+  identity.ownershipId
   identity.service
   identity.block
   contentRoot
@@ -42,6 +44,7 @@ request-schema:
   identity struct managedservice.Identity
   identity.block string
   identity.context string
+  identity.ownershipId string
   identity.service string
   image string
   imageSource *struct managedservice.ImageSource omitempty
@@ -81,6 +84,7 @@ evidence-schema:
   answers[].answer string
   answers[].fingerprint string omitempty
   answers[].port int
+  claimHeld bool omitempty
   container string
   contentRoot bool
   postcondition bool

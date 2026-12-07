@@ -29,7 +29,7 @@ func baremetalInput(t *testing.T, verb reconciliation.Verb) lifecycle.PlanInput 
 	t.Helper()
 	state, _ := compileAcceptance(t, exampleDirectory(t, "lab-baremetal"))
 	return lifecycle.PlanInput{
-		Verb: verb, Context: lifecycle.ContextIdentity{Name: "metal"}, State: state, Controller: "controller",
+		Verb: verb, Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: "metal"}, State: state, Controller: "controller",
 	}
 }
 

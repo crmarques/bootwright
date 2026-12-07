@@ -561,7 +561,7 @@ func TestCephProfilesPlanWithoutRefusal(t *testing.T) {
 				t.Fatalf("%s: the capabilities refuse %+v", profile.id, refused)
 			}
 			resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-			input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{Name: profile.dir}}
+			input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: state, Controller: "controller", Context: lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: profile.dir}}
 			var definitions []reconciliation.BlockDefinition
 			for _, binding := range resolver.Bindings() {
 				capability, ok := resolver.Resolve(binding.Kind, binding.Implementation)

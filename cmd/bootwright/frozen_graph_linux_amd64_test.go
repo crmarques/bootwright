@@ -40,7 +40,7 @@ func frozenGraph(t *testing.T, name string) (string, lifecycle.OfflinePlan) {
 	t.Helper()
 	state, _ := compileAcceptance(t, contractSources(t, name))
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	planned, err := lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{Name: strings.ReplaceAll(name, "+", "-")}, state, nil)
+	planned, err := lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: strings.ReplaceAll(name, "+", "-")}, state, nil)
 	if err != nil {
 		t.Fatalf("%s: %v", name, diagnostics.Of(err))
 	}
@@ -178,7 +178,7 @@ func automaticPreparation(t *testing.T, name string, state *compilation.State) (
 	resolver := inventoriedCapabilities(t)
 	options := offlineOptions()
 	options.Preparations = discoveryPreparations(resolver)
-	identity := lifecycle.ContextIdentity{Name: strings.ReplaceAll(name, "+", "-"), Incarnation: "example-incarnation"}
+	identity := lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: strings.ReplaceAll(name, "+", "-"), Incarnation: "example-incarnation"}
 	controller, err := lifecycle.ControllerMachine(state.Effective())
 	if err != nil {
 		t.Fatal(err)
@@ -604,7 +604,7 @@ func TestEveryPendingClosureIsAComparedPartOfTheFullPlan(t *testing.T) {
 			if err != nil {
 				continue
 			}
-			identity := lifecycle.ContextIdentity{Name: strings.ReplaceAll(input.name, "+", "-")}
+			identity := lifecycle.ContextIdentity{OwnershipID: fixtureOwnershipID, Name: strings.ReplaceAll(input.name, "+", "-")}
 			whole, wholeErr := lifecycle.PlanOffline(context.Background(), resolver, offlineOptions(), identity, state, nil)
 			pending, pendingErr := lifecycle.PlanPendingOffline(context.Background(), resolver, offlineOptions(), identity, state, nil, nil)
 			if !slices.Equal(refusalTuples(wholeErr), refusalTuples(pendingErr)) {

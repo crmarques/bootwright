@@ -1,5 +1,5 @@
 # content digests
-content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content machine-libvirt-v1 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
 content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
@@ -27,7 +27,7 @@ block controller-prerequisites
   group publish-clients machines controller
   group verify-clients machines controller
 block artifact-server-lab-artifacts
-  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request dad73fadb344787b
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ff07d834b1fa2c49
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-rhel-external-services-artifacts-lab-artifacts
   impact create-path /var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts
@@ -130,7 +130,7 @@ block os-package-tree-rhel-9-8
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
-  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request dad73fadb344787b
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ff07d834b1fa2c49
   depends os-install-rhel-01 os-package-tree-rhel-9-8
   impact close-listener 192.0.2.1:8080
   impact close-listener 192.0.2.1:8443

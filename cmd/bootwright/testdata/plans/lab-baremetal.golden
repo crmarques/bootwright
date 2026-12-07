@@ -1,9 +1,9 @@
 # content digests
-content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
-content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-baremetal-v1 6e57381a45700b2ebe2c119278761057eea0347af980ff6f84c5b759b3e43ed8
-content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
+content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
 content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
 # apply
@@ -19,7 +19,7 @@ block controller-prerequisites
   group publish-clients machines controller
   group verify-clients machines controller
 block artifact-server-lab-artifacts
-  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 08191bd3faf83bb8
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request d32adff95bf4984b
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-baremetal-artifacts-lab-artifacts
   impact create-path /var/lib/bootwright-hosted/lab-baremetal/services/artifact-server/lab-artifacts
@@ -30,7 +30,7 @@ block artifact-server-lab-artifacts
   group start-service machines controller
   group verify-readiness machines controller
 block dns-lab-dns
-  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 37bcd47361580257
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request a6b9166e9d413dae
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-baremetal-dns-lab-dns
   impact create-path /var/lib/bootwright-hosted/lab-baremetal/services/dns/lab-dns
@@ -46,7 +46,7 @@ block machine-metal-01
   group reach-controller machines metal-01
   group prove-identity machines metal-01
 block ntp-lab-ntp
-  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request bb934c0141de90f0
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request b516d3e3c5d5aabb
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-baremetal-ntp-lab-ntp
   impact create-path /var/lib/bootwright-hosted/lab-baremetal/services/ntp/lab-ntp
@@ -101,7 +101,7 @@ block os-install-metal-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block dns-lab-dns
-  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 37bcd47361580257
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request a6b9166e9d413dae
   depends os-install-metal-01
   impact close-listener 192.0.2.1:53
   impact remove-container-unit bootwright-lab-baremetal-dns-lab-dns
@@ -126,7 +126,7 @@ block machine-metal-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
-  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request bb934c0141de90f0
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request b516d3e3c5d5aabb
   depends os-install-metal-01
   impact close-listener 192.0.2.1:123
   impact remove-container-unit bootwright-lab-baremetal-ntp-lab-ntp
@@ -150,7 +150,7 @@ block os-package-tree-rhel-9-8
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
-  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 08191bd3faf83bb8
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request d32adff95bf4984b
   depends os-install-metal-01 os-package-tree-rhel-9-8
   impact close-listener 192.0.2.1:8080
   impact close-listener 192.0.2.1:8443

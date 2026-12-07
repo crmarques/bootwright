@@ -1,15 +1,15 @@
 # content digests
 content addon-instance-v1 993b57e89d799b7d6b525517aa2dd88e8f31ece5cba2c1f1dcf19e590385f16c
-content artifact-server-nginx-v1 2f2f45093fa223e22af8ec602c85eb355793c1fc91528dc93bd2e68c2a79e283
+content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
 content cluster-network-v1 afe1ceb61b97e6e1db46f9f8cdbd258e943fc721257cb7753b63aab63457e366
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
-content dns-server-dnsmasq-v1 544a52237167283339c48158b98dc4639c72040c96fb129f3ba84675bde743df
+content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-kubevirt-v1 30dc161ec4deb9d15ecd17091d357d4571a2a740c2b85e193836f8dc66c0d4e5
 content machine-libvirt-v1 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
-content ntp-server-chrony-v1 ec5e1a6ce989dff7c9cb987f5f0f6c97f8dc6f166f8ad2572f2394727e3ef029
-content proxy-squid-v1 f6f3786ce9c60b6b307aa8169bc8e87ab296769ab62d47fcfc5e536479147c16
+content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
+content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
 content substrate-host-kubevirt-v1 955661297223c45dd890e46953f5bc4cf4a872150e2f65e839b0cdfc4f5c4ee9
 content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
 # apply
@@ -35,7 +35,7 @@ block controller-prerequisites
   group publish-clients machines controller
   group verify-clients machines controller
 block artifact-server-lab-artifacts
-  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ff9051f081889e03
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 551ecf1436e26314
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-kubevirt-nested-artifacts-lab-artifacts
   impact create-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/artifact-server/lab-artifacts
@@ -51,7 +51,7 @@ block cluster-media-child
   impact create-path /var/lib/bootwright-hosted/lab-kubevirt-nested/clusters/child
   group build-image machines controller
 block dns-lab-dns
-  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 6035ae595de2bc60
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request cef6a51fe23ac836
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-kubevirt-nested-dns-lab-dns
   impact create-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/dns/lab-dns
@@ -61,7 +61,7 @@ block dns-lab-dns
   group start-service machines controller
   group verify-readiness machines controller
 block ntp-lab-ntp
-  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 7d2c3a3e5071dbf1
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 1e8196b4b6b76ddf
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-kubevirt-nested-ntp-lab-ntp
   impact create-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/ntp/lab-ntp
@@ -71,7 +71,7 @@ block ntp-lab-ntp
   group start-service machines controller
   group verify-readiness machines controller
 block proxy-lab-proxy
-  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 112bd9ebbf5f6668
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0ea4ebdcbe37d770
   depends controller-prerequisites
   impact create-container-unit bootwright-lab-kubevirt-nested-proxy-lab-proxy
   impact create-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/proxy/lab-proxy
@@ -235,7 +235,7 @@ block cluster-install-child
   on-kept records
   on-released leaves
 block proxy-lab-proxy
-  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 112bd9ebbf5f6668
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 0ea4ebdcbe37d770
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-lab-kubevirt-nested-proxy-lab-proxy
   impact remove-path /var/lib/bootwright-hosted/lab-kubevirt-nested/services/proxy/lab-proxy
@@ -375,7 +375,7 @@ block cluster-media-host
   on-kept records
   on-released leaves
 block dns-lab-dns
-  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 6035ae595de2bc60
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request cef6a51fe23ac836
   depends cluster-install-child cluster-install-host
   impact close-listener 192.0.2.1:53
   impact remove-container-unit bootwright-lab-kubevirt-nested-dns-lab-dns
@@ -396,7 +396,7 @@ block gate-online
   impact stop Machine/host-02 and prove it powered off
   impact stop Machine/host-03 and prove it powered off
 block ntp-lab-ntp
-  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 7d2c3a3e5071dbf1
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 1e8196b4b6b76ddf
   depends cluster-install-child cluster-install-host
   impact close-listener 192.0.2.1:123
   impact remove-container-unit bootwright-lab-kubevirt-nested-ntp-lab-ntp
@@ -411,7 +411,7 @@ block ntp-lab-ntp
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
-  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request ff9051f081889e03
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 551ecf1436e26314
   depends cluster-media-host
   impact close-listener 192.0.2.1:8080
   impact close-listener 192.0.2.1:8443

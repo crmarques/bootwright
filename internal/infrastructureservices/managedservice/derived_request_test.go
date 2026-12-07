@@ -11,7 +11,7 @@ import (
 // the block it is read as, or the decode refuses it.
 func TestAManagedServiceRequestThatNamesAnotherRootUnitContextOrBlockIsRefused(t *testing.T) {
 	capability := NewCapability(testDefinition(), nil)
-	requests, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testContext)
+	requests, err := capability.Requests(catalogOf(controller(), service(api.Proxy, "lab-proxy")), "controller", testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,6 +22,8 @@ func TestAManagedServiceRequestThatNamesAnotherRootUnitContextOrBlockIsRefused(t
 		"a foreign unit":         func(r *Request) { r.Unit = UnitName(testContext, testDefinition().Slug, "another") },
 		"another context":        func(r *Request) { r.Identity.Context = "other" },
 		"an unsafe service":      func(r *Request) { r.Identity.Service = "../x" },
+		"missing owner":          func(r *Request) { r.Identity.OwnershipID = "" },
+		"malformed owner":        func(r *Request) { r.Identity.OwnershipID = "ctx-1" },
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {

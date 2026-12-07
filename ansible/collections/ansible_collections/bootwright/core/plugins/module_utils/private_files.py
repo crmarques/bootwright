@@ -26,10 +26,10 @@ def private(info, owner):
             and not info.st_mode & 0o077)
 
 
-def read(path, limit, owner=None):
+def read(path, limit, owner=None, *, dir_fd=None):
     """The bytes of a private file of at most limit bytes, owned by owner or else the effective user."""
     owner = os.geteuid() if owner is None else owner
-    descriptor = os.open(path, OPEN_READ)
+    descriptor = os.open(path, OPEN_READ, dir_fd=dir_fd)
     with os.fdopen(descriptor, "rb") as handle:
         info = os.fstat(handle.fileno())
         if not private(info, owner) or info.st_size > limit:

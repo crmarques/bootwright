@@ -24,7 +24,7 @@ import sys
 
 from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish, bounded_process
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
-from ansible_collections.bootwright.core.plugins.module_utils.libvirt_firewall_ready import vendor_dropins
+from ansible_collections.bootwright.core.plugins.module_utils.systemd_dropins import vendor_dropins
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import DEVICE, identity, legs_of, trunks_of
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_vlan_refusal import (
     ENVIRONMENT, SYSTEMCTL, SYSTEMD, WANTS, canonical_order, command, unit_files, write_unit)

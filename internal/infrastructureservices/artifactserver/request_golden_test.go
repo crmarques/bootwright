@@ -135,7 +135,7 @@ func TestDerivedIPv6WildcardKeepsEveryProbeAndReservation(t *testing.T) {
 		field("endpoints", api.ListValue(api.MapValue(text("name", "a"), text("listenerRef", "http"), text("addressRef", "a")), api.MapValue(text("name", "b"), text("listenerRef", "http"), text("addressRef", "b")))))
 	server = server.WithSpec(server.Spec().Without("bindAddress"))
 	server, _ = infrastructureservices.Normalize(server, catalogOf(host, server))
-	requests, err := Requests(catalogOf(host, server), "controller", testContext)
+	requests, err := Requests(catalogOf(host, server), "controller", testIdentity)
 	if err != nil || len(requests) != 1 {
 		t.Fatalf("requests: %v %v", requests, err)
 	}

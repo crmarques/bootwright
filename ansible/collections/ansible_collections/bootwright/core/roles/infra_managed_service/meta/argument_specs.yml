@@ -123,6 +123,17 @@ argument_specs:
       bootwright_managed_service_material:
         type: dict
         required: true
+      bootwright_managed_service_values:
+        type: dict
+        required: true
+        options:
+          creator:
+            type: str
+            required: true
+          fingerprint:
+            type: str
+          projection:
+            type: str
 
   observe:
     short_description: Observe one frozen managed network service without changing it.
@@ -203,6 +214,9 @@ argument_specs:
         type: dict
         required: true
         options:
+          creator:
+            type: str
+            required: true
           fingerprint:
             type: str
           projection:
