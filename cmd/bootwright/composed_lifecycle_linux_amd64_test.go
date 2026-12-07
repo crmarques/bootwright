@@ -199,12 +199,12 @@ func newComposedLab(t *testing.T, automation sharedAutomation) *composedLab {
 			bindings[index].capability = composedClients{Capability: binding.capability.(clients.Capability), lab: lab}
 		}
 	}
-	options := lifecycleOptions(deps.Lifecycle, systemClock{}, runner)
+	options := lifecycleOptions(deps.Lifecycle, systemClock{}, runner, bindings)
 	options.Lock = lifecycle.RuntimeLock{Digest: testRuntimeLock.Digest, AnsibleCore: testRuntimeLock.AnsibleCore}
 	lab.service = lifecycle.New(deps.Lifecycle.Workspace, compiler, secrets.binder, deps.Lifecycle.Host, automationDigest{}, deps.Lifecycle.Guard, bindings, options)
 	previewed, err := lab.service.Plan(context.Background(), lifecycle.PlanRequest{ContextName: composedExample, Verb: reconciliation.Apply})
 	if err != nil {
-		t.Fatalf("the preview refuses: %+v", diagnostics.Of(err))
+		t.Fatalf("the preview refuses: %v (%+v)", err, diagnostics.Of(err))
 	}
 	state, _ := compileAcceptance(t, exampleDirectory(t, composedExample))
 	offline, err := lifecycle.PlanOffline(context.Background(), bindings, offlineOptions(), previewed.Context, state, nil)

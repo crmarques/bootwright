@@ -19,7 +19,7 @@ func TestLogsAndContextPathsUseTheContextStore(t *testing.T) {
 	if !ok || deps.Lifecycle.Paths != lifecycle.ContextPaths(store) || deps.Lifecycle.Logs != logview.Workspace(store) {
 		t.Fatalf("lifecycle reads %T, paths %T and logs %T, want one context store", deps.Lifecycle.Workspace, deps.Lifecycle.Paths, deps.Lifecycle.Logs)
 	}
-	if options := lifecycleOptions(deps.Lifecycle, systemClock{}, ansiblerunner.Runner{}); options.Paths != deps.Lifecycle.Paths {
+	if options := lifecycleOptions(deps.Lifecycle, systemClock{}, ansiblerunner.Runner{}, nil); options.Paths != deps.Lifecycle.Paths {
 		t.Fatal("status is wired with no context paths")
 	}
 	if _, ok := assembleServices(deps).Logs.(logview.Service); !ok {

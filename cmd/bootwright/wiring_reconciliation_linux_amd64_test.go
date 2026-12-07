@@ -29,7 +29,7 @@ func TestTheComposedInvocationScopeAdmitsSiblingRunsOfItsRunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	runner := ansiblerunner.Isolated(map[string]string{"artifact-server-nginx-v1/apply": "apply.yml"}, t.TempDir(), scratch, stager, heldAdapter)
-	options := lifecycleOptions(lifecycleDependencies{}, systemClock{}, runner)
+	options := lifecycleOptions(lifecycleDependencies{}, systemClock{}, runner, nil)
 	if options.BeginInvocation == nil {
 		t.Fatal("the composed lifecycle opens no invocation scope")
 	}

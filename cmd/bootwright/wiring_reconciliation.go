@@ -480,8 +480,7 @@ func lifecycleComposition(deps lifecycleDependencies, controller controllerDepen
 	if deps.Capabilities != nil {
 		capabilities = deps.Capabilities
 	}
-	options := lifecycleOptions(deps, clock, runner)
-	options.Operations = operationStores(clock, deps.Executable, capabilities)
+	options := lifecycleOptions(deps, clock, runner, capabilities)
 	options.DriveMachine = registeredMachineDriver(capabilities, runner, kubevirt.NewLender(runner))
 	options.Preparations = append(discoveryPreparations(capabilities), enrollmentPreparations(capabilities)...)
 	options.Admissions = lifecycleAdmissions(controller, deps.Capacity, deps.ControllerCheck, deps.VIPProbe)
@@ -507,7 +506,7 @@ func runtimeGuard(python prerequisites.PythonRuntime) lifecycle.ExecutionGuard {
 
 // lifecycleOptions opens each execution's invocation scope through the runner
 // every capability shares, so its copies admit their siblings' live jobs.
-func lifecycleOptions(deps lifecycleDependencies, clock systemClock, runner ansiblerunner.Runner) lifecycle.Options {
+func lifecycleOptions(deps lifecycleDependencies, clock systemClock, runner ansiblerunner.Runner, capabilities lifecycle.CapabilityResolver) lifecycle.Options {
 	return lifecycle.Options{
 		Contracts:       currentExecutionContract,
 		PasswordMatches: material.BcryptPasswordMatches,
@@ -515,6 +514,7 @@ func lifecycleOptions(deps lifecycleDependencies, clock systemClock, runner ansi
 		Clock: clock, Entropy: rand.Read, Selection: currentSelection(deps.Selection),
 		BeginInvocation: withEnrollmentInvocation(runner.BeginInvocation), BeginPrompts: account.BeginInvocation, EffectBearing: effectBearing,
 		Executable: deps.Executable,
+		Operations: operationStores(clock, deps.Executable, capabilities),
 		Setup:      deps.Setup,
 		Paths:      deps.Paths,
 	}
