@@ -334,24 +334,22 @@ authored positions in the document, as
 | A package is bound twice to one cluster | `api.duplicate` | `$.spec.packages.<package>` of the later binding in canonical order | `package <package> is already bound to OpenShiftCluster/<cluster> by ClusterAddonBinding/<binding>` | `select package <package> for <cluster> in one ClusterAddonBinding only` |
 | Two last packages on one cluster | `api.invariant` | `$.spec.packages.<package>` of the later binding in canonical order | `packages <first> and <second> both run last on OpenShiftCluster/<cluster>` | `select one of <first> and <second> for <cluster>` |
 | An authored add-on has a built-in package's name | `api.invariant` | the selecting entry: `$.spec.addonRefs[<k>]` or `$.spec.profileRefs[<i>]` through which the binding reaches the add-on | `ClusterAddon/<addon> has the name of built-in package <addon>` | `rename ClusterAddon/<addon>; bootwright catalog add-ons list names the built-in packages` |
-| An authored add-on shares a namespace with another instance | `api.invariant` | the selecting entry of the later add-on in canonical order | `ClusterAddon/<addon> uses namespace <namespace>, which <subject> also uses on OpenShiftCluster/<cluster>` (`<subject>` is `ClusterAddon/<other>` or `package <package>`; a package's namespace is its OLM namespace or one of its Secret placement namespaces) | `set olm.namespace.name of ClusterAddon/<addon> to a namespace that no other package or add-on selected for the cluster uses` |
-| An authored add-on shares an OLM package with another instance | `api.invariant` | the selecting entry of the later add-on in canonical order | `ClusterAddon/<addon> uses OLM package <package>, which <subject> also uses on OpenShiftCluster/<cluster>` | `select one of ClusterAddon/<addon> and <subject> for the cluster, because OLM package <package> installs once` |
-| An authored add-on shares a CatalogSource with another instance | `api.invariant` | the selecting entry of the later add-on in canonical order | `ClusterAddon/<addon> uses CatalogSource <catalog>, which <subject> also uses on OpenShiftCluster/<cluster>` (either instance owns the catalog and the other owns or subscribes to it) | `set olm.catalogSource.name of ClusterAddon/<addon> to a CatalogSource name that no other package or add-on selected for the cluster uses` (an add-on that only subscribes: `set olm.subscription.source of ClusterAddon/<addon> to a catalog that no other add-on selected for the cluster owns`) |
+| Two instances share a namespace | `api.invariant` | the selecting entry of the later instance in canonical order | `<later> uses namespace <namespace>, which <earlier> also uses on OpenShiftCluster/<cluster>` | Set a distinct `olm.namespace.name` if the later instance authors that namespace. Otherwise select one instance. |
+| Two instances share an OLM package | `api.invariant` | the selecting entry of the later instance | `<later> uses OLM package <package>, which <earlier> also uses on OpenShiftCluster/<cluster>` | Select one instance, because the OLM package installs once. |
+| Two instances share a CatalogSource | `api.invariant` | the selecting entry of the later instance | `<later> uses CatalogSource <catalog>, which <earlier> also uses on OpenShiftCluster/<cluster>` | Give the later owner a distinct `catalogSource.name`, or point a later subscriber at a catalog without a selected owner. |
 | A binding selects nothing | `api.invariant` | `$.spec` | `the binding selects no profile, add-on or package` | `add a package to spec.packages, a profile to spec.profileRefs or an add-on to spec.addonRefs` |
 | Profile expansion returns to a profile | `api.invariant` | `$.spec.profileRefs[<i>]` | `profile expansion returns to ClusterAddonProfile/<profile>` | `remove the reference to <profile> from this list or from a profile it expands` |
 | An ordering names a binding of another cluster | `api.invariant` | `$.spec.afterRefs[<i>]` | `spec.afterRefs names ClusterAddonBinding/<other>, which binds OpenShiftCluster/<other cluster>, not OpenShiftCluster/<cluster>` | `name a binding of OpenShiftCluster/<cluster>, or remove <other> from spec.afterRefs` |
 | Bindings order each other in a cycle | `api.invariant` | `$.spec.afterRefs[<i>]` of the cycle's first binding in canonical order, at its first entry on the cycle | `spec.afterRefs of the bindings of OpenShiftCluster/<cluster> form a cycle through <binding list>` | `remove one spec.afterRefs entry among <binding list> to break the cycle` |
 | Authored ordering closes a cycle with capability or last-package edges | `api.invariant` | `$.spec.afterRefs[<i>]` of the first cycle member in canonical order with an authored edge on the cycle | `ordering of the packages and add-ons selected for OpenShiftCluster/<cluster> forms a cycle through <member list> once spec.afterRefs applies` | `remove one spec.afterRefs or requires entry among <member list> to break the cycle` |
 
-The four rows above apply to an add-on of the executable shape only, because
-only that shape becomes an instance. An add-on is reported against the instances
-selected before it, never against a later add-on, so each identity two
-instances share yields one diagnostic, on the later of the two. A catalog is
-shared when either instance owns a `catalogSource` named like the other's
-`catalogSource` or `subscription.source`, whichever instance is later; an add-on
-that only subscribes is reported with the remedy `set olm.subscription.source of
-ClusterAddon/<addon> to a catalog that no other add-on selected for the cluster
-owns`.
+Selection compares built-in packages and executable authored add-ons on the
+same cluster. It reports each shared identity once per pair, on the later
+instance. Namespace claims include an OLM operator's namespace and each
+package's Secret placement namespaces. Two owners conflict on the same
+catalog name. When either instance is authored, an owner also conflicts with
+an instance that subscribes to that catalog. Built-in subscribers may use a
+catalog other built-in instances own.
 
 A `spec.afterRefs` entry naming no binding is reported by the reference rule
 at its own indexed field. A binding cycle is reported instead of, never beside,

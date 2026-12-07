@@ -105,7 +105,7 @@ func Instances(c api.Catalog, r Registry) ([]SelectedInstance, []SelectionIssue)
 			issues = append(issues, SelectionIssue{Binding: m.binding, Issue: issue})
 		}
 		validateMemberUniqueness(cluster, members, add)
-		validateAuthoredIdentity(cluster, members, add)
+		validateSharedIdentities(cluster, members, add)
 		after, cycle := authoredOrder(cluster, ordered[cluster])
 		if cycle != nil {
 			issues = append(issues, *cycle)

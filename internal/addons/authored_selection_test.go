@@ -109,7 +109,11 @@ func TestAnAuthoredAddOnSharesNoNamespacePackageOrCatalogOnItsCluster(t *testing
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := mustRegistry(t, test.pkg)
-			catalog := api.NewCatalog([]api.Object{authoredBinding("binding", []string{"example"}, m("other", test.config)), authoredWith(t, "example", nil)})
+			catalog := api.NewCatalog([]api.Object{
+				authoredBinding("binding", []string{"example"}, api.Value{}),
+				packageBinding("before", m("other", test.config)),
+				authoredWith(t, "example", nil),
+			})
 			_, issues := Instances(catalog, r)
 			if len(issues) != 1 || issues[0].Binding != "binding" || issues[0].Issue.Code != "api.invariant" || issues[0].Issue.Field != "$.spec.addonRefs[0]" || issues[0].Issue.Message != test.message || issues[0].Issue.Remediation != test.remedy {
 				t.Fatalf("%+v", issues)
@@ -181,5 +185,67 @@ func TestAShadowingAddOnIsReportedAtTheProfileEntryThatSelectsIt(t *testing.T) {
 	_, issues := Instances(api.NewCatalog([]api.Object{binding, profile, authoredWith(t, "example", nil)}), mustRegistry(t, fixture("example")))
 	if len(issues) != 1 || issues[0].Issue.Field != "$.spec.profileRefs[0]" || issues[0].Issue.Message != "ClusterAddon/example has the name of built-in package example" {
 		t.Fatalf("%+v", issues)
+	}
+}
+
+func TestTwoBuiltInsOnOneOwnedCatalogSourceRefuse(t *testing.T) {
+	registry := mustRegistry(t, olmPackage("alpha", "alpha-ns", "operator-alpha"), olmPackage("bravo", "bravo-ns", "operator-bravo"))
+	owned := m("subscription", m("source", s("mirror-index"), "catalogSource", m("name", s("mirror-index"))))
+	earlier := packageBinding("a", m("alpha", owned))
+	later := packageBinding("b", m("bravo", owned))
+	_, issues := Instances(api.NewCatalog([]api.Object{later, earlier}), registry)
+	if len(issues) != 1 || issues[0].Binding != "b" || issues[0].Issue.Code != "api.invariant" ||
+		issues[0].Issue.Field != "$.spec.packages.bravo" ||
+		issues[0].Issue.Message != "package bravo uses CatalogSource mirror-index, which package alpha also uses on OpenShiftCluster/cluster" ||
+		!strings.Contains(issues[0].Issue.Remediation, "spec.packages.bravo.subscription.catalogSource.name of ClusterAddonBinding/b") {
+		t.Fatalf("the later owner was not identified: %+v", issues)
+	}
+}
+
+func TestABuiltInWithoutOLMIsCompared(t *testing.T) {
+	plain := fixture("bravo")
+	plain.PlacementNamespaces = []string{"shared"}
+	registry := mustRegistry(t, olmPackage("alpha", "shared", "operator-alpha"), plain)
+	config := m("subscription", m("source", s("mirror-index"), "catalogSource", m("name", s("mirror-index"))))
+	binding := packageBinding("binding", m("alpha", config, "bravo", config))
+	_, issues := Instances(api.NewCatalog([]api.Object{binding}), registry)
+	if len(issues) != 1 || issues[0].Issue.Field != "$.spec.packages.bravo" ||
+		issues[0].Issue.Message != "package bravo uses namespace shared, which package alpha also uses on OpenShiftCluster/cluster" {
+		t.Fatalf("placement namespace collision = %+v", issues)
+	}
+}
+
+func TestRepeatedSelectionsReportOnlyOneCatalogConflict(t *testing.T) {
+	registry := mustRegistry(t, olmPackage("alpha", "alpha-ns", "operator-alpha"), olmPackage("bravo", "bravo-ns", "operator-bravo"))
+	owned := m("subscription", m("source", s("mirror-index"), "catalogSource", m("name", s("mirror-index"))))
+	first := packageBinding("a", m("alpha", owned, "bravo", owned))
+	repeated := packageBinding("b", m("alpha", owned, "bravo", owned))
+	_, issues := Instances(api.NewCatalog([]api.Object{repeated, first}), registry)
+	if len(issues) != 3 || issues[0].Issue.Code != "api.duplicate" || issues[1].Issue.Code != "api.duplicate" ||
+		issues[2].Binding != "a" || issues[2].Issue.Field != "$.spec.packages.bravo" || issues[2].Issue.Code != "api.invariant" {
+		t.Fatalf("expected two duplicate selections and one catalog conflict: %+v", issues)
+	}
+}
+
+func TestOneCatalogNameOnTwoClustersIsAdmitted(t *testing.T) {
+	registry := mustRegistry(t, olmPackage("alpha", "alpha-ns", "operator-alpha"))
+	owned := m("subscription", m("source", s("mirror-index"), "catalogSource", m("name", s("mirror-index"))))
+	first := packageBinding("a", m("alpha", owned))
+	second := packageBinding("b", m("alpha", owned))
+	second = second.WithSpec(second.Spec().With("clusterRef", s("other")))
+	instances, issues := Instances(api.NewCatalog([]api.Object{first, second}), registry)
+	if len(issues) != 0 || len(instances) != 2 {
+		t.Fatalf("cross-cluster catalog names yielded %d instances and %+v", len(instances), issues)
+	}
+}
+
+func TestASecondBuiltInCanSubscribeToAnOwnedCatalog(t *testing.T) {
+	registry := mustRegistry(t, olmPackage("alpha", "alpha-ns", "operator-alpha"), olmPackage("bravo", "bravo-ns", "operator-bravo"))
+	owned := m("subscription", m("source", s("mirror-index"), "catalogSource", m("name", s("mirror-index"))))
+	subscriber := m("subscription", m("source", s("mirror-index")))
+	binding := packageBinding("binding", m("alpha", owned, "bravo", subscriber))
+	instances, issues := Instances(api.NewCatalog([]api.Object{binding}), registry)
+	if len(issues) != 0 || len(instances) != 2 {
+		t.Fatalf("one built-in catalog owner and subscriber yielded %d instances and %+v", len(instances), issues)
 	}
 }

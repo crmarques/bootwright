@@ -77,8 +77,10 @@ package's configuration. An authored add-on a binding selects never has a
 built-in package's name, because both name an instance; selection refuses the
 add-on at its selecting entry, and nothing resolves one name through the other.
 A package is bound to one cluster at most once across that cluster's bindings. The capability graph spans the packages and authored
-add-ons that every binding of the cluster selects. Each package owns its OLM
-namespace, which no other package or Subscription shares.
+add-ons that every binding of the cluster selects. Selection checks OLM
+package, namespace and owned catalog identities across those instances.
+[Admission diagnostics](api/addons.md#admission-diagnostics) describes the
+catalog ownership and subscription rules.
 
 A package may be a last package: its instance runs after every other block of
 the `add-ons` stage that requires its cluster's installation block, the
