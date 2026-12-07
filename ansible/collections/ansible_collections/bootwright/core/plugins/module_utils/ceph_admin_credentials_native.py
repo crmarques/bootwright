@@ -9,6 +9,7 @@ import os
 import stat
 import secrets
 
+from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import journal_key
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native as native
 
 PHASES = ("admin_prepare", "admin_update")
@@ -39,7 +40,7 @@ def update(worker, candidate):
     binding = store.binding(scope, "ceph-dashboard-user-v1")
     store.prove_binding(binding)
     journal = {"scope": scope, "source": guard, "target": hashlib.sha256(password.encode("ascii")).hexdigest()}
-    marker = "dashboard-credential-update.json"
+    marker = journal_key("dashboard", "credential-update")
     retained = worker.markers.read(marker)
     if retained != journal:
         native.require(ready == guard["record"], "dashboard-identity")

@@ -53,7 +53,7 @@ import time
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native as native
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_observability as observability
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_units as units
-from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import NativeFailure, canonical, require
+from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import NativeFailure, canonical, journal_key, require
 
 PHASES = ("login_prepare", "login_update")
 GATEWAY_LOGINS = observability.CREDENTIAL_SERVICES
@@ -215,7 +215,7 @@ class LoginWorker(units.UnitWorker):
         require(values is not None, "ownership")
         value = values[self.unit_names().index(service)]
         intent = {"scope": self.recovery_scope(), "service": value}
-        require(self.markers.read("service-" + service + "-complete.json") == intent, "ownership")
+        require(self.markers.read(journal_key("service", "complete", service)) == intent, "ownership")
         return value
 
     def daemon_rows(self):
@@ -373,7 +373,7 @@ class LoginWorker(units.UnitWorker):
         bound password or the candidate: "bound", "candidate", or None when the export omits it."""
         bound = self.bound[GRAFANA_VARIABLE]
         document = stored.get(GRAFANA)
-        require(isinstance(document, dict) and self.markers.read("service-" + GRAFANA + "-attempt.json") is not None, "foreign-service")
+        require(isinstance(document, dict) and self.markers.read(journal_key("service", "attempt", GRAFANA)) is not None, "foreign-service")
         present, current = units.leaf(document, GRAFANA_PATH)
         state = None
         if present and same(current, bound):

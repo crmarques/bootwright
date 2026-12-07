@@ -22,6 +22,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.canonical_json imp
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
     BOOTSTRAP_TIMEOUT, CALL_HOME_PROXY_OPTION, CEPHADM_TIME_UNITS, MAX_INPUT, MAX_OUTPUT, NativeFailure, PENDING_DAEMON, Refusal, SOURCE_LINKS,
     bootstrap_config, daemon_identity_host, held, publish_regular, registry_material, require, tunnel_helpers,
+    journal_key,
 )
 
 
@@ -34,7 +35,7 @@ class Bootstrap:
     def prove_authorization(self):
         """Read the owned exact key line without rewriting an operator account."""
         helper, unused = tunnel_helpers()
-        value = self.worker.markers.read("ssh-authorization.json")
+        value = self.worker.markers.read(journal_key("ssh", "authorization"))
         require(isinstance(value, dict) and set(value) == {"uid", "home", "line"}, "ownership")
         account = pwd.getpwnam(self.worker.request["clusterSSHUser"])
         require(type(value["uid"]) is int and value["uid"] == account.pw_uid > 0 and value["home"] == account.pw_dir, "ownership")
@@ -48,7 +49,7 @@ class Bootstrap:
 
     def prove_preparation(self):
         scope = self.worker.recovery_scope()
-        require(canonical(self.worker.markers.read("bootstrap-prepared.json")) == canonical(scope), "ownership")
+        require(canonical(self.worker.markers.read(journal_key("bootstrap", "prepared"))) == canonical(scope), "ownership")
         self.worker.prove_registry()
         self.prove_authorization()
         self.prove_tunnel_policy()
@@ -58,7 +59,7 @@ class Bootstrap:
 
     def authorization_result(self, changed):
         if self.worker.recovery_enabled():
-            self.worker.markers.write("bootstrap-prepared.json", self.worker.recovery_scope())
+            self.worker.markers.write(journal_key("bootstrap", "prepared"), self.worker.recovery_scope())
             self.worker.prove_preparation()
         return {"changed": changed}
 
@@ -67,13 +68,14 @@ class Bootstrap:
         owned, daemons = self.worker.markers.owned(), self.worker.daemons()
         require(owned or not daemons, "foreign-cluster")
         if not owned:
-            require(self.worker.markers.read("bootstrap-scope.json") is None and self.worker.markers.read("bootstrap-protocol.json") is None, "ownership")
+            require(self.worker.markers.read(journal_key("bootstrap", "scope")) is None
+                    and self.worker.markers.read(journal_key("bootstrap", "protocol")) is None, "ownership")
             stage = "unclaimed"
         else:
             self.worker.recovery_scope()
             if daemons:
                 stage = "complete"
-            elif self.worker.markers.read("bootstrap-prepared.json") is None:
+            elif self.worker.markers.read(journal_key("bootstrap", "prepared")) is None:
                 stage = "claimed"
             else:
                 self.worker.prove_preparation()
@@ -101,7 +103,7 @@ class Bootstrap:
         helper, unused = tunnel_helpers()
         line = helper.authorization_line(public, self.worker.request["owner"])
         identity = {"uid": account.pw_uid, "home": account.pw_dir, "line": line}
-        recorded = self.worker.markers.read("ssh-authorization.json")
+        recorded = self.worker.markers.read(journal_key("ssh", "authorization"))
         require(recorded is None or recorded == identity, "ownership")
         home = os.open(account.pw_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
         directory = None
@@ -114,7 +116,7 @@ class Bootstrap:
                 self.worker.registry_preflight(registry)
                 self.worker.tunnel_policy_preflight()
                 # Ownership is durable before even this non-Ceph account effect.
-                self.worker.markers.write("ssh-authorization.json", identity)
+                self.worker.markers.write(journal_key("ssh", "authorization"), identity)
                 os.mkdir(".ssh", 0o700, dir_fd=home)
                 os.chown(".ssh", account.pw_uid, account.pw_gid, dir_fd=home, follow_symlinks=False)
                 directory = os.open(".ssh", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=home)
@@ -144,7 +146,7 @@ class Bootstrap:
             self.worker.tunnel_guest_policy()
             if matching:
                 return self.authorization_result(registry_changed)
-            self.worker.markers.write("ssh-authorization.json", identity)
+            self.worker.markers.write(journal_key("ssh", "authorization"), identity)
             contents = current + (b"\n" if current and not current.endswith(b"\n") else b"") + line.encode() + b"\n"
             stage = ".bootwright-" + uuid.uuid4().hex
             fd = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=directory)
@@ -171,7 +173,7 @@ class Bootstrap:
         token = hashlib.sha256((self.worker.request["fsid"] + "\x00" + self.worker.request["owner"]).encode()).hexdigest()
         name = "05-bootwright-ceph-" + token + ".conf"
         record = {"name": name, "sha256": hashlib.sha256(content).hexdigest()}
-        owned = self.worker.markers.read("sshd-policy.json")
+        owned = self.worker.markers.read(journal_key("ssh", "policy"))
         require(owned is None or owned == record, "ownership")
         directory = os.open("/etc/ssh/sshd_config.d", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
         try:
@@ -183,7 +185,7 @@ class Bootstrap:
             except FileNotFoundError:
                 existing = None
             require(existing is None or owned == record and existing == content, "foreign-authorization")
-            self.worker.markers.write("sshd-policy.json", record)
+            self.worker.markers.write(journal_key("ssh", "policy"), record)
             if existing is None:
                 publish_regular(directory, name, content, 0)
             try:
@@ -209,7 +211,7 @@ class Bootstrap:
     def tunnel_policy_preflight(self):
         helper, staging = tunnel_helpers()
         policy = helper.guest_policy(self.worker.request["clusterSSHUser"])
-        owned = self.worker.markers.read("sshd-policy.json")
+        owned = self.worker.markers.read(journal_key("ssh", "policy"))
         token = hashlib.sha256((self.worker.request["fsid"] + "\x00" + self.worker.request["owner"]).encode()).hexdigest()
         expected = {"name": "05-bootwright-ceph-" + token + ".conf", "sha256": hashlib.sha256(policy).hexdigest()}
         require(owned is None or owned == expected, "ownership")
@@ -289,9 +291,9 @@ class Bootstrap:
                                   source.encode(), policy, public=private["clusterPublicKey"]))
         original = custody.retain(self.worker.markers, "transport-original", scope, files)
         record = {"scope": scope, "custodyID": original["custodyID"], "manifest": json.loads(files["manifest.json"])}
-        owned = self.worker.markers.read("transport.json")
+        owned = self.worker.markers.read(journal_key("transport", "intent"))
         require(owned is None or canonical(owned) == canonical(record), "ownership")
-        self.worker.markers.write("transport.json", record)
+        self.worker.markers.write(journal_key("transport", "intent"), record)
         with custody.hold(self.worker.markers, "transport-original", scope) as (unused, material):
             directory = custody.manager_directory(self.worker.markers, scope["uid"])
             try:
@@ -301,7 +303,7 @@ class Bootstrap:
                 custody.relabel_intent(self.worker.markers, scope, scope["uid"], scope["label"])
                 custody.prove_materialized(self.worker.markers, directory, scope, material, scope["uid"], scope["label"])
                 helper.verify_bundle(os.path.join(self.worker.markers.path, "transport"), expected=material, uid=scope["uid"])
-                self.worker.markers.write("transport-ready.json", record)
+                self.worker.markers.write(journal_key("transport", "ready"), record)
             finally:
                 os.close(directory)
         return {"changed": owned is None}
@@ -320,14 +322,15 @@ class Bootstrap:
         require(not self.worker.daemons(), "partial-cluster")
         require(set(private) == {"clusterPrivateKey", "clusterPublicKey", "knownHosts"}, "material")
         self.worker.prove_registry()
-        require(self.worker.markers.read("transport-ready.json") is not None, "native-tunnel-unproved")
+        require(self.worker.markers.read(journal_key("transport", "ready")) is not None, "native-tunnel-unproved")
         scope = self.worker.recovery_scope()
         self.worker.prove_preparation()
-        require(self.worker.markers.read("bootstrap-attempt.json") is None, "partial-cluster")
-        require(self.worker.markers.read("tunnel-stage.json") is None or self.worker.markers.read("bootstrap-protocol.json") == scope, "ownership")
+        require(self.worker.markers.read(journal_key("bootstrap", "attempt")) is None, "partial-cluster")
+        require(self.worker.markers.read(journal_key("tunnel", "stage")) is None
+                or self.worker.markers.read(journal_key("bootstrap", "protocol")) == scope, "ownership")
         self.worker.prove_bootstrap_absence()
-        self.worker.markers.write("bootstrap-protocol.json", scope)
-        self.worker.markers.write("tunnel-stage.json", intent)
+        self.worker.markers.write(journal_key("bootstrap", "protocol"), scope)
+        self.worker.markers.write(journal_key("tunnel", "stage"), intent)
         with tempfile.TemporaryDirectory(prefix=".bootstrap-", dir=self.worker.markers.path) as scratch:
             private_files.write(os.path.join(scratch, "ceph.conf"), bootstrap_config(self.worker.request))
             with self.worker.transport_hold() as original:
@@ -341,7 +344,7 @@ class Bootstrap:
                 argv = staging.bootstrap_argv(self.worker.request, scratch, self.worker.selection)
                 self.worker.require_call_home_path()
                 self.worker.require_declared_options(argv)
-                self.worker.markers.write("bootstrap-attempt.json", scope)
+                self.worker.markers.write(journal_key("bootstrap", "attempt"), scope)
                 progress = ceph_native.BOOTSTRAP_PROGRESS
                 options = {}
                 if progress is not None:
@@ -381,8 +384,10 @@ class Bootstrap:
     def prove_bootstrap_absence(self):
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_tunnel_custody as custody
         require(not self.worker.daemons(), "partial-cluster")
-        for name in ("bootstrap-output-source.json", "bootstrap-original-reserved.json", "bootstrap-original-ready.json",
-                     "tunnel-config-intent.json", "tunnel-configured.json", "tunnel-redeploy.json", "tunnel-mounted.json", "bootstrap-enrollment.json"):
+        for name in (journal_key("bootstrap", "output-source"), journal_key("transport", "reserved", "bootstrap-original"),
+                     journal_key("transport", "ready", "bootstrap-original"),
+                     journal_key("tunnel", "config-intent"), journal_key("tunnel", "configured"), journal_key("tunnel", "redeploy"),
+                     journal_key("tunnel", "mounted"), journal_key("bootstrap", "enrollment")):
             require(self.worker.markers.read(name) is None, "ownership")
         paths = list(self.worker.bootstrap_sources().values()) + [os.path.join("/var/lib/ceph", self.worker.request["fsid"])]
         paths += ["/etc/systemd/system/ceph-" + self.worker.request["fsid"] + ".target"]
@@ -406,19 +411,20 @@ class Bootstrap:
         unused, staging = tunnel_helpers()
         scope = self.worker.recovery_scope()
         require(self.worker.host["name"] == self.worker.request["bootstrap"], "ownership")
-        require(canonical(self.worker.markers.read("bootstrap-protocol.json")) == canonical(scope) and
-                canonical(self.worker.markers.read("bootstrap-attempt.json")) == canonical(scope), "ownership")
+        require(canonical(self.worker.markers.read(journal_key("bootstrap", "protocol"))) == canonical(scope) and
+                canonical(self.worker.markers.read(journal_key("bootstrap", "attempt"))) == canonical(scope), "ownership")
         intent = staging.prove_seed_daemons(self.worker.request, daemons, observing=observing)
-        require(self.worker.markers.read("tunnel-stage.json") == intent and self.worker.markers.read("bootstrap-enrollment.json") is None, "ownership")
+        require(self.worker.markers.read(journal_key("tunnel", "stage")) == intent
+                and self.worker.markers.read(journal_key("bootstrap", "enrollment")) is None, "ownership")
         self.worker.prove_preparation()
-        if self.worker.markers.read("bootstrap-output-source.json") is None:
+        if self.worker.markers.read(journal_key("bootstrap", "output-source")) is None:
             # Uncaptured outputs keep cephadm's own modes; capture makes them private, and observation never does.
             self.worker.bootstrap_outputs(tighten=False)
         else:
             for path in self.worker.bootstrap_sources().values():
                 with self.worker.native_source(path, root_only=True):
                     pass
-        if self.worker.markers.read("bootstrap-original-ready.json") is not None:
+        if self.worker.markers.read(journal_key("transport", "ready", "bootstrap-original")) is not None:
             require(self.worker.ceph("fsid") == {"fsid": self.worker.request["fsid"]}, "ownership")
             # The seed's manager may be restarting: its orchestrator reads repeat under the manager wait, an observation's too.
             require(self.worker.manager_retry(self.worker.ceph, "orch", "host", "ls") == [] and self.worker.manager_retry(self.worker.services_inventory) == []
@@ -437,19 +443,19 @@ class Bootstrap:
         daemons, owned = self.worker.daemons(), self.worker.markers.owned()
         require(owned or not daemons, "foreign-cluster")
         evidence = self.worker.empty_evidence()
-        if self.worker.markers.read("bootstrap-enrollment.json") is not None:
-            require(canonical(self.worker.markers.read("bootstrap-enrollment.json")) == canonical(self.worker.recovery_scope()), "ownership")
+        if self.worker.markers.read(journal_key("bootstrap", "enrollment")) is not None:
+            require(canonical(self.worker.markers.read(journal_key("bootstrap", "enrollment"))) == canonical(self.worker.recovery_scope()), "ownership")
             evidence = self.worker.observe()
             # A stretch cluster is complete once everything but its activation is ready; activation continues from there.
             stage = "complete" if evidence["ready"] or self.worker.base_ready else "enrolling"
         elif not daemons:
-            require(self.worker.markers.read("bootstrap-attempt.json") is None, "partial-cluster")
+            require(self.worker.markers.read(journal_key("bootstrap", "attempt")) is None, "partial-cluster")
             if owned:
                 scope = self.worker.recovery_scope()
-                protocol = self.worker.markers.read("bootstrap-protocol.json")
+                protocol = self.worker.markers.read(journal_key("bootstrap", "protocol"))
                 require(protocol is None or canonical(protocol) == canonical(scope), "ownership")
-                require(self.worker.markers.read("tunnel-stage.json") is None or protocol is not None
-                        and self.worker.markers.read("tunnel-stage.json") == staging.stage_intent(self.worker.request), "ownership")
+                require(self.worker.markers.read(journal_key("tunnel", "stage")) is None or protocol is not None
+                        and self.worker.markers.read(journal_key("tunnel", "stage")) == staging.stage_intent(self.worker.request), "ownership")
             self.worker.prove_bootstrap_absence()
             stage = self.worker.preparation_state()["stage"]
             if owned:
@@ -458,12 +464,13 @@ class Bootstrap:
             self.worker.prove_seed(daemons, observing=True)
             evidence.update(exists=True, partial=True)
             stage = "seed"
-            if self.worker.markers.read("tunnel-configured.json") is not None:
+            if self.worker.markers.read(journal_key("tunnel", "configured")) is not None:
                 require(self.worker.configuration_complete(), "native-tunnel-unproved")
                 stage = "configured"
-            if self.worker.markers.read("tunnel-redeploy.json") is not None:
+            if self.worker.markers.read(journal_key("tunnel", "redeploy")) is not None:
                 self.worker.blocking = self.worker.prove_mounted_seed(daemons, observing=True)
-                if self.worker.markers.read("tunnel-mounted.json") is not None and self.worker.markers.read("tunnel-manager-files.json") is not None:
+                if (self.worker.markers.read(journal_key("tunnel", "mounted")) is not None
+                        and self.worker.markers.read(journal_key("tunnel", "manager-files")) is not None):
                     stage = "mounted"
         result = staging.recovery_record(self.worker.request, self.worker.host["name"], stage)
         result["evidence"] = evidence
@@ -476,7 +483,7 @@ class Bootstrap:
 
     def cache_hold(self):
         """Once published, every native SSH effect holds the exact cephadm cache inode."""
-        if self.worker.markers.read("cache-ready.json") is None:
+        if self.worker.markers.read(journal_key("cache", "ready")) is None:
             return contextlib.nullcontext()
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_host_runtime as runtime
         return runtime.Cache(self.worker).execution_proof()
@@ -486,12 +493,12 @@ class Bootstrap:
         require(self.worker.markers.owned(), "ownership")
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_host_runtime as runtime
         if self.worker.host["name"] == self.worker.request["bootstrap"]:
-            require(self.worker.markers.read("tunnel-mounted.json") is not None, "native-tunnel-unproved")
+            require(self.worker.markers.read(journal_key("tunnel", "mounted")) is not None, "native-tunnel-unproved")
         return {"changed": runtime.Cache(self.worker).prepare()}
 
     def configuration_intent(self):
         helper, unused = tunnel_helpers()
-        transport = self.worker.markers.read("transport-ready.json")
+        transport = self.worker.markers.read(journal_key("transport", "ready"))
         require(isinstance(transport, dict) and isinstance(transport.get("custodyID"), str), "ownership")
         return {"scope": self.worker.recovery_scope(), "custodyID": transport["custodyID"],
                 "config": hashlib.sha256(helper.native_configuration(helper.targets(self.worker.request))).hexdigest()}
@@ -504,8 +511,8 @@ class Bootstrap:
 
     def configure_setting(self, name, wanted, command, mutate):
         intent = dict(self.worker.configuration_intent(), step=name)
-        attempted = self.worker.markers.read("tunnel-config-attempt-" + name + ".json")
-        completed = self.worker.markers.read("tunnel-config-complete-" + name + ".json")
+        attempted = self.worker.markers.read(journal_key("tunnel-config", "attempt", name))
+        completed = self.worker.markers.read(journal_key("tunnel-config", "complete", name))
         require(attempted is None or canonical(attempted) == canonical(intent), "ownership")
         require(completed is None or attempted is not None and canonical(completed) == canonical(intent), "ownership")
         key = "mgr/cephadm/" + name
@@ -516,14 +523,14 @@ class Bootstrap:
             require(attempted is None and completed is None, "partial-cluster")
             if not mutate:
                 return False, False
-            self.worker.markers.write("tunnel-config-attempt-" + name + ".json", intent)
+            self.worker.markers.write(journal_key("tunnel-config", "attempt", name), intent)
             self.worker.tunnel_effect(*command, data=wanted if name != "ssh_user" else b"", json_result=False)
             require(key in self.worker.configuration_keys(), "native-tunnel-unproved")
         # The CLI prints a stored value as it is; asking for JSON would prepend a blank line.
         value = self.worker.ceph_text("config-key", "get", key)
         require(isinstance(value, bytes) and value in (wanted, wanted + b"\n"), "native-tunnel-unproved")
         if mutate:
-            self.worker.markers.write("tunnel-config-complete-" + name + ".json", intent)
+            self.worker.markers.write(journal_key("tunnel-config", "complete", name), intent)
         return True, not present
 
     def call_home_acceptance(self, optional=False):
@@ -541,7 +548,8 @@ class Bootstrap:
     def call_home_reissuable(self, needed):
         """An attempted enable-call-home only sets values and enables a module: before any acceptance, a missing result repeats it."""
         if needed is False or any(self.worker.markers.read(name) is not None for name in (
-                "tunnel-config-attempt-call_home.json", "tunnel-config-complete-call_home.json", "call-home-accepted.json", "tunnel-configured.json")):
+                journal_key("tunnel-config", "attempt", "call_home"), journal_key("tunnel-config", "complete", "call_home"),
+                journal_key("call-home", "accepted"), journal_key("tunnel", "configured"))):
             return False
         if needed is None:
             return True
@@ -559,9 +567,8 @@ class Bootstrap:
             self.worker.call_home_state()
             return True, False
         intent = dict(self.worker.configuration_intent(), step="call_home_initialize")
-        prefix = "tunnel-config-"
-        attempted = self.worker.markers.read(prefix + "attempt-call_home_initialize.json")
-        completed = self.worker.markers.read(prefix + "complete-call_home_initialize.json")
+        attempted = self.worker.markers.read(journal_key("tunnel-config", "attempt", "call_home_initialize"))
+        completed = self.worker.markers.read(journal_key("tunnel-config", "complete", "call_home_initialize"))
         require(attempted is None or canonical(attempted) == canonical(intent), "ownership")
         require(completed is None or attempted is not None and canonical(completed) == canonical(intent), "ownership")
         needed = self.worker.call_home_acceptance(optional=True)
@@ -569,13 +576,13 @@ class Bootstrap:
         if attempted is None:
             if needed is not None:
                 return True, False
-            require(self.worker.markers.read("tunnel-config-attempt-call_home.json") is None
-                    and self.worker.markers.read("tunnel-config-complete-call_home.json") is None
-                    and self.worker.markers.read("call-home-accepted.json") is None
-                    and self.worker.markers.read("tunnel-configured.json") is None, "call-home-drift")
+            require(self.worker.markers.read(journal_key("tunnel-config", "attempt", "call_home")) is None
+                    and self.worker.markers.read(journal_key("tunnel-config", "complete", "call_home")) is None
+                    and self.worker.markers.read(journal_key("call-home", "accepted")) is None
+                    and self.worker.markers.read(journal_key("tunnel", "configured")) is None, "call-home-drift")
             if not mutate:
                 return False, False
-            self.worker.markers.write(prefix + "attempt-call_home_initialize.json", intent)
+            self.worker.markers.write(journal_key("tunnel-config", "attempt", "call_home_initialize"), intent)
             self.worker.manager_retry(self.worker.tunnel_effect, "orch", "enable-call-home", "--raise-automation-warning", json_result=False)
             needed = self.worker.call_home_acceptance()
             require(needed, "call-home-drift")
@@ -588,33 +595,34 @@ class Bootstrap:
                 changed = True
             require(needed is not None, "partial-cluster")
             acceptance = dict(self.worker.configuration_intent(), step="call_home")
-            require(needed or canonical(self.worker.markers.read("tunnel-config-attempt-call_home.json")) == canonical(acceptance), "call-home-drift")
+            require(needed or canonical(self.worker.markers.read(journal_key("tunnel-config", "attempt", "call_home"))) == canonical(acceptance),
+                    "call-home-drift")
         self.worker.call_home_state(settled=False)
         if mutate and completed is None:
-            self.worker.markers.write(prefix + "complete-call_home_initialize.json", intent)
+            self.worker.markers.write(journal_key("tunnel-config", "complete", "call_home_initialize"), intent)
         return True, changed
 
     def configure_call_home(self, mutate):
         if not self.worker.call_home_applicable():
             return True, False
         intent = dict(self.worker.configuration_intent(), step="call_home")
-        attempted = self.worker.markers.read("tunnel-config-attempt-call_home.json")
-        completed = self.worker.markers.read("tunnel-config-complete-call_home.json")
+        attempted = self.worker.markers.read(journal_key("tunnel-config", "attempt", "call_home"))
+        completed = self.worker.markers.read(journal_key("tunnel-config", "complete", "call_home"))
         require(attempted is None or canonical(attempted) == canonical(intent), "ownership")
         require(completed is None or attempted is not None and canonical(completed) == canonical(intent), "ownership")
         needed = self.worker.call_home_acceptance()
         if attempted is None:
-            require(needed and completed is None and self.worker.markers.read("call-home-accepted.json") is None, "call-home-drift")
+            require(needed and completed is None and self.worker.markers.read(journal_key("call-home", "accepted")) is None, "call-home-drift")
             if not mutate:
                 return False, False
-            self.worker.markers.write("tunnel-config-attempt-call_home.json", intent)
+            self.worker.markers.write(journal_key("tunnel-config", "attempt", "call_home"), intent)
             self.worker.accept_call_home()
             require(not self.worker.call_home_acceptance(), "call-home-drift")
         else:
             require(not needed, "partial-cluster")
         if mutate:
-            self.worker.markers.write("call-home-accepted.json", {"callHome": "enabled"})
-            self.worker.markers.write("tunnel-config-complete-call_home.json", intent)
+            self.worker.markers.write(journal_key("call-home", "accepted"), {"callHome": "enabled"})
+            self.worker.markers.write(journal_key("tunnel-config", "complete", "call_home"), intent)
         return True, attempted is None
 
     def configure_call_home_route(self, mutate):
@@ -626,8 +634,8 @@ class Bootstrap:
             self.worker.call_home_route()
             return True, False
         intent = dict(self.worker.configuration_intent(), step="call_home_proxy")
-        attempted = self.worker.markers.read("tunnel-config-attempt-call_home_proxy.json")
-        completed = self.worker.markers.read("tunnel-config-complete-call_home_proxy.json")
+        attempted = self.worker.markers.read(journal_key("tunnel-config", "attempt", "call_home_proxy"))
+        completed = self.worker.markers.read(journal_key("tunnel-config", "complete", "call_home_proxy"))
         require(attempted is None or canonical(attempted) == canonical(intent), "ownership")
         require(completed is None or attempted is not None and canonical(completed) == canonical(intent), "ownership")
         stored = self.worker.call_home_route(settled=False)
@@ -637,7 +645,7 @@ class Bootstrap:
             if not mutate:
                 return False, False
             if attempted is None:
-                self.worker.markers.write("tunnel-config-attempt-call_home_proxy.json", intent)
+                self.worker.markers.write(journal_key("tunnel-config", "attempt", "call_home_proxy"), intent)
             # The MON stores the value as given; repeating it after a lost reply sets the same value.
             self.worker.tunnel_effect("config", "set", "mgr", CALL_HOME_PROXY_OPTION, wanted, json_result=False)
             changed = True
@@ -645,7 +653,7 @@ class Bootstrap:
             require(attempted is not None, "call-home-drift")
         self.worker.call_home_route()
         if mutate and completed is None:
-            self.worker.markers.write("tunnel-config-complete-call_home_proxy.json", intent)
+            self.worker.markers.write(journal_key("tunnel-config", "complete", "call_home_proxy"), intent)
         return True, changed
 
     def configure_values(self, mutate):
@@ -680,22 +688,22 @@ class Bootstrap:
 
     def configuration_complete(self):
         intent = self.worker.configuration_intent()
-        require(canonical(self.worker.markers.read("tunnel-config-intent.json")) == canonical(intent), "ownership")
-        require(canonical(self.worker.markers.read("tunnel-configured.json")) == canonical(intent), "ownership")
+        require(canonical(self.worker.markers.read(journal_key("tunnel", "config-intent"))) == canonical(intent), "ownership")
+        require(canonical(self.worker.markers.read(journal_key("tunnel", "configured"))) == canonical(intent), "ownership")
         names = ("ssh_identity_key", "ssh_identity_pub", "ssh_config", "ssh_user") + (("call_home",) if self.worker.call_home_applicable() else ())
         if self.worker.call_home_applicable() and "callHomeProxy" in self.worker.request:
             names += ("call_home_proxy",)
         for name in names:
-            require(canonical(self.worker.markers.read("tunnel-config-complete-" + name + ".json")) == canonical(dict(intent, step=name)), "ownership")
+            require(canonical(self.worker.markers.read(journal_key("tunnel-config", "complete", name))) == canonical(dict(intent, step=name)), "ownership")
         return self.configure_values(False)[0]
 
     def tunnel_configure(self, private):
         helper, staging = tunnel_helpers()
         require(self.worker.markers.owned() and self.worker.host["name"] == self.worker.request["bootstrap"], "ownership")
-        require(self.worker.markers.read("tunnel-stage.json") == staging.stage_intent(self.worker.request), "ownership")
+        require(self.worker.markers.read(journal_key("tunnel", "stage")) == staging.stage_intent(self.worker.request), "ownership")
         require(set(private) == {"clusterPrivateKey", "clusterPublicKey", "knownHosts"}, "material")
         self.worker.prove_seed(self.worker.daemons())
-        if self.worker.markers.read("bootstrap-original-ready.json") is None:
+        if self.worker.markers.read(journal_key("transport", "ready", "bootstrap-original")) is None:
             self.worker.capture_bootstrap_outputs()
         require(self.worker.ceph("fsid") == {"fsid": self.worker.request["fsid"]}, "ownership")
         require(self.worker.manager_retry(self.worker.ceph, "orch", "host", "ls") == [] and self.worker.manager_retry(self.worker.services_inventory) == []
@@ -705,10 +713,10 @@ class Bootstrap:
             require(private["clusterPrivateKey"].encode() == original["identity"], "ownership")
             require(helper.public_key(private["clusterPublicKey"]) == json.loads(original["manifest.json"])["identityPublicKey"], "ownership")
         intent = self.worker.configuration_intent()
-        self.worker.markers.write("tunnel-config-intent.json", intent)
+        self.worker.markers.write(journal_key("tunnel", "config-intent"), intent)
         complete, changed = self.configure_values(True)
         require(complete, "native-tunnel-unproved")
-        self.worker.markers.write("tunnel-configured.json", intent)
+        self.worker.markers.write(journal_key("tunnel", "configured"), intent)
         return {"changed": changed}
 
     def manager_scope(self, plan):
@@ -718,14 +726,14 @@ class Bootstrap:
     def retain_manager_material(self, plan, files):
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_tunnel_custody as custody
         scope = self.worker.manager_scope(plan)
-        if self.worker.markers.read("initial-mgr-original-ready.json") is not None:
+        if self.worker.markers.read(journal_key("transport", "ready", "initial-mgr-original")) is not None:
             return scope
         with self.worker.native_source(files["config"]) as config, self.worker.native_source(files["keyring"]) as keyring:
             sources = {"config": custody.metadata(os.fstat(config.fileno())), "keyring": custody.metadata(os.fstat(keyring.fileno()))}
             record = {"scope": scope, "files": sources}
-            previous = self.worker.markers.read("tunnel-mgr-source.json")
+            previous = self.worker.markers.read(journal_key("tunnel", "mgr-source"))
             require(previous is None or canonical(previous) == canonical(record), "ownership")
-            self.worker.markers.write("tunnel-mgr-source.json", record)
+            self.worker.markers.write(journal_key("tunnel", "mgr-source"), record)
             # Durable native source identities precede the first private read.
             material = {"config": config.read(MAX_INPUT + 1), "keyring": keyring.read(MAX_INPUT + 1)}
             for name, handle in (("config", config), ("keyring", keyring)):
@@ -736,12 +744,13 @@ class Bootstrap:
 
     def prove_manager_material(self, files, material, original=False, transition=False):
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_tunnel_custody as custody
-        source = self.worker.markers.read("tunnel-mgr-source.json")
+        source = self.worker.markers.read(journal_key("tunnel", "mgr-source"))
         require(isinstance(source, dict) and set(source) == {"scope", "files"}, "ownership")
-        completed = self.worker.markers.read("tunnel-manager-files.json")
+        completed = self.worker.markers.read(journal_key("tunnel", "manager-files"))
         if completed is not None:
             require(isinstance(completed, dict) and set(completed) == {"scope", "custodyID", "files"}, "ownership")
-            require(canonical({key: completed[key] for key in ("scope", "custodyID")}) == canonical(self.worker.markers.read("tunnel-redeploy.json")),
+            require(canonical({key: completed[key] for key in ("scope", "custodyID")})
+                    == canonical(self.worker.markers.read(journal_key("tunnel", "redeploy"))),
                     "ownership")
         require(original or completed is not None or transition, "ownership")
         expected = source if original else completed
@@ -759,9 +768,9 @@ class Bootstrap:
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_tunnel_custody as custody
         unused, staging = tunnel_helpers()
         require(self.worker.markers.owned() and self.worker.host["name"] == self.worker.request["bootstrap"], "ownership")
-        intent = self.worker.markers.read("tunnel-stage.json")
+        intent = self.worker.markers.read(journal_key("tunnel", "stage"))
         require(intent == staging.stage_intent(self.worker.request), "ownership")
-        require(self.worker.markers.read("tunnel-configured.json") is not None, "ownership")
+        require(self.worker.markers.read(journal_key("tunnel", "configured")) is not None, "ownership")
         if self.worker.recovery_enabled():
             self.worker.prove_seed(self.worker.daemons())
             require(self.worker.configuration_complete(), "native-tunnel-unproved")
@@ -776,7 +785,7 @@ class Bootstrap:
         scope = self.retain_manager_material(plan, files["mgr"])
         with custody.hold(self.worker.markers, "initial-mgr-original", scope) as (original, material), self.worker.transport_hold(settle=True):
             record = {"scope": scope, "custodyID": original["custodyID"]}
-            previous = self.worker.markers.read("tunnel-redeploy.json")
+            previous = self.worker.markers.read(journal_key("tunnel", "redeploy"))
             require(previous is None or canonical(previous) == canonical(record), "ownership")
             restarted = None
             if previous is None:
@@ -784,7 +793,7 @@ class Bootstrap:
                 manager = self.worker.ceph("mgr", "dump")
                 require(isinstance(manager, dict) and type(manager.get("active_gid")) is int, "native-output")
                 restarted = manager["active_gid"]
-                self.worker.markers.write("tunnel-redeploy.json", record)
+                self.worker.markers.write(journal_key("tunnel", "redeploy"), record)
                 with tempfile.TemporaryDirectory(prefix=".tunnel-stage-", dir=self.worker.markers.path) as scratch:
                     private_files.write(os.path.join(scratch, "mgr.config"), material["config"])
                     private_files.write(os.path.join(scratch, "mgr.keyring"), material["keyring"])
@@ -796,8 +805,8 @@ class Bootstrap:
             self.worker.verify_manager_mounts(self.worker.daemons())
             self.worker.manager_retry(self.worker.verify_tunnel_configuration)
             observed = self.prove_manager_material(files["mgr"], material, transition=True)
-            self.worker.markers.write("tunnel-manager-files.json", dict(record, files=observed))
-            self.worker.markers.write("tunnel-mounted.json", {"intent": intent, "custodyID": original["custodyID"]})
+            self.worker.markers.write(journal_key("tunnel", "manager-files"), dict(record, files=observed))
+            self.worker.markers.write(journal_key("tunnel", "mounted"), {"intent": intent, "custodyID": original["custodyID"]})
         return {"changed": previous is None}
 
     def prove_mounted_seed(self, daemons, observing=False):
@@ -811,8 +820,9 @@ class Bootstrap:
                                              self.worker.native_file(files["mgr"]["unit.meta"], maximum=4096, private=False), observing=observing)
         scope = self.worker.manager_scope(plan)
         with custody.hold(self.worker.markers, "initial-mgr-original", scope) as (original, material), self.worker.transport_hold():
-            require(canonical(self.worker.markers.read("tunnel-redeploy.json")) == canonical({"scope": scope, "custodyID": original["custodyID"]}), "ownership")
-            mounted = self.worker.markers.read("tunnel-mounted.json")
+            require(canonical(self.worker.markers.read(journal_key("tunnel", "redeploy")))
+                    == canonical({"scope": scope, "custodyID": original["custodyID"]}), "ownership")
+            mounted = self.worker.markers.read(journal_key("tunnel", "mounted"))
             require(mounted is None
                     or canonical(mounted) == canonical({"intent": staging.stage_intent(self.worker.request), "custodyID": original["custodyID"]}),
                     "ownership")
@@ -867,12 +877,13 @@ class Bootstrap:
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_tunnel_custody as custody
         helper, unused = tunnel_helpers()
         scope = self.worker.transport_scope()
-        record = self.worker.markers.read("transport-ready.json")
+        record = self.worker.markers.read(journal_key("transport", "ready"))
         # The wrapped context closes its descriptors on any exit; the proof after the yield is deliberately success-only.
         # pylint: disable-next=contextmanager-generator-missing-cleanup
         with custody.hold(self.worker.markers, "transport-original", scope) as (original, material):
             wanted = {"scope": scope, "custodyID": original["custodyID"], "manifest": json.loads(material["manifest.json"])}
-            require(canonical(record) == canonical(wanted) and canonical(self.worker.markers.read("transport.json")) == canonical(wanted), "ownership")
+            require(canonical(record) == canonical(wanted)
+                    and canonical(self.worker.markers.read(journal_key("transport", "intent"))) == canonical(wanted), "ownership")
             directory = custody.manager_directory(self.worker.markers, scope["uid"], create=False)
             try:
                 custody.prove_materialized(self.worker.markers, directory, scope, material, scope["uid"], scope["label"], settle=settle)
@@ -891,7 +902,7 @@ class Bootstrap:
         scope = self.worker.transport_scope()
         identity = custody.source_identity(source, scope["uid"])
         if exact:
-            recorded = self.worker.markers.read("transport-directory.json")
+            recorded = self.worker.markers.read(journal_key("transport", "directory"))
             require(isinstance(recorded, dict) and set(recorded) == custody.BASE_FIELDS and all(type(item) is int for item in recorded.values()), "ownership")
             require(recorded["uid"] == recorded["gid"] == scope["uid"] and recorded["mode"] == 0o700 and identity == (recorded["dev"], recorded["inode"]),
                     "ownership")

@@ -1,9 +1,9 @@
 implementation: storage-ceph-kept-teardown-v1
-content-digest: 989326624321166c6dcc503942ca0bf15af474a13b9ed4d4d375387768c877d9
+content-digest: 7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
 request-version: ceph-core-v1
 automation-formats: ceph-kept-host-removal-v1
 mark-formats: none
-proof-ids: marker:.json, marker:kept-host-removal-attempt.json, marker:kept-host-removal-complete.json, marker:kept-unused.json, marker:native-removal-config.json
+proof-ids: marker:.json, marker:bootstrap~attempt, marker:bootstrap~enrollment, marker:bootstrap~output-source, marker:bootstrap~protocol, marker:bootstrap~scope, marker:cache~ready, marker:call-home~accepted, marker:cluster~artifact, marker:cluster~owner, marker:complete.json, marker:decision.json, marker:device~identities, marker:enrollment~attempt, marker:enrollment~complete, marker:kept-host-removal~attempt, marker:kept-host-removal~complete, marker:kept-host~zap, marker:kept~unused, marker:native-removal~config, marker:owner.json, marker:podman-auth.json, marker:service~attempt, marker:service~complete, marker:service~inputs, marker:ssh~authorization, marker:tunnel~mounted, marker:tunnel~redeploy, marker:tunnel~stage
 fixed-places: none
 effect-pins:
   managers-stopped-before-fsid-removal
@@ -15,6 +15,7 @@ effect-pins:
   physical-disks-by-bound-alias-never-kernel-name
   claimed-physical-disks-each-reproved
   dependents-go-with-the-teardown
+  disjoint-ceph-journal-keys-v1
 request-identity:
   cluster
   fsid

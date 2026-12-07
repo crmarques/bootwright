@@ -26,7 +26,7 @@ func KeptContentDigest() string {
 	return reconciliation.ContentDigestOf(KeptImplementation, Version, KeptTeardownVersion, "managers-stopped-before-fsid-removal",
 		"fsid-tagged-named-volume-zap", "positive-absence-per-host", "fsid-records-removed-last",
 		"auth-and-pools-unused-before-manager-stop", "one-device-zap-per-call", "physical-disks-by-bound-alias-never-kernel-name",
-		"claimed-physical-disks-each-reproved", "dependents-go-with-the-teardown")
+		"claimed-physical-disks-each-reproved", "dependents-go-with-the-teardown", "disjoint-ceph-journal-keys-v1")
 }
 
 const (

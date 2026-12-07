@@ -25,7 +25,7 @@ func cephMarkerSources() map[string][]string {
 		// Explicit credential updates are bounded commands; no lifecycle block consumes their journal.
 		"ceph_admin_credentials_native.py": nil,
 		"ceph_monitoring_logins_native.py": nil,
-		"ceph_native.py":                   {core, export, smb, replication, signon},
+		"ceph_native.py":                   {core, host, export, smb, replication, signon, ceph.KeptImplementation},
 		"ceph_native_bootstrap.py":         {core, export, smb, replication, signon},
 		"ceph_native_dashboard.py":         {core, export, smb, replication, signon},
 		"ceph_native_osd.py":               {core, export, smb, replication, signon},
@@ -54,34 +54,31 @@ func cephMarkerSources() map[string][]string {
 // each is a proof identifier of the implementations its sources name.
 func cephMarkerNames() []string {
 	return []string{
-		"-attempt", "-attempt-%d.json", "-attempt.json", "-complete", "-complete.json", "-facts.json", "-id", "-id.json",
-		"-inputs.json", "-pulled.json", "-ready.json", "-reserved.json", "-rgw.json", ".json", "artifact.json",
-		"attempt-call_home_initialize.json", "auth.json", "auxiliary-", "bootstrap-attempt.json",
-		"bootstrap-enrollment.json", "bootstrap-original-ready.json", "bootstrap-original-reserved.json",
-		"bootstrap-output-source.json", "bootstrap-prepared.json", "bootstrap-protocol.json", "bootstrap-scope.json",
-		"cache-directory-intent.json", "cache-directory.json", "cache-pending.json", "cache-ready.json",
-		"call-home-accepted.json", "client-", "client-applied-", "client-attempt-", "client-generator.json",
-		"complete-call_home_initialize.json", "complete.json", "dashboard-credential-update.json", "dashboard-port-", "dashboard-port-repair.json",
-		"dashboard-redeploy.json", "dashboard-redeployed.json", "decision.json", "device-identities.json",
-		"filesystem-", "filesystem-attempt.", "filesystem-id.", "gateway-", "group-attempt.", "group.", "image-",
-		"initial-mgr-original-ready.json", "kept-host-removal-attempt.json", "kept-host-removal-complete.json", "kept-unused.json", "manager-ports-", "manifest.json", "monitoring-haproxy-attempt.json", "monitoring-haproxy-complete.json",
-		"monitoring-log-config-attempt.json",
-		"monitoring-log-config-complete.json", "monitoring-template-attempt.json", "monitoring-template-complete.json",
-		"native-removal-config.json", "native-removal-sshd-reloaded.json", "native-removal-sshd.json", "native-route.json",
-		"native-teardown.json", "nfs-export-attempt.", "nfs-export-id.",
-		"nfs-pool-id.json", "nfs-pool.json", "nvmeof-attempt.", "nvmeof-complete.", "object-bucket-", "object-user-",
-		"osd-device-", "osd-device-intent.json", "owner.json", "physical-device-binding.json", "podman-auth.json",
-		"policy-", "policy-attempt-", "policy-id-", "policy.json", "pool-", "pull-attempt-%d.json", "pulled.json", "rbd-",
-		"rbd-attempt.", "rbd-id.", "registry-file.json", "registry-inode-", "registry-intent.json", "registry-pending.json",
-		"registry-removal.json", "registry-removed.json", "registry-rotated-", "registry-rotating-", "replication-", "rgw-root.json", "route.json",
-		"runtime-profile.json", "scope.json", "service-", "service-inputs.json", "setting-", "smb-applied.", "smb-attempt.",
-		"ssh-authorization.json", "sshd-policy.json", "stretch-", "subvolume-", "subvolume-attempt.", "subvolume-path.",
-		"synthetic.json", "tiebreaker-removal-attempt.json", "tiebreaker-removal-complete.json", "transport-directory.json", "transport-file-ready-", "transport-file-relabeled-",
-		"transport-file-reserved-", "transport-ready.json", "transport-relabel.json", "transport.json",
-		"tunnel-config-attempt-", "tunnel-config-attempt-call_home.json", "tunnel-config-attempt-call_home_proxy.json", "tunnel-config-complete-",
-		"tunnel-config-complete-call_home.json", "tunnel-config-complete-call_home_proxy.json", "tunnel-config-intent.json", "tunnel-configured.json",
-		"tunnel-manager-files.json", "tunnel-mgr-source.json", "tunnel-mounted.json", "tunnel-redeploy.json",
-		"tunnel-stage.json", "verified.json",
+		"-attempt", "-attempt-%d.json", "-complete", "-id", "-pulled.json", ".json", "auth.json", "auxiliary-",
+		"bootstrap~attempt", "bootstrap~enrollment", "bootstrap~output-source", "bootstrap~prepared", "bootstrap~protocol",
+		"bootstrap~scope", "cache~directory", "cache~directory-intent", "cache~pending", "cache~ready", "call-home~accepted",
+		"client~applied", "client~attempt", "client~generator", "client~owner", "cluster~artifact", "cluster~owner",
+		"cluster~teardown", "complete.json", "dashboard~credential-update", "dashboard~port", "dashboard~port-repair",
+		"dashboard~redeploy", "dashboard~redeployed", "decision.json", "device-identities.json", "device~identities",
+		"enrollment~attempt", "enrollment~complete", "export~", "export~complete", "export~facts", "export~rgw-attempt",
+		"export~scope", "filesystem~", "filesystem~id", "filesystem~owner", "gateway~", "kept-host-removal~attempt",
+		"kept-host-removal~complete", "kept-host~zap", "kept~unused", "manager~ports", "manifest.json",
+		"monitoring-log-config~attempt", "monitoring-log-config~complete", "monitoring-template~attempt",
+		"monitoring-template~complete", "native-removal~config", "native-removal~sshd", "native-removal~sshd-reloaded",
+		"nfs-export~attempt", "nfs-export~id", "nfs-pool~id", "nfs-pool~owner", "nvmeof~attempt", "nvmeof~complete",
+		"object-bucket~", "object-user~", "osd-device~", "osd-device~identity", "osd-device~intent", "osd-device~purge",
+		"owner.json", "physical-device-binding.json", "podman-auth.json", "policy.json", "policy~attempt", "policy~id",
+		"policy~owner", "pool~", "pull-attempt-%d.json", "pulled.json", "rbd~", "registry~file", "registry~inode",
+		"registry~intent", "registry~pending", "registry~removal", "registry~removed", "registry~rotated",
+		"registry~rotating", "registry~route", "replication~", "replication~image", "rgw-root~owner", "route.json",
+		"runtime-profile.json", "scope.json", "service~attempt", "service~complete", "service~inputs", "setting-",
+		"smb~applied", "smb~attempt", "ssh~authorization", "ssh~policy", "stretch~attempt", "stretch~complete",
+		"subvolume-group~", "subvolume~", "subvolume~owner", "subvolume~path", "synthetic.json",
+		"tiebreaker-removal~attempt", "tiebreaker-removal~complete", "transport-file~ready", "transport-file~relabeled",
+		"transport-file~reserved", "transport~directory", "transport~intent", "transport~ready", "transport~relabel",
+		"transport~reserved", "tunnel-config~attempt", "tunnel-config~complete", "tunnel~config-intent", "tunnel~configured",
+		"tunnel~manager-files", "tunnel~mgr-source", "tunnel~mounted", "tunnel~redeploy", "tunnel~stage", "unit~inputs",
+		"verified.json",
 	}
 }
 
@@ -89,16 +86,16 @@ const cephMarkerProof = "marker:"
 
 var (
 	cephMarkerCall = regexp.MustCompile(`markers\.(?:read|write(?:_anonymous)?)\(`)
+	cephJournalKey = regexp.MustCompile(`journal_key\("([a-zA-Z0-9_.-]+)"(?:,\s*"([a-zA-Z0-9_.-]+)")?(?:,|\))`)
 	// cephMarkerJSON is a quoted record name; cephMarkerOperand is a quoted
 	// operand of a concatenation that builds one.
 	cephMarkerJSON    = regexp.MustCompile(`"([^"\\\n]*\.json)"`)
 	cephMarkerOperand = regexp.MustCompile(`"([^"\\\n]*)"\s*\+|\+\s*"([^"\\\n]*)"`)
 )
 
-// cephMarkerLiterals is every quoted record name in a source that keeps
-// Markers records, and every quoted operand of a concatenation on a line that
-// carries a record name or after a markers.read or markers.write call, with
-// the sources that carry it, and the sources that keep Markers records.
+// cephMarkerLiterals finds quoted record names and the literal components of
+// journal keys, with the sources that carry them. It also records quoted
+// fragments that still build filenames in the host and package journals.
 func cephMarkerLiterals() (map[string][]string, []string) {
 	found, sources := map[string][]string{}, []string(nil)
 	assets := ansible.Automation()
@@ -107,7 +104,7 @@ func cephMarkerLiterals() (map[string][]string, []string) {
 			continue
 		}
 		text := string(assets[name])
-		if !cephMarkerCall.MatchString(text) && !strings.Contains(text, "class Markers") {
+		if !cephMarkerCall.MatchString(text) && !strings.Contains(text, "class Markers") && !strings.Contains(text, "journal_key(") {
 			continue
 		}
 		source := path.Base(name)
@@ -120,6 +117,13 @@ func cephMarkerLiterals() (map[string][]string, []string) {
 		for line := range strings.SplitSeq(text, "\n") {
 			if strings.HasPrefix(strings.TrimSpace(line), "#") {
 				continue
+			}
+			for _, match := range cephJournalKey.FindAllStringSubmatch(line, -1) {
+				family := match[1] + "~"
+				if match[2] != "" {
+					family += match[2]
+				}
+				add(family)
 			}
 			for _, match := range cephMarkerJSON.FindAllStringSubmatch(line, -1) {
 				add(match[1])
@@ -178,8 +182,8 @@ func TestEveryCephMarkerNameIsDeclared(t *testing.T) {
 			t.Errorf("cephMarkerSources names %s, which keeps no Markers record: remove it", source)
 		}
 	}
-	if !slices.Contains(slices.Collect(maps.Keys(found)), "owner.json") {
-		t.Error(`the scan no longer finds "owner.json": the scan is broken`)
+	if _, found := found["cluster~owner"]; !found {
+		t.Error(`the scan no longer finds the cluster owner key`)
 	}
 	declared := cephMarkerNames()
 	for _, literal := range slices.Sorted(maps.Keys(found)) {

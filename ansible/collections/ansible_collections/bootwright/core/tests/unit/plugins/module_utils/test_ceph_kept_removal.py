@@ -41,7 +41,7 @@ class DirMarkers:
     def real(self, name=""):
         return os.path.join(self.root, self.path.lstrip("/"), name)
 
-    def read(self, name="owner.json"):
+    def read(self, name="cluster~owner.json"):
         try:
             with open(self.real(name), "rb") as handle:
                 return json.loads(handle.read())
@@ -201,6 +201,17 @@ def test_a_zap_that_removed_the_volumes_but_not_the_pv_is_zapped_again_and_never
     assert_clean(host)
 
 
+@pytest.mark.parametrize("wrong_name", [kept.zap_record(STABLE) + ".backup", kept.zap_record(STABLE + "-other")])
+def test_a_zap_record_under_the_wrong_key_refuses_both_readers(host, wrong_name):
+    worker = removal(host)
+    host.markers.write(wrong_name, dict(worker.record, device=STABLE, pvs=[PV]))
+
+    for check in (worker.zap_residue, worker.owed_devices, worker.remove):
+        with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+            check()
+    assert not host.commands and not any("ceph-volume" in argv for argv in host.native)
+
+
 def test_a_zap_residue_beside_another_clusters_volume_refuses_before_any_effect(host):  # pylint: disable=redefined-outer-name
     host.zap_partial = True
     with pytest.raises(ceph_native.Refusal, match="^osd-clear-failed$"):
@@ -255,7 +266,7 @@ def test_a_lost_reply_is_observed_as_attempted_and_the_next_removal_finishes_wit
     assert_clean(host)
 
 
-DISCARDED = ["owner.json", kept.ATTEMPT, kept.COMPLETE, "native-removal-sshd.json", "native-removal-sshd-reloaded.json", "ssh-authorization.json"]
+DISCARDED = ["cluster~owner.json", kept.ATTEMPT, kept.COMPLETE, "native-removal~sshd.json", "native-removal~sshd-reloaded.json", "ssh~authorization.json"]
 
 
 @pytest.mark.parametrize("interrupted", DISCARDED)
@@ -311,7 +322,7 @@ def physical(host, monkeypatch):  # pylint: disable=redefined-outer-name
     host.pvs = [dict(row, pv_name=WWN_NODE) if row["pv_uuid"] == PV else row for row in host.pvs] + [
         {"pv_name": ALIAS_NODE, "pv_uuid": SERIAL_PV, "vg_name": "ceph-p"}]
     host.devices_file.add(SERIAL_PV.replace("-", ""))
-    with open(host.markers.real("owner.json"), "wb") as handle:
+    with open(host.markers.real("cluster~owner.json"), "wb") as handle:
         handle.write(ceph_native.canonical(ceph_native.marker_identity(host.request)))
     host.stable = {WWN_PATH: WWN_NODE, ALIAS: ALIAS_NODE}
     host.bound = {SERIAL_PATH: {"path": SERIAL_PATH, "serial": "S3EVNX0K123456", "alias": ALIAS, "kernelPath": ALIAS_NODE, "wwn": "", "sizeBytes": 1 << 40},
@@ -362,7 +373,7 @@ def test_a_physical_disk_its_binding_no_longer_proves_refuses_before_any_effect(
 
 
 def test_an_unclaimed_physical_host_reads_no_binding_and_a_volume_of_this_fsid_on_its_serial_disk_refuses(physical):  # pylint: disable=redefined-outer-name
-    os.unlink(physical.markers.real("owner.json"))
+    os.unlink(physical.markers.real("cluster~owner.json"))
     with pytest.raises(ceph_native.Refusal, match="^tiebreaker-foreign$"):
         removal(physical).tagged()
     assert physical.binding_reads == [] and physical.native == []
@@ -529,18 +540,22 @@ def test_the_host_release_removes_its_preparation_records_and_keeps_the_package_
             return actual
         return SimpleNamespace(**dict({name: getattr(actual, name) for name in dir(actual) if name.startswith("st_")}, st_uid=0, st_gid=0))
 
-    markers = ceph_native.Markers(request_value, root=str(tmp_path / "ceph-host"))
-    packages = ceph_native.Markers(request_value, root=str(tmp_path / "ceph-packages"))
+    markers = ceph_native.Markers(request_value, root=str(tmp_path / "ceph-host"), owner_record=ceph_native.HOST_OWNER_RECORD)
+    packages = ceph_native.Markers(request_value, root=str(tmp_path / "ceph-packages"), owner_record=ceph_native.HOST_OWNER_RECORD)
     os.makedirs(markers.path, mode=0o755)
     os.makedirs(packages.path, mode=0o755)
     runtime = ceph_host_runtime.HostRuntime(request_value, "node-1", markers=markers, packages=packages)
     markers.write("owner.json", ceph_native.marker_identity(runtime.request))
     markers.write("scope.json", runtime.scope())
     markers.write("route.json", {"version": ceph_host_runtime.ROUTE_VERSION})
+    packages.write("owner.json", ceph_native.marker_identity(runtime.request))
+    packages.write("complete.json", {"held": True})
+    assert packages.owned() and packages.read("complete.json") == {"held": True}
     monkeypatch.setattr(os, "fstat", rooted)
     assert runtime.host_release_observe() == {"removed": False}
     assert runtime.host_release() == {"changed": True, "removed": True}
     assert not os.path.lexists(markers.path) and os.path.isdir(packages.path)
+    assert set(os.listdir(packages.path)) == {"owner.json", "complete.json"}
     assert runtime.host_release_observe() == {"removed": True}
     assert runtime.host_release() == {"changed": False, "removed": True}
     os.makedirs(markers.path, mode=0o755)
@@ -561,7 +576,7 @@ class UsageWorker:
     def __init__(self, value):
         self.request = value
         self.host = next(host for host in value["hosts"] if host["name"] == value["bootstrap"])
-        self.markers = base.Markers({"owner.json": ceph_native.marker_identity(value)})
+        self.markers = base.Markers({"cluster~owner.json": ceph_native.marker_identity(value)})
         self.entities = list(ALLOWED)
         self.pools = [{"name": ".mgr", "id": 1, "stats": {"objects": 4, "stored": 9000}}, {"name": "rbd", "id": 2, "stats": {"objects": 0, "stored": 0}}]
         self.reads, self.unread, self.failing, self.available = [], False, set(), True
@@ -709,7 +724,7 @@ def dependents(usage):  # pylint: disable=redefined-outer-name
     """What an SMB cluster or a consumer would leave had it run: a dependent of a cluster taken back here never ran, so none of it passes."""
     usage.request = dict(usage.request, delegated=[{"name": "smb.files", "hosts": [usage.host["name"]]}])
     scope = {"owner": usage.request["owner"], "fsid": usage.request["fsid"], "export": {"name": "vault", "principals": ["health"]}}
-    usage.markers.records.update({"export-vault.json": scope, "export-vault-health.json": scope})
+    usage.markers.records.update({"export~scope~vault.json": scope, "export~principal-health~vault.json": scope})
     return ceph_export_native.prefix({"scope": {"owner": usage.request["owner"]}, "name": "vault"})
 
 

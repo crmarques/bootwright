@@ -210,7 +210,7 @@ def test_the_overrides_exist_only_for_a_fronted_grafana_on_a_witnessed_build():
     for unit, source in ((dict(FRONTED, monitoring=["prometheus"]), None), ({"type": "mgmt-gateway"}, None),
                          (FRONTED, dict(nginx=PINNED, external=FIXED_HOST))):
         assert all(plan is None for unused, plan in template.gateway_plans(Worker(source), unit))
-    assert template.NGINX.attempt.endswith("-attempt.json") and template.EXTERNAL.complete.endswith("-complete.json")
+    assert template.NGINX.attempt.startswith("monitoring-template~attempt~") and template.EXTERNAL.complete.startswith("monitoring-template~complete~")
     assert len({template.NGINX.attempt, template.NGINX.complete, template.EXTERNAL.attempt, template.EXTERNAL.complete}) == 4
 
 

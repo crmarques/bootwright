@@ -114,11 +114,11 @@ def test_original_drift_refuses_without_readopting_or_rebinding(owned, drift):
     elif drift == "hardlink":
         os.link(path, path + ".alias")
     elif drift == "scope":
-        markers.records[slot + "-ready.json"]["scope"]["host"] = "foreign"
+        markers.records["transport~ready~" + slot + ".json"]["scope"]["host"] = "foreign"
     else:
         field = "inode" if drift == "inode-bool" else "size"
-        old = markers.records[slot + "-ready.json"]["file"][field]
-        markers.records[slot + "-ready.json"]["file"][field] = True if drift == "inode-bool" else float(old)
+        old = markers.records["transport~ready~" + slot + ".json"]["file"][field]
+        markers.records["transport~ready~" + slot + ".json"]["file"][field] = True if drift == "inode-bool" else float(old)
     with pytest.raises(custody.CustodyRefusal):
         with custody.hold(markers, slot, scope):
             pytest.fail("drift admitted a private effect")
@@ -131,7 +131,7 @@ def test_original_generation_lost_ready_ack_recovers_exact_owned_inode(owned, wr
     actual_write = markers.write
 
     def interrupted(name, value):
-        if name == slot + "-ready.json":
+        if name == "transport~ready~" + slot + ".json":
             if written:
                 actual_write(name, value)
             raise OSError("lost completion acknowledgement")
@@ -175,7 +175,7 @@ def test_copied_file_ctime_transition_requires_owned_intent_and_exact_qualified_
     markers, scope, directory, files, uid = copied(owned)
     try:
         old_fstat = os.fstat
-        target = markers.read("transport-file-ready-identity.json")["inode"]
+        target = markers.read("transport-file~ready~identity.json")["inode"]
         changed = {"ctime": 1}
 
         def relabeled_stat(descriptor):
@@ -191,10 +191,10 @@ def test_copied_file_ctime_transition_requires_owned_intent_and_exact_qualified_
         label = b"foreign:label:s0\x00" if transition == "wrong-label" else b"fixture:shared:label:s0\x00"
         monkeypatch.setattr(custody.os, "getxattr", lambda descriptor, name: label)
         if transition == "no-intent":
-            del markers.records["transport-relabel.json"]
+            del markers.records["transport~relabel.json"]
         if transition in ("qualified", "same-label-second-drift"):
             custody.prove_materialized(markers, directory, scope, files, uid, "fixture:shared:label:s0")
-            assert markers.read("transport-file-relabeled-identity.json") is not None
+            assert markers.read("transport-file~relabeled~identity.json") is not None
             if transition == "same-label-second-drift":
                 changed["ctime"] = 2
                 with pytest.raises(custody.CustodyRefusal):
@@ -236,7 +236,7 @@ def test_unbound_matching_manager_copy_is_refused_without_secret_read(owned, for
 def test_unacknowledged_empty_creation_cleans_exact_own_object_on_exception(owned, boundary):
     markers, unused = owned
     actual_write = markers.write
-    refused_name = "transport-directory.json" if boundary == "directory" else "transport-file-reserved-identity.json"
+    refused_name = "transport~directory.json" if boundary == "directory" else "transport-file~reserved~identity.json"
 
     def fail(name, value):
         if name == refused_name:
@@ -294,9 +294,9 @@ def test_a_complete_cluster_area_is_proved_and_only_an_unbounded_one_refuses(own
     markers, scope = owned
     custody.retain(markers, "initial-mgr-original", scope, material("initial-mgr-original"))
     for index in range(600):
-        pathlib.Path(markers.path, "pool-attempt~resource-%03d.json" % index).write_text("{}")
+        pathlib.Path(markers.path, "pool~attempt~resource-%03d.json" % index).write_text("{}")
     alias = os.path.join(os.path.dirname(markers.path), "unrelated-private-alias")
-    os.link(os.path.join(markers.path, "pool-attempt~resource-599.json"), alias)
+    os.link(os.path.join(markers.path, "pool~attempt~resource-599.json"), alias)
     assert len(os.listdir(markers.path)) > 256
     assert custody.source_identity(alias, os.geteuid()) in custody.protected_identities(markers.path)
     monkeypatch.setattr(custody, "MAX_AREA_ENTRIES", 600)
@@ -332,7 +332,7 @@ def test_a_record_published_after_the_listing_is_protected_when_its_staging_name
     markers, scope = owned
     custody.retain(markers, "initial-mgr-original", scope, material("initial-mgr-original"))
     staging = [pathlib.Path(markers.path, f".ownership-concurrent-{index}") for index in range(publications)]
-    published = [pathlib.Path(markers.path, f"pool-attempt~published-{index}.json") for index in range(publications)]
+    published = [pathlib.Path(markers.path, f"pool~attempt~published-{index}.json") for index in range(publications)]
     for stage in staging:
         stage.write_text("{}")
     held = HeldListing()
@@ -384,7 +384,7 @@ def test_readonly_manager_directory_missing_binding_never_creates_or_adopts(owne
 def test_pending_relabel_observation_is_pure_and_only_mutation_settles(owned, monkeypatch, transition):
     markers, scope, directory, files, uid = copied(owned)
     actual_stat = os.fstat
-    target = markers.read("transport-file-ready-identity.json")["inode"]
+    target = markers.read("transport-file~ready~identity.json")["inode"]
     changes = {"ctime": 1}
 
     def relabeled_stat(descriptor):
@@ -401,7 +401,7 @@ def test_pending_relabel_observation_is_pure_and_only_mutation_settles(owned, mo
     monkeypatch.setattr(custody.os, "fstat", relabeled_stat)
     monkeypatch.setattr(custody.os, "getxattr", lambda descriptor, name: b"foreign\x00" if transition == "wrong-label" else b"fixture:shared:label:s0\x00")
     if transition == "no-intent":
-        del markers.records["transport-relabel.json"]
+        del markers.records["transport~relabel.json"]
     previous = copy.deepcopy(markers.records)
     write = markers.write
     markers.write = lambda *args: pytest.fail("readonly relabel proof wrote a receipt")
@@ -415,7 +415,7 @@ def test_pending_relabel_observation_is_pure_and_only_mutation_settles(owned, mo
         if transition == "qualified":
             markers.write = write
             custody.prove_materialized(markers, directory, scope, files, uid, "fixture:shared:label:s0", settle=True)
-            assert markers.read("transport-file-relabeled-identity.json") is not None
+            assert markers.read("transport-file~relabeled~identity.json") is not None
             changes["ctime"] = 2
             with pytest.raises(custody.CustodyRefusal):
                 custody.prove_materialized(markers, directory, scope, files, uid, "fixture:shared:label:s0", settle=False)
@@ -444,7 +444,7 @@ def test_materialized_copies_are_proved_against_the_directory_as_it_is_now(owned
     try:
         assert held.held[directory] == []
         custody.prove_materialized(markers, directory, scope, files, uid, "fixture:shared:label:s0")
-        assert markers.read("transport-ready.json") is None
+        assert markers.read("transport~ready.json") is None
     finally:
         os.close(directory)
 
@@ -456,7 +456,7 @@ def test_empty_creation_cleanup_does_not_remove_a_directory_that_gained_an_entry
     actual_write = markers.write
 
     def fail(name, value):
-        if name == "transport-directory.json":
+        if name == "transport~directory.json":
             os.mkdir(os.path.join(markers.path, "transport", "intruder"))
             raise OSError("injected reservation write failure")
         actual_write(name, value)

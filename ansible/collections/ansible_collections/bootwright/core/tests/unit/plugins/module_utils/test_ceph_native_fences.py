@@ -24,30 +24,30 @@ def test_every_row_names_one_settle_class_a_closed_reason_and_records_of_its_own
     names = []
     for row, (attempt, complete, settle, reason) in ceph_native.FENCES.items():
         assert settle in ceph_native.SETTLES and reason in ceph_core.CLUSTER_REASONS
-        assert (attempt == "") == (row == "license") and (complete == "") == (row in ("bootstrap", "license"))
-        assert all(name.count("{}") == (row in ("enrollment", "service")) for name in (attempt, complete) if name)
+        assert (not attempt) == (row == "license") and (not complete) == (row in ("bootstrap", "license"))
+        assert all((name[-1] is None) == (row in ("enrollment", "service")) for name in (attempt, complete) if name)
         names += [name for name in (attempt, complete) if name]
     assert len(set(names)) == len(names)
     assert {row for row, value in ceph_native.FENCES.items() if value[2] == "reissue-idempotent"} == {"call_home_initialize"}
-    assert ceph_native.fence("enrollment", "node-1") == ("enrollment-node-1-attempt.json", "enrollment-node-1-complete.json")
-    assert ceph_native.fence("service", "rgw.objects") == ("service-rgw.objects-attempt.json", "service-rgw.objects-complete.json")
+    assert ceph_native.fence("enrollment", "node-1") == ("enrollment~attempt~node-1.json", "enrollment~complete~node-1.json")
+    assert ceph_native.fence("service", "rgw.objects") == ("service~attempt~rgw.objects.json", "service~complete~rgw.objects.json")
 
 
 def table_names():
-    return {name for row, value in ceph_native.FENCES.items() if "{}" not in value[0] for name in ceph_native.fence(row) if name}
+    return {name for row, value in ceph_native.FENCES.items() if None not in value[0] for name in ceph_native.fence(row) if name}
 
 
 def test_a_configuration_run_writes_only_the_tables_setting_records(native, private):  # pylint: disable=redefined-outer-name
     fixtures.configuration_fixture(native, private)
     native.tunnel_configure(fixtures.ssh_material(private))
-    written = {name for name in native.markers.writes if name.startswith("tunnel-config-") and name != "tunnel-config-intent.json"}
+    written = {name for name in native.markers.writes if name.startswith("tunnel-config~")}
     assert written and written <= table_names()
     assert {ceph_native.fence(name)[1] for name in SETTINGS} <= written
 
 
 def test_a_bootstrap_writes_the_tables_attempt_record_before_its_command(native, private):  # pylint: disable=redefined-outer-name
     fixtures.prepared_bootstrap(native, private)
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     native.daemons = lambda: []
     native.prove_bootstrap_absence = lambda: None
     seen = []
@@ -63,7 +63,7 @@ SETTING_COMMANDS = {"ssh_identity_key": "set-priv-key", "ssh_identity_pub": "set
 def test_an_observe_complete_setting_attempted_without_its_value_refuses_its_reason_and_is_never_repeated(native, private, name):
     unused, calls = fixtures.configuration_fixture(native, private)
     intent = native.configuration_intent()
-    native.markers.records["tunnel-config-intent.json"] = intent
+    native.markers.records["tunnel~config-intent.json"] = intent
     native.markers.records[ceph_native.fence(name)[0]] = dict(intent, step=name)
     with pytest.raises(ceph_native.Refusal, match="^" + ceph_native.FENCES[name][3] + "$"):
         native.tunnel_configure(fixtures.ssh_material(private))
@@ -127,7 +127,7 @@ def test_the_retry_after_proved_absent_license_accepts_again_only_while_it_reads
 
 def test_an_observe_complete_bootstrap_attempted_without_a_proved_seed_refuses_and_never_runs_again(native, private):  # pylint: disable=redefined-outer-name
     fixtures.prepared_bootstrap(native, private)
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     native.daemons = lambda: []
     native.prove_bootstrap_absence = lambda: None
     native.markers.records[ceph_native.fence("bootstrap")[0]] = native.recovery_scope()

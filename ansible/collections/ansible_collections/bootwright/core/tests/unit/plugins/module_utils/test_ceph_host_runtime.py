@@ -102,7 +102,7 @@ class Markers:
     def owned(self):
         return self.is_owned
 
-    def read(self, name="owner.json"):
+    def read(self, name="cluster~owner.json"):
         return copy.deepcopy(self.records.get(name))
 
     def write(self, name, value):
@@ -167,7 +167,7 @@ def host_runtime(request, tmp_path, podman, clock=None, **options):
 def filesystem_host_runtime(request, tmp_path, podman):
     parent = tmp_path / "journal"
     parent.mkdir(mode=0o700)
-    markers = ceph_native.Markers(request, root=str(parent))
+    markers = ceph_native.Markers(request, root=str(parent), owner_record=ceph_native.HOST_OWNER_RECORD)
     Path(markers.path).mkdir(mode=0o700)
     markers.write("owner.json", ceph_native.marker_identity(request))
     markers.write("scope.json", runtime.scope(request, "node-1"))
@@ -1292,8 +1292,8 @@ def cache_worker(request_value, tmp_path, monkeypatch, authenticated):
     def held_directory(self, create=False):
         descriptor = os.open(str(directory), os.O_RDONLY | os.O_DIRECTORY)
         try:
-            if create and self.markers.read("cache-directory.json") is None:
-                self.markers.write("cache-directory.json", {"scope": self.directory_scope(), "identity": {}})
+            if create and self.markers.read("cache~directory.json") is None:
+                self.markers.write("cache~directory.json", {"scope": self.directory_scope(), "identity": {}})
             yield descriptor
         finally:
             os.close(descriptor)
@@ -1309,7 +1309,7 @@ def test_the_cache_publishes_exactly_the_authenticated_bytes_before_enrollment(c
     name = "cephadm." + hashlib.sha256(PAYLOAD).hexdigest()
     assert os.listdir(directory) == [name]
     assert (directory / name).read_bytes() == PAYLOAD and os.stat(directory / name).st_mode & 0o777 == 0o744
-    assert worker.markers.read("cache-ready.json")["scope"]["sha256"] == hashlib.sha256(PAYLOAD).hexdigest()
+    assert worker.markers.read("cache~ready.json")["scope"]["sha256"] == hashlib.sha256(PAYLOAD).hexdigest()
     with cache.execution_proof():
         pass
     assert runtime.Cache(worker).prepare() is False
@@ -1335,7 +1335,7 @@ def test_a_foreign_cache_name_is_never_adopted(cache_worker):
     (directory / name).write_bytes(PAYLOAD)
     with pytest.raises(ceph_native.Refusal, match="^cache-unproved$"):
         runtime.Cache(worker).prepare()
-    assert worker.markers.read("cache-ready.json") is None
+    assert worker.markers.read("cache~ready.json") is None
 
 
 def test_a_cache_payload_that_is_not_the_authenticated_one_refuses(cache_worker):

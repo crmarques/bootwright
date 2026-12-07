@@ -155,8 +155,8 @@ def dashboard(tmp_path, monkeypatch):
             return 0, b""
         if args[:2] in (["dashboard", "set-ssl-certificate-key"], ["dashboard", "set-ssl-certificate"]):
             assert args[2:] == ["-i", "-"]
-            assert "dashboard-tls-attempt.json" in markers.records
-            assert (directory / "dashboard-tls-material.json").read_bytes()
+            assert "dashboard-tls~attempt.json" in markers.records
+            assert (directory / "dashboard-tls~material.json").read_bytes()
             part = "key" if args[1].endswith("-key") else "cert"
             state.tls[part] = data
             name = "mgr/dashboard/" + ("key" if part == "key" else "crt")
@@ -213,7 +213,7 @@ def dashboard(tmp_path, monkeypatch):
             value = manager_rows()
         elif args == ["orch", "redeploy", "mgr"]:
             assert state.last_publication, "redeploy raced dashboard endpoint publication"
-            assert "dashboard-redeploy.json" in markers.records
+            assert "dashboard~redeploy.json" in markers.records
             state.redeploys += 1
             state.scheduled = True
             state.polls = 0
@@ -221,12 +221,12 @@ def dashboard(tmp_path, monkeypatch):
         elif args[:3] == ["orch", "daemon", "redeploy"]:
             daemon = args[3].removeprefix("mgr.")
             assert state.last_publication
-            attempt = "dashboard-port-" + hashlib.sha256(daemon.encode()).hexdigest() + ".json"
-            if "dashboard-port-repair.json" in markers.records:
+            attempt = "dashboard~port~" + hashlib.sha256(daemon.encode()).hexdigest() + ".json"
+            if "dashboard~port-repair.json" in markers.records:
                 assert attempt in markers.records
             else:
                 row = next(row for row in manager_rows() if row["daemon_id"] == daemon)
-                assert row["container_id"] in markers.records["dashboard-redeploy.json"]["containers"]
+                assert row["container_id"] in markers.records["dashboard~redeploy.json"]["containers"]
             assert state.unavailable <= 0 and state.served, "redeploy before the new active orchestrator serves"
             state.events.append(("repair", daemon))
             if daemon in state.ignored:
@@ -311,7 +311,7 @@ def dashboard(tmp_path, monkeypatch):
 
 
 def retained(world):
-    return (world.directory / "dashboard-material.json").read_bytes().decode("ascii")
+    return (world.directory / "dashboard~material.json").read_bytes().decode("ascii")
 
 
 def commands(world):
@@ -330,7 +330,7 @@ def test_first_apply_enables_tls_certifies_redeploys_once_and_creates_admin_on_s
     result = dashboard.native.dashboard()
     password = result["private"]
     assert result["changed"] is True and ceph_native.dashboard_policy(password) and password == retained(dashboard)
-    assert stat.S_IMODE(os.stat(dashboard.directory / "dashboard-material.json").st_mode) == 0o600
+    assert stat.S_IMODE(os.stat(dashboard.directory / "dashboard~material.json").st_mode) == 0o600
     assert [args[2:] if args[:2] == ["--format", "json"] else args for args in mutations(dashboard)] == [
         ["mgr", "module", "enable", "dashboard"], ["config", "set", "mgr", "mgr/dashboard/ssl", "true"],
         ["config", "set", "mgr", "mgr/dashboard/ssl_server_port", "8443"], ["dashboard", "create-self-signed-cert"],
@@ -338,8 +338,8 @@ def test_first_apply_enables_tls_certifies_redeploys_once_and_creates_admin_on_s
         ["dashboard", "ac-user-create", "admin", "-i", "-", "administrator"]]
     assert dashboard.state.unloaded == 0 and dashboard.clock.pauses == [ceph_native.DASHBOARD_INTERVAL] * 2
     assert dashboard.state.redeploys == 1 and dashboard.state.creates == 1 and dashboard.state.generated == 1
-    assert dashboard.markers.writes == ["dashboard-reserved.json", "dashboard-id.json", "dashboard-redeploy.json", "dashboard-redeployed.json",
-                                        "dashboard-attempt.json", "dashboard-applied.json"]
+    assert dashboard.markers.writes == ["dashboard~reserved.json", "dashboard~id.json", "dashboard~redeploy.json", "dashboard~redeployed.json",
+                                        "dashboard~attempt.json", "dashboard~applied.json"]
     stdin = [data for argv, data in dashboard.state.calls if data]
     assert stdin == [password.encode()]
     assert all(password not in " ".join(argv) for argv, unused in dashboard.state.calls)
@@ -394,13 +394,13 @@ def test_a_lost_creation_response_recaptures_the_retained_password_without_regen
     with pytest.raises(ceph_native.Refusal, match="^native-timeout$"):
         dashboard.native.dashboard()
     assert dashboard.state.creates == 1 and "admin" in dashboard.state.users
-    assert "dashboard-attempt.json" in dashboard.markers.records and "dashboard-applied.json" not in dashboard.markers.records
+    assert "dashboard~attempt.json" in dashboard.markers.records and "dashboard~applied.json" not in dashboard.markers.records
     first = retained(dashboard)
     dashboard.state.lose_create = False
     result = dashboard.native.dashboard()
     assert result["private"] == first and dashboard.state.generated == 1
     assert dashboard.state.creates == 1 and dashboard.state.redeploys == 1
-    assert "dashboard-applied.json" in dashboard.markers.records
+    assert "dashboard~applied.json" in dashboard.markers.records
 
 
 def test_an_interrupted_phase_before_the_user_creates_it_once_with_the_same_bytes(dashboard):
@@ -420,7 +420,7 @@ def test_redeploy_timeout_names_the_outstanding_manager_proof(dashboard):
     with pytest.raises(ceph_native.Refusal, match="^native-timeout$") as failure:
         dashboard.native.dashboard()
     assert failure.value.native_error["cause"] == "2 of 2 managers running, 0 of 2 containers replaced"
-    assert "dashboard-redeployed.json" not in dashboard.markers.records
+    assert "dashboard~redeployed.json" not in dashboard.markers.records
     assert dashboard.state.creates == 0
 
 
@@ -442,7 +442,7 @@ def test_partial_service_redeploy_finishes_only_the_original_container(dashboard
     assert dashboard.state.redeploys == 1 and dashboard.state.repairs == [remaining]
     assert [event for event in dashboard.state.events if event[0] == "fail"] == (
         [("fail", remaining)] if remaining == MANAGER_TWO else [])
-    assert "dashboard-redeployed.json" in dashboard.markers.records
+    assert "dashboard~redeployed.json" in dashboard.markers.records
     assert dashboard.state.creates == 1
 
 
@@ -487,7 +487,7 @@ def test_continuation_waits_for_new_host_observations_before_redeploy(dashboard,
     else:
         with pytest.raises(ceph_native.Refusal, match="^foreign-service$" if native_state == "foreign-standby" else "^native-timeout$"):
             dashboard.native.dashboard()
-        assert "dashboard-redeployed.json" not in dashboard.markers.records
+        assert "dashboard~redeployed.json" not in dashboard.markers.records
     assert len(inventories) >= 2
     assert dashboard.state.repairs == [] and not any(event[0] == "fail" for event in dashboard.state.events)
     dashboard.native.ceph = ceph
@@ -543,7 +543,7 @@ def test_queued_redeploy_of_last_original_active_finishes_after_handoff(dashboar
     dashboard.native.dashboard()
     assert dashboard.state.events.count(("fail", MANAGER_TWO)) == 1
     assert dashboard.state.redeploys == 1 and dashboard.state.repairs == []
-    assert "dashboard-redeployed.json" in dashboard.markers.records
+    assert "dashboard~redeployed.json" in dashboard.markers.records
 
 
 def test_unscheduled_service_after_a_lost_response_is_finished_per_original_manager(dashboard):
@@ -559,10 +559,10 @@ def test_unscheduled_service_after_a_lost_response_is_finished_per_original_mana
     dashboard.native.tunnel_effect = lose_scheduling
     with pytest.raises(ceph_native.Refusal, match="^native-timeout$"):
         dashboard.native.dashboard()
-    assert lost and dashboard.state.redeploys == 0 and "dashboard-redeploy.json" in dashboard.markers.records
+    assert lost and dashboard.state.redeploys == 0 and "dashboard~redeploy.json" in dashboard.markers.records
     dashboard.native.dashboard()
     assert dashboard.state.redeploys == 0 and dashboard.state.repairs == [MANAGER_ONE, MANAGER_TWO]
-    assert "dashboard-redeployed.json" in dashboard.markers.records
+    assert "dashboard~redeployed.json" in dashboard.markers.records
 
 
 def test_a_lost_redeploy_response_tolerates_replacement_during_the_publication_wait(dashboard):
@@ -581,7 +581,7 @@ def test_a_lost_redeploy_response_tolerates_replacement_during_the_publication_w
     dashboard.native.tunnel_effect = lose_reply
     with pytest.raises(ceph_native.Refusal, match="^native-timeout$"):
         dashboard.native.dashboard()
-    assert lost and dashboard.state.redeploys == 1 and "dashboard-redeployed.json" not in dashboard.markers.records
+    assert lost and dashboard.state.redeploys == 1 and "dashboard~redeployed.json" not in dashboard.markers.records
     pause = dashboard.native.pause
     replacing = [MANAGER_ONE, MANAGER_TWO]
 
@@ -597,14 +597,14 @@ def test_a_lost_redeploy_response_tolerates_replacement_during_the_publication_w
     dashboard.native.pause = replace
     dashboard.native.dashboard()
     assert replacing == [] and ("replaced", MANAGER_TWO) in dashboard.state.events
-    assert dashboard.state.redeploys == 1 and "dashboard-redeployed.json" in dashboard.markers.records
+    assert dashboard.state.redeploys == 1 and "dashboard~redeployed.json" in dashboard.markers.records
     assert dashboard.state.creates == 1
 
 
 @pytest.mark.parametrize("absence", ["starting", "missing"])
 def test_a_manager_not_running_during_the_initial_schedule_wait_is_waited_out(dashboard, absence):
     def restart(name, unused_value):
-        if name == "dashboard-redeploy.json":
+        if name == "dashboard~redeploy.json":
             if absence == "starting":
                 dashboard.state.starting = {MANAGER_ONE}
             else:
@@ -625,7 +625,7 @@ def test_a_manager_not_running_during_the_initial_schedule_wait_is_waited_out(da
     scheduled = calls.index(["orch", "redeploy", "mgr"])
     assert dashboard.clock.pauses == [ceph_native.DASHBOARD_INTERVAL] * 3
     assert calls[:scheduled].count(["orch", "ps", "--daemon_type", "mgr", "--refresh"]) == 3
-    assert dashboard.state.redeploys == 1 and "dashboard-redeployed.json" in dashboard.markers.records
+    assert dashboard.state.redeploys == 1 and "dashboard~redeployed.json" in dashboard.markers.records
 
 
 def test_a_user_without_this_operations_attempt_marker_is_never_adopted(dashboard):
@@ -635,7 +635,7 @@ def test_a_user_without_this_operations_attempt_marker_is_never_adopted(dashboar
         dashboard.native.dashboard()
     assert ["--format", "json", "dashboard", "ac-user-show"] in commands(dashboard)
     assert dashboard.state.creates == 0 and dashboard.state.imports == 0
-    assert "dashboard-attempt.json" not in dashboard.markers.records and "dashboard-applied.json" not in dashboard.markers.records
+    assert "dashboard~attempt.json" not in dashboard.markers.records and "dashboard~applied.json" not in dashboard.markers.records
 
 
 def test_a_password_changed_outside_bootwright_is_drift_and_never_reset(dashboard):
@@ -663,19 +663,19 @@ def test_a_missing_verifier_refuses_and_never_skips_the_check(dashboard):
     with pytest.raises(ceph_native.Refusal, match="^dashboard-verify$"):
         dashboard.native.dashboard()
     assert dashboard.state.imports == 1 and dashboard.state.creates == 1
-    assert "dashboard-applied.json" not in dashboard.markers.records
+    assert "dashboard~applied.json" not in dashboard.markers.records
 
 
 def test_a_verifier_without_bcrypt_refuses(dashboard, monkeypatch):
     monkeypatch.setattr(ceph_native_dashboard.importlib, "import_module", lambda name: SimpleNamespace(crypt=lambda password, salt: None))
     with pytest.raises(ceph_native.Refusal, match="^dashboard-verify$"):
         dashboard.native.dashboard()
-    assert "dashboard-applied.json" not in dashboard.markers.records
+    assert "dashboard~applied.json" not in dashboard.markers.records
 
 
 def test_a_missing_retained_file_while_the_user_exists_refuses_identity(dashboard):
     dashboard.native.dashboard()
-    (dashboard.directory / "dashboard-material.json").unlink()
+    (dashboard.directory / "dashboard~material.json").unlink()
     with pytest.raises(ceph_native.Refusal, match="^dashboard-identity$"):
         dashboard.native.dashboard()
     with pytest.raises(ceph_native.Refusal, match="^dashboard-identity$"):
@@ -937,7 +937,7 @@ def test_the_manager_restarts_the_phase_causes_are_waited_out_within_its_budget(
 
 
 def repair_attempt(daemon):
-    return "dashboard-port-" + hashlib.sha256(daemon.encode()).hexdigest() + ".json"
+    return "dashboard~port~" + hashlib.sha256(daemon.encode()).hexdigest() + ".json"
 
 
 def test_certificate_presence_does_not_schedule_before_dashboard_publication(dashboard):
@@ -956,7 +956,7 @@ def test_unpublished_dashboard_never_schedules_and_waits_only_its_existing_budge
     with pytest.raises(ceph_native.Refusal, match="^native-timeout$"):
         dashboard.native.dashboard()
     assert dashboard.state.redeploys == 0 and dashboard.state.repairs == []
-    assert "dashboard-redeployed.json" not in dashboard.markers.records
+    assert "dashboard~redeployed.json" not in dashboard.markers.records
     assert dashboard.clock.value >= ceph_native.DASHBOARD_BUDGET
 
 
@@ -981,16 +981,16 @@ def test_endpoint_loss_during_initial_failover_repairs_only_the_missing_manager(
     dashboard.native.dashboard()
     assert dashboard.state.redeploys == 1 and dashboard.state.repairs == [MANAGER_ONE]
     assert dashboard.state.ports[MANAGER_ONE] == [8443, 8765]
-    assert "dashboard-redeployed.json" in dashboard.markers.records
+    assert "dashboard~redeployed.json" in dashboard.markers.records
 
 
 def test_completed_redeploy_requires_ports_on_every_manager_before_acceptance(dashboard):
     password = dashboard.native.dashboard()["private"]
-    original_done = copy.deepcopy(dashboard.markers.records["dashboard-redeployed.json"])
+    original_done = copy.deepcopy(dashboard.markers.records["dashboard~redeployed.json"])
     dashboard.state.ports = {MANAGER_ONE: [8765], MANAGER_TWO: [8765, 8765]}
     assert dashboard.native.dashboard() == {"changed": True, "private": password}
     assert dashboard.state.redeploys == 1 and dashboard.state.repairs == [MANAGER_ONE, MANAGER_TWO]
-    assert dashboard.markers.records["dashboard-redeployed.json"] == original_done
+    assert dashboard.markers.records["dashboard~redeployed.json"] == original_done
     assert dashboard.state.creates == dashboard.state.generated == 1
     before = len(mutations(dashboard))
     assert dashboard.native.dashboard() == {"changed": False, "private": password}
@@ -1011,7 +1011,7 @@ def test_a_replacement_without_the_dashboard_port_cannot_spend_a_second_repair_p
     with pytest.raises(ceph_native.Refusal, match="^dashboard-manager$"):
         dashboard.native.dashboard()
     assert dashboard.state.repairs == [MANAGER_ONE]
-    assert "dashboard-redeployed.json" not in dashboard.markers.records
+    assert "dashboard~redeployed.json" not in dashboard.markers.records
     with pytest.raises(ceph_native.Refusal, match="^dashboard-manager$"):
         dashboard.native.dashboard()
     assert dashboard.state.repairs == [MANAGER_ONE]
@@ -1048,7 +1048,7 @@ def test_lost_repair_response_observes_before_mutation_and_resubmits_once_per_ap
         # The standby's intent left unchanged by the earlier apply is requested once more before the active MGR fails over.
         assert dashboard.state.repairs == [MANAGER_ONE, MANAGER_TWO]
         assert dashboard.state.events.index(("redeployed", MANAGER_ONE)) < dashboard.state.events.index(("fail", MANAGER_TWO))
-    assert "dashboard-redeployed.json" in dashboard.markers.records
+    assert "dashboard~redeployed.json" in dashboard.markers.records
 
 
 @pytest.mark.parametrize("hold", ["transport_hold", "cache_hold"])
@@ -1076,7 +1076,7 @@ def test_a_hold_refusal_on_a_repair_leaves_no_intent_and_the_next_apply_submits_
     assert refused == [hold] and dashboard.state.redeploys == 1
     assert repair_attempt(MANAGER_ONE) not in dashboard.markers.records and dashboard.state.repairs == []
     dashboard.native.dashboard()
-    assert dashboard.state.repairs == [MANAGER_ONE] and "dashboard-redeployed.json" in dashboard.markers.records
+    assert dashboard.state.repairs == [MANAGER_ONE] and "dashboard~redeployed.json" in dashboard.markers.records
 
 
 def test_an_acknowledged_repair_that_never_replaces_the_manager_is_submitted_once_per_apply(dashboard):
@@ -1089,7 +1089,7 @@ def test_an_acknowledged_repair_that_never_replaces_the_manager_is_submitted_onc
     with pytest.raises(ceph_native.Refusal, match="^native-timeout$"):
         dashboard.native.dashboard()
     assert dashboard.state.ignored_calls == [MANAGER_ONE, MANAGER_ONE]
-    assert "dashboard-redeployed.json" not in dashboard.markers.records
+    assert "dashboard~redeployed.json" not in dashboard.markers.records
 
 
 def test_repairing_the_active_manager_fails_over_and_waits_for_publication_first(dashboard):
@@ -1107,7 +1107,7 @@ def test_repairing_the_active_manager_fails_over_and_waits_for_publication_first
     assert events.count(("fail", MANAGER_ONE)) == 1 and dashboard.state.active == MANAGER_TWO
     assert dashboard.state.repairs == [MANAGER_TWO, MANAGER_ONE]
     assert dashboard.state.ports == {MANAGER_ONE: [8443, 8765], MANAGER_TWO: [8443, 8765]}
-    assert "dashboard-redeployed.json" in dashboard.markers.records
+    assert "dashboard~redeployed.json" in dashboard.markers.records
 
 
 def test_a_single_declared_manager_missing_the_port_refuses_without_failing_it_over(dashboard):
@@ -1117,7 +1117,7 @@ def test_a_single_declared_manager_missing_the_port_refuses_without_failing_it_o
     dashboard.state.ports = {MANAGER_ONE: [8765]}
     with pytest.raises(ceph_native.Refusal, match="^dashboard-manager$"):
         dashboard.native.dashboard()
-    assert dashboard.state.redeploys == 1 and "dashboard-port-repair.json" in dashboard.markers.records
+    assert dashboard.state.redeploys == 1 and "dashboard~port-repair.json" in dashboard.markers.records
     assert not any(event[0] == "fail" for event in dashboard.state.events)
     assert not any(args[:2] == ["mgr", "fail"] for args in mutations(dashboard))
     assert repair_attempt(MANAGER_ONE) not in dashboard.markers.records and dashboard.state.repairs == []
@@ -1127,7 +1127,7 @@ def test_interruption_after_plan_before_any_intent_allows_only_frozen_targets(da
     dashboard.state.ports[MANAGER_ONE] = [8765]
 
     def interrupted(name, unused_value):
-        if name == "dashboard-port-repair.json":
+        if name == "dashboard~port-repair.json":
             raise ceph_native.Refusal("native-timeout")
     dashboard.markers.after = interrupted
     with pytest.raises(ceph_native.Refusal, match="^native-timeout$"):
@@ -1142,7 +1142,7 @@ def test_malformed_peer_attempt_blocks_all_repair_effects(dashboard):
     dashboard.state.ports = {MANAGER_ONE: [8765], MANAGER_TWO: [8765]}
 
     def corrupt_peer(name, unused_value):
-        if name == "dashboard-port-repair.json":
+        if name == "dashboard~port-repair.json":
             dashboard.markers.records[repair_attempt(MANAGER_TWO)] = {"version": "foreign"}
     dashboard.markers.after = corrupt_peer
     with pytest.raises(ceph_native.Refusal, match="^dashboard-manager$"):
@@ -1157,7 +1157,7 @@ def test_repair_plan_scope_and_exact_targets_refuse_drift_before_effects(dashboa
 
     def changed_snapshot():
         rows = read()
-        if "dashboard-port-repair.json" in dashboard.markers.records:
+        if "dashboard~port-repair.json" in dashboard.markers.records:
             if drift == "daemon":
                 rows["node-1.zzzzzz"] = rows.pop(MANAGER_ONE)
             elif drift == "container":
@@ -1167,7 +1167,7 @@ def test_repair_plan_scope_and_exact_targets_refuse_drift_before_effects(dashboa
         return rows
 
     def foreign_scope(name, value):
-        if name == "dashboard-port-repair.json" and drift == "scope":
+        if name == "dashboard~port-repair.json" and drift == "scope":
             dashboard.markers.records[name]["scope"] = dict(value["scope"], owner="foreign-operation")
             raise ceph_native.Refusal("native-timeout")
     dashboard.native.manager_containers = changed_snapshot
@@ -1184,12 +1184,12 @@ def test_repair_plan_scope_and_exact_targets_refuse_drift_before_effects(dashboa
 def test_manager_drift_from_the_recorded_redeploy_refuses_as_manager_drift(dashboard, drift):
     if drift == "scheduled":
         def replaced(name, unused_value):
-            if name == "dashboard-redeploy.json":
+            if name == "dashboard~redeploy.json":
                 dashboard.state.containers = ["e5" * 6, "f6" * 6]
         dashboard.markers.after = replaced
     else:
         dashboard.native.dashboard()
-        name = "dashboard-redeploy.json" if drift == "plan" else "dashboard-redeployed.json"
+        name = "dashboard~redeploy.json" if drift == "plan" else "dashboard~redeployed.json"
         dashboard.markers.records[name]["containers"] = ["e5" * 6, "f6" * 6, "a1" * 6][:2 if drift == "completion" else 3]
     with pytest.raises(ceph_native.Refusal, match="^dashboard-manager$"):
         dashboard.native.dashboard()
@@ -1207,7 +1207,7 @@ def test_duplicate_manager_containers_refuse_before_initial_attempt(dashboard):
     dashboard.state.containers = ["a1" * 6, "a1" * 6]
     with pytest.raises(ceph_native.Refusal, match="^foreign-service$"):
         dashboard.native.dashboard()
-    assert "dashboard-redeploy.json" not in dashboard.markers.records
+    assert "dashboard~redeploy.json" not in dashboard.markers.records
     assert dashboard.state.redeploys == 0
 
 
@@ -1234,20 +1234,20 @@ def test_retry_waits_for_publication_before_scheduling_again(dashboard):
     dashboard.native.tunnel_effect = lambda *args, **options: ceph_native.require(False, "native-timeout")
     with pytest.raises(ceph_native.Refusal, match="^native-timeout$"):
         dashboard.native.dashboard()
-    record = copy.deepcopy(dashboard.markers.records["dashboard-redeploy.json"])
+    record = copy.deepcopy(dashboard.markers.records["dashboard~redeploy.json"])
     dashboard.native.tunnel_effect = effect
     dashboard.state.published = False
     with pytest.raises(ceph_native.Refusal, match="^native-timeout$"):
         dashboard.native.dashboard()
     assert dashboard.state.redeploys == 0
-    assert dashboard.markers.records["dashboard-redeploy.json"] == record
+    assert dashboard.markers.records["dashboard~redeploy.json"] == record
 
 
 def test_incomplete_declared_manager_set_cannot_create_initial_attempt(dashboard):
     dashboard.request["services"][1]["placement"]["count"] = 3
     with pytest.raises(ceph_native.Refusal, match="^not-ready$"):
         dashboard.native.dashboard()
-    assert "dashboard-redeploy.json" not in dashboard.markers.records
+    assert "dashboard~redeploy.json" not in dashboard.markers.records
     assert dashboard.state.redeploys == 0
 
 
@@ -1282,7 +1282,7 @@ def test_gateway_dashboard_uses_cephadm_signed_pair_before_redeploy_and_recaptur
     calls = commands(dashboard)
     assert ["dashboard", "create-self-signed-cert"] not in calls
     assert calls.index(["dashboard", "set-ssl-certificate", "-i", "-"]) < calls.index(["--format", "json", "orch", "redeploy", "mgr"])
-    assert stat.S_IMODE((dashboard.directory / "dashboard-tls-material.json").stat().st_mode) == 0o600
+    assert stat.S_IMODE((dashboard.directory / "dashboard-tls~material.json").stat().st_mode) == 0o600
     assert TLS_PAIR["key"] not in json.dumps(dashboard.markers.records)
     assert all(TLS_PAIR["key"] not in " ".join(argv) for argv, data in dashboard.state.calls)
     before = len(mutations(dashboard))
@@ -1294,7 +1294,7 @@ def test_gateway_dashboard_uses_cephadm_signed_pair_before_redeploy_and_recaptur
 def test_gateway_dashboard_recovers_lost_setter_reply_from_retained_pair(dashboard, part):
     dashboard.state.tls_lose = part
     gateway_dashboard(dashboard)
-    assert "dashboard-tls-applied.json" in dashboard.markers.records
+    assert "dashboard-tls~applied.json" in dashboard.markers.records
     assert dashboard.state.tls_generated == 1
     for command in ("set-ssl-certificate-key", "set-ssl-certificate"):
         assert commands(dashboard).count(["dashboard", command, "-i", "-"]) == 1
@@ -1325,7 +1325,7 @@ def test_gateway_dashboard_never_resets_completed_tls_drift(dashboard, part, cha
 
 def test_gateway_dashboard_refuses_missing_retained_pair_even_with_native_certificate(dashboard):
     gateway_dashboard(dashboard)
-    (dashboard.directory / "dashboard-tls-material.json").unlink()
+    (dashboard.directory / "dashboard-tls~material.json").unlink()
     with pytest.raises(ceph_native.Refusal, match="dashboard-tls-identity"):
         gateway_dashboard(dashboard)
     assert dashboard.state.tls_generated == 1
@@ -1341,7 +1341,7 @@ def test_gateway_certificate_generation_failure_never_discloses_native_output(da
     assert dashboard.state.tls == {} and dashboard.state.creates == 0
 
 
-@pytest.mark.parametrize("boundary", ["dashboard-tls-id.json", "dashboard-tls-attempt.json", "dashboard-tls-applied.json"])
+@pytest.mark.parametrize("boundary", ["dashboard-tls~id.json", "dashboard-tls~attempt.json", "dashboard-tls~applied.json"])
 def test_gateway_dashboard_recovers_process_loss_at_tls_markers(dashboard, boundary):
     def interrupt(name, value):
         if name == boundary:

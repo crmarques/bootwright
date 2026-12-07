@@ -17,6 +17,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.canonical_json imp
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
     Custody, DASHBOARD_BUDGET, DASHBOARD_CERTIFICATE, DASHBOARD_INTERVAL, DASHBOARD_PORT, DASHBOARD_URL, DASHBOARD_USER, ManagerRefusal, Refusal,
     certificate_sha256, daemon_identity_host, dashboard_decode, dashboard_tls_decode, require,
+    journal_key,
 )
 
 
@@ -271,7 +272,7 @@ class Dashboard:
         call, standbys and then unattempted targets first: cephadm coalesces a pending redeploy, so a repeat restarts it at most once.
         The active MGR is failed over first, since cephadm would prepare its redeploy from the services map its failover clears, and
         only once every other missing MGR is seen replaced: cephadm runs a scheduled redeploy later, on whichever MGR is then active."""
-        name = "dashboard-port-repair.json"
+        name = journal_key("dashboard", "port-repair")
         record = self.worker.markers.read(name)
         if record is None:
             record = {"version": "ceph-dashboard-port-repair-v1", "scope": scope,
@@ -293,7 +294,7 @@ class Dashboard:
             for daemon in record["missing"]:
                 target = {"version": "ceph-dashboard-port-attempt-v1", "scope": scope,
                           "daemon": daemon, "container": record["containers"][daemon]}
-                filename = "dashboard-port-" + hashlib.sha256(daemon.encode()).hexdigest() + ".json"
+                filename = journal_key("dashboard", "port", hashlib.sha256(daemon.encode()).hexdigest())
                 attempted = self.worker.markers.read(filename)
                 require(attempted is None or canonical(attempted) == canonical(target), "dashboard-manager")
                 intents[daemon] = (filename, target, attempted)
@@ -320,7 +321,7 @@ class Dashboard:
 
     def dashboard_redeploy(self, scope, deadline):
         """Gate redeployment on publication and prove every running MGR advertises its TLS port."""
-        name, done = "dashboard-redeploy.json", "dashboard-redeployed.json"
+        name, done = journal_key("dashboard", "redeploy"), journal_key("dashboard", "redeployed")
         placement = next(s["placement"] for s in self.worker.request["services"] if s["service_type"] == "mgr")
         count = placement.get("count", len(placement["hosts"]))
         record = self.worker.markers.read(name)
@@ -367,7 +368,7 @@ class Dashboard:
             replaced = len(live) - len(remaining)
             ready = len(running) == len(live) == count
             if ready and self.worker.dashboard_published():
-                repair = self.worker.markers.read("dashboard-port-repair.json")
+                repair = self.worker.markers.read(journal_key("dashboard", "port-repair"))
                 if not remaining:
                     if repair is not None or not all(row[2] for row in running.values()):
                         changed = self.dashboard_repair_ports(scope, running, count, deadline) or changed

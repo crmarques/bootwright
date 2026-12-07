@@ -18,7 +18,7 @@ import time
 import urllib.parse
 
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_native_resources, ceph_export_dns
-from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import Custody, Refusal, canonical, require, unique_object
+from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import Custody, Refusal, canonical, journal_key, require, unique_object
 
 VERSION = "ceph-export-request-v1"
 EVIDENCE_VERSION = "ceph-export-evidence-v1"
@@ -137,11 +137,11 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
         require(len(selected) == 1 and self.pool_id(selected[0]) == pool_id["id"], "export-prerequisite-pool-identity")
         require("rbd" in selected[0].get("application_metadata", {}), "export-prerequisite-rbd-application")
         filesystem = self.export["filesystem"]
-        require(self.markers.read("filesystem-" + filesystem + ".json") is not None, "export-prerequisite-filesystem")
+        require(self.markers.read(journal_key("filesystem", "owner", filesystem)) is not None, "export-prerequisite-filesystem")
         filesystems = self.fs_dump()["filesystems"]
         selected_fs = [entry for entry in filesystems if entry["mdsmap"]["fs_name"] == filesystem]
         require(len(selected_fs) == 1
-                and self.markers.read("filesystem-id." + filesystem + ".json") == {"id": selected_fs[0]["id"]}, "export-prerequisite-filesystem")
+                and self.markers.read(journal_key("filesystem", "id", filesystem)) == {"id": selected_fs[0]["id"]}, "export-prerequisite-filesystem")
         groups = self.manager_retry(self.ceph, "fs", "subvolumegroup", "ls", filesystem)
         require(isinstance(groups, list) and any(group.get("name") == "csi" for group in groups), "export-prerequisite-csi-group")
         monmap = self.ceph("mon", "dump")
@@ -172,7 +172,7 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
             for entity, key in (("realm", "realm"), ("zonegroup", "zoneGroup"), ("zone", "zone")):
                 result = self.rgw(entity, "get")
                 require(isinstance(result, dict) and result.get("name") == gateway[key]
-                        and self.markers.read("gateway-" + gateway["name"] + "-" + entity + "-id.json") == {"id": result.get("id")},
+                        and self.markers.read(journal_key("gateway", entity + "-id", gateway["name"])) == {"id": result.get("id")},
                         "export-prerequisite-" + entity)
         return {"leader": leader, "address": address, "monitors": leader + "=" + ("[" + address + "]" if ":" in address else address) + ":3300",
                 "monitoringEndpoint": ",".join(self.export["monitoringHosts"]), "monitoringPort": str(self.export["monitoringPort"])}
@@ -213,8 +213,8 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
         facts = self.prerequisites()
         intent = {key: value for key, value in self.export.items() if key != "scope"}
         scope = {"owner": self.request["owner"], "fsid": self.request["fsid"], "export": intent}
-        marker = "export-" + self.export["name"]
-        recorded = self.markers.read(marker + ".json")
+        name = self.export["name"]
+        recorded = self.markers.read(journal_key("export", "scope", name))
         auth = self.ceph("auth", "ls")
         require(isinstance(auth, dict) and isinstance(auth.get("auth_dump"), list), "export-identity")
         names = {"client." + self.identifier + "-" + suffix for suffix in self.export["principals"]}
@@ -223,21 +223,21 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
         require(recorded is None or recorded == scope, "export-identity")
         if not apply and recorded is None:
             raise Refusal("export-absent")
-        if not apply and self.markers.read(marker + "-complete.json") is None:
+        if not apply and self.markers.read(journal_key("export", "complete", name)) is None:
             raise Refusal("export-incomplete")
-        store = Custody(self, "client", "-export-" + self.export["name"], 65536, self.decode_keys)
+        store = Custody(self, "client", "-" + self.export["name"], 65536, self.decode_keys, journal_kind="export-client")
         store.records(scope)
         if not apply:
-            require(recorded == scope and self.markers.read(marker + "-complete.json") == scope, "export-identity")
+            require(recorded == scope and self.markers.read(journal_key("export", "complete", name)) == scope, "export-identity")
         if apply:
-            self.markers.write(marker + ".json", scope)
+            self.markers.write(journal_key("export", "scope", name), scope)
             keys = store.prepare(scope, self.generate)
         else:
             keys = store.material(scope)
         changed = False
         for suffix, entry in sorted(keys.items()):
             current = existing.get(entry["entity"])
-            attempt = marker + "-" + suffix + ".json"
+            attempt = journal_key("export", "principal-" + suffix, name)
             if current is not None:
                 require(self.markers.read(attempt) == scope, "export-foreign-principal")
                 require(current == entry, "export-identity")
@@ -252,7 +252,7 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
             uid = self.identifier + "-ops"
             users = self.rgw("user", "list")
             require(isinstance(users, list), "export-identity")
-            attempt = marker + "-rgw.json"
+            attempt = journal_key("export", "rgw-attempt", name)
             require(uid not in users or self.markers.read(attempt) == scope, "export-foreign-principal")
             if uid not in users:
                 require(apply, "export-identity")
@@ -269,12 +269,12 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
                     raise Refusal("export-identity") from None
                 require(value == pair and canonical(value) == data, "export-identity")
                 return value
-            custody = Custody(self, "client", "-export-rgw-" + self.export["name"], 65536, decode_pair)
+            custody = Custody(self, "client", "-" + self.export["name"], 65536, decode_pair, journal_kind="export-object-user")
             pair = custody.prepare(scope, lambda: canonical(pair)) if apply else custody.material(scope)
-        saved = self.markers.read(marker + "-facts.json")
+        saved = self.markers.read(journal_key("export", "facts", name))
         if saved is None:
             require(apply, "export-identity")
-            self.markers.write(marker + "-facts.json", facts)
+            self.markers.write(journal_key("export", "facts", name), facts)
             saved = facts
         require(isinstance(saved, dict) and set(saved) == set(facts) and self.export["monitors"].get(saved["leader"]) == saved["address"]
                 and saved["monitoringEndpoint"] == facts["monitoringEndpoint"] and saved["monitoringPort"] == facts["monitoringPort"]
@@ -282,7 +282,7 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
                 + ("[" + saved["address"] + "]" if ":" in saved["address"] else saved["address"]) + ":3300", "export-identity")
         details = self.details(keys, pair, saved, private)
         if apply:
-            self.markers.write(marker + "-complete.json", scope)
+            self.markers.write(journal_key("export", "complete", name), scope)
         return {"changed": changed, "private": canonical(details).decode(), "leader": saved["leader"], "address": saved["address"]}
 
     def details(self, keys, pair, facts, private):

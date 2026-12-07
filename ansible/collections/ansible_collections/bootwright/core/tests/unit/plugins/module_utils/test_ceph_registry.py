@@ -105,8 +105,8 @@ def registry(cluster_request, tmp_path, monkeypatch):
 
 
 def teardown(native):
-    native.markers.records["native-teardown.json"] = {"version": "ceph-native-teardown-v1", "owner": native.request["owner"],
-                                                      "fsid": native.request["fsid"], "host": native.host["name"], "removed": True}
+    native.markers.records["cluster~teardown.json"] = {"version": "ceph-native-teardown-v1", "owner": native.request["owner"],
+                                                       "fsid": native.request["fsid"], "host": native.host["name"], "removed": True}
     native.daemons = lambda: []
 
 
@@ -118,15 +118,15 @@ def test_authfile_publication_has_only_nonsecret_custody_records(registry):
     assert (directory / ceph_native.REGISTRY_NAME).read_bytes() == material
     assert (directory / ceph_native.REGISTRY_NAME).stat().st_mode & 0o777 == 0o600
     first, inode, pending, ready, reproof = native.markers.writes
-    assert (first, pending, ready) == ("registry-intent.json", "registry-pending.json", "registry-file.json")
-    assert inode.startswith("registry-inode-") and reproof == ready
+    assert (first, pending, ready) == ("registry~intent.json", "registry~pending.json", "registry~file.json")
+    assert inode.startswith("registry~inode~") and reproof == ready
     assert not list(directory.glob(".bootwright-registry-*"))
     records = json.dumps(native.markers.records)
     assert "synthetic-user" not in records and "synthetic-password" not in records and "auths" not in records
     assert base64.b64encode(b"synthetic-user:synthetic-password").decode() not in records
     assert "sha256" not in records and "hash" not in records.lower()
-    assert set(native.markers.records["registry-pending.json"]["metadata"]) == {"dev", "inode", "uid", "gid", "mode", "mtimeNS"}
-    assert set(native.markers.records["registry-file.json"]["metadata"]) == {"dev", "inode", "uid", "gid", "mode", "mtimeNS", "ctimeNS"}
+    assert set(native.markers.records["registry~pending.json"]["metadata"]) == {"dev", "inode", "uid", "gid", "mode", "mtimeNS"}
+    assert set(native.markers.records["registry~file.json"]["metadata"]) == {"dev", "inode", "uid", "gid", "mode", "mtimeNS", "ctimeNS"}
 
 
 @pytest.mark.parametrize("value", [None, "", "{", "[]", '{"url":"registry.example.test","url":"registry.example.test","username":"u","password":"p"}',
@@ -190,7 +190,7 @@ def test_preexisting_authfile_never_adopted_by_matching_bytes(registry, entry, t
         if entry == "hardlink":
             os.link(target, tmp_path / "alias")
         if entry == "intent-only":
-            native.markers.records["registry-intent.json"] = native.registry_intent()
+            native.markers.records["registry~intent.json"] = native.registry_intent()
     previous = target.read_bytes()
     with pytest.raises((ceph_native.Refusal, OSError)):
         native.prepare_registry(material)
@@ -212,7 +212,7 @@ def test_foreign_fifo_refuses_without_a_blocking_open_or_content_read(registry, 
         finally:
             os.close(fd)
         intent = native.registry_intent()
-        native.markers.records.update({"registry-intent.json": intent, "registry-pending.json": {"intent": intent, "metadata": metadata}})
+        native.markers.records.update({"registry~intent.json": intent, "registry~pending.json": {"intent": intent, "metadata": metadata}})
     original_open = os.open
     opened = []
 
@@ -237,7 +237,7 @@ def test_foreign_regular_secret_is_never_read_before_custody_refusal(registry, m
     else:
         native.prepare_registry(material)
         if state == "pending":
-            native.markers.records.pop("registry-file.json")
+            native.markers.records.pop("registry~file.json")
     foreign = directory / "replacement"
     foreign.write_bytes(material)
     foreign.chmod(0o600)
@@ -289,7 +289,7 @@ def test_pending_inode_recovers_each_global_publication_interruption(registry, m
 
     def interrupt_link(source, target, **kwargs):
         nonlocal linked
-        assert any(name.startswith("registry-inode-") for name in native.markers.records)
+        assert any(name.startswith("registry~inode~") for name in native.markers.records)
         if state == "anchor":
             raise OSError("synthetic interruption")
         result = link(source, target, **kwargs)
@@ -303,7 +303,7 @@ def test_pending_inode_recovers_each_global_publication_interruption(registry, m
 
     def interrupt_record(name, value):
         del value
-        if state == "published" and name == "registry-file.json":
+        if state == "published" and name == "registry~file.json":
             raise OSError("synthetic interruption")
 
     monkeypatch.setattr(ceph_native.os, "link", interrupt_link)
@@ -311,7 +311,7 @@ def test_pending_inode_recovers_each_global_publication_interruption(registry, m
     native.markers.before = interrupt_record
     with pytest.raises(OSError):
         native.prepare_registry(material)
-    assert native.markers.read("registry-file.json") is None
+    assert native.markers.read("registry~file.json") is None
     files = list(directory.iterdir())
     assert len(files) == (0 if state == "anchor" else 1)
     assert all(path.name == ceph_native.REGISTRY_NAME for path in files)
@@ -328,13 +328,13 @@ def test_failed_inode_journal_leaves_no_named_credential(registry):
 
     def refuse(name, value):
         del value
-        if name.startswith("registry-inode-"):
+        if name.startswith("registry~inode~"):
             raise OSError("synthetic interruption")
 
     native.markers.before = refuse
     with pytest.raises(OSError):
         native.prepare_registry(material)
-    assert native.markers.read("registry-intent.json") is not None
+    assert native.markers.read("registry~intent.json") is not None
     assert list(directory.iterdir()) == []
     native.markers.before = lambda name, value: None
     assert native.prepare_registry(material)
@@ -345,13 +345,13 @@ def test_durable_pending_journal_is_preserved_when_acknowledgment_is_lost(regist
 
     def refuse(name, value):
         del value
-        if name == "registry-pending.json":
+        if name == "registry~pending.json":
             raise OSError("synthetic lost acknowledgment")
 
     native.markers.after = refuse
     with pytest.raises(OSError):
         native.prepare_registry(material)
-    assert native.markers.read("registry-pending.json") is not None
+    assert native.markers.read("registry~pending.json") is not None
     assert (directory / ceph_native.REGISTRY_NAME).exists()
     native.markers.after = lambda name, value: None
     assert native.prepare_registry(material)
@@ -375,7 +375,7 @@ def test_ready_reproof_refuses_any_custody_or_protected_input_drift(registry, mu
     elif mutation == "hardlink":
         os.link(target, tmp_path / "foreign-link")
     elif mutation == "record":
-        native.markers.records["registry-file.json"]["intent"]["host"] = "foreign-host"
+        native.markers.records["registry~file.json"]["intent"]["host"] = "foreign-host"
     elif mutation == "missing":
         target.unlink()
     elif mutation == "material":
@@ -402,7 +402,7 @@ def test_current_authfile_requires_root_ownership_and_exact_private_mode(registr
         native.prove_registry()
 
 
-@pytest.mark.parametrize("record", ["registry-pending.json", "registry-file.json"])
+@pytest.mark.parametrize("record", ["registry~pending.json", "registry~file.json"])
 @pytest.mark.parametrize("mutation", ["uid-bool", "dev-float", "missing", "extra", "negative", "zero-inode", "huge-inode", "wrong-mode", "bad-time"])
 def test_custody_records_have_closed_integer_metadata_before_file_effect(registry, record, mutation):
     native, directory, material = registry
@@ -438,7 +438,7 @@ def test_pending_recovery_refuses_byte_identical_replacement_inode(registry, mon
 
     def refuse(name, value):
         del value
-        if name == "registry-file.json":
+        if name == "registry~file.json":
             raise OSError("synthetic interruption")
 
     native.markers.before = refuse
@@ -491,11 +491,11 @@ def test_cleanup_requires_durable_native_teardown_and_current_exact_custody(regi
     native.prepare_registry(material)
     teardown(native)
     if state == "no-proof":
-        del native.markers.records["native-teardown.json"]
+        del native.markers.records["cluster~teardown.json"]
     elif state == "wrong-proof":
-        native.markers.records["native-teardown.json"]["fsid"] = "foreign-incarnation"
+        native.markers.records["cluster~teardown.json"]["fsid"] = "foreign-incarnation"
     elif state == "untyped-proof":
-        native.markers.records["native-teardown.json"]["removed"] = 1
+        native.markers.records["cluster~teardown.json"]["removed"] = 1
     elif state == "live-native":
         native.daemons = lambda: [{"name": "mon.node-1"}]
     elif state == "foreign-file":
@@ -503,7 +503,7 @@ def test_cleanup_requires_durable_native_teardown_and_current_exact_custody(regi
     with pytest.raises(ceph_native.Refusal):
         native.remove_registry()
     assert (directory / ceph_native.REGISTRY_NAME).exists()
-    assert native.markers.read("registry-removal.json") is None
+    assert native.markers.read("registry~removal.json") is None
 
 
 def test_owned_cleanup_and_lost_completion_are_exact_and_idempotent(registry):
@@ -513,14 +513,14 @@ def test_owned_cleanup_and_lost_completion_are_exact_and_idempotent(registry):
 
     def refuse(name, value):
         del value
-        if name == "registry-removed.json":
+        if name == "registry~removed.json":
             raise OSError("synthetic interruption")
 
     native.markers.before = refuse
     with pytest.raises(OSError):
         native.remove_registry()
     assert not (directory / ceph_native.REGISTRY_NAME).exists()
-    assert native.markers.read("registry-removal.json") == native.markers.read("registry-file.json")
+    assert native.markers.read("registry~removal.json") == native.markers.read("registry~file.json")
     native.markers.before = lambda name, value: None
     assert native.remove_registry()
     assert not native.remove_registry()
@@ -530,7 +530,7 @@ def test_foreign_registry_cannot_appear_during_cleanup_recovery(registry):
     native, directory, material = registry
     native.prepare_registry(material)
     teardown(native)
-    native.markers.records["registry-removal.json"] = native.markers.read("registry-file.json")
+    native.markers.records["registry~removal.json"] = native.markers.read("registry~file.json")
     (directory / ceph_native.REGISTRY_NAME).unlink()
     foreign = directory / ceph_native.REGISTRY_NAME
     foreign.write_bytes(material)
@@ -556,7 +556,7 @@ def reach_devices(native):
 def test_a_claimed_host_whose_authorization_never_published_its_registry_still_reads_its_devices(registry, journal):
     native, unused_directory, unused_material = registry
     if journal == "intent-only":
-        native.markers.records["registry-intent.json"] = native.registry_intent()
+        native.markers.records["registry~intent.json"] = native.registry_intent()
     reach_devices(native)
     with pytest.raises(DeviceRead):
         native.devices()
@@ -596,7 +596,7 @@ def test_recovery_syncs_a_single_link_registry_marker_after_lost_acknowledgment(
     monkeypatch.setattr(ceph_native, "held", held)
     monkeypatch.setattr(ceph_native, "read_regular", lambda path, **unused: pathlib.Path(path).read_bytes())
     monkeypatch.setattr(ceph_native.os, "fsync", fail_after_marker_link)
-    name, record = "registry-file.json", {"synthetic": "binding"}
+    name, record = "registry~file.json", {"synthetic": "binding"}
     with pytest.raises(OSError):
         markers.write_anonymous(name, record)
     assert (directory / name).stat().st_nlink == 1
@@ -615,7 +615,7 @@ def owned_directory(tmp_path):
 
 def test_a_marker_has_one_link_at_every_crash_boundary_and_the_same_mode_and_content(owned_directory, monkeypatch):
     markers, directory = owned_directory
-    name, record = "enrollment-node-1-attempt.json", {"synthetic": "intent"}
+    name, record = "enrollment~attempt~node-1.json", {"synthetic": "intent"}
     seen, link = [], os.link
 
     def kill_point(source, destination, **options):
@@ -636,15 +636,15 @@ def test_a_marker_has_one_link_at_every_crash_boundary_and_the_same_mode_and_con
 
 def test_a_marker_write_never_replaces_an_existing_name(owned_directory):
     markers, directory = owned_directory
-    markers.write("owner.json", {"synthetic": "first"})
+    markers.write("cluster~owner.json", {"synthetic": "first"})
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):
-        markers.write("owner.json", {"synthetic": "second"})
-    assert markers.read("owner.json") == {"synthetic": "first"} and list(directory.iterdir()) == [directory / "owner.json"]
+        markers.write("cluster~owner.json", {"synthetic": "second"})
+    assert markers.read("cluster~owner.json") == {"synthetic": "first"} and list(directory.iterdir()) == [directory / "cluster~owner.json"]
 
 
 def test_a_stage_an_older_build_left_linked_to_a_marker_is_reaped_before_the_marker_is_refused(owned_directory, monkeypatch):
     markers, directory = owned_directory
-    name, record = "bootstrap-enrollment.json", {"synthetic": "scope"}
+    name, record = "bootstrap~enrollment.json", {"synthetic": "scope"}
     markers.write(name, record)
     stage = directory / ".ownership-abcd1234"
     os.link(directory / name, stage)
@@ -666,7 +666,7 @@ def test_a_stage_an_older_build_left_linked_to_a_marker_is_reaped_before_the_mar
 @pytest.mark.parametrize("step", ["lstat", "unlink"])
 def test_a_stage_another_reader_reaped_first_is_taken_as_reaped(owned_directory, monkeypatch, step):
     markers, directory = owned_directory
-    name, record = "bootstrap-enrollment.json", {"synthetic": "scope"}
+    name, record = "bootstrap~enrollment.json", {"synthetic": "scope"}
     markers.write(name, record)
     stage = directory / ".ownership-abcd1234"
     os.link(directory / name, stage)
@@ -685,7 +685,7 @@ def test_a_stage_another_reader_reaped_first_is_taken_as_reaped(owned_directory,
 
 def test_a_linked_stage_younger_than_the_grace_is_left_for_its_live_writer(owned_directory):
     markers, directory = owned_directory
-    name = "bootstrap-enrollment.json"
+    name = "bootstrap~enrollment.json"
     markers.write(name, {"synthetic": "scope"})
     stage = directory / ".ownership-abcd1234"
     os.link(directory / name, stage)
@@ -710,11 +710,11 @@ def test_a_rebound_registry_login_is_written_again_into_the_retained_authfile(re
     assert not native.prepare_registry(rebound) and not native.refresh_registry(rebound)
     with pytest.raises(ceph_native.Refusal, match="^registry-ownership$"):
         native.prove_registry(material)
-    assert sorted(name for name in native.markers.records if "rotat" in name) == ["registry-rotated-1.json", "registry-rotating-1.json"]
+    assert sorted(name for name in native.markers.records if "rotat" in name) == ["registry~rotated~1.json", "registry~rotating~1.json"]
     assert [path.name for path in directory.iterdir()] == [ceph_native.REGISTRY_NAME]
     records = json.dumps(native.markers.records)
     assert "rotated-password" not in records and "synthetic-password" not in records and "auths" not in records
-    assert native.refresh_registry(rotated_login(native, "third-password")) and "registry-rotated-2.json" in native.markers.records
+    assert native.refresh_registry(rotated_login(native, "third-password")) and "registry~rotated~2.json" in native.markers.records
     teardown(native)
     assert native.remove_registry() and list(directory.iterdir()) == []
 
@@ -747,7 +747,7 @@ def test_an_interrupted_rotation_is_finished_by_the_next_refresh_and_never_stran
 
     def interrupt_record(name, value):
         del value
-        if cut == "before-record" and name.startswith("registry-rotated-"):
+        if cut == "before-record" and name.startswith("registry~rotated~"):
             raise OSError("synthetic interruption")
 
     monkeypatch.setattr(ceph_native.os, "link", interrupt_link)
@@ -802,7 +802,7 @@ def cut_rotation(native, monkeypatch, cut):
 
     def interrupt_record(name, value):
         del value
-        if cut == "before-record" and name.startswith("registry-rotated-"):
+        if cut == "before-record" and name.startswith("registry~rotated~"):
             raise OSError("synthetic interruption")
 
     monkeypatch.setattr(ceph_native.os, "link", interrupt_link)
@@ -823,7 +823,7 @@ def test_a_rotation_cut_after_its_rename_still_proves_before_the_next_refresh(re
     with pytest.raises(DeviceRead):
         native.devices()
     assert not native.prepare_registry(rebound)
-    assert native.refresh_registry(rebound) and "registry-rotated-1.json" in native.markers.records
+    assert native.refresh_registry(rebound) and "registry~rotated~1.json" in native.markers.records
 
 
 def test_an_abandoned_rotation_never_blocks_the_authorization_or_a_later_rotation(registry, monkeypatch):
@@ -833,4 +833,4 @@ def test_an_abandoned_rotation_never_blocks_the_authorization_or_a_later_rotatio
     assert [path.name for path in directory.iterdir()] == [ceph_native.REGISTRY_NAME]
     native.prove_registry(material)
     assert not native.prepare_registry(material)
-    assert native.refresh_registry(rotated_login(native)) and "registry-rotated-2.json" in native.markers.records
+    assert native.refresh_registry(rotated_login(native)) and "registry~rotated~2.json" in native.markers.records

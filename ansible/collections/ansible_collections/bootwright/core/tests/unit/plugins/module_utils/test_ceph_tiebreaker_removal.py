@@ -49,9 +49,9 @@ class Markers:
         self.path = ceph_native.ROOT + "/" + FSID
 
     def owned(self):
-        return self.records.get("owner.json") is not None
+        return self.records.get("cluster~owner.json") is not None
 
-    def read(self, name="owner.json"):
+    def read(self, name="cluster~owner.json"):
         return copy.deepcopy(self.records.get(name))
 
     def write(self, name, value):
@@ -180,10 +180,10 @@ def tiebreaker(tmp_path, monkeypatch):
     metadata = {"dev": auth.st_dev, "inode": auth.st_ino, "uid": 0, "gid": 0, "mode": 0o600, "mtimeNS": auth.st_mtime_ns}
     host = Host(root, value, None)
     intent = host.registry_intent()
-    records = {"owner.json": ceph_native.marker_identity(value), "ssh-authorization.json": {"uid": UID, "home": "/home/operator", "line": line},
-               "sshd-policy.json": {"name": policy_name(value), "sha256": hashlib.sha256(policy).hexdigest()},
-               "registry-intent.json": intent, "registry-pending.json": {"intent": intent, "metadata": metadata},
-               "registry-file.json": {"intent": intent, "metadata": dict(metadata, ctimeNS=auth.st_ctime_ns)}}
+    records = {"cluster~owner.json": ceph_native.marker_identity(value), "ssh~authorization.json": {"uid": UID, "home": "/home/operator", "line": line},
+               "ssh~policy.json": {"name": policy_name(value), "sha256": hashlib.sha256(policy).hexdigest()},
+               "registry~intent.json": intent, "registry~pending.json": {"intent": intent, "metadata": metadata},
+               "registry~file.json": {"intent": intent, "metadata": dict(metadata, ctimeNS=auth.st_ctime_ns)}}
     host.markers = Markers(records)
     host.own = own
     return host
@@ -216,7 +216,7 @@ def assert_absent(host):
     assert open(os.path.join(root, "etc/ssh/sshd_config.d/50-operator.conf"), "rb").read() == OPERATOR_DROP_IN
     record = {"version": stretch.REMOVAL_VERSION, "owner": host.request["owner"], "fsid": FSID, "host": "node-5"}
     assert host.markers.records[stretch.REMOVAL_ATTEMPT] == host.markers.records[stretch.REMOVAL_COMPLETE] == record
-    assert host.markers.records["owner.json"] == ceph_native.marker_identity(host.request)
+    assert host.markers.records["cluster~owner.json"] == ceph_native.marker_identity(host.request)
     if host.sshd:
         assert host.markers.records[stretch.SSHD_REMOVAL] == host.markers.records[stretch.SSHD_RELOADED] == record
     else:
@@ -323,9 +323,9 @@ def test_anything_but_this_clusters_own_footprint_refuses_tiebreaker_foreign_wit
     root = tiebreaker.root
     records = tiebreaker.markers.records
     if foreign == "owner":
-        records["owner.json"] = dict(records["owner.json"], cluster="another")
+        records["cluster~owner.json"] = dict(records["cluster~owner.json"], cluster="another")
     elif foreign == "missing-owner":
-        del records["owner.json"]
+        del records["cluster~owner.json"]
     elif foreign == "other-fsid":
         os.makedirs(os.path.join(root, "var/lib/ceph", OTHER_FSID, "mon.node-5"))
     elif foreign == "daemon-type":
@@ -343,7 +343,7 @@ def test_anything_but_this_clusters_own_footprint_refuses_tiebreaker_foreign_wit
         os.unlink(path)
         write(path, b'{"auths":{}}\n', 0o600)
     elif foreign == "unrecorded-credential":
-        for name in ("registry-file.json", "registry-pending.json"):
+        for name in ("registry~file.json", "registry~pending.json"):
             del records[name]
     elif foreign.startswith("sshd-"):
         directory = os.path.join(root, "etc/ssh/sshd_config.d")
@@ -351,9 +351,9 @@ def test_anything_but_this_clusters_own_footprint_refuses_tiebreaker_foreign_wit
         if foreign == "sshd-bytes":
             write(policy, open(policy, "rb").read() + b"  PermitTTY yes\n", 0o600)
         elif foreign == "sshd-record":
-            records["sshd-policy.json"] = dict(records["sshd-policy.json"], sha256="0" * 64)
+            records["ssh~policy.json"] = dict(records["ssh~policy.json"], sha256="0" * 64)
         elif foreign == "sshd-unrecorded":
-            del records["sshd-policy.json"]
+            del records["ssh~policy.json"]
         elif foreign == "sshd-link":
             os.unlink(policy)
             os.symlink("50-operator.conf", policy)
@@ -406,8 +406,8 @@ def test_a_tiebreaker_the_apply_never_claimed_is_proved_untouched_with_nothing_w
     assert tree(tiebreaker.root) == before and tiebreaker.markers.records == {} and not tiebreaker.commands and not tiebreaker.declared
 
 
-@pytest.mark.parametrize("part", ["data", "log", "logrotate", "unit", "wants", "conf", "daemon", stretch.REMOVAL_ATTEMPT, "ssh-authorization.json",
-                                  "sshd-policy.json", "registry-pending.json", "linked-markers", "key-line", "sshd-drop-in", "registry-anchor"])
+@pytest.mark.parametrize("part", ["data", "log", "logrotate", "unit", "wants", "conf", "daemon", stretch.REMOVAL_ATTEMPT, "ssh~authorization.json",
+                                  "ssh~policy.json", "registry~pending.json", "linked-markers", "key-line", "sshd-drop-in", "registry-anchor"])
 def test_any_part_of_the_fsid_on_an_unclaimed_tiebreaker_refuses_tiebreaker_foreign_with_nothing_changed(tiebreaker, part):
     unclaimed(tiebreaker)
     root = tiebreaker.root
@@ -550,7 +550,7 @@ def physical_removal(host):
     host.host.pop("provided", None)
     host.host.pop("knownHostsRef", None)
     host.host.update(physical=True, retainRoot=True)
-    host.markers.records["owner.json"] = ceph_native.marker_identity(host.request)
+    host.markers.records["cluster~owner.json"] = ceph_native.marker_identity(host.request)
     return stretch.PhysicalHostRemoval(host)
 
 
@@ -667,7 +667,7 @@ def test_a_rotation_an_interrupted_rebind_left_is_removed_with_the_tiebreaker_cr
     write(stage, b'{"auths":{}}\n', 0o600)
     info = os.stat(stage)
     metadata = {"dev": info.st_dev, "inode": info.st_ino, "uid": 0, "gid": 0, "mode": 0o600, "mtimeNS": info.st_mtime_ns}
-    tiebreaker.markers.records["registry-rotating-1.json"] = {"intent": intent, "metadata": metadata}
+    tiebreaker.markers.records["registry~rotating~1.json"] = {"intent": intent, "metadata": metadata}
     if renamed:
         os.rename(stage, os.path.join(root, "etc/ceph/podman-auth.json"))
     assert removal(tiebreaker).remove() == {"changed": True, "removed": True, "attempted": True}

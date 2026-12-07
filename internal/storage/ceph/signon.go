@@ -2,8 +2,6 @@ package ceph
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -31,8 +29,7 @@ const (
 )
 
 func SignOnContentDigest() string {
-	d := sha256.Sum256([]byte(SignOnImplementation + "\x00" + SignOnVersion + "\x00" + EvidenceVersion + "\x00" + SignOnSuspensionVersion + "\x00" + PhysicalRetirementImplementation + "\x00" + SignOnAccessRule))
-	return hex.EncodeToString(d[:])
+	return reconciliation.ContentDigestOf(SignOnImplementation, SignOnVersion, EvidenceVersion, SignOnSuspensionVersion, PhysicalRetirementImplementation, SignOnAccessRule, "disjoint-ceph-journal-keys-v1")
 }
 
 func SignOnBlockID(cluster string) string {

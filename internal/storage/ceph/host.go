@@ -2,8 +2,6 @@ package ceph
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -144,8 +142,8 @@ func (r HostRequest) source() (int, bool) {
 }
 
 func HostContentDigest() string {
-	d := sha256.Sum256([]byte(HostImplementation + "\x00" + HostVersion + "\x00" + HostEvidenceVersion + "\x00" + "selected-packages-repository-proxy-runtime-placement-pulls-profile-route-devices-v1\x00pull-registration-and-joined-cancellation-v1\x00exclusive-podman-proxy-default\x00registered-retained-root-removal"))
-	return hex.EncodeToString(d[:])
+	return reconciliation.ContentDigestOf(HostImplementation, HostVersion, HostEvidenceVersion, "selected-packages-repository-proxy-runtime-placement-pulls-profile-route-devices-v1",
+		"pull-registration-and-joined-cancellation-v1", "exclusive-podman-proxy-default", "registered-retained-root-removal", "disjoint-ceph-journal-keys-v1")
 }
 
 func HostBlockID(cluster, machineName string) string {

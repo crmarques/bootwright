@@ -24,7 +24,7 @@ core_request = core_fixtures.core_request
 
 def protocol(native):
     scope = staging.recovery_scope(native.request)
-    for name in ("bootstrap-scope.json", "bootstrap-protocol.json", "bootstrap-attempt.json", "bootstrap-prepared.json"):
+    for name in ("bootstrap~scope.json", "bootstrap~protocol.json", "bootstrap~attempt.json", "bootstrap~prepared.json"):
         native.markers.records[name] = copy.deepcopy(scope)
     fixtures.staged(native)
     native.prove_preparation = lambda: None
@@ -92,14 +92,14 @@ def test_scope_is_shared_with_pool_and_client_without_private_package_inputs(clu
 @pytest.mark.parametrize("attempted", [False, True])
 def test_empty_seed_never_restarts_after_attempt(native, private, attempted):
     fixtures.prepared_bootstrap(native, private)
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     native.daemons = lambda: []
     native.prove_bootstrap_absence = lambda: None
     scope = staging.recovery_scope(native.request)
-    native.markers.records["bootstrap-protocol.json"] = scope
+    native.markers.records["bootstrap~protocol.json"] = scope
     fixtures.staged(native)
     if attempted:
-        native.markers.records["bootstrap-attempt.json"] = scope
+        native.markers.records["bootstrap~attempt.json"] = scope
     effects = []
     native.command = lambda *args, **kwargs: effects.append(args)
     if attempted:
@@ -108,13 +108,13 @@ def test_empty_seed_never_restarts_after_attempt(native, private, attempted):
         assert effects == []
     else:
         native.tunnel_bootstrap(fixtures.ssh_material(private))
-        assert len(effects) == 1 and native.markers.read("bootstrap-attempt.json") == scope
+        assert len(effects) == 1 and native.markers.read("bootstrap~attempt.json") == scope
 
 
-@pytest.mark.parametrize("name", ["bootstrap-protocol.json", "tunnel-stage.json", "bootstrap-attempt.json"])
+@pytest.mark.parametrize("name", ["bootstrap~protocol.json", "tunnel~stage.json", "bootstrap~attempt.json"])
 def test_each_attempt_fence_precedes_effect_and_publication_failure_stops_it(native, private, name):
     fixtures.prepared_bootstrap(native, private)
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     native.daemons = lambda: []
     native.prove_bootstrap_absence = lambda: None
     original_write = native.markers.write
@@ -141,10 +141,10 @@ def test_a_refusal_before_the_attempt_record_continues_under_a_corrected_selecti
     with pytest.raises(ceph_native.Refusal, match="^" + refused + "$"):
         native.tunnel_bootstrap(fixtures.ssh_material(private))
     scope = staging.recovery_scope(native.request)
-    assert native.markers.read("bootstrap-attempt.json") is None and native.markers.read("bootstrap-protocol.json") == scope and calls == []
+    assert native.markers.read("bootstrap~attempt.json") is None and native.markers.read("bootstrap~protocol.json") == scope and calls == []
     native.selection = fixtures.built(fixtures.CURRENT)
     assert native.tunnel_bootstrap(fixtures.ssh_material(private)) == {"changed": True}
-    assert len(calls) == 1 and captured == [scope] and native.markers.read("bootstrap-attempt.json") == scope
+    assert len(calls) == 1 and captured == [scope] and native.markers.read("bootstrap~attempt.json") == scope
 
 
 def test_the_cluster_block_names_an_undeclared_option_with_its_native_cause():
@@ -180,7 +180,7 @@ def test_unknown_or_foreign_seed_is_not_adopted(native, change):
     elif change == "wrong-id":
         daemons[1]["name"] = "mgr.foreign.aaaaaa"
     else:
-        native.markers.records.pop("bootstrap-attempt.json")
+        native.markers.records.pop("bootstrap~attempt.json")
     native.daemons = lambda: daemons
     with pytest.raises((ceph_native.Refusal, staging.StageRefusal)):
         native.bootstrap_state()
@@ -210,8 +210,8 @@ def test_mounted_seed_manager_between_containers_is_named_pending(native):
     daemons = fixtures.initial_daemons(native)
     daemons[1].update(state="stopped", container_id="", container_image_name="")
     native.daemons = lambda: daemons
-    native.markers.records["tunnel-configured.json"] = {"fixture": "complete"}
-    native.markers.records["tunnel-redeploy.json"] = {"fixture": "attempted"}
+    native.markers.records["tunnel~configured.json"] = {"fixture": "complete"}
+    native.markers.records["tunnel~redeploy.json"] = {"fixture": "attempted"}
     native.configuration_complete = lambda: True
     seen = []
     native.prove_mounted_seed = lambda observed, observing=False: seen.append(observing) or ([daemons[1]["name"]] if observing else [])
@@ -230,7 +230,7 @@ def test_bootstrap_original_is_retained_before_consumption_without_secret_derive
             read = handle.read
 
             def private_read(*args):
-                assert native.markers.read("bootstrap-output-source.json") is not None
+                assert native.markers.read("bootstrap~output-source.json") is not None
                 return read(*args)
 
             handle.read = private_read
@@ -300,8 +300,8 @@ def test_lost_setting_response_recovers_exact_original_without_repeating_effect(
 def test_attempted_missing_setting_is_ambiguous_and_never_retried(native, private):
     unused, calls = fixtures.configuration_fixture(native, private)
     intent = native.configuration_intent()
-    native.markers.records["tunnel-config-intent.json"] = intent
-    native.markers.records["tunnel-config-attempt-ssh_identity_key.json"] = dict(intent, step="ssh_identity_key")
+    native.markers.records["tunnel~config-intent.json"] = intent
+    native.markers.records["tunnel-config~attempt~ssh_identity_key.json"] = dict(intent, step="ssh_identity_key")
     with pytest.raises(ceph_native.Refusal, match="partial-cluster"):
         native.tunnel_configure(fixtures.ssh_material(private))
     assert not any(args[0] == "cephadm" for args, unused in calls)
@@ -313,7 +313,7 @@ def test_matching_unbound_or_different_bound_native_private_key_refuses(native, 
     state["values"]["ssh_identity_key"] = b"foreign" if bound else private["clusterPrivateKey"].encode()
     if bound:
         intent = native.configuration_intent()
-        native.markers.records["tunnel-config-attempt-ssh_identity_key.json"] = dict(intent, step="ssh_identity_key")
+        native.markers.records["tunnel-config~attempt~ssh_identity_key.json"] = dict(intent, step="ssh_identity_key")
     with pytest.raises(ceph_native.Refusal, match="native-tunnel-unproved" if bound else "ownership"):
         native.tunnel_configure(fixtures.ssh_material(private))
     assert not any(args[0] == "cephadm" for args, unused in calls)
@@ -369,7 +369,7 @@ def test_coordinator_runs_only_missing_proved_transitions(core_request, monkeypa
 
 def test_partial_enrollment_fence_resumes_without_erasing_ownership(native):
     scope = protocol(native)
-    native.markers.records["bootstrap-enrollment.json"] = scope
+    native.markers.records["bootstrap~enrollment.json"] = scope
     native.daemons = lambda: fixtures.initial_daemons(native)
     native.observe = lambda: dict(native.empty_evidence(), exists=True, partial=True)
     assert native.bootstrap_state()["stage"] == "enrolling"
@@ -383,7 +383,9 @@ def test_owner_without_recovery_scope_refuses_instead_of_becoming_prepared(nativ
     assert native.markers.writes == []
 
 
-@pytest.mark.parametrize("receipt", ["bootstrap-output-source.json", "bootstrap-original-ready.json", "tunnel-configured.json", "tunnel-redeploy.json"])
+@pytest.mark.parametrize(
+    "receipt", ["bootstrap~output-source.json", "transport~ready~bootstrap-original.json", "tunnel~configured.json", "tunnel~redeploy.json"],
+)
 def test_absent_attempt_with_later_receipts_is_contradictory_not_a_fresh_cluster(native, receipt):
     native.daemons = lambda: []
     native.markers.records[receipt] = {"foreign": "later-stage"}
@@ -396,37 +398,37 @@ def test_observed_mount_without_completion_receipts_requests_only_safe_finalizat
     protocol(native)
     sources(native)
     native.daemons = lambda: fixtures.initial_daemons(native)
-    native.markers.records["tunnel-configured.json"] = {"fixture": "complete"}
-    native.markers.records["tunnel-redeploy.json"] = {"fixture": "attempted"}
+    native.markers.records["tunnel~configured.json"] = {"fixture": "complete"}
+    native.markers.records["tunnel~redeploy.json"] = {"fixture": "attempted"}
     native.configuration_complete = lambda: True
     native.prove_mounted_seed = lambda daemons, observing=False: []
     original = copy.deepcopy(native.markers.records)
     assert native.bootstrap_state()["stage"] == "configured"
     assert native.markers.records == original and native.markers.writes == []
-    native.markers.records["tunnel-mounted.json"] = {"fixture": "complete"}
+    native.markers.records["tunnel~mounted.json"] = {"fixture": "complete"}
     assert native.bootstrap_state()["stage"] == "configured"
-    native.markers.records["tunnel-manager-files.json"] = {"fixture": "complete"}
+    native.markers.records["tunnel~manager-files.json"] = {"fixture": "complete"}
     assert native.bootstrap_state()["stage"] == "mounted"
 
 
 def test_enrollment_fence_precedes_first_host_effect(native, private):
     fixtures.configuration_fixture(native, private)
-    native.markers.records["tunnel-mounted.json"] = {"fixture": "complete"}
-    native.markers.records["cache-ready.json"] = {"fixture": "complete"}
+    native.markers.records["tunnel~mounted.json"] = {"fixture": "complete"}
+    native.markers.records["cache~ready.json"] = {"fixture": "complete"}
     native.verify_transport_bundle = lambda: None
     native.verify_tunnel_configuration = lambda: None
     native.verify_manager_mounts = lambda daemons, observing=False: []
     write = native.markers.write
 
     def stop(name, value):
-        if name == "bootstrap-enrollment.json":
+        if name == "bootstrap~enrollment.json":
             raise ceph_native.Refusal("ownership")
         write(name, value)
 
     native.markers.write = stop
     with pytest.raises(ceph_native.Refusal, match="ownership"):
         native.enroll()
-    assert "bootstrap-enrollment.json" not in native.markers.writes
+    assert "bootstrap~enrollment.json" not in native.markers.writes
 
 
 @pytest.mark.parametrize("route", ["json", "effective-config", "ssh-config"])
@@ -441,13 +443,13 @@ def test_every_ceph_cli_route_refuses_missing_original_before_consuming_admin_ke
             return native.ceph("fsid")
     elif route == "effective-config":
         native.request["config"] = {"osd": {"osd_memory_target": "2147483648"}}
-        native.markers.records["bootstrap-scope.json"] = staging.recovery_scope(native.request)
+        native.markers.records["bootstrap~scope.json"] = staging.recovery_scope(native.request)
 
         def call():
             return native.config_effective(0)
     else:
         call = native.verify_tunnel_configuration
-    native.markers.records["bootstrap-output-source.json"] = {"scope": native.recovery_scope(), "files": {"config": {}, "keyring": {}}}
+    native.markers.records["bootstrap~output-source.json"] = {"scope": native.recovery_scope(), "files": {"config": {}, "keyring": {}}}
     with pytest.raises(custody.CustodyRefusal):
         call()
 
@@ -489,7 +491,7 @@ def test_lost_mount_reply_is_finalized_by_coordinator_before_enrollment_without_
         if args == ("orch", "status"):
             return {"available": True, "backend": "cephadm"}
         assert args == ("orch", "apply", "-i", "-")
-        assert native.markers.read("bootstrap-enrollment.json") == staging.recovery_scope(native.request)
+        assert native.markers.read("bootstrap~enrollment.json") == staging.recovery_scope(native.request)
         for spec in yaml.safe_load_all(kwargs["data"]):
             inventory.append({name: spec[name] for name in ("hostname", "addr", "labels")})
         return b""
@@ -504,10 +506,10 @@ def test_lost_mount_reply_is_finalized_by_coordinator_before_enrollment_without_
     native.command = lost_reply
     with pytest.raises(ceph_native.Refusal, match="native-command"):
         native.tunnel_mount()
-    assert len(effects) == 1 and native.markers.read("tunnel-mounted.json") is None
+    assert len(effects) == 1 and native.markers.read("tunnel~mounted.json") is None
     state = native.bootstrap_state()
     assert state["stage"] == "configured"
-    assert native.markers.read("tunnel-mounted.json") is None
+    assert native.markers.read("tunnel~mounted.json") is None
     preparations = []
     for host in native.request["hosts"]:
         local = "complete" if host["name"] == native.request["bootstrap"] else "prepared"
@@ -524,20 +526,20 @@ def test_lost_mount_reply_is_finalized_by_coordinator_before_enrollment_without_
                 return native.tunnel_mount()
             if phase == "cache":
                 if host == native.host:
-                    native.markers.write("cache-ready.json", {"fixture": "complete"})
+                    native.markers.write("cache~ready.json", {"fixture": "complete"})
                 return {"changed": True}
             if phase == "host_devices":
                 return {"devices": [{"host": host["name"], "path": device["path"], "serial": device["serial"], "deviceID": device["serial"]}
                                     for device in host["devices"]]}
             if phase == "enroll":
-                assert native.markers.read("tunnel-mounted.json") is not None
+                assert native.markers.read("tunnel~mounted.json") is not None
                 return native.enroll()
             assert phase in ("devices", "registry_refresh", "license", "services", "osd_prepare")
             return {"changed": False}
 
     ceph_core.apply_tunnel_cluster(native.request, native.host, Transport(), state, preparations)
     assert len(effects) == 1 and len(inventory) == 3
-    assert native.markers.read("tunnel-manager-files.json") is not None
+    assert native.markers.read("tunnel~manager-files.json") is not None
 
 
 def cephadm_outputs(native):
@@ -570,7 +572,7 @@ def private_sources(native):
 def test_bootstrap_capture_makes_cephadms_public_config_private_before_recording_it(native, private):
     fixtures.prepared_bootstrap(native, private)
     del native.capture_bootstrap_outputs
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     seeded = []
     native.daemons = lambda: fixtures.initial_daemons(native) if seeded else []
     private_sources(native)
@@ -581,7 +583,7 @@ def test_bootstrap_capture_makes_cephadms_public_config_private_before_recording
 
     native.command = cephadm
     assert native.tunnel_bootstrap(fixtures.ssh_material(private)) == {"changed": True}
-    recorded = native.markers.read("bootstrap-output-source.json")["files"]
+    recorded = native.markers.read("bootstrap~output-source.json")["files"]
     assert {name: os.stat(path).st_mode & 0o777 for name, path in seeded[0].items()} == {"config": 0o600, "keyring": 0o600}
     assert recorded["config"]["mode"] == recorded["keyring"]["mode"] == 0o600
     with native.bootstrap_hold() as material:
@@ -603,7 +605,7 @@ def test_an_uncaptured_seed_is_proved_with_cephadms_own_modes_and_never_changed(
         native.prove_seed(fixtures.initial_daemons(native))
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):
         native.capture_bootstrap_outputs()
-    assert os.stat(paths["config"]).st_mode & 0o777 == 0o666 and native.markers.read("bootstrap-output-source.json") is None
+    assert os.stat(paths["config"]).st_mode & 0o777 == 0o666 and native.markers.read("bootstrap~output-source.json") is None
 
 
 def admin_cli(native, stored):
@@ -640,11 +642,11 @@ def admin_cli(native, stored):
 def test_a_stored_setting_is_read_back_as_the_cli_prints_it(native, private, name, wanted, command):
     fixtures.staged(native)
     fixtures.prepared_bootstrap(native, private)
-    native.markers.records["transport-ready.json"] = {"custodyID": "d31ad0d4-2fcf-4a8b-9b92-5010197978ce"}
+    native.markers.records["transport~ready.json"] = {"custodyID": "d31ad0d4-2fcf-4a8b-9b92-5010197978ce"}
     stored = {}
     calls = admin_cli(native, stored)
     assert native.configure_setting(name, wanted, command, True) == (True, True)
-    assert native.markers.read("tunnel-config-complete-" + name + ".json")["step"] == name
+    assert native.markers.read("tunnel-config~complete~" + name + ".json")["step"] == name
     assert [formatted for formatted, arguments in calls if arguments[:2] == ["config-key", "get"]] == [False]
     assert native.configure_setting(name, wanted, command, False) == (True, False)
 
@@ -670,8 +672,8 @@ def manual_clock(native):
 
 
 def enrollment_fixture(native, failures):
-    native.markers.records.update({"tunnel-mounted.json": {"fixture": True}, "cache-ready.json": {"fixture": True},
-                                   "bootstrap-scope.json": staging.recovery_scope(native.request)})
+    native.markers.records.update({"tunnel~mounted.json": {"fixture": True}, "cache~ready.json": {"fixture": True},
+                                   "bootstrap~scope.json": staging.recovery_scope(native.request)})
     native.verify_transport_bundle = lambda: None
     native.verify_manager_mounts = lambda observed, observing=False: []
     native.daemons = lambda: fixtures.initial_daemons(native)
@@ -700,7 +702,7 @@ def enrollment_fixture(native, failures):
                 failures["status"] -= 1
                 raise ceph_native.Refusal("native-command")
             return {"available": True, "backend": "cephadm"}
-        assert args == ("orch", "apply", "-i", "-") and native.markers.read("bootstrap-enrollment.json") is not None
+        assert args == ("orch", "apply", "-i", "-") and native.markers.read("bootstrap~enrollment.json") is not None
         events.append("apply")
         if failures.get("apply"):
             failures["apply"] -= 1
@@ -736,7 +738,7 @@ def test_the_host_declaration_is_declared_again_while_the_manager_loads_the_orch
     assert native.enroll() == {"changed": True}
     assert events.count("apply") == 2 and [value for value in events if value.startswith("node-")] == ["node-1", "node-2", "node-3"]
     assert clock["value"] == ceph_native.MANAGER_INTERVAL
-    assert len(inventory) == 3 and native.markers.read("enrollment-node-3-complete.json") is not None
+    assert len(inventory) == 3 and native.markers.read("enrollment~complete~node-3.json") is not None
 
 
 def test_a_host_declaration_refused_by_a_stable_manager_is_raised_at_once(native):
@@ -745,8 +747,8 @@ def test_a_host_declaration_refused_by_a_stable_manager_is_raised_at_once(native
     with pytest.raises(ceph_native.Refusal, match="^native-command$"):
         native.enroll()
     assert events.count("apply") == 1 and clock["value"] == ceph_native.MANAGER_INTERVAL and not inventory
-    assert native.markers.read("enrollment-node-1-attempt.json") is not None
-    assert native.markers.read("enrollment-node-1-complete.json") is None
+    assert native.markers.read("enrollment~attempt~node-1.json") is not None
+    assert native.markers.read("enrollment~complete~node-1.json") is None
 
 
 def test_the_inventory_read_after_the_host_declaration_waits_out_a_restarting_manager(native):
@@ -754,7 +756,7 @@ def test_the_inventory_read_after_the_host_declaration_waits_out_a_restarting_ma
     inventory, events = enrollment_fixture(native, {"config": 0, "inventory": 0, "readback": 2})
     assert native.enroll() == {"changed": True}
     assert clock["value"] == 2 * ceph_native.MANAGER_INTERVAL and len(inventory) == 3
-    assert native.markers.read("enrollment-node-3-complete.json") is not None
+    assert native.markers.read("enrollment~complete~node-3.json") is not None
 
 
 def test_an_orchestrator_that_never_returns_refuses_before_the_enrollment_fence(native):
@@ -763,7 +765,7 @@ def test_an_orchestrator_that_never_returns_refuses_before_the_enrollment_fence(
     enrollment_fixture(native, {"config": 0, "inventory": 10 ** 6})
     with pytest.raises(ceph_native.Refusal, match="^native-command$"):
         native.enroll()
-    assert native.markers.read("bootstrap-enrollment.json") is None and clock["value"] <= native.horizon
+    assert native.markers.read("bootstrap~enrollment.json") is None and clock["value"] <= native.horizon
 
 
 def test_the_initial_manager_redeploy_waits_for_the_restarted_manager_before_any_proof(native):
@@ -808,4 +810,4 @@ def test_a_manager_that_never_returns_after_the_redeploy_times_out_within_the_wa
     with pytest.raises(ceph_native.Refusal, match="^native-timeout$"):
         native.tunnel_mount()
     assert ceph_native.MANAGER_WAIT - ceph_native.MANAGER_INTERVAL <= clock["value"] <= ceph_native.MANAGER_WAIT
-    assert native.markers.read("tunnel-redeploy.json") is not None and native.markers.read("tunnel-mounted.json") is None
+    assert native.markers.read("tunnel~redeploy.json") is not None and native.markers.read("tunnel~mounted.json") is None

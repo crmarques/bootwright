@@ -15,12 +15,13 @@ import stat
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
     REGISTRY_FILE, REGISTRY_NAME, Refusal, canonical, publish_regular, registry_authority, registry_directory, registry_exists, registry_metadata,
     registry_metadata_record, registry_proxy, registry_read, registry_scope, require,
+    journal_key,
 )
 
 ROUTE_PARENT = "/etc/containers"
 ROUTE_DIRECTORY = ROUTE_PARENT + "/containers.conf.d"
 ROUTE_PREFIX = "90-bootwright-ceph-"
-ROUTE_MARKER = "native-route.json"
+ROUTE_MARKER = journal_key("registry", "route")
 ROUTE_VERSION = "ceph-native-route-v1"
 ROUTE_LIMIT = 4096
 ROUTE_HOST = re.compile(r"[a-z0-9._-]{1,253}\Z")
@@ -196,10 +197,10 @@ def committed(markers, intent):
     Each rotation records its new inode before its rename and its published
     metadata after it; a rotation with no published record is in flight only
     while no later rotation exists, otherwise it was abandoned unnamed."""
-    pending, record = markers.read("registry-pending.json"), markers.read("registry-file.json")
+    pending, record = markers.read(journal_key("registry", "pending")), markers.read(journal_key("registry", "file"))
     last = None
     for index in range(1, ROTATION_LIMIT + 2):
-        rotating, rotated = markers.read("registry-rotating-" + str(index) + ".json"), markers.read("registry-rotated-" + str(index) + ".json")
+        rotating, rotated = markers.read(journal_key("registry", "rotating", str(index))), markers.read(journal_key("registry", "rotated", str(index)))
         if rotating is None:
             require(rotated is None, "registry-ownership")
             break
@@ -215,11 +216,11 @@ def committed(markers, intent):
 
 
 def inode_record(metadata):
-    return "registry-inode-" + hashlib.sha256(canonical(metadata)).hexdigest() + ".json"
+    return journal_key("registry", "inode", hashlib.sha256(canonical(metadata)).hexdigest())
 
 
 def pending_registry(markers, directory, intent):
-    record = markers.read("registry-pending.json")
+    record = markers.read(journal_key("registry", "pending"))
     if record is not None or not registry_exists(directory, REGISTRY_NAME):
         return record
     # Only descriptor metadata is read until a pre-publication record binds
@@ -268,10 +269,10 @@ class Registry:
         require(self.worker.markers.owned(), "ownership")
         registry_scope(self.worker.request, wanted)
         intent = self.worker.registry_intent()
-        recorded = self.worker.markers.read("registry-intent.json")
-        ready = self.worker.markers.read("registry-file.json")
+        recorded = self.worker.markers.read(journal_key("registry", "intent"))
+        ready = self.worker.markers.read(journal_key("registry", "file"))
         require(recorded is None or recorded == intent, "registry-ownership")
-        require(self.worker.markers.read("registry-removed.json") is None, "registry-ownership")
+        require(self.worker.markers.read(journal_key("registry", "removed")) is None, "registry-ownership")
         with registry_directory() as directory:
             pending = pending_registry(self.worker.markers, directory, intent)
             require(not registry_exists(directory, intent["anchor"]), "registry-ownership")
@@ -296,10 +297,10 @@ class Registry:
         intent, pending, ready = self.worker.registry_preflight(wanted)
         if ready is not None:
             self.worker.prove_registry(wanted)
-            if self.worker.markers.read("registry-file.json") == ready:
-                self.worker.markers.write_anonymous("registry-file.json", ready)
+            if self.worker.markers.read(journal_key("registry", "file")) == ready:
+                self.worker.markers.write_anonymous(journal_key("registry", "file"), ready)
             return False
-        self.worker.markers.write_anonymous("registry-intent.json", intent)
+        self.worker.markers.write_anonymous(journal_key("registry", "intent"), intent)
         with registry_directory(create=True) as directory:
             if pending is None:
                 require(not registry_exists(directory, intent["anchor"]), "registry-ownership")
@@ -309,15 +310,16 @@ class Registry:
             # A previous attempt may have linked the inode and stopped before
             # syncing the directory. Prove durability before completing it.
             os.fsync(directory)
-            self.worker.markers.write_anonymous("registry-pending.json", pending)
-            self.worker.markers.write_anonymous("registry-file.json", {"intent": intent, "metadata": registry_metadata(final[0])})
+            self.worker.markers.write_anonymous(journal_key("registry", "pending"), pending)
+            self.worker.markers.write_anonymous(journal_key("registry", "file"), {"intent": intent, "metadata": registry_metadata(final[0])})
         self.worker.prove_registry(wanted)
         return True
 
     def prove_registry(self, wanted=None):
         require(self.worker.markers.owned(), "ownership")
         intent = self.worker.registry_intent()
-        require(self.worker.markers.read("registry-intent.json") == intent and self.worker.markers.read("registry-removed.json") is None, "registry-ownership")
+        require(self.worker.markers.read(journal_key("registry", "intent")) == intent
+                and self.worker.markers.read(journal_key("registry", "removed")) is None, "registry-ownership")
         pending, record, unused_next, flight = committed(self.worker.markers, intent)
         require(isinstance(record, dict) and set(record) == {"intent", "metadata"} and record["intent"] == intent, "registry-ownership")
         require(isinstance(pending, dict) and set(pending) == {"intent", "metadata"} and pending["intent"] == intent, "registry-ownership")
@@ -338,11 +340,11 @@ class Registry:
         custody proof; a host whose authorization has not published one gets the
         bound login from that authorization instead."""
         markers = self.worker.markers
-        if not markers.owned() or markers.read("registry-file.json") is None:
+        if not markers.owned() or markers.read(journal_key("registry", "file")) is None:
             return False
         registry_scope(self.worker.request, wanted)
         intent = self.worker.registry_intent()
-        require(markers.read("registry-removal.json") is None and markers.read("registry-removed.json") is None, "registry-ownership")
+        require(markers.read(journal_key("registry", "removal")) is None and markers.read(journal_key("registry", "removed")) is None, "registry-ownership")
         pending, record, following, flight = committed(markers, intent)
         changed = False
         if flight is not None:
@@ -373,7 +375,7 @@ class Registry:
             os.fsync(descriptor)
             metadata = registry_metadata(os.fstat(descriptor), pending=True)
             registry_metadata_record(metadata, pending=True)
-            self.worker.markers.write_anonymous("registry-rotating-" + str(index) + ".json", {"intent": intent, "metadata": metadata})
+            self.worker.markers.write_anonymous(journal_key("registry", "rotating", str(index)), {"intent": intent, "metadata": metadata})
             os.link("/proc/self/fd/" + str(descriptor), stage, dst_dir_fd=directory, follow_symlinks=True)
         os.rename(stage, REGISTRY_NAME, src_dir_fd=directory, dst_dir_fd=directory)
         os.fsync(directory)
@@ -383,7 +385,7 @@ class Registry:
         final = registry_read(directory, REGISTRY_NAME, metadata, pending=True)
         require(final is not None, "registry-ownership")
         rotated = {"intent": intent, "metadata": registry_metadata(final[0])}
-        self.worker.markers.write_anonymous("registry-rotated-" + str(index) + ".json", rotated)
+        self.worker.markers.write_anonymous(journal_key("registry", "rotated", str(index)), rotated)
         return rotated
 
     def settle(self, directory, intent, record, flight):
@@ -446,24 +448,25 @@ class Registry:
         """Internal inverse remains unreachable from the closed destroy phase."""
         proof = {"version": "ceph-native-teardown-v1", "owner": self.worker.request["owner"], "fsid": self.worker.request["fsid"],
                  "host": self.worker.host["name"], "removed": True}
-        teardown = self.worker.markers.read("native-teardown.json")
+        teardown = self.worker.markers.read(journal_key("cluster", "teardown"))
         require(self.worker.markers.owned() and isinstance(teardown, dict) and teardown == proof and type(teardown.get("removed")) is bool
                 and not self.worker.daemons(), "registry-teardown-unproved")
         intent = self.worker.registry_intent()
         pending, record, unused, flight = committed(self.worker.markers, intent)
         require(isinstance(record, dict) and set(record) == {"intent", "metadata"} and record["intent"] == intent, "registry-ownership")
         registry_metadata_record(record["metadata"])
-        if flight is not None and self.worker.markers.read("registry-removal.json") is None:
+        if flight is not None and self.worker.markers.read(journal_key("registry", "removal")) is None:
             # A rotation's new inode is named only by this custody: it is finished, then removed with the authfile, and never left behind.
             with registry_directory() as directory:
                 settled = self.settle(directory, intent, record, flight)
             if settled is not None:
                 pending, record = settled
-        require(self.worker.markers.read("registry-intent.json") == record["intent"] and isinstance(pending, dict) and set(pending) == {"intent", "metadata"}
+        require(self.worker.markers.read(journal_key("registry", "intent")) == record["intent"]
+                and isinstance(pending, dict) and set(pending) == {"intent", "metadata"}
                 and pending["intent"] == record["intent"], "registry-ownership")
         registry_metadata_record(pending["metadata"], pending=True)
         require(pending["metadata"] == {key: value for key, value in record["metadata"].items() if key != "ctimeNS"}, "registry-ownership")
-        removing, removed = self.worker.markers.read("registry-removal.json"), self.worker.markers.read("registry-removed.json")
+        removing, removed = self.worker.markers.read(journal_key("registry", "removal")), self.worker.markers.read(journal_key("registry", "removed"))
         for value in (removing, removed):
             require(value is None or isinstance(value, dict) and set(value) == {"intent", "metadata"} and value["intent"] == record["intent"],
                     "registry-ownership")
@@ -475,16 +478,16 @@ class Registry:
             with registry_directory() as directory:
                 require(not registry_exists(directory, record["intent"]["anchor"]), "registry-ownership")
                 if not registry_exists(directory, REGISTRY_NAME):
-                    self.worker.markers.write("registry-removed.json", record)
+                    self.worker.markers.write(journal_key("registry", "removed"), record)
                     return removed is None
             require(removed is None, "registry-ownership")
         self.worker.prove_registry()
-        self.worker.markers.write("registry-removal.json", record)
+        self.worker.markers.write(journal_key("registry", "removal"), record)
         with registry_directory() as directory:
             item = registry_read(directory, REGISTRY_NAME, record["metadata"])
             require(item is not None and registry_metadata(item[0]) == record["metadata"], "registry-ownership")
             registry_scope(self.worker.request, item[1])
             os.unlink(REGISTRY_NAME, dir_fd=directory)
             os.fsync(directory)
-        self.worker.markers.write("registry-removed.json", record)
+        self.worker.markers.write(journal_key("registry", "removed"), record)
         return True

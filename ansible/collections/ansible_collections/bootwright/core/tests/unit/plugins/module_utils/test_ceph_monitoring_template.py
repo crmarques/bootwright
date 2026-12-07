@@ -257,7 +257,7 @@ def test_completed_template_survives_a_crash_before_monitoring_apply(tmp_path, m
     monitor.before_store = None
     assert worker.unit() == {"changed": True}
     assert sum(command[:2] == ("config-key", "set") for command in monitor.mutations) == 1
-    assert markers.read("service-prometheus-complete.json") is not None
+    assert markers.read("service~complete~prometheus.json") is not None
 
 
 HAPROXY_SOURCE = """frontend stats

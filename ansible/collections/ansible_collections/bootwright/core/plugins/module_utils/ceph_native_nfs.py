@@ -25,12 +25,12 @@ import re
 import socket
 
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_native_resources
-from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import NativeFailure, Refusal, canonical, named, require
+from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import NativeFailure, Refusal, canonical, journal_key, named, require
 
 DAEMON_TYPES = ("nfs", "haproxy", "keepalived")
 POOL = ".nfs"
-CLAIM = "nfs-pool.json"
-IDENTITY = "nfs-pool-id.json"
+CLAIM = journal_key("nfs-pool", "owner")
+IDENTITY = journal_key("nfs-pool", "id")
 NFS_POOL_WAIT = 120
 NFS_POOL_INTERVAL = 5
 VIP_TIMEOUT = 5
@@ -316,7 +316,7 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
 
     def records(self):
         name = self.export()["name"]
-        return "nfs-export-attempt." + name + ".json", "nfs-export-id." + name + ".json"
+        return journal_key("nfs-export", "attempt", name), journal_key("nfs-export", "id", name)
 
     def resolved(self, escape=True):
         """The path to export: authored, or the subvolume's proved path; within that subvolume and below its CephFS mount."""

@@ -95,7 +95,7 @@ class Markers:
         return True
 
     @staticmethod
-    def read(name="owner.json"):
+    def read(name="cluster~owner.json"):
         del name
 
     def write(self, name, value):

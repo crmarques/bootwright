@@ -66,13 +66,13 @@ def world(nvme_request, monkeypatch):
                         **{key: "private-certificate-material" for key in nvmeof.TLS_FIELDS}}}
     held = {"scope": {"owner": nvme_request["owner"], "fsid": nvme_request["fsid"]}, "service": copy.deepcopy(service)}
     for suffix in ("attempt", "complete"):
-        native.markers.records["service-nvmeof.config.group-" + suffix + ".json"] = copy.deepcopy(held)
+        native.markers.records["service~" + suffix + "~nvmeof.config.group.json"] = copy.deepcopy(held)
     image = frozen["namespaces"][0]["image"]
     image_info = {"id": "image-native-id", "size": image["sizeBytes"], "format": 2, "features": ["layering"]}
-    native.markers.records["rbd-image.json"] = image
-    native.markers.records["rbd-attempt.image.json"] = {
+    native.markers.records["rbd~owner~image.json"] = image
+    native.markers.records["rbd~attempt~image.json"] = {
         "version": "ceph-rbd-image-attempt-v1", "owner": nvme_request["owner"], "fsid": nvme_request["fsid"], "rbd": image}
-    native.markers.records["rbd-id.image.json"] = {"id": "image-native-id"}
+    native.markers.records["rbd~id~image.json"] = {"id": "image-native-id"}
     native.service_specs = lambda **kwargs: {"nvmeof.config.group": service}
     native.owned_pool = lambda pool: None
     native.rbd_names = lambda pool: ["image"]
@@ -270,7 +270,7 @@ def test_managed_mtls_mode_is_observed_and_not_inferred(world):
     native.request["nvmeof"]["mtls"] = "enable_mtls"
     service["spec"] = {"pool": "config", "group": "group", "enable_mtls": True}
     for suffix in ("attempt", "complete"):
-        native.markers.records["service-nvmeof.config.group-" + suffix + ".json"]["service"] = copy.deepcopy(service)
+        native.markers.records["service~" + suffix + "~nvmeof.config.group.json"]["service"] = copy.deepcopy(service)
     native.nvmeof()
     assert native.observe_resource({}, True)
     service["spec"]["enable_mtls"] = False
@@ -291,7 +291,7 @@ def test_gateway_address_selection_cannot_route_to_another_service(world):
     with pytest.raises(ceph_native.Refusal, match="nvmeof-identity"):
         native.nvmeof()
     assert not state["effects"]
-    assert not any(k.startswith("nvmeof-attempt.") for k in native.markers.records)
+    assert not any(k.startswith("nvmeof~attempt~") for k in native.markers.records)
 
 
 @pytest.mark.parametrize("value", [True, 1.5, "1.0", "-1", "01", "18446744073709551616"])

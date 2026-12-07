@@ -123,7 +123,7 @@ class Journal:
     """
 
     def __init__(self, request, root=ROOT):
-        self.markers = ceph_native.Markers(request, root=root)
+        self.markers = ceph_native.Markers(request, root=root, owner_record=ceph_native.HOST_OWNER_RECORD)
         self.root = root
         self.lock = None
 

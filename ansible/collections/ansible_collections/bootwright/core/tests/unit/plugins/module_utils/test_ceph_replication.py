@@ -137,11 +137,11 @@ class Monitor:
 class Transport:
     def __init__(self, value, side, monitor):
         self.value, self.side, self.monitor = value, side, monitor
-        records = {"pool-owner~volumes.json": value[side]["pool"], "pool-id~volumes.json": {"id": 1}}
+        records = {"pool~owner~volumes.json": value[side]["pool"], "pool~id~volumes.json": {"id": 1}}
         if side == "primary":
             for image in value["images"]:
-                records["rbd-" + image["name"] + ".json"] = image
-                records["rbd-id." + image["name"] + ".json"] = {"id": monitor.images[image["name"]]["id"]}
+                records["rbd~owner~" + image["name"] + ".json"] = image
+                records["rbd~id~" + image["name"] + ".json"] = {"id": monitor.images[image["name"]]["id"]}
         self.markers, self.calls, self.interrupt = smb.Markers(records), [], None
         self.markers.path = os.path.join(ceph_native.ROOT, value[side]["scope"]["fsid"])
         self.native_counts = []
@@ -216,6 +216,22 @@ def test_complete_native_replication_and_read_only_replay(mode, count):
     assert sum(len(t.markers.writes) for t in transports.values()) == writes
 
 
+def test_maximum_length_replication_and_image_names_keep_distinct_image_records():
+    value = request(count=2)
+    value["object"] = "r" * 128
+    for suffix, image in zip(("0", "1"), value["images"]):
+        image["name"] = "i" * 127 + suffix
+    native.validate(value)
+    transports = fleet(value)
+
+    applied = ceph_replication.execute(value, "apply", DIGEST, transports)
+    assert applied["evidence"]["ready"]
+    for transport in transports.values():
+        keys = [name for name in transport.markers.records if name.startswith("replication~image~")]
+        assert len(keys) == 2 and all(len(name) <= 255 for name in keys)
+    assert ceph_replication.execute(value, "observe", DIGEST, transports)["evidence"] == applied["evidence"]
+
+
 @pytest.mark.parametrize("side,phase", [("primary", "replication_prepare"), ("secondary", "replication_prepare"), ("primary", "replication_token"),
                                         ("secondary", "replication_import"), ("primary", "replication_image"), ("primary", "replication_commit"),
                                         ("secondary", "replication_commit")])
@@ -226,7 +242,7 @@ def test_interruption_after_each_native_boundary_resumes_same_owned_objects(side
     with pytest.raises(KeyboardInterrupt):
         ceph_replication.execute(value, "apply", DIGEST, transports)
     assert ceph_replication.execute(value, "apply", DIGEST, transports)["evidence"]["ready"]
-    assert transports["secondary"].markers.read("replication-replica-peer.json") == {"uuid": PEER_ID}
+    assert transports["secondary"].markers.read("replication~peer~replica.json") == {"uuid": PEER_ID}
 
 
 @pytest.mark.parametrize("foreign", ["pool-mode", "image", "credential", "config"])
@@ -256,7 +272,7 @@ def test_peer_unavailable_is_bounded_and_never_publishes_ready():
     with pytest.raises(ceph_native.Refusal, match="replication-unavailable"):
         ceph_replication.execute(value, "apply", DIGEST, transports, now=lambda: elapsed[0], pause=pause)
     assert elapsed[0] == 1800
-    assert transports["secondary"].markers.read("replication-replica-completed.json") is None
+    assert transports["secondary"].markers.read("replication~completed~replica.json") is None
     transports["secondary"].monitor.synced = True
     assert ceph_replication.execute(value, "apply", DIGEST, transports)["evidence"]["ready"]
 
@@ -321,7 +337,7 @@ def test_rotated_bootstrap_token_and_recorded_peer_identity_refuse(changed):
         with pytest.raises(ceph_native.Refusal, match="replication-token"):
             ceph_replication.execute(value, "apply", DIGEST, transports)
     else:
-        transports["secondary"].markers.records["replication-replica-peer.json"] = {"uuid": GLOBAL_ID}
+        transports["secondary"].markers.records["replication~peer~replica.json"] = {"uuid": GLOBAL_ID}
         with pytest.raises(ceph_native.Refusal, match="replication-identity"):
             ceph_replication.execute(value, "observe", DIGEST, transports)
 
@@ -363,10 +379,10 @@ def test_bootstrap_retains_private_custody_without_secret_hash(client):
     records = json.dumps(primary.markers.records)
     assert hashlib.sha256(material).hexdigest() not in records
     assert material.decode() not in records and SECRET not in records
-    path = client.directory / "replication-material-replica.json"
+    path = client.directory / "replication-custody~material~replica.json"
     assert path.read_bytes() == material
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    record = primary.markers.read("replication-id-replica.json")
+    record = primary.markers.read("replication-custody~id~replica.json")
     assert record["version"] == "ceph-replication-custody-v1"
     assert set(record) == {"version", "scope", "custodyID", "metadata"}
     metadata = ceph_native.Custody.metadata(path.stat(), complete=True)
@@ -374,11 +390,12 @@ def test_bootstrap_retains_private_custody_without_secret_hash(client):
                                                                  run=primary.monitor.run, markers=primary.markers))
     assert worker.bootstrap_token() == {"token": material.decode("ascii")}
     assert primary.monitor.created_tokens == 2
-    assert primary.markers.read("replication-id-replica.json") == record
+    assert primary.markers.read("replication-custody~id~replica.json") == record
     assert ceph_native.Custody.metadata(path.stat(), complete=True) == metadata
 
 
-@pytest.mark.parametrize("marker", ["replication-replica-credential-attempt.json", "replication-reserved-replica.json", "replication-id-replica.json"])
+@pytest.mark.parametrize("marker", ["replication~credential-attempt~replica.json", "replication-custody~reserved~replica.json",
+                                    "replication-custody~id~replica.json"])
 def test_lost_token_custody_publication_reply_resumes_original_material(client, marker):
     value = request()
     transports = fleet(value)
@@ -393,8 +410,8 @@ def test_lost_token_custody_publication_reply_resumes_original_material(client, 
     primary.markers.write = lose_reply
     with pytest.raises(ceph_native.Refusal, match="synthetic-lost-reply"):
         ceph_replication.execute(value, "apply", DIGEST, transports)
-    assert primary.markers.read("replication-replica-credential-attempt.json") is not None
-    path = client.directory / "replication-material-replica.json"
+    assert primary.markers.read("replication~credential-attempt~replica.json") is not None
+    path = client.directory / "replication-custody~material~replica.json"
     original = path.read_bytes() if path.exists() else b""
     primary.markers.write = publish
     assert ceph_replication.execute(value, "apply", DIGEST, transports)["evidence"]["ready"]
@@ -408,7 +425,7 @@ def test_completed_token_custody_damage_refuses_without_replacement(client, dama
     value = request()
     transports = fleet(value)
     ceph_replication.execute(value, "apply", DIGEST, transports)
-    path = client.directory / "replication-material-replica.json"
+    path = client.directory / "replication-custody~material~replica.json"
     if damage == "missing":
         path.unlink()
     elif damage == "mode":

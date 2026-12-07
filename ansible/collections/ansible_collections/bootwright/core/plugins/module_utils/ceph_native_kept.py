@@ -24,6 +24,7 @@ import stat
 
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
     OSD_CLEAR_SECONDS, NativeFailure, Refusal, lvm_devices_lists, require,
+    journal_key,
 )
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native_stretch import (
     DATA_ROOT, UNIT_ROOT, ManagerStop, PhysicalHostRemoval, listing, manager_container, walked,
@@ -32,9 +33,9 @@ from ansible_collections.bootwright.core.plugins.module_utils.ceph_native_stretc
 MAX_VOLUMES = 1024
 MAX_DEPTH, MAX_ENTRIES = 3, 4096
 MAX_ENTITIES, MAX_POOLS = 4096, 4096
-ATTEMPT, COMPLETE = "kept-host-removal-attempt.json", "kept-host-removal-complete.json"
-UNUSED = "kept-unused.json"
-ZAP_PREFIX = "kept-host-zap-"
+ATTEMPT, COMPLETE = journal_key("kept-host-removal", "attempt"), journal_key("kept-host-removal", "complete")
+UNUSED = journal_key("kept", "unused")
+ZAP_PREFIX = "kept-host~zap~"
 SERIAL_PREFIX = "/dev/disk/by-serial/"
 # A marker directory being discarded is first renamed to this name beside it, so no reader ever sees part of its records.
 DISCARD_PREFIX = ".discard-"
@@ -48,7 +49,7 @@ MONITOR_STORE = "store.db"
 
 
 def zap_record(path):
-    return ZAP_PREFIX + hashlib.sha256(path.encode()).hexdigest() + ".json"
+    return journal_key("kept-host", "zap", hashlib.sha256(path.encode()).hexdigest())
 
 
 def tags_of(row):
@@ -265,13 +266,13 @@ class KeptHostRemoval(PhysicalHostRemoval):
     def zap_residue(self):
         """The named devices a recorded zap left a PV of on: a zap that failed after removing the volumes and before the PV, so the device
         holds no tagged volume and is still owed. Any volume of another cluster or none on it, or the PV now on another device, refuses."""
-        records = [self.markers.read(name) for name in listing(self.markers.path) if name.startswith(ZAP_PREFIX)]
+        records = list(self.zap_records())
         if not records:
             return []
         nodes = {stable: node for node, stable in self.device_nodes().items()}
         volumes, owed = self.physical_volumes(), []
         for record in records:
-            require(isinstance(record, dict) and record.get("device") in nodes and isinstance(record.get("pvs"), list), "ownership")
+            require(record["device"] in nodes, "ownership")
             present = [value for value in volumes if value["pv_uuid"] in record["pvs"]]
             require(all(value["pv_name"] == nodes[record["device"]] for value in present), "tiebreaker-foreign")
             if present:
@@ -330,16 +331,20 @@ class KeptHostRemoval(PhysicalHostRemoval):
             raise refused from None
         self.drop_devices()
 
+    def zap_records(self):
+        for name in listing(self.markers.path):
+            if not name.startswith(ZAP_PREFIX):
+                continue
+            value = self.markers.read(name)
+            require(isinstance(value, dict) and set(value) == set(self.record) | {"device", "pvs"}
+                    and {key: value[key] for key in self.record} == self.record
+                    and isinstance(value["device"], str) and name == zap_record(value["device"])
+                    and isinstance(value["pvs"], list) and all(isinstance(item, str) for item in value["pvs"]), "ownership")
+            yield value
+
     def zapped(self):
         """The PVs each recorded zap held, read from this removal's own records."""
-        identifiers = []
-        for name in listing(self.markers.path):
-            if name.startswith(ZAP_PREFIX):
-                value = self.markers.read(name)
-                require(isinstance(value, dict) and {key: value.get(key) for key in self.record} == self.record and isinstance(value.get("pvs"), list)
-                        and all(isinstance(item, str) for item in value["pvs"]), "ownership")
-                identifiers.extend(value["pvs"])
-        return sorted(set(identifiers))
+        return sorted({identifier for value in self.zap_records() for identifier in value["pvs"]})
 
     def owed_devices(self):
         """The LVM devices-file entries a zap left: each recorded PV that is gone and still listed. A recorded PV still present is a zap
@@ -382,7 +387,7 @@ class KeptHostRemoval(PhysicalHostRemoval):
         if argv is None and any(footprint[name] for name in ("runtime", "confResidue", "layoutResidue")):
             self.require_absent(footprint)
         if footprint["conf"]:
-            self.markers.write("native-removal-config.json", self.record)
+            self.markers.write(journal_key("native-removal", "config"), self.record)
         self.markers.write(ATTEMPT, self.record)
         if footprint["key"]:
             self.remove_key(authorization)

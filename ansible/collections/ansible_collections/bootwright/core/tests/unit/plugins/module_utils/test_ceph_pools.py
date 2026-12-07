@@ -212,7 +212,7 @@ class Markers:
     def owned():
         return True
 
-    def read(self, name="owner.json"):
+    def read(self, name="cluster~owner.json"):
         return self.records.get(name)
 
     def write(self, name, value):
@@ -253,8 +253,8 @@ def test_pool_create_erasure_sets_profile_then_pool_without_rule():
     assert native.pool() == {"changed": True}
     create = ("osd", "pool", "create", "volumes", "32", "32", "erasure", "volumes", "--autoscale_mode", "on")
     log = world.log
-    assert log.index(("write", "pool-attempt~volumes.json")) < log.index(PROFILE_SET) < log.index(create) < log.index(("write", "pool-id~volumes.json"))
-    assert marks.records["pool-attempt~volumes.json"] == pool_attempt(native)
+    assert log.index(("write", "pool~attempt~volumes.json")) < log.index(PROFILE_SET) < log.index(create) < log.index(("write", "pool~id~volumes.json"))
+    assert marks.records["pool~attempt~volumes.json"] == pool_attempt(native)
     assert ("osd", "pool", "set", "volumes", "allow_ec_overwrites", "true") in log
     assert ("osd", "pool", "application", "enable", "volumes", "rbd") in log
     assert not any(entry[0] == "/usr/bin/rbd" for entry in log)
@@ -271,7 +271,7 @@ def test_pool_refuses_foreign_profile_and_rule(foreign):
         world.rules["volumes"] = rule(7, "volumes", 3)
     with pytest.raises(ceph_native.Refusal, match="^foreign-" + foreign + "$"):
         native.pool()
-    assert "pool-attempt~volumes.json" not in marks.records and world.effects() == [("write", "pool-owner~volumes.json")]
+    assert "pool~attempt~volumes.json" not in marks.records and world.effects() == [("write", "pool~owner~volumes.json")]
 
 
 @pytest.mark.parametrize("case", ["recorded", "unrecorded", "firstn"])
@@ -281,13 +281,13 @@ def test_pool_retry_after_lost_reply_adopts_only_with_attempt(case):
     world.profiles["volumes"] = normalized(item.split("=", 1) for item in PROFILE_SET[4:])
     world.rules["volumes"] = rule(7, "volumes", 3, chooseleaf="chooseleaf_firstn" if case == "firstn" else None)
     if case != "unrecorded":
-        marks.records["pool-owner~volumes.json"] = native.request["pool"]
-        marks.records["pool-attempt~volumes.json"] = pool_attempt(native)
+        marks.records["pool~owner~volumes.json"] = native.request["pool"]
+        marks.records["pool~attempt~volumes.json"] = pool_attempt(native)
     if case == "recorded":
         assert native.pool() == {"changed": True}
         assert PROFILE_SET not in world.log
         assert sum(entry[:3] == ("osd", "pool", "create") for entry in world.log) == 1
-        assert marks.records["pool-id~volumes.json"] == {"id": 8} and world.entry("volumes")["crush_rule"] == 7
+        assert marks.records["pool~id~volumes.json"] == {"id": 8} and world.entry("volumes")["crush_rule"] == 7
         return
     with pytest.raises(ceph_native.Refusal, match="^foreign-(profile|rule)$" if case == "unrecorded" else "^foreign-rule$"):
         native.pool()
@@ -306,8 +306,8 @@ def test_pool_erasure_profile_accepts_plugin_added_keys(plugin, extra, accepted)
     world.profiles["volumes"] = dict(normalized(passed), **extra)
     if plugin == "jerasure":
         assert {"w": "8", "jerasure-per-chunk-alignment": "false"}.items() <= normalized(passed).items()
-    marks.records["pool-owner~volumes.json"] = native.request["pool"]
-    marks.records["pool-attempt~volumes.json"] = pool_attempt(native)
+    marks.records["pool~owner~volumes.json"] = native.request["pool"]
+    marks.records["pool~attempt~volumes.json"] = pool_attempt(native)
     if accepted:
         assert native.pool() == {"changed": True}
         assert ready(native)[0] is True
@@ -324,7 +324,7 @@ def test_pool_create_erange_maps_to_pg_budget(code, reason):
     native, marks = resource(world, "pool", pool_value())
     with pytest.raises(ceph_native.Refusal, match="^" + reason + "$"):
         native.pool()
-    assert "pool-id~volumes.json" not in marks.records and marks.records["pool-attempt~volumes.json"] == pool_attempt(native)
+    assert "pool~id~volumes.json" not in marks.records and marks.records["pool~attempt~volumes.json"] == pool_attempt(native)
 
 
 @pytest.mark.parametrize("kind,role,overwrites", [
@@ -362,9 +362,9 @@ def test_pool_quota_and_compression_setters_idempotent():
     assert first == [("osd", "pool", "set", "volumes", "size", "2"), ("osd", "pool", "set-quota", "volumes", "max_bytes", "1073741824"),
                      ("osd", "pool", "set", "volumes", "compression_mode", "passive"), ("osd", "pool", "set", "volumes", "compression_algorithm", "zstd")]
     for field in ("size", "min_size", "quota_max_bytes", "quota_max_objects", "compression_mode", "compression_algorithm"):
-        prefix = "pool-setting-" + field
+        prefix = "pool~setting-" + field
         assert marks.writes.index(prefix + "-attempt~volumes.json") < marks.writes.index(prefix + "-complete~volumes.json")
-    assert "pool-setting-application-attempt~volumes.json" not in marks.records
+    assert "pool~setting-application-attempt~volumes.json" not in marks.records
     observed, effects = copy.deepcopy(world.pools), native_effects(world)
     del world.log[:]
     assert native.pool() == {"changed": False}
@@ -401,8 +401,8 @@ def test_pool_quota_setter_lost_success_is_read_back_without_a_second_write():
     native.ceph = ceph
     with pytest.raises(ceph_native.Refusal, match="native-command"):
         native.pool()
-    assert "pool-setting-quota_max_bytes-attempt~volumes.json" in marks.records
-    assert "pool-setting-quota_max_bytes-complete~volumes.json" not in marks.records
+    assert "pool~setting-quota_max_bytes-attempt~volumes.json" in marks.records
+    assert "pool~setting-quota_max_bytes-complete~volumes.json" not in marks.records
     assert native.pool() == {"changed": True}
     quotas = [entry for entry in world.log if entry[:3] == ("osd", "pool", "set-quota")]
     assert quotas == [("osd", "pool", "set-quota", "volumes", "max_bytes", "1073741824")]
@@ -468,7 +468,7 @@ def test_completed_ec_overwrites_and_application_drift_refuse_pool_drift_without
 
 def test_completed_rbd_init_application_drift_refuses_pool_drift_without_writing():
     world, native, marks = settled(pool_value())
-    assert "pool-rbd-complete~volumes.json" in marks.records
+    assert "pool~rbd-complete~volumes.json" in marks.records
     inits = [entry for entry in world.log if entry[0] == "/usr/bin/rbd"]
     world.entry("volumes")["application_metadata"] = {}
     refuses_drift_without_writing(world, native, marks)
@@ -480,7 +480,7 @@ def test_completed_rbd_init_application_drift_refuses_pool_drift_without_writing
 ])
 def test_an_attempt_or_completion_for_another_pool_id_still_refuses_pool_identity(field, record, drift):
     world, native, marks = settled(pool_value(quota=QUOTA))
-    name = "pool-setting-" + field + "-" + record + "~volumes.json"
+    name = "pool~setting-" + field + "-" + record + "~volumes.json"
     marks.records[name] = dict(marks.records[name], id=9)
     world.entry("volumes")[field] = drift
     refuses_drift_without_writing(world, native, marks, "pool-identity")
@@ -506,7 +506,7 @@ def test_an_incomplete_setter_still_continues_to_the_frozen_value(argv, field):
     native.ceph = ceph
     with pytest.raises(ceph_native.Refusal, match="^native-command$"):
         native.pool()
-    prefix = "pool-setting-" + field
+    prefix = "pool~setting-" + field
     assert prefix + "-attempt~volumes.json" in marks.records and prefix + "-complete~volumes.json" not in marks.records
     assert argv not in world.log
     assert native.pool() == {"changed": True}
@@ -608,13 +608,32 @@ def test_policy_rule_create_replicated_argv(device_class, argv):
     assert native.policy() == {"changed": True}
     assert [entry for entry in world.log if entry[:4] == ("osd", "crush", "rule", "create-replicated")] == [argv]
     log = world.log
-    attempt, recorded = log.index(("write", "policy-attempt-fast.json")), log.index(("write", "policy-id-fast.json"))
+    attempt, recorded = log.index(("write", "policy~attempt~fast.json")), log.index(("write", "policy~id~fast.json"))
     assert log.index(("osd", "crush", "rule", "ls")) < attempt < log.index(argv) < recorded
-    assert marks.records["policy-attempt-fast.json"] == policy_attempt(native)
-    assert marks.records["policy-id-fast.json"] == {"id": world.rules["ssd-hosts"]["rule_id"]}
+    assert marks.records["policy~attempt~fast.json"] == policy_attempt(native)
+    assert marks.records["policy~id~fast.json"] == {"id": world.rules["ssd-hosts"]["rule_id"]}
     observed, evidence = ready(native)
     assert observed is True and evidence["resource"] == {"id": str(world.rules["ssd-hosts"]["rule_id"]), "path": ""}
     assert native.policy() == {"changed": False} and log.count(argv) == 1
+
+
+@pytest.mark.parametrize("prefixed", ["attempt-fast", "id-fast"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_policy_owner_does_not_share_another_policys_record(prefixed, reverse):
+    world = World([["ssd"], ["ssd"], ["ssd"]])
+    first, marks = resource(world, "policy", policy_value(), count=3)
+    second, unused_marks = resource(world, "policy", dict(policy_value(rule="second-rule"), name=prefixed), count=3)
+    second.markers = marks
+    for native in (second, first) if reverse else (first, second):
+        assert native.policy() == {"changed": True}
+    for native in (first, second):
+        assert ready(native)[0] is True
+        assert native.unfinished(native.empty_evidence())["owned"] is True
+        assert native.policy() == {"changed": False}
+    assert set(marks.records) == {
+        "policy~owner~fast.json", "policy~attempt~fast.json", "policy~id~fast.json",
+        "policy~owner~" + prefixed + ".json", "policy~attempt~" + prefixed + ".json", "policy~id~" + prefixed + ".json",
+    }
 
 
 @pytest.mark.parametrize("case", ["unrecorded", "lost-reply", "other-id", "other-steps"])
@@ -623,16 +642,16 @@ def test_policy_refuses_foreign_rule_and_adopts_only_recorded(case):
     native, marks = resource(world, "policy", policy_value(), count=3)
     world.rules["ssd-hosts"] = rule(5, "ssd-hosts", 1, "ssd", chooseleaf="chooseleaf_indep" if case == "other-steps" else None)
     if case != "unrecorded":
-        marks.records["policy-attempt-fast.json"] = policy_attempt(native)
+        marks.records["policy~attempt~fast.json"] = policy_attempt(native)
     if case == "other-id":
-        marks.records["policy-fast.json"] = native.request["policy"]
-        marks.records["policy-id-fast.json"] = {"id": 4}
+        marks.records["policy~owner~fast.json"] = native.request["policy"]
+        marks.records["policy~id~fast.json"] = {"id": 4}
     if case == "lost-reply":
-        marks.records["policy-fast.json"] = native.request["policy"]
+        marks.records["policy~owner~fast.json"] = native.request["policy"]
         observed, evidence = ready(native)
         assert observed is False and evidence["resource"] == {"id": "", "path": ""} and evidence["owned"]
         assert native.policy() == {"changed": False}
-        assert marks.records["policy-id-fast.json"] == {"id": 5}
+        assert marks.records["policy~id~fast.json"] == {"id": 5}
         assert not any(entry[:4] == ("osd", "crush", "rule", "create-replicated") for entry in world.log)
         assert ready(native)[0] is True
         return
@@ -673,11 +692,11 @@ def test_pool_erasure_lost_reply_refuses_another_profile():
     world = World()
     native, marks = resource(world, "pool", pool_value("erasure"))
     native.pool()
-    del marks.records["pool-id~volumes.json"]
+    del marks.records["pool~id~volumes.json"]
     world.entry("volumes")["erasure_code_profile"] = "other"
     with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
         native.pool()
-    assert "pool-id~volumes.json" not in marks.records
+    assert "pool~id~volumes.json" not in marks.records
 
 
 def foreign_create(world):
@@ -701,12 +720,12 @@ def test_policy_identity_guards_after_and_around_creation(case):
         foreign_create(world)
     if case in ("foreign-create", "id-without-rule"):
         if case == "id-without-rule":
-            marks.records["policy-fast.json"] = native.request["policy"]
-            marks.records["policy-id-fast.json"] = {"id": 5}
+            marks.records["policy~owner~fast.json"] = native.request["policy"]
+            marks.records["policy~id~fast.json"] = {"id": 5}
         with pytest.raises(ceph_native.Refusal, match="^foreign-rule$"):
             native.policy()
         assert (case == "foreign-create") is any(entry[:4] == ("osd", "crush", "rule", "create-replicated") for entry in world.log)
-        assert ("write", "policy-id-fast.json") not in world.log
+        assert ("write", "policy~id~fast.json") not in world.log
         return
     native.policy()
     assert ready(native)[0] is True
@@ -716,12 +735,12 @@ def test_policy_identity_guards_after_and_around_creation(case):
     elif case == "take-drift":
         steps[0]["item_name"] = "default"
     elif case == "stale-mark":
-        marks.records["policy-fast.json"] = policy_value(size=3)
+        marks.records["policy~owner~fast.json"] = policy_value(size=3)
         with pytest.raises(ceph_native.Refusal, match="^foreign-rule$"):
             ready(native)
         return
     else:
-        marks.records["policy-id-fast.json"] = {"id": world.rules["ssd-hosts"]["rule_id"] + 1}
+        marks.records["policy~id~fast.json"] = {"id": world.rules["ssd-hosts"]["rule_id"] + 1}
         with pytest.raises(ceph_native.Refusal, match="^foreign-rule$"):
             ready(native)
         return
@@ -738,7 +757,7 @@ def test_crush_capacity_refuses_when_class_hosts_below_width():
     native, marks = resource(world, "pool", pool_value("erasure", device_class="ssd"))
     with pytest.raises(ceph_native.Refusal, match="^crush-capacity$"):
         native.pool()
-    assert "pool-attempt~volumes.json" not in marks.records and world.effects() == [("write", "pool-owner~volumes.json")]
+    assert "pool~attempt~volumes.json" not in marks.records and world.effects() == [("write", "pool~owner~volumes.json")]
     world = World([["ssd"]] * 6)
     native, marks = resource(world, "pool", pool_value("erasure", device_class="ssd"))
     assert native.pool() == {"changed": True}
@@ -832,7 +851,7 @@ def test_a_policy_without_daemons_reports_only_its_own_retained_ownership(owned)
     native, marks = resource(world, "policy", policy_value(), count=3)
     native.daemons = lambda: []
     if owned:
-        marks.records["policy-fast.json"] = native.request["policy"]
+        marks.records["policy~owner~fast.json"] = native.request["policy"]
     evidence = native.observe()
     assert evidence["owned"] is owned and evidence["exists"] is owned and evidence["partial"] is owned and not evidence["ready"]
     assert world.effects() == []
@@ -873,7 +892,7 @@ def test_erasure_host_minimum_is_k_plus_m():
     native, marks = resource(world, "pool", erasure_pool(2, 2, device_class="ssd"))
     with pytest.raises(ceph_native.Refusal, match="^crush-capacity$"):
         native.pool()
-    assert "pool-attempt~volumes.json" not in marks.records and world.effects() == [("write", "pool-owner~volumes.json")]
+    assert "pool~attempt~volumes.json" not in marks.records and world.effects() == [("write", "pool~owner~volumes.json")]
 
 
 @pytest.mark.parametrize("k, m, plugin", [(2, 1, "isa"), (3, 2, "jerasure"), (2, 2, "jerasure"), (8, 6, "isa")])
@@ -926,7 +945,7 @@ def test_pool_journal_keys_with_overlapping_native_names(order):
         worker, unused = resource(world, "pool", pool_value(name=name))
         worker.markers = marks
         assert worker.pool() == {"changed": True}
-    assert all(marks.read("pool-id~" + name + ".json") == {"id": 8} for name in order)
+    assert all(marks.read("pool~id~" + name + ".json") == {"id": 8} for name in order)
 
 
 @pytest.mark.parametrize("reply", [b"", b"pool 'volumes' already exists"])
@@ -945,7 +964,7 @@ def test_pool_create_without_positive_reply_never_adopts_or_modifies(reply):
         worker.pool()
     with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
         worker.pool()
-    assert world.pools[0]["size"] == 3 and marks.read("pool-id~volumes.json") is None
+    assert world.pools[0]["size"] == 3 and marks.read("pool~id~volumes.json") is None
 
 
 def test_pool_identity_refusal_after_a_lost_create_reply_clears_when_the_pool_is_deleted():
@@ -962,10 +981,10 @@ def test_pool_identity_refusal_after_a_lost_create_reply_clears_when_the_pool_is
     worker, marks = resource(world, "pool", pool_value())
     with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
         worker.pool()
-    assert len(world.pools) == 1 and marks.read("pool-id~volumes.json") is None
+    assert len(world.pools) == 1 and marks.read("pool~id~volumes.json") is None
     world.pools.clear()
     world.lose = False
     assert worker.pool() == {"changed": True}
     assert [entry["pool_name"] for entry in world.pools] == ["volumes"]
-    assert marks.read("pool-id~volumes.json") == {"id": world.pools[0]["pool_id"]}
+    assert marks.read("pool~id~volumes.json") == {"id": world.pools[0]["pool_id"]}
     assert ready(worker)[0] is True

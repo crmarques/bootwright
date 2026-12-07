@@ -19,7 +19,7 @@ import re
 
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
-    Custody, NativeFailure, Refusal, canonical, named, read_regular, require, unique_object,
+    Custody, NativeFailure, Refusal, canonical, journal_key, named, read_regular, require, unique_object,
 )
 
 ACTIONS = ("pool", "client", "policy", "rbd", "filesystem", "subvolume", "settings")
@@ -234,10 +234,13 @@ def validate_policy(policy, osd_hosts):
     require(type(policy["size"]) is int and 2 <= policy["size"] <= osd_hosts)
 
 
+def group_record(record, filesystem, group):
+    identity = hashlib.sha256(canonical([filesystem, group])).hexdigest()
+    return journal_key("subvolume-group", record, identity)
+
+
 def pool_record(kind, name):
-    """The separator occurs in no admitted pool name or record kind."""
-    require(named(name) and "~" not in kind and "/" not in kind, "pool-identity")
-    return "pool-" + kind + "~" + name + ".json"
+    return journal_key("pool", kind, name)
 
 
 def validate_pool(pool, osd_hosts, stretch=False):
@@ -310,10 +313,10 @@ class ResourceWorker(ceph_native.Worker):
         unused, staging = ceph_native.tunnel_helpers()
         if not self.DELEGATED:
             scope = staging.recovery_scope({key: value for key, value in self.request.items() if key != self.OWN_MEMBER})
-            require(canonical(self.markers.read("bootstrap-scope.json")) == canonical(scope), "ownership")
+            require(canonical(self.markers.read(journal_key("bootstrap", "scope"))) == canonical(scope), "ownership")
             return scope
         expected = staging.recovery_scope(self.request)
-        recorded = self.markers.read("bootstrap-scope.json")
+        recorded = self.markers.read(journal_key("bootstrap", "scope"))
         require(isinstance(recorded, dict) and isinstance(recorded.get("cluster"), dict), "ownership")
         cluster = dict(recorded["cluster"])
         cluster.pop("delegated", None)
@@ -613,31 +616,33 @@ class ResourceWorker(ceph_native.Worker):
         require(self.markers.owned(), "ownership")
         policy = self.request["policy"]
         name, rule = policy["name"], policy["rule"]
-        mark = "policy-" + name + ".json"
+        mark = journal_key("policy", "owner", name)
+        attempt_key = journal_key("policy", "attempt", name)
+        identity_key = journal_key("policy", "id", name)
         owned = self.markers.read(mark)
         require(owned is None or owned == policy, "ownership")
         existed = rule in self.rule_names()
         attempt = {"version": POLICY_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"], "policy": policy}
-        recorded = canonical(self.markers.read("policy-attempt-" + name + ".json")) == canonical(attempt)
+        recorded = canonical(self.markers.read(attempt_key)) == canonical(attempt)
         require(recorded or not existed, "foreign-rule")
         require(existed or self.osd_tree_hosts(policy["deviceClass"]) >= policy["size"], "crush-capacity")
         self.markers.write(mark, policy)
-        identity = self.markers.read("policy-id-" + name + ".json")
+        identity = self.markers.read(identity_key)
         if existed:
             dump = self.rule_dump(rule)
             if identity is None:
                 require(self.replicated_rule_matches(dump, policy), "foreign-rule")
-                self.markers.write("policy-id-" + name + ".json", {"id": dump["rule_id"]})
+                self.markers.write(identity_key, {"id": dump["rule_id"]})
             else:
                 require(identity == {"id": dump["rule_id"]}, "foreign-rule")
             return {"changed": False}
         require(identity is None, "foreign-rule")
-        self.markers.write("policy-attempt-" + name + ".json", attempt)
+        self.markers.write(attempt_key, attempt)
         self.ceph("osd", "crush", "rule", "create-replicated", rule, policy["root"], policy["failureDomain"],
                   *([policy["deviceClass"]] if policy["deviceClass"] else []), json_result=False)
         dump = self.rule_dump(rule)
         require(self.replicated_rule_matches(dump, policy), "foreign-rule")
-        self.markers.write("policy-id-" + name + ".json", {"id": dump["rule_id"]})
+        self.markers.write(identity_key, {"id": dump["rule_id"]})
         return {"changed": True}
 
     def client(self):
@@ -645,7 +650,7 @@ class ResourceWorker(ceph_native.Worker):
         self.verify_tool()
         client = self.request["client"]
         name = "client." + client["name"]
-        mark = "client-" + client["name"] + ".json"
+        mark = journal_key("client", "owner", client["name"])
         owned = self.markers.read(mark)
         require(owned is None or owned == client, "ownership")
         scope = self.client_scope()
@@ -656,8 +661,8 @@ class ResourceWorker(ceph_native.Worker):
         require(isinstance(entries, dict) and isinstance(entries.get("auth_dump"), list), "native-output")
         matching = [entry for entry in entries["auth_dump"] if isinstance(entry, dict) and entry.get("entity") == name]
         require(len(matching) <= 1, "client-identity")
-        attempt_name = "client-attempt-" + client["name"] + ".json"
-        complete_name = "client-applied-" + client["name"] + ".json"
+        attempt_name = journal_key("client", "attempt", client["name"])
+        complete_name = journal_key("client", "applied", client["name"])
         attempt, complete = self.markers.read(attempt_name), self.markers.read(complete_name)
         require(owned is not None or not matching, "foreign-client")
         require(attempt is not None or not matching, "foreign-client")
@@ -706,15 +711,15 @@ class ResourceWorker(ceph_native.Worker):
     def cephfs_client_scope(self, client):
         """The filesystem this operation created, and for a subvolume the path its creation recorded and the volumes module still reports."""
         name = client["filesystem"]
-        marker = self.markers.read("filesystem-" + name + ".json")
+        marker = self.markers.read(journal_key("filesystem", "owner", name))
         require(isinstance(marker, dict) and marker.get("name") == name, "filesystem-identity")
         entry = next((item for item in self.fs_dump()["filesystems"] if item["mdsmap"]["fs_name"] == name), None)
-        require(entry is not None and self.markers.read("filesystem-id." + name + ".json") == {"id": entry["id"]}, "filesystem-identity")
+        require(entry is not None and self.markers.read(journal_key("filesystem", "id", name)) == {"id": entry["id"]}, "filesystem-identity")
         if client["subvolume"]:
-            subvolume = self.markers.read("subvolume-" + client["subvolume"] + ".json")
+            subvolume = self.markers.read(journal_key("subvolume", "owner", client["subvolume"]))
             require(isinstance(subvolume, dict) and subvolume.get("name") == client["subvolume"] and subvolume.get("filesystem") == name
                     and subvolume.get("group") == client["group"], "subvolume-identity")
-            require(self.markers.read("subvolume-path." + client["subvolume"] + ".json") == {"path": client["subvolumePath"]}, "subvolume-identity")
+            require(self.markers.read(journal_key("subvolume", "path", client["subvolume"])) == {"path": client["subvolumePath"]}, "subvolume-identity")
             require(self.client_subvolume_path() == client["subvolumePath"], "subvolume-identity")
         return {"owner": self.request["owner"], "fsid": self.request["fsid"], "host": self.host["name"], "client": dict(client), "filesystemID": entry["id"]}
 
@@ -761,7 +766,7 @@ class ResourceWorker(ceph_native.Worker):
         require(owned == b"ceph-common " + self.decided_package("ceph-common"), "artifact")
         content = read_regular(path, maximum=64 * 1024 * 1024)
         identity = {"path": path, "packageVersion": self.request["cephadm"]["packageVersion"], "sha256": hashlib.sha256(content).hexdigest()}
-        self.markers.write("client-generator.json", identity)
+        self.markers.write(journal_key("client", "generator"), identity)
 
     def generate_client_key(self):
         name = self.request["client"]["name"]
@@ -800,7 +805,7 @@ class ResourceWorker(ceph_native.Worker):
         self.verify_tool()
         require(self.request["action"] == "client" and self.markers.owned(), "ownership")
         client = self.request["client"]
-        require(self.markers.read("client-" + client["name"] + ".json") == client, "ownership")
+        require(self.markers.read(journal_key("client", "owner", client["name"])) == client, "ownership")
         scope = self.client_scope()
         self.prove_client_auth_binding(scope)
         material = self.client_material(scope)
@@ -830,7 +835,7 @@ class ResourceWorker(ceph_native.Worker):
             auth = self.ceph("auth", "ls")
             require(isinstance(auth, dict) and isinstance(auth.get("auth_dump"), list), "native-output")
             entries = [e for e in auth["auth_dump"] if e.get("entity") == "client." + client["name"]]
-            owned = self.markers.read("client-" + client["name"] + ".json") == client
+            owned = self.markers.read(journal_key("client", "owner", client["name"])) == client
             require(owned or not entries, "foreign-client")
             require(len(entries) <= 1, "client-identity")
             if entries:
@@ -984,13 +989,13 @@ class ResourceWorker(ceph_native.Worker):
         policy = self.request["policy"]
         name = policy["name"]
         exists = policy["rule"] in self.rule_names()
-        owned = self.markers.read("policy-" + name + ".json") == policy
+        owned = self.markers.read(journal_key("policy", "owner", name)) == policy
         require(owned or not exists, "foreign-rule")
         dump = self.rule_dump(policy["rule"]) if exists else None
-        identity = self.markers.read("policy-id-" + name + ".json")
+        identity = self.markers.read(journal_key("policy", "id", name))
         attempt = {"version": POLICY_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"], "policy": policy}
         # As for a pool: this operation's own lost creation reply is unfinished work; any other unrecorded or different ID refuses.
-        unrecorded = exists and identity is None and canonical(self.markers.read("policy-attempt-" + name + ".json")) == canonical(attempt)
+        unrecorded = exists and identity is None and canonical(self.markers.read(journal_key("policy", "attempt", name))) == canonical(attempt)
         require(not exists or unrecorded or identity == {"id": dump["rule_id"]}, "foreign-rule")
         evidence["owned"] = owned
         evidence["exists"] = owned or exists
@@ -1045,7 +1050,7 @@ class ResourceWorker(ceph_native.Worker):
 
     def rbd_marks(self, image):
         name = image["name"]
-        return "rbd-" + name + ".json", "rbd-attempt." + name + ".json", "rbd-id." + name + ".json"
+        return tuple(journal_key("rbd", record, name) for record in ("owner", "attempt", "id"))
 
     def rbd(self):
         """Create one owned image with exact bytes and features, or adopt this operation's own after a lost reply; never another's."""
@@ -1112,7 +1117,7 @@ class ResourceWorker(ceph_native.Worker):
 
     def filesystem_marks(self):
         name = self.request["filesystem"]["name"]
-        return "filesystem-" + name + ".json", "filesystem-attempt." + name + ".json", "filesystem-id." + name + ".json"
+        return tuple(journal_key("filesystem", record, name) for record in ("owner", "attempt", "id"))
 
     def filesystem_attempt(self):
         return {"version": FILESYSTEM_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"], "filesystem": self.request["filesystem"]}
@@ -1241,7 +1246,7 @@ class ResourceWorker(ceph_native.Worker):
 
     def group_marks(self, group):
         name = self.request["filesystem"]["name"]
-        return "group." + name + "." + group["name"] + ".json", "group-attempt." + name + "." + group["name"] + ".json"
+        return group_record("owner", name, group["name"]), group_record("attempt", name, group["name"])
 
     def group_attempt(self, group):
         return {"version": GROUP_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"], "filesystem": self.request["filesystem"]["name"],
@@ -1341,7 +1346,7 @@ class ResourceWorker(ceph_native.Worker):
 
     def subvolume_marks(self):
         name = self.request["subvolume"]["name"]
-        return "subvolume-" + name + ".json", "subvolume-attempt." + name + ".json", "subvolume-path." + name + ".json"
+        return tuple(journal_key("subvolume", record, name) for record in ("owner", "attempt", "path"))
 
     def subvolume_attempt(self):
         return {"version": SUBVOLUME_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"], "subvolume": self.request["subvolume"]}
@@ -1399,15 +1404,15 @@ class ResourceWorker(ceph_native.Worker):
         """The filesystem, the layout pool and the group this operation created, proved before any `fs subvolume` command."""
         subvolume = self.request["subvolume"]
         name = subvolume["filesystem"]
-        marker = self.markers.read("filesystem-" + name + ".json")
+        marker = self.markers.read(journal_key("filesystem", "owner", name))
         require(isinstance(marker, dict) and marker.get("name") == name, "filesystem-identity")
         entries = self.pools()
         entry = next((item for item in self.fs_dump()["filesystems"] if item["mdsmap"]["fs_name"] == name), None)
-        require(entry is not None and self.markers.read("filesystem-id." + name + ".json") == {"id": entry["id"]}, "filesystem-identity")
+        require(entry is not None and self.markers.read(journal_key("filesystem", "id", name)) == {"id": entry["id"]}, "filesystem-identity")
         pool = self.owned_pool(subvolume["pool"], entries)
         require(self.pool_id(pool) in entry["mdsmap"]["data_pools"], "filesystem-identity")
         if subvolume["group"]:
-            require(self.markers.read("group." + name + "." + subvolume["group"] + ".json") is not None, "foreign-subvolume-group")
+            require(self.markers.read(group_record("owner", name, subvolume["group"])) is not None, "foreign-subvolume-group")
             require(subvolume["group"] in self.group_names(name), "filesystem-identity")
 
     def subvolume_created(self):
@@ -1476,5 +1481,5 @@ class ResourceWorker(ceph_native.Worker):
         evidence["exists"] = owned or present
         recorded = present and not unrecorded
         evidence["resource"] = {"id": info["path"].rsplit("/", 1)[1], "path": info["path"]} if recorded else {"id": "", "path": ""}
-        return (ready and recorded and self.markers.read("filesystem-id." + name + ".json") == {"id": entry["id"]} and self.subvolume_matches(info)
+        return (ready and recorded and self.markers.read(journal_key("filesystem", "id", name)) == {"id": entry["id"]} and self.subvolume_matches(info)
                 and self.subvolume_owner() == self.request["owner"])

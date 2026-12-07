@@ -75,6 +75,20 @@ the installed hosts of its cluster, of both clusters for a replication, as
 repeat that rule in shorthand; a consumer's retirement is in
 [Consumer refusals](#consumer-refusals).
 
+## Cluster journal keys
+
+The root-owned journal under `/var/lib/bootwright/ceph/<fsid>/` gives each
+record its own `<kind>~<record>~<name>.json` key. Singleton records omit the
+name, such as `client~generator.json`. Names cannot contain the separator.
+A filesystem and subvolume group are identified by the digest of their ordered
+names. A client and its key custody share the same attempt and applied records.
+Consumer-export credentials use their own journal kinds.
+
+This key format requires the Window B drain. A worker refuses to publish a
+cluster owner in a nonempty journal that lacks the current owner record.
+A prior owner filename also refuses ownership checks, including teardown,
+even if the current owner record is present.
+
 ## Retained resource owners
 
 | Resource | Retained responsibility | Relationship to native services |
@@ -706,7 +720,7 @@ or the subvolume with its recorded path), and that no principal of the name
 exists without this block's records. A scope that differs refuses
 `pool-identity`, `filesystem-identity` or `subvolume-identity` as that resource
 section states. The worker writes the client attempt record
-`client-attempt-<metadata.name>.json` after the key is retained and before
+`client~attempt~<metadata.name>.json` after the key is retained and before
 `auth add`; it binds the proved scope to the custody identity of the retained
 key. A lost reply is adopted only with the ownership mark, that attempt record
 and exactly one existing principal whose key and caps equal the retained key

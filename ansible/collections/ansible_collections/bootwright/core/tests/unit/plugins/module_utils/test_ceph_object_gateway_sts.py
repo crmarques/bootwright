@@ -160,7 +160,7 @@ def test_the_sts_key_reaches_only_the_apply_stream(tmp_path, monkeypatch, ingres
     assert not any(leaked(" ".join(command)) for tool, command, unused in monitor.log)
     assert contained and not any(leaked(" ".join(arguments)) for arguments in contained)
     no_key_on_disk(tmp_path)
-    for name in ("service-rgw.objects-attempt.json", "service-rgw.objects-complete.json", "gateway-objects-inputs.json"):
+    for name in ("service~attempt~rgw.objects.json", "service~complete~rgw.objects.json", "unit~inputs~gateway-objects.json"):
         assert PLACEHOLDER in json.dumps(markers.read(name)), name
 
 
@@ -169,17 +169,17 @@ def test_sts_replay_compares_the_stored_key_and_applies_nothing(tmp_path):
     markers = gateway.markers_for(tmp_path, request)
     monitor = gateway.images_held(ldap.LDAPMonitor(request))
     apply_sts(monitor, markers)
-    os.unlink(os.path.join(markers.path, "service-rgw.objects-complete.json"))
+    os.unlink(os.path.join(markers.path, "service~complete~rgw.objects.json"))
     monitor.mutations.clear()
     assert sts_worker(monitor, markers, "gateway_service").gateway_service() == {"changed": False}
-    assert monitor.mutations == [] and markers.read("service-rgw.objects-complete.json") is not None
+    assert monitor.mutations == [] and markers.read("service~complete~rgw.objects.json") is not None
 
 
 @pytest.mark.parametrize("phase, stored", [("gateway_service", OTHER_KEY), ("observe", "short"), ("observe", "sixteen-chars-x!")])
 def test_a_stored_key_other_than_the_bound_one_refuses_redacted(tmp_path, served, phase, stored):
     markers, monitor = ready_sts(tmp_path)
     monitor.specs["rgw.objects"]["spec"]["config"]["rgw_sts_key"] = stored
-    os.unlink(os.path.join(markers.path, "service-rgw.objects-complete.json"))
+    os.unlink(os.path.join(markers.path, "service~complete~rgw.objects.json"))
     monitor.mutations.clear()
     with pytest.raises(ceph_native.NativeFailure, match="^object-auth-credential$") as caught:
         native = sts_worker(monitor, markers, phase)
@@ -243,7 +243,7 @@ def test_a_foreign_sts_key_before_the_first_attempt_refuses_by_name_only(tmp_pat
     with pytest.raises(ceph_native.NativeFailure, match="^object-auth-config$") as caught:
         sts_worker(monitor, markers, "gateway_service").gateway_service()
     assert caught.value.native_error["cause"] == "rgw_sts_key at client.rgw.objects" and not leaked(json.dumps(caught.value.native_error))
-    assert markers.read("service-rgw.objects-attempt.json") is None and monitor.mutations == []
+    assert markers.read("service~attempt~rgw.objects.json") is None and monitor.mutations == []
 
 
 class FailingShow(ldap.LDAPMonitor):

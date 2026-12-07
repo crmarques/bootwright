@@ -122,9 +122,9 @@ def worker(world, subvolume=None):
     request.update(action="subvolume", subvolume=subvolume or sub_value())
     marks = fs_fixtures.Markers(world)
     for name, identifier in fs_fixtures.POOL_IDS.items():
-        marks.records.update({"pool-owner~" + name + ".json": {"name": name}, "pool-id~" + name + ".json": {"id": identifier}})
-    marks.records.update({"filesystem-files.json": fs_fixtures.fs_value(groups=[fs_fixtures.group_value()]), "filesystem-id.files.json": {"id": 7},
-                          "group.files.csi.json": fs_fixtures.group_value()})
+        marks.records.update({"pool~owner~" + name + ".json": {"name": name}, "pool~id~" + name + ".json": {"id": identifier}})
+    marks.records.update({"filesystem~owner~files.json": fs_fixtures.fs_value(groups=[fs_fixtures.group_value()]), "filesystem~id~files.json": {"id": 7},
+                          "subvolume-group~owner~a6e94082b5b2945511e3c108d5293a1e07690e777f6e628f5ddc2b42b78ac3c2.json": fs_fixtures.group_value()})
     native = tunnel_native.custody_held(ceph_native_resources.ResourceWorker(request, "node-1", run=world.run, markers=marks))
     clock = [0.0]
     native.clock, native.pause = lambda: clock[0], lambda seconds: clock.__setitem__(0, clock[0] + seconds)
@@ -154,7 +154,7 @@ def test_subvolume_absence_proved_before_create():
     native, marks = worker(world)
     with pytest.raises(ceph_native.Refusal, match="^foreign-subvolume$"):
         native.subvolume()
-    assert world.mutations == [] and not any(name.startswith("subvolume") for name in marks.records)
+    assert world.mutations == [] and not any(name.startswith("subvolume~") for name in marks.records)
     assert volume_commands(world) == [("fs", "subvolume", "ls", "files")]
 
 
@@ -169,10 +169,10 @@ def test_subvolume_create_argv_explicit(subvolume, argv):
     native, marks = worker(world, subvolume)
     assert native.subvolume() == {"changed": True}
     assert creates(world) == [argv]
-    assert marks.records["subvolume-path.docs.json"] == {"path": "/volumes/" + (subvolume["group"] or "_nogroup") + "/docs/" + UUIDS[0]}
+    assert marks.records["subvolume~path~docs.json"] == {"path": "/volumes/" + (subvolume["group"] or "_nogroup") + "/docs/" + UUIDS[0]}
     assert all("_nogroup" not in command for command in world.log)
     ready, evidence = observe(native)
-    assert ready is True and evidence["resource"] == {"id": UUIDS[0], "path": marks.records["subvolume-path.docs.json"]["path"]}
+    assert ready is True and evidence["resource"] == {"id": UUIDS[0], "path": marks.records["subvolume~path~docs.json"]["path"]}
     assert native.subvolume() == {"changed": False} and len(creates(world)) == 1
 
 
@@ -180,12 +180,12 @@ def test_subvolume_attempt_written_before_create():
     world = World()
     native, marks = worker(world)
     seen = []
-    world.on_create = lambda: seen.append(marks.records.get("subvolume-attempt.docs.json"))
+    world.on_create = lambda: seen.append(marks.records.get("subvolume~attempt~docs.json"))
     native.subvolume()
     assert seen == [attempt(sub_value())]
     order = world.mutations
-    assert order.index(("write", "subvolume-docs.json")) < order.index(("write", "subvolume-attempt.docs.json")) < order.index(creates(world)[0])
-    assert order.index(creates(world)[0]) < order.index(("write", "subvolume-path.docs.json"))
+    assert order.index(("write", "subvolume~owner~docs.json")) < order.index(("write", "subvolume~attempt~docs.json")) < order.index(creates(world)[0])
+    assert order.index(creates(world)[0]) < order.index(("write", "subvolume~path~docs.json"))
 
 
 @pytest.mark.parametrize("case,reason", [("adopt", None), ("no-attempt", "foreign-subvolume"), ("other-uid", "subvolume-identity")])
@@ -193,9 +193,9 @@ def test_subvolume_lost_reply_adopts_via_attempt_and_path(case, reason):
     world = World()
     world.existing(sub_value(), uid=1000 if case == "other-uid" else 0)
     native, marks = worker(world)
-    marks.records["subvolume-docs.json"] = sub_value()
+    marks.records["subvolume~owner~docs.json"] = sub_value()
     if case != "no-attempt":
-        marks.records["subvolume-attempt.docs.json"] = attempt(sub_value())
+        marks.records["subvolume~attempt~docs.json"] = attempt(sub_value())
     if case == "no-attempt":
         with pytest.raises(ceph_native.Refusal, match="^subvolume-identity$"):
             observe(native)
@@ -205,10 +205,10 @@ def test_subvolume_lost_reply_adopts_via_attempt_and_path(case, reason):
     if reason is not None:
         with pytest.raises(ceph_native.Refusal, match="^" + reason + "$"):
             native.subvolume()
-        assert "subvolume-path.docs.json" not in marks.records and [item for item in world.mutations if item[0] != "write"] == []
+        assert "subvolume~path~docs.json" not in marks.records and [item for item in world.mutations if item[0] != "write"] == []
         return
     assert native.subvolume() == {"changed": True} and creates(world) == []
-    assert marks.records["subvolume-path.docs.json"] == {"path": "/volumes/_nogroup/docs/" + UUIDS[0]}
+    assert marks.records["subvolume~path~docs.json"] == {"path": "/volumes/_nogroup/docs/" + UUIDS[0]}
     assert world.subvolumes[("", "docs")]["metadata"] == {"bootwright-owner": OWNER}
     assert observe(native)[0] is True
 
@@ -218,12 +218,12 @@ def test_subvolume_first_create_under_umask_is_created_once_more():
     native, marks = worker(world, sub_value(mode="777"))
     assert native.subvolume() == {"changed": True}
     assert len(creates(world)) == 2 and creates(world)[0] == creates(world)[1]
-    assert world.mutations.index(creates(world)[1]) < world.mutations.index(("write", "subvolume-path.docs.json"))
+    assert world.mutations.index(creates(world)[1]) < world.mutations.index(("write", "subvolume~path~docs.json"))
     assert world.subvolumes[("", "docs")]["info"]["mode"] & 0o7777 == 0o777 and observe(native)[0] is True
     world.subvolumes[("", "docs")]["info"]["mode"] = 0o40755
     assert observe(native)[0] is False
     assert native.subvolume() == {"changed": False} and len(creates(world)) == 2
-    assert marks.records["subvolume-path.docs.json"]["path"].endswith(UUIDS[0])
+    assert marks.records["subvolume~path~docs.json"]["path"].endswith(UUIDS[0])
 
 
 def test_subvolume_owner_metadata_verified():
@@ -270,7 +270,7 @@ def test_subvolume_recorded_but_gone_refuses_identity():
     assert len(creates(world)) == 1
     ready, evidence = observe(native)
     assert ready is False and evidence["owned"] and evidence["exists"] and evidence["resource"] == {"id": "", "path": ""}
-    assert marks.records["subvolume-path.docs.json"]["path"].endswith(UUIDS[0])
+    assert marks.records["subvolume~path~docs.json"]["path"].endswith(UUIDS[0])
 
 
 def test_subvolume_recorded_path_differs_refuses_identity():
@@ -284,7 +284,7 @@ def test_subvolume_recorded_path_differs_refuses_identity():
     assert [item for item in world.mutations[len(before):] if item[0] != "write"] == [] and world.subvolumes[("", "docs")]["metadata"] == {}
     with pytest.raises(ceph_native.Refusal, match="^subvolume-identity$"):
         observe(native)
-    assert marks.records["subvolume-path.docs.json"]["path"].endswith(UUIDS[0])
+    assert marks.records["subvolume~path~docs.json"]["path"].endswith(UUIDS[0])
 
 
 def test_subvolume_observe_requires_the_recorded_fscid():
@@ -292,7 +292,7 @@ def test_subvolume_observe_requires_the_recorded_fscid():
     native, marks = worker(world)
     native.subvolume()
     assert observe(native)[0] is True
-    marks.records["filesystem-id.files.json"] = {"id": 8}
+    marks.records["filesystem~id~files.json"] = {"id": 8}
     ready, evidence = observe(native)
     assert ready is False and evidence["resource"]["id"] == UUIDS[0]
 
@@ -303,7 +303,7 @@ def test_subvolume_observe_refuses_a_foreign_subvolume():
     native, marks = worker(world)
     with pytest.raises(ceph_native.Refusal, match="^foreign-subvolume$"):
         observe(native)
-    assert world.mutations == [] and not any(name.startswith("subvolume") for name in marks.records)
+    assert world.mutations == [] and not any(name.startswith("subvolume~") for name in marks.records)
 
 
 @pytest.mark.parametrize("case,reason", [("filesystem-marker", "filesystem-identity"), ("fscid", "filesystem-identity"),
@@ -314,13 +314,13 @@ def test_subvolume_parent_proved_before_any_subvolume_command(case, reason):
     subvolume = sub_value(group="csi", pool="cephfs-extra" if case == "unattached" else "cephfs-data")
     native, marks = worker(world, subvolume)
     if case == "filesystem-marker":
-        del marks.records["filesystem-files.json"]
+        del marks.records["filesystem~owner~files.json"]
     elif case == "fscid":
-        marks.records["filesystem-id.files.json"] = {"id": 8}
+        marks.records["filesystem~id~files.json"] = {"id": 8}
     elif case == "group-marker":
-        del marks.records["group.files.csi.json"]
+        del marks.records["subvolume-group~owner~a6e94082b5b2945511e3c108d5293a1e07690e777f6e628f5ddc2b42b78ac3c2.json"]
     elif case == "unowned-pool":
-        del marks.records["pool-id~cephfs-data.json"]
+        del marks.records["pool~id~cephfs-data.json"]
     elif case == "group-gone":
         del world.groups["csi"]
     with pytest.raises(ceph_native.Refusal, match="^" + reason + "$"):
@@ -331,7 +331,7 @@ def test_subvolume_parent_proved_before_any_subvolume_command(case, reason):
 def test_subvolume_marker_of_another_value_refuses_identity():
     world = World()
     native, marks = worker(world)
-    marks.records["subvolume-docs.json"] = sub_value(uid=5)
+    marks.records["subvolume~owner~docs.json"] = sub_value(uid=5)
     with pytest.raises(ceph_native.Refusal, match="^subvolume-identity$"):
         native.subvolume()
     with pytest.raises(ceph_native.Refusal, match="^subvolume-identity$"):
@@ -363,7 +363,7 @@ def test_subvolume_unfinished_reports_owned_mark_partial():
     native.daemons = lambda: []
     evidence = native.observe()
     assert not evidence["owned"] and not evidence["exists"] and not evidence["partial"]
-    marks.records["subvolume-docs.json"] = sub_value()
+    marks.records["subvolume~owner~docs.json"] = sub_value()
     evidence = native.observe()
     assert evidence["owned"] and evidence["exists"] and evidence["partial"] and not evidence["ready"]
     assert volume_commands(world) == []

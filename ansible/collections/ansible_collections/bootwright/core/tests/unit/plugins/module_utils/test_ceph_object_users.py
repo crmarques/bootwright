@@ -38,9 +38,9 @@ class Markers:
         self.records = {}
 
     def owned(self):
-        return "owner.json" in self.records
+        return "cluster~owner.json" in self.records
 
-    def read(self, name="owner.json"):
+    def read(self, name="cluster~owner.json"):
         return copy.deepcopy(self.records.get(name))
 
     def write(self, name, value):
@@ -129,8 +129,8 @@ def ready(root):
     del root
     request = gateway.gateway_request()
     markers = Markers(request)
-    markers.write("owner.json", ceph_native.marker_identity(request))
-    markers.write("bootstrap-scope.json", gateway.scope(request))
+    markers.write("cluster~owner.json", ceph_native.marker_identity(request))
+    markers.write("bootstrap~scope.json", gateway.scope(request))
     cluster = Cluster(request)
     for phase in ("gateway_zone", "gateway_placement"):
         getattr(gateway.worker(cluster, markers), phase)()
@@ -151,7 +151,7 @@ def material(access=ACCESS, secret=SECRET):
 
 
 def held(root):
-    return (root / "object-user-material-app-writer.json").read_bytes()
+    return (root / "object-user-custody~material~app-writer.json").read_bytes()
 
 
 def creates(cluster):
@@ -167,8 +167,8 @@ def test_user_is_created_once_without_any_key_argument_and_its_pair_retained(rea
     assert held(root) == material().encode()
     intent = {"owner": gateway.OWNER, "fsid": gateway.FSID, "gateway": "objects", "user": "app-writer", "displayName": "App writer",
               "realm": "objects", "zoneGroup": "objects", "zone": "objects"}
-    assert markers.read("object-user-intent.app-writer.json") == intent == markers.read("object-user-attempt.app-writer.json")
-    assert markers.read("object-user-complete.app-writer.json") == intent
+    assert markers.read("object-user~intent~app-writer.json") == intent == markers.read("object-user~attempt~app-writer.json")
+    assert markers.read("object-user~complete~app-writer.json") == intent
     assert user_worker(cluster, markers).object_user() == {"changed": False, "private": material()}
     assert len(creates(cluster)) == 1
 
@@ -178,7 +178,7 @@ def test_attempt_record_precedes_the_create_and_custody_follows_it(ready):
     seen = []
     cluster.after_create = lambda: seen.append(sorted(markers.records))
     user_worker(cluster, markers).object_user()
-    assert "object-user-attempt.app-writer.json" in seen[0]
+    assert "object-user~attempt~app-writer.json" in seen[0]
     assert not any(name.startswith("object-user-reserved-") or name.startswith("object-user-id-") for name in seen[0])
 
 

@@ -2,8 +2,6 @@ package ceph
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -26,8 +24,7 @@ const (
 )
 
 func SMBContentDigest() string {
-	d := sha256.Sum256([]byte(SMBImplementation + "\x00" + SMBVersion + "\x00" + SMBEvidenceVersion + "\x00" + PhysicalRetirementImplementation))
-	return hex.EncodeToString(d[:])
+	return reconciliation.ContentDigestOf(SMBImplementation, SMBVersion, SMBEvidenceVersion, PhysicalRetirementImplementation, "disjoint-ceph-journal-keys-v1")
 }
 
 func SMBBlockID(object string) string { return reconciliation.BlockIdentity("ceph-smb-", object) }

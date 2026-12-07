@@ -142,8 +142,8 @@ def contained_normalization(monkeypatch):
 def markers_for(tmp_path, request):
     markers = ceph_native.Markers(request, root=str(tmp_path))
     os.makedirs(markers.path, mode=0o700)
-    markers.write("owner.json", ceph_native.marker_identity(request))
-    markers.write("bootstrap-scope.json", scope(request))
+    markers.write("cluster~owner.json", ceph_native.marker_identity(request))
+    markers.write("bootstrap~scope.json", scope(request))
     return markers
 
 
@@ -169,14 +169,14 @@ def scope(request):
 def seed_records(markers, request, complete=False):
     """What an earlier attempt of this unit retained: its inputs record, the `.nfs` claim and each attempt."""
     groups = [[document] for document in request["service"]["documents"]]
-    markers.write("unit-nfs-files-inputs.json", {"version": "ceph-service-inputs-v1", "services": groups,
-                                                 "scope": {"owner": OWNER, "fsid": FSID, "image": request["image"], "inputs": groups}})
-    markers.write("nfs-pool.json", {"owner": OWNER, "fsid": FSID, "pool": ".nfs"})
+    markers.write("unit~inputs~unit-nfs-files.json", {"version": "ceph-service-inputs-v1", "services": groups,
+                                                      "scope": {"owner": OWNER, "fsid": FSID, "image": request["image"], "inputs": groups}})
+    markers.write("nfs-pool~owner.json", {"owner": OWNER, "fsid": FSID, "pool": ".nfs"})
     for document in request["service"]["documents"]:
         intent = {"scope": scope(request), "service": document}
-        markers.write("service-" + name_of(document) + "-attempt.json", intent)
+        markers.write("service~attempt~" + name_of(document) + ".json", intent)
         if complete:
-            markers.write("service-" + name_of(document) + "-complete.json", intent)
+            markers.write("service~complete~" + name_of(document) + ".json", intent)
 
 
 def daemon(request, kind, service, host, identifier, status=1):
@@ -189,18 +189,18 @@ def test_nfs_unit_applies_nfs_and_ingress_in_one_batch(tmp_path):
     request = unit_request("haproxy")
     markers = markers_for(tmp_path, request)
     monitor = Monitor(request)
-    names = ["service-ingress.nfs.files", "service-nfs.files"]
+    names = ["ingress.nfs.files", "nfs.files"]
     seen = []
     monitor.on_apply = lambda: seen.append(records(markers))
     assert worker(monitor, markers).unit() == {"changed": True}
     assert monitor.mutations == [("orch", "apply", "-i", "-")]
     assert [[name_of(value) for value in batch] for batch in monitor.batches] == [["ingress.nfs.files", "nfs.files"]]
     assert monitor.batches[0] == request["service"]["documents"]
-    assert all(name + "-attempt.json" in seen[0] and name + "-complete.json" not in seen[0] for name in names)
-    assert all(name + "-complete.json" in records(markers) for name in names)
-    assert markers.read("nfs-pool.json") == {"owner": OWNER, "fsid": FSID, "pool": ".nfs"}
-    assert markers.read("nfs-pool-id.json") == {"id": 9}
-    assert "nfs-pool.json" in seen[0]
+    assert all(f"service~attempt~{name}.json" in seen[0] and f"service~complete~{name}.json" not in seen[0] for name in names)
+    assert all(f"service~complete~{name}.json" in records(markers) for name in names)
+    assert markers.read("nfs-pool~owner.json") == {"owner": OWNER, "fsid": FSID, "pool": ".nfs"}
+    assert markers.read("nfs-pool~id.json") == {"id": 9}
+    assert "nfs-pool~owner.json" in seen[0]
 
 
 def test_nfs_unit_direct_mode_applies_only_the_nfs_document(tmp_path):
@@ -318,7 +318,7 @@ def test_nfs_unit_replay_after_marker_before_apply(tmp_path):
     monitor = Monitor(request)
     assert worker(monitor, markers).unit() == {"changed": True}
     assert len(monitor.batches) == 1 and [name_of(value) for value in monitor.batches[0]] == ["ingress.nfs.files", "nfs.files"]
-    assert all("service-" + name + "-complete.json" in records(markers) for name in ("ingress.nfs.files", "nfs.files"))
+    assert all("service~complete~" + name + ".json" in records(markers) for name in ("ingress.nfs.files", "nfs.files"))
 
 
 def test_nfs_unit_replay_after_apply_before_readiness(tmp_path):
@@ -330,7 +330,7 @@ def test_nfs_unit_replay_after_apply_before_readiness(tmp_path):
     monitor.clusters = ["files"]
     assert worker(monitor, markers).unit() == {"changed": False}
     assert monitor.mutations == []
-    assert markers.read("nfs-pool-id.json") == {"id": 9}
+    assert markers.read("nfs-pool~id.json") == {"id": 9}
     monitor.running = [daemon(request, kind, "ingress.nfs.files", host, "nfs.files." + host + ".abcdef")
                        for kind in ("haproxy", "keepalived") for host in ("node-1", "node-2")]
     monitor.running += [daemon(request, "nfs", "nfs.files", host, "files." + str(i) + ".0." + host + ".abcdef") for i, host in enumerate(("node-1", "node-2"))]
@@ -422,7 +422,7 @@ def test_nfs_unit_refuses_a_replaced_nfs_pool(tmp_path):
     request = unit_request("haproxy")
     markers = markers_for(tmp_path, request)
     seed_records(markers, request, complete=True)
-    markers.write("nfs-pool-id.json", {"id": 7})
+    markers.write("nfs-pool~id.json", {"id": 7})
     specs = {name_of(document): document for document in request["service"]["documents"]}
     monitor = Monitor(request, pools=[nfs_pool(9)], specs=specs)
     with pytest.raises(ceph_native.Refusal, match="^nfs-pool-foreign$"):
@@ -499,16 +499,16 @@ def test_nfs_unit_readiness_needs_the_cluster_listed_by_the_nfs_module(tmp_path)
 
 def test_nfs_unit_readiness_needs_the_recorded_pool_identity(tmp_path):
     markers, monitor = ready_unit(tmp_path)
-    os.remove(os.path.join(markers.path, "nfs-pool-id.json"))
+    os.remove(os.path.join(markers.path, "nfs-pool~id.json"))
     before = records(markers)
     assert observe(monitor, markers)[0] is False
-    assert records(markers) == before and markers.read("nfs-pool-id.json") is None
+    assert records(markers) == before and markers.read("nfs-pool~id.json") is None
     assert monitor.mutations == [("orch", "apply", "-i", "-")]
 
 
 def test_nfs_unit_observation_refuses_an_unclaimed_nfs_pool(tmp_path):
     markers, monitor = ready_unit(tmp_path)
-    os.remove(os.path.join(markers.path, "nfs-pool.json"))
+    os.remove(os.path.join(markers.path, "nfs-pool~owner.json"))
     before = records(markers)
     with pytest.raises(ceph_native.Refusal, match="^nfs-pool-foreign$"):
         observe(monitor, markers)
@@ -518,14 +518,14 @@ def test_nfs_unit_observation_refuses_an_unclaimed_nfs_pool(tmp_path):
 def test_nfs_unit_settle_waits_for_the_nfs_application(tmp_path):
     request = unit_request("direct")
     markers = markers_for(tmp_path, request)
-    markers.write("nfs-pool.json", {"owner": OWNER, "fsid": FSID, "pool": ".nfs"})
+    markers.write("nfs-pool~owner.json", {"owner": OWNER, "fsid": FSID, "pool": ".nfs"})
     monitor = Monitor(request, pools=[nfs_pool(9, application=False)], creates_pool=False)
     native = worker(monitor, markers)
     ticks = iter(range(0, 10000, 5))
     native.clock = lambda: next(ticks)
     with pytest.raises(ceph_native.Refusal, match="^not-ready$"):
         ceph_native_nfs.settle(native, request["service"])
-    assert markers.read("nfs-pool-id.json") is None
+    assert markers.read("nfs-pool~id.json") is None
     assert monitor.log.count(("osd", "pool", "ls", "detail")) > 1 and monitor.mutations == []
 
 
@@ -558,7 +558,7 @@ def test_nfs_unit_readiness_needs_the_nfs_application_on_the_recorded_pool(tmp_p
     monitor.pools[0]["application_metadata"] = {}
     before = records(markers)
     assert observe(monitor, markers)[0] is False
-    assert records(markers) == before and markers.read("nfs-pool-id.json") == {"id": 9}
+    assert records(markers) == before and markers.read("nfs-pool~id.json") == {"id": 9}
     assert monitor.mutations == [("orch", "apply", "-i", "-")]
 
 
@@ -566,7 +566,7 @@ def test_nfs_unit_readiness_needs_every_completion_record(tmp_path):
     request = unit_request("haproxy")
     markers = markers_for(tmp_path, request)
     seed_records(markers, request)
-    markers.write("nfs-pool-id.json", {"id": 9})
+    markers.write("nfs-pool~id.json", {"id": 9})
     specs = {name_of(document): document for document in request["service"]["documents"]}
     monitor = Monitor(request, pools=[nfs_pool(9)], specs=specs)
     monitor.clusters = ["files"]
@@ -608,11 +608,11 @@ def test_nfs_unit_refuses_a_service_record_that_is_not_its_intent(tmp_path, reco
     if record == "foreign attempt":
         seed_records(markers, request)
         other = dict(request["service"]["documents"][1], spec={"port": 2049})
-        os.remove(os.path.join(markers.path, "service-nfs.files-attempt.json"))
-        markers.write("service-nfs.files-attempt.json", {"scope": scope(request), "service": other})
+        os.remove(os.path.join(markers.path, "service~attempt~nfs.files.json"))
+        markers.write("service~attempt~nfs.files.json", {"scope": scope(request), "service": other})
     else:
         seed_records(markers, request, complete=True)
-        os.remove(os.path.join(markers.path, "service-nfs.files-attempt.json"))
+        os.remove(os.path.join(markers.path, "service~attempt~nfs.files.json"))
         specs = {name_of(document): document for document in request["service"]["documents"]}
     before = records(markers)
     monitor = Monitor(request, specs=specs)
@@ -831,7 +831,7 @@ def test_nfs_unit_declares_again_across_a_manager_restart(tmp_path, stores):
     assert state["fired"] == 1
     assert monitor.mutations.count(("orch", "apply", "-i", "-")) == (2 if stores else 1)
     assert monitor.batches == [request["service"]["documents"]] * len(monitor.batches)
-    assert all(markers.read("service-" + name_of(value) + "-complete.json") is not None for value in request["service"]["documents"])
+    assert all(markers.read("service~complete~" + name_of(value) + ".json") is not None for value in request["service"]["documents"])
 
 
 def test_nfs_unit_refuses_a_failed_declaration_its_unchanged_manager_answered(tmp_path):
@@ -850,7 +850,7 @@ def test_nfs_unit_refuses_a_failed_declaration_its_unchanged_manager_answered(tm
     with pytest.raises(ceph_native.Refusal, match="^native-command$"):
         worker(monitor, markers).unit()
     assert len(sent) == 1
-    assert all(markers.read("service-" + name_of(value) + "-complete.json") is None for value in request["service"]["documents"])
+    assert all(markers.read("service~complete~" + name_of(value) + ".json") is None for value in request["service"]["documents"])
 
 
 NO_ORCHESTRATOR = b"Error ENOENT: No orchestrator configured (try `ceph orch set backend`)"
@@ -890,7 +890,7 @@ def test_nfs_unit_declares_again_while_its_unchanged_manager_loads_the_orchestra
     assert worker(monitor, markers).unit() == {"changed": True}
     assert state["applies"] == 2 and state["loads"] == 0
     assert monitor.mutations.count(("orch", "apply", "-i", "-")) == 1
-    assert all(markers.read("service-" + name_of(value) + "-complete.json") is not None for value in request["service"]["documents"])
+    assert all(markers.read("service~complete~" + name_of(value) + ".json") is not None for value in request["service"]["documents"])
 
 
 def test_nfs_unit_refuses_at_the_manager_wait_when_the_orchestrator_never_answers(tmp_path):
@@ -915,7 +915,7 @@ def test_nfs_unit_refuses_a_declaration_once_a_first_unread_manager_settles(tmp_
     with pytest.raises(ceph_native.Refusal, match="^native-command$"):
         native.unit()
     assert state["dumps"] >= 2 and state["applies"] == 2 and native.clock() == 2 * ceph_native.MANAGER_INTERVAL
-    assert all(markers.read("service-" + name_of(value) + "-complete.json") is None for value in request["service"]["documents"])
+    assert all(markers.read("service~complete~" + name_of(value) + ".json") is None for value in request["service"]["documents"])
 
 
 def test_nfs_unit_declaration_wait_ends_every_command_by_its_deadline(tmp_path):

@@ -184,7 +184,7 @@ class Markers:
     def owned():
         return True
 
-    def read(self, name="owner.json"):
+    def read(self, name="cluster~owner.json"):
         return self.records.get(name)
 
     def write(self, name, value):
@@ -200,7 +200,7 @@ def worker(world, filesystem=None, mds_count=None, service_id="files"):
     request.update(action="filesystem", filesystem=filesystem or fs_value())
     marks = Markers(world)
     for name, identifier in POOL_IDS.items():
-        marks.records.update({"pool-owner~" + name + ".json": {"name": name}, "pool-id~" + name + ".json": {"id": identifier}})
+        marks.records.update({"pool~owner~" + name + ".json": {"name": name}, "pool~id~" + name + ".json": {"id": identifier}})
     return tunnel_native.custody_held(ceph_native_resources.ResourceWorker(request, "node-1", run=world.run, markers=marks)), marks
 
 
@@ -227,9 +227,9 @@ def test_fs_new_argv_uses_set_and_never_force():
     assert native.filesystem() == {"changed": True}
     assert effects(world) == [FS_NEW]
     order = world.mutations
-    assert order.index(("write", "filesystem-files.json")) < order.index(("write", "filesystem-attempt.files.json")) < order.index(FS_NEW)
-    assert order.index(FS_NEW) < order.index(("write", "filesystem-id.files.json"))
-    assert marks.records["filesystem-attempt.files.json"] == attempt(fs_value()) and marks.records["filesystem-id.files.json"] == {"id": 7}
+    assert order.index(("write", "filesystem~owner~files.json")) < order.index(("write", "filesystem~attempt~files.json")) < order.index(FS_NEW)
+    assert order.index(FS_NEW) < order.index(("write", "filesystem~id~files.json"))
+    assert marks.records["filesystem~attempt~files.json"] == attempt(fs_value()) and marks.records["filesystem~id~files.json"] == {"id": 7}
     ready, evidence = observe(native)
     assert ready is True and evidence["resource"] == {"id": "7", "path": ""} and evidence["owned"] and evidence["exists"]
     assert native.filesystem() == {"changed": False} and effects(world) == [FS_NEW]
@@ -266,18 +266,18 @@ def test_fs_new_refuses_when_name_exists_unrecorded(case, reason):
     else:
         world.add_filesystem("files", "cephfs-metadata", "cephfs-data")
     if case != "no-marker":
-        marks.records["filesystem-files.json"] = fs_value()
+        marks.records["filesystem~owner~files.json"] = fs_value()
     if case in ("other-attempt", "other-pools", "adopt"):
-        marks.records["filesystem-attempt.files.json"] = attempt(fs_value(activeCount=2) if case == "other-attempt" else fs_value())
+        marks.records["filesystem~attempt~files.json"] = attempt(fs_value(activeCount=2) if case == "other-attempt" else fs_value())
     before = len(marks.writes)
     if reason is None:
         assert native.filesystem() == {"changed": True}
-        assert marks.records["filesystem-id.files.json"] == {"id": 7} and effects(world) == []
+        assert marks.records["filesystem~id~files.json"] == {"id": 7} and effects(world) == []
         assert observe(native)[0] is True
         return
     with pytest.raises(ceph_native.Refusal, match="^" + reason + "$"):
         native.filesystem()
-    assert "filesystem-id.files.json" not in marks.records and effects(world) == []
+    assert "filesystem~id~files.json" not in marks.records and effects(world) == []
     if case == "no-marker":
         assert len(marks.writes) == before == 0
 
@@ -374,7 +374,7 @@ def test_fs_wait_ready_requires_active_ranks_and_replay(change):
     elif change == "flag":
         entry["mdsmap"]["flags_state"]["allow_standby_replay"] = False
     entry["mdsmap"]["info"] = infos
-    marks.records.update({"filesystem-files.json": filesystem, "filesystem-id.files.json": {"id": 7}})
+    marks.records.update({"filesystem~owner~files.json": filesystem, "filesystem~id~files.json": {"id": 7}})
     ready, evidence = observe(native)
     assert ready is (change is None) and evidence["resource"] == {"id": "7", "path": ""}
     assert native.filesystem_ranks() == {"active": change not in ("replay-state", "foreign-active")}
@@ -390,7 +390,7 @@ def test_fs_wait_ready_counts_bound_standbys_against_wanted(standbys, ready):
     world.standbys = [{"name": mds_name("node-" + str(index + 2), service=service), "rank": -1, "state": "up:standby"}
                       for index, service in enumerate(standbys)]
     entry["mdsmap"]["info"] = {"gid_1": {"name": mds_name("node-1"), "rank": 0, "state": "up:active"}}
-    marks.records.update({"filesystem-files.json": filesystem, "filesystem-id.files.json": {"id": 7}})
+    marks.records.update({"filesystem~owner~files.json": filesystem, "filesystem~id~files.json": {"id": 7}})
     assert observe(native)[0] is ready
     assert native.filesystem_ranks() == {"active": True}
 
@@ -399,10 +399,10 @@ def test_fs_observe_lost_reply_is_unfinished_and_identity_changes_refuse():
     world = World()
     native, marks = worker(world)
     world.add_filesystem("files", "cephfs-metadata", "cephfs-data")
-    marks.records.update({"filesystem-files.json": fs_value(), "filesystem-attempt.files.json": attempt(fs_value())})
+    marks.records.update({"filesystem~owner~files.json": fs_value(), "filesystem~attempt~files.json": attempt(fs_value())})
     ready, evidence = observe(native)
     assert ready is False and evidence["resource"] == {"id": "", "path": ""} and evidence["owned"] and evidence["exists"]
-    marks.records["filesystem-id.files.json"] = {"id": 8}
+    marks.records["filesystem~id~files.json"] = {"id": 8}
     for call in (observe, lambda value: value.filesystem(), lambda value: value.filesystem_ranks()):
         with pytest.raises(ceph_native.Refusal, match="^filesystem-identity$"):
             call(native)
@@ -416,11 +416,11 @@ def test_fs_observe_lost_reply_is_unfinished_and_identity_changes_refuse():
 def test_fs_declared_change_refuses_identity_and_unowned_entry_refuses_foreign():
     world = World()
     native, marks = worker(world, fs_value(activeCount=2))
-    marks.records["filesystem-files.json"] = fs_value()
+    marks.records["filesystem~owner~files.json"] = fs_value()
     for call in (observe, lambda value: value.filesystem()):
         with pytest.raises(ceph_native.Refusal, match="^filesystem-identity$"):
             call(native)
-    del marks.records["filesystem-files.json"]
+    del marks.records["filesystem~owner~files.json"]
     world.add_filesystem("files", "cephfs-metadata", "cephfs-data")
     with pytest.raises(ceph_native.Refusal, match="^foreign-filesystem$"):
         observe(native)
@@ -442,13 +442,13 @@ def test_group_create_only_after_absence_proof():
     native.filesystem()
     with pytest.raises(ceph_native.Refusal, match="^foreign-subvolume-group$"):
         native.filesystem_groups()
-    assert "group.files.csi.json" not in marks.records and effects(world) == [FS_NEW]
+    assert "subvolume-group~owner~a6e94082b5b2945511e3c108d5293a1e07690e777f6e628f5ddc2b42b78ac3c2.json" not in marks.records and effects(world) == [FS_NEW]
     with pytest.raises(ceph_native.Refusal, match="^foreign-subvolume-group$"):
         observe(native)
-    marks.records["group.files.csi.json"] = group_value()
+    marks.records["subvolume-group~owner~a6e94082b5b2945511e3c108d5293a1e07690e777f6e628f5ddc2b42b78ac3c2.json"] = group_value()
     with pytest.raises(ceph_native.Refusal, match="^foreign-subvolume-group$"):
         native.filesystem_groups()
-    marks.records["group-attempt.files.csi.json"] = group_attempt(group_value())
+    marks.records["subvolume-group~attempt~a6e94082b5b2945511e3c108d5293a1e07690e777f6e628f5ddc2b42b78ac3c2.json"] = group_attempt(group_value())
     assert native.filesystem_groups() == {"changed": False} and effects(world) == [FS_NEW]
     assert observe(native)[0] is True
 
@@ -466,8 +466,10 @@ def test_group_create_passes_all_values_explicitly(group, argv):
     creates = [command for command in effects(world) if command[:3] == ("fs", "subvolumegroup", "create")]
     assert creates == [("fs", "subvolumegroup", "create", "files", group["name"]) + argv]
     order = world.mutations
-    assert order.index(("write", "group.files.csi.json")) < order.index(("write", "group-attempt.files.csi.json")) < order.index(creates[0])
-    assert marks.records["group-attempt.files.csi.json"] == group_attempt(group)
+    identity = "a6e94082b5b2945511e3c108d5293a1e07690e777f6e628f5ddc2b42b78ac3c2"
+    owner, attempt = (order.index(("write", f"subvolume-group~{record}~{identity}.json")) for record in ("owner", "attempt"))
+    assert owner < attempt < order.index(creates[0])
+    assert marks.records["subvolume-group~attempt~a6e94082b5b2945511e3c108d5293a1e07690e777f6e628f5ddc2b42b78ac3c2.json"] == group_attempt(group)
     assert observe(native)[0] is True
     assert native.filesystem_groups() == {"changed": False} and len(effects(world)) == len(creates) + 2
 
@@ -517,11 +519,11 @@ def test_groups_prove_the_owned_filesystem_before_any_group_command(case, reason
         world.standbys = [{"name": mds_name("node-3"), "rank": -1, "state": "up:standby"}]
         world.add_filesystem("files", "cephfs-metadata", "cephfs-data", fscid=9)
     elif case == "other-id":
-        marks.records["filesystem-id.files.json"] = {"id": 8}
+        marks.records["filesystem~id~files.json"] = {"id": 8}
     elif case == "gone":
         world.filesystems.clear()
     else:
-        del marks.records["filesystem-files.json"]
+        del marks.records["filesystem~owner~files.json"]
     world.log.clear()
     before = list(marks.writes)
     with pytest.raises(ceph_native.Refusal, match="^" + reason + "$"):

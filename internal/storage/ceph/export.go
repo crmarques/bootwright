@@ -2,8 +2,6 @@ package ceph
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/netip"
 	"slices"
@@ -24,8 +22,7 @@ const ConsumerOutput = "external-details"
 
 func ConsumerBlockID(name string) string { return reconciliation.BlockIdentity("ceph-consumer-", name) }
 func ConsumerContentDigest() string {
-	sum := sha256.Sum256([]byte(ConsumerImplementation + "\x00" + ConsumerVersion + "\x00" + ConsumerEvidenceVersion + "\x00typed-pool-journal"))
-	return hex.EncodeToString(sum[:])
+	return reconciliation.ContentDigestOf(ConsumerImplementation, ConsumerVersion, ConsumerEvidenceVersion, "disjoint-ceph-journal-keys-v1")
 }
 
 type ConsumerGateway struct {

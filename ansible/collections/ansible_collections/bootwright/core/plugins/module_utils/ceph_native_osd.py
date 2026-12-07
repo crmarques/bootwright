@@ -14,6 +14,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import
     CEPH_VOLUME_BLOCK, CEPH_VOLUME_GROUP, DEVICE_IDENTITIES, DEVICE_IDENTITIES_VERSION, DEVICE_TREE, LVM_UUID, NativeFailure, OSD_CLEAR_SECONDS,
     OSD_CLEAR_VERSION, OSD_UUID, Refusal, auxiliary_device_paths, cluster_scope, device_path, lvm_devices_lists, never_booted, require,
     volume_tool_running,
+    journal_key,
 )
 
 
@@ -29,7 +30,7 @@ class Devices:
             and any(s["spec"].get(k) for k in ("encrypted", "tpm2", "db_devices", "wal_devices"))]
         if not services:
             return
-        require(self.worker.markers.owned() and self.worker.markers.read("osd-device-intent.json") == self.worker.osd_device_scope(), "ownership")
+        require(self.worker.markers.owned() and self.worker.markers.read(journal_key("osd-device", "intent")) == self.worker.osd_device_scope(), "ownership")
         physical = self.worker.physical_devices() if physical is None else physical
         observed = self.worker.command(list(DEVICE_TREE))
         output = self.worker.command(["/usr/sbin/lvs", "--reportformat", "json", "--options", "lv_path,lv_uuid,lv_tags,devices"])
@@ -113,7 +114,8 @@ class Devices:
                 "host": self.worker.host["name"], "devices": self.worker.host["devices"], "image": self.worker.request["image"]}
 
     def owned_osd_device(self, actual, item, signatures, device, alias):
-        require(self.worker.markers.owned() and self.worker.markers.read("osd-device-intent.json") == self.worker.osd_device_scope(), "device-not-empty")
+        require(self.worker.markers.owned() and self.worker.markers.read(journal_key("osd-device", "intent")) == self.worker.osd_device_scope(),
+                "device-not-empty")
         require(item.get("fstype") in (None, "", "LVM2_member") and not any(item.get("mountpoints") or []), "device-not-empty")
         require(all(isinstance(value, dict) and value.get("type") == "LVM2_member" for value in signatures), "device-not-empty")
         output = self.worker.command(["/usr/sbin/lvs", "--reportformat", "json", "--options", "lv_path,lv_uuid,lv_tags,devices"])
@@ -242,7 +244,7 @@ class Devices:
     @staticmethod
     def osd_clear_marker(alias, stage=b"clear"):
         """A clear's intent, or with stage b"cleared" its completion: OSD device records keyed by the stable alias, apart from the identity record."""
-        return "osd-device-" + hashlib.sha256(stage + b"\x00" + alias.encode()).hexdigest() + ".json"
+        return journal_key("osd-device", stage.decode("ascii"), hashlib.sha256(alias.encode()).hexdigest())
 
     @classmethod
     def osd_cleared_marker(cls, alias):
@@ -307,11 +309,11 @@ class Devices:
 
     @staticmethod
     def osd_purge_marker(osd):
-        return "osd-device-" + hashlib.sha256(b"purge\x00" + osd.encode()).hexdigest() + ".json"
+        return journal_key("osd-device", "purge", osd)
 
     @staticmethod
     def osd_identity_marker(path):
-        return "osd-device-" + hashlib.sha256(path.encode()).hexdigest() + ".json"
+        return journal_key("osd-device", "identity", hashlib.sha256(path.encode()).hexdigest())
 
     def stable_device_path(self, host, device, *, submission=False):
         """Only the authored immutable physical WWN, the bound alias of a physical serial selection, or qualified QEMU disk identities."""
@@ -353,7 +355,7 @@ class Devices:
     def devices(self):
         physical = self.worker.bound_devices = self.worker.physical_devices()
         self.worker.observed_device_ids, self.worker.osd_clears, self.worker.osd_settled, self.worker.osd_orphans = [], [], [], []
-        if self.worker.markers.owned() and self.worker.markers.read("registry-file.json") is not None:
+        if self.worker.markers.owned() and self.worker.markers.read(journal_key("registry", "file")) is not None:
             self.worker.prove_registry()
         observed = self.worker.command(list(DEVICE_TREE))
         require(isinstance(observed, dict) and isinstance(observed.get("blockdevices"), list), "device-unproved")
@@ -420,7 +422,8 @@ class Devices:
         return {"devices": len(self.worker.host["devices"])}
 
     def completed_auxiliary(self, path, item, signatures, physical):
-        require(self.worker.markers.owned() and self.worker.markers.read("osd-device-intent.json") == self.worker.osd_device_scope(), "device-not-empty")
+        require(self.worker.markers.owned() and self.worker.markers.read(journal_key("osd-device", "intent")) == self.worker.osd_device_scope(),
+                "device-not-empty")
         require(item.get("fstype") in (None, "", "LVM2_member") and not any(item.get("mountpoints") or [])
                 and item.get("children") and all(child.get("type") == "lvm" for child in item["children"])
                 and all(isinstance(value, dict) and value.get("type") == "LVM2_member" for value in signatures), "device-not-empty")
@@ -438,11 +441,11 @@ class Devices:
     def osd_prepare(self):
         require(self.worker.markers.owned(), "ownership")
         scope = self.worker.osd_device_scope()
-        retained = self.worker.markers.read("osd-device-intent.json")
+        retained = self.worker.markers.read(journal_key("osd-device", "intent"))
         require(retained is None or retained == scope, "ownership")
         self.worker.devices()
         if retained is None:
-            self.worker.markers.write("osd-device-intent.json", scope)
+            self.worker.markers.write(journal_key("osd-device", "intent"), scope)
         changed = retained is None
         if self.worker.osd_clears or self.worker.osd_settled:
             self.clear_partial_osds()

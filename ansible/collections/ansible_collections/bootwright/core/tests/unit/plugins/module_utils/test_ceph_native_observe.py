@@ -358,7 +358,7 @@ def test_cache_uid_lends_only_original_authorization_metadata(core_request, monk
     uid = os.getuid()
     value = {"uid": uid, "home": "/home/fixture",
              "line": ceph_native.tunnel_helpers()[0].authorization_line(tunnel_fixtures.public_key(), core_request["owner"])}
-    markers.records["ssh-authorization.json"] = value
+    markers.records["ssh~authorization.json"] = value
     monkeypatch.setattr(ceph_native.pwd, "getpwnam", lambda user: SimpleNamespace(pw_uid=uid, pw_dir="/home/fixture"))
     native.native_source = lambda *args, **kwargs: pytest.fail("observer read private/native authorization content")
     assert native.observer_cache_uid() == uid

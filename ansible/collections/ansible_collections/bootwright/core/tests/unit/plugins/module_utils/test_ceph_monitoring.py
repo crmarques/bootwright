@@ -260,7 +260,7 @@ def test_secret_leaves_reach_stdin_only(tmp_path, normalization):
     assert ready is True and blocking == []
     exposed = [json.dumps(monitor.log), held, recorded(markers).decode(), json.dumps(evidence)]
     assert not any(secret in item for secret in SECRETS for item in exposed)
-    assert markers.read("service-grafana-complete.json")["service"]["spec"]["initial_admin_password"] == "bootwright-bound:/spec/initial_admin_password"
+    assert markers.read("service~complete~grafana.json")["service"]["spec"]["initial_admin_password"] == "bootwright-bound:/spec/initial_admin_password"
     monitor.specs["grafana"]["spec"]["initial_admin_password"] = FOREIGN
     with pytest.raises(ceph_native.NativeFailure, match="^service-credential-foreign$") as caught:
         applying(monitor, markers).unit()
@@ -310,7 +310,7 @@ def test_monitoring_apply_continuation_reuses_material(tmp_path, stored):
     assert applying(monitor, markers).unit() == {"changed": not stored}
     assert len(monitor.stdin) == (1 if stored else 2) and monitor.stdin[-1] == monitor.stdin[0]
     names = [document["service_type"] for document in documents()]
-    assert all(markers.read("service-" + name + "-complete.json") == markers.read("service-" + name + "-attempt.json") for name in names)
+    assert all(markers.read("service~complete~" + name + ".json") == markers.read("service~attempt~" + name + ".json") for name in names)
     assert applying(monitor, markers).unit() == {"changed": False} and len(monitor.stdin) == (1 if stored else 2)
 
 
@@ -348,7 +348,7 @@ def test_export_without_bound_leaves_is_accepted(tmp_path):
     markers = units.markers_for(tmp_path, request)
     monitor = Monitor(request, omit=True)
     assert applying(monitor, markers).unit() == {"changed": True}
-    assert all(name + "-complete.json" in os.listdir(markers.path) for name in ("service-grafana", "service-snmp-gateway"))
+    assert all(f"service~complete~{name}.json" in os.listdir(markers.path) for name in ("grafana", "snmp-gateway"))
     assert applying(monitor, markers).unit() == {"changed": False} and len(monitor.stdin) == 1
     monitor.running = running(request)
     assert observing(monitor, markers)[0] is True
@@ -410,7 +410,7 @@ def reconfigures(monitor):
 
 
 def attempts(markers):
-    return sorted(name for name in os.listdir(markers.path) if name.startswith("manager-ports-"))
+    return sorted(name for name in os.listdir(markers.path) if name.startswith("manager~ports~"))
 
 
 ASKED = {"changed": True, "pending": False}

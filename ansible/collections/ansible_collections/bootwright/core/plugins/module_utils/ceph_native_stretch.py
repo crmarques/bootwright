@@ -34,6 +34,7 @@ import uuid
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
     REGISTRY_NAME, NativeFailure, Refusal, daemon_identity_host, marker_identity, named, registry_directory, registry_exists, registry_read, require,
     tunnel_helpers,
+    journal_key,
 )
 
 STAGES = ("located", "rule-present", "election-connectivity", "stretch-enabled", "verified")
@@ -142,8 +143,8 @@ class Activation:
 
     def journal(self, stage):
         record = {"scope": self.worker.recovery_scope(), "stage": stage, "stretch": self.stretch}
-        attempt = self.worker.markers.read("stretch-" + stage + "-attempt.json")
-        complete = self.worker.markers.read("stretch-" + stage + "-complete.json")
+        attempt = self.worker.markers.read(journal_key("stretch", "attempt", stage))
+        complete = self.worker.markers.read(journal_key("stretch", "complete", stage))
         require(attempt is None or attempt == record, "ownership")
         require(complete is None or complete == record and attempt == record, "ownership")
         return record, attempt, complete
@@ -171,18 +172,18 @@ class Activation:
             return False
         if attempt is not None:
             require(holds(), "stretch-interrupted")
-            self.worker.markers.write("stretch-" + stage + "-complete.json", record)
+            self.worker.markers.write(journal_key("stretch", "complete", stage), record)
             return False
         if foreign is not None:
             foreign()
         held = holds()
         require(not held or adopt, "stretch-foreign")
         steps = [] if held else effects()
-        self.worker.markers.write("stretch-" + stage + "-attempt.json", record)
+        self.worker.markers.write(journal_key("stretch", "attempt", stage), record)
         for argv in steps:
             self.worker.ceph(*argv["args"], data=argv.get("data", b""), json_result=False)
         require(self.settled(holds) if steps else holds(), "stretch-interrupted")
-        self.worker.markers.write("stretch-" + stage + "-complete.json", record)
+        self.worker.markers.write(journal_key("stretch", "complete", stage), record)
         return bool(steps)
 
     def settled(self, holds):
@@ -425,8 +426,8 @@ class Activation:
         record, unused, complete = self.journal(stage)
         require(self.pools_hold(), "stretch-pools")
         if complete is None:
-            self.worker.markers.write("stretch-" + stage + "-attempt.json", record)
-            self.worker.markers.write("stretch-" + stage + "-complete.json", record)
+            self.worker.markers.write(journal_key("stretch", "attempt", stage), record)
+            self.worker.markers.write(journal_key("stretch", "complete", stage), record)
         return {"changed": changed, "stage": self.stage()}
 
     def observe(self):
@@ -479,8 +480,8 @@ def evidence(value, request=None):
 
 
 REMOVAL_VERSION = "ceph-tiebreaker-removal-v1"
-REMOVAL_ATTEMPT = "tiebreaker-removal-attempt.json"
-REMOVAL_COMPLETE = "tiebreaker-removal-complete.json"
+REMOVAL_ATTEMPT = journal_key("tiebreaker-removal", "attempt")
+REMOVAL_COMPLETE = journal_key("tiebreaker-removal", "complete")
 # The only daemon types of this FSID a provided tiebreaker runs: its MON and the derived crash collector.
 REMOVAL_TYPES = ("mon", "crash")
 RM_CLUSTER_TIMEOUT = 300
@@ -490,9 +491,9 @@ UNIT_WANTS = "ceph.target.wants"
 MAX_LISTING = 4096
 MAX_KEYS = 1024 * 1024
 MAX_CONF = 1024 * 1024
-SSHD_ROOT, SSHD_POLICY_MARKER = "/etc/ssh/sshd_config.d", "sshd-policy.json"
+SSHD_ROOT, SSHD_POLICY_MARKER = "/etc/ssh/sshd_config.d", journal_key("ssh", "policy")
 # Written before the drop-in's unlink and after sshd's reload: between them the reload is still owed, even with the drop-in gone.
-SSHD_REMOVAL, SSHD_RELOADED = "native-removal-sshd.json", "native-removal-sshd-reloaded.json"
+SSHD_REMOVAL, SSHD_RELOADED = journal_key("native-removal", "sshd"), journal_key("native-removal", "sshd-reloaded")
 MAX_SSHD_POLICY = 4096
 NATIVE = ("daemons", "data", "log", "logrotate", "units", "conf")
 # The private name a marker write stages under before it links the record (ceph_native.Markers.write); never a record itself.
@@ -599,7 +600,7 @@ class TiebreakerRemoval:
 
     def authorization(self):
         """The cluster-key line this host's authorize phase recorded, proved against its account; None when none was recorded."""
-        value = self.markers.read("ssh-authorization.json")
+        value = self.markers.read(journal_key("ssh", "authorization"))
         if value is None:
             return None
         helper, unused = tunnel_helpers()
@@ -694,7 +695,7 @@ class TiebreakerRemoval:
         """The registry credential names this host's records bind, each with the metadata it must carry; any other refuses."""
         intent = self.worker.registry_intent()
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_registry
-        ready = self.markers.read("registry-file.json")
+        ready = self.markers.read(journal_key("registry", "file"))
         pending = ceph_native_registry.pending_registry(self.markers, directory, intent)
         for record in (ready, pending):
             require(record is None or isinstance(record, dict) and set(record) == {"intent", "metadata"} and record["intent"] == intent,
@@ -847,7 +848,7 @@ class TiebreakerRemoval:
         return bool(units or containers)
 
     def config_residue(self):
-        binding = self.markers.read("native-removal-config.json")
+        binding = self.markers.read(journal_key("native-removal", "config"))
         if binding is None:
             return False
         require(binding == self.record, "tiebreaker-foreign")
@@ -958,7 +959,7 @@ class TiebreakerRemoval:
         if argv is None and any(footprint[name] for name in ("runtime", "confResidue", "layoutResidue")):
             self.require_absent(footprint)
         if footprint["conf"]:
-            self.markers.write("native-removal-config.json", self.record)
+            self.markers.write(journal_key("native-removal", "config"), self.record)
         self.markers.write(REMOVAL_ATTEMPT, self.record)
         if footprint["key"]:
             self.remove_key(authorization)

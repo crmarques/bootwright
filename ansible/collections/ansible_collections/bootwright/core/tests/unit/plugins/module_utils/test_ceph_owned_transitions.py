@@ -18,7 +18,7 @@ core_request = fixtures.core_request
 def world(core_request):
     markers = fixtures.Markers()
     markers.published[ceph_native.DEVICE_IDENTITIES] = fixtures.identities(core_request)
-    markers.published.update({"tunnel-mounted.json": {}, "cache-ready.json": {}})
+    markers.published.update({"tunnel~mounted.json": {}, "cache~ready.json": {}})
     native = tunnel_native.custody_held(ceph_native.Worker(core_request, core_request["bootstrap"], markers=markers))
     native.daemons = lambda: []
     native.verify_manager_mounts = lambda daemons, observing=False: []
@@ -82,13 +82,13 @@ def test_lost_native_success_is_observed_without_repeating_effect(world, phase):
     assert len(effects) == 1
 
 
-@pytest.mark.parametrize("phase,prefix", [("enroll", "enrollment-"), ("services", "service-")])
+@pytest.mark.parametrize("phase,prefix", [("enroll", "enrollment"), ("services", "service")])
 def test_failed_intent_publication_prevents_native_effect(world, phase, prefix):
     native, unused_hosts, unused_services, effects = world
     original = native.markers.write
 
     def write(name, value):
-        if name.startswith(prefix) and name.endswith("-attempt.json"):
+        if name.startswith(prefix + "~attempt~"):
             raise ceph_native.Refusal("ownership")
         original(name, value)
 
@@ -256,8 +256,8 @@ def test_rbd_init_lost_reply_retries_only_the_same_owned_pool(core_request):
     native.command = command
     with pytest.raises(ceph_native.Refusal, match="native-command"):
         native.pool()
-    assert "pool-rbd-attempt~volumes.json" in marks.records
-    assert "pool-rbd-complete~volumes.json" not in marks.records
+    assert "pool~rbd-attempt~volumes.json" in marks.records
+    assert "pool~rbd-complete~volumes.json" not in marks.records
     native.pool()
     inits = [effect for effect in effects if effect[0] == "/usr/bin/rbd"]
     assert len(inits) == 2 and inits[0] == inits[1]
@@ -291,7 +291,7 @@ def test_selected_native_service_normalization_is_frozen_and_revalidated(world, 
     normalized = native.normalized_services(groups)
     assert native.normalized_services(groups) == normalized
     assert len(calls) == 1
-    record = native.markers.read("service-inputs.json")
+    record = native.markers.read("service~inputs.json")
     record["services"][-1][0]["placement"] = {"hosts": ["foreign"]}
     with pytest.raises(ceph_native.Refusal, match="foreign-service"):
         native.normalized_services(groups)

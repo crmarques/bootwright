@@ -27,14 +27,14 @@ fact_set = fixtures.fact_set
 @pytest.mark.usefixtures("fact_set")
 def test_failed_native_bootstrap_keeps_attempt_and_never_repeats(native, private):
     fixtures.prepared_bootstrap(native, private)
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     native.daemons = lambda: []
     failure = ceph_native.NativeFailure("native-command", "synthetic image", b"synthetic bootstrap refusal")
     calls = []
 
     def command(argv, **kwargs):
         del kwargs
-        assert "bootstrap" in argv and native.markers.read("bootstrap-attempt.json") == staging.recovery_scope(native.request)
+        assert "bootstrap" in argv and native.markers.read("bootstrap~attempt.json") == staging.recovery_scope(native.request)
         calls.append(argv)
         raise failure
 
@@ -42,7 +42,7 @@ def test_failed_native_bootstrap_keeps_attempt_and_never_repeats(native, private
     with pytest.raises(ceph_native.NativeFailure) as caught:
         native.tunnel_bootstrap(fixtures.ssh_material(private))
     assert caught.value is failure
-    assert native.markers.read("bootstrap-attempt.json") == staging.recovery_scope(native.request)
+    assert native.markers.read("bootstrap~attempt.json") == staging.recovery_scope(native.request)
     with pytest.raises(ceph_native.Refusal, match="^partial-cluster$"):
         native.tunnel_bootstrap(fixtures.ssh_material(private))
     assert len(calls) == 1
@@ -50,8 +50,8 @@ def test_failed_native_bootstrap_keeps_attempt_and_never_repeats(native, private
 
 @pytest.fixture
 def call_home(native):
-    native.markers.records["transport-ready.json"] = {"custodyID": "synthetic-custody"}
-    native.markers.records["bootstrap-scope.json"] = staging.recovery_scope(native.request)
+    native.markers.records["transport~ready.json"] = {"custodyID": "synthetic-custody"}
+    native.markers.records["bootstrap~scope.json"] = staging.recovery_scope(native.request)
     state = {"flag": None, "enabled": False, "lost": 0, "publish": True, "refuse": 0}
     effects = []
 
@@ -67,8 +67,8 @@ def call_home(native):
     def effect(*args, **kwargs):
         assert args == ("orch", "enable-call-home", "--raise-automation-warning") and kwargs == {"json_result": False}
         intent = dict(native.configuration_intent(), step="call_home_initialize")
-        assert native.markers.read("tunnel-config-attempt-call_home_initialize.json") == intent
-        assert native.markers.read("tunnel-config-complete-call_home_initialize.json") is None
+        assert native.markers.read("tunnel-config~attempt~call_home_initialize.json") == intent
+        assert native.markers.read("tunnel-config~complete~call_home_initialize.json") is None
         if state["refuse"]:
             state["refuse"] -= 1
             raise ceph_native.Refusal("native-tunnel-unproved")
@@ -88,7 +88,7 @@ def test_missing_call_home_flag_is_initialized_after_its_scope_fence(native, cal
     assert native.initialize_call_home(True) == (True, True)
     assert state["flag"] is True and state["enabled"] and len(effects) == 1
     intent = dict(native.configuration_intent(), step="call_home_initialize")
-    assert native.markers.read("tunnel-config-complete-call_home_initialize.json") == intent
+    assert native.markers.read("tunnel-config~complete~call_home_initialize.json") == intent
     assert native.initialize_call_home(True) == (True, False) and len(effects) == 1
 
 
@@ -127,13 +127,13 @@ def test_enabled_intent_on_an_opt_in_manager_keeps_the_general_call_home_step(na
     calls = []
     native.ceph = lambda *args, **kwargs: calls.append(args) or b""
     assert native.accept_call_home() is True
-    assert calls == [("orch", "accept", "call-home-enabled")] and native.markers.read("call-home-accepted.json") == {"callHome": "enabled"}
+    assert calls == [("orch", "accept", "call-home-enabled")] and native.markers.read("call-home~accepted.json") == {"callHome": "enabled"}
     assert native.selection.applied == set()
 
 
 @pytest.mark.parametrize("marker", [
-    "tunnel-config-attempt-call_home.json", "tunnel-config-complete-call_home.json",
-    "call-home-accepted.json", "tunnel-configured.json",
+    "tunnel-config~attempt~call_home.json", "tunnel-config~complete~call_home.json",
+    "call-home~accepted.json", "tunnel~configured.json",
 ])
 def test_lost_native_flag_after_acceptance_evidence_cannot_reinitialize(native, call_home, marker):
     unused, effects = call_home
@@ -147,13 +147,13 @@ def test_lost_native_flag_after_acceptance_evidence_cannot_reinitialize(native, 
 def test_call_home_initialization_refuses_mismatched_receipts(native, call_home, case):
     unused, effects = call_home
     intent = dict(native.configuration_intent(), step="call_home_initialize")
-    native.markers.records["tunnel-config-attempt-call_home_initialize.json"] = intent
+    native.markers.records["tunnel-config~attempt~call_home_initialize.json"] = intent
     if case == "foreign-attempt":
-        native.markers.records["tunnel-config-attempt-call_home_initialize.json"] = dict(intent, custodyID="foreign")
+        native.markers.records["tunnel-config~attempt~call_home_initialize.json"] = dict(intent, custodyID="foreign")
     else:
-        native.markers.records["tunnel-config-complete-call_home_initialize.json"] = dict(intent, custodyID="foreign") if case == "foreign-complete" else intent
+        native.markers.records["tunnel-config~complete~call_home_initialize.json"] = dict(intent, custodyID="foreign") if case == "foreign-complete" else intent
         if case == "complete-without-attempt":
-            native.markers.records.pop("tunnel-config-attempt-call_home_initialize.json")
+            native.markers.records.pop("tunnel-config~attempt~call_home_initialize.json")
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):
         native.initialize_call_home(True)
     assert effects == [] and native.markers.writes == []
@@ -173,9 +173,9 @@ def test_lost_enable_reply_repeats_the_idempotent_enable_while_the_manager_resta
     state["lost"] = 1
     assert native.initialize_call_home(True) == (True, True)
     intent = dict(native.configuration_intent(), step="call_home_initialize")
-    assert native.markers.read("tunnel-config-complete-call_home_initialize.json") == intent and len(effects) == 2
-    assert native.markers.writes.count("tunnel-config-complete-call_home_initialize.json") == 1
-    assert native.markers.writes.count("tunnel-config-attempt-call_home_initialize.json") == 1
+    assert native.markers.read("tunnel-config~complete~call_home_initialize.json") == intent and len(effects) == 2
+    assert native.markers.writes.count("tunnel-config~complete~call_home_initialize.json") == 1
+    assert native.markers.writes.count("tunnel-config~attempt~call_home_initialize.json") == 1
 
 
 def test_lost_enable_reply_after_the_manager_wait_completes_from_native_module_and_flag(native, call_home):
@@ -184,15 +184,15 @@ def test_lost_enable_reply_after_the_manager_wait_completes_from_native_module_a
     native.horizon = native.clock()
     with pytest.raises(ceph_native.NativeFailure):
         native.initialize_call_home(True)
-    assert native.markers.read("tunnel-config-complete-call_home_initialize.json") is None
+    assert native.markers.read("tunnel-config~complete~call_home_initialize.json") is None
     native.horizon = None
     assert native.initialize_call_home(True) == (True, False)
-    assert native.markers.read("tunnel-config-complete-call_home_initialize.json") is not None and len(effects) == 1
+    assert native.markers.read("tunnel-config~complete~call_home_initialize.json") is not None and len(effects) == 1
 
 
 def attempted_initialization(native):
     intent = dict(native.configuration_intent(), step="call_home_initialize")
-    native.markers.records["tunnel-config-attempt-call_home_initialize.json"] = intent
+    native.markers.records["tunnel-config~attempt~call_home_initialize.json"] = intent
     return intent
 
 
@@ -203,8 +203,8 @@ def test_attempted_initialization_without_its_native_result_reissues_the_idempot
     intent = attempted_initialization(native)
     assert native.initialize_call_home(True) == (True, True)
     assert len(effects) == 1 and state["flag"] is True and state["enabled"]
-    assert native.markers.read("tunnel-config-complete-call_home_initialize.json") == intent
-    assert native.markers.writes == ["tunnel-config-complete-call_home_initialize.json"]
+    assert native.markers.read("tunnel-config~complete~call_home_initialize.json") == intent
+    assert native.markers.writes == ["tunnel-config~complete~call_home_initialize.json"]
     assert native.initialize_call_home(True) == (True, False) and len(effects) == 1
 
 
@@ -220,9 +220,9 @@ def test_attempted_initialization_observation_never_reissues(native, call_home, 
 
 @pytest.mark.parametrize("flag,enabled,marker", [
     (False, True, None), (False, False, None),
-    (None, False, "tunnel-config-attempt-call_home.json"), (None, False, "tunnel-config-complete-call_home.json"),
-    (None, False, "call-home-accepted.json"), (None, False, "tunnel-configured.json"),
-    (True, False, "tunnel-config-attempt-call_home.json"), (True, False, "call-home-accepted.json"),
+    (None, False, "tunnel-config~attempt~call_home.json"), (None, False, "tunnel-config~complete~call_home.json"),
+    (None, False, "call-home~accepted.json"), (None, False, "tunnel~configured.json"),
+    (True, False, "tunnel-config~attempt~call_home.json"), (True, False, "call-home~accepted.json"),
 ])
 def test_attempted_initialization_after_acceptance_never_reissues(native, call_home, flag, enabled, marker):
     state, effects = call_home
@@ -241,10 +241,10 @@ def test_enable_refused_before_the_native_command_is_reissued_by_the_next_apply(
     with pytest.raises(ceph_native.Refusal, match="^native-tunnel-unproved$"):
         native.initialize_call_home(True)
     intent = dict(native.configuration_intent(), step="call_home_initialize")
-    assert effects == [] and native.markers.read("tunnel-config-attempt-call_home_initialize.json") == intent
-    assert native.markers.read("tunnel-config-complete-call_home_initialize.json") is None
+    assert effects == [] and native.markers.read("tunnel-config~attempt~call_home_initialize.json") == intent
+    assert native.markers.read("tunnel-config~complete~call_home_initialize.json") is None
     assert native.initialize_call_home(True) == (True, True)
-    assert len(effects) == 1 and native.markers.read("tunnel-config-complete-call_home_initialize.json") == intent
+    assert len(effects) == 1 and native.markers.read("tunnel-config~complete~call_home_initialize.json") == intent
 
 
 def test_enable_success_without_observed_flag_cannot_publish_completion(native, call_home):
@@ -252,7 +252,7 @@ def test_enable_success_without_observed_flag_cannot_publish_completion(native, 
     state["publish"] = False
     with pytest.raises(ceph_native.Refusal, match="^call-home-drift$"):
         native.initialize_call_home(True)
-    assert len(effects) == 1 and native.markers.read("tunnel-config-complete-call_home_initialize.json") is None
+    assert len(effects) == 1 and native.markers.read("tunnel-config~complete~call_home_initialize.json") is None
 
 
 def provider_license(**changes):
@@ -405,11 +405,11 @@ def enrollment(native):
         assert args == ("orch", "accept-license", "--image", native.request["image"]) and kwargs == {"json_result": False}
         assert ceph_native.store_bound(store["persisted"]) >= ceph_native.LICENSE_STORE_FLOOR
         assert "transport-proof" in events and "config" in events
-        assert native.markers.read("bootstrap-enrollment.json") == staging.recovery_scope(native.request)
+        assert native.markers.read("bootstrap~enrollment.json") == staging.recovery_scope(native.request)
         assert len(inventory) == len(native.request["hosts"])
         for host in native.request["hosts"]:
-            attempt = native.markers.read("enrollment-" + host["name"] + "-attempt.json")
-            assert attempt is not None and native.markers.read("enrollment-" + host["name"] + "-complete.json") == attempt
+            attempt = native.markers.read("enrollment~attempt~" + host["name"] + ".json")
+            assert attempt is not None and native.markers.read("enrollment~complete~" + host["name"] + ".json") == attempt
         events.append("accept-license")
         if state["fail"]:
             raise state["failure"]
@@ -444,7 +444,7 @@ def test_enrollment_never_accepts_license_when_tunnel_proof_refuses(native, proo
     setattr(native, {"transport": "verify_transport_bundle", "configuration": "verify_tunnel_configuration", "mounts": "verify_manager_mounts"}[proof], refuse)
     with pytest.raises(ceph_native.Refusal, match="^native-tunnel-unproved$"):
         finish_enrollment(native)
-    assert "accept-license" not in events and native.markers.read("bootstrap-enrollment.json") is None
+    assert "accept-license" not in events and native.markers.read("bootstrap~enrollment.json") is None
 
 
 def test_transient_license_failure_repeats_until_the_license_record_reads_back(native):
@@ -610,7 +610,7 @@ def test_health_ok_without_license_is_not_ready_and_observation_never_accepts(co
 
 
 LICENSE_ID, TWENTY_TWO, TWENTY_ONE = fixtures.specs.LICENSE_CALL_ID, "20.2.2-349.el9cp", "20.1.0-221.el9cp"
-METADATA_RECORDS = ("bootstrap-output-source.json", "bootstrap-original-reserved.json", "bootstrap-original-ready.json")
+METADATA_RECORDS = ("bootstrap~output-source.json", "transport~reserved~bootstrap-original.json", "transport~ready~bootstrap-original.json")
 
 
 def license_world(native, private, host, result, seed=True, daemons=None, after=None):
@@ -619,7 +619,7 @@ def license_world(native, private, host, result, seed=True, daemons=None, after=
     del native.capture_bootstrap_outputs
     native.__dict__.pop("command", None)
     native.__dict__.pop("prove_seed", None)
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     recovery.private_sources(native)
     native.selection = fixtures.built(host, fixtures.CURRENT)
     world = {"seeded": [], "runs": [], "proofs": 0}
@@ -674,8 +674,8 @@ def test_ibm_license_call_refusal_continues_the_owned_seed_in_the_same_apply(nat
         world = license_world(native, private, TWENTY_TWO, result)
         assert native.tunnel_bootstrap(fixtures.ssh_material(private)) == {"changed": True}
         assert len(world["runs"]) == 1
-        assert native.markers.read("bootstrap-attempt.json") == staging.recovery_scope(native.request)
-        assert native.markers.read("bootstrap-output-source.json") is not None
+        assert native.markers.read("bootstrap~attempt.json") == staging.recovery_scope(native.request)
+        assert native.markers.read("bootstrap~output-source.json") is not None
         worlds.append((world, copy.deepcopy(native.markers.records), list(native.markers.writes), set(native.selection.applied)))
     (recovered, records, writes, applied), (twin, twin_records, twin_writes, twin_applied) = worlds
     assert writes == twin_writes and set(records) == set(twin_records)
@@ -692,8 +692,8 @@ def assert_kept_failure(native, private, world, caught, coordinate=None):
     output = world["result"]
     assert str(caught.value) == "native-command"
     assert caught.value.native_error == general_failure(native, output, coordinate)
-    assert native.markers.read("bootstrap-output-source.json") is None
-    assert native.markers.read("bootstrap-attempt.json") == staging.recovery_scope(native.request)
+    assert native.markers.read("bootstrap~output-source.json") is None
+    assert native.markers.read("bootstrap~attempt.json") == staging.recovery_scope(native.request)
     with pytest.raises(ceph_native.Refusal, match="^partial-cluster$"):
         native.tunnel_bootstrap(fixtures.ssh_material(private))
     assert len(world["runs"]) == 1

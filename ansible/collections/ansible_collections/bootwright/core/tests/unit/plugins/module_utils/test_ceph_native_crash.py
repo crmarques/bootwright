@@ -54,7 +54,7 @@ def test_crash_unit_applies_once_and_reads_back(tmp_path):
     assert units.worker(monitor, markers).unit() == {"changed": True}
     assert monitor.mutations == [("orch", "apply", "-i", "-")] and [json.loads(data) for data in monitor.stdin] == [DOCUMENT]
     held = units.records(markers)
-    assert {"service-crash-attempt.json", "service-crash-complete.json", "unit-crash-inputs.json"} <= set(held)
+    assert {"service~attempt~crash.json", "service~complete~crash.json", "unit~inputs~unit-crash.json"} <= set(held)
     assert units.worker(monitor, markers).unit() == {"changed": False}
     assert monitor.mutations == [("orch", "apply", "-i", "-")]
 

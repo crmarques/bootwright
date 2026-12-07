@@ -336,7 +336,7 @@ def osd_worker(request, monkeypatch):
     """An owned host holding an OSD of an encrypted service with DB and WAL devices: host_state proves the completed variant."""
     osd_variants.variants(request)
     native, unused = core.worker(request, {("/usr/sbin/cephadm", "ls"): [{"fsid": request["fsid"], "name": "osd.0"}]})
-    native.markers.records["osd-device-intent.json"] = native.osd_device_scope()
+    native.markers.records["osd-device~intent.json"] = native.osd_device_scope()
     host = request["hosts"][0]
     rows, disks = [], []
     for index, device in enumerate(host["devices"]):
@@ -384,7 +384,7 @@ def tunnel_worker(request, monkeypatch):
 
     def ready():
         wanted = {"scope": native.transport_scope(), "custodyID": "custody", "manifest": {}}
-        native.markers.records["transport-ready.json"] = native.markers.records["transport.json"] = wanted
+        native.markers.records["transport~ready.json"] = native.markers.records["transport~intent.json"] = wanted
 
     monkeypatch.setattr(ceph_tunnel_custody, "hold", hold)
     monkeypatch.setattr(ceph_tunnel_custody, "manager_directory", lambda markers, uid, create=True: core.os.open("/", core.os.O_RDONLY))
@@ -398,7 +398,7 @@ def recovery_worker(request, monkeypatch):
     """A verifiedTunnel bootstrap host whose bootstrap never enrolled: a resource block's host_state refuses before reading anything else."""
     request["clusterSSHTransport"] = "verifiedTunnel"
     native, calls = plain_worker(request, monkeypatch)
-    native.markers.records["bootstrap-scope.json"] = {"fixture": True}
+    native.markers.records["bootstrap~scope.json"] = {"fixture": True}
     return native, calls
 
 

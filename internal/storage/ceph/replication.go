@@ -2,8 +2,6 @@ package ceph
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"slices"
 	"time"
@@ -22,8 +20,7 @@ const ReplicationImplementation = "storage-ceph-replication-v1"
 const ReplicationEvidenceVersion = "ceph-replication-evidence-v1"
 
 func ReplicationContentDigest() string {
-	sum := sha256.Sum256([]byte(ReplicationImplementation + "\x00" + ReplicationVersion + "\x00" + ReplicationEvidenceVersion + "\x00" + PhysicalRetirementImplementation + "\x00typed-pool-journal"))
-	return hex.EncodeToString(sum[:])
+	return reconciliation.ContentDigestOf(ReplicationImplementation, ReplicationVersion, ReplicationEvidenceVersion, PhysicalRetirementImplementation, "disjoint-ceph-journal-keys-v1")
 }
 func ReplicationBlockID(name string) string {
 	return reconciliation.BlockIdentity("ceph-replication-", name)

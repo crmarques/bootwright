@@ -3,11 +3,12 @@ from __future__ import annotations
 
 # pylint: disable=unidiomatic-typecheck
 import base64
+import hashlib
 import hmac
 import json
 
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_native_resources
-from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import named, require, unique_object
+from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import journal_key, named, require, unique_object
 
 VERSION = "ceph-replication-v1"
 PHASES = frozenset(("replication_prepare", "replication_token", "replication_import", "replication_image",
@@ -111,7 +112,11 @@ class ReplicationWorker(ceph_native_resources.ResourceWorker):
                 "pool": self.endpoint["pool"], "images": self.replication["images"]}
 
     def mark(self, suffix):
-        return "replication-" + self.replication["object"] + "-" + suffix + ".json"
+        return ceph_native.journal_key("replication", suffix, self.replication["object"])
+
+    def image_record(self, image):
+        name = hashlib.sha256(ceph_native.canonical([self.replication["object"], image])).hexdigest()
+        return journal_key("replication", "image", name)
 
     def proved(self):
         require(self.markers.owned(), "ownership")
@@ -182,7 +187,7 @@ class ReplicationWorker(ceph_native_resources.ResourceWorker):
                 raise ceph_native.Refusal("replication-token") from None
             return token(value, self.request["fsid"])
         return ceph_native.Custody(self, "replication", "-" + self.replication["object"], 1023, decode,
-                                   version="ceph-replication-custody-v1")
+                                   version="ceph-replication-custody-v1", journal_kind="replication-custody")
 
     def bootstrap_token(self):
         require(self.side == "primary" and self.proved(), "replication-identity")
@@ -265,7 +270,7 @@ class ReplicationWorker(ceph_native_resources.ResourceWorker):
         status = self.native("rbd", ["mirror", "image", "status", "--format", "json", image["pool"] + "/" + image["name"]])
         require(isinstance(status, dict) and status.get("name") == image["name"] and valid_uuid(status.get("global_id")), "native-output")
         require(mirror.get("global_id") == status["global_id"], "replication-identity")
-        recorded = self.markers.read(self.mark("image-" + image["name"]))
+        recorded = self.markers.read(self.image_record(image["name"]))
         identity = {"id": info["id"], "globalID": status["global_id"]}
         require(recorded is None or recorded == identity, "replication-identity")
         result.update({"id": info["id"], "globalID": status["global_id"], "synced": self.side == "primary" or status.get("state") == "up+replaying"})
@@ -282,6 +287,6 @@ class ReplicationWorker(ceph_native_resources.ResourceWorker):
             require(current["synced"] and current == identity, "replication-unavailable")
             result.append(current)
         for entry in result:
-            self.markers.write(self.mark("image-" + entry["name"]), {"id": entry["id"], "globalID": entry["globalID"]})
+            self.markers.write(self.image_record(entry["name"]), {"id": entry["id"], "globalID": entry["globalID"]})
         self.markers.write(self.mark("completed"), self.intent())
         return {"images": result}

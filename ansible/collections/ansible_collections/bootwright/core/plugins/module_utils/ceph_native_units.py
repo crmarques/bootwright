@@ -24,7 +24,7 @@ import re
 from ansible_collections.bootwright.core.plugins.module_utils import (
     ceph_monitoring_template, ceph_native, ceph_native_nfs, ceph_native_nvmeof, ceph_native_observability, ceph_native_resources, ceph_signon_native,
 )
-from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import NativeFailure, Refusal, canonical, named, require
+from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import NativeFailure, Refusal, canonical, journal_key, named, require
 
 # Each unit type's hooks, its daemon types' frozen image names (None runs the Ceph image), its bound credential leaves keyed by
 # (service type, JSON pointer) with their runner material variable, the service types whose documents are singletons without a
@@ -610,7 +610,7 @@ class UnitWorker(ceph_native_resources.ResourceWorker):
         held = self.bound if isinstance(self.bound, dict) else {}
         for name, pairs in self.bound_leaves().items():
             value = stored.get(name)
-            if not isinstance(value, dict) or self.markers.read("service-" + name + "-attempt.json") is None:
+            if not isinstance(value, dict) or self.markers.read(journal_key("service", "attempt", name)) is None:
                 continue
             found = [(path, variable) + leaf(value, path) for path, variable in pairs]
             for path, variable, present, current in found:
@@ -630,7 +630,7 @@ class UnitWorker(ceph_native_resources.ResourceWorker):
 
     def unit_inputs(self):
         """The unit's retained normalized documents, or None before its first apply; another scope is not this unit's."""
-        record = self.markers.read(self.unit_key() + "-inputs.json")
+        record = self.markers.read(journal_key("unit", "inputs", self.unit_key()))
         if record is None:
             return None
         scope = {"owner": self.request["owner"], "fsid": self.request["fsid"], "image": self.request["image"], "inputs": self.unit_groups()}
@@ -645,9 +645,8 @@ class UnitWorker(ceph_native_resources.ResourceWorker):
         """Each document's attempt and completion equal its intent; a stored specification needs this operation's attempt. Only a sign-on's
         resume admits a completed document no longer stored, which its suspension removed."""
         for name, value in zip(self.unit_names(), values):
-            prefix = "service-" + name
             intent = {"scope": scope, "service": value}
-            attempt, complete = self.markers.read(prefix + "-attempt.json"), self.markers.read(prefix + "-complete.json")
+            attempt, complete = self.markers.read(journal_key("service", "attempt", name)), self.markers.read(journal_key("service", "complete", name))
             require(attempt is None or attempt == intent, "ownership")
             require(complete is None or complete == intent and attempt == intent, "ownership")
             present = observed.get(name)
@@ -661,7 +660,7 @@ class UnitWorker(ceph_native_resources.ResourceWorker):
         unit = self.request["service"]
         hooks = UNIT_TYPES[unit["type"]]
         checked = hooks.check(self, unit)
-        values = [group[0] for group in self.normalized_services(self.unit_groups(), record=self.unit_key() + "-inputs.json")]
+        values = [group[0] for group in self.normalized_services(self.unit_groups(), record=journal_key("unit", "inputs", self.unit_key()))]
         if unit["type"] == ceph_signon_native.TYPE:
             args = "extra_entrypoint_args"
             if values[0].get(args) != ceph_signon_native.document_of(unit).get(args):
@@ -673,15 +672,15 @@ class UnitWorker(ceph_native_resources.ResourceWorker):
         names = self.unit_names()
         missing = [(name, value) for name, value in zip(names, values) if name not in observed]
         for name, value in missing:
-            if self.markers.read("service-" + name + "-attempt.json") is None:
-                self.markers.write("service-" + name + "-attempt.json", {"scope": scope, "service": value})
+            if self.markers.read(journal_key("service", "attempt", name)) is None:
+                self.markers.write(journal_key("service", "attempt", name), {"scope": scope, "service": value})
         changed = bool(missing)
         if missing:
             data = b"---\n".join(canonical(self.splice_bound(value)) + b"\n" for unused, value in missing)
             self.apply_documents(data, names, values)
         for name, value in zip(names, values):
-            if self.markers.read("service-" + name + "-complete.json") is None:
-                self.markers.write("service-" + name + "-complete.json", {"scope": scope, "service": value})
+            if self.markers.read(journal_key("service", "complete", name)) is None:
+                self.markers.write(journal_key("service", "complete", name), {"scope": scope, "service": value})
         settled = hooks.settle(self, unit)
         return {"changed": changed or claimed is True or settled is True}
 
@@ -777,7 +776,7 @@ class UnitWorker(ceph_native_resources.ResourceWorker):
         require(self.markers.owned(), "ownership")
         require(self.ceph("fsid") == {"fsid": self.request["fsid"]}, "ownership")
         self.sso_proxy()
-        require(all(self.markers.read("service-" + name + "-complete.json") is not None for name in self.unit_names()), "not-ready")
+        require(all(self.markers.read(journal_key("service", "complete", name)) is not None for name in self.unit_names()), "not-ready")
         if ceph_signon_native.sso_enabled(self):
             return {"changed": False, "pending": False}
         rows = self.manager_retry(self.ceph, "orch", "ps", "--daemon_type", "oauth2-proxy")
@@ -819,7 +818,7 @@ class UnitWorker(ceph_native_resources.ResourceWorker):
         if present is None:
             return {"changed": False, "configured": []}
         intent = {"scope": self.recovery_scope(), "service": values[0]}
-        require(self.markers.read("service-" + name + "-attempt.json") == intent and present == values[0], "sign-on-foreign")
+        require(self.markers.read(journal_key("service", "attempt", name)) == intent and present == values[0], "sign-on-foreign")
         configured = ceph_signon_native.dependents(self.manager_retry(self.ceph, "orch", "ps"))
         self.manager_declare(self.tunnel_effect, "orch", "rm", name, json_result=False)
         return {"changed": True, "configured": configured}
@@ -952,7 +951,7 @@ class UnitWorker(ceph_native_resources.ResourceWorker):
         require(self.markers.owned(), "ownership")
         require(self.ceph("fsid") == {"fsid": self.request["fsid"]}, "ownership")
         self.grafana_gateway()
-        require(all(self.markers.read("service-" + name + "-complete.json") is not None for name in self.unit_names()), "not-ready")
+        require(all(self.markers.read(journal_key("service", "complete", name)) is not None for name in self.unit_names()), "not-ready")
         plans = [(descriptor, plan) for descriptor, plan in ceph_monitoring_template.gateway_plans(self, self.request["service"]) if plan is not None]
         require(bool(plans) and all(ceph_monitoring_template.ready(self, plan, descriptor) for descriptor, plan in plans), "not-ready")
         proof = self.transport_hold()
@@ -976,7 +975,7 @@ class UnitWorker(ceph_native_resources.ResourceWorker):
         require(self.ceph("fsid") == {"fsid": self.request["fsid"]}, "ownership")
         unit = self.request["service"]
         require(unit["type"] == "monitoring" and ceph_native_observability.prometheus_declared(unit))
-        require(all(self.markers.read("service-" + name + "-complete.json") is not None for name in self.unit_names()), "not-ready")
+        require(all(self.markers.read(journal_key("service", "complete", name)) is not None for name in self.unit_names()), "not-ready")
         changed, pending = ceph_native_observability.reconfigure_ports(self, repeat)
         return {"changed": changed, "pending": pending}
 
@@ -1048,7 +1047,7 @@ class UnitWorker(ceph_native_resources.ResourceWorker):
         completed = owned
         if owned:
             self.unit_records(values, present, self.recovery_scope())
-            completed = all(self.markers.read("service-" + name + "-complete.json") is not None for name in names)
+            completed = all(self.markers.read(journal_key("service", "complete", name)) is not None for name in names)
         running_ready = self.unit_daemons(hooks.expected(unit), running)
         for row in running:
             require(named(row.get("hostname")) and isinstance(row.get("daemon_type"), str) and isinstance(row.get("daemon_id"), str), "native-output")

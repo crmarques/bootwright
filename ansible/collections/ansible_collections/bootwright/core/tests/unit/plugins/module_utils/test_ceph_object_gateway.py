@@ -227,8 +227,8 @@ def scope(request):
 def markers_for(tmp_path, request):
     markers = ceph_native.Markers(request, root=str(tmp_path))
     os.makedirs(markers.path, mode=0o700)
-    markers.write("owner.json", ceph_native.marker_identity(request))
-    markers.write("bootstrap-scope.json", scope(request))
+    markers.write("cluster~owner.json", ceph_native.marker_identity(request))
+    markers.write("bootstrap~scope.json", scope(request))
     return markers
 
 
@@ -283,21 +283,21 @@ def test_marker_precedes_any_radosgw_admin_call(tmp_path):
     monitor.on_radosgw = lambda: seen.append((records(markers), list(monitor.log[:-1])))
     assert worker(monitor, markers).gateway_zone() == {"changed": True}
     first, before = seen[0]
-    assert "gateway-objects-intent.json" in first and "rgw-root.json" in first
+    assert "gateway~intent~objects.json" in first and "rgw-root~owner.json" in first
     assert [(tool, command) for tool, command, unused in before] == [("ceph", ("fsid",)), ("ceph", ("osd", "pool", "ls", "detail"))]
-    assert markers.read("rgw-root.json") == {"owner": OWNER, "fsid": FSID, "pool": ".rgw.root"}
-    assert markers.read("gateway-objects-intent.json") == intent(request)
+    assert markers.read("rgw-root~owner.json") == {"owner": OWNER, "fsid": FSID, "pool": ".rgw.root"}
+    assert markers.read("gateway~intent~objects.json") == intent(request)
 
 
 def test_crash_after_absence_proof_before_realm_create_adopts(tmp_path):
     request = gateway_request()
     markers = markers_for(tmp_path, request)
-    markers.write("rgw-root.json", {"owner": OWNER, "fsid": FSID, "pool": ".rgw.root"})
-    markers.write("gateway-objects-intent.json", intent(request))
+    markers.write("rgw-root~owner.json", {"owner": OWNER, "fsid": FSID, "pool": ".rgw.root"})
+    markers.write("gateway~intent~objects.json", intent(request))
     monitor = Monitor(request, pools=[{"pool_name": ".rgw.root", "pool_id": 1}])
     assert worker(monitor, markers).gateway_zone() == {"changed": True}
     assert set(monitor.realms) == {"objects"} and set(monitor.zones) == {"objects"}
-    assert markers.read("gateway-objects-zone-id.json") == {"id": monitor.zones["objects"]["id"]}
+    assert markers.read("gateway~zone-id~objects.json") == {"id": monitor.zones["objects"]["id"]}
 
 
 def test_realm_refuses_foreign_rgw_root(tmp_path):
@@ -325,7 +325,7 @@ def test_sibling_gateway_claim_admits_shared_rgw_root(tmp_path):
     monitor.realms["objects"] = {"id": str(uuid.uuid4()), "name": "objects"}
     sibling = ceph_native.Markers(second, root=str(tmp_path))
     assert worker(monitor, sibling).gateway_zone() == {"changed": True}
-    assert "media" in monitor.realms and sibling.read("gateway-media-intent.json") == intent(second, "media")
+    assert "media" in monitor.realms and sibling.read("gateway~intent~media.json") == intent(second, "media")
 
 
 @pytest.mark.parametrize("kind", ["realm", "zonegroup", "zone"])
@@ -336,15 +336,15 @@ def test_realm_retry_adopts_only_with_attempt_marker(tmp_path, kind):
     original = worker(monitor, markers)
     original.gateway_zone()
     created = {"realm": monitor.realms, "zonegroup": monitor.zonegroups, "zone": monitor.zones}[kind]["objects"]["id"]
-    os.unlink(os.path.join(markers.path, "gateway-objects-" + kind + "-id.json"))
+    os.unlink(os.path.join(markers.path, f"gateway~{kind}-id~objects.json"))
     monitor.mutations.clear()
     assert worker(monitor, markers).gateway_zone() == {"changed": False}
-    assert markers.read("gateway-objects-" + kind + "-id.json") == {"id": created} and monitor.mutations == []
-    os.unlink(os.path.join(markers.path, "gateway-objects-" + kind + "-id.json"))
-    os.unlink(os.path.join(markers.path, "gateway-objects-" + kind + "-attempt.json"))
+    assert markers.read(f"gateway~{kind}-id~objects.json") == {"id": created} and monitor.mutations == []
+    os.unlink(os.path.join(markers.path, f"gateway~{kind}-id~objects.json"))
+    os.unlink(os.path.join(markers.path, f"gateway~{kind}-attempt~objects.json"))
     for later in ("realm", "zonegroup", "zone")[("realm", "zonegroup", "zone").index(kind) + 1:]:
-        os.unlink(os.path.join(markers.path, "gateway-objects-" + later + "-id.json"))
-        os.unlink(os.path.join(markers.path, "gateway-objects-" + later + "-attempt.json"))
+        os.unlink(os.path.join(markers.path, f"gateway~{later}-id~objects.json"))
+        os.unlink(os.path.join(markers.path, f"gateway~{later}-attempt~objects.json"))
     with pytest.raises(ceph_native.NativeFailure, match="^object-realm-foreign$") as caught:
         worker(monitor, markers).gateway_zone()
     assert caught.value.native_error["cause"] == kind + " objects"
@@ -388,7 +388,7 @@ def test_recorded_gateway_with_rgw_root_gone_refuses_without_radosgw_admin(tmp_p
 def test_renamed_gateway_applies_after_a_foreign_name_refusal(tmp_path):
     request = gateway_request()
     markers = markers_for(tmp_path, request)
-    markers.write("rgw-root.json", {"owner": OWNER, "fsid": FSID, "pool": ".rgw.root"})
+    markers.write("rgw-root~owner.json", {"owner": OWNER, "fsid": FSID, "pool": ".rgw.root"})
     monitor = Monitor(request, pools=[{"pool_name": ".rgw.root", "pool_id": 1}])
     monitor.realms["objects"] = {"id": str(uuid.uuid4()), "name": "objects"}
     before = records(markers)
@@ -400,7 +400,7 @@ def test_renamed_gateway_applies_after_a_foreign_name_refusal(tmp_path):
     monitor.request = renamed
     again = ceph_native.Markers(renamed, root=str(tmp_path))
     assert worker(monitor, again).gateway_zone() == {"changed": True}
-    assert again.read("gateway-objects-intent.json") == intent(renamed) and "renamed" in monitor.realms
+    assert again.read("gateway~intent~objects.json") == intent(renamed) and "renamed" in monitor.realms
 
 
 def test_realm_create_never_passes_default(tmp_path):
@@ -491,7 +491,7 @@ def test_gateway_service_waits_for_the_committed_period(tmp_path):
     monitor.periods["objects"]["master_zone"] = ""
     with pytest.raises(ceph_native.Refusal, match="^not-ready$"):
         worker(monitor, markers).gateway_service()
-    assert monitor.batches == [] and not any(name.startswith("service-") for name in records(markers))
+    assert monitor.batches == [] and not any(name.startswith("service~") for name in records(markers))
 
 
 def test_rgw_apply_on_stdin_only(tmp_path):
@@ -504,7 +504,7 @@ def test_rgw_apply_on_stdin_only(tmp_path):
     stored = json.loads(applies[0][1])
     assert stored == request["gateway"]["documents"][0]
     assert {stored["spec"][key] for key in ("rgw_realm", "rgw_zonegroup", "rgw_zone")} == {"objects"}
-    assert markers.read("service-rgw.objects-complete.json") == {"scope": scope(request), "service": stored}
+    assert markers.read("service~complete~rgw.objects.json") == {"scope": scope(request), "service": stored}
     monitor.mutations.clear()
     assert worker(monitor, markers).gateway_service() == {"changed": False} and monitor.mutations == []
 
@@ -592,7 +592,7 @@ def test_gateway_evidence_has_no_secret(tmp_path):
 
 def test_gateway_observe_reads_only(tmp_path):
     markers, monitor = ready_gateway(tmp_path)
-    os.unlink(os.path.join(markers.path, "gateway-objects-placement.json"))
+    os.unlink(os.path.join(markers.path, "gateway~placement~objects.json"))
     before = records(markers)
     monitor.mutations.clear()
     ready, unused, evidence = observe(monitor, markers)
@@ -637,7 +637,7 @@ def test_gateway_unfinished_reports_its_own_record(tmp_path):
     markers = markers_for(tmp_path, request)
     native = worker(Monitor(request), markers)
     assert native.unfinished(native.empty_evidence())["owned"] is False
-    markers.write("gateway-objects-intent.json", intent(request))
+    markers.write("gateway~intent~objects.json", intent(request))
     evidence = native.unfinished(native.empty_evidence())
     assert evidence["owned"] and evidence["exists"] and evidence["partial"]
 
@@ -989,9 +989,9 @@ def test_ingress_ssl_material_spliced_only_in_memory(tmp_path, monkeypatch):
             with open(os.path.join(root, name), "rb") as handle:
                 assert not leaked(handle.read()), name
     placeholders = {"ssl_cert": "bootwright-bound:/spec/ssl_cert", "ssl_key": "bootwright-bound:/spec/ssl_key"}
-    for name in ("service-" + INGRESS + "-attempt.json", "service-" + INGRESS + "-complete.json"):
+    for name in ("service~attempt~" + INGRESS + ".json", "service~complete~" + INGRESS + ".json"):
         assert {key: markers.read(name)["service"]["spec"][key] for key in placeholders} == placeholders
-    inputs = markers.read("gateway-objects-inputs.json")
+    inputs = markers.read("unit~inputs~gateway-objects.json")
     assert {key: inputs["services"][1][0]["spec"][key] for key in placeholders} == placeholders
 
 
@@ -1001,13 +1001,13 @@ def test_gateway_replay_after_apply_before_endpoint_ready(tmp_path, exported):
     markers = markers_for(tmp_path, request)
     monitor = Monitor(request)
     apply_tls(monitor, markers)
-    os.unlink(os.path.join(markers.path, "service-rgw.objects-complete.json"))
+    os.unlink(os.path.join(markers.path, "service~complete~rgw.objects.json"))
     if exported == "without leaves":
         for key in ("ssl_cert", "ssl_key"):
             del monitor.specs["rgw.objects"]["spec"][key]
     monitor.mutations.clear()
     assert tls_worker(monitor, markers, "gateway_service").gateway_service() == {"changed": False}
-    assert monitor.mutations == [] and markers.read("service-rgw.objects-complete.json") is not None
+    assert monitor.mutations == [] and markers.read("service~complete~rgw.objects.json") is not None
 
 
 @pytest.mark.parametrize("stored", ["other certificate", "other key", "certificate only", "key only"])
@@ -1019,7 +1019,7 @@ def test_stored_certificate_other_than_bound_refuses(tmp_path, stored):
     spec = monitor.specs["rgw.objects"]["spec"]
     {"other certificate": lambda: spec.update(ssl_cert=OTHER_CERT), "other key": lambda: spec.update(ssl_key=OTHER_KEY),
      "certificate only": lambda: spec.pop("ssl_key"), "key only": lambda: spec.pop("ssl_cert")}[stored]()
-    os.unlink(os.path.join(markers.path, "service-rgw.objects-complete.json"))
+    os.unlink(os.path.join(markers.path, "service~complete~rgw.objects.json"))
     monitor.mutations.clear()
     with pytest.raises(ceph_native.NativeFailure, match="^object-endpoint-certificate$") as caught:
         tls_worker(monitor, markers, "gateway_service").gateway_service()

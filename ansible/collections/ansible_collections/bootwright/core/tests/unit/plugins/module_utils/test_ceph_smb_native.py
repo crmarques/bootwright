@@ -19,6 +19,7 @@ from __future__ import annotations
 import builtins
 import base64
 import copy
+import hashlib
 import json
 import os
 
@@ -91,6 +92,13 @@ def private_of(value):
     if value["resourceType"] == "ceph.smb.usersgroups":
         return {"smbSecret0": USER_SECRETS[0], "smbSecret1": USER_SECRETS[1]}
     return {}
+
+
+def marker(record, value):
+    kind = value["resourceType"]
+    cluster = value["native"].get("cluster_id") if kind == "ceph.smb.share" else None
+    digest = hashlib.sha256(ceph_native.canonical([kind, cluster, value["id"]])).hexdigest()
+    return f"smb~{record}~{digest}.json"
 
 
 def name_of(value):
@@ -223,7 +231,7 @@ class Markers:
     def owned(self):
         return self._owned
 
-    def read(self, name="owner.json"):
+    def read(self, name="cluster~owner.json"):
         return copy.deepcopy(self.records.get(name))
 
     def write(self, name, value):
@@ -248,9 +256,9 @@ def intent(value):
 def records(value, attempt=True, applied=False):
     result = {}
     if attempt:
-        result["smb-attempt." + name_of(value) + ".json"] = intent(value)
+        result[marker("attempt", value)] = intent(value)
     if applied:
-        result["smb-applied." + name_of(value) + ".json"] = intent(value)
+        result[marker("applied", value)] = intent(value)
     return result
 
 
@@ -278,7 +286,7 @@ def test_smb_apply_puts_secrets_only_on_stdin():
             assert all(secret not in repr(command) for command, unused in monitor.log)
             assert all(data == b"" for command, data in monitor.log if command[:2] != ("smb", "apply"))
             assert secret not in repr(markers.writes) and secret not in repr(result)
-        assert [name for name, unused in markers.writes] == ["smb-attempt." + name_of(value) + ".json", "smb-applied." + name_of(value) + ".json"]
+        assert [name for name, unused in markers.writes] == [marker("attempt", value), marker("applied", value)]
 
 
 @pytest.mark.parametrize("kind", TYPES)
@@ -333,7 +341,7 @@ def test_existing_resource_without_marker_refuses_identity(kind):
 @pytest.mark.parametrize("kind", ["ceph.smb.cluster", "ceph.smb.usersgroups"])
 def test_smb_apply_continues_after_an_interruption(kind):
     value = request(kind)
-    applied_name = "smb-applied." + name_of(value) + ".json"
+    applied_name = marker("applied", value)
     monitor, markers = Monitor(), Markers(records(value))
     assert worker(value, monitor, markers).smb_apply(private_of(value)) == {"changed": True}
     assert len(applies(monitor)) == 1 and [name for name, unused in markers.writes] == [applied_name]
@@ -364,7 +372,7 @@ def changed(kind):
 @pytest.mark.parametrize("phase", ["smb_apply", "smb_observe"])
 def test_a_differing_attempt_record_refuses_identity(phase):
     value = request("ceph.smb.cluster")
-    attempt_name, applied_name = "smb-attempt." + name_of(value) + ".json", "smb-applied." + name_of(value) + ".json"
+    attempt_name, applied_name = marker("attempt", value), marker("applied", value)
     foreign = [{attempt_name: dict(intent(value), owner="apply-456")},
                {attempt_name: intent(value), applied_name: dict(intent(value), owner="apply-456")},
                {attempt_name: intent(value), applied_name: dict(intent(value), native=dict(value["native"], auth_mode="active-directory"))}]
@@ -425,7 +433,7 @@ def test_unsuccessful_apply_result_refuses_without_native_message(index, stored)
     assert caught.type is ceph_native.Refusal and not hasattr(caught.value, "native_error")
     assert NATIVE_SENTINEL not in repr(vars(caught.value)) and JOIN_SECRET not in repr(vars(caught.value))
     assert caught.value.__cause__ is None and caught.value.__context__ is None
-    assert [name for name, unused in markers.writes] == ["smb-attempt." + name_of(value) + ".json"]
+    assert [name for name, unused in markers.writes] == [marker("attempt", value)]
 
 
 REWRITTEN = {
@@ -454,7 +462,7 @@ def test_successful_apply_answer_without_the_resource_read_back_refuses_result(k
         worker(value, monitor, markers).smb_apply(private_of(value))
     assert caught.type is ceph_native.Refusal and not hasattr(caught.value, "native_error")
     assert len(applies(monitor)) == 1 and (name_of(value) in monitor.resources) is rewritten
-    assert [name for name, unused in markers.writes] == ["smb-attempt." + name_of(value) + ".json"]
+    assert [name for name, unused in markers.writes] == [marker("attempt", value)]
 
 
 REFUSED_LEAVES = {
@@ -764,7 +772,7 @@ def test_smb_recovery_scope_binds_every_recorded_member_but_delegated(kind):
     own = [{"hosts": ["node-1", "node-2"], "name": "smb.files"}]
     rgw = [{"hosts": ["node-3"], "name": "rgw.objects"}]
     record = recorded_scope(value, rgw + own)
-    native = worker(value, Monitor(), Markers({"bootstrap-scope.json": record}))
+    native = worker(value, Monitor(), Markers({"bootstrap~scope.json": record}))
     assert native.recovery_scope() == record
     changed_scope = copy.deepcopy(record)
     changed_scope["cluster"]["callHome"] = "enabled"
@@ -773,10 +781,10 @@ def test_smb_recovery_scope_binds_every_recorded_member_but_delegated(kind):
         refused += [recorded_scope(value, rgw), recorded_scope(value, [{"hosts": ["node-1"], "name": "smb.files"}]),
                     recorded_scope(value, own + [{"hosts": ["node-1"], "name": "smb.other"}])]
     else:
-        assert worker(value, Monitor(), Markers({"bootstrap-scope.json": recorded_scope(value, None)})).recovery_scope() is not None
+        assert worker(value, Monitor(), Markers({"bootstrap~scope.json": recorded_scope(value, None)})).recovery_scope() is not None
     for recorded in refused:
         with pytest.raises(ceph_native.Refusal, match="^ownership$"):
-            worker(value, Monitor(), Markers({"bootstrap-scope.json": recorded})).recovery_scope()
+            worker(value, Monitor(), Markers({"bootstrap~scope.json": recorded})).recovery_scope()
 
 
 def test_dispatch_routes_smb_phases_to_the_smb_worker(monkeypatch):

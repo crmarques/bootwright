@@ -179,7 +179,7 @@ class Markers:
     def owned():
         return True
 
-    def read(self, name="owner.json"):
+    def read(self, name="cluster~owner.json"):
         return copy.deepcopy(self.records.get(name))
 
     def write(self, name, value):
@@ -190,7 +190,7 @@ class Markers:
 
 def worker(world, marks=None, value=None, monkeypatch=None):
     value = value or request()
-    marks = marks or Markers({"bootstrap-scope.json": staging.recovery_scope(value)})
+    marks = marks or Markers({"bootstrap~scope.json": staging.recovery_scope(value)})
     native = ceph_native.Worker(value, value["bootstrap"], run=world.run, markers=marks)
     native.bootstrap_hold = contextlib.nullcontext
     native.pauses = []
@@ -237,7 +237,7 @@ def test_a_cluster_without_stretch_takes_no_location_and_a_host_scope_carries_th
 def test_enrollment_places_each_data_host_by_its_location_spec(monkeypatch):
     world = World()
     native, marks = worker(world)
-    marks.records.update({"tunnel-mounted.json": {}, "cache-ready.json": {}})
+    marks.records.update({"tunnel~mounted.json": {}, "cache~ready.json": {}})
     for name in ("prove_registry", "provider_registry_absent", "verify_transport_bundle", "verify_tunnel_configuration", "verify_manager_mounts", "daemons"):
         monkeypatch.setattr(native, name, lambda *args, **options: [])
     pending = {intent["host"]["hostname"]: intent["host"] for unused, intent in native.enrollment_state()[3]}
@@ -256,8 +256,8 @@ def test_activation_journals_each_stage_reads_it_back_and_corrects_a_bucket_unde
     assert world.parent("node-1") == "site-a" and world.rules[-1]["rule_id"] == 1
     assert native.stretch_enable() == {"changed": True, "stage": "verified"}
     assert world.effects[3:] == [("mon", "set", "election_strategy", "connectivity"), ("mon", "enable_stretch_mode", "node-5", "stretch-rule", "datacenter")]
-    order = [name for name in marks.writes if name.startswith("stretch-")]
-    assert order == [prefix + "-" + record + ".json" for prefix in ("stretch-" + stage for stage in stretch.STAGES) for record in ("attempt", "complete")]
+    order = [name for name in marks.writes if name.startswith("stretch~")]
+    assert order == [f"stretch~{record}~{stage}.json" for stage in stretch.STAGES for record in ("attempt", "complete")]
     for index, command in enumerate(world.log):
         if command in world.effects:
             assert world.log[index + 1:], "an effect was not read back"
@@ -306,9 +306,9 @@ def test_an_attempted_stage_whose_result_is_absent_is_observed_and_never_repeate
     native.stretch_enable()
     undo(world)
     for later in stretch.STAGES[stretch.STAGES.index(stage):]:
-        marks.records.pop("stretch-" + later + "-complete.json")
+        marks.records.pop("stretch~complete~" + later + ".json")
         if later != stage:
-            marks.records.pop("stretch-" + later + "-attempt.json")
+            marks.records.pop("stretch~attempt~" + later + ".json")
     effects = list(world.effects)
     native, unused = worker(world, marks=marks, monkeypatch=monkeypatch)
     with pytest.raises(ceph_native.Refusal, match="^stretch-interrupted$"):
@@ -365,8 +365,8 @@ def test_a_continuation_after_a_later_stage_reports_that_stage_from_both_calls(m
     native.stretch_locate()
     native.stretch_enable()
     for later in stretch.STAGES[stretch.STAGES.index(stage) + 1:]:
-        marks.records.pop("stretch-" + later + "-complete.json")
-        marks.records.pop("stretch-" + later + "-attempt.json")
+        marks.records.pop("stretch~complete~" + later + ".json")
+        marks.records.pop("stretch~attempt~" + later + ".json")
     if stage == "election-connectivity":
         world.mode, world.tiebreaker = False, ""
         for pool in world.pools:
@@ -388,7 +388,7 @@ def test_what_enable_stretch_mode_would_refuse_refuses_before_its_attempt(monkey
     change(world)
     with pytest.raises(ceph_native.Refusal, match="^stretch-(pools|location)$"):
         native.stretch_enable()
-    assert "stretch-stretch-enabled-attempt.json" not in marks.records
+    assert "stretch~attempt~stretch-enabled.json" not in marks.records
     assert not [command for command in world.effects if command[:2] == ("mon", "enable_stretch_mode")]
 
 
@@ -720,7 +720,7 @@ def test_unequal_or_empty_site_weights_refuse_before_the_enable_attempt(monkeypa
     with pytest.raises(ceph_native.Refusal, match="^stretch-weight$"):
         native.stretch_enable()
     assert ("osd", "crush", "dump") in world.log
-    assert "stretch-stretch-enabled-attempt.json" not in marks.records
+    assert "stretch~attempt~stretch-enabled.json" not in marks.records
     assert not [command for command in world.effects if command[:2] == ("mon", "enable_stretch_mode")]
 
 
@@ -739,7 +739,7 @@ def test_a_readback_that_never_settles_refuses_as_interrupted_after_its_bounded_
     with pytest.raises(ceph_native.Refusal, match="^stretch-interrupted$"):
         native.stretch_enable()
     assert native.pauses == [stretch.SETTLE_INTERVAL] * (stretch.SETTLE_READS - 1)
-    assert "stretch-stretch-enabled-attempt.json" in marks.records
+    assert "stretch~attempt~stretch-enabled.json" in marks.records
 
 
 def test_a_crush_change_while_the_rule_compiles_refuses_before_the_attempt(monkeypatch):
@@ -753,7 +753,7 @@ def test_a_crush_change_while_the_rule_compiles_refuses_before_the_attempt(monke
     monkeypatch.setattr(stretch.Activation, "compile", compiled)
     with pytest.raises(ceph_native.Refusal, match="^not-ready$"):
         native.stretch_locate()
-    assert "stretch-rule-present-attempt.json" not in marks.records
+    assert "stretch~attempt~rule-present.json" not in marks.records
     assert not [command for command in world.effects if command[:2] == ("osd", "setcrushmap")]
     monkeypatch.setattr(stretch.Activation, "compile", lambda self, current, text: current + b"::" + text.encode())
     assert native.stretch_locate()["stage"] == "rule-present"

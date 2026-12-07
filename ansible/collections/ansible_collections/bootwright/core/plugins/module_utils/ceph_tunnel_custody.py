@@ -20,6 +20,7 @@ import stat
 import uuid
 
 from ansible_collections.bootwright.core.plugins.module_utils import held_directory
+from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import journal_key
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 
 ROOT = "/var/lib/bootwright/ceph"
@@ -139,7 +140,7 @@ def open_bound(parent, name, expected, reserved=False, writable=False):
 def retain(markers, slot, scope, material):
     """Reserve ownership before writing original bytes; completion is immutable."""
     wanted = encode(slot, material)
-    reserved_name, ready_name = slot + "-reserved.json", slot + "-ready.json"
+    reserved_name, ready_name = journal_key("transport", "reserved", slot), journal_key("transport", "ready", slot)
     pending, ready = markers.read(reserved_name), markers.read(ready_name)
     name = slot + ".private"
     with directory(markers.path) as parent:
@@ -187,8 +188,8 @@ def retain(markers, slot, scope, material):
 @contextlib.contextmanager
 def hold(markers, slot, scope):
     """Keep original descriptors alive and re-prove them around native effects."""
-    pending = record(markers.read(slot + "-reserved.json"), slot, scope, True)
-    ready = record(markers.read(slot + "-ready.json"), slot, scope)
+    pending = record(markers.read(journal_key("transport", "reserved", slot)), slot, scope, True)
+    ready = record(markers.read(journal_key("transport", "ready", slot)), slot, scope)
     require(pending["custodyID"] == ready["custodyID"] and pending["file"] == {key: ready["file"][key] for key in BASE_FIELDS})
     with directory(markers.path) as parent, open_bound(parent, slot + ".private", ready["file"]) as handle:
         data = handle.read(MAX_MATERIAL + 1)
@@ -205,7 +206,7 @@ def hold(markers, slot, scope):
 
 def manager_directory(markers, uid, create=True):
     """An unbound existing directory is never adopted, even when empty."""
-    value = markers.read("transport-directory.json")
+    value = markers.read(journal_key("transport", "directory"))
     with directory(markers.path) as parent:
         if value is None:
             require(create)
@@ -218,13 +219,13 @@ def manager_directory(markers, uid, create=True):
             actual = metadata(info, True)
             require(info.st_uid == info.st_gid == uid and stat.S_IMODE(info.st_mode) == 0o700)
             if value is None:
-                markers.write("transport-directory.json", actual)
+                markers.write(journal_key("transport", "directory"), actual)
                 os.fsync(parent)
             else:
                 require(isinstance(value, dict) and set(value) == BASE_FIELDS and all(type(item) is int for item in value.values()) and actual == value)
             return descriptor
         except BaseException:
-            if value is None and markers.read("transport-directory.json") is None:
+            if value is None and markers.read(journal_key("transport", "directory")) is None:
                 current = os.stat("transport", dir_fd=parent, follow_symlinks=False)
                 if metadata(current, True) == metadata(os.fstat(descriptor), True) and not listed(descriptor):
                     os.rmdir("transport", dir_fd=parent)
@@ -234,9 +235,9 @@ def manager_directory(markers, uid, create=True):
 
 
 def materialized_metadata(markers, name, uid, handle):
-    value = markers.read("transport-file-ready-" + name + ".json")
+    value = markers.read(journal_key("transport-file", "ready", name))
     valid_metadata(value, uid=uid)
-    final = markers.read("transport-file-relabeled-" + name + ".json")
+    final = markers.read(journal_key("transport-file", "relabeled", name))
     if final is not None:
         valid_metadata(final, uid=uid)
         require({key: final[key] for key in FULL_FIELDS - {"ctimeNS"}} == {key: value[key] for key in FULL_FIELDS - {"ctimeNS"}})
@@ -244,7 +245,7 @@ def materialized_metadata(markers, name, uid, handle):
         return final
     current = metadata(os.fstat(handle.fileno()))
     if current != value:
-        transition = markers.read("transport-relabel.json")
+        transition = markers.read(journal_key("transport", "relabel"))
         require(isinstance(transition, dict) and transition.get("files", {}).get(name) == value)
         require({key: current[key] for key in FULL_FIELDS - {"ctimeNS"}} == {key: value[key] for key in FULL_FIELDS - {"ctimeNS"}})
         require(os.getxattr(handle.fileno(), "security.selinux") == transition.get("label", "").encode() + b"\x00")
@@ -254,11 +255,11 @@ def materialized_metadata(markers, name, uid, handle):
 def materialize(markers, parent, name, data, uid):
     """Record each copy's inode before writing; compare only proved descriptors."""
     require(name in SLOTS["transport-original"] and isinstance(data, bytes) and data)
-    reserved_name = "transport-file-reserved-" + name + ".json"
+    reserved_name = journal_key("transport-file", "reserved", name)
     pending = markers.read(reserved_name)
-    ready = markers.read("transport-file-ready-" + name + ".json")
+    ready = markers.read(journal_key("transport-file", "ready", name))
     if pending is None:
-        require(ready is None and markers.read("transport-ready.json") is None and not exists(parent, name))
+        require(ready is None and markers.read(journal_key("transport", "ready")) is None and not exists(parent, name))
         handle = os.fdopen(os.open(name, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=parent), "r+b")
         os.fchown(handle.fileno(), uid, uid)
         os.fchmod(handle.fileno(), 0o600)
@@ -280,13 +281,13 @@ def materialize(markers, parent, name, data, uid):
         info = os.fstat(handle.fileno())
         require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and metadata(info, True) == pending)
         if ready is None:
-            require(markers.read("transport-ready.json") is None)
+            require(markers.read(journal_key("transport", "ready")) is None)
             handle.write(data)
             handle.truncate()
             handle.flush()
             os.fsync(handle.fileno())
             ready = metadata(os.fstat(handle.fileno()))
-            markers.write("transport-file-ready-" + name + ".json", ready)
+            markers.write(journal_key("transport-file", "ready", name), ready)
             os.fsync(parent)
         expected = materialized_metadata(markers, name, uid, handle)
         handle.seek(0)
@@ -297,27 +298,27 @@ def materialize(markers, parent, name, data, uid):
 def relabel_intent(markers, scope, uid, label):
     """Only a code-qualified shared label may advance copied-file metadata."""
     require(isinstance(label, str) and 0 < len(label) <= 256 and label.isascii() and "\x00" not in label)
-    files = {name: markers.read("transport-file-ready-" + name + ".json") for name in SLOTS["transport-original"]}
+    files = {name: markers.read(journal_key("transport-file", "ready", name)) for name in SLOTS["transport-original"]}
     for value in files.values():
         valid_metadata(value, uid=uid)
     value = {"version": "ceph-tunnel-relabel-v1", "scope": scope, "label": label, "files": files}
-    markers.write("transport-relabel.json", value)
+    markers.write(journal_key("transport", "relabel"), value)
     return value
 
 
 def prove_materialized(markers, parent, scope, material, uid, label, settle=True):
-    transition = markers.read("transport-relabel.json")
+    transition = markers.read(journal_key("transport", "relabel"))
     require(canonical(transition) == canonical({"version": "ceph-tunnel-relabel-v1", "scope": scope, "label": label,
-            "files": {name: markers.read("transport-file-ready-" + name + ".json") for name in SLOTS["transport-original"]}}))
+            "files": {name: markers.read(journal_key("transport-file", "ready", name)) for name in SLOTS["transport-original"]}}))
     require(set(listed(parent)) == SLOTS["transport-original"])
     for name, data in sorted(material.items()):
         with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=parent), "rb") as handle:
-            pending = markers.read("transport-file-reserved-" + name + ".json")
+            pending = markers.read(journal_key("transport-file", "reserved", name))
             prove(handle, pending, reserved=True, uid=uid)
             expected = materialized_metadata(markers, name, uid, handle)
             require(handle.read(MAX_MATERIAL + 1) == data and metadata(os.fstat(handle.fileno())) == expected)
-            if settle and expected != markers.read("transport-file-ready-" + name + ".json"):
-                markers.write("transport-file-relabeled-" + name + ".json", expected)
+            if settle and expected != markers.read(journal_key("transport-file", "ready", name)):
+                markers.write(journal_key("transport-file", "relabeled", name), expected)
 
 
 def source_identity(path, uid):

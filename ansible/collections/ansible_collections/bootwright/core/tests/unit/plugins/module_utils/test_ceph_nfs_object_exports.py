@@ -26,8 +26,8 @@ from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import 
 native_boundaries = gateway.native_boundaries
 root = users.root
 ACCESS, SECRET = users.ACCESS, users.SECRET
-ATTEMPT = "nfs-export-attempt.buckets.json"
-IDENTITY = "nfs-export-id.buckets.json"
+ATTEMPT = "nfs-export~attempt~buckets.json"
+IDENTITY = "nfs-export~id~buckets.json"
 APPLY = ("nfs", "export", "apply", "shares", "-i", "-")
 EXPORT_USER = {"gateway": "objects", "name": "app-writer", "realm": "objects", "zone": "objects", "zoneGroup": "objects"}
 
@@ -127,8 +127,8 @@ def ready(root):
     del root
     request = gateway.gateway_request()
     markers = users.Markers(request)
-    markers.write("owner.json", ceph_native.marker_identity(request))
-    markers.write("bootstrap-scope.json", gateway.scope(request))
+    markers.write("cluster~owner.json", ceph_native.marker_identity(request))
+    markers.write("bootstrap~scope.json", gateway.scope(request))
     cluster = Cluster(request)
     for phase in ("gateway_zone", "gateway_placement"):
         getattr(gateway.worker(cluster, markers), phase)()
@@ -223,11 +223,11 @@ def test_with_its_realm_already_default_only_the_zone_pointer_is_set(ready):
 
 def test_an_unproved_user_or_gateway_refuses_before_any_write(ready):
     cluster, markers = ready
-    del markers.records["object-user-complete.app-writer.json"]
+    del markers.records["object-user~complete~app-writer.json"]
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):
         export_worker(cluster, markers).nfs_export()
     assert cluster.mutations == [] and ATTEMPT not in markers.records
-    markers.records["object-user-complete.app-writer.json"] = {"owner": gateway.OWNER, "fsid": gateway.FSID, "gateway": "objects",
+    markers.records["object-user~complete~app-writer.json"] = {"owner": gateway.OWNER, "fsid": gateway.FSID, "gateway": "objects",
                                                                "user": "app-writer", "displayName": "App writer", "realm": "objects",
                                                                "zoneGroup": "objects", "zone": "objects"}
     cluster.users["app-writer"]["keys"].append({"user": "app-writer", "access_key": users.OTHER_ACCESS, "secret_key": users.OTHER_SECRET,

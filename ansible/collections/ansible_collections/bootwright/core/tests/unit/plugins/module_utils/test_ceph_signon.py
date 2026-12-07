@@ -1533,7 +1533,7 @@ def test_the_cluster_observation_reads_the_sign_on_record_only_for_an_oauth2_pro
     proxy = {"daemon_type": "oauth2-proxy", "hostname": "node-1", "service_name": "oauth2-proxy"}
     owned = SignedOnCluster(placed)
     ceph_native.Worker.tolerate_delegated(owned, proxy)
-    assert owned.reads == ["service-oauth2-proxy-attempt.json"]
+    assert owned.reads == ["service~attempt~oauth2-proxy.json"]
     with pytest.raises(ceph_native.Refusal, match="^foreign-service$"):
         ceph_native.Worker.tolerate_delegated(owned, dict(proxy, hostname="node-2"))
     with pytest.raises(ceph_native.Refusal, match="^foreign-service$"):

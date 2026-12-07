@@ -121,7 +121,7 @@ def ssh_material(private):
 
 def staged(native):
     intent = ceph_tunnel_staging.stage_intent(native.request)
-    native.markers.records["tunnel-stage.json"] = intent
+    native.markers.records["tunnel~stage.json"] = intent
     return intent
 
 
@@ -144,7 +144,7 @@ def built(host_build, image_build=None):
 
 
 def prepared_bootstrap(native, private):
-    native.markers.records["bootstrap-scope.json"] = ceph_tunnel_staging.recovery_scope(native.request)
+    native.markers.records["bootstrap~scope.json"] = ceph_tunnel_staging.recovery_scope(native.request)
     native.selection = built(native.request["cephadm"]["packageVersion"])
     native.prove_preparation = lambda: None
     native.prove_bootstrap_absence = lambda: None
@@ -167,8 +167,8 @@ def configuration_fixture(native, private):
     prepared_bootstrap(native, private)
     native.daemons = lambda: initial_daemons(native)
     native.prove_seed = lambda daemons: None
-    native.markers.records["bootstrap-original-ready.json"] = {"fixture": True}
-    native.markers.records["transport-ready.json"] = {"custodyID": "d31ad0d4-2fcf-4a8b-9b92-5010197978ce"}
+    native.markers.records["transport~ready~bootstrap-original.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"custodyID": "d31ad0d4-2fcf-4a8b-9b92-5010197978ce"}
     state, calls = {"values": {}, "acceptance": True, "proxy": None}, []
 
     def ceph(*args, **kwargs):
@@ -404,7 +404,7 @@ def test_owned_authorization_replay_rechecks_guest_policy_and_bundle(native, pri
     line = ceph_tunnel.authorization_line(public_key(), native.request["owner"])
     assert (ssh / "authorized_keys").read_text() == line + "\n"
     assert (ssh / "authorized_keys").stat().st_mode & 0o777 == 0o600
-    assert native.markers.read("ssh-authorization.json")["home"] == str(home)
+    assert native.markers.read("ssh~authorization.json")["home"] == str(home)
     assert native.authorize(material) == {"changed": False}
     assert events == ["preflight", "bundle", "policy"] * 2
 
@@ -438,7 +438,7 @@ def test_owned_sshd_policy_requires_exact_protected_bytes(native):
     policy = ceph_tunnel.guest_policy(native.request["clusterSSHUser"])
     token = hashlib.sha256((native.request["fsid"] + "\x00" + native.request["owner"]).encode()).hexdigest()
     record = {"name": "05-bootwright-ceph-" + token + ".conf", "sha256": hashlib.sha256(policy).hexdigest()}
-    native.markers.records["sshd-policy.json"] = record
+    native.markers.records["ssh~policy.json"] = record
     path = "/etc/ssh/sshd_config.d/" + record["name"]
     files = {"/etc/ssh/sshd_config": ("Include " + path + "\n").encode(), path: policy}
     native.native_file = lambda path, **kwargs: files[path]
@@ -454,7 +454,7 @@ def test_owned_sshd_policy_requires_exact_protected_bytes(native):
 
 
 def test_foreign_guest_policy_record_refuses_before_config_read_or_secret_effect(native):
-    native.markers.records["sshd-policy.json"] = {"name": "05-foreign.conf", "sha256": "a" * 64}
+    native.markers.records["ssh~policy.json"] = {"name": "05-foreign.conf", "sha256": "a" * 64}
     native.native_file = lambda *args, **kwargs: pytest.fail("foreign record reached configuration reading")
     with pytest.raises(ceph_native.Refusal, match="ownership"):
         native.tunnel_policy_preflight()
@@ -475,7 +475,7 @@ def test_effective_guest_policy_drift_after_sshd_reload_never_returns_success(na
     policy = ceph_tunnel.guest_policy(native.request["clusterSSHUser"])
     token = hashlib.sha256((native.request["fsid"] + "\x00" + native.request["owner"]).encode()).hexdigest()
     record = {"name": "05-bootwright-ceph-" + token + ".conf", "sha256": hashlib.sha256(policy).hexdigest()}
-    native.markers.records["sshd-policy.json"] = record
+    native.markers.records["ssh~policy.json"] = record
     directory = tmp_path / "sshd"
     directory.mkdir(mode=0o700)
     actual_open, actual_fstat = os.open, os.fstat
@@ -526,7 +526,7 @@ def test_recursive_sshd_include_cannot_loop_or_exhaust_unbounded_work(native):
 def test_bootstrap_persists_frozen_intent_before_skip_ssh_command(native, private, monkeypatch):
     native.daemons = lambda: []
     prepared_bootstrap(native, private)
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     checks = host_preparation(native, monkeypatch, {"chronyd.service": ("enabled", "active")})
     checked_command = native.command
     native.prove_inert_host_preparation = lambda: ceph_native.Worker.prove_inert_host_preparation(native)
@@ -539,11 +539,11 @@ def test_bootstrap_persists_frozen_intent_before_skip_ssh_command(native, privat
                        ["/usr/bin/systemctl", "is-active", "chronyd.service"]]
         if argv[:2] == [native.tool, "check-host"]:
             assert checks == time_checks
-            assert native.markers.read("bootstrap-attempt.json") is None
+            assert native.markers.read("bootstrap~attempt.json") is None
             return checked_command(argv, **kwargs)
         assert checks == time_checks + [[native.tool, "check-host", "--expect-hostname", native.host["name"]]]
-        assert native.markers.read("bootstrap-attempt.json") == ceph_tunnel_staging.recovery_scope(native.request)
-        assert native.markers.read("tunnel-stage.json") == ceph_tunnel_staging.stage_intent(native.request)
+        assert native.markers.read("bootstrap~attempt.json") == ceph_tunnel_staging.recovery_scope(native.request)
+        assert native.markers.read("tunnel~stage.json") == ceph_tunnel_staging.stage_intent(native.request)
         assert "--skip-ssh" in argv and "--no-cleanup-on-failure" in argv
         assert "--skip-prepare-host" not in argv
         assert all(flag not in argv for flag in ("--ssh-user", "--ssh-private-key", "--ssh-public-key", "--ssh-config", "--apply-spec"))
@@ -561,7 +561,7 @@ def test_bootstrap_persists_frozen_intent_before_skip_ssh_command(native, privat
 def test_bootstrap_accepts_the_controllers_known_hosts_in_the_form_the_bundle_holds(native, private):
     native.daemons = lambda: []
     prepared_bootstrap(native, private)
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     calls = []
     native.command = lambda argv, **kwargs: calls.append(argv)
     assert native.tunnel_bootstrap(ssh_material(controller_known_hosts(private))) == {"changed": True}
@@ -572,12 +572,12 @@ def test_bootstrap_accepts_the_controllers_known_hosts_in_the_form_the_bundle_ho
 def test_bootstrap_refuses_known_hosts_naming_fewer_hosts_than_the_bundle(native, private):
     native.daemons = lambda: []
     prepared_bootstrap(native, private)
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     native.command = lambda argv, **kwargs: pytest.fail("bootstrap ran over foreign host trust")
     fewer = dict(private, knownHosts="".join(line + "\n" for line in private["knownHosts"].splitlines()[1:]))
     with pytest.raises((ceph_native.Refusal, ceph_tunnel.TunnelRefusal)):
         native.tunnel_bootstrap(ssh_material(fewer))
-    assert native.markers.read("bootstrap-attempt.json") is None
+    assert native.markers.read("bootstrap~attempt.json") is None
 
 
 @pytest.mark.usefixtures("fact_set")
@@ -593,7 +593,7 @@ def test_configuration_refuses_nonempty_or_untyped_initial_inventory(native, pri
     staged(native)
     native.daemons = lambda: initial_daemons(native)
     native.prove_seed = lambda daemons: None
-    native.markers.records["bootstrap-original-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready~bootstrap-original.json"] = {"fixture": True}
     calls = []
 
     def ceph(*args, **kwargs):
@@ -617,7 +617,7 @@ def test_configuration_imports_secrets_on_stdin_before_enrollment(native, privat
     assert all("registry" not in " ".join(args) and private["registryJSON"].encode() != kwargs.get("data") for args, kwargs in calls)
     configuration = effects[2][1]["data"]
     assert b"ProxyCommand /usr/bin/python3 -I" in configuration and configuration.endswith(b"proxy.py reject\n")
-    assert native.markers.read("tunnel-configured.json")["config"] == hashlib.sha256(configuration).hexdigest()
+    assert native.markers.read("tunnel~configured.json")["config"] == hashlib.sha256(configuration).hexdigest()
 
 
 def manager_fixture(native, inventory=()):
@@ -639,7 +639,7 @@ def manager_fixture(native, inventory=()):
 
 def mount_fixture(native):
     staged(native)
-    native.markers.records["tunnel-configured.json"] = {"config": "fixture"}
+    native.markers.records["tunnel~configured.json"] = {"config": "fixture"}
     daemons = initial_daemons(native)
     native.daemons = lambda: daemons
     native.ceph = manager_fixture(native)
@@ -680,7 +680,7 @@ def test_initial_mount_redeploy_preserves_native_metadata_and_retains_original_m
     commands = []
 
     def command(argv, **kwargs):
-        record = native.markers.read("tunnel-redeploy.json")
+        record = native.markers.read("tunnel~redeploy.json")
         assert set(record) == {"scope", "custodyID"}
         assert record["scope"]["plan"]["mgrMetadata"]["ports"] == [8765, 9283]
         with ceph_tunnel_custody.hold(native.markers, "initial-mgr-original", record["scope"]) as (original, material):
@@ -695,7 +695,7 @@ def test_initial_mount_redeploy_preserves_native_metadata_and_retains_original_m
     native.command = command
     assert native.tunnel_mount() == {"changed": True}
     assert len(commands) == 1
-    assert native.markers.read("tunnel-mounted.json")["intent"] == ceph_tunnel_staging.stage_intent(native.request)
+    assert native.markers.read("tunnel~mounted.json")["intent"] == ceph_tunnel_staging.stage_intent(native.request)
 
 
 @pytest.mark.parametrize("drift", ["mgr-id", "fsid", "image", "metadata", "inventory"])
@@ -710,7 +710,7 @@ def test_initial_redeploy_refuses_foreign_or_changed_provider_state_before_effec
         daemons[1][field] = "foreign"
     with pytest.raises(ceph_tunnel_staging.StageRefusal):
         native.tunnel_mount()
-    assert "tunnel-redeploy.json" not in native.markers.records
+    assert "tunnel~redeploy.json" not in native.markers.records
 
 
 def inspect_fixture(native):
@@ -812,8 +812,8 @@ def test_unrelated_native_mount_does_not_break_protected_bundle_proof(native):
 
 
 def test_enrollment_has_no_host_effect_until_all_current_tunnel_proofs_pass(native):
-    native.markers.records["tunnel-mounted.json"] = {"fixture": True}
-    native.markers.records["bootstrap-scope.json"] = ceph_tunnel_staging.recovery_scope(native.request)
+    native.markers.records["tunnel~mounted.json"] = {"fixture": True}
+    native.markers.records["bootstrap~scope.json"] = ceph_tunnel_staging.recovery_scope(native.request)
     events, inventory = [], []
     native.verify_transport_bundle = lambda: events.append("bundle")
     native.verify_tunnel_configuration = lambda: events.append("config")
@@ -835,13 +835,13 @@ def test_enrollment_has_no_host_effect_until_all_current_tunnel_proofs_pass(nati
             inventory.append({"hostname": value["hostname"], "addr": value["addr"], "labels": value["labels"]})
 
     native.ceph = ceph
-    native.markers.records["cache-ready.json"] = {"fixture": True}
+    native.markers.records["cache~ready.json"] = {"fixture": True}
     assert native.enroll() == {"changed": True}
     assert events == ["bundle", "config", "mount", "node-1", "node-2", "node-3"]
 
 
 def test_enrollment_refuses_before_the_cephadm_cache_is_proved(native):
-    native.markers.records["tunnel-mounted.json"] = {"fixture": True}
+    native.markers.records["tunnel~mounted.json"] = {"fixture": True}
     calls = []
     native.ceph = lambda *args, **kwargs: calls.append(args) or {"fsid": native.request["fsid"]}
     with pytest.raises(ceph_native.Refusal, match="^cache-unproved$"):
@@ -850,8 +850,8 @@ def test_enrollment_refuses_before_the_cephadm_cache_is_proved(native):
 
 
 def test_enrollment_refuses_mount_drift_before_any_host_add(native):
-    native.markers.records["tunnel-mounted.json"] = {"fixture": True}
-    native.markers.records["cache-ready.json"] = {"fixture": True}
+    native.markers.records["tunnel~mounted.json"] = {"fixture": True}
+    native.markers.records["cache~ready.json"] = {"fixture": True}
     native.verify_transport_bundle = lambda: None
     native.verify_tunnel_configuration = lambda: None
     native.daemons = lambda: initial_daemons(native)
@@ -979,8 +979,8 @@ def test_bundle_publication_is_private_owned_and_refuses_missing_completed_file(
     os.unlink(os.path.join(path, "native_config"))
     with pytest.raises(FileNotFoundError):
         native.transport(transport_material(private))
-    assert native.markers.read("transport-ready.json") is not None
-    assert native.markers.read("transport-ready.json") == native.markers.read("transport.json")
+    assert native.markers.read("transport~ready.json") is not None
+    assert native.markers.read("transport~ready.json") == native.markers.read("transport~intent.json")
 
 
 @pytest.mark.parametrize("drift", ["extra-file", "wrong-bytes", "hard-link", "symlink", "shared-directory", "changed-key"])
@@ -1014,13 +1014,13 @@ def test_bundle_publication_lost_ready_reply_replays_only_reserved_inode(native,
 
     def lost(name, value):
         original_write(name, value)
-        if name == "transport-file-ready-identity.json":
+        if name == "transport-file~ready~identity.json":
             raise OSError("injected lost ready acknowledgement")
 
     native.markers.write = lost
     with pytest.raises(OSError, match="injected lost ready"):
         native.transport(transport_material(private))
-    assert native.markers.read("transport-ready.json") is None
+    assert native.markers.read("transport~ready.json") is None
     native.markers.write = original_write
     assert native.transport(transport_material(private)) == {"changed": False}
     native.verify_transport_bundle()
@@ -1152,7 +1152,7 @@ def test_every_other_source_refuses_a_link_and_a_second_name(native, policy_path
 
 def test_stage_intent_failure_prevents_first_bootstrap_effect(native, private):
     native.daemons = lambda: []
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     native.markers.write = lambda name, value: ceph_native.require(False, "ownership")
     with pytest.raises(ceph_native.Refusal, match="ownership"):
         native.tunnel_bootstrap(ssh_material(private))
@@ -1174,11 +1174,11 @@ def test_atomic_stage_journal_concurrent_publication_never_overwrites_winner(nat
     with monkeypatch.context() as patch:
         patch.setattr(ceph_native.os, "link", publish_competitor)
         if same:
-            markers.write("tunnel-stage.json", value)
+            markers.write("tunnel~stage.json", value)
         else:
             with pytest.raises(ceph_native.Refusal, match="ownership"):
-                markers.write("tunnel-stage.json", value)
-    assert markers.read("tunnel-stage.json") == winner
+                markers.write("tunnel~stage.json", value)
+    assert markers.read("tunnel~stage.json") == winner
     assert not any(name.startswith(".ownership-") for name in os.listdir(markers.path))
 
 
@@ -1194,8 +1194,8 @@ def test_atomic_stage_journal_failure_before_publication_removes_partial_record(
     with monkeypatch.context() as patch:
         patch.setattr(ceph_native.os, "fsync", fail_file_sync)
         with pytest.raises(OSError, match="injected durable record failure"):
-            markers.write("tunnel-stage.json", {"intent": "fixture"})
-    assert markers.read("tunnel-stage.json") is None
+            markers.write("tunnel~stage.json", {"intent": "fixture"})
+    assert markers.read("tunnel~stage.json") is None
     assert os.listdir(markers.path) == []
 
 
@@ -1212,10 +1212,10 @@ def test_late_stage_directory_sync_failure_keeps_exact_published_record_without_
     with monkeypatch.context() as patch:
         patch.setattr(ceph_native.os, "fsync", fail_directory_sync)
         with pytest.raises(OSError, match="injected directory sync failure"):
-            markers.write("tunnel-stage.json", value)
-    assert markers.read("tunnel-stage.json") == value
-    assert os.listdir(markers.path) == ["tunnel-stage.json"]
-    assert os.stat(os.path.join(markers.path, "tunnel-stage.json")).st_nlink == 1
+            markers.write("tunnel~stage.json", value)
+    assert markers.read("tunnel~stage.json") == value
+    assert os.listdir(markers.path) == ["tunnel~stage.json"]
+    assert os.stat(os.path.join(markers.path, "tunnel~stage.json")).st_nlink == 1
 
 
 def test_final_mount_proof_failure_never_publishes_success_after_redeploy(native):
@@ -1226,8 +1226,8 @@ def test_final_mount_proof_failure_never_publishes_success_after_redeploy(native
     with pytest.raises(ceph_native.Refusal, match="native-tunnel-unproved"):
         native.tunnel_mount()
     assert effects == ["redeploy"]
-    assert native.markers.read("tunnel-redeploy.json") is not None
-    assert native.markers.read("tunnel-mounted.json") is None
+    assert native.markers.read("tunnel~redeploy.json") is not None
+    assert native.markers.read("tunnel~mounted.json") is None
 
 
 @pytest.mark.parametrize("drift", ["direct", "unknown-host", "user"])
@@ -1264,8 +1264,8 @@ def test_initial_manager_lost_redeploy_response_observes_exact_result_without_re
     native.command = lost
     with pytest.raises(ceph_native.Refusal, match="native-unknown"):
         native.tunnel_mount()
-    assert native.markers.read("tunnel-redeploy.json") is not None
-    assert native.markers.read("tunnel-mounted.json") is None
+    assert native.markers.read("tunnel~redeploy.json") is not None
+    assert native.markers.read("tunnel~mounted.json") is None
     native.command = lambda *args, **kwargs: pytest.fail("redeploy repeated after ambiguous reply")
     assert native.tunnel_mount() == {"changed": False}
     assert len(calls) == 1
@@ -1280,7 +1280,7 @@ def test_initial_manager_ambiguous_unmounted_result_refuses_without_redeployment
     native.command = lambda *args, **kwargs: pytest.fail("ambiguous unmounted deployment repeated")
     with pytest.raises(ceph_native.Refusal, match="native-tunnel-unproved"):
         native.tunnel_mount()
-    assert native.markers.read("tunnel-mounted.json") is None
+    assert native.markers.read("tunnel~mounted.json") is None
 
 
 def test_initial_manager_source_identity_is_durable_before_first_private_read(native):
@@ -1296,7 +1296,7 @@ def test_initial_manager_source_identity_is_durable_before_first_private_read(na
                     return handle.fileno()
 
                 def read(self, count):
-                    assert native.markers.read("tunnel-mgr-source.json") is not None
+                    assert native.markers.read("tunnel~mgr-source.json") is not None
                     reads.append(path)
                     return handle.read(count)
 
@@ -1336,8 +1336,8 @@ def test_manager_container_has_no_alias_to_originals_or_protected_bundle(native,
 def test_transport_readiness_does_not_admit_bootstrap_without_original_custody(native, private, filesystem_uid):
     del filesystem_uid
     native.daemons = lambda: []
-    native.markers.records["transport-ready.json"] = {"fixture": True}
-    native.markers.records["bootstrap-scope.json"] = ceph_tunnel_staging.recovery_scope(native.request)
+    native.markers.records["transport~ready.json"] = {"fixture": True}
+    native.markers.records["bootstrap~scope.json"] = ceph_tunnel_staging.recovery_scope(native.request)
     native.prove_preparation = lambda: None
     native.command = lambda *args, **kwargs: pytest.fail("bootstrap admitted an unproved marker")
     with pytest.raises(ceph_tunnel_custody.CustodyRefusal):
@@ -1395,18 +1395,18 @@ def test_a_host_cephadm_would_change_while_preparing_it_refuses_before_any_boots
 def test_a_host_preparation_refusal_leaves_no_bootstrap_attempt_so_the_bootstrap_may_be_retried(native, private):
     native.daemons = lambda: []
     prepared_bootstrap(native, private)
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     native.prove_inert_host_preparation = lambda: ceph_native.require(False, "host-time")
     native.command = lambda argv, **kwargs: pytest.fail("cephadm ran over a host its preparation would change")
     with pytest.raises(ceph_native.Refusal, match="^host-time$"):
         native.tunnel_bootstrap(ssh_material(private))
-    assert native.markers.read("bootstrap-attempt.json") is None
+    assert native.markers.read("bootstrap~attempt.json") is None
 
 
 def test_selected_native_host_check_failure_has_no_preparation_fallback(native, private, monkeypatch):
     native.daemons = lambda: []
     prepared_bootstrap(native, private)
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     calls = host_preparation(native, monkeypatch, {"chronyd.service": ("enabled", "active")}, host_check=1)
     native.prove_inert_host_preparation = lambda: ceph_native.Worker.prove_inert_host_preparation(native)
     with pytest.raises(ceph_native.NativeFailure, match="native-command"):
@@ -1416,7 +1416,7 @@ def test_selected_native_host_check_failure_has_no_preparation_fallback(native, 
                      ["/usr/bin/systemctl", "is-enabled", "chronyd.service"],
                      ["/usr/bin/systemctl", "is-active", "chronyd.service"],
                      [native.tool, "check-host", "--expect-hostname", native.host["name"]]]
-    assert native.markers.read("bootstrap-attempt.json") is None
+    assert native.markers.read("bootstrap~attempt.json") is None
 
 
 OLD, CURRENT = "20.1.0-221.el9cp", "20.2.1-405.el9cp"
@@ -1426,10 +1426,10 @@ def bootstrap_world(native, private, call_home="enabled"):
     native.request["callHome"] = call_home
     native.daemons = lambda: []
     prepared_bootstrap(native, private)
-    native.markers.records["transport-ready.json"] = {"fixture": True}
+    native.markers.records["transport~ready.json"] = {"fixture": True}
     calls, captured = [], []
     native.command = lambda argv, **kwargs: calls.append(argv)
-    native.capture_bootstrap_outputs = lambda: captured.append(native.markers.read("bootstrap-attempt.json"))
+    native.capture_bootstrap_outputs = lambda: captured.append(native.markers.read("bootstrap~attempt.json"))
     return calls, captured
 
 
@@ -1464,7 +1464,7 @@ def test_an_anchored_host_cephadm_without_the_opt_out_flag_refuses_it_before_the
     native.selection = built(OLD, CURRENT)
     with pytest.raises(ceph_native.NativeFailure, match="^native-option-undeclared$"):
         native.tunnel_bootstrap(ssh_material(private))
-    assert calls == [] and captured == [] and native.markers.read("bootstrap-attempt.json") is None
+    assert calls == [] and captured == [] and native.markers.read("bootstrap~attempt.json") is None
 
 
 def test_a_twenty_one_host_cephadm_bootstraps_without_the_license_flag_and_continues_to_capture(native, private):
@@ -1495,7 +1495,7 @@ def test_an_anchored_parser_missing_a_bootstrap_option_refuses_before_the_attemp
     with pytest.raises(ceph_native.NativeFailure, match="^native-option-undeclared$") as caught:
         native.tunnel_bootstrap(ssh_material(private))
     assert caught.value.native_error["cause"] == option and CURRENT in caught.value.native_error["coordinate"]
-    assert calls == [] and captured == [] and native.markers.read("bootstrap-attempt.json") is None
+    assert calls == [] and captured == [] and native.markers.read("bootstrap~attempt.json") is None
 
 
 def test_every_undeclared_option_is_named_once_in_order(native, private):
@@ -1523,7 +1523,7 @@ def test_bootstrap_repeats_the_call_home_path_check_before_the_attempt_record(na
     native.selection = built(OLD)
     with pytest.raises(ceph_native.Refusal, match="^call-home-unqualified$"):
         native.tunnel_bootstrap(ssh_material(private))
-    assert calls == [] and captured == [] and native.markers.read("bootstrap-attempt.json") is None
+    assert calls == [] and captured == [] and native.markers.read("bootstrap~attempt.json") is None
 
 
 class Unclaimed(Markers):
@@ -1534,7 +1534,7 @@ class Unclaimed(Markers):
 
     def create(self):
         self.is_owned = True
-        self.write("owner.json", {"fixture": "owner"})
+        self.write("cluster~owner.json", {"fixture": "owner"})
 
 
 class Prepared:
@@ -1574,8 +1574,8 @@ def test_claim_admits_either_call_home_intent_on_the_general_model(cluster_reque
     markers = Unclaimed(tmp_path / cluster_request["fsid"])
     worker, seen = claiming(cluster_request, markers, tmp_path, CURRENT, image, intent)
     assert worker.claim() == {"changed": True}
-    assert markers.writes == ["owner.json", "artifact.json", "bootstrap-scope.json"] and seen == ["tool"]
-    assert markers.records["bootstrap-scope.json"]["cluster"]["callHome"] == intent
+    assert markers.writes == ["cluster~owner.json", "cluster~artifact.json", "bootstrap~scope.json"] and seen == ["tool"]
+    assert markers.records["bootstrap~scope.json"]["cluster"]["callHome"] == intent
 
 
 @pytest.mark.parametrize("host,image,wrong,right,proofs", [
@@ -1589,8 +1589,8 @@ def test_claim_refuses_an_unqualified_call_home_path_before_any_cluster_marker(c
     assert markers.records == {} and not markers.owned() and seen == proofs
     worker, seen = claiming(cluster_request, markers, tmp_path, host, image, right)
     assert worker.claim() == {"changed": True}
-    assert markers.writes == ["owner.json", "artifact.json", "bootstrap-scope.json"] and seen == ["tool"]
-    assert markers.records["bootstrap-scope.json"]["cluster"]["callHome"] == right
+    assert markers.writes == ["cluster~owner.json", "cluster~artifact.json", "bootstrap~scope.json"] and seen == ["tool"]
+    assert markers.records["bootstrap~scope.json"]["cluster"]["callHome"] == right
 
 
 def test_an_owned_cluster_claim_leaves_its_bound_call_home_to_the_recovery_scope(cluster_request, tmp_path):
@@ -1686,8 +1686,8 @@ def test_installed_ceph_packages_are_the_frozen_decision_whatever_form_dnf_was_g
     assert set(identity) == {"sha256", "packageVersion", "clients"} and identity["packageVersion"] == requested
     assert [argv for argv in commands if "-q" in argv] == [["/usr/bin/rpm", "-q", "--qf", PACKAGE_QUERY, name] for name in ("cephadm", "ceph-common")]
     ceph_native_resources.ResourceWorker.verify_client_generator(worker)
-    assert worker.markers.records["client-generator.json"]["packageVersion"] == requested
-    assert set(worker.markers.records["client-generator.json"]) == {"path", "packageVersion", "sha256"}
+    assert worker.markers.records["client~generator.json"]["packageVersion"] == requested
+    assert set(worker.markers.records["client~generator.json"]) == {"path", "packageVersion", "sha256"}
 
 
 @pytest.mark.parametrize("name", ["cephadm", "ceph-common"])
@@ -1714,10 +1714,10 @@ def test_the_client_generator_follows_the_frozen_ceph_common_identity(cluster_re
     decided.rpm = lambda argv: original(argv).replace(b"ceph-common", b"ceph-base") if "-qf" in argv else original(argv)
     with pytest.raises(ceph_native.Refusal, match="^artifact$"):
         ceph_native_resources.ResourceWorker.verify_client_generator(worker)
-    assert "client-generator.json" not in worker.markers.records
+    assert "client~generator.json" not in worker.markers.records
     decided.rpm = original
     ceph_native_resources.ResourceWorker.verify_client_generator(worker)
-    assert worker.markers.records["client-generator.json"]["packageVersion"] == "20.2.2"
+    assert worker.markers.records["client~generator.json"]["packageVersion"] == "20.2.2"
 
 
 def unfinished(decided):
@@ -1859,7 +1859,7 @@ def test_a_twenty_two_manager_receives_set_user_with_skip_pre_steps(native, priv
     assert native.tunnel_configure(ssh_material(private)) == {"changed": True}
     effects = [args for args, unused in calls if args[0] == "cephadm" or args[:2] in (("orch", "accept"), ("orch", "enable-call-home"))]
     assert effects[3] == ("cephadm", "set-user", "operator", "--skip-pre-steps") and ("orch", "accept", "call-home-enabled") in effects
-    assert native.markers.read("call-home-accepted.json") == {"callHome": "enabled"} and native.selection.applied == set()
+    assert native.markers.read("call-home~accepted.json") == {"callHome": "enabled"} and native.selection.applied == set()
 
 
 def test_a_twenty_one_manager_is_configured_without_pre_steps_or_any_call_home_step(native, private):
@@ -1884,7 +1884,7 @@ def test_an_enabled_call_home_agent_on_an_opt_in_manager_is_drift(native, privat
     twenty_one_manager(native, dict(QUIET, **{field: QUIET[field] + ["call_home_agent"]}))
     with pytest.raises(ceph_native.Refusal, match="^call-home-drift$"):
         native.tunnel_configure(ssh_material(private))
-    assert native.markers.read("tunnel-configured.json") is None
+    assert native.markers.read("tunnel~configured.json") is None
 
 
 @pytest.mark.parametrize("shape", sorted(specs.UNREADABLE))
@@ -1921,7 +1921,7 @@ def test_a_wrong_cluster_key_refuses_bootstrap_before_any_attempt_under_each_fac
     calls, captured = bootstrap_world(native, private, call_home=native.request["callHome"])
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):
         native.tunnel_bootstrap(ssh_material(dict(private, clusterPrivateKey="different private fixture")))
-    assert calls == [] and captured == [] and native.markers.read("bootstrap-attempt.json") is None
+    assert calls == [] and captured == [] and native.markers.read("bootstrap~attempt.json") is None
 
 
 CALL_HOME_PROXY = "http://proxy.example.test:3128"
@@ -1941,8 +1941,8 @@ def test_a_proxied_call_home_sets_its_report_route_once_with_attempt_and_complet
     assert native.tunnel_configure(ssh_material(private)) == {"changed": True}
     assert route_effects(calls) == [("config", "set", "mgr", "mgr/call_home_agent/proxy", CALL_HOME_PROXY)] and state["proxy"] == CALL_HOME_PROXY
     intent = dict(native.configuration_intent(), step="call_home_proxy")
-    assert native.markers.read("tunnel-config-attempt-call_home_proxy.json") == intent
-    assert native.markers.read("tunnel-config-complete-call_home_proxy.json") == intent
+    assert native.markers.read("tunnel-config~attempt~call_home_proxy.json") == intent
+    assert native.markers.read("tunnel-config~complete~call_home_proxy.json") == intent
     assert native.configuration_complete() is True and native.configure_call_home_route(True) == (True, False)
     assert len(route_effects(calls)) == 1
 
@@ -1960,16 +1960,16 @@ def test_a_lost_route_reply_settles_by_readback_without_a_second_set(native, pri
     native.ceph = lost
     with pytest.raises(ceph_native.Refusal, match="^native-command$"):
         native.tunnel_configure(ssh_material(private))
-    assert native.markers.read("tunnel-config-attempt-call_home_proxy.json") is not None
-    assert native.markers.read("tunnel-config-complete-call_home_proxy.json") is None and state["proxy"] == CALL_HOME_PROXY
+    assert native.markers.read("tunnel-config~attempt~call_home_proxy.json") is not None
+    assert native.markers.read("tunnel-config~complete~call_home_proxy.json") is None and state["proxy"] == CALL_HOME_PROXY
     native.ceph = general
     assert native.configure_call_home_route(True) == (True, False)
-    assert len(route_effects(calls)) == 1 and native.markers.read("tunnel-config-complete-call_home_proxy.json") is not None
+    assert len(route_effects(calls)) == 1 and native.markers.read("tunnel-config~complete~call_home_proxy.json") is not None
 
 
 def test_a_route_attempt_whose_set_never_ran_sets_it_once_on_repeat(native, private):
     state, calls = proxied_configuration(native, private)
-    native.markers.records["tunnel-config-attempt-call_home_proxy.json"] = dict(native.configuration_intent(), step="call_home_proxy")
+    native.markers.records["tunnel-config~attempt~call_home_proxy.json"] = dict(native.configuration_intent(), step="call_home_proxy")
     assert native.configure_call_home_route(True) == (True, True)
     assert route_effects(calls) == [("config", "set", "mgr", "mgr/call_home_agent/proxy", CALL_HOME_PROXY)] and state["proxy"] == CALL_HOME_PROXY
 
@@ -1989,7 +1989,7 @@ def test_a_foreign_call_home_route_refuses_as_drift_before_any_set(native, priva
     state["proxy"] = "http://foreign.example.test:8080"
     with pytest.raises(ceph_native.Refusal, match="^call-home-drift$"):
         native.tunnel_configure(ssh_material(private))
-    assert route_effects(calls) == [] and native.markers.read("tunnel-configured.json") is None
+    assert route_effects(calls) == [] and native.markers.read("tunnel~configured.json") is None
 
 
 def test_an_unattempted_matching_route_is_not_adopted(native, private):
@@ -2026,8 +2026,8 @@ def test_a_scoped_call_home_route_is_drift(native, private, entry):
 def seed_world(native, monkeypatch):
     intent = staged(native)
     scope = ceph_tunnel_staging.recovery_scope(native.request)
-    native.markers.records.update({"bootstrap-scope.json": scope, "bootstrap-protocol.json": scope, "bootstrap-attempt.json": scope,
-                                   "bootstrap-original-ready.json": {"fixture": True}, "bootstrap-output-source.json": {"fixture": True}})
+    native.markers.records.update({"bootstrap~scope.json": scope, "bootstrap~protocol.json": scope, "bootstrap~attempt.json": scope,
+                                   "transport~ready~bootstrap-original.json": {"fixture": True}, "bootstrap~output-source.json": {"fixture": True}})
     monkeypatch.setattr(ceph_tunnel_staging, "prove_seed_daemons", lambda request, daemons, observing=False: intent)
     native.prove_preparation = lambda: None
     native.bootstrap_sources = lambda: {}

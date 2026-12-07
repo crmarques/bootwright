@@ -13,16 +13,18 @@ import json
 import re
 from collections import namedtuple
 
+from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import journal_key
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 
 MAX_SOURCE = 1 << 20
 MAX_TEMPLATE = 65536
 KEY = "mgr/cephadm/services/prometheus/prometheus.yml"
-ATTEMPT = "monitoring-template-attempt.json"
-COMPLETE = "monitoring-template-complete.json"
+ATTEMPT = journal_key("monitoring-template", "attempt", "prometheus")
+COMPLETE = journal_key("monitoring-template", "complete", "prometheus")
 Template = namedtuple("Template", "key attempt complete")
 PROMETHEUS = Template(KEY, ATTEMPT, COMPLETE)
-HAPROXY = Template("mgr/cephadm/services/ingress/haproxy.cfg", "monitoring-haproxy-attempt.json", "monitoring-haproxy-complete.json")
+HAPROXY = Template("mgr/cephadm/services/ingress/haproxy.cfg", journal_key("monitoring-template", "attempt", "haproxy"),
+                   journal_key("monitoring-template", "complete", "haproxy"))
 HAPROXY_ANCHOR = "{% endif %}\n    monitor-uri /health\n"
 EXPORTER = "    http-request use-service prometheus-exporter if { path /metrics }\n"
 SOURCES = {
@@ -51,7 +53,7 @@ def owned(key):
     """An owned override's records, named after its key in the declared attempt and completion record families, as a unit's inputs
     record is named after its unit."""
     name = key.replace("/", ".")
-    return Template(key, name + "-attempt.json", name + "-complete.json")
+    return Template(key, journal_key("monitoring-template", "attempt", name), journal_key("monitoring-template", "complete", name))
 
 
 NGINX = owned("mgr/cephadm/services/mgmt-gateway/nginx.conf")

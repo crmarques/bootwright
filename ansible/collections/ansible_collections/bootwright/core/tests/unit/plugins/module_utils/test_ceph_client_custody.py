@@ -25,7 +25,7 @@ from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import 
 class Markers:
     def __init__(self, request):
         self.path = os.path.join(ceph_native.ROOT, request["fsid"])
-        self.records = {"pool-owner~volumes.json": {"name": "volumes"}, "pool-id~volumes.json": {"id": 4}}
+        self.records = {"pool~owner~volumes.json": {"name": "volumes"}, "pool~id~volumes.json": {"id": 4}}
         self.writes = []
         self.before = lambda name, value: None
         self.after = lambda name, value: None
@@ -117,17 +117,17 @@ def client(tmp_path, monkeypatch, request):
     markers = Markers(request)
     native_pools = [{"pool_name": "volumes", "pool_id": 4, "application_metadata": {"rbd": {}}}]
     for number, name in enumerate(data_pools, start=5):
-        markers.records["pool-owner~" + name + ".json"] = {"name": name}
-        markers.records["pool-id~" + name + ".json"] = {"id": number}
+        markers.records["pool~owner~" + name + ".json"] = {"name": name}
+        markers.records["pool~id~" + name + ".json"] = {"id": number}
         native_pools.append({"pool_name": name, "pool_id": number, "application_metadata": {"rbd": {}}})
     group = "" if arm == "subvolume-nogroup" else "csi"
     path = NOGROUP_PATH if arm == "subvolume-nogroup" else SUBVOLUME_PATH
     getpath = ["fs", "subvolume", "getpath", "files", "docs"] + (["--group_name", group] if group else [])
     if not isinstance(arm, list):
-        markers.records.update({"filesystem-files.json": {"name": "files"}, "filesystem-id.files.json": {"id": 1},
-                                "subvolume-docs.json": {"name": "docs", "filesystem": "files", "group": group, "pool": "fs-data", "mode": "755", "uid": 0,
-                                                        "gid": 0, "sizeBytes": 0},
-                                "subvolume-path.docs.json": {"path": path}})
+        markers.records.update({"filesystem~owner~files.json": {"name": "files"}, "filesystem~id~files.json": {"id": 1},
+                                "subvolume~owner~docs.json": {"name": "docs", "filesystem": "files", "group": group, "pool": "fs-data", "mode": "755", "uid": 0,
+                                                              "gid": 0, "sizeBytes": 0},
+                                "subvolume~path~docs.json": {"path": path}})
     key = base64.b64encode(b"synthetic-original-client-secret").decode("ascii")
     state = SimpleNamespace(auth=None, key=key, generated=0, added=0, calls=[], lose_add=False, fail_generation=False,
                             pool_id=4, data_pools=native_pools[1:], fsid=request["fsid"], generation_hook=lambda: None, add_hook=lambda: None,
@@ -139,8 +139,8 @@ def client(tmp_path, monkeypatch, request):
         state.calls.append((list(argv), data))
         if argv[0] == "/usr/bin/ceph-authtool":
             assert argv == ["/usr/bin/ceph-authtool", "--gen-print-key", "--name", "client.consumer"]
-            assert "client-reserved-consumer.json" in markers.records
-            assert "client-id-consumer.json" not in markers.records
+            assert "client~reserved~consumer.json" in markers.records
+            assert "client~id~consumer.json" not in markers.records
             state.generated += 1
             state.generation_hook()
             if state.fail_generation:
@@ -167,8 +167,8 @@ def client(tmp_path, monkeypatch, request):
             assert state.auth is not None
             value = copy.deepcopy(state.auth)
         elif args == ["auth", "add", "client.consumer", "-i", "-"]:
-            assert "client-id-consumer.json" in markers.records
-            assert "client-attempt-consumer.json" in markers.records
+            assert "client~id~consumer.json" in markers.records
+            assert "client~attempt~consumer.json" in markers.records
             expected = [{"entity": "client.consumer", "key": state.key, "caps": native.caps()}]
             assert data == native.client_keyring(expected)
             assert state.key not in " ".join(argv)
@@ -192,7 +192,7 @@ def client(tmp_path, monkeypatch, request):
     # config/keyring before this isolated client-custody consumer is invoked.
     native.bootstrap_hold = contextlib.nullcontext
     return SimpleNamespace(native=native, state=state, directory=directory, root=root,
-                           material_path=directory / "client-material-consumer.json", markers=markers)
+                           material_path=directory / "client~material~consumer.json", markers=markers)
 
 
 def test_client_original_material_is_retained_before_native_effect_and_no_secret_digest(client):
@@ -207,7 +207,7 @@ def test_client_original_material_is_retained_before_native_effect_and_no_secret
     assert hashlib.sha256(client.state.key.encode()).hexdigest() not in evidence
     assert hashlib.sha256(client.material_path.read_bytes()).hexdigest() not in evidence
     assert "keyHash" not in evidence
-    assert "key" not in client.markers.records["client-id-consumer.json"]
+    assert "key" not in client.markers.records["client~id~consumer.json"]
     assert client.native.client() == dict(result, changed=False)
     assert client.state.generated == client.state.added == 1
 
@@ -218,7 +218,7 @@ def test_lost_auth_creation_reply_recovers_exact_original_identity(client):
     with pytest.raises(ceph_native.Refusal, match="native-command"):
         client.native.client()
     original = client.material_path.read_bytes()
-    assert "client-applied-consumer.json" not in client.markers.records
+    assert "client~applied~consumer.json" not in client.markers.records
     assert client.native.client_read()["private"].encode() == original
     client.state.lose_add = False
     assert not client.native.client()["changed"]
@@ -249,33 +249,33 @@ def test_client_caps_include_data_pools_in_sorted_order(client):
 @pytest.mark.parametrize("change", ["missing-marker", "different-id", "absent-natively"])
 def test_client_data_pools_are_proved_owned_before_key_generation(client, change):
     if change == "missing-marker":
-        del client.markers.records["pool-id~ec-data.json"]
+        del client.markers.records["pool~id~ec-data.json"]
     elif change == "different-id":
-        client.markers.records["pool-id~archive.json"] = {"id": 9}
+        client.markers.records["pool~id~archive.json"] = {"id": 9}
     else:
         client.state.data_pools = client.state.data_pools[:1]
     with pytest.raises(ceph_native.Refusal, match="pool-identity"):
         client.native.client()
     assert not [call for call in client.state.calls if call[0][0] == "/usr/bin/ceph-authtool" or "add" in call[0]]
     assert client.state.generated == client.state.added == 0
-    assert "client-reserved-consumer.json" not in client.markers.records
+    assert "client~reserved~consumer.json" not in client.markers.records
 
 
 def test_generation_interruption_has_no_auth_effect_and_reuses_owned_reservation(client):
     client.state.fail_generation = True
     with pytest.raises(ceph_native.Refusal, match="native-command"):
         client.native.client()
-    reserved = copy.deepcopy(client.markers.records["client-reserved-consumer.json"])
+    reserved = copy.deepcopy(client.markers.records["client~reserved~consumer.json"])
     assert client.material_path.read_bytes() == b""
     assert client.state.auth is None and client.state.added == 0
-    assert "client-id-consumer.json" not in client.markers.records
+    assert "client~id~consumer.json" not in client.markers.records
     client.state.fail_generation = False
     client.native.client()
-    assert client.markers.records["client-reserved-consumer.json"] == reserved
+    assert client.markers.records["client~reserved~consumer.json"] == reserved
     assert client.state.generated == 2 and client.state.added == 1
 
 
-@pytest.mark.parametrize("marker", ["client-reserved-consumer.json", "client-id-consumer.json", "client-attempt-consumer.json", "client-applied-consumer.json"])
+@pytest.mark.parametrize("marker", ["client~reserved~consumer.json", "client~id~consumer.json", "client~attempt~consumer.json", "client~applied~consumer.json"])
 def test_lost_durable_publication_ack_recovers_exact_state(client, marker):
     fired = False
 
@@ -303,7 +303,7 @@ def test_lost_durable_publication_ack_recovers_exact_state(client, marker):
 def test_undurable_reservation_failure_cleans_only_new_empty_file(client):
     def before(name, value):
         del value
-        if name == "client-reserved-consumer.json":
+        if name == "client~reserved~consumer.json":
             raise ceph_native.Refusal("injected-before-record")
 
     client.markers.before = before
@@ -311,13 +311,13 @@ def test_undurable_reservation_failure_cleans_only_new_empty_file(client):
         client.native.client()
     assert not client.material_path.exists()
     assert client.state.generated == client.state.added == 0
-    assert "client-reserved-consumer.json" not in client.markers.records
+    assert "client~reserved~consumer.json" not in client.markers.records
 
 
 def test_complete_generated_material_recovers_before_ready_record_without_regeneration(client):
     def before(name, value):
         del value
-        if name == "client-id-consumer.json":
+        if name == "client~id~consumer.json":
             raise ceph_native.Refusal("injected-before-ready")
 
     client.markers.before = before
@@ -362,7 +362,7 @@ def test_foreign_principal_matching_expected_key_and_caps_is_still_foreign(clien
 
 def test_reserved_material_without_auth_attempt_does_not_adopt_matching_principal(client):
     scope = client.native.client_scope()
-    client.markers.records["client-consumer.json"] = client.native.request["client"]
+    client.markers.records["client~owner~consumer.json"] = client.native.request["client"]
     client.native.prepare_client_material(scope)
     client.state.auth = [{"entity": "client.consumer", "key": client.state.key, "caps": client.native.caps()}]
     with pytest.raises(ceph_native.Refusal, match="foreign-client"):
@@ -385,7 +385,7 @@ def test_unbound_material_is_refused_without_open_or_read(client, monkeypatch, k
     original_open = ceph_native.os.open
 
     def opening(path, flags, mode=0o777, *, dir_fd=None):
-        assert path != "client-material-consumer.json", "unbound foreign material was opened"
+        assert path != "client~material~consumer.json", "unbound foreign material was opened"
         return original_open(path, flags, mode, dir_fd=dir_fd)
 
     monkeypatch.setattr(ceph_native.os, "open", opening)
@@ -418,7 +418,7 @@ def test_bound_material_drift_refuses_before_native_mutation(client, kind):
     assert client.state.generated == client.state.added == 1
 
 
-@pytest.mark.parametrize("record", ["client-reserved-consumer.json", "client-id-consumer.json"])
+@pytest.mark.parametrize("record", ["client~reserved~consumer.json", "client~id~consumer.json"])
 @pytest.mark.parametrize("field,value", [("uid", False), ("gid", 0.0), ("mode", 384.0), ("dev", -1), ("inode", 0), ("unknown", 1)])
 def test_malformed_descriptor_records_cannot_use_python_numeric_equality(client, record, field, value):
     client.native.client()
@@ -431,23 +431,23 @@ def test_malformed_descriptor_records_cannot_use_python_numeric_equality(client,
 @pytest.mark.parametrize("field,value", [("version", "old"), ("custodyID", "not-a-custody-id"), ("scope", {}), ("extra", True)])
 def test_closed_custody_record_refuses_malformed_or_foreign_identity(client, field, value):
     client.native.client()
-    client.markers.records["client-id-consumer.json"][field] = value
+    client.markers.records["client~id~consumer.json"][field] = value
     with pytest.raises(ceph_native.Refusal, match="client-identity"):
         client.native.client_read()
 
 
 def test_scope_numeric_types_are_closed_even_when_python_values_compare_equal(client):
     client.native.client()
-    client.markers.records["client-id-consumer.json"]["scope"]["poolID"] = 4.0
+    client.markers.records["client~id~consumer.json"]["scope"]["poolID"] = 4.0
     with pytest.raises(ceph_native.Refusal, match="client-identity"):
         client.native.client_read()
 
 
-@pytest.mark.parametrize("record", ["client-reserved-consumer.json", "client-id-consumer.json", "client-attempt-consumer.json", "client-applied-consumer.json"])
+@pytest.mark.parametrize("record", ["client~reserved~consumer.json", "client~id~consumer.json", "client~attempt~consumer.json", "client~applied~consumer.json"])
 @pytest.mark.parametrize("pool_id,alias", [(0, False), (1, True), (0, 0.0), (1, 1.0)])
 def test_every_custody_and_effect_scope_refuses_boolean_and_float_pool_id_aliases(client, record, pool_id, alias):
     client.state.pool_id = pool_id
-    client.markers.records["pool-id~volumes.json"] = {"id": pool_id}
+    client.markers.records["pool~id~volumes.json"] = {"id": pool_id}
     client.native.client()
     client.markers.records[record]["scope"]["poolID"] = alias
     with pytest.raises(ceph_native.Refusal, match="client-identity"):
@@ -459,7 +459,7 @@ def test_every_custody_and_effect_scope_refuses_boolean_and_float_pool_id_aliase
     assert client.state.generated == client.state.added == 1
 
 
-@pytest.mark.parametrize("record", ["client-reserved-consumer.json", "client-id-consumer.json", "client-attempt-consumer.json", "client-applied-consumer.json"])
+@pytest.mark.parametrize("record", ["client~reserved~consumer.json", "client~id~consumer.json", "client~attempt~consumer.json", "client~applied~consumer.json"])
 @pytest.mark.parametrize("change", ["scope-extra", "client-extra", "scope-missing", "client-non-string"])
 def test_closed_scope_shapes_apply_to_material_and_native_effect_records(client, record, change):
     client.native.client()
@@ -478,7 +478,7 @@ def test_closed_scope_shapes_apply_to_material_and_native_effect_records(client,
 
 
 def test_a_secret_hash_only_record_is_refused_without_adoption(client):
-    client.markers.records["client-id-consumer.json"] = {"keyHash": hashlib.sha256(client.state.key.encode()).hexdigest()}
+    client.markers.records["client~id~consumer.json"] = {"keyHash": hashlib.sha256(client.state.key.encode()).hexdigest()}
     with pytest.raises(ceph_native.Refusal, match="client-identity"):
         client.native.client()
     assert client.state.generated == client.state.added == 0
@@ -492,7 +492,7 @@ def test_native_cluster_and_pool_identity_are_proved_before_key_generation(clien
     elif changed == "fsid":
         client.state.fsid = "foreign"
     else:
-        del client.markers.records["pool-owner~volumes.json"]
+        del client.markers.records["pool~owner~volumes.json"]
     with pytest.raises(ceph_native.Refusal):
         client.native.client()
     assert client.state.generated == client.state.added == 0
@@ -546,20 +546,20 @@ def test_racing_foreign_auth_add_cannot_be_overwritten(client):
         client.native.client()
     assert client.state.auth == foreign
     assert client.state.added == 0
-    assert "client-applied-consumer.json" not in client.markers.records
+    assert "client~applied~consumer.json" not in client.markers.records
 
 
 def test_native_effect_is_not_admitted_when_ready_publication_failed(client):
     def before(name, value):
         del value
-        if name == "client-id-consumer.json":
+        if name == "client~id~consumer.json":
             raise ceph_native.Refusal("injected-ready-failure")
 
     client.markers.before = before
     with pytest.raises(ceph_native.Refusal, match="injected-ready-failure"):
         client.native.client()
     assert client.state.added == 0 and client.state.auth is None
-    assert "client-attempt-consumer.json" not in client.markers.records
+    assert "client~attempt~consumer.json" not in client.markers.records
 
 
 def test_generator_requires_exact_package_owner_and_pins_only_binary_identity(client, monkeypatch):
@@ -575,7 +575,7 @@ def test_generator_requires_exact_package_owner_and_pins_only_binary_identity(cl
     native.packages = tunnel_native.Decided("20.2.1-405.el9cp")
     ceph_native_resources.ResourceWorker.verify_client_generator(native)
     assert calls == [(["/usr/bin/rpm", "-qf", "--qf", "%{NAME} " + tunnel_native.PACKAGE_QUERY, "/usr/bin/ceph-authtool"], {"json_result": False})]
-    record = client.markers.records["client-generator.json"]
+    record = client.markers.records["client~generator.json"]
     assert record == {"path": "/usr/bin/ceph-authtool", "packageVersion": "20.2.1-405.el9cp",
                       "sha256": hashlib.sha256(b"synthetic-authtool-binary").hexdigest()}
     native.command = lambda *args, **kwargs: b"foreign-package 2 20.2.2 349.el9cp x86_64"
@@ -600,19 +600,19 @@ def foreign_path(client):
 
 
 def foreign_marker(client):
-    client.markers.records["subvolume-path.docs.json"] = {"path": "/volumes/csi/docs/1f8fad5b-d9cb-469f-a165-70867728950e"}
+    client.markers.records["subvolume~path~docs.json"] = {"path": "/volumes/csi/docs/1f8fad5b-d9cb-469f-a165-70867728950e"}
 
 
 def missing_subvolume(client):
-    del client.markers.records["subvolume-docs.json"]
+    del client.markers.records["subvolume~owner~docs.json"]
 
 
 def other_group(client):
-    client.markers.records["subvolume-docs.json"]["group"] = "other"
+    client.markers.records["subvolume~owner~docs.json"]["group"] = "other"
 
 
 def other_filesystem_id(client):
-    client.markers.records["filesystem-id.files.json"] = {"id": 2}
+    client.markers.records["filesystem~id~files.json"] = {"id": 2}
 
 
 @pytest.mark.parametrize("client", ["subvolume"], indirect=True)
@@ -625,7 +625,7 @@ def test_cephfs_client_refuses_an_unproved_scope_before_any_key(client, change, 
         client.native.client()
     assert not [call for call in client.state.calls if call[0][0] == "/usr/bin/ceph-authtool" or "add" in call[0]]
     assert client.state.generated == client.state.added == 0
-    assert "client-reserved-consumer.json" not in client.markers.records
+    assert "client~reserved~consumer.json" not in client.markers.records
 
 
 @pytest.mark.parametrize("client, access, caps", [

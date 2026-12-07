@@ -208,8 +208,8 @@ def ready(root):
     del root
     request = gateway.gateway_request()
     markers = users.Markers(request)
-    markers.write("owner.json", ceph_native.marker_identity(request))
-    markers.write("bootstrap-scope.json", gateway.scope(request))
+    markers.write("cluster~owner.json", ceph_native.marker_identity(request))
+    markers.write("bootstrap~scope.json", gateway.scope(request))
     cluster = Cluster(request)
     for phase in ("gateway_zone", "gateway_placement"):
         getattr(gateway.worker(cluster, markers), phase)()
@@ -253,8 +253,8 @@ def test_bucket_is_created_once_by_its_owner_and_given_its_policy(ready):
         ("PUT", "/app-data", ""), ("GET", "/app-data", "policy"), ("PUT", "/app-data", "policy"), ("GET", "/app-data", "policy")]
     assert rgw.requests[2][3] == POLICY.encode() and cluster.buckets["app-data"]["owner"] == "app-writer"
     for suffix in ("intent", "attempt", "complete"):
-        assert markers.read("object-bucket-" + suffix + ".app-data.json") == intent()
-    assert markers.read("object-bucket-id.app-data.json") == {"id": cluster.buckets["app-data"]["id"]}
+        assert markers.read("object-bucket~" + suffix + "~app-data.json") == intent()
+    assert markers.read("object-bucket~id~app-data.json") == {"id": cluster.buckets["app-data"]["id"]}
     assert bucket_worker(cluster, markers).object_bucket() == {"changed": False}
     assert len(creates(rgw)) == 1 and len([entry for entry in rgw.requests if entry[:3] == ("PUT", "/app-data", "policy")]) == 1
 
@@ -282,7 +282,7 @@ def test_the_attempt_record_precedes_the_create(ready):
         bucket_worker(cluster, markers).object_bucket()
     finally:
         ceph_native_object.s3_exchange = original
-    assert "object-bucket-attempt.app-data.json" in seen[0] and "object-bucket-id.app-data.json" not in seen[0]
+    assert "object-bucket~attempt~app-data.json" in seen[0] and "object-bucket~id~app-data.json" not in seen[0]
 
 
 def test_a_lost_reply_refuses_and_is_recovered_under_the_attempt_record_without_a_second_create(ready):
@@ -291,7 +291,7 @@ def test_a_lost_reply_refuses_and_is_recovered_under_the_attempt_record_without_
     with pytest.raises(ceph_native.NativeFailure, match="^object-bucket-s3$") as caught:
         bucket_worker(cluster, markers).object_bucket()
     assert caught.value.native_error["cause"] == "PUT /app-data: no complete answer from the daemon at 127.0.0.1 after the request was sent"
-    assert "app-data" in cluster.buckets and markers.read("object-bucket-attempt.app-data.json") == intent()
+    assert "app-data" in cluster.buckets and markers.read("object-bucket~attempt~app-data.json") == intent()
     rgw.drop = False
     assert bucket_worker(cluster, markers).object_bucket() == {"changed": True}
     assert len(creates(rgw)) == 1
@@ -321,7 +321,7 @@ def test_a_request_the_first_daemon_took_is_never_sent_to_a_second_daemon(ready,
         with pytest.raises(ceph_native.NativeFailure, match="^object-bucket-s3$") as caught:
             bucket_worker(cluster, markers).object_bucket()
         assert caught.value.native_error["cause"] == "PUT /app-data: no complete answer from the daemon at 127.0.0.2 after the request was sent"
-        assert len(first.requests) == 1 and rgw.requests == [] and markers.read("object-bucket-attempt.app-data.json") == intent()
+        assert len(first.requests) == 1 and rgw.requests == [] and markers.read("object-bucket~attempt~app-data.json") == intent()
         cluster.running = cluster.running[1:]
         assert bucket_worker(cluster, markers).object_bucket() == {"changed": True}
         assert creates(rgw) == []
@@ -352,12 +352,12 @@ def test_a_foreign_bucket_refuses_before_any_write(ready):
 
 def test_a_bucket_another_user_holds_after_the_attempt_is_never_adopted(ready):
     cluster, markers, rgw = ready
-    markers.write("object-bucket-attempt.app-data.json", intent())
+    markers.write("object-bucket~attempt~app-data.json", intent())
     cluster.buckets["app-data"] = cluster.bucket("app-data", "someone")
     with pytest.raises(ceph_native.NativeFailure, match="^object-bucket-foreign$") as caught:
         bucket_worker(cluster, markers).object_bucket()
     assert caught.value.native_error["cause"] == "bucket app-data in realm objects is owned by $someone, not app-writer"
-    assert "object-bucket-id.app-data.json" not in markers.records and rgw.requests == []
+    assert "object-bucket~id~app-data.json" not in markers.records and rgw.requests == []
 
 
 def test_a_bucket_another_user_creates_before_the_create_refuses(ready):
@@ -375,7 +375,7 @@ def test_a_bucket_another_user_creates_before_the_create_refuses(ready):
     rgw.answer = original
     with pytest.raises(ceph_native.NativeFailure, match="^object-bucket-foreign$"):
         bucket_worker(cluster, markers).object_bucket()
-    assert len(creates(rgw)) == 1 and "object-bucket-id.app-data.json" not in markers.records
+    assert len(creates(rgw)) == 1 and "object-bucket~id~app-data.json" not in markers.records
 
 
 def test_a_created_bucket_that_is_gone_refuses_and_is_never_recreated(ready):
@@ -406,7 +406,7 @@ def test_a_changed_bucket_refuses_identity(ready, drift):
 def test_a_policy_the_bucket_does_not_declare_refuses_and_is_never_removed(ready):
     cluster, markers, rgw = ready
     cluster.request = bucket_request(port=rgw.port, policy="")
-    markers.write("object-bucket-attempt.app-data.json", dict(intent()))
+    markers.write("object-bucket~attempt~app-data.json", dict(intent()))
     cluster.buckets["app-data"] = dict(cluster.bucket("app-data", "app-writer"), policy=POLICY.encode())
     with pytest.raises(ceph_native.NativeFailure, match="^object-bucket-identity$") as caught:
         bucket_worker(cluster, markers).object_bucket()
@@ -424,9 +424,9 @@ def test_rgw_refusals_name_the_request_and_its_error_without_a_key(ready):
     assert caught.value.native_error["cause"] == "PUT /app-data?policy: HTTP 400 MalformedPolicy Policy has invalid principal"
     rgw.answer = original
     cluster.request = bucket_request(port=rgw.port)
-    markers.records.pop("object-bucket-intent.app-data.json")
-    markers.records.pop("object-bucket-attempt.app-data.json")
-    markers.records.pop("object-bucket-id.app-data.json")
+    markers.records.pop("object-bucket~intent~app-data.json")
+    markers.records.pop("object-bucket~attempt~app-data.json")
+    markers.records.pop("object-bucket~id~app-data.json")
     del cluster.buckets["app-data"]
     bucket_worker(cluster, markers).object_bucket()
     rgw.suspended = True
@@ -450,16 +450,16 @@ def test_the_owner_key_never_leaves_the_worker(ready):
 
 def test_the_owner_must_be_a_user_this_operation_created_with_one_active_key(ready):
     cluster, markers, rgw = ready
-    record = markers.records.pop("object-user-complete.app-writer.json")
+    record = markers.records.pop("object-user~complete~app-writer.json")
     before = dict(markers.records)
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):
         bucket_worker(cluster, markers).object_bucket()
     assert markers.records == before and rgw.requests == []
-    markers.records["object-user-complete.app-writer.json"] = record
+    markers.records["object-user~complete~app-writer.json"] = record
     cluster.users["app-writer"]["keys"][0]["active"] = False
     with pytest.raises(ceph_native.Refusal, match="^object-user-identity$"):
         bucket_worker(cluster, markers).object_bucket()
-    assert markers.records == {**before, "object-user-complete.app-writer.json": record} and rgw.requests == []
+    assert markers.records == {**before, "object-user~complete~app-writer.json": record} and rgw.requests == []
 
 
 def test_no_running_daemon_leaves_the_bucket_unready_and_names_its_backend(ready):
@@ -490,7 +490,7 @@ def test_a_manager_restart_during_the_daemon_read_is_waited_out(ready):
     cluster.run = restarting
     assert bucket_worker(cluster, markers).object_bucket() == {"changed": True}
     assert refused and len(creates(rgw)) == 1
-    assert markers.read("object-bucket-complete.app-data.json") == intent()
+    assert markers.read("object-bucket~complete~app-data.json") == intent()
 
 
 def test_a_daemon_answering_a_server_error_refuses_and_the_request_goes_to_no_second_daemon(ready):

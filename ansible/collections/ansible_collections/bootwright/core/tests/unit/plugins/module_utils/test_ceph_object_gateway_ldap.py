@@ -224,7 +224,7 @@ def test_ldap_leaves_reach_only_the_apply_stream(tmp_path, monkeypatch, ingress)
         for name in files:
             with open(os.path.join(root, name), "rb") as handle:
                 assert not leaked(handle.read()), name
-    for name in ("service-rgw.objects-attempt.json", "service-rgw.objects-complete.json"):
+    for name in ("service~attempt~rgw.objects.json", "service~complete~rgw.objects.json"):
         configs = markers.read(name)["service"]["custom_configs"]
         assert [entry.get("content") for entry in configs] == ["bootwright-bound:/custom_configs/0/content", ceph_native_object.ldap_conf(True),
                                                                "bootwright-bound:/custom_configs/2/content"]
@@ -235,10 +235,10 @@ def test_ldap_replay_compares_the_stored_leaves_and_applies_nothing(tmp_path):
     markers = gateway.markers_for(tmp_path, request)
     monitor = gateway.images_held(LDAPMonitor(request))
     apply_ldap(monitor, markers)
-    os.unlink(os.path.join(markers.path, "service-rgw.objects-complete.json"))
+    os.unlink(os.path.join(markers.path, "service~complete~rgw.objects.json"))
     monitor.mutations.clear()
     assert ldap_worker(monitor, markers, "gateway_service").gateway_service() == {"changed": False}
-    assert monitor.mutations == [] and markers.read("service-rgw.objects-complete.json") is not None
+    assert monitor.mutations == [] and markers.read("service~complete~rgw.objects.json") is not None
 
 
 @pytest.mark.parametrize("leaf", ["bind password", "CA bundle"])
@@ -248,7 +248,7 @@ def test_a_stored_leaf_other_than_the_bound_one_refuses_redacted(tmp_path, serve
     monitor = gateway.images_held(LDAPMonitor(request))
     apply_ldap(monitor, markers)
     monitor.specs["rgw.objects"]["custom_configs"][0 if leaf == "bind password" else 2]["content"] = OTHER_PASSWORD
-    os.unlink(os.path.join(markers.path, "service-rgw.objects-complete.json"))
+    os.unlink(os.path.join(markers.path, "service~complete~rgw.objects.json"))
     monitor.mutations.clear()
     with pytest.raises(ceph_native.NativeFailure, match="^object-auth-credential$") as caught:
         ldap_worker(monitor, markers, "gateway_service").gateway_service()
@@ -277,7 +277,7 @@ def test_a_foreign_option_before_the_first_attempt_refuses_without_a_record(tmp_
     with pytest.raises(ceph_native.NativeFailure, match="^object-auth-config$") as caught:
         ldap_worker(monitor, markers, "gateway_service").gateway_service()
     assert caught.value.native_error["cause"] == "rgw_ldap_uri at client.rgw.objects.node-1.abcdef"
-    assert markers.read("service-rgw.objects-attempt.json") is None and monitor.mutations == []
+    assert markers.read("service~attempt~rgw.objects.json") is None and monitor.mutations == []
     monitor.config.pop()
     monitor.config.append(gateway.settings.entry("rgw_ldap_uri", "ldaps://elsewhere.example.test", section="client.rgw.other"))
     assert ldap_worker(monitor, markers, "gateway_service").gateway_service() == {"changed": True}

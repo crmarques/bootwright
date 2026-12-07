@@ -224,7 +224,7 @@ def test_gateway_document_applied_with_binding_first(tmp_path, normalization, mo
     held = json.dumps(normalization)
     assert "bootwright-bound:/spec/ssl_key" in held
     assert not any(mark in item for mark in MARKS for item in (stored, held, json.dumps(monitor.log)))
-    assert markers.read("service-mgmt-gateway-complete.json")["service"]["spec"]["ssl_key"] == "bootwright-bound:/spec/ssl_key"
+    assert markers.read("service~complete~mgmt-gateway.json")["service"]["spec"]["ssl_key"] == "bootwright-bound:/spec/ssl_key"
     assert applying(monitor, markers).unit() == {"changed": False} and len(monitor.stdin) == 1
     reached = []
     monkeypatch.setattr(ceph_native_units.UnitWorker, "unit", lambda self: reached.append(self.bound) or {"changed": False})

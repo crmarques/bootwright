@@ -372,7 +372,7 @@ def test_grafana_update_changes_the_daemon_the_spec_and_the_dashboard(tmp_path, 
     assert daemons.requests[0][:3] == ("192.0.2.1", 3000, "192.0.2.1")
     assert json.loads(daemons.bodies[daemons.requests.index(("192.0.2.1", 3000, "192.0.2.1", "PUT", "/grafana/api/user/password"))]) == {
         "confirmNew": V2, "newPassword": V2, "oldPassword": V1}
-    assert markers.read("service-grafana-complete.json")["service"]["spec"]["initial_admin_password"] == "bootwright-bound:/spec/initial_admin_password"
+    assert markers.read("service~complete~grafana.json")["service"]["spec"]["initial_admin_password"] == "bootwright-bound:/spec/initial_admin_password"
     assert not any(value in item for value in (V1, V2) for item in exposed(monitor, markers, daemons.requests))
 
 
@@ -610,7 +610,7 @@ def test_gateway_claim_sets_nothing_after_an_attempt_record(tmp_path):
     monitor.before_store = ceph_native.Refusal("native-command")
     with pytest.raises(ceph_native.Refusal):
         gateway.applying(monitor, markers).unit()
-    assert markers.read("service-mgmt-gateway-attempt.json") is not None
+    assert markers.read("service~attempt~mgmt-gateway.json") is not None
     monitor.before_store, monitor.mutations = None, []
     assert gateway.applying(monitor, markers).unit() == {"changed": True}
     assert monitor.mutations == [("orch", "apply", "-i", "-")]

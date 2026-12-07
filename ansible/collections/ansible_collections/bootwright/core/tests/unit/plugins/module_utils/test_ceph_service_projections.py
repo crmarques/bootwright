@@ -19,7 +19,7 @@ def projection_world(native, private):
     native.license_accepted = lambda: True
     daemons, hosts, stored, effects = [], {}, {}, []
     native.daemons = lambda: copy.deepcopy(daemons)
-    native.markers.records["transport-ready.json"] = {"synthetic": True}
+    native.markers.records["transport~ready.json"] = {"synthetic": True}
 
     def bootstrap(*args, **kwargs):
         del args, kwargs
@@ -29,9 +29,9 @@ def projection_world(native, private):
     native.tunnel_bootstrap(fixtures.ssh_material(private))
     intent = staging.stage_intent(native.request)
     plan = staging.initial_redeploy_plan(native.request, intent, daemons, [], fixtures.metadata("mon"), fixtures.metadata("mgr"))
-    native.markers.records["tunnel-redeploy.json"] = {"scope": native.manager_scope(plan), "custodyID": "8af1a044-a7e1-4605-b20e-1f191a394d31"}
-    native.markers.records["tunnel-mounted.json"] = {"intent": intent, "custodyID": "8af1a044-a7e1-4605-b20e-1f191a394d31"}
-    native.markers.records["cache-ready.json"] = {"synthetic": True}
+    native.markers.records["tunnel~redeploy.json"] = {"scope": native.manager_scope(plan), "custodyID": "8af1a044-a7e1-4605-b20e-1f191a394d31"}
+    native.markers.records["tunnel~mounted.json"] = {"intent": intent, "custodyID": "8af1a044-a7e1-4605-b20e-1f191a394d31"}
+    native.markers.records["cache~ready.json"] = {"synthetic": True}
     native.verify_transport_bundle = lambda: None
     native.verify_tunnel_configuration = lambda: None
     native.verify_manager_mounts = lambda observed, observing=False: []
@@ -39,7 +39,7 @@ def projection_world(native, private):
     native.config_database = lambda: None
     groups = [native.service_spec(value) for value in native.request["services"]]
     # Native normalized inputs are retained before the old ownership guard fails.
-    native.markers.records["service-inputs.json"] = {
+    native.markers.records["service~inputs.json"] = {
         "version": "ceph-service-inputs-v1",
         "scope": {"owner": native.request["owner"], "fsid": native.request["fsid"],
                   "image": native.request["image"], "inputs": groups}, "services": groups}
@@ -110,7 +110,7 @@ def test_projection_lost_reply_preserves_attempt_and_resumes(projection_world, a
     worker.tunnel_effect = lost
     with pytest.raises(ceph_native.Refusal, match="native-command"):
         worker.services(fixtures.device_rows(worker.request))
-    assert worker.markers.read("service-mon-attempt.json") is not None
+    assert worker.markers.read("service~attempt~mon.json") is not None
     worker.tunnel_effect = original
     worker.services(fixtures.device_rows(worker.request))
     assert len(effects) == 5
@@ -128,7 +128,7 @@ def test_projection_refusals_precede_every_effect(projection_world, mutation):
     elif mutation == "shape":
         rows["mgr"]["placement"] = {"hosts": ["node-1"]}
     elif mutation in ("complete", "attempt"):
-        worker.markers.records["service-mgr-" + mutation + ".json"] = {"foreign": True}
+        worker.markers.records["service~" + mutation + "~mgr.json"] = {"foreign": True}
     elif mutation == "daemon":
         daemons[1]["container_image_name"] = "foreign"
     else:
@@ -138,8 +138,8 @@ def test_projection_refusals_precede_every_effect(projection_world, mutation):
     assert effects == []
 
 
-@pytest.mark.parametrize("record", ["bootstrap-protocol.json", "bootstrap-attempt.json", "bootstrap-enrollment.json",
-                                    "tunnel-stage.json", "tunnel-redeploy.json", "tunnel-mounted.json"])
+@pytest.mark.parametrize("record", ["bootstrap~protocol.json", "bootstrap~attempt.json", "bootstrap~enrollment.json",
+                                    "tunnel~stage.json", "tunnel~redeploy.json", "tunnel~mounted.json"])
 def test_projection_requires_retained_bootstrap_provenance(projection_world, record):
     worker, unused, unused_daemons, effects = projection_world
     worker.markers.records.pop(record)
@@ -193,7 +193,7 @@ def test_projection_current_proof_refusal_publishes_no_service_attempt(projectio
     setattr(worker, proof, refuse)
     with pytest.raises(ceph_native.Refusal, match="native-tunnel-unproved"):
         worker.services(fixtures.device_rows(worker.request))
-    assert worker.markers.read("service-mon-attempt.json") is None
+    assert worker.markers.read("service~attempt~mon.json") is None
     assert effects == []
 
 

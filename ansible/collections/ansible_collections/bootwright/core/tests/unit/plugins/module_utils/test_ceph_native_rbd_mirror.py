@@ -53,7 +53,7 @@ def test_rbd_mirror_unit_applies_one_singleton_document(tmp_path):
     assert monitor.mutations == [("orch", "apply", "-i", "-")] and [json.loads(data) for data in monitor.stdin] == [DOCUMENT]
     assert not any(argv[-2:] == ["config", "dump"] for argv in monitor.log)
     held = units.records(markers)
-    assert {"service-rbd-mirror-attempt.json", "service-rbd-mirror-complete.json", "unit-rbd-mirror-inputs.json"} <= set(held)
+    assert {"service~attempt~rbd-mirror.json", "service~complete~rbd-mirror.json", "unit~inputs~unit-rbd-mirror.json"} <= set(held)
 
 
 def test_rbd_mirror_unit_ready_only_on_the_ceph_image(tmp_path):

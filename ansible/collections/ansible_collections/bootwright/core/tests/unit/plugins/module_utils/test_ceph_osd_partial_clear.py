@@ -78,7 +78,7 @@ def host(core_request, monkeypatch, tmp_path):
 
 def partial(native, state, *, tags="ceph.type=block", volume=True):
     """An intent-marked disk whose ceph-volume creation stopped before tagging its OSD."""
-    native.markers.records["osd-device-intent.json"] = native.osd_device_scope()
+    native.markers.records["osd-device~intent.json"] = native.osd_device_scope()
     state["disk"]["fstype"] = "LVM2_member"
     state["signatures"][:] = [{"type": "LVM2_member"}]
     state["pvs"][:] = [{"pv_name": "/dev/vdb", "pv_uuid": PV_UUID, "vg_name": GROUP}]
@@ -196,7 +196,7 @@ def test_another_clusters_volume_and_a_missing_intent_keep_their_own_refusals(ho
     native, state, calls, unused_tools, unused_proc, unused_file = host
     partial(native, state, tags="ceph.type=block,ceph.cluster_fsid=11111111-1111-4111-8111-111111111111")
     refuses(native, state, calls, "foreign-osd")
-    del native.markers.records["osd-device-intent.json"]
+    del native.markers.records["osd-device~intent.json"]
     with pytest.raises(ceph_native.Refusal, match="^device-not-empty$"):
         native.osd_prepare()
     assert native_calls(calls) == [] and state["zap"] == 0
@@ -419,7 +419,7 @@ RECREATED_PV = "ZyXwVu-4321-8765-0zYx-WvU9-8765-432109"
 def recreated(native, state, osd=RECREATED, *, completed=True, pv=RECREATED_PV):
     """The disk a clear zapped, on which the OSD service created a complete OSD again; without completed, the call that zapped
     it stopped before it recorded the clear's completion."""
-    native.markers.records["osd-device-intent.json"] = native.osd_device_scope()
+    native.markers.records["osd-device~intent.json"] = native.osd_device_scope()
     native.markers.records[native.osd_clear_marker(ALIAS)] = clear_record(native)
     if completed:
         native.markers.records[native.osd_cleared_marker(ALIAS)] = clear_record(native)

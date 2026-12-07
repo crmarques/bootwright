@@ -46,7 +46,7 @@ import urllib.parse
 
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_native_nfs, ceph_native_observability, ceph_native_units
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
-    Custody, NativeFailure, Refusal, canonical, named, read_regular, require, unique_object,
+    Custody, NativeFailure, Refusal, canonical, journal_key, named, read_regular, require, unique_object,
 )
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native_observability import (
     MAX_CERTIFICATE, MAX_KEY, MAX_LEAF, PRIVATE_KEY, answers, file_identity, leaf, opened_beneath, proxy_container, served, started_ns,
@@ -56,7 +56,7 @@ APPLY_PHASES = ("gateway_zone", "gateway_placement", "gateway_service")
 PHASES = frozenset(APPLY_PHASES + ("ingress_firewall", "vip_holder", "gateway_auth_mounts"))
 RADOSGW_ADMIN = "/usr/bin/radosgw-admin"
 RGW_ROOT = ".rgw.root"
-ROOT_CLAIM = "rgw-root.json"
+ROOT_CLAIM = journal_key("rgw-root", "owner")
 # A zone pool's PG count (clampPGs in internal/storage/ceph), which the Go PG budget counts for `.rgw.root` too; the autoscaler moves it.
 ROOT_PGS = 32
 STRETCH_SIZE, STRETCH_MIN_SIZE = 4, 2
@@ -723,7 +723,7 @@ class ObjectWorker(ceph_native_units.UnitWorker):
         leaves = self.auth_leaves()
         name = self.unit_names()[0]
         value = stored.get(name)
-        if not leaves or not isinstance(value, dict) or self.markers.read("service-" + name + "-attempt.json") is None:
+        if not leaves or not isinstance(value, dict) or self.markers.read(journal_key("service", "attempt", name)) is None:
             return stored
         held = {key: item for key, item in (self.tls or {}).items() if key in leaves.values()}
         found = [(path, variable) + ceph_native_units.leaf(value, path) for path, variable in sorted(leaves.items())]
@@ -767,7 +767,7 @@ class ObjectWorker(ceph_native_units.UnitWorker):
         return [ceph_native_units.service_name(document) for document in self.gateway()["documents"]]
 
     def record(self, suffix):
-        return self.unit_key() + "-" + suffix + ".json"
+        return journal_key("gateway", suffix, self.gateway()["name"])
 
     def frozen(self, kind):
         return self.gateway()[{"realm": "realm", "zonegroup": "zoneGroup", "zone": "zone"}[kind]]
@@ -1013,7 +1013,7 @@ class ObjectWorker(ceph_native_units.UnitWorker):
         require(placement is None or placement == self.placement_intent(), "ownership")
         require(placement is not None and self.committed(ids), "not-ready")
         self.ingress_images()
-        values = [group[0] for group in self.normalized_services(self.unit_groups(), record=self.unit_key() + "-inputs.json")]
+        values = [group[0] for group in self.normalized_services(self.unit_groups(), record=journal_key("unit", "inputs", self.unit_key()))]
         scope = self.recovery_scope()
         observed = self.tls_specs(self.manager_retry(self.unit_specs))
         self.unit_records(values, observed, scope)
@@ -1022,14 +1022,14 @@ class ObjectWorker(ceph_native_units.UnitWorker):
         if names[0] in dict(missing):
             self.foreign_auth_config()
         for name, value in missing:
-            self.markers.write("service-" + name + "-attempt.json", {"scope": scope, "service": value})
+            self.markers.write(journal_key("service", "attempt", name), {"scope": scope, "service": value})
         if missing:
             data = b"---\n".join(canonical(self.splice(value)) + b"\n" for unused, value in missing)
             self.manager_declare(self.tunnel_effect, "orch", "apply", "-i", "-", data=data, json_result=False)
             observed = self.tls_specs(self.manager_retry(self.unit_specs))
             require(all(observed.get(name) == value for name, value in zip(names, values)), "not-ready")
         for name, value in zip(names, values):
-            self.markers.write("service-" + name + "-complete.json", {"scope": scope, "service": value})
+            self.markers.write(journal_key("service", "complete", name), {"scope": scope, "service": value})
         return {"changed": bool(missing)}
 
     def auth_options(self):
@@ -1076,7 +1076,7 @@ class ObjectWorker(ceph_native_units.UnitWorker):
     def foreign_auth_config(self):
         """Before the rgw service's first attempt: no frozen or bound option is set for its daemons yet, since cephadm would then keep a value
         this operation never wrote and the gateway never adopts one. Names and sections only reach the refusal, never a value."""
-        if self.auth_options() and self.markers.read("service-" + self.unit_names()[0] + "-attempt.json") is None:
+        if self.auth_options() and self.markers.read(journal_key("service", "attempt", self.unit_names()[0])) is None:
             entries = self.auth_entries()
             if entries:
                 raise NativeFailure("object-auth-config", self.native_coordinate(),
@@ -1244,7 +1244,7 @@ class ObjectWorker(ceph_native_units.UnitWorker):
         if values is None:
             return False
         self.unit_records(values, specs, self.recovery_scope())
-        return ready and all(self.markers.read("service-" + name + "-complete.json") is not None for name in self.unit_names())
+        return ready and all(self.markers.read(journal_key("service", "complete", name)) is not None for name in self.unit_names())
 
     def gateway_daemons(self, running):
         """The placement count of rgw daemons on the frozen Ceph image, each answering on its frontend port: over TLS with the bound leaf
@@ -1394,8 +1394,7 @@ class UserWorker(ObjectWorker):
         return {"name": user["gateway"], "realm": user["realm"], "zoneGroup": user["zoneGroup"], "zone": user["zone"]}
 
     def user_record(self, suffix):
-        """Its records hold a `.` that custody's `object-user-<record>-<user>.json` names never do."""
-        return "object-user-" + suffix + "." + self.user()["name"] + ".json"
+        return journal_key("object-user", suffix, self.user()["name"])
 
     def user_intent(self):
         user = self.user()
@@ -1407,7 +1406,8 @@ class UserWorker(ObjectWorker):
                 "zoneID": ids["zone"]}
 
     def user_store(self):
-        return Custody(self, "object-user", "-" + self.user()["name"], MAX_MATERIAL, lambda data: user_material(data, self.user()["name"]))
+        return Custody(self, "object-user", "-" + self.user()["name"], MAX_MATERIAL,
+                       lambda data: user_material(data, self.user()["name"]), journal_kind="object-user-custody")
 
     def user_foreign(self, detail):
         user = self.user()
@@ -1560,7 +1560,7 @@ class BucketWorker(UserWorker):
         return {"name": bucket["owner"], "gateway": bucket["gateway"], "realm": bucket["realm"], "zoneGroup": bucket["zoneGroup"], "zone": bucket["zone"]}
 
     def bucket_record(self, suffix):
-        return "object-bucket-" + suffix + "." + self.bucket()["name"] + ".json"
+        return journal_key("object-bucket", suffix, self.bucket()["name"])
 
     def bucket_intent(self):
         bucket = self.bucket()

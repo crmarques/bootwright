@@ -331,7 +331,7 @@ class LocalWorker:
         return True
 
     def read(self, name):
-        return {"applied": True} if name == "dashboard-applied.json" else None
+        return {"applied": True} if name == "dashboard~applied.json" else None
 
     def ceph(self, *args, **options):
         if args == ("fsid",):
@@ -344,7 +344,7 @@ class LocalWorker:
 
         class Store:
             def name(self, record):
-                return "dashboard-" + record + ".json"
+                return "dashboard~" + record + ".json"
 
             def binding(self, scope, version):
                 assert scope == {"owner": worker.request["owner"], "fsid": worker.request["fsid"], "host": "node-1", "user": "admin"}

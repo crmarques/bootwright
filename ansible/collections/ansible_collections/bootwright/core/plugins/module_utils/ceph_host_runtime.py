@@ -31,6 +31,7 @@ import threading
 import time
 import uuid
 
+from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import journal_key
 from ansible_collections.bootwright.core.plugins.module_utils import (
     ceph_host_device_probe, ceph_host_image_probe, ceph_host_label_probe, ceph_host_route_probe as probe, ceph_native,
     ceph_native_observe as observe, ceph_tunnel, ceph_tunnel_custody as custody, ceph_pull_broker,
@@ -129,7 +130,7 @@ def scope(request, host):
 @contextlib.contextmanager
 def journal(request, host, *, create=False, root=None, markers=None):
     """The host block's own durable markers, never the cluster block's."""
-    durable = markers or ceph_native.Markers(request, root=root or ROOT)
+    durable = markers or ceph_native.Markers(request, root=root or ROOT, owner_record=ceph_native.HOST_OWNER_RECORD)
     if create:
         durable.create()
     require(durable.owned(), "ownership")
@@ -148,7 +149,7 @@ def journal(request, host, *, create=False, root=None, markers=None):
 
 def prepared(request, host, root=None, markers=None):
     """A read-only probe: None when this host was never prepared for the cluster."""
-    durable = markers or ceph_native.Markers(request, root=root or ROOT)
+    durable = markers or ceph_native.Markers(request, root=root or ROOT, owner_record=ceph_native.HOST_OWNER_RECORD)
     if not durable.owned():
         return None
     record = durable.read("scope.json")
@@ -374,7 +375,7 @@ class HostRuntime:
         self.clock = clock
         self.pause = pause
         self.markers = markers
-        self.packages = packages or ceph_native.Markers(self.request, root=PACKAGE_ROOT)
+        self.packages = packages or ceph_native.Markers(self.request, root=PACKAGE_ROOT, owner_record=ceph_native.HOST_OWNER_RECORD)
 
     def command(self, argv, timeout, limit, reason="native-command", *, environment=None, secrets=(), coordinate=None, cancel=None):
         options = {"environment": environment} if environment else {}
@@ -939,13 +940,14 @@ class HostRuntime:
     def host_release_observe(self):
         """Read-only: whether this host's preparation records for the cluster are gone; the packages and the image always stay."""
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_kept
-        return {"removed": not ceph_native_kept.directory_present((self.markers or ceph_native.Markers(self.request, root=ROOT)).path)}
+        durable = self.markers or ceph_native.Markers(self.request, root=ROOT, owner_record=ceph_native.HOST_OWNER_RECORD)
+        return {"removed": not ceph_native_kept.directory_present(durable.path)}
 
     def host_release(self):
         """A kept host's preparation records for the cluster removed once its scope record proves them this cluster's; the packages,
         the package records and the pulled image stay by design."""
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_kept
-        durable = self.markers or ceph_native.Markers(self.request, root=ROOT)
+        durable = self.markers or ceph_native.Markers(self.request, root=ROOT, owner_record=ceph_native.HOST_OWNER_RECORD)
 
         def proved():
             if durable.owned():
@@ -1341,19 +1343,19 @@ class Cache:
 
     def prepare_directory(self, root):
         expected = self.directory_scope()
-        if self.markers.read("cache-directory.json") is not None:
+        if self.markers.read(journal_key("cache", "directory")) is not None:
             return
         name = self.request["fsid"]
         if self.host["name"] == self.request["bootstrap"]:
             self.worker.prove_mounted_seed(self.worker.daemons())
-        elif not cache_exists(root, name) or self.markers.read("cache-directory-intent.json") is None:
+        elif not cache_exists(root, name) or self.markers.read(journal_key("cache", "directory-intent")) is None:
             cache_require(not cache_exists(root, name))
-            self.markers.write("cache-directory-intent.json", expected)
+            self.markers.write(journal_key("cache", "directory-intent"), expected)
             os.mkdir(name, 0o700, dir_fd=root)
             os.fsync(root)
         with observe.cluster_directory(root, name, (observe.ROOT_UID, self.profile["uid"])) as directory:
             info = os.fstat(directory)
-            self.markers.write("cache-directory.json", {"scope": expected, "identity": {"dev": info.st_dev, "inode": info.st_ino}})
+            self.markers.write(journal_key("cache", "directory"), {"scope": expected, "identity": {"dev": info.st_dev, "inode": info.st_ino}})
 
     @contextlib.contextmanager
     def directory(self, create=False):
@@ -1368,7 +1370,7 @@ class Cache:
                 cache_require(observe.entries(root) == [self.request["fsid"]])
                 cluster = stack.enter_context(observe.cluster_directory(root, self.request["fsid"], (observe.ROOT_UID, self.profile["uid"])))
                 info = os.fstat(cluster)
-                record = self.markers.read("cache-directory.json")
+                record = self.markers.read(journal_key("cache", "directory"))
                 cache_require(canonical(record) == canonical({"scope": self.directory_scope(), "identity": {"dev": info.st_dev, "inode": info.st_ino}}))
                 cache_require(stat.S_IMODE(info.st_mode) == 0o700)
             yield cluster
@@ -1417,12 +1419,12 @@ class Cache:
                 reserved = {"scope": expected, "stage": stage, "metadata": cache_metadata(info)}
                 self.record(reserved, expected)
                 os.fsync(directory)
-                self.markers.write("cache-pending.json", reserved)
+                self.markers.write(journal_key("cache", "pending"), reserved)
                 published = True
                 return reserved
         finally:
             if not published:
-                retained = self.markers.read("cache-pending.json")
+                retained = self.markers.read(journal_key("cache", "pending"))
                 if reserved is not None and canonical(retained) == canonical(reserved):
                     cache_require(cache_metadata(os.stat(stage, dir_fd=directory, follow_symlinks=False)) == reserved["metadata"])
                 else:
@@ -1447,14 +1449,14 @@ class Cache:
             info = os.fstat(descriptor)
             cache_require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and cache_metadata(info) == pending["metadata"])
             ready = dict(pending, metadata=cache_metadata(info, ready=True))
-            self.markers.write("cache-ready.json", ready)
+            self.markers.write(journal_key("cache", "ready"), ready)
             return ready
         finally:
             os.close(descriptor)
 
     def prepare(self):
         expected = self.scope()
-        pending, ready = self.markers.read("cache-pending.json"), self.markers.read("cache-ready.json")
+        pending, ready = self.markers.read(journal_key("cache", "pending")), self.markers.read(journal_key("cache", "ready"))
         with self.directory(create=True) as directory:
             if ready is not None:
                 self.record(ready, expected, ready=True)
@@ -1474,7 +1476,7 @@ class Cache:
     @contextlib.contextmanager
     def execution_proof(self):
         expected = self.scope()
-        ready = self.markers.read("cache-ready.json")
+        ready = self.markers.read(journal_key("cache", "ready"))
         self.record(ready, expected, ready=True)
         # pylint: disable-next=contextmanager-generator-missing-cleanup
         with self.directory() as directory:

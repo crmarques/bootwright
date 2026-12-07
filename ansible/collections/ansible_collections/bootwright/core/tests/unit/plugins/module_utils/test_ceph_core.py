@@ -9,6 +9,7 @@ import hashlib
 import inspect
 import json
 import os
+from pathlib import Path
 import pathlib
 import stat
 import subprocess
@@ -65,7 +66,7 @@ class Markers:
     def owned(self):
         return self.is_owned
 
-    def read(self, name="owner.json"):
+    def read(self, name="cluster~owner.json"):
         return self.records.get(name, self.published.get(name))
 
     def write(self, name, value):
@@ -744,8 +745,8 @@ def test_fsid_json_object_is_checked_before_other_cluster_reads(core_request):
 def test_pool_numeric_identity_must_survive_recreation(core_request):
     core_request.update(action="pool", pool=replicated_pool())
     marks = Markers()
-    marks.records["pool-owner~volumes.json"] = core_request["pool"]
-    marks.records["pool-id~volumes.json"] = {"id": 4}
+    marks.records["pool~owner~volumes.json"] = core_request["pool"]
+    marks.records["pool~id~volumes.json"] = {"id": 4}
     native, calls = worker(core_request, {("osd", "pool", "ls", "detail"): [{"pool_name": "volumes", "pool_id": 8}]}, marks)
     with pytest.raises(ceph_native.Refusal, match="pool-identity"):
         native.pool()
@@ -811,19 +812,19 @@ def test_pool_creation_journals_its_attempt_before_the_create(core_request):
     assert native.pool() == {"changed": True}
     creates = [index for index, effect in enumerate(effects) if effect[:3] == ("osd", "pool", "create")]
     assert len(creates) == 1
-    assert effects.index(("write", "pool-attempt~volumes.json")) < creates[0] < effects.index(("write", "pool-id~volumes.json"))
-    assert marks.records["pool-attempt~volumes.json"] == pool_attempt(core_request)
+    assert effects.index(("write", "pool~attempt~volumes.json")) < creates[0] < effects.index(("write", "pool~id~volumes.json"))
+    assert marks.records["pool~attempt~volumes.json"] == pool_attempt(core_request)
 
 
 def test_a_lost_pool_creation_response_preserves_ambiguous_native_pool(core_request):
     marks, effects = Markers(), []
     pools = [{"pool_name": "volumes", "pool_id": 8, "type": 1, "crush_rule": 0, "pg_num": 32}]
     native = pool_worker(core_request, marks, pools, effects)
-    marks.records["pool-owner~volumes.json"] = core_request["pool"]
-    marks.records["pool-attempt~volumes.json"] = pool_attempt(core_request)
+    marks.records["pool~owner~volumes.json"] = core_request["pool"]
+    marks.records["pool~attempt~volumes.json"] = pool_attempt(core_request)
     with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
         native.pool()
-    assert not effects and "pool-id~volumes.json" not in marks.records
+    assert not effects and "pool~id~volumes.json" not in marks.records
 
 
 @pytest.mark.parametrize("case", ["no-attempt", "foreign-attempt", "rule", "pg", "erasure", "two"])
@@ -831,12 +832,12 @@ def test_a_same_name_pool_without_this_operations_creation_refuses(core_request,
     marks, effects = Markers(), []
     pools = [{"pool_name": "volumes", "pool_id": 8, "type": 1, "crush_rule": 0, "pg_num": 32}]
     native = pool_worker(core_request, marks, pools, effects)
-    marks.records["pool-owner~volumes.json"] = core_request["pool"]
-    marks.records["pool-attempt~volumes.json"] = pool_attempt(core_request)
+    marks.records["pool~owner~volumes.json"] = core_request["pool"]
+    marks.records["pool~attempt~volumes.json"] = pool_attempt(core_request)
     if case == "no-attempt":
-        del marks.records["pool-attempt~volumes.json"]
+        del marks.records["pool~attempt~volumes.json"]
     elif case == "foreign-attempt":
-        marks.records["pool-attempt~volumes.json"] = dict(pool_attempt(core_request), owner="apply-other")
+        marks.records["pool~attempt~volumes.json"] = dict(pool_attempt(core_request), owner="apply-other")
     elif case == "rule":
         pools[0]["crush_rule"] = 3
     elif case == "pg":
@@ -847,7 +848,7 @@ def test_a_same_name_pool_without_this_operations_creation_refuses(core_request,
         pools.append(dict(pools[0], pool_id=9))
     with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
         native.pool()
-    assert effects == [] and "pool-id~volumes.json" not in marks.records
+    assert effects == [] and "pool~id~volumes.json" not in marks.records
 
 
 def test_a_foreign_same_name_pool_never_owned_refuses_before_any_record(core_request):
@@ -875,13 +876,13 @@ def test_a_pool_listing_without_pool_id_refuses_as_native_output(core_request):
     marks, effects = Markers(), []
     pools = [{"pool_name": "volumes", "pool": 8, "type": 1, "crush_rule": 0, "pg_num": 32}]
     native = pool_worker(core_request, marks, pools, effects)
-    marks.records["pool-owner~volumes.json"] = core_request["pool"]
-    marks.records["pool-attempt~volumes.json"] = pool_attempt(core_request)
+    marks.records["pool~owner~volumes.json"] = core_request["pool"]
+    marks.records["pool~attempt~volumes.json"] = pool_attempt(core_request)
     with pytest.raises(ceph_native.Refusal, match="^native-output$"):
         native.pool()
     with pytest.raises(ceph_native.Refusal, match="^native-output$"):
         native.observe_resource(native.empty_evidence(), True)
-    assert effects == [] and "pool-id~volumes.json" not in marks.records
+    assert effects == [] and "pool~id~volumes.json" not in marks.records
 
 
 def observed_pool(core_request, marks):
@@ -889,8 +890,8 @@ def observed_pool(core_request, marks):
               "flags_names": "hashpspool,selfmanaged_snaps", "quota_max_bytes": 0, "quota_max_objects": 0, "erasure_code_profile": "", "stripe_width": 0,
               "options": {}, "application_metadata": {"rbd": {}}}]
     native = pool_worker(core_request, marks, pools, [])
-    marks.records["pool-owner~volumes.json"] = core_request["pool"]
-    marks.records["pool-attempt~volumes.json"] = pool_attempt(core_request)
+    marks.records["pool~owner~volumes.json"] = core_request["pool"]
+    marks.records["pool~attempt~volumes.json"] = pool_attempt(core_request)
     return native
 
 
@@ -900,7 +901,7 @@ def test_a_pool_without_a_recorded_id_is_unproved(core_request):
     evidence = native.empty_evidence()
     with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
         native.observe_resource(evidence, True)
-    marks.records["pool-id~volumes.json"] = {"id": 8}
+    marks.records["pool~id~volumes.json"] = {"id": 8}
     evidence = native.empty_evidence()
     assert native.observe_resource(evidence, True) is True
     assert evidence["resource"] == {"id": "8", "path": ""}
@@ -911,11 +912,11 @@ def test_an_unproved_pool_id_still_refuses_observation(core_request, case):
     marks = Markers()
     native = observed_pool(core_request, marks)
     if case == "no-attempt":
-        del marks.records["pool-attempt~volumes.json"]
+        del marks.records["pool~attempt~volumes.json"]
     elif case == "foreign-attempt":
-        marks.records["pool-attempt~volumes.json"] = dict(pool_attempt(core_request), owner="apply-other")
+        marks.records["pool~attempt~volumes.json"] = dict(pool_attempt(core_request), owner="apply-other")
     else:
-        marks.records["pool-id~volumes.json"] = {"id": 4}
+        marks.records["pool~id~volumes.json"] = {"id": 4}
     with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
         native.observe_resource(native.empty_evidence(), True)
 
@@ -924,9 +925,9 @@ def test_client_caps_and_a_hash_only_binding_refuse_unproved_identity(core_reque
     core_request.update(action="client", client={"name": "reader", "pool": "volumes", "access": "readOnly", "dataPools": [],
                                                  "filesystem": "", "group": "", "subvolume": "", "caps": READ_ONLY_CAPS})
     marks = Markers()
-    marks.records["pool-owner~volumes.json"] = {"name": "volumes"}
-    marks.records["client-reader.json"] = core_request["client"]
-    marks.records["client-id-reader.json"] = {"keyHash": hashlib.sha256(b"original").hexdigest()}
+    marks.records["pool~owner~volumes.json"] = {"name": "volumes"}
+    marks.records["client~owner~reader.json"] = core_request["client"]
+    marks.records["client~id~reader.json"] = {"keyHash": hashlib.sha256(b"original").hexdigest()}
     native, calls = worker(core_request, {("auth", "ls"): {"auth_dump": [{"entity": "client.reader", "key": "replacement"}]}}, marks)
     monkeypatch.setattr(native, "client_scope", lambda: {"synthetic-scope": True})
     assert native.caps() == {"mon": "profile rbd", "mgr": "profile rbd-read-only pool=volumes", "osd": "profile rbd-read-only pool=volumes"}
@@ -946,13 +947,73 @@ def test_destroy_never_treats_healthy_as_quiescent(core_request, monkeypatch):
 def test_marker_publication_is_whole_private_and_does_not_replace(core_request, tmp_path):
     markers = ceph_native.Markers(core_request, root=str(tmp_path))
     os.mkdir(markers.path, 0o700)
-    markers.write("owner.json", ceph_native.marker_identity(core_request))
+    markers.write("cluster~owner.json", ceph_native.marker_identity(core_request))
     assert markers.owned()
-    assert os.stat(os.path.join(markers.path, "owner.json")).st_mode & 0o777 == 0o600
-    assert os.stat(os.path.join(markers.path, "owner.json")).st_nlink == 1
+    assert os.stat(os.path.join(markers.path, "cluster~owner.json")).st_mode & 0o777 == 0o600
+    assert os.stat(os.path.join(markers.path, "cluster~owner.json")).st_nlink == 1
     with pytest.raises(ceph_native.Refusal, match="ownership"):
-        markers.write("owner.json", {"foreign": True})
-    assert os.listdir(markers.path) == ["owner.json"]
+        markers.write("cluster~owner.json", {"foreign": True})
+    assert os.listdir(markers.path) == ["cluster~owner.json"]
+
+
+@pytest.fixture
+def local_markers(core_request, tmp_path, monkeypatch):
+    markers = ceph_native.Markers(core_request, root=str(tmp_path))
+
+    @contextlib.contextmanager
+    def held_fixture(path, reason, owners, create=None):
+        assert path == markers.path and reason == "ownership" and os.geteuid() in owners
+        os.makedirs(path, mode=create, exist_ok=True)
+        descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            yield descriptor
+        finally:
+            os.close(descriptor)
+
+    # pytest's world-writable temporary parent is outside the production journal path.
+    monkeypatch.setattr(ceph_native, "held", held_fixture)
+    return markers
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_marker_create_refuses_an_earlier_or_mixed_journal(core_request, local_markers, mixed):
+    markers = local_markers
+    if mixed:
+        markers.create()
+    else:
+        os.mkdir(markers.path, 0o700)
+    previous_owner = Path(markers.path) / "owner.json"
+    previous_owner.write_bytes(ceph_native.canonical(dict(ceph_native.marker_identity(core_request), owner="foreign")))
+    before = set(os.listdir(markers.path))
+
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        markers.create()
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        markers.read()  # The exact owner read shared by the teardown path.
+    assert set(os.listdir(markers.path)) == before
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_each_ceph_client_custody_record_has_a_disjoint_key(local_markers, reverse):
+    markers = local_markers
+    markers.create()
+    entries = [
+        (("client", "owner", "attempt-fast"), {"name": "attempt-fast"}),
+        (("client", "owner", "id-fast"), {"name": "id-fast"}),
+        (("client", "attempt", "fast"), {"want": "fast"}),
+        (("client", "id", "fast"), {"id": 7}),
+        (("client", "applied", "fast"), {"done": True}),
+        (("client", "id", "export-fast"), {"id": 8}),
+        (("export-client", "id", "fast"), {"id": 9}),
+        (("client", "generator"), {"binary": "ceph-authtool"}),
+    ]
+    for parts, value in reversed(entries) if reverse else entries:
+        markers.write(ceph_native.journal_key(*parts), value)
+    assert {path for path in os.listdir(markers.path) if path != "cluster~owner.json"} == {
+        "~".join(parts) + ".json" for parts, unused in entries
+    }
+    for parts, value in entries:
+        assert markers.read(ceph_native.journal_key(*parts)) == value
 
 
 def test_bounded_process_drains_input_and_limits_combined_output():
@@ -976,13 +1037,13 @@ def test_client_recovery_reads_only_the_owned_principal(core_request, monkeypatc
     core_request["client"] = {"name": "consumer", "pool": "volumes", "access": "readOnly", "caps": dict(caps), "dataPools": [], "filesystem": "",
                               "group": "", "subvolume": ""}
     markers = Markers()
-    markers.records["client-consumer.json"] = core_request["client"]
+    markers.records["client~owner~consumer.json"] = core_request["client"]
     key = "PRIVATE-KEY-SENTINEL"
     material = [{"entity": "client.consumer", "key": key, "caps": caps}]
     native, calls = worker(core_request, {("auth", "get", "client.consumer"): copy.deepcopy(material)}, markers)
     scope = {"owner": core_request["owner"], "fsid": core_request["fsid"], "host": core_request["bootstrap"], "client": core_request["client"], "poolID": 4}
     binding = {"version": "ceph-client-auth-v1", "scope": scope, "custodyID": "a" * 32}
-    markers.records["client-attempt-consumer.json"] = binding
+    markers.records["client~attempt~consumer.json"] = binding
     monkeypatch.setattr(native, "client_scope", lambda: binding["scope"])
     monkeypatch.setattr(native, "client_material", lambda scope: material)
     monkeypatch.setattr(native, "client_binding", lambda scope: binding)
@@ -990,7 +1051,7 @@ def test_client_recovery_reads_only_the_owned_principal(core_request, monkeypatc
     assert json.loads(result["private"])[0]["key"] == key
     assert len(calls) == 1
     assert markers.writes == []
-    markers.records["client-attempt-consumer.json"] = dict(binding, custodyID="b" * 32)
+    markers.records["client~attempt~consumer.json"] = dict(binding, custodyID="b" * 32)
     with pytest.raises(ceph_native.Refusal, match="client-identity"):
         native.client_read()
 
@@ -1088,7 +1149,7 @@ def test_artifact_verification_refuses_drift_and_missing_owned_manifest(core_req
     markers.is_owned = True
     with pytest.raises(ceph_native.Refusal, match="artifact"):
         ceph_native.Worker.verify_tool(native)
-    markers.records["artifact.json"] = identity
+    markers.records["cluster~artifact.json"] = identity
     assert ceph_native.Worker.verify_tool(native) == identity
     monkeypatch.setattr(ceph_native, "read_regular", lambda path, maximum: b"replaced-native-client")
     with pytest.raises(ceph_native.Refusal, match="artifact"):
@@ -1145,7 +1206,7 @@ def test_memory_intent_is_part_of_exact_durable_owner_identity(core_request, tmp
     core_request["config"] = memory_config()
     marks = ceph_native.Markers(core_request, str(tmp_path))
     os.mkdir(marks.path, 0o700)
-    marks.write("owner.json", ceph_native.marker_identity(core_request))
+    marks.write("cluster~owner.json", ceph_native.marker_identity(core_request))
     original = marks.read()
     assert original["config"] == memory_config()
     core_request["config"] = memory_config("4294967296")
@@ -1314,9 +1375,9 @@ def test_an_interrupted_call_home_acknowledgement_is_repeated_once_owned(core_re
     assert native.markers.writes == []
     answers[("orch", "accept", "call-home-enabled")] = (0, b"Health warning for call home enablement cleared\n")
     assert native.accept_call_home() is True
-    assert native.markers.records["call-home-accepted.json"] == {"callHome": "enabled"}
+    assert native.markers.records["call-home~accepted.json"] == {"callHome": "enabled"}
     assert native.accept_call_home() is False
-    assert native.markers.writes == ["call-home-accepted.json"]
+    assert native.markers.writes == ["call-home~accepted.json"]
     assert [argv[argv.index("--format") + 2:] for argv in calls] == [["orch", "accept", "call-home-enabled"]] * 2
 
 
@@ -1325,7 +1386,7 @@ def test_lost_call_home_completion_record_repeats_only_owned_idempotent_ack(core
     publish = native.markers.write
 
     def interrupted_write(name, value):
-        assert name == "call-home-accepted.json" and value == {"callHome": "enabled"}
+        assert name == "call-home~accepted.json" and value == {"callHome": "enabled"}
         raise OSError("completion publication interrupted")
 
     monkeypatch.setattr(native.markers, "write", interrupted_write)
@@ -1335,12 +1396,12 @@ def test_lost_call_home_completion_record_repeats_only_owned_idempotent_ack(core
     monkeypatch.setattr(native.markers, "write", publish)
     assert native.accept_call_home() is True
     assert [argv[argv.index("--format") + 2:] for argv in calls] == [["orch", "accept", "call-home-enabled"]] * 2
-    assert native.markers.writes == ["call-home-accepted.json"]
+    assert native.markers.writes == ["call-home~accepted.json"]
 
 
 def test_a_conflicting_call_home_acceptance_refuses_without_acknowledging(core_request):
     marks = Markers()
-    marks.records["call-home-accepted.json"] = {"callHome": "disabled"}
+    marks.records["call-home~accepted.json"] = {"callHome": "disabled"}
     native, calls = worker(core_request, {}, marks)
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):
         native.accept_call_home()
@@ -1354,7 +1415,7 @@ def test_changed_call_home_intent_cannot_reuse_durable_bootstrap_owner(core_requ
     owner = ceph_native.marker_identity(core_request)
     if mutation == "old-owner-record":
         owner.pop("callHome")
-    marks.write("owner.json", owner)
+    marks.write("cluster~owner.json", owner)
     original = marks.read()
     if mutation == "changed-intent":
         assert original["callHome"] == "enabled"
@@ -1363,7 +1424,7 @@ def test_changed_call_home_intent_cannot_reuse_durable_bootstrap_owner(core_requ
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):
         native.bootstrap({"clusterPrivateKey": "key-fixture", "clusterPublicKey": "public-fixture", "knownHosts": "host-fixture"})
     assert calls == [] and marks.read() == original
-    assert marks.read("call-home-accepted.json") is None
+    assert marks.read("call-home~accepted.json") is None
 
 
 @pytest.mark.parametrize("output",
@@ -1461,9 +1522,9 @@ def test_absent_native_resource_retains_owned_cleanup_work(core_request, action,
     answers[("osd", "pool", "ls", "detail") if action == "pool" else ("auth", "ls")] = [] if action == "pool" else {"auth_dump": []}
     marks = Markers()
     if owned:
-        marks.records[("pool-owner~" if action == "pool" else action + "-") + resource["name"] + ".json"] = copy.deepcopy(resource)
+        marks.records[action + "~owner~" + resource["name"] + ".json"] = copy.deepcopy(resource)
         if action == "pool":
-            marks.records["pool-id~volumes.json"] = {"id": 4}
+            marks.records["pool~id~volumes.json"] = {"id": 4}
     retained = copy.deepcopy(marks.records)
     native, calls = worker(core_request, answers, marks)
 
@@ -2607,7 +2668,7 @@ def test_evidence_refuses_daemons_outside_a_service_unit(core_request):
 
 def test_resource_phases_ship_in_their_own_module():
     modules = ceph_native_worker.MODULES
-    assert modules[modules.index("ceph_native") + 1] == "ceph_native_resources"
+    assert modules.index("ceph_native") < modules.index("ceph_native_resources")
     assert modules[modules.index("ceph_native_resources") + 1] == "ceph_native_stretch"
     assert modules[modules.index("ceph_native_stretch") + 1] == "ceph_native_nfs"
     assert modules[modules.index("ceph_native_nfs") + 1] == "ceph_native_nvmeof"

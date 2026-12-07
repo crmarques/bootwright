@@ -33,8 +33,8 @@ PRINCIPAL = "nfs.shares.files.0a1b2c3d"
 CEPHX = "AQBhc2VjcmV0LWNlcGh4LWtleS12YWx1ZQ=="
 ACCESS_KEY = "AKIASYNTHETICACCESSKEY"
 SECRET_KEY = "c3ludGhldGljLXNlY3JldC1hY2Nlc3Mta2V5LXZhbHVl"
-ATTEMPT = "nfs-export-attempt.docs.json"
-IDENTITY = "nfs-export-id.docs.json"
+ATTEMPT = "nfs-export~attempt~docs.json"
+IDENTITY = "nfs-export~id~docs.json"
 APPLY = ("nfs", "export", "apply", "shares", "-i", "-")
 
 
@@ -139,13 +139,13 @@ def scope(request):
 def markers_for(tmp_path, request):
     markers = ceph_native.Markers(request, root=str(tmp_path))
     os.makedirs(markers.path, mode=0o700)
-    markers.write("owner.json", ceph_native.marker_identity(request))
-    markers.write("bootstrap-scope.json", scope(request))
+    markers.write("cluster~owner.json", ceph_native.marker_identity(request))
+    markers.write("bootstrap~scope.json", scope(request))
     return markers
 
 
 def records(markers):
-    return sorted(name for name in os.listdir(markers.path) if name not in ("owner.json", "bootstrap-scope.json"))
+    return sorted(name for name in os.listdir(markers.path) if name not in ("cluster~owner.json", "bootstrap~scope.json"))
 
 
 def worker(monitor, markers):

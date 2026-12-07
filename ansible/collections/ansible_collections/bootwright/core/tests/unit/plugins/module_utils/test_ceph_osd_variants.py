@@ -80,7 +80,7 @@ def test_any_partial_auxiliary_refuses_without_recovery(core_request, monkeypatc
     aliases = {"/dev/disk/by-id/virtio-" + d["serial"]: d["path"] for d in host["devices"]}
     monkeypatch.setattr(ceph_native.os.path, "realpath", lambda value: aliases.get(value, value))
     native, calls = fixtures.worker(core_request, answers)
-    native.markers.records["osd-device-intent.json"] = native.osd_device_scope()
+    native.markers.records["osd-device~intent.json"] = native.osd_device_scope()
     with pytest.raises(ceph_native.Refusal, match="^device-not-empty$"):
         native.osd_prepare()
     assert native.markers.writes == []
@@ -187,7 +187,7 @@ def test_the_device_tree_requests_the_column_util_linux_draws_its_tree_in():
 def test_completed_variant_proof_observes_native_crypto_and_auxiliary_identity(core_request, monkeypatch, damage, prepare):
     variants(core_request)
     native, unused = fixtures.worker(core_request, {})
-    native.markers.records["osd-device-intent.json"] = native.osd_device_scope()
+    native.markers.records["osd-device~intent.json"] = native.osd_device_scope()
     host = core_request["hosts"][0]
     rows, disks = [], []
     for index, device in enumerate(host["devices"]):
@@ -341,7 +341,7 @@ def test_a_named_osd_failure_keeps_its_meaning_while_ceph_volume_runs(core_reque
 def test_a_tagged_volume_the_device_tree_does_not_show_yet_is_unsettled_at_the_proof_site(core_request, monkeypatch, creating):
     core_request["services"][-1]["spec"].update(encrypted=True, tpm2=True)
     native, unused = fixtures.worker(core_request, {})
-    native.markers.records["osd-device-intent.json"] = native.osd_device_scope()
+    native.markers.records["osd-device~intent.json"] = native.osd_device_scope()
     native.daemons = lambda: [{"name": "osd.1"}]
     native.prove_registry = lambda: None
     host = core_request["hosts"][0]

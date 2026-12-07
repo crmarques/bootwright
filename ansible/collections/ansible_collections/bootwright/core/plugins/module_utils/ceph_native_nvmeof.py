@@ -17,7 +17,7 @@ import socket
 import uuid
 
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_native_resources
-from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import Refusal, canonical, named, require
+from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import Refusal, canonical, journal_key, named, require
 
 PHASES = frozenset(("nvmeof", "nvmeof_cluster", "nvmeof_observe"))
 READ_ONLY_PHASES = PHASES - {"nvmeof"}
@@ -95,7 +95,7 @@ class NVMeOFWorker(ceph_native_resources.ResourceWorker):
 
     def nvme_records(self):
         name = self.request["nvmeof"]["name"]
-        return "nvmeof-attempt." + name + ".json", "nvmeof-complete." + name + ".json"
+        return journal_key("nvmeof", "attempt", name), journal_key("nvmeof", "complete", name)
 
     def nvme(self, family, verb, *arguments, gateway=None):
         require((family, verb) in COMMANDS, "request")
@@ -118,8 +118,8 @@ class NVMeOFWorker(ceph_native_resources.ResourceWorker):
     def prove_nvme_service(self):
         frozen = self.request["nvmeof"]
         name = "nvmeof." + frozen["service"]
-        attempt = self.markers.read("service-" + name + "-attempt.json")
-        complete = self.markers.read("service-" + name + "-complete.json")
+        attempt = self.markers.read(journal_key("service", "attempt", name))
+        complete = self.markers.read(journal_key("service", "complete", name))
         require(isinstance(attempt, dict) and complete == attempt and isinstance(attempt.get("scope"), dict), "ownership")
         require(attempt["scope"].get("owner") == self.request["owner"] and attempt["scope"].get("fsid") == self.request["fsid"], "ownership")
         stored = self.service_specs(limit=1024).get(name)

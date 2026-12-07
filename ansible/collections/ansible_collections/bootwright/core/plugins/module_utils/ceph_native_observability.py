@@ -41,6 +41,7 @@ import time
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_monitoring_template, ceph_native_nfs
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
     ManagerRefusal, NativeFailure, Refusal, canonical, dashboard_password, require,
+    journal_key,
 )
 
 MONITORING_TYPES = (
@@ -237,8 +238,8 @@ def logging_state(worker, unit):
         return None
     wanted = config["global"]
     intent = {"scope": worker.recovery_scope(), "config": config}
-    attempted = worker.markers.read("monitoring-log-config-attempt.json")
-    completed = worker.markers.read("monitoring-log-config-complete.json")
+    attempted = worker.markers.read(journal_key("monitoring-log-config", "attempt"))
+    completed = worker.markers.read(journal_key("monitoring-log-config", "complete"))
     require(attempted is None or attempted == intent, "ownership")
     require(completed is None or completed == intent and attempted == intent, "ownership")
     rows = worker.ceph("config", "dump")
@@ -262,7 +263,7 @@ def claim(worker, unit, checked):
     del checked
     state = logging_state(worker, unit)
     if state is not None and state[2] is None:
-        worker.markers.write("monitoring-log-config-attempt.json", state[0])
+        worker.markers.write(journal_key("monitoring-log-config", "attempt"), state[0])
     changed = False
     for descriptor, plan in ceph_monitoring_template.plans(worker, unit):
         changed = ceph_monitoring_template.prepare(worker, plan, descriptor) or changed
@@ -283,7 +284,7 @@ def settle(worker, unit):
             present = logging_state(worker, unit)[1]
             require(present.get(name) == wanted, "config-drift")
     if completed is None:
-        worker.markers.write("monitoring-log-config-complete.json", intent)
+        worker.markers.write(journal_key("monitoring-log-config", "complete"), intent)
     return changed
 
 
@@ -365,7 +366,7 @@ def reconfigure_ports(worker, repeat):
     for daemon in lagging(daemons, services):
         intent = {"version": PORTS_VERSION, "scope": scope, "daemon": daemon, "container": daemons[daemon][0],
                   "ports": sorted(published_ports(services)), "manager": manager["active_gid"]}
-        name = "manager-ports-" + hashlib.sha256(canonical(intent)).hexdigest() + ".json"
+        name = journal_key("manager", "ports", hashlib.sha256(canonical(intent)).hexdigest())
         if worker.markers.read(name) is not None and not repeat:
             continue
         proof = worker.transport_hold()
@@ -538,7 +539,7 @@ def gateway_claim(worker, unit, checked):
     stream too, the owned Grafana routing overrides the seam selects complete, so a fresh gateway renders with them."""
     del checked
     changed = False
-    first = worker.markers.read("service-" + GATEWAY_TYPES[0] + "-attempt.json") is None
+    first = worker.markers.read(journal_key("service", "attempt", GATEWAY_TYPES[0])) is None
     for service in credential_services(unit) if first else []:
         password = dashboard_password()
         data = bytearray(canonical({"password": password, "username": GENERATED_USER}))

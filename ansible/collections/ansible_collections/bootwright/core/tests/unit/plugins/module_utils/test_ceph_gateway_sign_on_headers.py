@@ -347,7 +347,7 @@ def test_a_sign_ons_bootstrap_host_names_the_sign_on_corrections_this_build_sele
     with pytest.raises(ceph_native.Refusal):
         units.worker(SignOnMonitor(other), units.markers_for(tmp_path / "other", other)).signon_routes()
     fresh = units.markers_for(tmp_path / "fresh", request)
-    os.remove(os.path.join(fresh.path, "owner.json"))
+    os.remove(os.path.join(fresh.path, "cluster~owner.json"))
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):
         units.worker(SignOnMonitor(request), fresh).signon_routes()
 

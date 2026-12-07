@@ -22,12 +22,13 @@ from __future__ import annotations
 
 import base64
 import copy
+import hashlib
 import ipaddress
 import json
 import re
 
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_native_nfs, ceph_native_resources
-from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import NativeFailure, Refusal, canonical, named, require, unique_object
+from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import NativeFailure, Refusal, canonical, journal_key, named, require, unique_object
 
 VERSION = "ceph-smb-v1"
 EVIDENCE_VERSION = "ceph-smb-evidence-v1"
@@ -316,7 +317,10 @@ class SMBWorker(ceph_native_resources.ResourceWorker):
                 "object": self.smb["object"], "owner": self.request["owner"], "resource": self.name()}
 
     def records(self):
-        return "smb-attempt." + self.name() + ".json", "smb-applied." + self.name() + ".json"
+        resource_type = self.smb["resourceType"]
+        cluster = self.smb["native"].get("cluster_id") if self.smb["resourceType"] == "ceph.smb.share" else None
+        identity = hashlib.sha256(canonical([resource_type, cluster, self.smb["id"]])).hexdigest()
+        return journal_key("smb", "attempt", identity), journal_key("smb", "applied", identity)
 
     def identity(self, phrase):
         return NativeFailure("smb-identity", self.native_coordinate(), self.name() + " " + phrase)

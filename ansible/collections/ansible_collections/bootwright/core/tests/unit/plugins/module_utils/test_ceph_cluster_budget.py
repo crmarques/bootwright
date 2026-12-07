@@ -115,7 +115,7 @@ def test_enrollment_batches_reserve_readback_and_resume_with_all_host_attempts(n
         result = native.enroll()
         assert result == ({"changed": True, "remaining": True} if count < hosts else {"changed": True})
         assert len(inventory) == count
-        assert native.markers.read("enrollment-" + native.request["hosts"][count - 1]["name"] + "-complete.json") is not None
+        assert native.markers.read("enrollment~complete~" + native.request["hosts"][count - 1]["name"] + ".json") is not None
     native.execution_deadline = clock["value"] + 640
     assert native.enroll() == {"changed": False}
     assert native.license() == {"changed": False}
@@ -198,7 +198,7 @@ def test_enrollment_interruption_continues_without_reapplying_hosts(native, stop
 
     def complete(name, value):
         write(name, value)
-        if stop == "last-completion" and name == "enrollment-node-3-complete.json":
+        if stop == "last-completion" and name == "enrollment~complete~node-3.json":
             fail_once()
 
     def license_accepted():
@@ -232,7 +232,7 @@ def test_osd_children_have_one_apply_between_two_inventories(native):
         assert len(documents) == 3
         for value in documents:
             key = "osd." + value["service_id"]
-            assert native.markers.read("service-" + key + "-attempt.json") is not None
+            assert native.markers.read("service~attempt~" + key + ".json") is not None
             inventory[key] = value
         calls.append("apply")
 
@@ -303,7 +303,7 @@ def test_all_core_services_share_one_apply_and_recover_its_lost_reply(native, ho
         assert len(documents) == documents_wanted
         for value in documents:
             key = value["service_type"] + ("." + value["service_id"] if value.get("service_id") else "")
-            assert native.markers.read("service-" + key + "-attempt.json") is not None
+            assert native.markers.read("service~attempt~" + key + ".json") is not None
             inventory[key] = value
         if interrupted:
             raise ceph_native.Refusal("native-timeout")
@@ -322,7 +322,7 @@ def test_all_core_services_share_one_apply_and_recover_its_lost_reply(native, ho
     calls.clear()
     assert native.services(devices) == {"changed": False}
     assert calls == [("fsid",), "normalize", ("orch", "ls", "--export")]
-    assert len([name for name in native.markers.records if name.endswith("-complete.json")]) == documents_wanted
+    assert len([name for name in native.markers.records if name.startswith("service~complete~")]) == documents_wanted
 
 
 def test_license_has_no_effect_without_every_host_completion(native):
@@ -332,7 +332,7 @@ def test_license_has_no_effect_without_every_host_completion(native):
         native.license()
     assert not any(event.startswith("node-") for event in events)
     native.enroll()
-    native.markers.records.pop("enrollment-node-3-complete.json")
+    native.markers.records.pop("enrollment~complete~node-3.json")
     with pytest.raises(ceph_native.Refusal, match="^not-ready$"):
         native.license()
 

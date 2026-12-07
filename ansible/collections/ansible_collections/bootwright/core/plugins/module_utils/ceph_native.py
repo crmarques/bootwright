@@ -59,7 +59,6 @@ REGISTRY_FILE = REGISTRY_DIRECTORY + "/" + REGISTRY_NAME
 MAX_REGISTRY = 65536
 # Artifact selection is authored; the adapter independently proves its SSH
 # route rather than treating a version identifier as transport trust.
-DEVICE_IDENTITIES = "device-identities.json"
 DEVICE_IDENTITIES_VERSION = "ceph-cluster-device-identities-v1"
 HOST_PHASES = frozenset(("images", "profile", "route", "device_identity", "host_devices", "host_observe", "fips_observe", "cryptsetup_observe",
                          "host_release", "host_release_observe"))
@@ -1195,15 +1194,35 @@ def marker_identity(request):
     return result
 
 
+def journal_key(kind, record, name=None):
+    parts = (kind, record) if name is None else (kind, record, name)
+    require(all(isinstance(part, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,249}", part) for part in parts), "ownership")
+    key = "~".join(parts) + ".json"
+    require(len(key) <= 255, "ownership")
+    return key
+
+
+DEVICE_IDENTITIES = journal_key("device", "identities")
+OWNER_RECORD = journal_key("cluster", "owner")
+HOST_OWNER_RECORD = "owner.json"
+
+
 class Markers:
     """Root-owned per-incarnation ownership, published before native effects."""
 
-    def __init__(self, request, root=ROOT):
+    def __init__(self, request, root=ROOT, *, owner_record=OWNER_RECORD):
         self.request = request
         self.root = root
+        self.owner_record = owner_record
         self.path = os.path.join(root, request["fsid"])
 
-    def read(self, name="owner.json", reaped=False):
+    def read(self, name=None, reaped=False):
+        if name is None:
+            name = self.owner_record
+        if self.owner_record == OWNER_RECORD and name == self.owner_record:
+            # A prior or mixed journal must be drained by its writer. Its owner
+            # record is never opened or accepted as evidence.
+            require(not os.path.lexists(os.path.join(self.path, HOST_OWNER_RECORD)), "ownership")
         try:
             return json.loads(read_regular(os.path.join(self.path, name), private=True))
         except FileNotFoundError:
@@ -1247,9 +1266,12 @@ class Markers:
         return record is not None
 
     def create(self):
-        with held(self.path, "ownership", owners=(0, os.geteuid()), create=0o700):
+        with held(self.path, "ownership", owners=(0, os.geteuid()), create=0o700) as directory:
             if not self.owned():
-                self.write("owner.json", marker_identity(self.request))
+                if self.owner_record == OWNER_RECORD:
+                    with os.scandir(directory) as entries:
+                        require(next(entries, None) is None, "ownership")
+                self.write(self.owner_record, marker_identity(self.request))
 
     def write(self, name, value):
         existing = self.read(name)
@@ -1295,7 +1317,7 @@ class Markers:
 class Custody:
     """Retained private material: a reservation record, one exclusive root-only 0600 file, then its identity record."""
 
-    def __init__(self, worker, kind, suffix, limit, decode, version=None):
+    def __init__(self, worker, kind, suffix, limit, decode, version=None, journal_kind=None):
         self.worker = worker
         self.markers = worker.markers
         self.kind = kind
@@ -1304,9 +1326,10 @@ class Custody:
         self.decode = decode
         self.reason = kind + "-identity"
         self.version = version or "ceph-" + kind + "-custody-v1"
+        self.journal_kind = journal_kind or kind
 
     def name(self, record):
-        return self.kind + "-" + record + self.suffix + ".json"
+        return journal_key(self.journal_kind, record, self.suffix.removeprefix("-") or None)
 
     @contextlib.contextmanager
     def directory(self):
@@ -1517,34 +1540,39 @@ NATIVE_COMMANDS = {
 FENCED_DECLARATIONS = ("Worker.services",)
 
 
-# The fence-settlement table: each fence's attempt and completion record stems ({} stands for the host or the service key) and how a repeat
+# The fence-settlement table: each fence's attempt and completion key parts (a third part of None takes the host or service key) and how a repeat
 # settles an attempt whose completion is missing. observe-complete never repeats the effect: an observed effect completes it and anything
 # else refuses the row's reason. reissue-idempotent repeats an effect that only sets values while its result is missing. retry-after-proved-absent
 # repeats only after a read proves the effect absent.
-RECORD = ".json"
 SETTLES = ("observe-complete", "reissue-idempotent", "retry-after-proved-absent")
 FENCES = {
-    "bootstrap": ("bootstrap-attempt", "", "observe-complete", "partial-cluster"),
-    "ssh_identity_key": ("tunnel-config-attempt-ssh_identity_key", "tunnel-config-complete-ssh_identity_key", "observe-complete",
+    "bootstrap": (("bootstrap", "attempt", ""), (), "observe-complete", "partial-cluster"),
+    "ssh_identity_key": (("tunnel-config", "attempt", "ssh_identity_key"), ("tunnel-config", "complete", "ssh_identity_key"), "observe-complete",
                          "partial-cluster"),
-    "ssh_identity_pub": ("tunnel-config-attempt-ssh_identity_pub", "tunnel-config-complete-ssh_identity_pub", "observe-complete",
+    "ssh_identity_pub": (("tunnel-config", "attempt", "ssh_identity_pub"), ("tunnel-config", "complete", "ssh_identity_pub"), "observe-complete",
                          "partial-cluster"),
-    "ssh_config": ("tunnel-config-attempt-ssh_config", "tunnel-config-complete-ssh_config", "observe-complete", "partial-cluster"),
-    "ssh_user": ("tunnel-config-attempt-ssh_user", "tunnel-config-complete-ssh_user", "observe-complete", "partial-cluster"),
-    "call_home_initialize": ("tunnel-config-attempt-call_home_initialize", "tunnel-config-complete-call_home_initialize",
+    "ssh_config": (("tunnel-config", "attempt", "ssh_config"), ("tunnel-config", "complete", "ssh_config"), "observe-complete", "partial-cluster"),
+    "ssh_user": (("tunnel-config", "attempt", "ssh_user"), ("tunnel-config", "complete", "ssh_user"), "observe-complete", "partial-cluster"),
+    "call_home_initialize": (("tunnel-config", "attempt", "call_home_initialize"), ("tunnel-config", "complete", "call_home_initialize"),
                              "reissue-idempotent", "partial-cluster"),
-    "call_home": ("tunnel-config-attempt-call_home", "tunnel-config-complete-call_home", "observe-complete", "partial-cluster"),
-    "call_home_proxy": ("tunnel-config-attempt-call_home_proxy", "tunnel-config-complete-call_home_proxy", "retry-after-proved-absent",
+    "call_home": (("tunnel-config", "attempt", "call_home"), ("tunnel-config", "complete", "call_home"), "observe-complete", "partial-cluster"),
+    "call_home_proxy": (("tunnel-config", "attempt", "call_home_proxy"), ("tunnel-config", "complete", "call_home_proxy"), "retry-after-proved-absent",
                         "call-home-drift"),
-    "enrollment": ("enrollment-{}-attempt", "enrollment-{}-complete", "retry-after-proved-absent", "not-ready"),
-    "license": ("", "", "retry-after-proved-absent", "not-ready"),
-    "service": ("service-{}-attempt", "service-{}-complete", "retry-after-proved-absent", "not-ready"),
+    "enrollment": (("enrollment", "attempt", None), ("enrollment", "complete", None), "retry-after-proved-absent", "not-ready"),
+    "license": ((), (), "retry-after-proved-absent", "not-ready"),
+    "service": (("service", "attempt", None), ("service", "complete", None), "retry-after-proved-absent", "not-ready"),
 }
 
 
 def fence(row, name=""):
     """The attempt and completion record names of one fence row."""
-    return tuple(stem.format(name) + RECORD if stem else "" for stem in FENCES[row][:2])
+    def key(parts):
+        if not parts:
+            return ""
+        kind, record, fixed_name = parts
+        return journal_key(kind, record, name if fixed_name is None else fixed_name or None)
+
+    return tuple(key(parts) for parts in FENCES[row][:2])
 
 
 def native_command(argv):
@@ -1681,7 +1709,7 @@ class Worker:
                                 data=data, json_result=json_result, secrets=secrets, timeout=timeout)
 
     def recovery_enabled(self):
-        return self.markers.read("bootstrap-scope.json") is not None
+        return self.markers.read(journal_key("bootstrap", "scope")) is not None
 
     def ceph_text(self, *args):
         """Primitive native output still holds the same original admin custody."""
@@ -1817,7 +1845,7 @@ class Worker:
     def recovery_scope(self):
         unused, staging = tunnel_helpers()
         scope = staging.recovery_scope(self.request)
-        retained = self.markers.read("bootstrap-scope.json")
+        retained = self.markers.read(journal_key("bootstrap", "scope"))
         if canonical(retained) != canonical(scope):
             from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_stretch
             ceph_native_stretch.prove_retained(self.request, scope=retained)
@@ -1853,18 +1881,18 @@ class Worker:
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_tunnel_custody as custody
         unused, staging = tunnel_helpers()
         scope = self.recovery_scope()
-        require(canonical(self.markers.read("bootstrap-attempt.json")) == canonical(scope), "ownership")
+        require(canonical(self.markers.read(journal_key("bootstrap", "attempt"))) == canonical(scope), "ownership")
         staging.prove_seed_daemons(self.request, self.daemons())
-        self.bootstrap_outputs(tighten=self.markers.read("bootstrap-output-source.json") is None)
+        self.bootstrap_outputs(tighten=self.markers.read(journal_key("bootstrap", "output-source")) is None)
         with contextlib.ExitStack() as stack:
             handles = {name: stack.enter_context(self.native_source(path, root_only=True)) for name, path in self.bootstrap_sources().items()}
             files = {name: custody.metadata(os.fstat(handle.fileno())) for name, handle in handles.items()}
             for value in files.values():
                 custody.valid_metadata(value, uid=custody.ROOT_UID)
             record = {"scope": scope, "files": files}
-            previous = self.markers.read("bootstrap-output-source.json")
+            previous = self.markers.read(journal_key("bootstrap", "output-source"))
             require(previous is None or canonical(previous) == canonical(record), "ownership")
-            self.markers.write("bootstrap-output-source.json", record)
+            self.markers.write(journal_key("bootstrap", "output-source"), record)
             material = {name: handle.read(MAX_INPUT + 1) for name, handle in handles.items()}
             for name, handle in handles.items():
                 require(custody.metadata(os.fstat(handle.fileno())) == files[name] and len(material[name]) == files[name]["size"], "ownership")
@@ -1874,7 +1902,7 @@ class Worker:
     def bootstrap_hold(self):
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_tunnel_custody as custody
         scope = self.recovery_scope()
-        source = self.markers.read("bootstrap-output-source.json")
+        source = self.markers.read(journal_key("bootstrap", "output-source"))
         require(isinstance(source, dict) and set(source) == {"scope", "files"} and canonical(source["scope"]) == canonical(scope), "ownership")
         require(isinstance(source["files"], dict) and set(source["files"]) == {"config", "keyring"}, "ownership")
         # The wrapped context closes its descriptors on any exit; the proof after the yield is deliberately success-only.
@@ -1969,7 +1997,7 @@ class Worker:
     def decided_package(self, name):
         """The installed identity the host's completed package decision froze for one Ceph root, as rpm prints PACKAGE_QUERY."""
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_host_runtime as runtime
-        packages = self.packages or Markers(self.request, root=runtime.PACKAGE_ROOT)
+        packages = self.packages or Markers(self.request, root=runtime.PACKAGE_ROOT, owner_record=HOST_OWNER_RECORD)
         decision, complete = packages.read("decision.json"), packages.read("complete.json")
         try:
             plan = dict(decision["plan"])
@@ -1997,7 +2025,7 @@ class Worker:
         binaries = {path: hashlib.sha256(read_regular(path, maximum=64 * 1024 * 1024)).hexdigest()
                     for path in ("/usr/bin/ceph", "/usr/bin/ceph-authtool", "/usr/bin/rbd", "/usr/bin/rados")}
         identity = {"sha256": hashlib.sha256(content).hexdigest(), "packageVersion": self.request["cephadm"]["packageVersion"], "clients": binaries}
-        recorded = self.markers.read("artifact.json")
+        recorded = self.markers.read(journal_key("cluster", "artifact"))
         require(recorded is not None or not self.markers.owned(), "artifact")
         require(recorded is None or recorded == identity, "artifact")
         self._tool_bytes = content
@@ -2052,7 +2080,7 @@ class Worker:
 
     def observer_cache_uid(self):
         """Lend only the account retained by our original SSH authorization."""
-        value = self.markers.read("ssh-authorization.json")
+        value = self.markers.read(journal_key("ssh", "authorization"))
         if value is None:
             return None
         helper, unused = tunnel_helpers()
@@ -2074,7 +2102,8 @@ class Worker:
         if owned and exists:
             self.prove_registry()
             physical = self.physical_devices()
-        if owned and self.recovery_enabled() and self.host["name"] == self.request["bootstrap"] and self.markers.read("bootstrap-enrollment.json") is None:
+        if (owned and self.recovery_enabled() and self.host["name"] == self.request["bootstrap"]
+                and self.markers.read(journal_key("bootstrap", "enrollment")) is None):
             self.bootstrap_state()
         elif owned and any(str(d.get("name", "")).startswith("mgr.") for d in daemons):
             self.verify_transport_bundle()
@@ -2167,9 +2196,9 @@ class Worker:
         if not owned:
             self.require_call_home_path()
         self.markers.create()
-        self.markers.write("artifact.json", identity)
+        self.markers.write(journal_key("cluster", "artifact"), identity)
         unused, staging = tunnel_helpers()
-        self.markers.write("bootstrap-scope.json", staging.recovery_scope(self.request))
+        self.markers.write(journal_key("bootstrap", "scope"), staging.recovery_scope(self.request))
         return {"changed": not owned}
 
     def prove_preparation(self):
@@ -2418,7 +2447,7 @@ class Worker:
         if not self.call_home_applicable():
             return False
         record = {"callHome": "enabled"}
-        name = "call-home-accepted.json"
+        name = journal_key("call-home", "accepted")
         accepted = self.markers.read(name)
         require(accepted is None or accepted == record, "ownership")
         if accepted is not None:
@@ -2482,13 +2511,13 @@ class Worker:
         require(self.ceph("fsid") == {"fsid": self.request["fsid"]}, "ownership")
         self.prove_registry()
         self.provider_registry_absent()
-        require(self.markers.read("tunnel-mounted.json") is not None, "native-tunnel-unproved")
-        require(self.markers.read("cache-ready.json") is not None, "cache-unproved")
+        require(self.markers.read(journal_key("tunnel", "mounted")) is not None, "native-tunnel-unproved")
+        require(self.markers.read(journal_key("cache", "ready")) is not None, "cache-unproved")
         self.verify_transport_bundle()
         self.manager_retry(self.verify_tunnel_configuration)
         self.verify_manager_mounts(self.daemons())
         scope = self.recovery_scope()
-        enrolled = self.markers.read("bootstrap-enrollment.json")
+        enrolled = self.markers.read(journal_key("bootstrap", "enrollment"))
         require(enrolled is None or enrolled == scope, "ownership")
         inventory = self.enrollment_hosts()
         require(enrolled is not None or not inventory, "foreign-host")
@@ -2499,15 +2528,14 @@ class Worker:
             if host["location"]:
                 spec["location"] = host["location"]
             intent = {"scope": scope, "host": spec}
-            prefix = "enrollment-" + name
-            attempt, complete = self.markers.read(prefix + "-attempt.json"), self.markers.read(prefix + "-complete.json")
+            attempt, complete = self.markers.read(journal_key("enrollment", "attempt", name)), self.markers.read(journal_key("enrollment", "complete", name))
             require(attempt is None or attempt == intent, "ownership")
             require(complete is None or complete == intent and attempt == intent, "ownership")
             current = inventory.get(name)
             require(current is None or attempt == intent, "foreign-host")
             exact = current is not None and set(current.get("labels", [])) == set(spec["labels"])
             require(complete is None or exact, "host-label-drift")
-            (completed if exact else pending).append((prefix, intent))
+            (completed if exact else pending).append((name, intent))
         return scope, enrolled, inventory, pending, completed
 
     def enroll(self):
@@ -2524,21 +2552,21 @@ class Worker:
             # Not even one host fits: no effect, and the caller's next call has a fresh worker budget.
             return {"changed": False, "remaining": True}
         if enrolled is None:
-            self.markers.write("bootstrap-enrollment.json", scope)
+            self.markers.write(journal_key("bootstrap", "enrollment"), scope)
         batch = pending[:count]
-        for prefix, intent in batch:
-            if self.markers.read(prefix + "-attempt.json") is None:
-                self.markers.write(prefix + "-attempt.json", intent)
+        for marker_name, intent in batch:
+            if self.markers.read(journal_key("enrollment", "attempt", marker_name)) is None:
+                self.markers.write(journal_key("enrollment", "attempt", marker_name), intent)
         if batch:
             documents = b"\n---\n".join(canonical(intent["host"]) for unused, intent in batch) + b"\n"
             self.manager_declare(self.tunnel_effect, "orch", "apply", "-i", "-", data=documents, json_result=False, timeout=60 * len(batch))
             with self.commands_by(self.phase_deadline()):
                 inventory = self.enrollment_hosts()
-        for prefix, intent in completed + batch:
+        for marker_name, intent in completed + batch:
             current = inventory.get(intent["host"]["hostname"])
             require(current is not None and set(current.get("labels", [])) == set(intent["host"]["labels"]), "not-ready")
-            if self.markers.read(prefix + "-complete.json") is None:
-                self.markers.write(prefix + "-complete.json", intent)
+            if self.markers.read(journal_key("enrollment", "complete", marker_name)) is None:
+                self.markers.write(journal_key("enrollment", "complete", marker_name), intent)
         changed = bool(batch)
         if count < len(pending):
             return {"changed": changed, "remaining": True}
@@ -2547,8 +2575,8 @@ class Worker:
     def license(self):
         scope, enrolled, unused, pending, completed = self.enrollment_state()
         require(enrolled == scope and not pending, "not-ready")
-        for prefix, intent in completed:
-            require(self.markers.read(prefix + "-complete.json") == intent, "not-ready")
+        for marker_name, intent in completed:
+            require(self.markers.read(journal_key("enrollment", "complete", marker_name)) == intent, "not-ready")
         changed = False
         if not self.license_accepted() and self.selection.variant("ceph.mgr.license-contract") == "ibm":
             self.license_store_capacity()
@@ -2661,7 +2689,7 @@ class Worker:
                 result.append(projected)
         return result
 
-    def normalized_services(self, groups, record="service-inputs.json"):
+    def normalized_services(self, groups, record=journal_key("service", "inputs")):
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_host_runtime as runtime
         scope = {"owner": self.request["owner"], "fsid": self.request["fsid"], "image": self.request["image"], "inputs": groups}
         retained = self.markers.read(record)
@@ -2705,10 +2733,10 @@ class Worker:
         require(self.host["name"] == self.request["bootstrap"], "foreign-service")
         unused, staging = tunnel_helpers()
         intent = staging.stage_intent(self.request)
-        for name in ("bootstrap-protocol.json", "bootstrap-attempt.json", "bootstrap-enrollment.json"):
+        for name in (journal_key("bootstrap", "protocol"), journal_key("bootstrap", "attempt"), journal_key("bootstrap", "enrollment")):
             require(canonical(self.markers.read(name)) == canonical(scope), "ownership")
-        require(self.markers.read("tunnel-stage.json") == intent, "ownership")
-        redeploy = self.markers.read("tunnel-redeploy.json")
+        require(self.markers.read(journal_key("tunnel", "stage")) == intent, "ownership")
+        redeploy = self.markers.read(journal_key("tunnel", "redeploy"))
         require(isinstance(redeploy, dict) and set(redeploy) == {"scope", "custodyID"}
                 and isinstance(redeploy["scope"], dict), "ownership")
         plan = redeploy["scope"].get("plan")
@@ -2718,7 +2746,7 @@ class Worker:
         for kind in ("mon", "mgr"):
             staging.parse_metadata(canonical(plan[kind + "Metadata"]), kind)
         require(isinstance(redeploy["custodyID"], str) and re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", redeploy["custodyID"]) is not None
-                and self.markers.read("tunnel-mounted.json") == {"intent": intent, "custodyID": redeploy["custodyID"]}, "ownership")
+                and self.markers.read(journal_key("tunnel", "mounted")) == {"intent": intent, "custodyID": redeploy["custodyID"]}, "ownership")
         require(self.configuration_complete(), "native-tunnel-unproved")
         self.verify_transport_bundle()
         daemons = self.daemons()
@@ -2761,8 +2789,8 @@ class Worker:
         projections = set()
         for key, value in expected.items():
             intent = {"scope": scope, "service": value}
-            attempt = self.markers.read("service-" + key + "-attempt.json")
-            complete = self.markers.read("service-" + key + "-complete.json")
+            attempt = self.markers.read(journal_key("service", "attempt", key))
+            complete = self.markers.read(journal_key("service", "complete", key))
             require(attempt is None or attempt == intent, "ownership")
             require(complete is None or complete == intent and attempt == intent, "ownership")
             present = observed.get(key)
@@ -2798,29 +2826,28 @@ class Worker:
         pending, completions = [], []
         for value in selected:
             key = value["service_type"] + ("." + value["service_id"] if value.get("service_id") else "")
-            prefix = "service-" + key
             intent = {"scope": scope, "service": value}
-            attempt, complete = self.markers.read(prefix + "-attempt.json"), self.markers.read(prefix + "-complete.json")
+            attempt, complete = self.markers.read(journal_key("service", "attempt", key)), self.markers.read(journal_key("service", "complete", key))
             require(attempt is None or attempt == intent, "ownership")
             require(complete is None or complete == intent and attempt == intent, "ownership")
             present = observed.get(key)
             require(present is None or attempt == intent and present == value, "foreign-service")
             require(complete is None or present == value, "foreign-service")
             if present is None:
-                pending.append((prefix, intent))
+                pending.append((key, intent))
             if complete is None:
-                completions.append((prefix, intent))
-        for prefix, intent in pending:
-            if self.markers.read(prefix + "-attempt.json") is None:
-                self.markers.write(prefix + "-attempt.json", intent)
+                completions.append((key, intent))
+        for marker_name, intent in pending:
+            if self.markers.read(journal_key("service", "attempt", marker_name)) is None:
+                self.markers.write(journal_key("service", "attempt", marker_name), intent)
         changed = bool(pending)
         if pending:
             documents = b"\n---\n".join(canonical(intent["service"]) for unused, intent in pending) + b"\n"
             self.tunnel_effect("orch", "apply", "-i", "-", data=documents, json_result=False)
             observed = self.service_specs()
-        for prefix, intent in completions:
-            require(observed.get(prefix[len("service-"):]) == intent["service"], "not-ready")
-            self.markers.write(prefix + "-complete.json", intent)
+        for marker_name, intent in completions:
+            require(observed.get(marker_name) == intent["service"], "not-ready")
+            self.markers.write(journal_key("service", "complete", marker_name), intent)
         return {"changed": changed or purged}
 
     def stretch_locate(self):
@@ -2953,7 +2980,7 @@ class Worker:
         return evidence
 
     def observe(self):
-        if self.recovery_enabled() and self.request["action"] == "cluster" and self.markers.read("bootstrap-enrollment.json") is None:
+        if self.recovery_enabled() and self.request["action"] == "cluster" and self.markers.read(journal_key("bootstrap", "enrollment")) is None:
             return self.bootstrap_state()["evidence"]
         self.blocking = []
         evidence = self.empty_evidence()
@@ -2972,9 +2999,11 @@ class Worker:
 
     def unfinished(self, evidence):
         """Owned work without a current proof: partial, never ready."""
-        if self.request["action"] in ("pool", "client", "policy", "rbd", "filesystem", "subvolume"):
-            resource = self.request[self.request["action"]]
-            evidence["owned"] = self.markers.read(self.request["action"] + "-" + resource["name"] + ".json") == resource
+        action = self.request["action"]
+        if action in ("pool", "client", "policy", "rbd", "filesystem", "subvolume"):
+            resource = self.request[action]
+            marker = journal_key(action, "owner", resource["name"])
+            evidence["owned"] = self.markers.read(marker) == resource
         evidence["exists"] = evidence["owned"]
         evidence["partial"] = evidence["owned"]
         return evidence
@@ -3296,7 +3325,7 @@ class Worker:
         """A daemon another block executes; an oauth2-proxy one only where this cluster's sign-on block's attempt record placed it."""
         signed_on = frozenset()
         if daemon.get("service_name") == SIGN_ON_SERVICE:
-            signed_on = signed_on_hosts(self.markers.read("service-" + SIGN_ON_SERVICE + "-attempt.json"), self.recovery_scope())
+            signed_on = signed_on_hosts(self.markers.read(journal_key("service", "attempt", SIGN_ON_SERVICE)), self.recovery_scope())
         delegated_daemon(daemon, self.request, signed_on)
 
     def observe_resource(self, evidence, ready):
