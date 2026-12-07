@@ -639,7 +639,7 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 		text.section("")
 		text.mutedVerbatimFields(tail...)
 	}
-	writeStatusLive(text, summary, result.Context.Name, result.MutationActive)
+	writeStatusLive(text, summary, result.Context.Name, result.MutationActive, result.ReadAt)
 }
 
 func statusHeadline(result *lifecycle.StatusResult) (string, string) {

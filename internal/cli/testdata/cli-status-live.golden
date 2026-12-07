@@ -23,14 +23,16 @@
 
   Live
   ○ block | machine-rhel-01
-      Attempt  2 resolution 1
-      Output   blocks/machine-rhel-01/attempt-000002-resolution-000001.output
-      Written  184 KiB
+      Attempt      2 resolution 1
+      Output       blocks/machine-rhel-01/attempt-000002-resolution-000001.output
+      Written      184 KiB
+      Last update  12m ago
 
   ○ block | machine-rhel-02
-      Attempt  1
-      Output   blocks/machine-rhel-02/attempt-000001.output
-      Written  none yet
+      Attempt      1
+      Output       blocks/machine-rhel-02/attempt-000001.output
+      Written      none yet
+      Last update  none yet
 
   Handoff
     not ready

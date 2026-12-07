@@ -57,6 +57,7 @@ const (
 type memoryArea struct {
 	mutex       sync.Mutex
 	files       map[string][]byte
+	modified    map[string]time.Time
 	directories map[string]bool
 	fail        map[string]error
 	// failAfter fails a write once, after its bytes landed, as a rename that
@@ -193,7 +194,11 @@ func (a *memoryArea) Entries(ctx context.Context, target string) ([]operationsto
 	if err := a.admit(ctx, target, false); err != nil {
 		return nil, err
 	}
-	return areadouble.Entries[operationstore.Entry](a.files, a.directories, target), nil
+	entries := areadouble.Entries[operationstore.Entry](a.files, a.directories, target)
+	for i := range entries {
+		entries[i].Modified = a.modified[path.Join(target, entries[i].Name)]
+	}
+	return entries, nil
 }
 
 func (a *memoryArea) EnsureDirectory(ctx context.Context, target string) error {

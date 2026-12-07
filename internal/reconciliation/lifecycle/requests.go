@@ -1,6 +1,8 @@
 package lifecycle
 
 import (
+	"time"
+
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -495,6 +497,7 @@ type LiveBlock struct {
 	Output     string
 	Present    bool
 	Bytes      int64
+	LastUpdate time.Time
 }
 
 // ContextPath is a place a context keeps content, of a Kind such as store.
@@ -521,6 +524,7 @@ type MachineSummary struct {
 }
 
 type StatusResult struct {
+	ReadAt          time.Time
 	Context         ContextIdentity
 	MutationActive  bool
 	Holders         []contexts.Holder

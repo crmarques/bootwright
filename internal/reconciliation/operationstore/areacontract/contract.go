@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -378,6 +379,7 @@ func lists(t *testing.T, area operationstore.Area, target string, want ...operat
 	}
 	compared := slices.Clone(entries)
 	for index := range compared {
+		compared[index].Modified = time.Time{}
 		if compared[index].Directory {
 			compared[index].Size = 0
 		}

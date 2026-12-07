@@ -456,7 +456,8 @@ func (a *operationArea) Entries(ctx context.Context, target string) ([]operation
 		if !directory && stat.Mode&syscall.S_IFMT != syscall.S_IFREG {
 			return nil, unsafeEntry(parent, name, errors.New("it is neither a regular file nor a directory"))
 		}
-		entries = append(entries, operationstore.Entry{Name: name, Directory: directory, Size: stat.Size})
+		entries = append(entries, operationstore.Entry{Name: name, Directory: directory, Size: stat.Size,
+			Modified: time.Unix(stat.Mtim.Sec, stat.Mtim.Nsec)})
 	}
 	slices.SortFunc(entries, func(x, y operationstore.Entry) int { return strings.Compare(x.Name, y.Name) })
 	return entries, nil

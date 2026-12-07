@@ -78,7 +78,8 @@
           "resolution": 1,
           "output": "contexts/lab/operations/op-6f1c2a9e0b7d4c3f8a5e2d1b0c9f8e7a/blocks/machine-rhel-01/attempt-000002-resolution-000001.output",
           "present": true,
-          "bytes": 188500
+          "bytes": 188500,
+          "lastUpdate": "2026-11-08T14:03:00Z"
         },
         {
           "block": "machine-rhel-02",

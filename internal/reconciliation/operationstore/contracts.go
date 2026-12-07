@@ -1,11 +1,15 @@
 package operationstore
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 type Entry struct {
 	Name      string
 	Directory bool
 	Size      int64
+	Modified  time.Time
 }
 
 // Area is the Workspace-held filesystem capability this store publishes

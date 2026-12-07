@@ -565,28 +565,45 @@ type OutputFile struct {
 	Attempt    int
 	Resolution int
 	Size       int64
+	Modified   time.Time
+}
+
+type AttemptActivity struct {
+	Output     OutputFile
+	LastUpdate time.Time
 }
 
 func (s *Store) LatestOutput(ctx context.Context, id, block string, attempt int) (OutputFile, bool, error) {
+	activity, err := s.AttemptActivity(ctx, id, block, attempt)
+	return activity.Output, activity.Output.Path != "", err
+}
+
+// AttemptActivity uses one directory listing for the newest output and the
+// most recent log or output write within the requested attempt.
+func (s *Store) AttemptActivity(ctx context.Context, id, block string, attempt int) (AttemptActivity, error) {
 	if !reconciliation.ValidOperationID(id) || !reconciliation.ValidSegment(block) {
-		return OutputFile{}, false, defectError("a retained output is named by its operation and block")
+		return AttemptActivity{}, defectError("a retained output is named by its operation and block")
 	}
 	directory := path.Join(id, "blocks", block)
 	entries, err := s.logs.Entries(ctx, directory)
 	if err != nil {
-		return OutputFile{}, false, err
+		return AttemptActivity{}, err
 	}
-	latest, found := OutputFile{}, false
+	var activity AttemptActivity
 	for _, entry := range entries {
 		file, valid := ParseAttemptFile(entry.Name)
-		if entry.Directory || !valid || !file.Output || attempt > 0 && file.Attempt != attempt {
+		if entry.Directory || !valid || attempt > 0 && file.Attempt != attempt {
 			continue
 		}
-		if found && (file.Attempt < latest.Attempt || file.Attempt == latest.Attempt && file.Resolution < latest.Resolution) {
+		if entry.Modified.After(activity.LastUpdate) {
+			activity.LastUpdate = entry.Modified
+		}
+		latest := activity.Output
+		if !file.Output || file.Attempt < latest.Attempt || file.Attempt == latest.Attempt && file.Resolution < latest.Resolution {
 			continue
 		}
-		latest = OutputFile{Path: path.Join(directory, entry.Name), Attempt: file.Attempt, Resolution: file.Resolution, Size: entry.Size}
-		found = true
+		activity.Output = OutputFile{Path: path.Join(directory, entry.Name), Attempt: file.Attempt,
+			Resolution: file.Resolution, Size: entry.Size, Modified: entry.Modified}
 	}
-	return latest, found, nil
+	return activity, nil
 }

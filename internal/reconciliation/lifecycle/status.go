@@ -283,6 +283,9 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 		return nil, nil, err
 	}
 	result.Lifecycle = summary
+	if len(summary.Live) != 0 {
+		result.ReadAt = s.options.Clock.Now()
+	}
 	result.Warnings, result.LogLocation = attemptWarnings(ctx, store, operation.ID, plan, attempts), store.LogDirectory(operation.ID)
 	if err := s.statusOutdatedClients(ctx, store, view.Identity().Name, operation, plan, states, result); err != nil {
 		return nil, nil, err

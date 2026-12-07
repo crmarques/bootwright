@@ -788,7 +788,7 @@ type OperationStore interface {
 	OpenAdapterOutput(context.Context, string) *operationstore.AdapterOutput
 	LogPaths(context.Context, string, reconciliation.Plan) ([]string, error)
 	LogDirectory(string) string
-	LatestOutput(ctx context.Context, id, block string, attempt int) (operationstore.OutputFile, bool, error)
+	AttemptActivity(ctx context.Context, id, block string, attempt int) (operationstore.AttemptActivity, error)
 }
 
 type recordReader interface {

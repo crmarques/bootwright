@@ -6,9 +6,13 @@ import (
 	"path"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 const liveRoot = "contexts/lab/operations/"
@@ -159,5 +163,59 @@ func TestProgressNamesTheOperationContextAndRun(t *testing.T) {
 	}
 	if got := currentOperation(t, h); got != firstOperation {
 		t.Fatalf("the current operation is %q, not the named %q", got, firstOperation)
+	}
+}
+
+func TestLiveBlocksCarryTheNewestUpdate(t *testing.T) {
+	id := "op-" + strings.Repeat("ac", 16)
+	base := time.Date(2026, time.November, 8, 14, 0, 0, 0, time.UTC)
+	logs := newArea()
+	logs.modified = map[string]time.Time{}
+	for _, file := range []struct {
+		block, name string
+		minute      time.Duration
+	}{
+		{"dns", "attempt-000001.jsonl", 55},
+		{"dns", "attempt-000002.output", 5},
+		{"dns", "attempt-000002-resolution-000001.output", 9},
+		{"dns", "attempt-000002-resolution-000002.jsonl", 11},
+		{"dns", "attempt-000003.jsonl", 35},
+		{"web", "attempt-000001.jsonl", 3},
+		{"web", "attempt-000001.output", 7},
+		{"web", "notes.jsonl", 19},
+		{"ntp", "attempt-000001.jsonl", 4},
+	} {
+		target := path.Join(id, "blocks", file.block, file.name)
+		logs.files[target] = []byte("synthetic")
+		logs.modified[target] = base.Add(file.minute * time.Minute)
+	}
+	store := operationstore.New(nil, logs, nil)
+	plan := reconciliation.Plan{Blocks: []reconciliation.Block{
+		{BlockDefinition: reconciliation.BlockDefinition{ID: "dns"}},
+		{BlockDefinition: reconciliation.BlockDefinition{ID: "web"}},
+		{BlockDefinition: reconciliation.BlockDefinition{ID: "ntp"}},
+		{BlockDefinition: reconciliation.BlockDefinition{ID: "proxy"}},
+		{BlockDefinition: reconciliation.BlockDefinition{ID: "done"}},
+	}}
+	states := reconciliation.BlockStates{
+		"dns": reconciliation.BlockRunning, "web": reconciliation.BlockRunning, "ntp": reconciliation.BlockRunning,
+		"proxy": reconciliation.BlockRunning, "done": reconciliation.BlockDone,
+	}
+	attempts := map[string]int{"dns": 2, "web": 1, "ntp": 1, "proxy": 1, "done": 1}
+	live, err := liveBlocks(context.Background(), store, "contexts/test/operations", id, plan, states, attempts)
+	if err != nil || len(live) != 4 {
+		t.Fatalf("live blocks = %+v, %v", live, err)
+	}
+	if dns := live[0]; dns.Block != "dns" || !dns.Present || dns.Resolution != 1 || !dns.LastUpdate.Equal(base.Add(11*time.Minute)) {
+		t.Fatalf("a newer resolution log did not advance status: %+v", dns)
+	}
+	if web := live[1]; web.Block != "web" || !web.Present || !web.LastUpdate.Equal(base.Add(7*time.Minute)) {
+		t.Fatalf("newer output did not advance status: %+v", web)
+	}
+	if ntp := live[2]; ntp.Block != "ntp" || ntp.Present || !ntp.LastUpdate.Equal(base.Add(4*time.Minute)) {
+		t.Fatalf("a log without output did not advance status: %+v", ntp)
+	}
+	if proxy := live[3]; proxy.Block != "proxy" || proxy.Present || !proxy.LastUpdate.IsZero() {
+		t.Fatalf("an untouched block carried an update: %+v", proxy)
 	}
 }

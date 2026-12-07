@@ -13,6 +13,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Admit refuses, before any injected failure or hook runs, what the contract
@@ -49,6 +50,7 @@ func Entries[E ~struct {
 	Name      string
 	Directory bool
 	Size      int64
+	Modified  time.Time
 }](files map[string][]byte, directories map[string]bool, target string) []E {
 	prefix := target
 	if prefix != "" {

@@ -3,6 +3,7 @@ package cli
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -14,6 +15,7 @@ type statusLive struct {
 	Output     string `json:"output"`
 	Present    bool   `json:"present"`
 	Bytes      int64  `json:"bytes"`
+	LastUpdate string `json:"lastUpdate,omitempty"`
 }
 
 type statusPath struct {
@@ -25,8 +27,12 @@ type statusPath struct {
 func displayLive(live []lifecycle.LiveBlock) []statusLive {
 	shown := make([]statusLive, 0, len(live))
 	for _, block := range live {
-		shown = append(shown, statusLive{Block: escapeDisplayLine(block.Block), Attempt: block.Attempt, Resolution: block.Resolution,
-			Output: escapeDisplayLine(block.Output), Present: block.Present, Bytes: block.Bytes})
+		entry := statusLive{Block: escapeDisplayLine(block.Block), Attempt: block.Attempt, Resolution: block.Resolution,
+			Output: escapeDisplayLine(block.Output), Present: block.Present, Bytes: block.Bytes}
+		if !block.LastUpdate.IsZero() {
+			entry.LastUpdate = block.LastUpdate.UTC().Format(time.RFC3339)
+		}
+		shown = append(shown, entry)
 	}
 	return shown
 }
@@ -42,7 +48,7 @@ func displayPaths(paths []lifecycle.ContextPath) []statusPath {
 	return shown
 }
 
-func writeStatusLive(text *display, summary *lifecycle.LifecycleSummary, contextName string, mutationActive bool) {
+func writeStatusLive(text *display, summary *lifecycle.LifecycleSummary, contextName string, mutationActive bool, readAt time.Time) {
 	if len(summary.Live) == 0 {
 		return
 	}
@@ -57,14 +63,31 @@ func writeStatusLive(text *display, summary *lifecycle.LifecycleSummary, context
 		if block.Present {
 			written = humanBytes(block.Bytes)
 		}
-		rows = append(rows, []string{block.Block, attempt, strings.TrimPrefix(block.Output, operation), written})
+		rows = append(rows, []string{block.Block, attempt, strings.TrimPrefix(block.Output, operation), written, lastUpdateAge(readAt, block.LastUpdate)})
 	}
 	title := "Recorded output"
 	if mutationActive {
 		title = "Live"
 	}
 	text.section(title)
-	text.resourceTable([]string{"Block", "Attempt", "Output", "Written"}, rows, tableStyle{Kind: "block", Identity: 0})
+	text.resourceTable([]string{"Block", "Attempt", "Output", "Written", "Last update"}, rows, tableStyle{Kind: "block", Identity: 0})
+}
+
+func lastUpdateAge(readAt, modified time.Time) string {
+	if modified.IsZero() {
+		return "none yet"
+	}
+	elapsed := readAt.Sub(modified)
+	switch {
+	case elapsed < time.Second:
+		return "just now"
+	case elapsed < time.Minute:
+		return strconv.Itoa(int(elapsed/time.Second)) + "s ago"
+	case elapsed < time.Hour:
+		return strconv.Itoa(int(elapsed/time.Minute)) + "m ago"
+	default:
+		return strconv.Itoa(int(elapsed/time.Hour)) + "h ago"
+	}
 }
 
 func writeStatusPaths(text *display, paths []lifecycle.ContextPath) {

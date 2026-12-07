@@ -49,6 +49,30 @@ func TestTheLogAreasHonourTheAreaContract(t *testing.T) {
 	})
 }
 
+func TestTheLogAreaListsTheFilesModificationTime(t *testing.T) {
+	t.Parallel()
+	store, _ := lifecycleFixture(t)
+	if err := appendOperationLog(store); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(contextLogsPath(store, "example"), operationLogs, "op-one", "operation.jsonl")
+	stamp := time.Date(2026, time.November, 8, 14, 2, 11, 0, time.UTC)
+	if err := os.Chtimes(file, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	err := store.ReadLifecycle(ctx, "example", func(view lifecycle.View) error {
+		entries, err := view.Logs().Entries(ctx, "op-one")
+		if err == nil && (len(entries) != 1 || !entries[0].Modified.Equal(stamp)) {
+			t.Fatalf("log entries = %+v, want one modified at %s", entries, stamp)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func contextLogsPath(store *Store, name string) string {
 	return filepath.Join(store.options.Root+logsSuffix, logContexts, name)
 }

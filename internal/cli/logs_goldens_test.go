@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"time"
+
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/logview"
@@ -50,7 +52,9 @@ func liveStatus(paths bool) *lifecycle.StatusResult {
 		{ID: "machine-rhel-02", Description: "realize the virtual machine rhel-02 and its emulated BMC", Stage: "machines", State: "running", Attempts: 1},
 	}
 	operation := "contexts/lab/operations/" + logsOperation + "/blocks/"
+	readAt := time.Date(2026, time.November, 8, 14, 15, 0, 0, time.UTC)
 	result := &lifecycle.StatusResult{
+		ReadAt:         readAt,
 		Context:        lifecycle.ContextIdentity{Name: "lab", Revision: additiveRevision, Mode: "ready"},
 		MutationActive: true,
 		SetupChecks:    []lifecycle.SetupCheck{{ID: "controller-binding", Status: "ready"}},
@@ -62,7 +66,7 @@ func liveStatus(paths bool) *lifecycle.StatusResult {
 			Operation: logsOperation, Verb: "apply", State: "running", Next: "continue-apply", Blocks: blocks,
 			Logs: []string{"contexts/lab/operations/" + logsOperation + "/operation.jsonl"}, Executable: "1.4.0 (9f2c1ab)",
 			Live: []lifecycle.LiveBlock{
-				{Block: "machine-rhel-01", Attempt: 2, Resolution: 1, Output: operation + "machine-rhel-01/attempt-000002-resolution-000001.output", Present: true, Bytes: 188_500},
+				{Block: "machine-rhel-01", Attempt: 2, Resolution: 1, Output: operation + "machine-rhel-01/attempt-000002-resolution-000001.output", Present: true, Bytes: 188_500, LastUpdate: readAt.Add(-12 * time.Minute)},
 				{Block: "machine-rhel-02", Attempt: 1, Output: operation + "machine-rhel-02/attempt-000001.output"},
 			},
 		},

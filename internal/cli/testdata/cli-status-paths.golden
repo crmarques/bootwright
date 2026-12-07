@@ -22,9 +22,9 @@
       Follow         bootwright logs --context lab --follow
 
   Live
-  Block             Attempt          Output                                                           Written
-  machine-rhel-01   2 resolution 1   blocks/machine-rhel-01/attempt-000002-resolution-000001.output   184 KiB
-  machine-rhel-02   1                blocks/machine-rhel-02/attempt-000001.output                     none yet
+  Block             Attempt          Output                                                           Written    Last update
+  machine-rhel-01   2 resolution 1   blocks/machine-rhel-01/attempt-000002-resolution-000001.output   184 KiB    12m ago
+  machine-rhel-02   1                blocks/machine-rhel-02/attempt-000001.output                     none yet   none yet
 
   Handoff
     not ready
