@@ -76,17 +76,14 @@ func TestACommandRefusesAnInheritedFlagItDoesNotRead(t *testing.T) {
 			if name != "context" {
 				free = !slices.Contains(sshFlags, name)
 			}
-			after := append(strings.Fields(spec.path), scopedFlagArguments(name)...)
-			before := append(scopedFlagArguments(name), strings.Fields(spec.path)...)
-			for _, args := range [][]string{after, before} {
-				t.Run(strings.Join(args, " "), func(t *testing.T) {
-					_, out, errOut, record := runRecorded(args)
-					refused := strings.Contains(out+errOut, "flag is not accepted by this command")
-					if refused != free || free && record.calls != 0 {
-						t.Fatalf("refused=%t, want %t; calls=%d out=%q err=%q", refused, free, record.calls, out, errOut)
-					}
-				})
-			}
+			args := append(strings.Fields(spec.path), scopedFlagArguments(name)...)
+			t.Run(strings.Join(args, " "), func(t *testing.T) {
+				_, out, errOut, record := runRecorded(args)
+				refused := strings.Contains(out+errOut, "flag is not accepted by this command")
+				if refused != free || free && record.calls != 0 {
+					t.Fatalf("refused=%t, want %t; calls=%d out=%q err=%q", refused, free, record.calls, out, errOut)
+				}
+			})
 		}
 	}
 }

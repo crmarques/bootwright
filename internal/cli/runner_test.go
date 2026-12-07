@@ -60,7 +60,7 @@ func TestHelpPrecedenceAndClosedSyntax(t *testing.T) {
 		args string
 		code int
 	}{
-		{"", 0}, {"help", 0}, {"completion", 0}, {"context", 0}, {"secret encryption", 0}, {"context --help", 0}, {"--help context init", 0}, {"help context init", 0},
+		{"", 0}, {"help", 0}, {"completion", 0}, {"context", 0}, {"secret encryption", 0}, {"context --help", 0}, {"--help context init", 2}, {"help context init", 0},
 		{"context init --name= --help", 0}, {"context init -f a -f b --help", 0}, {"secret show --part invalid --help", 0}, {"status --output invalid --help", 0}, {"machine list --short --output json --help", 0}, {"machine list --help --output invalid", 0},
 		{"render --output json", 0}, {"render --sensitive --output json", 2}, {"render --output invalid", 2}, {"render effective --input-dir= --help", 0},
 		{"version --help=false", 0}, {"version --help=invalid", 2}, {"render effective --input-dir input", 2},
@@ -459,11 +459,11 @@ func TestASessionRefusalExitsTwoFiftyFive(t *testing.T) {
 	}
 }
 
-func TestGlobalOutputAppliesAcrossTheCommandPath(t *testing.T) {
+func TestGlobalOutputAppliesAfterTheCommandPath(t *testing.T) {
 	for _, args := range [][]string{
-		{"machine", "--output", "json", "list"},
-		{"render", "--output", "json", "effective"},
-		{"--output", "json", "machine", "list"},
+		{"machine", "list", "--output", "json"},
+		{"render", "effective", "--output", "json"},
+		{"machine", "list", "-ojson"},
 	} {
 		code, out, errOut, record := runRecorded(args)
 		if code != 1 || errOut != "" || record.calls != 1 {

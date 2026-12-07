@@ -130,9 +130,13 @@ positional operand, not its value. Boolean values use Go's case-sensitive
 `strconv.ParseBool` spellings: `1`, `t`, `T`, `TRUE`, `true`, `True`, `0`, `f`,
 `F`, `FALSE`, `false`, and `False`. The only shorthands are `-h`, `-f` and inherited `-o`.
 
-A command-local flag is recognized only after its complete owning command path
-has been resolved and is not inherited by descendants. Before the complete
-path is resolved, only inherited global flags and `-h`/`--help` are recognized.
+A command's full path precedes its flags, including inherited global flags.
+An explicit help target also precedes its flags.
+A command-local flag belongs to its exact command. A flag before the path or
+between path words produces a `cli.usage` refusal. When moving the flags after
+the path resolves, the diagnostic prints that path and the long flag names,
+using `<value>` for each supplied flag value. Standalone root help and
+presentation flags remain valid.
 A non-flag token that is not a declared subcommand of an incomplete parent
 fails command resolution. An explicit `help` path still requires exact
 subcommands.

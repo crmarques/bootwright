@@ -21,7 +21,7 @@ func TestUpdateAdminCredsLoginListFollowsTheListRules(t *testing.T) {
 		{name: "unknown member", login: "prometheus,loki", refusal: "--login accepts console, dashboard, prometheus, alertmanager, grafana"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			args := []string{"--context", "lab", "cluster", "update-admin-creds", "--name", "storage", "--yes"}
+			args := []string{"cluster", "update-admin-creds", "--context", "lab", "--name", "storage", "--yes"}
 			if test.login != "" {
 				args = append(args, "--login", test.login)
 			}

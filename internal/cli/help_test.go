@@ -147,7 +147,7 @@ func TestIncompleteInvocationShowsHelp(t *testing.T) {
 	} {
 		for _, format := range []string{"text", "json", "yaml"} {
 			t.Run(strings.TrimSpace(test.path+" "+test.args)+"/"+format, func(t *testing.T) {
-				command := append([]string{"-o", format}, strings.Fields(test.path)...)
+				command := append(strings.Fields(test.path), "-o", format)
 				helpCode, help, helpErr, _ := runRecorded(append(slices.Clone(command), "--help"))
 				if helpCode != 0 || helpErr != "" || help == "" {
 					t.Fatalf("explicit help: code=%d stdout=%q stderr=%q", helpCode, help, helpErr)
@@ -176,7 +176,7 @@ func TestInvalidInputTakesPrecedenceOverIncompleteHelp(t *testing.T) {
 		"machine exec --name=, --", "machine cp invalid", "machine exec ls --name=demo",
 	} {
 		t.Run(command, func(t *testing.T) {
-			args := append([]string{"-o", "json"}, strings.Fields(command)...)
+			args := outputAfterPath(t, strings.Fields(command), "json")
 			code, out, errOut, record := runRecorded(args)
 			if code != 2 || errOut != "" || record.calls != 0 || !strings.Contains(out, `"code":"cli.usage"`) {
 				t.Fatalf("code=%d stdout=%q stderr=%q calls=%d", code, out, errOut, record.calls)

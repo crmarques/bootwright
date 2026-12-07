@@ -12,9 +12,9 @@ import (
 
 func TestDestroyClustersNarrowOnlyAClusterFloor(t *testing.T) {
 	for _, args := range [][]string{
-		{"--context", "lab", "destroy", "--from-stage", "clusters", "--clusters", "b,a"},
-		{"--context", "lab", "destroy", "--dry-run", "--from-stage", "add-ons", "--clusters", "b,a"},
-		{"--context", "lab", "destroy", "--from-stage", "machines", "--clusters", "b,a"},
+		{"destroy", "--context", "lab", "--from-stage", "clusters", "--clusters", "b,a"},
+		{"destroy", "--context", "lab", "--dry-run", "--from-stage", "add-ons", "--clusters", "b,a"},
+		{"destroy", "--context", "lab", "--from-stage", "machines", "--clusters", "b,a"},
 	} {
 		_, _, errOut, record := runRecorded(args)
 		var clusters []string

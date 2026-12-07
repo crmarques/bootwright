@@ -36,6 +36,29 @@ func TestCarryPresentationNeverExceedsArgumentBounds(t *testing.T) {
 	}
 }
 
+func TestCarriedFlagsFollowTheCommandPath(t *testing.T) {
+	root := canonicalTestTree(t)
+	carried := 0
+	for _, path := range runnablePaths(root) {
+		args := CarryPresentation(path, PresentationOptions{NoColor: true})
+		if len(args) < len(path) || !slices.Equal(args[:len(path)], path) {
+			t.Fatalf("presentation put its flag outside the suffix of %v: %v", path, args)
+		}
+		if len(args) > len(path) {
+			carried++
+			if !slices.Equal(args[len(path):], []string{"--color=never"}) {
+				t.Fatalf("presentation added unexpected arguments to %v: %v", path, args)
+			}
+		}
+		if _, err := resolveInvocation(root, args); err != nil {
+			t.Fatalf("carried presentation rejected %v: %v", args, err)
+		}
+	}
+	if carried == 0 {
+		t.Fatal("the fixtures did not exercise carried presentation")
+	}
+}
+
 func TestCarryPresentationPreservesArgumentsAndResolvedColor(t *testing.T) {
 	for _, test := range []struct {
 		name string
@@ -44,9 +67,9 @@ func TestCarryPresentationPreservesArgumentsAndResolvedColor(t *testing.T) {
 		want []string
 	}{
 		{"default", []string{"context", "list"}, PresentationOptions{NoColor: true}, []string{"context", "list", "--color=never"}},
-		{"prefix", []string{"--context", "demo", "machine", "list"}, PresentationOptions{NoColor: true}, []string{"--context", "demo", "machine", "list", "--color=never"}},
-		{"explicit auto", []string{"--color", "auto", "machine", "list"}, PresentationOptions{NoColor: true}, []string{"--color", "auto", "machine", "list", "--color=never"}},
-		{"final auto", []string{"machine", "--color=always", "list", "--color", "auto"}, PresentationOptions{NoColor: true}, []string{"machine", "--color=always", "list", "--color", "auto", "--color=never"}},
+		{"context flag", []string{"machine", "list", "--context", "demo"}, PresentationOptions{NoColor: true}, []string{"machine", "list", "--context", "demo", "--color=never"}},
+		{"explicit auto", []string{"machine", "list", "--color", "auto"}, PresentationOptions{NoColor: true}, []string{"machine", "list", "--color", "auto", "--color=never"}},
+		{"final auto", []string{"machine", "list", "--color=always", "--color", "auto"}, PresentationOptions{NoColor: true}, []string{"machine", "list", "--color=always", "--color", "auto", "--color=never"}},
 		{"explicit always", []string{"machine", "list", "--color", "always"}, PresentationOptions{NoColor: true}, []string{"machine", "list", "--color", "always"}},
 		{"explicit never", []string{"machine", "list", "--color=never"}, PresentationOptions{NoColor: true}, []string{"machine", "list", "--color=never"}},
 		{"automatic without suppression", []string{"machine", "list"}, PresentationOptions{}, []string{"machine", "list"}},

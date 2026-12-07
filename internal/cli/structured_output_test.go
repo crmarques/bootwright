@@ -46,7 +46,7 @@ func TestEveryCommandHasUniversalStructuredHelp(t *testing.T) {
 	for _, spec := range commandCatalog() {
 		for _, format := range []string{"json", "yaml"} {
 			t.Run(spec.path+"/"+format, func(t *testing.T) {
-				args := append([]string{"-o", format}, strings.Fields(spec.path)...)
+				args := append(strings.Fields(spec.path), "-o", format)
 				args = append(args, "--help")
 				code, out, errOut, record := runRecorded(args)
 				if code != 0 || errOut != "" || record.calls != 0 {
@@ -94,7 +94,7 @@ func TestStructuredPresentationAndUsageAreSingleDocuments(t *testing.T) {
 func TestStructuredSessionsRefuseBeforeOpening(t *testing.T) {
 	for _, command := range []string{"machine rsh", "machine exec", "cluster rsh", "cluster exec"} {
 		for _, format := range []string{"json", "yaml"} {
-			args := append([]string{"--output", format}, strings.Fields(command)...)
+			args := append(strings.Fields(command), "--output", format)
 			args = append(args, "--name", "demo")
 			if strings.HasSuffix(command, "exec") {
 				args = append(args, "--", "uptime")
@@ -156,7 +156,7 @@ func TestStructuredContextAndPlanUseReturnedFacts(t *testing.T) {
 			{[]string{"context", "delete", "--name", "demo", "--purge", "--yes"}, commandResult{deletion: &contexts.DeleteResult{Name: "demo", Outcome: "deleted", OrphansAbandoned: true}}, "orphansAbandoned"},
 			{[]string{"apply", "--dry-run"}, commandResult{lifecyclePlan: &lifecycle.PlanResult{Context: lifecycle.ContextIdentity{Name: "demo"}, Verb: "apply", Steps: []lifecycle.PlanStep{{ID: "prepare", Description: "Prepare demo", Stage: "machines", After: []int{1}, Wave: 2}}, Startable: 1, Deferred: 2, Waves: 2, Bound: 8, Receipt: lifecycle.Receipt{Operation: "none", Verb: "apply", State: "preview", Next: "apply"}}}, "steps"},
 		} {
-			args := append([]string{"--output", format}, test.args...)
+			args := outputAfterPath(t, test.args, format)
 			record := &dispatchRecord{result: test.result}
 			code, out, errOut := runSecretResult(args, record)
 			if code != 0 || errOut != "" || record.calls != 1 {
@@ -245,7 +245,7 @@ func TestStructuredLifecycleFailuresAndInterruptionsKeepEvidence(t *testing.T) {
 
 func TestResolvePresentationPreservesInjectedCapabilities(t *testing.T) {
 	columns := func() int { return 120 }
-	options := ResolvePresentation([]string{"--color", "always", "version", "--width", "48", "--detail", "full", "--ascii", "-o", "yaml"}, PresentationOptions{Columns: columns, NoColor: true, Dumb: true})
+	options := ResolvePresentation([]string{"version", "--color", "always", "--width", "48", "--detail", "full", "--ascii", "-o", "yaml"}, PresentationOptions{Columns: columns, NoColor: true, Dumb: true})
 	if options.Format != "yaml" || options.Color != "always" || options.Detail != "full" || options.Width != 48 || !options.ASCII || !options.NoColor || !options.Dumb || options.Columns() != 120 || options.Command != "version" {
 		t.Fatalf("options %+v", options)
 	}
@@ -321,7 +321,7 @@ func TestStructuredControllerRetainsNextAndExecutionEvidence(t *testing.T) {
 				record.err = diagnostics.NewFailure("controller.prerequisites", "missing prerequisites", "")
 				want = 1
 			}
-			code, out, errOut := runSecretResult([]string{"--output", format, "install"}, record)
+			code, out, errOut := runSecretResult([]string{"install", "--output", format}, record)
 			if code != want || errOut != "" || strings.Contains(out, report.LogLocation) {
 				t.Fatalf("%s: %d %s %q", format, code, out, errOut)
 			}
@@ -376,7 +376,7 @@ func TestStructuredMutationsUseMetadataResults(t *testing.T) {
 			{[]string{"destroy", "--yes"}, commandResult{lifecycleOperation: &lifecycle.OperationResult{Verb: "destroy", Receipt: lifecycle.Receipt{Operation: "op-demo", Verb: "destroy", State: "done", Next: "none"}}}, "receipt"},
 		} {
 			record := &dispatchRecord{result: test.result}
-			args := append([]string{"--output", format}, test.args...)
+			args := outputAfterPath(t, test.args, format)
 			code, out, errOut := runSecretResult(args, record)
 			if code != 0 || errOut != "" || record.calls != 1 {
 				t.Fatalf("%v: %d %s %q calls %d", args, code, out, errOut, record.calls)

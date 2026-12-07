@@ -87,7 +87,7 @@ func TestRefusedStructuredRevealWritesNoSecretBytesAndFails(t *testing.T) {
 					}
 					record := &dispatchRecord{result: reveal.result(material())}
 					var out, errOut bytes.Buffer
-					code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(context.Background(), append([]string{"--output", format}, reveal.args...))
+					code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(context.Background(), outputAfterPath(t, reveal.args, format))
 					if code != 1 || strings.Contains(out.String()+errOut.String(), revealMarker) || !strings.Contains(out.String(), "runtime.internal") {
 						t.Fatalf("code=%d stdout=%q stderr=%q", code, out.String(), errOut.String())
 					}
@@ -101,7 +101,7 @@ func TestStructuredSecretRevealRefusesAPartThePlainRevealRefuses(t *testing.T) {
 	material := secrets.NewMaterial(map[secrets.Part][]byte{secrets.PasswordPart: []byte(revealMarker)})
 	record := &dispatchRecord{result: commandResult{secretReveal: &custody.RevealResult{Material: material, Part: secrets.PasswordPart}}}
 	var out, errOut bytes.Buffer
-	code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(context.Background(), []string{"--output", "json", "secret", "show", "--name", "sample", "--part", "value"})
+	code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(context.Background(), []string{"secret", "show", "--output", "json", "--name", "sample", "--part", "value"})
 	if code != 1 || strings.Contains(out.String()+errOut.String(), revealMarker) {
 		t.Fatalf("a structured reveal of a part other than the requested one: code=%d stdout=%q", code, out.String())
 	}

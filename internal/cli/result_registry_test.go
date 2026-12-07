@@ -72,7 +72,7 @@ func TestCommandResultFieldRegistryMatchesSpec(t *testing.T) {
 			}
 			var out, errOut bytes.Buffer
 			record.out = &out
-			args := append([]string{"--output=json"}, words...)
+			args := outputAfterPath(t, words, "json")
 			code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record),
 				EncodeEffectiveYAML: stateencoding.YAML, EncodeEffectiveJSON: stateencoding.JSON,
 				Acquisitions: goldenAcquisitions}).Run(context.Background(), args)

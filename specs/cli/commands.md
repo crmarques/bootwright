@@ -5,6 +5,10 @@ The tables define the complete public command tree, operands, flags and defaults
 
 ## Global flags
 
+Write global flags after the complete command path, as in
+`bootwright machine list --context lab -o json`. A flag before the path or
+between its words is a usage error. [Parsing and input conventions](../cli.md#parsing-and-input-conventions)
+
 Every command accepts and parses the presentation flags below. A command
 accepts `--context` and the `--ssh-*` flags only where this matrix marks them;
 any other command refuses them as flags it does not accept. Help and completion

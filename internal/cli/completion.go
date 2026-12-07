@@ -81,7 +81,7 @@ func completionResolve(root *cobra.Command, words []string, descriptions bool, c
 	completeWords, incompleteWord := words[:len(words)-1], words[len(words)-1]
 	cmd := root
 	helpMode := false
-	localFlagUsed := false
+	flagUsed := false
 	var awaiting *pflag.Flag
 	for _, token := range completeWords {
 		if awaiting != nil {
@@ -100,20 +100,18 @@ func completionResolve(root *cobra.Command, words []string, descriptions bool, c
 			if flag == nil {
 				return nil, nil
 			}
-			if cmd.LocalNonPersistentFlags().Lookup(flag.Name) != nil && !helpMode {
-				localFlagUsed = true
-			}
+			flagUsed = true
 			if flag.NoOptDefVal == "" && !attached {
 				awaiting = flag
 			}
 			continue
 		}
+		if flagUsed {
+			return nil, nil
+		}
 		if cmd == root && isHelpCommand(exactChild(root, token)) && !helpMode {
 			helpMode = true
 			continue
-		}
-		if localFlagUsed {
-			return nil, nil
 		}
 		var next *cobra.Command
 		for _, child := range cmd.Commands() {
@@ -141,6 +139,9 @@ func completionResolve(root *cobra.Command, words []string, descriptions bool, c
 		}
 		var candidates []string
 		for _, flag := range completionFlags(flagCommand) {
+			if !helpMode && !flagCommand.Runnable() && flagCommand.HasSubCommands() && flag.Shorthand != "h" {
+				continue
+			}
 			for _, name := range []string{"--" + flag.Name, "-" + flag.Shorthand} {
 				if name != "-" && strings.HasPrefix(name, incompleteWord) {
 					candidates = append(candidates, completionDescription(name, flagHelp(flagCommand, flag), descriptions))
@@ -150,7 +151,7 @@ func completionResolve(root *cobra.Command, words []string, descriptions bool, c
 		slices.Sort(candidates)
 		return candidates, nil
 	}
-	if localFlagUsed {
+	if flagUsed {
 		return nil, nil
 	}
 	var candidates []string

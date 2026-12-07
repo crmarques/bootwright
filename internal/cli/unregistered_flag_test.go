@@ -9,12 +9,12 @@ import (
 )
 
 func TestDestroyNamesEachUnregisteredMachine(t *testing.T) {
-	code, _, errOut, record := runRecorded([]string{"--context", "lab", "destroy", "--unregistered", "a,b", "--unregistered", "c"})
+	code, _, errOut, record := runRecorded([]string{"destroy", "--context", "lab", "--unregistered", "a,b", "--unregistered", "c"})
 	request, ok := record.request.(lifecycle.DestroyRequest)
 	if code != 1 || record.calls != 1 || !ok || !slices.Equal(request.Command.Unregistered, []string{"a", "b", "c"}) {
 		t.Fatalf("code=%d calls=%d request=%#v stderr=%q", code, record.calls, record.request, errOut)
 	}
-	code, _, _, record = runRecorded([]string{"--context", "lab", "destroy"})
+	code, _, _, record = runRecorded([]string{"destroy", "--context", "lab"})
 	if request, ok := record.request.(lifecycle.DestroyRequest); code != 1 || !ok || request.Command.Unregistered != nil {
 		t.Fatalf("a destroy naming no Machine = %#v", record.request)
 	}
@@ -49,15 +49,15 @@ func TestOnlyDestroyAcceptsUnregistered(t *testing.T) {
 
 func TestAnEmptyUnregisteredMemberIsRefusedBeforeElevation(t *testing.T) {
 	for _, args := range [][]string{
-		{"--context", "lab", "destroy", "--unregistered", "a,"},
-		{"--context", "lab", "destroy", "--unregistered", "a,,b"},
-		{"--context", "lab", "destroy", "--unregistered", "a", "--unregistered", " "},
+		{"destroy", "--context", "lab", "--unregistered", "a,"},
+		{"destroy", "--context", "lab", "--unregistered", "a,,b"},
+		{"destroy", "--context", "lab", "--unregistered", "a", "--unregistered", " "},
 	} {
 		if class := ClassifyInvocation(args); class.RequiresRoot {
 			t.Errorf("%v requires root, want a usage error before elevation", args)
 		}
 	}
-	if class := ClassifyInvocation([]string{"--context", "lab", "destroy", "--unregistered", "a, b"}); !class.RequiresRoot {
+	if class := ClassifyInvocation([]string{"destroy", "--context", "lab", "--unregistered", "a, b"}); !class.RequiresRoot {
 		t.Fatal("a destroy naming Machines does not require root")
 	}
 }

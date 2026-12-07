@@ -46,6 +46,7 @@ const (
 	flagNotAccepted         resolutionError = "flag is not accepted at this position"
 	flagNotAcceptedHere     resolutionError = "flag is not accepted by this command"
 	flagValueMissing        resolutionError = "flag value is missing"
+	flagBeforeCommand       resolutionError = "global flags follow the command path"
 	unknownCommand          resolutionError = "unknown command"
 	localFlagNotInherited   resolutionError = "flag does not apply to the selected subcommand"
 	commandResolutionFailed resolutionError = "command resolution failed"
@@ -63,7 +64,16 @@ func (e namedResolutionError) Error() string {
 	return e.reason.Error() + ": " + strconv.Quote(e.name)
 }
 
+type canonicalRefusal struct{ spelling string }
+
+func (e canonicalRefusal) Error() string {
+	return flagBeforeCommand.Error() + ": " + e.spelling
+}
+
 func trustedResolutionMessage(err error) string {
+	if correction, ok := err.(canonicalRefusal); ok {
+		return correction.Error()
+	}
 	if named, ok := err.(namedResolutionError); ok {
 		switch named.reason {
 		case unknownFlag, unknownCommand, unknownHelpCommand:
@@ -74,7 +84,7 @@ func trustedResolutionMessage(err error) string {
 	if ok {
 		switch resolution {
 		case separatorNotAccepted, unknownFlag, flagNotAccepted, flagNotAcceptedHere, flagValueMissing, unknownCommand,
-			localFlagNotInherited, commandResolutionFailed, unknownHelpCommand:
+			flagBeforeCommand, localFlagNotInherited, commandResolutionFailed, unknownHelpCommand:
 			return resolution.Error()
 		}
 	}
@@ -87,14 +97,23 @@ type localFlagOccurrence struct {
 }
 
 func resolveInvocation(root *cobra.Command, args []string) (invocation, error) {
+	return resolveCommand(root, args, true)
+}
+
+func resolveCommand(root *cobra.Command, args []string, suggestCorrection bool) (invocation, error) {
 	current := root
 	var path, forwarded, helpPath []string
+	var flagSpellings []string
 	var localFlags []localFlagOccurrence
 	operands := false
 	pathComplete := false
 	helpCommand := false
+	flagsBeforePath := false
 	var givenInherited []string
 	failure := func(remaining []string, reason error) (invocation, error) {
+		if flagsBeforePath {
+			reason = flagBeforeCommand
+		}
 		arguments := append([]string(nil), forwarded...)
 		for i := len(localFlags) - 1; i >= 0; i-- {
 			occurrence := localFlags[i]
@@ -133,6 +152,14 @@ func resolveInvocation(root *cobra.Command, args []string) (invocation, error) {
 			}
 			start := len(forwarded)
 			forwarded = append(forwarded, arg)
+			shown := "--" + flag.Name
+			if attached && flag.NoOptDefVal != "" {
+				shown += "=<value>"
+			}
+			flagSpellings = append(flagSpellings, shown)
+			if flag.NoOptDefVal == "" {
+				flagSpellings = append(flagSpellings, "<value>")
+			}
 			if flag.NoOptDefVal == "" && !attached {
 				if i+1 == len(args) {
 					return failure(nil, flagValueMissing)
@@ -146,11 +173,13 @@ func resolveInvocation(root *cobra.Command, args []string) (invocation, error) {
 			continue
 		}
 		if helpCommand {
+			flagsBeforePath = flagsBeforePath || len(flagSpellings) != 0
 			helpPath = append(helpPath, arg)
 			continue
 		}
 		if !pathComplete {
 			if child := exactChild(current, arg); child != nil && !child.Hidden {
+				flagsBeforePath = flagsBeforePath || len(flagSpellings) != 0
 				current = child
 				path = append(path, arg)
 				helpCommand = isHelpCommand(child)
@@ -183,6 +212,18 @@ func resolveInvocation(root *cobra.Command, args []string) (invocation, error) {
 		if result.helpTarget, err = helpTarget(root, helpPath); err != nil {
 			return failure(nil, err)
 		}
+	}
+	if flagsBeforePath {
+		reason := error(flagBeforeCommand)
+		if suggestCorrection {
+			moved := slices.Concat(path, helpPath, forwarded)
+			if corrected, err := resolveCommand(root, moved, false); err == nil &&
+				corrected.command == command && corrected.helpTarget == result.helpTarget {
+				shown := slices.Concat([]string{"bootwright"}, path, helpPath, flagSpellings)
+				reason = canonicalRefusal{spelling: strings.Join(shown, " ")}
+			}
+		}
+		return result, reason
 	}
 	return result, nil
 }

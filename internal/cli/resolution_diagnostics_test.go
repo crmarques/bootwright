@@ -25,7 +25,7 @@ func TestResolutionFailuresNameTheUnknownInput(t *testing.T) {
 	} {
 		for _, format := range []string{"text", "json", "yaml"} {
 			t.Run(test.name+"/"+format, func(t *testing.T) {
-				args := append([]string{"--output", format}, test.args...)
+				args := outputAfterPath(t, test.args, format)
 				code, out, errOut, record := runRecorded(args)
 				if code != 2 || record.calls != 0 || strings.Contains(out+errOut, "private-value") {
 					t.Fatalf("code=%d out=%q stderr=%q calls=%d", code, out, errOut, record.calls)
