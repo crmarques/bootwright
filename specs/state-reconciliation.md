@@ -942,8 +942,11 @@ refuses and directs the operator to restart at the first page. The operation
 rows retain their existing scope on every page. The read opens no frozen input
 blobs. No directory listing
 supplies an operation independently of the index and its links. The reader
-refuses damaged links or records and bounds the walk and result by the store
-limits. A changed operation index, invocation history or block cursor during
+refuses damaged lineage links with `engine.records-damaged`. An
+operation link with no record keeps `operations.record-missing`. The
+operation-store retention bound includes the head for each apply or
+replacement walk and applies to the linked operation history. The
+operation-area entry bound limits the history result. A changed operation index, invocation history or block cursor during
 the read refuses with `operations.history-moved`. History reads no adapter logs, opens
 no secret and runs no host probe.
 

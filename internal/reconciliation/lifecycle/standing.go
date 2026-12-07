@@ -39,12 +39,7 @@ func (s Service) Standing(ctx context.Context, contextName string) (Standing, er
 		if current.operation.ID == "" {
 			return refuseUnindexed(ctx, view, store)
 		}
-		held := standingOf(current.operation, current.plan, current.states)
-		projected = Standing{
-			Held: held.held, Verb: held.verb, State: held.state,
-			Source: current.operation.Source, Staged: staged(current.operation),
-			ExplicitPreparation: current.plan.Preparation != nil && current.plan.Preparation.Command != string(reconciliation.Apply),
-		}
+		projected = current.standingView()
 		return nil
 	})
 	if err != nil {

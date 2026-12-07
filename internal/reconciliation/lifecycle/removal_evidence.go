@@ -71,23 +71,12 @@ func replacedProofs(ctx context.Context, store recordReader, held lineage, opera
 	}
 	var proofs []RemovalEvidence
 	var preparations []json.RawMessage
-	seen := map[string]bool{operation.ID: true}
-	for id := operation.Replaces; id != ""; {
-		if seen[id] || len(seen) > operationstore.MaxOperations {
-			return nil, nil, engineRecordsDamaged.Fail("the removals this operation replaces name one another in a cycle or exceed the operations a context retains", "")
-		}
-		seen[id] = true
-		record, err := store.ReadOperation(ctx, id)
-		if err != nil {
-			return nil, nil, err
-		}
-		if record.Verb != reconciliation.Destroy || record.Source != operation.Source {
-			return nil, nil, engineRecordsDamaged.Fail("the operation this removal replaces is no removal of the same apply", "")
-		}
-		frozen, err := store.ReadPlan(ctx, id)
-		if err != nil {
-			return nil, nil, err
-		}
+	members, err := operationstore.WalkReplaced(ctx, store, operation)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, member := range members {
+		id, frozen := member.Operation.ID, member.Plan
 		if own, found := frozen.Block(block.ID); found {
 			if carry && len(preparations) == 0 && own.RequestDigest == block.RequestDigest {
 				preparations, err = attemptPreparations(ctx, store, id, own.ID)
@@ -108,7 +97,6 @@ func replacedProofs(ctx context.Context, store recordReader, held lineage, opera
 		for _, candidate := range frozen.Blocks {
 			carried[candidate.ID] = true
 		}
-		id = record.Replaces
 	}
 	return proofs, preparations, nil
 }

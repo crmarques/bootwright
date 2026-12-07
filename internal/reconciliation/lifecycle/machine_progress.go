@@ -33,7 +33,7 @@ func (s Service) MachineProgress(ctx context.Context, contextName string) (map[s
 			}
 			return err
 		}
-		if current.operation.State == reconciliation.OperationDone && pendingRemains(current.plan, current.states) {
+		if current.doneWithPendingSteps() {
 			return engineRecordsDamaged.Fail("the completed operation has unfinished step records", "")
 		}
 		held, err := inventoryLineage(ctx, store, current)
@@ -85,23 +85,6 @@ func (s Service) machineProgress(held lineage, ownership reconciliation.Ownershi
 		}
 	}
 	return progress, unreadableFacts
-}
-
-// A carried take-back can name the preceding removal as its holder without
-// having a step in that plan. Find the plan that actually froze its request.
-func (l lineage) hostFactContracts(holding reconciliation.Holding) map[string]string {
-	if l[holding.Holder].operation.Verb == reconciliation.Apply {
-		return l[holding.Holder].operation.Contracts
-	}
-	block := holding.Block
-	for i := holding.Holder; i >= 0; i-- {
-		if frozen, found := l[i].plan.Block(block.ID); found &&
-			frozen.Kind == block.Kind && frozen.Object == block.Object && frozen.Implementation == block.Implementation &&
-			frozen.ContentDigest == block.ContentDigest && frozen.RequestDigest == block.RequestDigest {
-			return l[i].operation.Contracts
-		}
-	}
-	return nil
 }
 
 // DeletingMachineRealizer describes this build's binding, before power reads

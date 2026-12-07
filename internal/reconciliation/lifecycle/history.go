@@ -93,7 +93,7 @@ type HistoryBlock struct {
 type historyReader struct {
 	store   OperationStore
 	context string
-	visits  map[string]reconciliation.Verb
+	visits  map[string]operationstore.Operation
 	open    map[string]bool
 	result  *History
 	entries int
@@ -115,7 +115,7 @@ func (s Service) history(ctx context.Context, identity ContextIdentity, selectio
 		history.Invocations[i] = HistoryInvocation{Receipt: receipt, Operations: []string{}}
 	}
 	reader := historyReader{store: store, context: identity.Name, result: history,
-		visits: map[string]reconciliation.Verb{}, open: map[string]bool{}}
+		visits: map[string]operationstore.Operation{}, open: map[string]bool{}}
 	walkErr := reader.visit(ctx, index.Current, "")
 	latest, err := store.Index(ctx)
 	if err != nil {
@@ -133,7 +133,7 @@ func (s Service) history(ctx context.Context, identity ContextIdentity, selectio
 	}
 	for _, invocation := range history.Invocations {
 		for _, id := range invocation.Receipt.Continued {
-			if reader.visits[id] != reconciliation.Apply || !slices.Contains(invocation.Operations, id) {
+			if reader.visits[id].Verb != reconciliation.Apply || !slices.Contains(invocation.Operations, id) {
 				return nil, damagedHistory("an apply invocation names an unavailable operation to continue")
 			}
 		}
@@ -152,7 +152,7 @@ func (r *historyReader) visit(ctx context.Context, id string, verb reconciliatio
 		return damagedHistory("a cycle links the recorded operations")
 	}
 	if prior, found := r.visits[id]; found {
-		if verb != "" && prior != verb {
+		if verb != "" && prior.Verb != verb {
 			return damagedHistory("a link names an operation of the wrong kind")
 		}
 		return nil
@@ -167,7 +167,7 @@ func (r *historyReader) visit(ctx context.Context, id string, verb reconciliatio
 	if operation.Context != r.context || (verb != "" && operation.Verb != verb) {
 		return damagedHistory("a link names an operation of the wrong context or kind")
 	}
-	r.visits[id], r.open[id] = operation.Verb, true
+	r.visits[id], r.open[id] = operation, true
 	sourceVerb := reconciliation.Apply
 	if operation.Verb == reconciliation.Apply {
 		sourceVerb = ""
@@ -185,6 +185,12 @@ func (r *historyReader) visit(ctx context.Context, id string, verb reconciliatio
 		if err := r.visit(ctx, link.id, link.verb); err != nil {
 			return err
 		}
+	}
+	if operation.Restores != "" && !operationstore.RestoresApply(r.visits[operation.Restores], operation.Predecessor) {
+		return damagedHistory("a restore link names no completed staged destroy of its predecessor")
+	}
+	if operation.Replaces != "" && r.visits[operation.Replaces].Source != operation.Source {
+		return damagedHistory("a replacement removal names a different source")
 	}
 	delete(r.open, id)
 	return r.appendOperation(ctx, operation)

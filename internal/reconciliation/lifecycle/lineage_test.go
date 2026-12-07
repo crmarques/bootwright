@@ -650,3 +650,55 @@ func TestAbandonmentInventoryRefusesMissingRecordsRatherThanListingPartOfAnApply
 		t.Fatalf("inventory with a missing current index = %+v (%v)", objects, diagnostics.Of(err))
 	}
 }
+
+func TestRemovalReadersRefuseAReplacementOfADifferentSource(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	head := operationstore.Operation{ID: "op-head", Verb: reconciliation.Destroy, Source: "op-apply", Replaces: "op-old"}
+	proof := operationstore.Operation{ID: head.Replaces, Verb: reconciliation.Destroy, Source: "op-other"}
+	reader := &chainReader{operations: map[string]operationstore.Operation{proof.ID: proof}}
+	_, err := replacedChain(ctx, reader, head)
+	requireStateRefusal(t, err, engineRecordsDamaged, "no removal of the same apply")
+	_, _, err = replacedProofs(ctx, reader, nil, head, reconciliation.Plan{}, reconciliation.Block{}, false)
+	requireStateRefusal(t, err, engineRecordsDamaged, "no removal of the same apply")
+}
+
+type historyHeadReader struct {
+	OperationStore
+	head operationstore.Operation
+}
+
+func (reader historyHeadReader) ReadOperation(context.Context, string) (operationstore.Operation, error) {
+	return reader.head, nil
+}
+
+func TestHistoryRefusesARestoreOfAnotherApply(t *testing.T) {
+	t.Parallel()
+	head := operationstore.Operation{ID: "op-head", Context: "lab", Verb: reconciliation.Apply,
+		Predecessor: "op-apply", Restores: "op-restore"}
+	reader := historyReader{
+		store: historyHeadReader{head: head}, context: "lab", open: map[string]bool{},
+		visits: map[string]operationstore.Operation{
+			head.Predecessor: {Verb: reconciliation.Apply},
+			head.Restores: {Verb: reconciliation.Destroy, State: reconciliation.OperationDone,
+				Source: "op-other", Stage: &operationstore.Stage{}},
+		},
+	}
+	err := reader.visit(context.Background(), head.ID, reconciliation.Apply)
+	requireStateRefusal(t, err, engineRecordsDamaged, "no completed staged destroy of its predecessor")
+}
+
+func TestRestoreLeavesRoomForItsStagedRemovalWithinTheLineageBound(t *testing.T) {
+	t.Parallel()
+	reader := chainOfApplies(operationstore.MaxOperations)
+	removal := operationstore.Operation{
+		ID: "op-removal", Verb: reconciliation.Destroy, State: reconciliation.OperationDone,
+		Source: chainID(operationstore.MaxOperations - 1), Stage: &operationstore.Stage{},
+	}
+	reader.operations[removal.ID] = removal
+	_, err := restoredLineage(context.Background(), reader, removal)
+	requireStateRefusal(t, err, engineRecordsDamaged, "restoring lineage exceeds")
+	if reader.reads != operationstore.MaxOperations {
+		t.Fatalf("restoring read %d operations, want %d", reader.reads, operationstore.MaxOperations)
+	}
+}

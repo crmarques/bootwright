@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 const storeFilesystems = "the filesystems that hold /var/lib/bootwright and /var/log/bootwright"
@@ -283,10 +284,7 @@ var (
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryWait,
 		Meaning: "the apply could not confirm publication of its invocation outcome", Remedy: "review status and lifecycle history before taking further action",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitWait}, {Kind: diagnostics.ExitRepeat}}}
-	engineRecordsDamaged = diagnostics.Stop{Code: "engine.records-damaged", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
-		Meaning: "the context's operation records do not form the lineage or removal the operation needs", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine",
-		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDeleteContext}}}
+	engineRecordsDamaged      = operationstore.RecordsDamaged
 	applyProducedInputMissing = diagnostics.Stop{Code: "apply.produced-input-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a block borrows an output its producer has not proved, or no longer offers", Remedy: "complete the producer block, then repeat the operation",
@@ -533,7 +531,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineUnindexedRecords, engineRequestDefect, engineOtherBuild, engineEdgesMoved, destroyInverseMoved, destroyInverseUnstated, planPowerConflict, enginePlanMoved, engineInputMoved, engineBindingLost, authorizeUnneeded,
 	authorizeMissing, authorizeStale, authorizeRebindInvalid, destroyStageSelected,
 	destroyStageBelowFloor, destroyStageKeepsUnfinished, destroyStageKeepsHost, destroyKeptHostStopped, destroyStageOtherCluster, destroyStageChanged, applyKeptBlockChanged, applySettleReadsKeptOutput, applyRestoreAddsNew, applyUntilBeforePreparation, applyTargetBeforePreparation, applyInventoryPending,
-	engineInvocationOutcomeUnrecorded, engineRecordsDamaged, applyProducedInputMissing, engineRecaptureMismatch, engineEvidenceRejected, engineResolvedUnperformed, engineResolvedPartial, destroyPostconditionUnknown, destroyRootResetUnproved,
+	engineInvocationOutcomeUnrecorded, applyProducedInputMissing, engineRecaptureMismatch, engineEvidenceRejected, engineResolvedUnperformed, engineResolvedPartial, destroyPostconditionUnknown, destroyRootResetUnproved,
 	prepareRefused, prepareUnsupported,
 	engineBorrowedSSH, engineConfirmationRequired, engineAdmissionFailed, engineAdmissionUnknown, engineInputInvalid, engineCredentialMoved, engineFinalizationIncomplete,
 	destroyReleaseIncomplete, destroyUnprovedEffects, engineOutcomeUnknown, authorizeRelaxationChanged, authorizeRelaxationUnattended, diffBasisMoving, diffContextMoved,

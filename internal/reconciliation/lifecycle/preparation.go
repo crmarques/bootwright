@@ -251,15 +251,12 @@ func (d decider) preparationCommand(name string, plan reconciliation.Plan) strin
 	return preparationScopeCommand(name, explicit)
 }
 
-func (d decider) completedRestore(ctx context.Context, view View, store recordReader, operation operationstore.Operation, chain lineage, owned, added reconciliation.Plan) error {
-	removal, err := store.ReadOperation(ctx, operation.Restores)
-	if err != nil {
-		return err
+func (d decider) completedRestore(ctx context.Context, view View, operation operationstore.Operation, chain lineage, owned, added reconciliation.Plan) error {
+	removal, found := chain.restoredByHead()
+	if !found {
+		return engineRecordsDamaged.Fail("the restoring preparation "+operation.ID+" has no completed staged destroy in its lineage", "")
 	}
-	if !trimmed(removal) {
-		return engineRecordsDamaged.Fail("the operation the restoring preparation "+operation.ID+" restores is no completed staged destroy", "")
-	}
-	restorable := append(slices.Clone(removal.Stage.TakenBack), chain.unstarted()...)
+	restorable := append(slices.Clone(removal.takenBack), chain.unstarted()...)
 	var unknown []string
 	for _, block := range added.Blocks {
 		if !slices.Contains(restorable, block.ID) {
@@ -348,7 +345,7 @@ func (d decider) preparationAddition(ctx context.Context, view View, store recor
 	}
 	admission := &additiveAdmission{plan: added, merged: merged, secrets: binding.secrets, controller: binding.controller, preparedBinding: &binding, warnings: change.warnings()}
 	if operation.Restores != "" {
-		if err := d.completedRestore(ctx, view, store, operation, chain, owned, added); err != nil {
+		if err := d.completedRestore(ctx, view, operation, chain, owned, added); err != nil {
 			return nil, refusal(err)
 		}
 		return admission, nil

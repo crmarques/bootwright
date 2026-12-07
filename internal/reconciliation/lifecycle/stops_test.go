@@ -9,6 +9,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 var stopCode = regexp.MustCompile(`^[a-z]+(\.[a-z0-9-]+)+$`)
@@ -37,10 +38,11 @@ func TestTheEnginesStopsAreTheCatalogsEngineStops(t *testing.T) {
 		}
 		rows[cells[0]] = cells
 	}
-	if len(rows) != len(Stops()) {
-		t.Fatalf("the catalog lists %d engine stops, the engine declares %d", len(rows), len(Stops()))
+	engine := append(Stops(), operationstore.RecordsDamaged)
+	if len(rows) != len(engine) {
+		t.Fatalf("the catalog lists %d engine stops, the engine uses %d", len(rows), len(engine))
 	}
-	for _, stop := range Stops() {
+	for _, stop := range engine {
 		fault := string(stop.Fault)
 		if fault == "" {
 			fault = "-"

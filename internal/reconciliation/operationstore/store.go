@@ -226,7 +226,7 @@ func (s *Store) ClaimAdding(ctx context.Context, id string, plan reconciliation.
 	if slices.Contains(claimed, id) {
 		return defectError("the lifecycle operation identity already has a directory")
 	}
-	if err := s.admit(ctx, Operation{ID: id, Predecessor: predecessor, Restores: restores}, plan, 0); err != nil {
+	if err := s.admit(ctx, Operation{ID: id, Verb: plan.Verb, Predecessor: predecessor, Restores: restores}, plan, 0); err != nil {
 		return err
 	}
 	return s.ensureOperation(ctx, id)
@@ -433,13 +433,20 @@ func (s *Store) firstRemoval(ctx context.Context, operation Operation, plan reco
 		if err != nil {
 			return reservation{}, err
 		}
-		if record.Verb == reconciliation.Destroy && record.Source != "" && record.Source != operation.ID {
-			current = record.Source
-			if record, _, err = s.readOperation(ctx, current); err != nil {
-				return reservation{}, err
+		if record.Verb == reconciliation.Destroy {
+			if record.Source == operation.ID {
+				record = operation
+			} else {
+				current = record.Source
+				if record, _, err = s.readOperation(ctx, current); err != nil {
+					return reservation{}, err
+				}
 			}
 		}
-		if record.Verb == reconciliation.Apply && record.ID != operation.ID {
+		if record.Verb != reconciliation.Apply {
+			return reservation{}, RecordsDamaged.Fail("the indexed removal names a source that is no apply", "")
+		}
+		if record.ID != operation.ID {
 			if headPlan, err = s.ReadPlan(ctx, current); err != nil {
 				return reservation{}, err
 			}
@@ -476,7 +483,7 @@ func (s *Store) removalOf(ctx context.Context, operation Operation, plan reconci
 	if len(plan.Blocks) == 0 && operation.Predecessor == "" {
 		return 0, 0, nil
 	}
-	removal, err := s.lineageRemoval(ctx, operation.ID, operation.Predecessor, operation.Restores, plan)
+	removal, err := s.lineageRemoval(ctx, operation, plan)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -502,55 +509,23 @@ func (s *Store) current(ctx context.Context) (string, error) {
 	return index.Current, err
 }
 
-func (s *Store) lineageRemoval(ctx context.Context, own, predecessor, restores string, plan reconciliation.Plan) (reconciliation.Plan, error) {
-	if predecessor == "" {
+func (s *Store) lineageRemoval(ctx context.Context, operation Operation, plan reconciliation.Plan) (reconciliation.Plan, error) {
+	if operation.Predecessor == "" {
 		return plan.Inverse()
 	}
-	members := []reconciliation.Member{{Operation: own, Plan: plan}}
-	seen := map[string]bool{own: true}
-	for id := predecessor; id != ""; {
-		if seen[id] || len(seen) >= MaxOperations {
-			return reconciliation.Plan{}, recordError("the applies this operation adds to name one another in a cycle or exceed the operations a context retains")
-		}
-		seen[id] = true
-		if restores != "" {
-			restored, err := s.restoredMember(ctx, restores, id)
-			if err != nil {
-				return reconciliation.Plan{}, err
-			}
-			members = append(members, restored)
-		}
-		predecessor, _, err := s.readOperation(ctx, id)
-		if err != nil {
-			return reconciliation.Plan{}, err
-		}
-		earlier, err := s.ReadPlan(ctx, id)
-		if err != nil {
-			return reconciliation.Plan{}, err
-		}
-		if earlier.Verb != reconciliation.Apply {
-			return reconciliation.Plan{}, recordError("the operation this apply adds to is no apply")
-		}
-		members = append(members, reconciliation.Member{Operation: id, Plan: earlier})
-		id, restores = predecessor.Predecessor, predecessor.Restores
+	chain, err := s.Lineage(ctx, operation, plan)
+	if err != nil {
+		return reconciliation.Plan{}, err
 	}
-	slices.Reverse(members)
+	members := make([]reconciliation.Member, 0, len(chain))
+	for _, member := range chain {
+		members = append(members, reconciliation.Member{Operation: member.Operation.ID, Plan: member.Plan, TakenBack: member.TakenBack})
+	}
 	lineage, err := reconciliation.LineageOf(members...)
 	if err != nil {
 		return reconciliation.Plan{}, err
 	}
 	return lineage.Inverse()
-}
-
-func (s *Store) restoredMember(ctx context.Context, id, predecessor string) (reconciliation.Member, error) {
-	restored, _, err := s.readOperation(ctx, id)
-	if err != nil {
-		return reconciliation.Member{}, err
-	}
-	if restored.Stage == nil || restored.State != reconciliation.OperationDone || restored.Source != predecessor {
-		return reconciliation.Member{}, recordError("the operation a restoring apply restores is no completed staged destroy of its predecessor")
-	}
-	return reconciliation.Member{Operation: id, Plan: reconciliation.Plan{Verb: reconciliation.Destroy}, TakenBack: slices.Clone(restored.Stage.TakenBack)}, nil
 }
 
 // held counts the entries beneath target as the area's entry bound counts
@@ -785,11 +760,15 @@ func (s *Store) readOperation(ctx context.Context, id string) (Operation, []byte
 	if err := decodeUnder(data, MaxOperationBytes, &operation, s.running); err != nil {
 		return Operation{}, nil, err
 	}
-	if err := validateOperation(operation); err != nil {
-		return Operation{}, nil, err
-	}
 	if operation.ID != id {
 		return Operation{}, nil, recordError("lifecycle operation record contradicts its location")
+	}
+	if operation.PreviousPublished == id || operation.Predecessor == id || operation.Restores == id ||
+		operation.Source == id || operation.Replaces == id {
+		return Operation{}, nil, RecordsDamaged.Fail("a recorded operation links to itself", "")
+	}
+	if err := validateOperation(operation); err != nil {
+		return Operation{}, nil, err
 	}
 	return operation, data, nil
 }

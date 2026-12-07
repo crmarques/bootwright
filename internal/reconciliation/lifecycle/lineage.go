@@ -21,58 +21,22 @@ type lineageMember struct {
 type lineage []lineageMember
 
 func lineageOf(ctx context.Context, store recordReader, head lineageMember) (lineage, error) {
-	if head.operation.Verb != reconciliation.Apply {
-		return nil, engineRecordsDamaged.Fail("the operation "+head.operation.ID+" heads a lineage and is no apply", "")
+	members, err := operationstore.WalkLineage(ctx, store, head.operation, head.plan)
+	if err != nil {
+		return nil, err
 	}
-	chain := lineage{head}
-	seen := map[string]bool{head.operation.ID: true}
-	restores := head.operation.Restores
-	for id := head.operation.Predecessor; id != ""; {
-		switch {
-		case seen[id]:
-			return nil, engineRecordsDamaged.Fail("the applies this operation adds to name one another in a cycle", "")
-		case len(seen) >= operationstore.MaxOperations:
-			return nil, engineRecordsDamaged.Fail("the applies this operation adds to exceed the operations a context retains", "")
-		}
-		seen[id] = true
-		if restores != "" {
-			restored, err := restoredMember(ctx, store, restores, id)
+	chain := make(lineage, 0, len(members))
+	for _, earlier := range members[:len(members)-1] {
+		member := lineageMember{operation: earlier.Operation, plan: earlier.Plan, takenBack: earlier.TakenBack}
+		if earlier.Operation.Verb == reconciliation.Apply {
+			member.states, err = store.BlockStates(ctx, earlier.Operation.ID, earlier.Plan)
 			if err != nil {
 				return nil, err
 			}
-			chain = append(chain, restored)
 		}
-		record, err := store.ReadOperation(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if record.Verb != reconciliation.Apply {
-			return nil, engineRecordsDamaged.Fail("the operation this apply adds to is no apply", "")
-		}
-		plan, err := store.ReadPlan(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		states, err := store.BlockStates(ctx, id, plan)
-		if err != nil {
-			return nil, err
-		}
-		chain = append(chain, lineageMember{operation: record, plan: plan, states: states})
-		id, restores = record.Predecessor, record.Restores
+		chain = append(chain, member)
 	}
-	slices.Reverse(chain)
-	return chain, nil
-}
-
-func restoredMember(ctx context.Context, store recordReader, id, predecessor string) (lineageMember, error) {
-	record, err := store.ReadOperation(ctx, id)
-	if err != nil {
-		return lineageMember{}, err
-	}
-	if !trimmed(record) || record.Source != predecessor {
-		return lineageMember{}, engineRecordsDamaged.Fail("the operation the apply after "+predecessor+" restores is no completed staged destroy of it", "")
-	}
-	return lineageMember{operation: record, plan: reconciliation.Plan{Verb: reconciliation.Destroy}, states: reconciliation.BlockStates{}, takenBack: slices.Clone(record.Stage.TakenBack)}, nil
+	return append(chain, head), nil
 }
 
 func (l lineage) applies() lineage {
@@ -101,6 +65,16 @@ func appliedLineage(ctx context.Context, store recordReader, operation operation
 }
 
 func (l lineage) head() lineageMember { return l[len(l)-1] }
+
+// restoredByHead returns the member checked and inserted before a restoring
+// apply. Its take-back set comes from the same read that proved the lineage.
+func (l lineage) restoredByHead() (lineageMember, bool) {
+	if len(l) < 2 {
+		return lineageMember{}, false
+	}
+	member := l[len(l)-2]
+	return member, member.operation.ID == l.head().operation.Restores
+}
 
 func (l lineage) recordedHead(ctx context.Context, store recordReader) (lineage, error) {
 	if len(l) == 0 || l.head().states != nil {
@@ -458,6 +432,36 @@ func proveInventoryRecords(ctx context.Context, store OperationStore, held linea
 	return nil
 }
 
+func (m lineageMember) doneWithPendingSteps() bool {
+	return m.operation.State == reconciliation.OperationDone && pendingRemains(m.plan, m.states)
+}
+
+func (m lineageMember) standingView() Standing {
+	held := standingOf(m.operation, m.plan, m.states)
+	return Standing{
+		Held: held.held, Verb: held.verb, State: held.state,
+		Source: m.operation.Source, Staged: staged(m.operation),
+		ExplicitPreparation: m.plan.Preparation != nil && m.plan.Preparation.Command != string(reconciliation.Apply),
+	}
+}
+
+// A carried take-back can name the preceding removal as its holder without
+// having a step in that plan. Find the plan that actually froze its request.
+func (l lineage) hostFactContracts(holding reconciliation.Holding) map[string]string {
+	if l[holding.Holder].operation.Verb == reconciliation.Apply {
+		return l[holding.Holder].operation.Contracts
+	}
+	block := holding.Block
+	for i := holding.Holder; i >= 0; i-- {
+		if frozen, found := l[i].plan.Block(block.ID); found &&
+			frozen.Kind == block.Kind && frozen.Object == block.Object && frozen.Implementation == block.Implementation &&
+			frozen.ContentDigest == block.ContentDigest && frozen.RequestDigest == block.RequestDigest {
+			return l[i].operation.Contracts
+		}
+	}
+	return nil
+}
+
 func indexedInventoryMember(ctx context.Context, store OperationStore) (lineageMember, error) {
 	index, err := store.Index(ctx)
 	if err != nil || index.Current == "" {
@@ -622,28 +626,15 @@ func removalAttempts(ctx context.Context, store recordReader, operation operatio
 }
 
 func replacedChain(ctx context.Context, store recordReader, operation operationstore.Operation) (lineage, error) {
-	var chain lineage
-	seen := map[string]bool{operation.ID: true}
-	for id := operation.Replaces; id != ""; {
-		if seen[id] || len(seen) > operationstore.MaxOperations {
-			return nil, engineRecordsDamaged.Fail("the removals this operation replaces name one another in a cycle or exceed the operations a context retains", "")
-		}
-		seen[id] = true
-		record, err := store.ReadOperation(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if record.Verb != reconciliation.Destroy || record.Source != operation.Source {
-			return nil, engineRecordsDamaged.Fail("the operation this removal replaces is no removal of the same apply", "")
-		}
-		plan, err := store.ReadPlan(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		chain = append(chain, lineageMember{operation: record, plan: plan})
-		id = record.Replaces
+	members, err := operationstore.WalkReplaced(ctx, store, operation)
+	if err != nil {
+		return nil, err
 	}
-	slices.Reverse(chain)
+	var chain lineage
+	for index := len(members) - 1; index >= 0; index-- {
+		member := members[index]
+		chain = append(chain, lineageMember{operation: member.Operation, plan: member.Plan})
+	}
 	return chain, nil
 }
 

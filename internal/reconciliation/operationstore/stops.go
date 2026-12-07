@@ -7,6 +7,11 @@ import (
 )
 
 var (
+	// RecordsDamaged is the shared refusal for an invalid operation lineage.
+	RecordsDamaged = diagnostics.Stop{Code: "engine.records-damaged", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryAbandonContext,
+		Meaning: "the context's operation records do not form the lineage or removal the operation needs", Remedy: "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine",
+		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDeleteContext}}}
 	operationsHistoryMoved = diagnostics.Stop{Code: "operations.history-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryWait,
 		Meaning: "the operation index, invocation history or block cursor changed during a history read", Remedy: "retry after the active operation pauses or completes"}
@@ -40,7 +45,7 @@ var (
 )
 
 var stops = []diagnostics.Stop{operationsRecordInvalid, operationsDefect, operationsBound, operationsRecordMissing, operationsPlanMismatch, operationsRecordUnsupported, operationsPlanOtherBuild,
-	operationsRetentionFull, operationsAreaReserved, operationsHistoryMoved}
+	operationsRetentionFull, operationsAreaReserved, operationsHistoryMoved, RecordsDamaged}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }
 

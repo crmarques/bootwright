@@ -127,7 +127,7 @@ func (s engine) protect(ctx context.Context, name string, decided operationPlan,
 		if err != nil {
 			return err
 		}
-		candidate := operationstore.Operation{ID: identity, Predecessor: decided.predecessor, Restores: decided.restores}
+		candidate := operationstore.Operation{ID: identity, Verb: decided.verb, Predecessor: decided.predecessor, Restores: decided.restores}
 		if err := s.admitInvocation(ctx, tx, store, candidate, decided.plan, true); err != nil {
 			return err
 		}

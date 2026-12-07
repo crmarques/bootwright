@@ -17,11 +17,17 @@ func restoredLineage(ctx context.Context, store recordReader, removal operations
 	if err != nil {
 		return nil, err
 	}
-	restored, err := restoredMember(ctx, store, removal.ID, removal.Source)
+	if len(held) >= operationstore.MaxOperations {
+		return nil, engineRecordsDamaged.Fail("the restoring lineage exceeds the operations a context retains", "")
+	}
+	if slices.ContainsFunc(held, func(member lineageMember) bool { return member.operation.ID == removal.ID }) {
+		return nil, engineRecordsDamaged.Fail("the restoring lineage names its removal in a cycle", "")
+	}
+	restored, err := operationstore.ReadRestored(ctx, store, removal.ID, removal.Source)
 	if err != nil {
 		return nil, err
 	}
-	return append(held, restored), nil
+	return append(held, lineageMember{operation: restored.Operation, plan: restored.Plan, takenBack: restored.TakenBack}), nil
 }
 
 type restorePlan struct {

@@ -386,7 +386,7 @@ func TestARestoringApplyIsAdmittedOverTheStagedDestroyItRestores(t *testing.T) {
 	release()
 	unrestored := operation
 	unrestored.Restores = removal.ID[:len(removal.ID)-2] + "00"
-	if _, err := store.lineageRemoval(ctx, unrestored.ID, applied.ID, unrestored.Restores, added); err == nil {
+	if _, err := store.lineageRemoval(ctx, unrestored, added); err == nil {
 		t.Fatal("a restore naming no staged destroy of its predecessor was admitted")
 	}
 }
@@ -535,7 +535,7 @@ func TestTheStoreAcceptsAZeroBlockApplyWithPredecessorAndRestores(t *testing.T) 
 	if err != nil || record.Predecessor != applied.ID || record.Restores != removal.ID {
 		t.Fatalf("the settle's record reads %+v (%v)", record, err)
 	}
-	left, err := store.lineageRemoval(ctx, operation.ID, applied.ID, removal.ID, settle)
+	left, err := store.lineageRemoval(ctx, operation, settle)
 	if err != nil {
 		t.Fatalf("the settle's lineage removal: %v", diagnostics.Of(err))
 	}
