@@ -55,12 +55,18 @@ func (p *ContextPlanPresenter) PresentDeletion(ctx context.Context, plan context
 	if plan.Lost {
 		keyring = "already gone with its directory"
 	}
+	if plan.LeavesDirectory {
+		revisions, keyring = "left in the unproved directory", "left in the unproved directory"
+	}
 	fields := []field{
 		{Label: "Name", Value: plan.Context},
 		{Label: "Input revisions", Value: revisions},
 		{Label: "Keyring", Value: keyring},
 		{Label: "Reservations", Value: reservations},
 		{Label: "Owned objects", Value: abandonedObjects(plan)},
+	}
+	if plan.LeavesDirectory {
+		fields = append(fields, field{Label: "Directory", Value: "Left in place"})
 	}
 	if plan.Abandons != contexts.AbandonsNone {
 		freed := "none"

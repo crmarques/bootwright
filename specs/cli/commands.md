@@ -416,6 +416,8 @@ its ordinary confirmation, and `--allow-orphans` replaces neither. What each
 flag acknowledges, and when deletion refuses, follow
 [permanent deletion](../contexts.md#permanent-deletion). A deletion that
 abandons objects warns once on standard error with `context.orphaned`.
+If the context's directory cannot safely be removed, the acknowledged deletion
+reports `detached` and leaves the directory in place.
 
 `--stage` accepts only `controller`, `infrastructure-services`, `substrates`,
 `machines`, `clusters`, and `add-ons` on `apply`; on `machine discover` it

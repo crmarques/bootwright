@@ -696,11 +696,9 @@ func damageList(damaged map[string]contexts.Damage) []contexts.Damage {
 // no supported command recovers it, because the store has no restore.
 const restoreStoreRemediation = "no supported command recovers it, because Bootwright supports no restore of its store: keep the state root as it is and report the refusal"
 
-const replacedContextRemediation = restoreStoreRemediation + ": context delete refuses a replaced context directory"
-
-const reservationRemediation = restoreStoreRemediation + ": context delete needs the context's reservation to attribute its directory"
-
-const unsafeEntryRemediation = restoreStoreRemediation + ": context delete refuses an entry it cannot open safely"
+func detachRemediation(name string) string {
+	return "detach the context and leave its directory in place with bootwright context delete --name " + name + " --purge --allow-orphans"
+}
 
 func purgeRemediation(name string) string {
 	return "delete it with bootwright context delete --name " + name + " --purge"
@@ -714,7 +712,7 @@ func entryRemediation(name string, err error) string {
 	if errors.Is(err, syscall.ENOENT) {
 		return purgeRemediation(name)
 	}
-	return unsafeEntryRemediation
+	return detachRemediation(name)
 }
 
 func abandonRemediation(name string) string {
@@ -751,7 +749,11 @@ func reservationDamage(ctx context.Context, name string, err error) error {
 	if !errors.As(err, &damaged) {
 		return err
 	}
-	return contextDamage(ctx, name, "contexts/"+name+"/"+damaged.entry, damaged.cause, reservationRemediation)
+	remedy := detachRemediation(name)
+	if errors.Is(damaged.cause, syscall.ENOENT) {
+		remedy = "purge the verified directory with bootwright context delete --name " + name + " --purge --allow-orphans"
+	}
+	return contextDamage(ctx, name, "contexts/"+name+"/"+damaged.entry, damaged.cause, remedy)
 }
 
 // verifyContextMapping proves one ready context's directory, reservation,
@@ -772,11 +774,11 @@ func verifyContextMapping(ctx context.Context, root *directory, record contexts.
 	case errors.Is(err, syscall.ENOENT):
 		return 0, contextDamage(ctx, record.Name, entry, err, abandonRemediation(record.Name))
 	case err != nil:
-		return 0, contextDamage(ctx, record.Name, entry, err, restoreStoreRemediation)
+		return 0, contextDamage(ctx, record.Name, entry, err, detachRemediation(record.Name))
 	}
 	defer dir.File.Close()
 	if record.DirectoryInode != 0 && !recordedDirectory(dir, record.DirectoryInode, record.DirectoryBirth) {
-		return 0, contextDamage(ctx, record.Name, entry, state("context directory was replaced"), replacedContextRemediation)
+		return 0, contextDamage(ctx, record.Name, entry, state("context directory was replaced"), detachRemediation(record.Name))
 	}
 	if err := verifyReservation(ctx, dir, record); err != nil {
 		return 0, reservationDamage(ctx, record.Name, err)
@@ -821,7 +823,7 @@ func verifyRevisionMapping(ctx context.Context, dir *directory, record contexts.
 	stat, err := kernel.StatHandle(file)
 	file.Close()
 	if err != nil || !kernel.Private(stat, syscall.S_IFREG, parent.Identity.Uid, parent.Identity.Gid) {
-		return 0, contextDamage(ctx, record.Name, entry, state("manifest handle is unsafe"), unsafeEntryRemediation)
+		return 0, contextDamage(ctx, record.Name, entry, state("manifest handle is unsafe"), detachRemediation(record.Name))
 	}
 	if stat.Size < 0 || stat.Size > maxManifest {
 		return 0, contextDamage(ctx, record.Name, entry, state("manifest exceeds its byte limit"), purgeRemediation(record.Name))
@@ -1075,6 +1077,7 @@ func (s *Store) transactHeld(ctx context.Context, create bool, mode transactionM
 	}
 	tx := &transaction{store: s, root: root, unlockRoot: unlock, registry: registry, mappings: mappings, damaged: damaged, leases: make(map[string]*directory), holders: make(map[string]func()), evidence: make(map[string][]byte), shared: mode == inspectTransaction, deferCollection: mode == collectAfterAdmission}
 	tx.expected = expected
+	tx.deletionScope = scope
 	defer tx.close()
 	if callback == nil {
 		return state("context transaction callback is missing")
@@ -1099,6 +1102,9 @@ type transaction struct {
 	evidence            map[string][]byte
 	indexes             map[string][]byte
 	lost                map[string]bool
+	deletionScope       string
+	missingReservation  error
+	detachContext       bool
 	committed           bool
 	closed              bool
 	expected            *expectedRegistry
@@ -1179,11 +1185,14 @@ func (t *transaction) contextDirectory(ctx context.Context, name string) (*direc
 	}
 	dir, err := kernel.OpenDirectory(t.container, record.Name)
 	if err != nil {
+		if !errors.Is(err, syscall.ENOENT) {
+			err = t.unprovedDeletion(ctx, record, err)
+		}
 		return nil, err
 	}
 	if record.DirectoryInode != 0 && !recordedDirectory(dir, record.DirectoryInode, record.DirectoryBirth) {
 		dir.File.Close()
-		return nil, state("context directory was replaced")
+		return nil, t.unprovedDeletion(ctx, record, state("context directory was replaced"))
 	}
 	return dir, nil
 }
@@ -1256,6 +1265,26 @@ func (t *transaction) MutationState(ctx context.Context, name string) ([]byte, e
 	dir, err := t.leaseContext(ctx, name)
 	if err != nil {
 		return nil, err
+	}
+	if t.deletionScope == name {
+		record, err := t.record(name)
+		if err != nil {
+			return nil, err
+		}
+		remaining := maxContextEntries
+		if err := t.store.walkContextTree(ctx, dir, "", previewContextTree, &remaining); err != nil {
+			return nil, t.unprovedDeletion(ctx, record, err)
+		}
+		if t.missingReservation != nil {
+			if err := t.readIndex(ctx, dir, name); err != nil {
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+			} else if _, err := t.CurrentOperation(ctx, name); errors.Is(err, contexts.ErrForeignOperationEvidence) {
+				return nil, t.unprovedDeletion(ctx, record, err)
+			}
+			return nil, t.missingReservation
+		}
 	}
 	read := readMutation
 	if record, err := t.record(name); err == nil && record.Mode == contexts.Ready {
@@ -1344,14 +1373,33 @@ func (t *transaction) admitLease(ctx context.Context, dir *directory, name strin
 		return err
 	}
 	if err := verifyReservation(ctx, dir, record); err != nil {
-		return err
+		if record.Mode == contexts.Deleting && reservationMissing(err) {
+			return ctx.Err()
+		}
+		if name != t.deletionScope || !reservationMissing(err) {
+			return t.unprovedDeletion(ctx, record, err)
+		}
+		if record.Mode != contexts.Ready {
+			return err
+		}
+		if err := verifyContextLayout(ctx, dir); err != nil {
+			return t.unprovedDeletion(ctx, record, err)
+		}
+		t.missingReservation = errors.Join(contexts.ErrUnreadableEvidence, reservationDamage(ctx, name, err))
+		return nil
 	}
-	if record.DirectoryInode != 0 && !t.shared && !t.deferCollection {
+	if record.Mode == contexts.Deleting {
+		return ctx.Err()
+	}
+	if record.DirectoryInode != 0 && !t.shared && !t.deferCollection && t.deletionScope != name {
 		if err := t.store.collectContextStages(ctx, dir, true); err != nil {
 			return err
 		}
 	}
-	return verifyContextLayout(ctx, dir)
+	if err := verifyContextLayout(ctx, dir); err != nil {
+		return t.unprovedDeletion(ctx, record, err)
+	}
+	return nil
 }
 
 type expectedRegistry struct {

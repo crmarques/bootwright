@@ -27,6 +27,7 @@ const (
 	inspectContextTree contextTreeAction = iota
 	removeContextTree
 	syncContextTree
+	previewContextTree
 	maxContextEntries = maxSecretEntries + maxOperationEntries + maxRevisions*(desiredstate.MaxFiles+desiredstate.MaxMarkers+3) + 16 + contexts.MaxSelectionReceipts
 )
 
@@ -54,6 +55,9 @@ func contextEntryAllowed(path, name string, directory bool) bool {
 	case "":
 		return directory && (name == "state" || name == "desired-state" || name == "secrets") || !directory && name == "context.yaml"
 	case "state":
+		if !directory && stageName(name, false) {
+			return true
+		}
 		if !contextStateEntry(name) {
 			return false
 		}
@@ -140,10 +144,7 @@ func contextDirectoryLimit(path string) int {
 	case "":
 		return 4
 	case "state":
-		// Exactly what verifyContextLayout admits. A released reservation is an
-		// empty record, not a removed file, so a destroyed context always has
-		// the first three and a lower bound here would refuse to delete it.
-		return maxContextStateEntries
+		return maxContextStateEntries + maxContextStateStages
 	case "desired-state":
 		return 2
 	case "desired-state/" + selectionHistoryDir:
@@ -174,6 +175,17 @@ func (s *Store) walkContextTreeWithRemovalGuard(ctx context.Context, dir *direct
 	if err != nil {
 		return err
 	}
+	if path == "state" && len(names) > maxContextStateStages {
+		stages := 0
+		for _, name := range names {
+			if stageName(name, false) {
+				stages++
+			}
+		}
+		if stages > maxContextStateStages {
+			return state("context publication stages exceed their limit")
+		}
+	}
 	*remaining -= len(names)
 	if *remaining < 0 {
 		return state("context traversal exceeds its bound")
@@ -194,8 +206,10 @@ func (s *Store) walkContextTreeWithRemovalGuard(ctx context.Context, dir *direct
 			return unverifiedEntryRefusal(dir, name, "context traversal contains unknown or unsafe state", reason, false)
 		}
 		if kind == syscall.S_IFDIR {
-			if err := s.checkpoint(ctx, checkpointBeforeContextSubtree); err != nil {
-				return err
+			if action != previewContextTree {
+				if err := s.checkpoint(ctx, checkpointBeforeContextSubtree); err != nil {
+					return err
+				}
 			}
 			child, err := kernel.OpenDirectory(dir, name)
 			if err != nil {
@@ -329,6 +343,12 @@ func (t *transaction) Delete(ctx context.Context, requested contexts.Record) err
 			return err
 		}
 	}
+	if t.detachContext && !record.DetachOnDelete {
+		record.DetachOnDelete = true
+		if err := t.markDeleting(ctx, record); err != nil {
+			return err
+		}
+	}
 	if record.Mode == contexts.Initializing {
 		if err := t.collectInitializationStages(ctx, record); err != nil {
 			if ctx.Err() != nil {
@@ -337,26 +357,19 @@ func (t *transaction) Delete(ctx context.Context, requested contexts.Record) err
 			return initializationDamage(record.Name, err)
 		}
 	}
-	dir, err := t.contextDirectory(ctx, record.Name)
-	absent := errors.Is(err, syscall.ENOENT)
-	switch {
-	case absent && record.Mode == contexts.Ready && t.lost[record.Name]:
-		err = t.abandonLostDirectory(ctx, record)
-	case absent && (record.Mode == contexts.Deleting || record.Mode == contexts.Initializing && record.DirectoryInode == 0):
-		err = t.syncAbsentDirectory(ctx, record)
-	case err == nil:
-		err = t.removeContextDirectory(ctx, record, dir)
-		dir.File.Close()
-	}
-	if err != nil {
-		return err
+	if !record.DetachOnDelete {
+		if err := t.purgeContextDirectory(ctx, record); err != nil {
+			return err
+		}
 	}
 	registry := cloneRegistry(t.registry)
 	if err := t.dropContextClaims(ctx, record.Name); err != nil {
 		return err
 	}
-	if err := t.store.removeContextLogs(ctx, record.Name); err != nil {
-		return err
+	if !record.DetachOnDelete {
+		if err := t.store.removeContextLogs(ctx, record.Name); err != nil {
+			return err
+		}
 	}
 	registry.Contexts = slices.DeleteFunc(registry.Contexts, func(item contexts.Record) bool { return item.Name == record.Name })
 	if err := t.save(ctx, registry); err != nil {
@@ -364,6 +377,56 @@ func (t *transaction) Delete(ctx context.Context, requested contexts.Record) err
 	}
 	t.committed = true
 	return nil
+}
+
+func (t *transaction) purgeContextDirectory(ctx context.Context, record contexts.Record) error {
+	if record.Mode == contexts.Deleting {
+		if err := t.proveDeletingDirectory(ctx, record); err != nil {
+			return err
+		}
+	}
+	dir, err := t.contextDirectory(ctx, record.Name)
+	if errors.Is(err, syscall.ENOENT) {
+		if record.Mode == contexts.Ready && t.lost[record.Name] {
+			return t.abandonLostDirectory(ctx, record)
+		}
+		if record.Mode == contexts.Deleting || record.Mode == contexts.Initializing && record.DirectoryInode == 0 {
+			return t.syncAbsentDirectory(ctx, record)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	defer dir.File.Close()
+	return t.removeContextDirectory(ctx, record, dir)
+}
+
+func (t *transaction) proveDeletingDirectory(ctx context.Context, record contexts.Record) error {
+	dir, err := t.leaseContext(ctx, record.Name)
+	if errors.Is(err, syscall.ENOENT) && t.container != nil && t.container.Verify() == nil &&
+		absentWithin(t.container, record.Name) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	remaining := maxContextEntries
+	if err := t.store.walkContextTree(ctx, dir, "", previewContextTree, &remaining); err != nil {
+		return t.unprovedDeletion(ctx, record, err)
+	}
+	return nil
+}
+
+func (t *transaction) unprovedDeletion(ctx context.Context, record contexts.Record, cause error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if record.Name != t.deletionScope || record.Mode == contexts.Initializing || t.container == nil || t.container.Verify() != nil {
+		return cause
+	}
+	t.detachContext = true
+	message := "context " + record.Name + " cannot be purged safely at contexts/" + record.Name + ": " + storeCauseText(cause)
+	return errors.Join(contexts.ErrUnprovedContextDirectory, contexts.UnsafeDeleteWithRemediation(message, detachRemediation(record.Name)))
 }
 
 // markDeleting durably records the deletion of a context before anything it
@@ -418,8 +481,15 @@ func (t *transaction) abandonLostDirectory(ctx context.Context, record contexts.
 // deletion durably, drops what the controller record holds for the context,
 // and removes the tree and then the directory.
 func (t *transaction) removeContextDirectory(ctx context.Context, record contexts.Record, dir *directory) error {
-	if err := proveDeletionOwner(ctx, dir, record); err != nil {
+	withoutReservation := record.Name == t.deletionScope && t.missingReservation != nil
+	if err := proveDeletionOwner(ctx, dir, record, withoutReservation); err != nil {
 		return err
+	}
+	if record.Mode != contexts.Initializing {
+		held := t.leases[record.Name]
+		if held == nil || !kernel.SameIdentity(dir.Identity, held.Identity) {
+			return state("context deletion requires its mutation lease")
+		}
 	}
 	if record.Mode == contexts.Ready || record.Mode == contexts.Initializing {
 		if record.DirectoryInode == 0 {
@@ -437,15 +507,14 @@ func (t *transaction) removeContextDirectory(ctx context.Context, record context
 			record.DirectoryBirth = birth
 		}
 		if record.Mode == contexts.Ready {
-			if _, held := t.leases[record.Name]; !held {
-				return state("context deletion requires its mutation lease")
-			}
 			if _, err := t.CurrentOperation(ctx, record.Name); errors.Is(err, contexts.ErrForeignOperationEvidence) {
 				return err
 			}
-			current, err := readReadyMutation(ctx, dir)
-			if err != nil || !bytes.Equal(current, t.evidence[record.Name]) {
-				return state("context deletion evidence changed after the disposal check")
+			if !withoutReservation {
+				current, err := readReadyMutation(ctx, dir)
+				if err != nil || !bytes.Equal(current, t.evidence[record.Name]) {
+					return state("context deletion evidence changed after the disposal check")
+				}
 			}
 		}
 		remaining := maxContextEntries
@@ -475,13 +544,20 @@ func (t *transaction) removeContextDirectory(ctx context.Context, record context
 	return t.store.syncDirectory(ctx, t.container)
 }
 
-func proveDeletionOwner(ctx context.Context, dir *directory, record contexts.Record) error {
+func reservationMissing(err error) bool {
+	var marker *reservationFailure
+	return errors.As(err, &marker) && errors.Is(marker.cause, syscall.ENOENT)
+}
+
+func proveDeletionOwner(ctx context.Context, dir *directory, record contexts.Record, withoutReservation bool) error {
 	err := verifyReservation(ctx, dir, record)
+	if withoutReservation && !reservationMissing(err) {
+		return state("context reservation changed after the disposal check")
+	}
 	if err == nil {
 		return nil
 	}
-	var marker *reservationFailure
-	if record.Mode == contexts.Deleting && errors.As(err, &marker) && errors.Is(marker.cause, syscall.ENOENT) {
+	if (record.Mode == contexts.Deleting || withoutReservation) && reservationMissing(err) {
 		return nil
 	}
 	if record.Mode == contexts.Initializing {
@@ -590,6 +666,13 @@ func (d *deletionTransaction) Delete(ctx context.Context, record contexts.Record
 func (d *deletionTransaction) MutationState(ctx context.Context, name string) ([]byte, error) {
 	if err := d.scoped(name); err != nil {
 		return nil, err
+	}
+	record, err := d.tx.record(name)
+	if err != nil {
+		return nil, err
+	}
+	if record.Mode == contexts.Deleting {
+		return nil, d.tx.proveDeletingDirectory(ctx, record)
 	}
 	data, err := d.tx.MutationState(ctx, name)
 	if err == nil {
@@ -707,6 +790,8 @@ func unsafeEntryReason(dir *directory, path, name string, identity syscall.Stat_
 		return "it is a regular file with " + strconv.FormatUint(uint64(identity.Nlink), 10) + " links"
 	case !kernel.Private(identity, kind, dir.Identity.Uid, dir.Identity.Gid):
 		return "it is " + kernel.FileKind(identity.Mode) + " owned by " + ownerText(identity.Uid, identity.Gid) + " with mode " + modeText(identity.Mode)
+	case path == "state" && kind == syscall.S_IFREG && stageName(name, false) && identity.Size > maxRecord:
+		return "it exceeds the publication stage size limit"
 	case !contextEntryAllowed(path, name, kind == syscall.S_IFDIR):
 		return "it is not part of a context's layout"
 	}

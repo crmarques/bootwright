@@ -90,6 +90,17 @@ func (t *transaction) reserveContextName(ctx context.Context, name, environment,
 	if len(t.registry.Contexts) >= maxContexts {
 		return contexts.Record{}, false, state("active context limit exceeded")
 	}
+	if t.container == nil {
+		container, err := kernel.OpenDirectory(t.root, "contexts")
+		if err != nil && !errors.Is(err, syscall.ENOENT) {
+			return contexts.Record{}, false, err
+		}
+		t.container = container
+	}
+	if t.container != nil && !absentWithin(t.container, name) {
+		return contexts.Record{}, false, contexts.StateErrorWithRemediation("context "+name+" already has a directory that cannot be adopted",
+			"have the administrator isolate contexts/"+name+" without deleting its contents, then repeat bootwright context init --name "+name)
+	}
 	if _, err := directoryBirthOf(t.root); err != nil {
 		return contexts.Record{}, false, err
 	}

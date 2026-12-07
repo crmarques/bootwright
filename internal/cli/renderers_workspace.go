@@ -92,7 +92,7 @@ func renderContextList() commandRenderer {
 }
 
 func validContextDeletion(result *contexts.DeleteResult) bool {
-	return result != nil && result.Name != "" && result.Outcome == "deleted"
+	return result != nil && result.Name != "" && (result.Outcome == "deleted" || result.Outcome == "detached" && result.OrphansAbandoned)
 }
 
 func renderContextDelete() commandRenderer {

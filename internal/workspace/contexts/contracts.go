@@ -58,6 +58,7 @@ type Record struct {
 	DirectoryDevice      uint64 `json:"directoryDevice"`
 	DirectoryInode       uint64 `json:"directoryInode"`
 	DirectoryBirth       string `json:"directoryBirth"`
+	DetachOnDelete       bool   `json:"detachOnDelete,omitempty"`
 	SelectionSequence    int    `json:"selectionSequence,omitempty"`
 	SelectionDigest      string `json:"selectionDigest,omitempty"`
 }
@@ -257,6 +258,9 @@ func UnsafeDeleteWithRemediation(message, remediation string) error {
 // acknowledgement abandons it. A repository's refusal matches it with
 // errors.Is and reports the LostContext diagnostic.
 var ErrLostContext = errors.New("the context's directory is gone")
+
+// ErrUnprovedContextDirectory permits detaching a context with acknowledgement.
+var ErrUnprovedContextDirectory = errors.New("the context's directory cannot be removed safely")
 
 // LostContext is the diagnostic of that refusal; entry is the directory
 // relative to the state root, and cause the kernel's answer.

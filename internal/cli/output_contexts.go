@@ -169,7 +169,11 @@ func writeContextDelete(out, errOut io.Writer, result *contexts.DeleteResult) er
 		}
 	}
 	var text display
-	text.headline("OK", "Context deleted")
+	if result.Outcome == "detached" {
+		text.headline("OK", "Context detached")
+	} else {
+		text.headline("OK", "Context deleted")
+	}
 	text.section("")
 	fields := []field{
 		{Label: "Name", Value: result.Name},
@@ -177,6 +181,9 @@ func writeContextDelete(out, errOut io.Writer, result *contexts.DeleteResult) er
 	}
 	if result.OrphansAbandoned {
 		fields = append(fields, field{Label: "Orphans abandoned", Value: "true"})
+	}
+	if result.Outcome == "detached" {
+		fields = append(fields, field{Label: "Directory", Value: "Left in place"})
 	}
 	if len(result.ReleasedReservations) != 0 {
 		fields = append(fields, field{Label: "Reservations released", Value: strings.Join(result.ReleasedReservations, ", ")})

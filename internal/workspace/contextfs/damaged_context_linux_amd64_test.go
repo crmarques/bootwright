@@ -9,11 +9,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	"github.com/crmarques/bootwright/internal/reconciliation/contextguard"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
@@ -76,7 +78,7 @@ func damageRows() []struct {
 	damage            func(*testing.T, *Store, string)
 } {
 	const purge = "bootwright context delete --name beta --purge"
-	const unsafe = unsafeEntryRemediation
+	unsafe := detachRemediation("beta")
 	return []struct {
 		name, exit, cause string
 		entry             func(contexts.Record) string
@@ -86,7 +88,7 @@ func damageRows() []struct {
 			func(contexts.Record) string { return "contexts/beta" }, damage},
 		{"configuration removed", purge, "no such file or directory",
 			func(contexts.Record) string { return "contexts/beta/context.yaml" }, damage},
-		{"reservation removed", restoreStoreRemediation, "no such file or directory",
+		{"reservation removed", "bootwright context delete --name beta --purge --allow-orphans", "no such file or directory",
 			func(contexts.Record) string { return "contexts/beta/state/reservation.json" }, damage},
 		{"revision removed", purge, "no such file or directory",
 			func(beta contexts.Record) string { return revisionEntry(beta) }, damage},
@@ -318,8 +320,7 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 			requireOnlyAlpha(t, store, alpha)
 		})
 	}
-	// An entry the store refuses to open stops the purge as well, which is why
-	// its refusal names only the whole-store restore.
+	// An unsafe entry refuses purge and names the acknowledged detachment exit.
 	for name, row := range map[string]struct {
 		entry string
 		mode  os.FileMode
@@ -335,11 +336,11 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 				entry = revisionEntry(beta, row.entry)
 			}
 			loosen(t, store, entry, row.mode)
-			if _, state, err := purge(ctx, store, beta); state == nil && err == nil {
+			if _, state, err := purge(ctx, store, beta); !errors.Is(state, contexts.ErrUnprovedContextDirectory) || err == nil {
 				t.Fatal("the purge ran over an entry the store refuses to open")
 			}
 			registry, damaged, err := store.View(ctx)
-			if err != nil || len(registry.Contexts) != 2 || len(damaged) != 1 || damaged[0].Subject != beta.Name || !strings.Contains(damaged[0].Exit, "context delete refuses an entry it cannot open safely") {
+			if err != nil || len(registry.Contexts) != 2 || len(damaged) != 1 || damaged[0].Subject != beta.Name || damaged[0].Exit != detachRemediation(beta.Name) {
 				t.Fatalf("after the refused purge the store lists %+v %+v (%#v)", registry.Contexts, damaged, diagnostics.Of(err))
 			}
 		})
@@ -419,7 +420,8 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 		reported := diagnostics.Of(err)
 		if state == nil || len(reported) != 1 || reported[0].Code != "context.state" ||
 			reported[0].Message != "context beta cannot be verified: contexts/beta/state/reservation.json: no such file or directory" ||
-			!strings.HasPrefix(reported[0].Remediation, restoreStoreRemediation) {
+			!errors.Is(state, contexts.ErrUnreadableEvidence) ||
+			!strings.Contains(reported[0].Remediation, "--purge --allow-orphans") {
 			t.Fatalf("the purge over a missing reservation = %v %#v", err, reported)
 		}
 	})
@@ -477,19 +479,222 @@ func TestThePurgeOfADamagedContextRunsOverExactlyThatContext(t *testing.T) {
 	})
 }
 
+func TestPurgeWithoutAReservationRequiresAcknowledgementAndDirectoryBirth(t *testing.T) {
+	t.Parallel()
+	for _, replaced := range []bool{false, true} {
+		name := "proved directory"
+		if replaced {
+			name = "reused inode"
+		}
+		t.Run(name, func(t *testing.T) {
+			store, alpha, beta := damagedPair(t)
+			damage(t, store, "contexts/beta/state/reservation.json")
+			if replaced {
+				changeRecordedBirth(t, store, beta)
+			}
+			selection := &heldSelection{contexts.Selection{Version: 1, Name: beta.Name}}
+			service := contexts.New(nil, nil, store, contextguard.Guard{}, nil, contexts.Options{Selection: selection})
+			request := contexts.DeleteRequest{Name: beta.Name, Purge: true, SkipConfirmation: true}
+			if result, err := service.Delete(t.Context(), request); err == nil || result != nil {
+				t.Fatalf("purge without acknowledgement = %+v, %v", result, err)
+			}
+			request.AllowOrphans = true
+			result, err := service.Delete(t.Context(), request)
+			if replaced {
+				if err != nil || result == nil || result.Outcome != "detached" || !result.OrphansAbandoned {
+					t.Fatalf("detachment of reused inode = %+v, %v", result, err)
+				}
+				if _, err := os.Stat(filepath.Join(store.options.Root, "contexts", beta.Name)); err != nil {
+					t.Fatalf("purge removed the unproved directory: %v", err)
+				}
+				return
+			}
+			if err != nil || result == nil || !result.OrphansAbandoned || !result.CurrentCleared {
+				t.Fatalf("purge of verified directory = %+v, %v", result, err)
+			}
+			requireOnlyAlpha(t, store, alpha)
+		})
+	}
+}
+
+func TestInterruptedDetachmentKeepsTheUnprovedDirectory(t *testing.T) {
+	t.Parallel()
+	store, alpha, beta := damagedPair(t)
+	unproved := filepath.Join(store.options.Root, "contexts", beta.Name)
+	stage := filepath.Join(unproved, "state", "pending-"+strings.Repeat("a", 32)+".json")
+	writePrivate(t, stage, []byte("pending"))
+	loosen(t, store, "contexts/beta/context.yaml", 0644)
+	selection := &heldSelection{contexts.Selection{Version: 1, Name: beta.Name}}
+	service := contexts.New(nil, nil, store, contextguard.Guard{}, nil, contexts.Options{Selection: selection})
+	request := contexts.DeleteRequest{Name: beta.Name, Purge: true, AllowOrphans: true, SkipConfirmation: true}
+	var writes int
+	store.fail = func(point string) error {
+		if point == string(checkpointBeforeRegistryRename) {
+			writes++
+			if writes == 2 {
+				return errors.New("synthetic interruption")
+			}
+		}
+		return nil
+	}
+	if result, err := service.Delete(t.Context(), request); err == nil || result != nil || writes != 2 {
+		t.Fatalf("interrupted detachment = %+v, %v, %d registry writes", result, err, writes)
+	}
+	store.fail = nil
+	registry, _, err := store.View(t.Context())
+	index := slices.IndexFunc(registry.Contexts, func(record contexts.Record) bool { return record.Name == beta.Name })
+	if err != nil || index < 0 || !registry.Contexts[index].DetachOnDelete || registry.Contexts[index].Mode != contexts.Deleting {
+		t.Fatalf("detachment intent = %+v, %v", registry.Contexts, err)
+	}
+	request.AllowOrphans = false
+	result, err := service.Delete(t.Context(), request)
+	if err != nil || result == nil || result.Outcome != "detached" || !result.CurrentCleared {
+		t.Fatalf("detachment retry = %+v, %v", result, err)
+	}
+	info, err := os.Stat(filepath.Join(unproved, "context.yaml"))
+	if err != nil || info.Mode().Perm() != 0644 {
+		t.Fatalf("detachment changed an unproved file: %v, %v", info, err)
+	}
+	if data, err := os.ReadFile(stage); err != nil || string(data) != "pending" {
+		t.Fatalf("detachment changed a pending stage: %q, %v", data, err)
+	}
+	err = store.Transact(t.Context(), true, nil, func(tx contexts.Transaction) error {
+		_, err := tx.Reserve(t.Context(), beta.Name, "", contexts.DefaultConfiguration(beta.Name).Canonical())
+		return err
+	})
+	expectState(t, err)
+	registry, _, err = store.View(t.Context())
+	if err != nil || len(registry.Contexts) != 1 || registry.Contexts[0].Name != alpha.Name {
+		t.Fatalf("the detached name remains registered: %+v, %v", registry.Contexts, err)
+	}
+}
+
+func TestADetachmentPreservesForeignOperationEvidenceWithoutAReservation(t *testing.T) {
+	t.Parallel()
+	store, record := lifecycleFixture(t)
+	const operation = "op-0000000000000000000000000000002a"
+	registerOperation(t, store, operation)
+	entry := "contexts/example/state/operations/" + operation + "/operation.json"
+	file := filepath.Join(store.options.Root, entry)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign := "ctx-" + strings.Repeat("a", 32)
+	if record.OwnershipID == foreign {
+		foreign = "ctx-" + strings.Repeat("b", 32)
+	}
+	changed := strings.Replace(string(data), record.OwnershipID, foreign, 1)
+	if changed == string(data) {
+		t.Fatal("the operation carried no original ownership identity")
+	}
+	writePrivate(t, file, []byte(changed))
+	damage(t, store, "contexts/example/state/reservation.json")
+	service := contexts.New(nil, nil, store, contextguard.Guard{}, nil, contexts.Options{Selection: &heldSelection{}})
+	result, err := service.Delete(t.Context(), contexts.DeleteRequest{Name: record.Name, Purge: true, AllowOrphans: true, SkipConfirmation: true})
+	if err != nil || result == nil || result.Outcome != "detached" {
+		t.Fatalf("foreign operation detachment = %+v, %v", result, err)
+	}
+	if actual, err := os.ReadFile(file); err != nil || string(actual) != changed {
+		t.Fatalf("detachment modified the foreign operation: %v", err)
+	}
+}
+
+func TestInterruptedPurgeStillRequiresTheDirectoryLease(t *testing.T) {
+	t.Parallel()
+	store, _, beta := damagedPair(t)
+	store.fail = func(point string) error {
+		if point == string(checkpointBeforeContextRmdir) {
+			return errors.New("synthetic interruption")
+		}
+		return nil
+	}
+	expectState(t, deleteContext(t, store, beta))
+	store.fail = nil
+	dir, err := os.Open(filepath.Join(store.options.Root, "contexts", beta.Name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	if err := syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	service := contexts.New(nil, nil, store, contextguard.Guard{}, nil, contexts.Options{Selection: &heldSelection{}})
+	for _, allow := range []bool{false, true} {
+		result, err := service.Delete(t.Context(), contexts.DeleteRequest{Name: beta.Name, Purge: true, AllowOrphans: allow, SkipConfirmation: true})
+		if result != nil {
+			t.Fatalf("purge with a held lease = %+v", result)
+		}
+		expectBusy(t, err)
+	}
+	if err := syscall.Flock(int(dir.Fd()), syscall.LOCK_UN); err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.Delete(t.Context(), contexts.DeleteRequest{Name: beta.Name, Purge: true, SkipConfirmation: true})
+	if err != nil || result == nil || result.Outcome != "deleted" {
+		t.Fatalf("purge after lease release = %+v, %v", result, err)
+	}
+}
+
+func TestInterruptedPurgePreflightsTheRemainingTreeBeforeDetaching(t *testing.T) {
+	t.Parallel()
+	store, _, beta := damagedPair(t)
+	store.fail = func(point string) error {
+		if point == string(checkpointBeforeContextUnlink) {
+			return errors.New("synthetic interruption")
+		}
+		return nil
+	}
+	expectState(t, deleteContext(t, store, beta))
+	store.fail = nil
+	damage(t, store, "contexts/beta/state/reservation.json")
+	dir := filepath.Join(store.options.Root, "contexts", beta.Name)
+	unsafe := filepath.Join(dir, "state", "unexpected")
+	writePrivate(t, unsafe, []byte("unproved"))
+	config := filepath.Join(dir, "context.yaml")
+	before, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := contexts.New(nil, nil, store, contextguard.Guard{}, nil, contexts.Options{Selection: &heldSelection{}})
+	result, err := service.Delete(t.Context(), contexts.DeleteRequest{Name: beta.Name, Purge: true, AllowOrphans: true, SkipConfirmation: true})
+	if err != nil || result == nil || result.Outcome != "detached" {
+		t.Fatalf("retry over unproved state = %+v, %v", result, err)
+	}
+	if after, err := os.ReadFile(config); err != nil || string(after) != string(before) {
+		t.Fatalf("retry removed or changed verified state before refusing the unsafe entry: %v", err)
+	}
+	if data, err := os.ReadFile(unsafe); err != nil || string(data) != "unproved" {
+		t.Fatalf("retry modified the unproved entry: %v", err)
+	}
+}
+
+func TestAValidPendingStageIsPurgedWithItsVerifiedContext(t *testing.T) {
+	t.Parallel()
+	store, alpha, beta := damagedPair(t)
+	path := filepath.Join(store.options.Root, "contexts", beta.Name, "state", "pending-"+strings.Repeat("a", 32)+".json")
+	writePrivate(t, path, []byte("pending"))
+	service := contexts.New(nil, nil, store, contextguard.Guard{}, nil, contexts.Options{Selection: &heldSelection{}})
+	result, err := service.Delete(t.Context(), contexts.DeleteRequest{Name: beta.Name, Purge: true, SkipConfirmation: true})
+	if err != nil || result == nil || result.Outcome != "deleted" {
+		t.Fatalf("purge of verified context and stage = %+v, %v", result, err)
+	}
+	requireOnlyAlpha(t, store, alpha)
+}
+
 func TestManifestBoundNamesTheSupportedRemedyForEachDamagedContext(t *testing.T) {
 	t.Parallel()
 	sizes := provenMappings{contexts.Record{Name: "healthy"}: maxAllManifests}
 	err := manifestBound(sizes, map[string]contexts.Damage{
 		"removable": {Exit: purgeRemediation("removable")},
-		"unsafe":    {Exit: unsafeEntryRemediation},
+		"unsafe":    {Exit: detachRemediation("unsafe")},
 	})
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 {
 		t.Fatalf("the aggregate limit reported %+v", reported)
 	}
 	if remedy := reported[0].Remediation; !strings.Contains(remedy, "removable: "+purgeRemediation("removable")) ||
-		!strings.Contains(remedy, "unsafe: "+unsafeEntryRemediation) || strings.Contains(remedy, "delete each") {
+		!strings.Contains(remedy, "unsafe: "+detachRemediation("unsafe")) || strings.Contains(remedy, "delete each") {
 		t.Fatalf("the aggregate limit gave the remedy %q", remedy)
 	}
 }

@@ -671,6 +671,7 @@ One entry of `contexts`.
 | `directoryDevice` | required | The device of the [recorded directory identity](#recorded-directory-identity). |
 | `directoryInode` | required | The inode of the recorded directory identity. This is zero with a zero device only while an initializing context's directory is unattributed. |
 | `directoryBirth` | required | The directory birth time or inode generation. An unattributed directory uses an empty value. |
+| `detachOnDelete` | optional | True when an acknowledged deletion of this context leaves its unproved directory in place. Present only while deleting. |
 | `selectionSequence` | optional | The sequence of the latest [selection receipt](#selection-receipt); omitted until the first selection. |
 | `selectionDigest` | optional | The SHA-256 of that receipt's bytes, written exactly when `selectionSequence` is. Required once `revision` is non-empty: an entry with a revision and no pointer decodes but refuses each command that names it ([selection history](#desired-revision-selection-history)). |
 
@@ -1192,7 +1193,7 @@ Records Bootwright keeps on a managed host are the
 | Record | Owner | Bound | Retired by | Exit at its bound | Exit when damaged |
 | --- | --- | --- | --- | --- | --- |
 | Registry, `registry.json` | the state root | 8 MiB; 4096 context names | a context's deletion drops its record | `bootwright context delete` of a context no longer needed | none: no supported command recovers it |
-| Context record and directory identity | the context | 4096 contexts | `bootwright context delete --purge` | as the registry | a gone directory: `context delete --purge --allow-orphans`; a replaced directory or damaged reservation: none, and the refusal says so; each refuses only the context's own commands |
+| Context record and directory identity | the context | 4096 contexts | `bootwright context delete --purge` | as the registry | `context delete --purge --allow-orphans` abandons a gone directory, purges a verified directory with a missing reservation, or detaches a context whose directory is unproved |
 | Context configuration, `context.yaml` | the context | 64 KiB | written once by `context init`; the context's deletion removes it | - | as the context record |
 | Mutation evidence, `state/mutation.json` | the context | 64 KiB | each lifecycle publication replaces it; the context's deletion removes it | - | the [unsafe-evidence](#permanent-deletion) exit, then `context delete --purge --allow-orphans` |
 | Desired revisions | the context | 4096 revisions, 4 MiB a manifest | an input update collects every revision no operation needs | `bootwright destroy`, then the update again, or `context delete --purge` | a missing entry: `context delete --purge` |
@@ -1281,11 +1282,12 @@ rules a row cannot hold.
 | no `--purge` | none | none | `context.unsafe-delete`, "context deletion requires --purge" | repeat with `--purge` |
 | `--purge --allow-orphans`, evidence readable | the evidence attributes objects; a pristine context deletes as the default | as the default, abandoning the objects it names | none for ownership | the result reports the abandonment; remove the objects by hand |
 | `--purge --allow-orphans`, a gone directory | the ready context's directory is absent from a `contexts` container that verifies | proves the directory still absent, marks the context deleting, syncs the container, drops its claims, removes its registry entry | `context.unsafe-delete` without `--allow-orphans`; `context.state` for a missing container, which no command recovers | `--purge --allow-orphans` |
+| `--purge --allow-orphans`, a missing reservation | the directory still matches the recorded inode and birth, the lease is free, and the tree is safe to purge | removes the verified directory through the ordinary deletion sequence, abandoning what the record cannot prove | `context.unsafe-delete` without `--allow-orphans` | `--purge --allow-orphans` |
+| `--purge --allow-orphans`, a replaced directory or unsafe entry | the `contexts` container verifies, and the context directory cannot safely be purged | records detachment, drops the context's claims and registry entry, and leaves the directory and logs in place | `context.unsafe-delete` without `--allow-orphans` | `--purge --allow-orphans` |
 | retry of a deleting context | the registry records it deleting; the guard does not run | resumes, accepting each verified missing child as removed | `context.state` for a replaced or unknown entry | remove that entry beneath the state root, then repeat `--purge` |
 | an initializing name | the guard does not run | collects at most 16 private stages, removes its directory when one exists, then its registry entry | `context.state` for an entry that cannot be attributed | administrator isolation of the entry, then `context init --name <name>` with its original Context file, or `--purge` ([Snapshots and init](#snapshots-and-init)) |
-| unsafe evidence: `mutation.json` the store will not open as its own | none | none | `context.state`, with or without `--allow-orphans` | remove `contexts/<name>/state/mutation.json` beneath the state root, then `--purge --allow-orphans` |
+| unsafe evidence: `mutation.json` the store will not open as its own | the context is ready | the acknowledged detachment described above | `context.unsafe-delete` without `--allow-orphans` | `--purge --allow-orphans` |
 | unreadable evidence: missing, corrupt or unsupported, or an operation index the store cannot read | none | none by default; with `--allow-orphans` as above, its objects unlisted | `context.unsafe-delete` without `--allow-orphans` | `status`, then `--purge --allow-orphans` |
-| an entry the walk cannot verify as the context's own | none | none | `context.state`, with or without `--allow-orphans` | remove it, or unmount a mount point, beneath the state root, then repeat |
 
 [Status](cli/output.md#status-results) lists the owned inventory and marks
 objects outside the selected input. For a purge that would abandon ownership,
@@ -1318,33 +1320,18 @@ exit `bootwright context delete --name <name> --purge --allow-orphans`, and
 that acknowledgement abandons the context, its confirmation saying that its
 objects cannot be listed because its mutation evidence cannot be read; an
 absent evidence file is read so, never as storage that cannot be accessed
-(`TestMissingEvidenceIsRefusedAndAbandonedAsCorruptEvidenceIs`). An evidence
-file the store refuses to open as its own, for its type, owner, permissions,
-link count, size or a kernel error, refuses an input update, `--purge` with or
-without `--allow-orphans`, `status` and every lifecycle command with
-`context.state`. The refusal names the context, the entry
-`contexts/<name>/state/mutation.json` and the store's answer, and gives the
-exit: remove that entry beneath the state root, which leaves the evidence
-missing, then `bootwright context delete --name <name> --purge
---allow-orphans`. The deletion never removes an
-entry it cannot verify as its own
-(`TestUnsafeEvidenceIsRefusedNamingItsContextEntryAndExit`). Any other entry
-the deletion's walk cannot verify as its context's own, beneath `secrets/` or
-`desired-state/` among others, refuses `--purge`, with or without
-`--allow-orphans`, with `context.state` naming the context, the entry relative
-to the state root and why: its type, another filesystem, a regular file's link
-count, its owner and mode, a name outside the context's layout, or the
-kernel's answer. Its exit is to remove that entry beneath the state root, then
-repeat `bootwright context delete --name <name> --purge`, adding
-`--allow-orphans` when the deletion abandons what the context owns
-(`TestTheDeletionWalkNamesItsContextEntryAndExit`). A mount point the walk
-never crosses has the same exit except that it is unmounted, never removed,
-because its contents are not the context's
-(`TestAMountPointInAContextTreeIsUnmountedNeverRemoved`). An entry the walk
-reaches without crossing a mount but whose device is not its context's, as a
-btrfs subvolume is, has the exit to unmount it when it is a mount point and
-otherwise to remove it, never removing the contents of a mount
-(`TestAnEntryOnAnotherFilesystemIsUnmountedNeverRemoved`). A live
+(`TestMissingEvidenceIsRefusedAndAbandonedAsCorruptEvidenceIs`). A replaced
+directory, an unsafe file such as `contexts/<name>/state/mutation.json`, or
+a mount point in the tree makes the acknowledged deletion detach the context.
+The plan names the unsafe entry and tells the operator that the directory,
+its contents and its logs stay. The command removes the context's registration
+and releases its controller claims. It reports the outcome `detached`.
+While the directory remains in place, the name cannot be initialized again.
+If the directory is moved aside and the name is explicitly initialized again,
+initialization clears the prior name's logs as it does for any reused name.
+The persisted intent fixes the choice through retries. A verified directory
+whose reservation is missing can be purged only when its inode and birth both
+match and the tree passes the normal deletion checks. A live
 lease refuses under it exactly as it does without it, before the guard reads
 anything. A ready context whose directory is gone from a `contexts`
 container that still verifies is lost: what it owned cannot be listed, so its
@@ -1355,8 +1342,7 @@ it: its confirmation says that its objects cannot be listed, the deletion
 proves the directory still absent, durably marks the context deleting, syncs
 the container, drops its binding and host reservations and removes its
 registry entry, and the result reports the abandonment. An acknowledged
-deletion abandons the objects rather than removing them: it is otherwise the
-same permanent local deletion, it needs `--purge` and ordinary confirmation
+deletion abandons the objects and needs `--purge` and ordinary confirmation
 like any other, its confirmation names the abandonment with
 `bootwright status --context <name>` and `bootwright diff --context <name>` as
 the inventory of the objects it abandons, or says they cannot be listed, its

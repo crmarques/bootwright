@@ -98,18 +98,19 @@ type OwnedObject struct {
 }
 
 type DeletionPlan struct {
-	Context       string
-	Mode          Mode
-	Revision      string
-	Reservations  []string
-	Exclusive     []string
-	Abandons      Abandonment
-	Owned         []OwnedObject
-	Reason        string
-	Lost          bool
-	WorkAreas     []WorkArea
-	Remains       reconciliation.Remains
-	RemainsUnread bool
+	Context         string
+	Mode            Mode
+	Revision        string
+	Reservations    []string
+	Exclusive       []string
+	Abandons        Abandonment
+	Owned           []OwnedObject
+	Reason          string
+	Lost            bool
+	LeavesDirectory bool
+	WorkAreas       []WorkArea
+	Remains         reconciliation.Remains
+	RemainsUnread   bool
 }
 
 type WorkArea struct {

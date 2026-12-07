@@ -274,6 +274,9 @@ func validateRegistryCandidate(r contexts.Registry) error {
 		if record.Mode != contexts.Initializing && record.Mode != contexts.Ready && record.Mode != contexts.Deleting {
 			return state("context status is invalid")
 		}
+		if record.DetachOnDelete && record.Mode != contexts.Deleting {
+			return state("context detachment has no durable deletion intent")
+		}
 		if record.EnvironmentDirectory != "" && !canonicalPath(record.EnvironmentDirectory) || record.Revision != "" && !identifier(record.Revision, "rev-") || record.Revision != "" && record.EnvironmentDirectory == "" {
 			return state("context input provenance is invalid")
 		}

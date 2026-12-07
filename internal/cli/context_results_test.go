@@ -25,6 +25,24 @@ func syntheticContextResults() commandResult {
 	}
 }
 
+func TestDetachedContextReportsItsRetainedDirectory(t *testing.T) {
+	t.Parallel()
+	result := &contexts.DeleteResult{Name: "example", Outcome: "detached", OrphansAbandoned: true}
+	if !validContextDeletion(result) {
+		t.Fatal("the detachment result is refused")
+	}
+	var out, errOut bytes.Buffer
+	if err := writeContextDelete(&out, &errOut, result); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Context detached") || !strings.Contains(out.String(), "Left in place") {
+		t.Fatalf("detachment output = %q", out.String())
+	}
+	if got := strings.Count(errOut.String(), "context.orphaned"); got != 1 {
+		t.Fatalf("detachment printed %d orphan warnings", got)
+	}
+}
+
 func contextInvocations() [][]string {
 	return [][]string{
 		{"context", "init", "--name", "example", "-f", "input"},

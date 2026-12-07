@@ -204,6 +204,7 @@ func TestTheSchemaReflectionNamesAMemberNoRowShowsAndARowNoMemberHas(t *testing.
 func TestEveryOptionalContextRecordMemberIsClassified(t *testing.T) {
 	unused := map[string]string{
 		"Registry.controller":              "No controller has been recorded.",
+		"Context record.detachOnDelete":    "The deletion uses the ordinary verified directory purge.",
 		"Context record.selectionSequence": "The context has no recorded selection head.",
 		"Context record.selectionDigest":   "The context has no recorded selection head.",
 		"Media record.release.family":      "The entry does not declare a distribution family.",

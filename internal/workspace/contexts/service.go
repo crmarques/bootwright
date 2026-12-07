@@ -575,6 +575,8 @@ func deleteAction(plan DeletionPlan) string {
 	custody := " any custodied cluster kubeconfig (export it first with bootwright cluster kubeconfig --context " + plan.Context + " --name <cluster>)"
 	left := retained(plan.WorkAreas) + " (remove the abandoned objects by hand and never use the same context name for a context again, on this controller or on another that shares a provider host)"
 	switch {
+	case plan.LeavesDirectory:
+		return "detach the context and leave its unproved directory in place (" + plan.Reason + ")" + left
 	case plan.Abandons == AbandonsUnlisted && plan.Lost:
 		return "delete with orphaned objects that cannot be listed (" + plan.Reason + ")" + left
 	case plan.Abandons == AbandonsUnlisted:
@@ -651,6 +653,9 @@ func (s Service) Delete(ctx context.Context, request DeleteRequest) (*DeleteResu
 			return err
 		}
 		result = &DeleteResult{Name: record.Name, Outcome: "deleted", OrphansAbandoned: plan.Abandons != AbandonsNone, Abandoned: plan.Owned, ReleasedReservations: plan.Reservations}
+		if plan.LeavesDirectory {
+			result.Outcome = "detached"
+		}
 		if selected.Name == record.Name {
 			if err := s.options.Selection.Clear(ctx, selected); err != nil {
 				return StateError("context was deleted, but its current selection could not be cleared")
@@ -699,7 +704,7 @@ func (s Service) deletionUnder(ctx context.Context, tx Transaction, request Dele
 		return deletionDecision{}, err
 	}
 	decided := deletionDecision{record: record, plan: plan}
-	if recorder.read {
+	if record.Mode == Ready && recorder.read {
 		operations, err := tx.OperationIndex(ctx, record.Name)
 		if err != nil {
 			return deletionDecision{}, err
@@ -738,8 +743,19 @@ func (s Service) confirmDeletion(ctx context.Context, request DeleteRequest) (*d
 // it releases included, before anything asks or changes.
 func (s Service) decideDeletion(ctx context.Context, tx Transaction, record Record, allowOrphans bool) (DeletionPlan, error) {
 	plan := DeletionPlan{Context: record.Name, Mode: record.Mode, Revision: record.Revision, Abandons: AbandonsNone}
+	if record.DetachOnDelete {
+		plan.Abandons, plan.Reason, plan.LeavesDirectory = AbandonsUnlisted, "its directory cannot be removed safely", true
+	}
 	if record.Mode == Ready {
 		if err := s.abandonment(ctx, tx, &plan, allowOrphans); err != nil {
+			return DeletionPlan{}, err
+		}
+	}
+	if record.Mode == Deleting && !record.DetachOnDelete {
+		_, err := tx.MutationState(ctx, record.Name)
+		if allowOrphans && errors.Is(err, ErrUnprovedContextDirectory) {
+			plan.detach(err)
+		} else if err != nil {
 			return DeletionPlan{}, err
 		}
 	}
@@ -754,7 +770,7 @@ func (s Service) decideDeletion(ctx context.Context, tx Transaction, record Reco
 	if plan.WorkAreas, err = tx.InstallerWorkAreas(ctx, record.Name); err != nil {
 		return DeletionPlan{}, err
 	}
-	if record.Mode == Ready && !plan.Lost {
+	if record.Mode == Ready && !plan.Lost && !plan.LeavesDirectory {
 		remains, err := tx.Remains(ctx, record.Name)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return DeletionPlan{}, ctxErr
@@ -777,6 +793,12 @@ func (s Service) abandonment(ctx context.Context, tx Transaction, plan *Deletion
 	name := plan.Context
 	disposition, err := s.disposition(ctx, tx, name)
 	switch {
+	case errors.Is(err, ErrUnprovedContextDirectory):
+		if !allowOrphans {
+			return err
+		}
+		plan.detach(err)
+		return nil
 	case errors.Is(err, ErrLostContext):
 		if !allowOrphans {
 			return err
@@ -819,6 +841,13 @@ func (s Service) abandonment(ctx context.Context, tx Transaction, plan *Deletion
 	}
 	plan.Abandons, plan.Owned = AbandonsOwned, owned
 	return nil
+}
+
+func (plan *DeletionPlan) detach(err error) {
+	plan.Abandons, plan.Reason, plan.LeavesDirectory = AbandonsUnlisted, "its directory cannot be removed safely", true
+	if reported := diagnostics.Of(err); len(reported) != 0 {
+		plan.Reason = reported[0].Message
+	}
 }
 
 // DescribeOwnedObjects shows at most 64 names. The checked result retains the full list.
