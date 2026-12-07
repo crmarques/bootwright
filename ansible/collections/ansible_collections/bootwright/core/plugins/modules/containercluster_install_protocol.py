@@ -35,7 +35,10 @@ options:
   slot:
     description: The installer VIP slot for a C(vip-answered) refusal.
     type: str
-    choices: [api, api-int, ingress]
+    choices:
+      - api
+      - api-int
+      - ingress
     required: false
   identity:
     description:

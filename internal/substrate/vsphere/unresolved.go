@@ -2,8 +2,8 @@ package vsphere
 
 import (
 	"encoding/json"
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )

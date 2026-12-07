@@ -12,7 +12,7 @@ import (
 var mediaRefusalStops = []namedStop{
 	makeNamedStop("tooling-not-installed", "cluster.media-tooling-not-installed", diagnostics.CertaintyPossible, diagnostics.CauseEnvironment,
 		"the published installer did not report the cluster's frozen release",
-		"apply the controller stage to install the pinned release tooling, then repeat the apply",
+		"apply the controller stage to install the frozen installer tooling, then repeat the apply",
 		diagnostics.Exit{Kind: diagnostics.ExitRun, Verb: "apply", Args: []string{"--stage", "controller"}}, waitRepeat),
 	makeNamedStop("build-source-unreachable", "cluster.media-build-source-unreachable", diagnostics.CertaintyPossible, diagnostics.CauseEnvironment,
 		"the installer could not extract the release's base image and fell back to a download",
@@ -53,7 +53,7 @@ func mediaRefusalDiagnostic(execution lifecycle.Execution, request MediaRequest,
 	log := path.Join(request.WorkRoot, ".openshift_install.log")
 	switch refusal.reason {
 	case "tooling-not-installed":
-		return message + " " + request.Release.Version, "run " + execution.ContextCommand("apply", "--stage", "controller") + " to install the pinned release tooling, then run " + repeat
+		return message + " " + request.Release.Version, "run " + execution.ContextCommand("apply", "--stage", "controller") + " to install the frozen installer tooling, then run " + repeat
 	case "build-source-unreachable":
 		return message, "read " + log + " for the failed release read, repair registry trust or mirror content, then run " + repeat
 	case "build-refused":

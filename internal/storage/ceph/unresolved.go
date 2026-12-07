@@ -3,10 +3,10 @@ package ceph
 import (
 	"cmp"
 	"encoding/json"
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"slices"
 	"strconv"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"

@@ -250,7 +250,7 @@ func (o OwnedObject) HeldLife() Life {
 	switch {
 	case len(o.Abandoned) != 0:
 		return LifeAbandoned
-	case o.Retained && o.PreviousRemoval == BlockDone && o.CurrentRemoval.Started == "":
+	case o.Retained && o.PreviousRemoval == BlockDone && !ValidBlockState(o.CurrentRemoval.Started):
 		return LifeRetained
 	case o.Life == LifeAbsent && o.hasHeldStep:
 		return LifeUnproved
@@ -374,14 +374,14 @@ func (o Ownership) readObjectRemovals(rows map[[2]string]*inventoryRow) {
 			}
 			key := [2]string{block.Kind, block.Object}
 			row := rows[key]
-			if row == nil || index != last && row.object.PreviousRemoval != "" {
+			if row == nil || index != last && ValidBlockState(row.object.PreviousRemoval) {
 				continue
 			}
 			state := member.States.Of(block.ID)
 			read := reads[key]
 			if state == BlockPending {
 				read.Pending = true
-			} else if read.Started == "" || inventoryRank(Holding{State: state}) < inventoryRank(Holding{State: read.Started}) {
+			} else if !ValidBlockState(read.Started) || inventoryRank(Holding{State: state}) < inventoryRank(Holding{State: read.Started}) {
 				read.Started = state
 			}
 			reads[key] = read

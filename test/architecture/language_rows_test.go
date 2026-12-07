@@ -69,7 +69,8 @@ func sourceRow(name, firstLine string) (row string, mapped bool) {
 		}
 		return rowRepositoryTool, slices.ContainsFunc(toolDataSuffixes, func(suffix string) bool { return strings.HasSuffix(name, suffix) })
 	case strings.HasPrefix(name, scriptsRoot):
-		return rowShell, firstLine == "#!/bin/sh"
+		return rowShell, firstLine == "#!/bin/sh" ||
+			name == "scripts/capture-host-facts" && firstLine == caseRendererShebang
 	}
 	return "", true
 }
@@ -110,11 +111,12 @@ func firstLineOf(root string) func(string) string {
 // language table: a plugin that is not Python, a script that is not POSIX
 // shell, a tool file that is neither Python nor pinned data, and a script
 // under e2e/ or examples/ other than the bash case renderer or a case
-// workload have no row.
+// workload have no row. The owner-run host facts capture is the named Bash
+// script under scripts/.
 func TestEveryCollectionAndScriptSourceMapsToALanguageRow(t *testing.T) {
 	root := filepath.Join("..", "..")
 	for _, name := range unmappedSources(repositoryFiles(t), firstLineOf(root)) {
-		t.Errorf("%s maps to no row of the specs/architecture.md language table: a collection plugin is a .py file, a script under scripts/ starts with #!/bin/sh, and a file under scripts/tools/ is Python, a Go package of the tools module or pinned data, and the only scripts under e2e/ or examples/ are the case renderer, a bash script directly under e2e/, and case workloads, Python files or #!/bin/bash scripts directly under e2e/<case>/app/", name)
+		t.Errorf("%s maps to no row of the specs/architecture.md language table: a collection plugin is a .py file, a script under scripts/ starts with #!/bin/sh except the host facts capture, and a file under scripts/tools/ is Python, a Go package of the tools module or pinned data. Under e2e/ or examples/, the supported scripts are the Bash case renderer and Python or #!/bin/bash workloads in e2e/<case>/app/", name)
 	}
 }
 

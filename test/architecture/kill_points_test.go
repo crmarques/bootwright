@@ -156,6 +156,8 @@ var killPointRegistry = map[string]string{
 	"operationstore/logs.go:AdapterOutput.publish":              adapterOutputRetry,
 	"operationstore/logs.go:Log.Append":                         `^append <op>/blocks/[^/]+/attempt-\d{6}\.jsonl#`,
 	"operationstore/logs.go:Log.Close":                          `^append <op>/operation\.jsonl#`,
+	"operationstore/logs.go:Log.appendLine":                     `^append <op>/operation\.jsonl#`,
+	"operationstore/logs.go:Log.markDropped":                    `^append <op>/operation\.jsonl#`,
 	"operationstore/logs.go:Store.OpenLog":                      `^ensure <op>/blocks/[^/]+#`,
 	"operationstore/store.go:Store.Claim":                       `^ensure <op>#`,
 	"operationstore/store.go:Store.ClaimAdding":                 `^ensure <op>#`,

@@ -52,7 +52,7 @@ func (result resultWithKind) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 	object := bytes.TrimSpace(encoded.Bytes())
-	if bytes.Equal(object, []byte("null")) {
+	if string(object) == "null" {
 		return object, nil
 	}
 	if len(object) < 2 || object[0] != '{' {

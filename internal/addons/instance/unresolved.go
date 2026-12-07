@@ -2,10 +2,10 @@ package instance
 
 import (
 	"encoding/json"
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"strconv"
 	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	co "github.com/crmarques/bootwright/internal/addons/clusterobjects"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"

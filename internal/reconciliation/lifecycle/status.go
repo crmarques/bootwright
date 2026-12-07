@@ -929,7 +929,7 @@ func inventoryRealization(object reconciliation.OwnedObject, operation operation
 		if current.Started == reconciliation.BlockFailed {
 			return RealizationFailed
 		}
-		if current.Pending && object.PreviousRemoval != "" {
+		if current.Pending {
 			switch object.PreviousRemoval {
 			case reconciliation.BlockRunning, reconciliation.BlockUnknown:
 				return RealizationUnknown
