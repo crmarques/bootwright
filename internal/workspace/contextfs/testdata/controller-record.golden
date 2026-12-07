@@ -28,7 +28,11 @@
       "mode": "reserved",
       "directoryDevice": 0,
       "directoryInode": 0,
-      "directoryBirth": ""
+      "directoryBirth": "",
+      "owner": {
+        "context": "lab",
+        "ownershipId": "ctx-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
     },
     {
       "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",

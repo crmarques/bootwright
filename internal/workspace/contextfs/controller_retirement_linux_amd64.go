@@ -12,14 +12,11 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
+	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
-// retireToolAreas publishes value and retires every sealed tool area no
-// binding in it names and keep does not hold, finishing any retirement an
-// earlier command began. An unsealed area is an unfinished stage's intent and
-// stays. Each step is durable before the next: the entries turn retiring, the
-// directories go, then the entries go.
-func (t *transaction) retireToolAreas(ctx context.Context, stored controllerStored, value prerequisites.HostState, keep func(string) bool, retry string) (controllerStored, error) {
+// retireToolAreas publishes each retirement before removing the directory.
+func (t *transaction) retireToolAreas(ctx context.Context, stored controllerStored, value prerequisites.HostState, ending *toolAreaOwner, keep func(string) bool, retireSealed bool, retry string) (controllerStored, error) {
 	named := map[string]bool{}
 	for _, binding := range value.Bindings {
 		named[binding.Tools] = true
@@ -27,10 +24,31 @@ func (t *transaction) retireToolAreas(ctx context.Context, stored controllerStor
 	areas := slices.Clone(stored.bundles)
 	retiring := false
 	for index, area := range areas {
-		if area.Mode == "sealed" && !named[area.ID] && (keep == nil || !keep(area.ID)) {
-			areas[index].Mode = retiringArea
+		if area.Mode == retiringArea {
+			retiring = true
+			continue
 		}
-		retiring = retiring || areas[index].Mode == retiringArea
+		if named[area.ID] || keep != nil && keep(area.ID) {
+			continue
+		}
+		if area.Mode == "sealed" {
+			if !retireSealed {
+				continue
+			}
+		} else if t.liveToolAreaOwner(area.Owner) && *area.Owner != *ending {
+			continue
+		}
+		if area.Mode == "reserved" {
+			var err error
+			area, err = t.proveInterruptedToolArea(area)
+			if err != nil {
+				return stored, err
+			}
+			area.EmptyOnly = true
+		}
+		area.Mode = retiringArea
+		areas[index] = area
+		retiring = true
 	}
 	data, err := encodeControllerRecord(value, areas, partToolAreas)
 	if err != nil {
@@ -55,6 +73,55 @@ func (t *transaction) retireToolAreas(ctx context.Context, stored controllerStor
 		return stored, err
 	}
 	return t.publishToolAreas(ctx, stored, stored.value, kept, retry)
+}
+
+func (t *transaction) liveToolAreaOwner(owner *toolAreaOwner) bool {
+	if owner == nil {
+		return false
+	}
+	return slices.ContainsFunc(t.registry.Contexts, func(record contexts.Record) bool {
+		return record.Name == owner.Context && record.OwnershipID == owner.OwnershipID && record.Mode != contexts.Deleting
+	})
+}
+
+// A reserved area can survive a crash after mkdir but before attribution.
+// In that case only a private empty directory can be attributed for retirement.
+func (t *transaction) proveInterruptedToolArea(area controllerBundleReservation) (controllerBundleReservation, error) {
+	owner, err := openControllerDirectory(t.root, t.registry)
+	if err != nil {
+		return area, err
+	}
+	defer owner.Close()
+	parent, err := kernel.OpenDirectory(owner, toolAreasName)
+	if errors.Is(err, syscall.ENOENT) {
+		return area, nil
+	}
+	if err != nil {
+		return area, err
+	}
+	defer parent.Close()
+	dir, err := kernel.OpenDirectory(parent, area.ID)
+	if errors.Is(err, syscall.ENOENT) {
+		return area, nil
+	}
+	if err != nil {
+		return area, err
+	}
+	defer dir.Close()
+	if err := kernel.Lock(dir); err != nil {
+		return area, err
+	}
+	entries, err := kernel.DirectoryNames(dir, 1)
+	if err != nil || len(entries) != 0 {
+		return area, state("interrupted controller tool area is not proved empty")
+	}
+	birth, err := directoryBirthOf(dir)
+	if err != nil {
+		return area, err
+	}
+	area.DirectoryDevice, area.DirectoryInode = uint64(dir.Identity.Dev), dir.Identity.Ino
+	area.DirectoryBirth = birth
+	return area, nil
 }
 
 func (t *transaction) publishToolAreas(ctx context.Context, stored controllerStored, value prerequisites.HostState, areas []controllerBundleReservation, retry string) (controllerStored, error) {
@@ -118,9 +185,11 @@ func (t *transaction) removeRetiringAreas(ctx context.Context, areas []controlle
 			return err
 		}
 		defer syscall.Flock(int(held.File.Fd()), syscall.LOCK_UN)
-		remaining := maxBundleEntries
-		if err := emptySetupTree(ctx, parent, area.ID, stat, parent.Identity, 0, &remaining); err != nil {
-			return err
+		if !area.EmptyOnly {
+			remaining := maxBundleEntries
+			if err := emptySetupTree(ctx, parent, area.ID, stat, parent.Identity, 0, &remaining); err != nil {
+				return err
+			}
 		}
 		if err := unlinkVerified(parent, area.ID, held.Identity, true); err != nil {
 			return err
@@ -159,11 +228,12 @@ func (t *lifecycleTransaction) RetireToolAreas(ctx context.Context, current stri
 	} else if bound := slices.IndexFunc(value.Bindings, func(binding prerequisites.ControllerBinding) bool { return binding.Context == t.identity.Name }); bound >= 0 {
 		value.Bindings[bound].Tools = ""
 	}
-	return t.retire(ctx, value)
+	return t.retire(ctx, value, current, true)
 }
 
-func (t *lifecycleTransaction) retire(ctx context.Context, value prerequisites.HostState) error {
-	stored, err := t.base.retireToolAreas(ctx, t.stored, value, func(id string) bool { return t.openArea(id) != nil }, applyRetry(t.identity.Name))
+func (t *lifecycleTransaction) retire(ctx context.Context, value prerequisites.HostState, current string, retireSealed bool) error {
+	keep := func(id string) bool { return id == current || t.openArea(id) != nil }
+	stored, err := t.base.retireToolAreas(ctx, t.stored, value, t.toolAreaOwner(), keep, retireSealed, applyRetry(t.identity.Name))
 	if !slices.Equal(stored.data, t.stored.data) {
 		t.stored = stored
 		t.controller.State = cloneControllerState(stored.value)

@@ -23,6 +23,7 @@ func checkpoints() []checkpoint {
 		checkpointBeforeClientAreaAttribution,
 		checkpointBeforeClientAreaReservation,
 		checkpointBeforeClientAreaSealing,
+		checkpointBeforeClientAreaTakeover,
 		checkpointBeforeContextPublish,
 		checkpointBeforeContextReady,
 		checkpointBeforeContextRmdir,

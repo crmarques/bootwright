@@ -536,7 +536,11 @@ func (t *transaction) dropContextClaims(ctx context.Context, name string) error 
 	value.Reservations = slices.DeleteFunc(value.Reservations, func(reservation infrastructureservices.HostReservation) bool { return reservation.Context == name })
 	// Dropping the binding releases the tool area only it named, so the same
 	// publication begins that area's retirement.
-	current, err := t.retireToolAreas(ctx, stored, value, nil, deletionRetry(name))
+	record, err := t.record(name)
+	if err != nil {
+		return err
+	}
+	current, err := t.retireToolAreas(ctx, stored, value, &toolAreaOwner{Context: name, OwnershipID: record.OwnershipID}, nil, true, deletionRetry(name))
 	if err == nil {
 		t.controllerEvidence = &current
 	}

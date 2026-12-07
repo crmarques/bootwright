@@ -28,6 +28,7 @@ const (
 	checkpointBeforeClientAreaAttribution   checkpoint = "before-client-area-attribution"
 	checkpointBeforeClientAreaReservation   checkpoint = "before-client-area-reservation"
 	checkpointBeforeClientAreaSealing       checkpoint = "before-client-area-sealing"
+	checkpointBeforeClientAreaTakeover      checkpoint = "before-client-area-takeover"
 	checkpointBeforeContextReady            checkpoint = "before-context-ready"
 	checkpointBeforeContextPublish          checkpoint = "before-context-publish"
 	checkpointBeforeContextRmdir            checkpoint = "before-context-rmdir"

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
@@ -136,8 +137,8 @@ func TestAnAreaAnotherBindingNamesStaysUntilItsContextIsDeleted(t *testing.T) {
 }
 
 // A stage that selects no tool names none, so the area its binding named is
-// retired; an area still being published is an unfinished stage's and stays.
-func TestAStageWithoutToolsReleasesItsAreaAndKeepsUnfinishedOnes(t *testing.T) {
+// retired along with its unsealed area.
+func TestAStageWithoutToolsReleasesItsSealedAndUnfinishedAreas(t *testing.T) {
 	t.Parallel()
 	store, record := lifecycleFixture(t)
 	sealedBundleFixture(t, store, record)
@@ -147,9 +148,119 @@ func TestAStageWithoutToolsReleasesItsAreaAndKeepsUnfinishedOnes(t *testing.T) {
 	if err := retireToolAreas(store, "example", ""); err != nil {
 		t.Fatalf("retirement failed: %#v", diagnostics.Of(err))
 	}
-	requireAreas(t, store, clientClosure)
-	if reservation := clientReservation(t, store, clientClosure); reservation.Mode != "attributed" {
-		t.Fatalf("the unfinished area is %+v", reservation)
+	requireAreas(t, store)
+}
+
+func TestAnUnsealedToolAreaChangesOwnerBeforeAnotherContextCanWrite(t *testing.T) {
+	t.Parallel()
+	store, old := lifecycleFixture(t)
+	sealedBundleFixture(t, store, old)
+	_, sources := fixture(t)
+	next := publish(t, store, "other", sources)
+	if err := publishClients(store, clientClosure, false); err != nil {
+		t.Fatalf("first publication failed: %v", diagnostics.Of(err))
+	}
+	store.fail = func(point string) error {
+		if point == string(checkpointBeforeClientAreaTakeover) {
+			return errors.New("synthetic interruption")
+		}
+		return nil
+	}
+	takeover := func(tx lifecycle.Transaction) error {
+		area, err := tx.ClientArea(t.Context(), clientClosure)
+		if err != nil {
+			return err
+		}
+		return area.Write(t.Context(), "another-tool", []byte("fixture"), false)
+	}
+	expectState(t, store.MutateLifecycle(t.Context(), next.Name, takeover))
+	store.fail = nil
+	if area := clientReservation(t, store, clientClosure); area.Owner == nil || area.Owner.OwnershipID != old.OwnershipID {
+		t.Fatalf("interruption changed the owner: %+v", area)
+	}
+	if err := store.MutateLifecycle(t.Context(), next.Name, takeover); err != nil {
+		t.Fatalf("takeover failed: %v", diagnostics.Of(err))
+	}
+	if err := retireToolAreas(store, old.Name, ""); err != nil {
+		t.Fatalf("former owner could not settle: %v", diagnostics.Of(err))
+	}
+	if area := clientReservation(t, store, clientClosure); area.Owner == nil || area.Owner.OwnershipID != next.OwnershipID {
+		t.Fatalf("former owner retired another context's area: %+v", area)
+	}
+	if err := deleteContext(t, store, next); err != nil {
+		t.Fatalf("deleting the current owner failed: %v", diagnostics.Of(err))
+	}
+	requireAreas(t, store)
+}
+
+func interruptToolAreaAttribution(t *testing.T, store *Store) string {
+	t.Helper()
+	store.fail = func(point string) error {
+		if point == string(checkpointAfterClientAreaDirectory) {
+			return errors.New("synthetic interruption")
+		}
+		return nil
+	}
+	expectState(t, publishClients(store, clientClosure, false))
+	store.fail = nil
+	return filepath.Join(store.options.Root, controllerContainer, controllerSubtree, toolAreasName, clientClosure)
+}
+
+func TestAnInterruptedToolAreaKeepsItsOwnerWhileTheDirectoryIsLeased(t *testing.T) {
+	t.Parallel()
+	store, old := lifecycleFixture(t)
+	sealedBundleFixture(t, store, old)
+	path := interruptToolAreaAttribution(t, store)
+	_, sources := fixture(t)
+	next := publish(t, store, "other", sources)
+	dir, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	if err := syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	err = store.MutateLifecycle(t.Context(), next.Name, func(tx lifecycle.Transaction) error {
+		if _, err := tx.ClientArea(t.Context(), clientClosure); err != nil {
+			return err
+		}
+		t.Fatal("attributed an area without its exclusive directory lease")
+		return nil
+	})
+	if err == nil {
+		t.Fatal("the leased area did not refuse takeover")
+	}
+	if area := clientReservation(t, store, clientClosure); area.Mode != "reserved" ||
+		area.Owner == nil || area.Owner.OwnershipID != old.OwnershipID {
+		t.Fatalf("the refused takeover changed the reservation: %+v", area)
+	}
+}
+
+func TestInterruptedToolAreaRetirementNeverRemovesNewContents(t *testing.T) {
+	t.Parallel()
+	store, record := lifecycleFixture(t)
+	sealedBundleFixture(t, store, record)
+	path := interruptToolAreaAttribution(t, store)
+	store.fail = func(point string) error {
+		if point == string(checkpointBeforeToolAreaRemoval) {
+			return errors.New("synthetic interruption")
+		}
+		return nil
+	}
+	expectState(t, retireToolAreas(store, record.Name, ""))
+	store.fail = nil
+	sentinel := filepath.Join(path, "unexpected")
+	want := "unproved content"
+	if err := os.WriteFile(sentinel, []byte(want), 0600); err != nil {
+		t.Fatal(err)
+	}
+	expectState(t, retireToolAreas(store, record.Name, ""))
+	if got, err := os.ReadFile(sentinel); err != nil || string(got) != want {
+		t.Fatalf("retirement changed an unproved file: %q, %v", got, err)
+	}
+	if area := clientReservation(t, store, clientClosure); area.Mode != retiringArea || !area.EmptyOnly {
+		t.Fatalf("the interrupted retirement was lost: %+v", area)
 	}
 }
 

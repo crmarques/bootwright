@@ -251,7 +251,7 @@ func TestControllerRecordMatchesItsGolden(t *testing.T) {
 		{Context: "lab", Kind: "os-install", Service: "node-01", Keys: []string{"path:/srv/lab/node-01.iso", "path:/srv/lab/rhel"}},
 	}
 	areas := []controllerBundleReservation{
-		{ID: strings.Repeat("0", 63) + "1", Mode: "reserved"},
+		{ID: strings.Repeat("0", 63) + "1", Mode: "reserved", Owner: &toolAreaOwner{Context: "lab", OwnershipID: "ctx-" + strings.Repeat("a", 32)}},
 		{ID: sealed, Mode: "sealed", DirectoryDevice: 2049, DirectoryInode: 131080, DirectoryBirth: "b1761490000.000000005"},
 	}
 	data, err := encodeRecord(controllerRecord(value, areas), maxControllerState)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 // requireClientBoundRemedy requires the refusal of a tool area past the bound
@@ -30,12 +31,24 @@ func TestAClientAreaAtTheBoundNamesItsRemedy(t *testing.T) {
 	t.Parallel()
 	store, record := lifecycleFixture(t)
 	sealedBundleFixture(t, store, record)
+	_, sources := fixture(t)
 	for index := 1; index < maxControllerBundles; index++ {
-		if err := publishClients(store, fmt.Sprintf("%064x", index), false); err != nil {
+		name := fmt.Sprintf("owner-%02d", index)
+		publish(t, store, name, sources)
+		if err := store.MutateLifecycle(t.Context(), name, func(tx lifecycle.Transaction) error {
+			_, err := tx.ClientArea(t.Context(), fmt.Sprintf("%064x", index))
+			return err
+		}); err != nil {
 			t.Fatalf("client area %d: %#v", index, diagnostics.Of(err))
 		}
 	}
-	requireClientBoundRemedy(t, publishClients(store, fmt.Sprintf("%064x", maxControllerBundles), true), "the 16 tool areas this host may hold")
+	err := publishClients(store, fmt.Sprintf("%064x", maxControllerBundles), true)
+	requireClientBoundRemedy(t, err, "the 16 tool areas it may hold")
+	for index := 1; index < maxControllerBundles; index++ {
+		if !strings.Contains(diagnostics.Of(err)[0].Message, fmt.Sprintf("(owner-%02d)", index)) {
+			t.Fatalf("refusal did not name the owner of area %d: %v", index, err)
+		}
+	}
 }
 
 // A closure that finds the bound held by sealed areas no binding names

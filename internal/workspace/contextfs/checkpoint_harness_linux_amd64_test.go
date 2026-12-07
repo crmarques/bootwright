@@ -864,6 +864,7 @@ func checkpointScenarios() []checkpointScenario {
 		checkpointReservationScenario(),
 		checkpointControllerRecordScenario(),
 		checkpointClientAreaScenario(),
+		checkpointToolAreaTakeoverScenario(),
 		checkpointToolAreaRetirementScenario(),
 		checkpointRetainedDependenciesScenario(),
 		checkpointMediaAddScenario(),
@@ -976,6 +977,11 @@ func checkpointTraceShapes() map[string]map[checkpoint]int {
 			checkpointBeforeClientAreaAttribution: 1, checkpointBeforeControllerBundleWrite: 1,
 			checkpointAfterControllerBundleCreate: 1, checkpointBeforeControllerBundleRename: 1,
 			checkpointBeforeControllerBundleSync: 1, checkpointBeforeClientAreaSealing: 1,
+		},
+		"tool-area-takeover": {
+			checkpointBeforeClientAreaTakeover: 1, checkpointCreateFile: 1, checkpointWriteFile: 1,
+			checkpointSyncFile: 1, checkpointSyncDirectory: 2, checkpointBeforeControllerRename: 1,
+			checkpointAfterControllerRename: 1,
 		},
 		"tool-area-retirement": {
 			checkpointBeforeToolAreaRetiring: 1, checkpointBeforeToolAreaRemoval: 1, checkpointBeforeToolAreaRelease: 1,
@@ -1820,6 +1826,45 @@ func checkpointClientAreaScenario() checkpointScenario {
 				return fmt.Errorf("published client is %v (%v)", info, err)
 			}
 			return nil
+		},
+	})
+	scenario.reads = checkpointControllerReads
+	return scenario
+}
+
+func checkpointToolAreaTakeoverScenario() checkpointScenario {
+	const successor = "successor"
+	// The directory stays leased throughout the new owner's publication.
+	takeover := func(_ *testing.T, ctx context.Context, store *Store) error {
+		return store.MutateLifecycle(ctx, successor, func(tx lifecycle.Transaction) error {
+			_, err := tx.ClientArea(ctx, clientClosure)
+			return err
+		})
+	}
+	scenario := checkpointLifecycleScenario(checkpointScenario{
+		name: "tool-area-takeover",
+		prepare: func(t *testing.T) *Store {
+			store := checkpointSealedFixture(t)
+			_, sources := fixture(t)
+			publish(t, store, successor, sources)
+			if err := publishClients(store, clientClosure, false); err != nil {
+				t.Fatalf("client publication failed: %#v", diagnostics.Of(err))
+			}
+			return store
+		},
+		operate: takeover,
+		retry:   takeover,
+		settled: func(_ *testing.T, ctx context.Context, store *Store) error {
+			return store.MutateLifecycle(ctx, successor, func(tx lifecycle.Transaction) error {
+				transaction := tx.(*leasedLifecycle).lifecycleTransaction
+				for _, area := range transaction.stored.bundles {
+					if area.ID == clientClosure && area.Mode == "attributed" && area.Owner != nil &&
+						*area.Owner == *transaction.toolAreaOwner() && area.DirectoryBirth != "" {
+						return nil
+					}
+				}
+				return errors.New("the attributed area does not name the successor")
+			})
 		},
 	})
 	scenario.reads = checkpointControllerReads

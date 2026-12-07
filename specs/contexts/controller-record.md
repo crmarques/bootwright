@@ -151,16 +151,14 @@ needs with `bootwright destroy --context <name>` or
 
 There are at most 16 tool areas, a bound of their own that nothing else
 counts toward, each named by the 64-character content digest of the closure
-it holds. Their entries record their mode and physical directory identity. A
-controller stage whose new tool area finds all 16 held first retires every
-area no binding names; one that still finds all 16 held, each named by a binding or still being published, refuses
-with `controller.conflict`, naming that bound, with the remedy to delete a
-context this host no longer needs with
-`bootwright context delete --name <name> --purge`, which retires the tool area
-only it names, or to run this context's controller stage on another controller
-host. It also says that an area still being published names no context and
-that nothing retires it before a controller stage of its exact client closure
-seals it, because a deletion frees no such area (`TestAClientAreaAtTheBoundNamesItsRemedy`,
+it holds. Their entries record their mode and physical directory identity.
+A new reservation first retires the current owner's unused unsealed areas and
+unsealed areas whose owners are gone. At the bound it also retires unused
+sealed areas. If all 16 are still held, `controller.conflict` names the areas
+and the contexts that hold them. The remedy is to complete or replace an
+unfinished area in its owner's controller stage, delete an owner that this
+host no longer needs with `bootwright context delete --name <name> --purge`,
+or run the stage on another controller host (`TestAClientAreaAtTheBoundNamesItsRemedy`,
 `TestAClientAreaAtTheBoundRetiresUnnamedAreasFirst`). One whose tool sources
 would pass 4096 refuses with `controller.conflict`, saying that no command of
 this build frees a retained tool source, and names the two exits: run this
@@ -191,13 +189,16 @@ holding one refuses.
 
 A **tool area** is named by the digest of one exact target client closure and
 writable only inside a lifecycle mutation, which holds the context lease and
-an exclusive lease on the tool directory; the `reserved` entry is that operation's
-durable intent, published before the directory exists. It is content-addressed,
+an exclusive lease on the tool directory. Before the directory exists, the
+`reserved` entry publishes the reserving context's name and `ownershipId`.
+The area is content-addressed,
 so every context selecting the same clients proves the same files and a
 different closure never disturbs them. A second publication records the actual
 directory identity, and an unattributed directory beside a reservation this
 store published is its own interrupted attempt, adoptable only while empty.
-Sealing verifies and syncs the complete tree, makes the closure immutable and
+Taking over an attributed area publishes the new writer's context and
+`ownershipId` under the directory lease before giving it a writable handle.
+Sealing verifies and syncs the complete tree, clears the owner, makes the closure immutable and
 records its digest on the binding of the context that sealed it; a sealed area
 reopens read-only for every later operation and context. An unsealed
 attributed area is completed by an exact replay of the same closure, whose
@@ -211,18 +212,23 @@ published whole but never sealed, or by naming none when it selects no tool.
 In the same lifecycle mutation, under a short exclusive root transaction, it then
 retires every sealed area no binding names, except one the operation itself
 holds open; a context deletion does the same once it drops the context's
-binding. An area still `reserved` or `attributed` is an unfinished stage's
-intent and is never retired, and no other command retires one. Retirement
+binding. An unused `reserved` or `attributed` area retires when its owner
+finishes a stage, reserves a different area, or is deleted. A missing owner
+or a different `ownershipId` for the same name also permits retirement.
+An area held by another live owner stays. Retirement
 publishes the areas' entries as `retiring`, removes each directory after
 proving it is still the attributed one and taking its exclusive directory
 lease, syncs the tools directory, then
 publishes the record without those entries. A `retiring` area is no longer
 held: no read opens it and the view omits it, and a read accepts its directory
-present, partly removed or gone. The next retirement, or a stage whose closure
+present, partly removed or gone. An interrupted reservation can retire only
+as an empty directory, and its `emptyOnly` flag preserves that restriction
+across a retry. The next retirement, or a stage whose closure
 names it, finishes it before anything else
 (`TestAStageRetiresTheAreaNoBindingNames`,
 `TestAnAreaAnotherBindingNamesStaysUntilItsContextIsDeleted`,
-`TestAStageWithoutToolsReleasesItsAreaAndKeepsUnfinishedOnes`,
+`TestAStageWithoutToolsReleasesItsSealedAndUnfinishedAreas`,
+`TestInterruptedToolAreaRetirementNeverRemovesNewContents`,
 `TestAnAreaTheOperationHoldsOpenStays`,
 `TestAnInterruptedRetirementIsFinishedByTheNext`).
 

@@ -63,11 +63,43 @@ type controllerStateRecord struct {
 }
 
 type controllerBundleReservation struct {
-	ID              string `json:"id"`
-	Mode            string `json:"mode"`
-	DirectoryDevice uint64 `json:"directoryDevice"`
-	DirectoryInode  uint64 `json:"directoryInode"`
-	DirectoryBirth  string `json:"directoryBirth"`
+	ID              string         `json:"id"`
+	Mode            string         `json:"mode"`
+	DirectoryDevice uint64         `json:"directoryDevice"`
+	DirectoryInode  uint64         `json:"directoryInode"`
+	DirectoryBirth  string         `json:"directoryBirth"`
+	Owner           *toolAreaOwner `json:"owner,omitempty"`
+	EmptyOnly       bool           `json:"emptyOnly,omitempty"`
+}
+
+type toolAreaOwner struct {
+	Context     string `json:"context"`
+	OwnershipID string `json:"ownershipId"`
+}
+
+func (o *toolAreaOwner) valid() bool {
+	return o != nil && contextName(o.Context) && identifier(o.OwnershipID, "ctx-")
+}
+
+func (r controllerBundleReservation) valid() bool {
+	if !validControllerDigest(r.ID) || !validDirectoryBinding(r.DirectoryDevice, r.DirectoryInode, r.DirectoryBirth) {
+		return false
+	}
+	if r.EmptyOnly {
+		return r.Mode == retiringArea && r.Owner.valid()
+	}
+	switch r.Mode {
+	case "reserved":
+		return r.DirectoryInode == 0 && r.Owner.valid()
+	case "attributed":
+		return r.DirectoryInode != 0 && r.Owner.valid()
+	case "sealed":
+		return r.DirectoryInode != 0 && r.Owner == nil
+	case retiringArea:
+		return r.DirectoryInode != 0 && (r.Owner == nil || r.Owner.valid())
+	default:
+		return false
+	}
 }
 
 // controllerRecord takes the tool area reservations explicitly, so a
@@ -103,16 +135,8 @@ func decodeControllerRecord(data []byte) (prerequisites.HostState, []controllerB
 	if err != nil {
 		return prerequisites.HostState{}, nil, state("controller host evidence is malformed")
 	}
-	if record.ToolAreas == nil || len(record.ToolAreas) > maxControllerBundles {
-		return prerequisites.HostState{}, nil, state("controller tool areas exceed their bounds")
-	}
-	previous := ""
-	for _, area := range record.ToolAreas {
-		attributed := area.Mode == "attributed" || area.Mode == "sealed" || area.Mode == retiringArea
-		if !validControllerDigest(area.ID) || area.ID <= previous || !attributed && area.Mode != "reserved" || !validDirectoryBinding(area.DirectoryDevice, area.DirectoryInode, area.DirectoryBirth) || area.DirectoryInode == 0 && attributed || area.DirectoryInode != 0 && !attributed {
-			return prerequisites.HostState{}, nil, state("controller tool area reservation is invalid")
-		}
-		previous = area.ID
+	if record.ToolAreas == nil {
+		return prerequisites.HostState{}, nil, state("controller tool areas are missing")
 	}
 	value := prerequisites.HostState{Host: host, Bindings: record.Bindings, ToolSources: record.ToolSources, Reservations: record.Reservations}
 	if err := validateControllerState(value, record.ToolAreas); err != nil {
@@ -193,6 +217,16 @@ func validateControllerState(value prerequisites.HostState, areas []controllerBu
 	}
 	if err := validateControllerReservations(value.Reservations); err != nil {
 		return err
+	}
+	if len(areas) > maxControllerBundles {
+		return state("controller tool areas exceed their bounds")
+	}
+	previous := ""
+	for _, area := range areas {
+		if area.ID <= previous || !area.valid() {
+			return state("controller tool area reservation is invalid")
+		}
+		previous = area.ID
 	}
 	return validateControllerBindings(value, areas)
 }
