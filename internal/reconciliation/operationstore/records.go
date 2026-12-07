@@ -175,6 +175,7 @@ type Operation struct {
 	ID                   string                        `json:"id"`
 	Verb                 reconciliation.Verb           `json:"verb"`
 	Context              string                        `json:"context"`
+	OwnershipID          string                        `json:"ownershipId"`
 	Revision             string                        `json:"revision"`
 	InputDigest          string                        `json:"inputDigest"`
 	PlanDigest           string                        `json:"planDigest"`
@@ -466,6 +467,9 @@ func validateOperation(operation Operation) error {
 	}
 	if !reconciliation.ValidOperationID(operation.ID) {
 		return recordError("lifecycle operation identity is invalid")
+	}
+	if !reconciliation.ValidContextOwnershipID(operation.OwnershipID) {
+		return recordError("lifecycle operation context ownership identity is invalid")
 	}
 	if operation.Verb != reconciliation.Apply && operation.Verb != reconciliation.Destroy {
 		return recordError("lifecycle operation verb is invalid")

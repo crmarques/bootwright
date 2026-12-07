@@ -41,6 +41,7 @@ func (o InvocationOutcome) String() string {
 // whose continuation this call was admitted to attempt.
 type ApplyInvocation struct {
 	Sequence    int                              `json:"sequence"`
+	OwnershipID string                           `json:"ownershipId"`
 	Revision    string                           `json:"revision"`
 	EntryPoint  string                           `json:"entryPoint"`
 	Stages      reconciliation.StageSelection    `json:"stages,omitempty"`
@@ -86,6 +87,9 @@ func (s *Store) readInvocations(ctx context.Context) (invocationHistory, []byte,
 		return invocationHistory{}, nil, recordError("apply invocation history has an invalid header")
 	}
 	for i, receipt := range history.Receipts {
+		if receipt.OwnershipID != s.area.ContextOwnershipID() {
+			return invocationHistory{}, nil, recordError("apply invocation history belongs to another context owner")
+		}
 		if err := validateInvocation(receipt, i+1); err != nil {
 			return invocationHistory{}, nil, err
 		}
@@ -95,6 +99,7 @@ func (s *Store) readInvocations(ctx context.Context) (invocationHistory, []byte,
 
 func validateInvocation(receipt ApplyInvocation, sequence int) error {
 	if receipt.Sequence != sequence || receipt.Outcome > InvocationUnknown ||
+		!reconciliation.ValidContextOwnershipID(receipt.OwnershipID) ||
 		!reconciliation.ValidSegment(receipt.Revision) ||
 		(receipt.EntryPoint != "apply" && receipt.EntryPoint != "prepare") ||
 		(receipt.Outcome == InvocationOpen && receipt.Started != receipt.Recorded) {
@@ -140,6 +145,11 @@ func (s *Store) ApplyInvocations(ctx context.Context) ([]ApplyInvocation, error)
 // or the continuation proof. It budgets for the receipt and the plan before
 // either takes space that removal needs.
 func (s *Store) AdmitApplyInvocation(ctx context.Context, receipt ApplyInvocation, operation Operation, plan reconciliation.Plan, fresh bool) (int, error) {
+	owner := s.area.ContextOwnershipID()
+	if !reconciliation.ValidContextOwnershipID(owner) || receipt.OwnershipID != "" && receipt.OwnershipID != owner {
+		return 0, defectError("apply invocation has no matching context ownership identity")
+	}
+	receipt.OwnershipID = owner
 	history, expected, err := s.readInvocations(ctx)
 	if err != nil {
 		return 0, err
@@ -264,7 +274,8 @@ func (s *Store) ApplyInvocationRoom(ctx context.Context, continued string) (bool
 		return err == nil, err
 	}
 	fresh := continued == ""
-	probe := ApplyInvocation{EntryPoint: "apply", Revision: history.Receipts[len(history.Receipts)-1].Revision}
+	last := history.Receipts[len(history.Receipts)-1]
+	probe := ApplyInvocation{EntryPoint: "apply", Revision: last.Revision, OwnershipID: last.OwnershipID}
 	if !fresh {
 		probe.Continued = []string{continued}
 	}

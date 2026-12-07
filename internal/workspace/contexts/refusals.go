@@ -148,6 +148,8 @@ func NoContexts() error {
 // abandons.
 var ErrUnreadableEvidence = errors.New("context mutation evidence is missing, corrupt or unsupported")
 
+var ErrForeignOperationEvidence = errors.New("context operation evidence belongs to another owner")
+
 // unreadableEvidenceRefusal is an update's or a default deletion's refusal
 // over evidence the guard cannot read, naming the one exit that remains.
 func unreadableEvidenceRefusal(code, name string, cause error) error {

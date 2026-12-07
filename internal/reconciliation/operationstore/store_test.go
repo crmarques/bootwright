@@ -64,7 +64,7 @@ func testOperation(t *testing.T, plan reconciliation.Plan) Operation {
 	operation := Operation{
 		Contracts: contracts,
 		Version:   OperationVersion, ID: "op-" + strings.Repeat("ab", 16), Verb: plan.Verb,
-		Context: "example", Revision: "rev-" + strings.Repeat("ef", 16),
+		Context: "example", OwnershipID: "ctx-" + strings.Repeat("c", 32), Revision: "rev-" + strings.Repeat("ef", 16),
 		InputDigest: strings.Repeat("1", 64), PlanDigest: digest, AutomationDigest: strings.Repeat("2", 64),
 		Executable: Executable{Version: "devel", Commit: "abcdef1", SHA256: strings.Repeat("c", 64)},
 		Closure:    &Closure{Digest: strings.Repeat("3", 64), Python: "3.14", Ansible: "2.21.4"},
@@ -223,6 +223,38 @@ func TestRegisterRoundTripsItsRecords(t *testing.T) {
 	states, err := fresh.BlockStates(ctx, operation.ID, plan)
 	if err != nil || states["alpha"] != reconciliation.BlockPending || states["bravo"] != reconciliation.BlockPending {
 		t.Fatalf("initial block states = %v (%v)", states, err)
+	}
+}
+
+func TestAnOperationFromAnotherOwnerCannotSupplyItsPlan(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, area := newStore(t)
+	plan := testPlan(t, "alpha")
+	operation := testOperation(t, plan)
+	if err := registerFixture(store, ctx, operation, plan); err != nil {
+		t.Fatal(err)
+	}
+	operation.OwnershipID = "ctx-" + strings.Repeat("a", 32)
+	if err := registerFixture(store, ctx, operation, plan); !refusedAs(err, operationsDefect.Code) {
+		t.Fatalf("foreign registration = %+v", diagnostics.Of(err))
+	}
+	foreign, err := encode(operation, MaxOperationBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	area.files[store.operationPath(operation.ID)] = foreign
+	if _, err := store.ReadPlan(ctx, operation.ID); !refusedAsRecord(err) {
+		t.Fatalf("the foreign operation supplied its plan: %+v", diagnostics.Of(err))
+	}
+	root := testOperation(t, plan)
+	root.ID = "op-" + strings.Repeat("cd", 16)
+	before := maps.Clone(area.files)
+	if err := registerFixture(store, ctx, root, plan); !refusedAsRecord(err) {
+		t.Fatalf("a new root adopted the foreign head into history: %+v", diagnostics.Of(err))
+	}
+	if !reflect.DeepEqual(area.files, before) {
+		t.Fatal("a refused registration changed the context's records")
 	}
 }
 

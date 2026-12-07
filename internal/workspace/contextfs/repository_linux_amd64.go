@@ -778,7 +778,7 @@ func verifyContextMapping(ctx context.Context, root *directory, record contexts.
 	if record.DirectoryInode != 0 && !dir.Recorded(record.DirectoryInode) {
 		return 0, contextDamage(ctx, record.Name, entry, state("context directory was replaced"), replacedContextRemediation)
 	}
-	if err := verifyReservation(ctx, dir, record.Name); err != nil {
+	if err := verifyReservation(ctx, dir, record); err != nil {
 		return 0, reservationDamage(ctx, record.Name, err)
 	}
 	config, err := readBounded(ctx, dir, "context.yaml", maxRecord, true)
@@ -860,7 +860,7 @@ func (e *reservationFailure) Error() string { return e.failure.Error() }
 
 func (e *reservationFailure) Unwrap() error { return e.failure }
 
-func verifyReservation(ctx context.Context, dir *directory, name string) error {
+func verifyReservation(ctx context.Context, dir *directory, expected contexts.Record) error {
 	runtime, err := kernel.OpenDirectory(dir, "state")
 	if err != nil {
 		return &reservationFailure{state("context reservation directory is missing or unsafe"), "state", err}
@@ -874,7 +874,7 @@ func verifyReservation(ctx context.Context, dir *directory, name string) error {
 	if err := decodeRecord(data, maxRecord, &record); err != nil {
 		return &reservationFailure{err, "state/reservation.json", err}
 	}
-	if err := validateReservation(record, name); err != nil {
+	if err := validateReservation(record, expected); err != nil {
 		return &reservationFailure{err, "state/reservation.json", err}
 	}
 	return nil
@@ -1343,15 +1343,15 @@ func (t *transaction) admitLease(ctx context.Context, dir *directory, name strin
 	if err != nil {
 		return err
 	}
+	if err := verifyReservation(ctx, dir, record); err != nil {
+		return err
+	}
 	if record.DirectoryInode != 0 && !t.shared && !t.deferCollection {
 		if err := t.store.collectContextStages(ctx, dir, true); err != nil {
 			return err
 		}
 	}
-	if err := verifyContextLayout(ctx, dir); err != nil {
-		return err
-	}
-	return verifyReservation(ctx, dir, name)
+	return verifyContextLayout(ctx, dir)
 }
 
 type expectedRegistry struct {
@@ -1573,8 +1573,8 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 				return err
 			}
 		}
-		if next.DirectoryDevice != prior.DirectoryDevice || next.DirectoryInode != prior.DirectoryInode || next.SecretStoreType != prior.SecretStoreType {
-			return state("context directory identity or secret implementation cannot change")
+		if next.OwnershipID != prior.OwnershipID || next.DirectoryDevice != prior.DirectoryDevice || next.DirectoryInode != prior.DirectoryInode || next.SecretStoreType != prior.SecretStoreType {
+			return state("context ownership, directory identity or secret implementation cannot change")
 		}
 		if prior.Revision != "" && next.Revision == "" {
 			return state("context replacement cannot discard its selected input")

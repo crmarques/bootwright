@@ -248,14 +248,29 @@ func TestApplyInvocationRoomTellsTheLedgerLimitBeforeAdmissionDoes(t *testing.T)
 		}
 		return machines
 	}
-	count := (MaxInvocationHistoryBytes - 4096) / 10
-	for {
-		padded(1, func(receipt *ApplyInvocation) { receipt.Machines = names(count) })
-		size := len(area.files[ApplyInvocationRecordPath])
-		if size > MaxInvocationHistoryBytes-300 {
-			break
-		}
-		count += (MaxInvocationHistoryBytes - 100 - size) / 10
+	padded(1, func(receipt *ApplyInvocation) { receipt.Machines = names(1) })
+	oneMachine := len(area.files[ApplyInvocationRecordPath])
+	history, _, err := store.readInvocations(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := ApplyInvocation{EntryPoint: "apply", Revision: request.Revision, OwnershipID: operation.OwnershipID}
+	if err := nextReceipt(&history, probe, receipts[0].Started, true); err != nil {
+		t.Fatal(err)
+	}
+	twoReceipts, err := encodeLedger(history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Leave enough space for the old probe, whose empty owner undercounted
+	// the next receipt, but too little for the real receipt.
+	target := MaxInvocationHistoryBytes - len(twoReceipts) + len(operation.OwnershipID)/2
+	count := 1 + target/len(`"m000000",`)
+	padded(1, func(receipt *ApplyInvocation) { receipt.Machines = names(count) })
+	used := len(area.files[ApplyInvocationRecordPath])
+	newReceiptBytes := len(twoReceipts) - oneMachine
+	if used+newReceiptBytes <= MaxInvocationHistoryBytes || used+newReceiptBytes-len(operation.OwnershipID) > MaxInvocationHistoryBytes {
+		t.Fatalf("fixture did not leave the exact owner accounting margin: used %d, next %d", used, newReceiptBytes)
 	}
 	if room, err := store.ApplyInvocationRoom(ctx, ""); err != nil || room {
 		t.Fatalf("room beside a ledger of %d bytes = %t (%v)", len(area.files[ApplyInvocationRecordPath]), room, err)

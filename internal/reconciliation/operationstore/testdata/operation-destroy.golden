@@ -3,6 +3,7 @@
   "id": "op-cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
   "verb": "destroy",
   "context": "example",
+  "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
   "revision": "rev-efefefefefefefefefefefefefefefef",
   "inputDigest": "1111111111111111111111111111111111111111111111111111111111111111",
   "planDigest": "1cfcaec32cf9f323091995b3371fbecdf06ae1ea489ae93eacc040833db52e24",

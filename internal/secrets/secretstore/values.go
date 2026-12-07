@@ -7,9 +7,10 @@ import (
 )
 
 type Context struct {
-	Name     string `json:"name"`
-	Mode     string `json:"mode"`
-	Revision string `json:"-"`
+	Name        string `json:"name"`
+	Mode        string `json:"mode"`
+	Revision    string `json:"-"`
+	OwnershipID string `json:"-"`
 }
 
 type ContextSnapshot struct {

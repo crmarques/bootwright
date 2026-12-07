@@ -329,16 +329,16 @@ func (s *Store) readLifecycleContext(ctx context.Context, root *directory, regis
 		return err
 	}
 	view := &lifecycleView{
-		identity:   lifecycle.ContextIdentity{Name: record.Name, Revision: record.Revision, Mode: string(record.Mode), Incarnation: born},
+		identity:   lifecycle.ContextIdentity{Name: record.Name, OwnershipID: record.OwnershipID, Revision: record.Revision, Mode: string(record.Mode), Incarnation: born},
 		inputs:     inputs,
 		controller: controllerView,
 		evidence:   evidence,
-		operations: &operationArea{store: s, subtree: "operations", context: dir, name: record.Name, active: live, readOnly: true},
-		logs:       &operationArea{store: s, subtree: operationLogs, context: dir, name: record.Name, active: live, readOnly: true, logged: true},
+		operations: &operationArea{store: s, subtree: "operations", context: dir, name: record.Name, owner: record.OwnershipID, active: live, readOnly: true},
+		logs:       &operationArea{store: s, subtree: operationLogs, context: dir, name: record.Name, owner: record.OwnershipID, active: live, readOnly: true, logged: true},
 		revision:   retainedReader(root, record, inputs, live),
 		capacity:   inputCapacityReader(dir, record, live),
 	}
-	runs := &operationArea{store: s, subtree: runsSubtree, context: dir, name: record.Name, active: live, readOnly: mode != lifecycleBoundedRun, logged: true}
+	runs := &operationArea{store: s, subtree: runsSubtree, context: dir, name: record.Name, owner: record.OwnershipID, active: live, readOnly: mode != lifecycleBoundedRun, logged: true}
 	if mode != lifecycleSnapshotRead {
 		view.leaseMode = syscall.LOCK_SH
 		if err := syscall.Flock(int(root.File.Fd()), syscall.LOCK_UN); err != nil {
@@ -365,10 +365,14 @@ func (t *transaction) Remains(ctx context.Context, name string) (reconciliation.
 	if dir == nil || t.store.options.Operations == nil {
 		return nil, nil
 	}
+	record, err := t.record(name)
+	if err != nil {
+		return nil, err
+	}
 	active := true
 	defer func() { active = false }()
 	live := func() bool { return active }
-	records := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, active: live, readOnly: true}
+	records := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, owner: record.OwnershipID, active: live, readOnly: true}
 	logs := &operationArea{store: t.store, subtree: operationLogs, context: dir, name: name, active: live, readOnly: true, logged: true}
 	return lifecycle.LastRemains(ctx, t.store.options.Operations(records, logs))
 }
@@ -381,10 +385,14 @@ func (t *transaction) OwnedObjects(ctx context.Context, name string) ([]contexts
 	if _, read := t.indexes[name]; !read || dir == nil {
 		return nil, state("the owned inventory is read only with the context's mutation evidence")
 	}
+	record, err := t.record(name)
+	if err != nil {
+		return nil, err
+	}
 	active := true
 	defer func() { active = false }()
 	live := func() bool { return active }
-	records := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, active: live, readOnly: true}
+	records := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, owner: record.OwnershipID, active: live, readOnly: true}
 	logs := &operationArea{store: t.store, subtree: operationLogs, context: dir, name: name, active: live, readOnly: true, logged: true}
 	makeStore := t.store.options.Operations
 	if makeStore == nil {
@@ -392,6 +400,9 @@ func (t *transaction) OwnedObjects(ctx context.Context, name string) ([]contexts
 	}
 	inventory, err := lifecycle.ReadInventory(ctx, makeStore(records, logs))
 	if err != nil {
+		if errors.Is(err, operationstore.ErrForeignOwner) {
+			return nil, errors.Join(contexts.ErrForeignOperationEvidence, err)
+		}
 		if operationstore.RecordUnreadable(err) || slices.ContainsFunc(diagnostics.Of(err), func(reported diagnostics.Diagnostic) bool {
 			return reported.Cause == diagnostics.CauseRecords && reported.Recovery == diagnostics.RecoveryAbandonContext ||
 				reported.Code == "records.plan-invalid" || reported.Code == "records.plan-too-large"
@@ -425,18 +436,26 @@ func (t *transaction) CurrentOperation(ctx context.Context, name string) (*conte
 	if err := json.Unmarshal(data, &index); err != nil || index.Current == "" {
 		return nil, err
 	}
+	record, err := t.record(name)
+	if err != nil {
+		return nil, err
+	}
 	active := true
 	defer func() { active = false }()
 	area := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, active: func() bool { return active }, readOnly: true}
-	record, found, err := area.Read(ctx, path.Join(index.Current, "operation.json"), operationstore.MaxOperationBytes)
+	operationBytes, found, err := area.Read(ctx, path.Join(index.Current, "operation.json"), operationstore.MaxOperationBytes)
 	if err != nil || !found {
 		return nil, errors.Join(err, state("the current operation record is absent"))
 	}
 	var operation operationstore.Operation
-	if err := json.Unmarshal(record, &operation); err != nil {
+	if err := json.Unmarshal(operationBytes, &operation); err != nil {
 		return nil, err
 	}
-	if operation.ID != index.Current || operation.Verb != reconciliation.Apply && operation.Verb != reconciliation.Destroy || !reconciliation.ValidOperationState(operation.State) {
+	if reconciliation.ValidContextOwnershipID(operation.OwnershipID) && operation.OwnershipID != record.OwnershipID {
+		return nil, errors.Join(contexts.ErrForeignOperationEvidence, contexts.StateErrorWithRemediation("the current operation belongs to another context owner",
+			"report the mismatch with the context's registry entry and operation record"))
+	}
+	if operation.OwnershipID != record.OwnershipID || operation.ID != index.Current || operation.Verb != reconciliation.Apply && operation.Verb != reconciliation.Destroy || !reconciliation.ValidOperationState(operation.State) {
 		return nil, state("the current operation record does not name the operation its index names")
 	}
 	current := &contexts.CurrentOperation{Operation: operation.ID, Verb: string(operation.Verb), State: string(operation.State),
@@ -538,13 +557,13 @@ func (s *Store) mutateLifecycle(ctx context.Context, name string, admit func(lif
 		active := true
 		tx := &lifecycleTransaction{
 			lifecycleView: lifecycleView{
-				identity:   lifecycle.ContextIdentity{Name: record.Name, Revision: record.Revision, Mode: string(record.Mode), Incarnation: born},
+				identity:   lifecycle.ContextIdentity{Name: record.Name, OwnershipID: record.OwnershipID, Revision: record.Revision, Mode: string(record.Mode), Incarnation: born},
 				inputs:     inputs,
 				controller: controllerView,
 				evidence:   evidence,
 				leaseMode:  syscall.LOCK_EX,
-				operations: &operationArea{store: s, subtree: "operations", context: dir, name: record.Name, active: func() bool { return active }, cached: true},
-				logs:       &operationLogArea{&operationArea{store: s, subtree: operationLogs, context: dir, name: record.Name, active: func() bool { return active }, logged: true}},
+				operations: &operationArea{store: s, subtree: "operations", context: dir, name: record.Name, owner: record.OwnershipID, active: func() bool { return active }, cached: true},
+				logs:       &operationLogArea{&operationArea{store: s, subtree: operationLogs, context: dir, name: record.Name, owner: record.OwnershipID, active: func() bool { return active }, logged: true}},
 				capacity:   inputCapacityReader(dir, record, func() bool { return active }),
 			},
 			base: t, stored: stored, context: dir, record: record,
@@ -581,8 +600,8 @@ func (l *leasedLifecycle) admit(ctx context.Context, check func(lifecycle.View) 
 	defer func() { active = false }()
 	live := func() bool { return active }
 	view := l.lifecycleView
-	view.operations = &operationArea{store: t.store, subtree: "operations", context: l.context, name: l.record.Name, active: live, readOnly: true}
-	view.logs = &operationArea{store: t.store, subtree: operationLogs, context: l.context, name: l.record.Name, active: live, readOnly: true, logged: true}
+	view.operations = &operationArea{store: t.store, subtree: "operations", context: l.context, name: l.record.Name, owner: l.record.OwnershipID, active: live, readOnly: true}
+	view.logs = &operationArea{store: t.store, subtree: operationLogs, context: l.context, name: l.record.Name, owner: l.record.OwnershipID, active: live, readOnly: true, logged: true}
 	view.revision = retainedReader(t.root, l.record, view.inputs, live)
 	var bundles openedBundles
 	defer bundles.closeAll()

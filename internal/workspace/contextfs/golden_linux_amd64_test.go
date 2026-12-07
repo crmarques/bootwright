@@ -147,15 +147,16 @@ func TestWorkspaceRecordsMatchTheirGoldens(t *testing.T) {
 		input       = "/home/operator/platform"
 		environment = "/home/operator/platform/environments/lab"
 		revision    = "rev-0123456789abcdef0123456789abcdef"
+		owner       = "ctx-0123456789abcdef0123456789abcdef"
 	)
 	populated := emptyRegistry()
 	populated.Contexts = []contexts.Record{
 		// An interrupted init holds no input and no directory yet.
-		{Name: "edge", Mode: contexts.Initializing, SecretStoreType: "local-keyring"},
-		{Name: "lab", EnvironmentDirectory: environment, Revision: revision, Mode: contexts.Ready,
+		{Name: "edge", OwnershipID: "ctx-" + strings.Repeat("1", 32), Mode: contexts.Initializing, SecretStoreType: "local-keyring"},
+		{Name: "lab", OwnershipID: owner, EnvironmentDirectory: environment, Revision: revision, Mode: contexts.Ready,
 			SecretStoreType: "local-keyring", DirectoryDevice: 2049, DirectoryInode: 131074,
 			SelectionSequence: 1, SelectionDigest: strings.Repeat("c", 64)},
-		{Name: "retired", EnvironmentDirectory: environment, Revision: "rev-fedcba9876543210fedcba9876543210",
+		{Name: "retired", OwnershipID: "ctx-" + strings.Repeat("2", 32), EnvironmentDirectory: environment, Revision: "rev-fedcba9876543210fedcba9876543210",
 			Mode: contexts.Deleting, SecretStoreType: "local-keyring", DirectoryDevice: 2049, DirectoryInode: 131075,
 			SelectionSequence: 1, SelectionDigest: strings.Repeat("d", 64)},
 	}
@@ -179,7 +180,7 @@ func TestWorkspaceRecordsMatchTheirGoldens(t *testing.T) {
 	}
 
 	receipt := selectionReceipt{Version: SelectionReceiptVersion, Incarnation: "2049:131074:b1795950000.000000000",
-		Sequence: 1, Revision: revision, Recorded: "2026-11-29T12:00:00Z"}
+		OwnershipID: owner, Sequence: 1, Revision: revision, Recorded: "2026-11-29T12:00:00Z"}
 	data, err := encodeRecord(receipt, maxSelectionReceipt)
 	if err != nil {
 		t.Fatal(err)
@@ -187,17 +188,17 @@ func TestWorkspaceRecordsMatchTheirGoldens(t *testing.T) {
 	matchesGolden(t, "desired-selection-receipt", data, true)
 	var selection selectionReceipt
 	if err := decodeRecord(data, maxSelectionReceipt, &selection); err != nil || selection != receipt ||
-		!validSelectionReceipt(selection, receipt.Incarnation, 1, revision) {
+		!validSelectionReceipt(selection, receipt.Incarnation, owner, 1, revision) {
 		t.Fatalf("selection receipt read back as %+v (%v)", selection, err)
 	}
 
-	data, err = encodeRecord(reservation{Version: ReservationVersion, Name: "lab"}, maxRecord)
+	data, err = encodeRecord(reservation{Version: ReservationVersion, Name: "lab", OwnershipID: owner}, maxRecord)
 	if err != nil {
 		t.Fatal(err)
 	}
 	matchesGolden(t, "reservation", data, true)
 	var reserved reservation
-	if err := decodeRecord(data, maxRecord, &reserved); err != nil || validateReservation(reserved, "lab") != nil {
+	if err := decodeRecord(data, maxRecord, &reserved); err != nil || validateReservation(reserved, populated.Contexts[1]) != nil {
 		t.Fatalf("the reservation read back as %+v (%v)", reserved, err)
 	}
 

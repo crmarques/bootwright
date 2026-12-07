@@ -15,9 +15,9 @@ func (s *Store) checkLinks(ctx context.Context, operation Operation) error {
 			if operation.Restores != published {
 				return defectError("a restoring apply must restore the previously published operation")
 			}
-		} else if operation.Predecessor == "" {
+		} else if operation.Predecessor == "" && published == "" {
 			return nil
-		} else if operation.Predecessor != published {
+		} else if operation.Predecessor != "" && operation.Predecessor != published {
 			return defectError("an additive apply must add to the previously published apply")
 		}
 	}
@@ -33,7 +33,7 @@ func (s *Store) checkLinks(ctx context.Context, operation Operation) error {
 			if !RestoresApply(current, operation.Predecessor) {
 				return defectError("a restoring apply must restore a completed staged destroy of its predecessor")
 			}
-		} else if current.Verb != reconciliation.Apply {
+		} else if operation.Predecessor != "" && current.Verb != reconciliation.Apply {
 			return defectError("an additive apply must add to the previously published apply")
 		}
 		return nil

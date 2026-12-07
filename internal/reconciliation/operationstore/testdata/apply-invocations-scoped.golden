@@ -3,6 +3,7 @@
   "receipts": [
     {
       "sequence": 1,
+      "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
       "revision": "rev-efefefefefefefefefefefefefefefef",
       "entryPoint": "apply",
       "machines": [
@@ -18,6 +19,7 @@
     },
     {
       "sequence": 2,
+      "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
       "revision": "rev-efefefefefefefefefefefefefefefef",
       "entryPoint": "prepare",
       "preparation": {

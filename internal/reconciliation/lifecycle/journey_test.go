@@ -368,6 +368,8 @@ func (a *memoryArea) RemoveRecord(ctx context.Context, target string, expected [
 
 func (a *memoryArea) Location() string { return "/var/lib/bootwright/contexts/lab/state/operations" }
 
+func (a *memoryArea) ContextOwnershipID() string { return "ctx-cccccccccccccccccccccccccccccccc" }
+
 func (a *memoryArea) Reference() string { return "contexts/lab/state/operations" }
 
 // testWorkspace is one context's durable state: its evidence, reservations and

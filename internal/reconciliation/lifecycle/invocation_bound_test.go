@@ -31,7 +31,8 @@ func fillLedgerTo(t *testing.T, h *harness, count int) []byte {
 	records := make([]operationstore.ApplyInvocation, count)
 	for index := range records {
 		records[index] = operationstore.ApplyInvocation{
-			Sequence: index + 1, Revision: "rev-example", EntryPoint: "apply", Outcome: operationstore.InvocationSucceeded,
+			OwnershipID: h.workspace.area.ContextOwnershipID(),
+			Sequence:    index + 1, Revision: "rev-example", EntryPoint: "apply", Outcome: operationstore.InvocationSucceeded,
 			Started: "2026-11-29T00:00:00Z", Recorded: "2026-11-29T00:00:00Z",
 		}
 	}

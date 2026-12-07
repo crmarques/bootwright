@@ -83,6 +83,46 @@ func registerDoneUnder(ctx context.Context, t *testing.T, store *operationstore.
 	}
 }
 
+func TestContextCannotPurgeAForeignOperationUnderEitherAcknowledgement(t *testing.T) {
+	t.Parallel()
+	services, repository, input, root := contextFixture(t)
+	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
+	ctx := t.Context()
+	id := "op-" + strings.Repeat("aa", 16)
+	var owner string
+	if err := repository.MutateLifecycle(ctx, "alpha", func(tx lifecycle.Transaction) error {
+		identity := tx.Identity()
+		owner = identity.OwnershipID
+		store := operationstore.New(tx.Operations(), tx.Logs(), exitStamp)
+		registerDoneUnder(ctx, t, store, identity.Revision, inputDigestOf(tx.Inputs()), id, "", exitPlan(t))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	directory := filepath.Join(root, "contexts", "alpha")
+	path := filepath.Join(directory, "state", "operations", id, "operation.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign := strings.Replace(string(data), `"ownershipId":"`+owner+`"`, `"ownershipId":"ctx-0123456789abcdef0123456789abcdef"`, 1)
+	if owner == "" || foreign == string(data) {
+		t.Fatal("the operation had no context owner to replace")
+	}
+	if err := os.WriteFile(path, []byte(foreign), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, allow := range [][]string{nil, {"--allow-orphans"}} {
+		args := append([]string{"context", "delete", "--name", "alpha", "--purge", "--yes"}, allow...)
+		if code, output := outputRun(t, services, args...); code == 0 || !strings.Contains(humanContent(output), humanContent("belongs to another context owner")) {
+			t.Fatalf("purge with flags %v = exit %d, %s", allow, code, output)
+		}
+		if retained, err := os.ReadFile(path); err != nil || string(retained) != foreign {
+			t.Fatalf("purge changed the foreign operation: %s (%v)", retained, err)
+		}
+	}
+}
+
 func admitFixtureApply(ctx context.Context, t *testing.T, store *operationstore.Store, operation operationstore.Operation, plan reconciliation.Plan) context.Context {
 	t.Helper()
 	sequence, err := store.AdmitApplyInvocation(ctx, operationstore.ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision}, operation, plan, true)

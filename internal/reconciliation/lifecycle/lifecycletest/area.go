@@ -23,7 +23,9 @@ func newArea(reference, location string) *area {
 	return &area{files: map[string][]byte{}, directories: map[string]bool{}, reference: reference, location: location}
 }
 
-func (a *area) Location() string  { return a.location }
+func (a *area) Location() string           { return a.location }
+func (a *area) ContextOwnershipID() string { return "ctx-cccccccccccccccccccccccccccccccc" }
+
 func (a *area) Reference() string { return a.reference }
 
 func (a *area) Read(ctx context.Context, target string, maximum int) ([]byte, bool, error) {

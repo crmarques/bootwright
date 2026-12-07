@@ -516,6 +516,24 @@ func TestDefaultLogLinesPrintADateLine(t *testing.T) {
 	}
 }
 
+func TestLogsRefusesARetainedOperationFromAnotherOwner(t *testing.T) {
+	f := newFixture(t, "dns")
+	f.start("dns")
+	f.log("operation.jsonl", record("09:00:00", "opened", "", ""))
+	f.write("blocks/dns/attempt-000001.output", "foreign retained output\n")
+	target := operationID + "/operation.json"
+	recorded := string(f.ws.records.files[target])
+	owner := f.ws.records.ContextOwnershipID()
+	f.ws.records.files[target] = []byte(strings.Replace(recorded, `"ownershipId":"`+owner+`"`,
+		`"ownershipId":"ctx-0123456789abcdef0123456789abcdef"`, 1))
+	for _, raw := range []bool{false, true} {
+		shown, err := f.service(nil).Show(f.ctx, Selection{Context: "lab", Block: "dns", Raw: raw})
+		if shown != nil || !errors.Is(err, operationstore.ErrForeignOwner) {
+			t.Fatalf("raw=%t exposed a foreign log: %+v (%v)", raw, shown, err)
+		}
+	}
+}
+
 func TestLogsReadsAnOperationWhoseRecordsDoNotDecode(t *testing.T) {
 	for _, test := range []struct {
 		name, record string

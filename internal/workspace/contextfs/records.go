@@ -25,8 +25,9 @@ const (
 )
 
 type reservation struct {
-	Version int    `json:"version"`
-	Name    string `json:"name"`
+	Version     int    `json:"version"`
+	Name        string `json:"name"`
+	OwnershipID string `json:"ownershipId"`
 }
 
 type manifest struct {
@@ -233,10 +234,18 @@ func validateRegistryCandidate(r contexts.Registry) error {
 		return state("controller store descriptor is invalid")
 	}
 	previous := ""
+	owners := make(map[string]struct{}, len(r.Contexts))
 	for _, record := range r.Contexts {
 		if !contextName(record.Name) || record.Name <= previous {
 			return state("context name is invalid or unordered")
 		}
+		if !identifier(record.OwnershipID, "ctx-") {
+			return state("context ownership identity is missing or malformed")
+		}
+		if _, duplicated := owners[record.OwnershipID]; duplicated {
+			return state("context ownership identity is duplicated")
+		}
+		owners[record.OwnershipID] = struct{}{}
 		if !contextName(record.SecretStoreType) {
 			return state("context secret store type is invalid")
 		}
@@ -259,8 +268,9 @@ func validateRegistryCandidate(r contexts.Registry) error {
 	return nil
 }
 
-func validateReservation(r reservation, name string) error {
-	if r.Version != ReservationVersion || !contextName(r.Name) || name != "" && r.Name != name {
+func validateReservation(r reservation, expected contexts.Record) error {
+	if r.Version != ReservationVersion || !contextName(r.Name) || !identifier(r.OwnershipID, "ctx-") ||
+		r.Name != expected.Name || r.OwnershipID != expected.OwnershipID {
 		return state("context reservation contradicts its identity")
 	}
 	return nil

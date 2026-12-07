@@ -72,6 +72,12 @@ func decodeRegistry(data []byte, maximum int, target *contexts.Registry) error {
 	}
 	var record registryRecord
 	if err := decodeRecord(data, maximum, &record); err != nil {
+		for _, context := range record.Contexts {
+			if context.OwnershipID == "" {
+				return contexts.StateErrorWithRemediation("the context registry is missing a required ownership identity",
+					"if an earlier Bootwright build created this store, use it to finish or remove its contexts; otherwise report the unreadable registry")
+			}
+		}
 		return err
 	}
 	*target = contexts.Registry{Version: record.Version, Contexts: record.Contexts}

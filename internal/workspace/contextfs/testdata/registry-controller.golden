@@ -3,6 +3,7 @@
   "contexts": [
     {
       "name": "edge",
+      "ownershipId": "ctx-11111111111111111111111111111111",
       "environmentDirectory": "",
       "revision": "",
       "mode": "initializing",
@@ -12,6 +13,7 @@
     },
     {
       "name": "lab",
+      "ownershipId": "ctx-0123456789abcdef0123456789abcdef",
       "environmentDirectory": "/home/operator/platform/environments/lab",
       "revision": "rev-0123456789abcdef0123456789abcdef",
       "mode": "ready",
@@ -23,6 +25,7 @@
     },
     {
       "name": "retired",
+      "ownershipId": "ctx-22222222222222222222222222222222",
       "environmentDirectory": "/home/operator/platform/environments/lab",
       "revision": "rev-fedcba9876543210fedcba9876543210",
       "mode": "deleting",

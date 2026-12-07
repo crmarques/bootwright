@@ -532,7 +532,11 @@ func TestInitializingRecoveryNeverAdoptsAForeignFinalDirectoryOrStage(t *testing
 				}
 				entry := filepath.Join(parent, "pending")
 				if shape != "empty-final" {
-					entry = filepath.Join(parent, initializationStagePrefix("pending")+strings.Repeat("a", 32))
+					registry, _, err := store.View(ctx)
+					if err != nil || len(registry.Contexts) != 1 {
+						t.Fatalf("the pending reservation was not recorded: %+v (%v)", registry, err)
+					}
+					entry = filepath.Join(parent, initializationStagePrefix(registry.Contexts[0])+strings.Repeat("a", 32))
 				}
 				if err := os.Mkdir(entry, 0700); err != nil {
 					t.Fatal(err)

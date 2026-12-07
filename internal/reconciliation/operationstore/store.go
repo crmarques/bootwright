@@ -17,6 +17,8 @@ import (
 
 const indexPath = "index.json"
 
+var ErrForeignOwner = errors.New("lifecycle record belongs to another context owner")
+
 // Store publishes the operation subtree and its logs through two held Workspace
 // areas. It is invocation-scoped: the exclusive coordination they were opened under is
 // what makes a remembered expectation a safe replacement guard.
@@ -128,6 +130,11 @@ func (s *Store) Index(ctx context.Context) (Index, error) {
 // Register publishes a plan and operation before the index names them.
 // A claimed directory counts once toward the area limits.
 func (s *Store) Register(ctx context.Context, operation Operation, plan reconciliation.Plan) error {
+	owner := s.area.ContextOwnershipID()
+	if !reconciliation.ValidContextOwnershipID(owner) || operation.OwnershipID != "" && operation.OwnershipID != owner {
+		return defectError("lifecycle registration has no matching context ownership identity")
+	}
+	operation.OwnershipID = owner
 	retainedIndex, err := s.Index(ctx)
 	if err != nil {
 		return err
@@ -763,6 +770,9 @@ func (s *Store) readOperation(ctx context.Context, id string) (Operation, []byte
 	if err := decodeUnder(data, MaxOperationBytes, &operation, s.running); err != nil {
 		return Operation{}, nil, err
 	}
+	if operation.OwnershipID != s.area.ContextOwnershipID() {
+		return Operation{}, nil, errors.Join(ErrForeignOwner, recordError("lifecycle operation belongs to another context owner"))
+	}
 	if operation.ID != id {
 		return Operation{}, nil, recordError("lifecycle operation record contradicts its location")
 	}
@@ -878,6 +888,10 @@ func (s *Store) UpdateOperation(ctx context.Context, operation Operation) error 
 	if operation.Executable != previous.Executable {
 		return defectError("an operation update cannot change its registering build")
 	}
+	if previous.OwnershipID != s.area.ContextOwnershipID() || operation.OwnershipID != "" && operation.OwnershipID != previous.OwnershipID {
+		return defectError("an operation update cannot change its context ownership identity")
+	}
+	operation.OwnershipID = previous.OwnershipID
 	operation.PreviousPublished, operation.ApplyInvocation = previous.PreviousPublished, previous.ApplyInvocation
 	if err := validateOperation(operation); err != nil {
 		return err

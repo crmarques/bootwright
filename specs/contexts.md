@@ -662,7 +662,8 @@ One entry of `contexts`.
 
 | Member | Presence | Meaning |
 | --- | --- | --- |
-| `name` | required | The context's identity. |
+| `name` | required | The context's lookup and presentation key. |
+| `ownershipId` | required | The immutable owner, `ctx-` followed by 32 lowercase hexadecimal digits. The first reservation allocates it and a retry keeps it. |
 | `environmentDirectory` | required | The Environment directory of the selected revision; empty with no input. |
 | `revision` | required | The selected revision, `rev-` and 32 hexadecimal digits; empty with no input. |
 | `mode` | required | `initializing`, `ready` or `deleting`. |
@@ -680,6 +681,7 @@ One entry of `contexts`.
 | --- | --- | --- |
 | `version` | required | `contextfs.ReservationVersion`. |
 | `name` | required | The reserved context name. |
+| `ownershipId` | required | The owner recorded by the registry's initializing reservation. It must match on retry. |
 
 #### Input manifest
 
@@ -723,6 +725,7 @@ The user's `~/.bootwright/context`.
 | --- | --- | --- |
 | `version` | required | `contextfs.SelectionReceiptVersion`. |
 | `incarnation` | required | The [recorded directory identity](#recorded-directory-identity) of the context directory: device, inode and birth time or inode generation. The member keeps its spelling. |
+| `ownershipId` | required | The registry's context owner. A copied receipt from a different owner refuses even if the other fields match. |
 | `sequence` | required | The receipt's position, equal to its file number; the first is 1. |
 | `previous` | required | The revision the selection replaced; empty on the first receipt. |
 | `revision` | required | The revision the selection chose. |

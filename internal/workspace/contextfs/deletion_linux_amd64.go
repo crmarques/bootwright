@@ -330,7 +330,7 @@ func (t *transaction) Delete(ctx context.Context, requested contexts.Record) err
 		}
 	}
 	if record.Mode == contexts.Initializing {
-		if err := t.collectInitializationStages(ctx, record.Name); err != nil {
+		if err := t.collectInitializationStages(ctx, record); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -418,13 +418,13 @@ func (t *transaction) abandonLostDirectory(ctx context.Context, record contexts.
 // deletion durably, drops what the controller record holds for the context,
 // and removes the tree and then the directory.
 func (t *transaction) removeContextDirectory(ctx context.Context, record contexts.Record, dir *directory) error {
+	if err := proveDeletionOwner(ctx, dir, record); err != nil {
+		return err
+	}
 	if record.Mode == contexts.Ready || record.Mode == contexts.Initializing {
 		if record.DirectoryInode == 0 {
 			if record.Mode != contexts.Initializing {
 				return state("context directory identity is missing")
-			}
-			if err := verifyReservation(ctx, dir, record.Name); err != nil {
-				return initializationDamage(record.Name, err)
 			}
 			if err := t.store.syncDirectory(ctx, t.container); err != nil {
 				return err
@@ -434,6 +434,9 @@ func (t *transaction) removeContextDirectory(ctx context.Context, record context
 		if record.Mode == contexts.Ready {
 			if _, held := t.leases[record.Name]; !held {
 				return state("context deletion requires its mutation lease")
+			}
+			if _, err := t.CurrentOperation(ctx, record.Name); errors.Is(err, contexts.ErrForeignOperationEvidence) {
+				return err
 			}
 			current, err := readReadyMutation(ctx, dir)
 			if err != nil || !bytes.Equal(current, t.evidence[record.Name]) {
@@ -465,6 +468,21 @@ func (t *transaction) removeContextDirectory(ctx context.Context, record context
 		return err
 	}
 	return t.store.syncDirectory(ctx, t.container)
+}
+
+func proveDeletionOwner(ctx context.Context, dir *directory, record contexts.Record) error {
+	err := verifyReservation(ctx, dir, record)
+	if err == nil {
+		return nil
+	}
+	var marker *reservationFailure
+	if record.Mode == contexts.Deleting && errors.As(err, &marker) && errors.Is(marker.cause, syscall.ENOENT) {
+		return nil
+	}
+	if record.Mode == contexts.Initializing {
+		return initializationDamage(record.Name, err)
+	}
+	return deletionDamage(ctx, record.Name, err)
 }
 
 func absentWithin(parent *directory, name string) bool {

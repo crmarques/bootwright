@@ -3,6 +3,7 @@
 package contextfs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"syscall"
@@ -14,14 +15,16 @@ import (
 
 const maxInitializationStages = 16
 
-func initializationStagePrefix(name string) string { return ".init-" + name + "-" }
+func initializationStagePrefix(record contexts.Record) string {
+	return ".init-" + record.Name + "-" + record.OwnershipID + "-"
+}
 
 func initializationDamage(name string, cause error) error {
 	return contexts.StateErrorWithRemediation("initializing context entry contexts/"+name+" cannot be attributed: "+causeText(cause),
 		"have the administrator isolate the unattributed entry without deleting its contents; then finish with bootwright context init --name "+name+" and its original Context file, or discard the reserved name with bootwright context delete --name "+name+" --purge")
 }
 
-func (t *transaction) collectInitializationStages(ctx context.Context, name string) error {
+func (t *transaction) collectInitializationStages(ctx context.Context, record contexts.Record) error {
 	if err := t.writable(ctx); err != nil {
 		return err
 	}
@@ -41,7 +44,7 @@ func (t *transaction) collectInitializationStages(ctx context.Context, name stri
 	}
 	var stages []string
 	for _, entry := range names {
-		if identifier(entry, initializationStagePrefix(name)) {
+		if identifier(entry, initializationStagePrefix(record)) {
 			stages = append(stages, entry)
 		}
 	}
@@ -49,19 +52,19 @@ func (t *transaction) collectInitializationStages(ctx context.Context, name stri
 		return state("initialization stage limit exceeded")
 	}
 	for _, stage := range stages {
-		if err := t.initializationStage(ctx, stage, false); err != nil {
+		if err := t.initializationStage(ctx, record, stage, false); err != nil {
 			return err
 		}
 	}
 	for _, stage := range stages {
-		if err := t.initializationStage(ctx, stage, true); err != nil {
+		if err := t.initializationStage(ctx, record, stage, true); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (t *transaction) initializationStage(ctx context.Context, name string, remove bool) error {
+func (t *transaction) initializationStage(ctx context.Context, record contexts.Record, name string, remove bool) error {
 	dir, err := kernel.OpenDirectory(t.container, name)
 	if err != nil {
 		return unsafeEntry(t.container, name, err)
@@ -82,9 +85,13 @@ func (t *transaction) initializationStage(ctx context.Context, name string, remo
 			return state("initialization stage contains foreign state: " + storeEntry(dir, "state"))
 		}
 		if len(entries) == 1 {
-			_, identity, err := readBoundedIdentity(ctx, runtime, "reservation.json", maxRecord, true)
+			data, identity, err := readBoundedIdentity(ctx, runtime, "reservation.json", maxRecord, true)
 			if err != nil {
 				return unsafeEntry(runtime, "reservation.json", err)
+			}
+			expected, err := encodeRecord(reservation{Version: ReservationVersion, Name: record.Name, OwnershipID: record.OwnershipID}, maxRecord)
+			if err != nil || !bytes.HasPrefix(expected, data) {
+				return state("initialization stage has an unproved context owner: " + storeEntry(t.container, name))
 			}
 			if remove {
 				if err := unlinkVerified(runtime, "reservation.json", identity, false); err != nil {

@@ -198,7 +198,7 @@ func lendSecretArea(ctx context.Context, area *secretArea, dir *directory, callb
 }
 
 func secretContext(record contexts.Record) secretstore.Context {
-	return secretstore.Context{Name: record.Name, Mode: string(record.Mode), Revision: record.Revision}
+	return secretstore.Context{Name: record.Name, Mode: string(record.Mode), Revision: record.Revision, OwnershipID: record.OwnershipID}
 }
 
 func namedSecretRecord(registry contexts.Registry, name string) (contexts.Record, error) {
@@ -227,7 +227,7 @@ func openSecretContext(ctx context.Context, root *directory, record contexts.Rec
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := verifyReservation(ctx, dir, record.Name); err != nil {
+	if err := verifyReservation(ctx, dir, record); err != nil {
 		dir.File.Close()
 		container.File.Close()
 		return nil, nil, err
@@ -916,10 +916,11 @@ func (a *secretArea) verifyExpectedContext(ctx context.Context) error {
 	if err != nil || !kernel.SameFile(a.expected.identity, actual.identity) || !bytes.Equal(a.expected.data, actual.data) {
 		return state("context identity changed before secret publication")
 	}
-	if _, err := exactSecretRecord(registry, a.token); err != nil {
+	record, err := exactSecretRecord(registry, a.token)
+	if err != nil {
 		return err
 	}
-	return verifyReservation(ctx, a.context, a.token.Name)
+	return verifyReservation(ctx, a.context, record)
 }
 
 func (a *secretArea) Sync(ctx context.Context, path string) error {

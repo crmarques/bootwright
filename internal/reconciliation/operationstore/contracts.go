@@ -23,6 +23,7 @@ type Entry struct {
 // Area is a held, uninterpreted Workspace subtree for operation records or logs.
 // Read reports absence separately from an I/O error so recovery can use missing evidence.
 type Area interface {
+	ContextOwnershipID() string
 	Read(ctx context.Context, path string, maximum int) ([]byte, bool, error)
 	Entries(ctx context.Context, path string) ([]Entry, error)
 	Usage(ctx context.Context) (entries int, bytes int64, err error)

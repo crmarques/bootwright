@@ -3,6 +3,7 @@
   "id": "op-abababababababababababababababab",
   "verb": "apply",
   "context": "example",
+  "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
   "revision": "rev-efefefefefefefefefefefefefefefef",
   "inputDigest": "1111111111111111111111111111111111111111111111111111111111111111",
   "planDigest": "4fc7845302c82fd4db6bd26ce00740c8e56a3d53cbf12922cd4bd1795b54c0e9",

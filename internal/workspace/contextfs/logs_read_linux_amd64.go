@@ -170,7 +170,7 @@ func (s *Store) readLogsContext(root *directory, registry contexts.Registry, nam
 	defer func() { active = false }()
 	live := func() bool { return active }
 	area := func(subtree string, logged bool) *operationArea {
-		return &operationArea{store: s, subtree: subtree, context: dir, name: record.Name, active: live, readOnly: true, logged: logged}
+		return &operationArea{store: s, subtree: subtree, context: dir, name: record.Name, owner: record.OwnershipID, active: live, readOnly: true, logged: logged}
 	}
 	view := &logsView{context: dir, records: area("operations", false), logs: area(operationLogs, true), runs: area(runsSubtree, true)}
 	return safeError(callback(view))

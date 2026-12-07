@@ -88,11 +88,11 @@ func (t *transaction) Publish(ctx context.Context, name, environment string, sou
 	if !held {
 		return "", state("input publication requires the context mutation lease")
 	}
-	if err := verifyReservation(ctx, dir, name); err != nil {
-		return "", err
-	}
 	prior, err := t.record(name)
 	if err != nil {
+		return "", err
+	}
+	if err := verifyReservation(ctx, dir, prior); err != nil {
 		return "", err
 	}
 	if err := t.checkSelectionCapacity(ctx, dir, prior); err != nil {

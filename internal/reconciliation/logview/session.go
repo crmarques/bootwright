@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"container/heap"
 	"context"
+	"errors"
 	"path"
 	"slices"
 	"strconv"
@@ -304,7 +305,7 @@ func (s *session) readPlan(plan reconciliation.Plan, follow bool) {
 }
 
 func (s *session) recordsUnavailable(ctx context.Context, view View, follow bool, cause error) error {
-	if follow || !operationstore.RecordUnreadable(cause) {
+	if follow || errors.Is(cause, operationstore.ErrForeignOwner) || !operationstore.RecordUnreadable(cause) {
 		return cause
 	}
 	blocks, err := blockDirectories(ctx, view, s.operation)

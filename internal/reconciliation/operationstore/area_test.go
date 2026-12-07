@@ -228,4 +228,6 @@ func (a *memoryArea) RemoveRecord(ctx context.Context, target string, expected [
 
 func (a *memoryArea) Location() string { return a.location }
 
+func (a *memoryArea) ContextOwnershipID() string { return "ctx-cccccccccccccccccccccccccccccccc" }
+
 func (a *memoryArea) Reference() string { return a.reference }

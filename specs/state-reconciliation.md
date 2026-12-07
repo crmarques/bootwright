@@ -1143,6 +1143,7 @@ Machine access and power read the engine's decision state through
 | `.id` | required | the operation identity |
 | `.verb` | required | `apply` or `destroy` |
 | `.context` | required | the context the operation registered under |
+| `.ownershipId` | required | the registry owner of the operation, verified against the held context before using the record |
 | `.revision` | required | the desired input revision it froze |
 | `.inputDigest` | required | the digest of the frozen input |
 | `.planDigest` | required | the digest `plan.json` must reproduce, see [record encoding](#record-encoding-and-versions) |
@@ -1309,6 +1310,7 @@ Machine access and power read the engine's decision state through
 | `.version` | required | the ledger version |
 | `.receipts` | required | the receipts in sequence order, at least one |
 | `.receipts[].sequence` | required | the durable sequence |
+| `.receipts[].ownershipId` | required | the registry owner that admitted the invocation |
 | `.receipts[].revision` | required | the selected desired revision |
 | `.receipts[].entryPoint` | required | `apply` or `prepare` |
 | `.receipts[].stages` | optional: absent means every stage | the stages the call may start |

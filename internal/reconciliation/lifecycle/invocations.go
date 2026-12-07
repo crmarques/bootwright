@@ -27,7 +27,7 @@ func newApplyInvocation(selection reconciliation.Selection, explicit *reconcilia
 
 func (s engine) proveInvocationIdentity(identity ContextIdentity) error {
 	if a := s.invocation; a != nil && a.receipt.Sequence != 0 &&
-		(a.incarnation != identity.Incarnation || a.receipt.Revision != identity.Revision) {
+		(a.incarnation != identity.Incarnation || a.receipt.OwnershipID != identity.OwnershipID || a.receipt.Revision != identity.Revision) {
 		return enginePlanMoved.Fail("the selected revision or context identity changed between phases of this apply",
 			"review the context and repeat the command")
 	}
@@ -44,6 +44,7 @@ func (s engine) admitInvocation(ctx context.Context, tx Transaction, store Opera
 		return err
 	}
 	a.receipt.Revision, a.incarnation = identity.Revision, identity.Incarnation
+	a.receipt.OwnershipID = identity.OwnershipID
 	sequence, err := store.AdmitApplyInvocation(ctx, a.receipt, operation, plan, fresh)
 	if err != nil {
 		return atTheBound(ctx, tx, store, reconciliation.Apply, err)
@@ -95,7 +96,7 @@ func (s engine) closeInvocation(ctx context.Context, name string, result *Operat
 	}
 	recording := recordingContext(ctx)
 	err := s.workspace.AwaitLifecycle(ctx, name, func(tx Transaction) error {
-		if tx.Identity().Incarnation != a.incarnation {
+		if tx.Identity().Incarnation != a.incarnation || tx.Identity().OwnershipID != a.receipt.OwnershipID {
 			return enginePlanMoved.Fail("the context was replaced before this apply could record its outcome",
 				"review the context and its lifecycle history")
 		}

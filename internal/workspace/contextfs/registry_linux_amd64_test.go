@@ -135,7 +135,8 @@ func TestRegistryReservationRetryResumesItsReservedName(t *testing.T) {
 	expectState(t, reserve())
 	store.fail = nil
 	before, _, err := store.View(ctx)
-	if err != nil || len(before.Contexts) != 2 || before.Contexts[0].Name != "another" || before.Contexts[0].Mode != contexts.Initializing {
+	if err != nil || len(before.Contexts) != 2 || before.Contexts[0].Name != "another" || before.Contexts[0].Mode != contexts.Initializing ||
+		!identifier(before.Contexts[0].OwnershipID, "ctx-") {
 		t.Fatalf("interrupted reservation state: %#v %v", before, err)
 	}
 	if _, err := os.Stat(filepath.Join(store.options.Root, "contexts", "another")); !errors.Is(err, os.ErrNotExist) {
@@ -145,7 +146,123 @@ func TestRegistryReservationRetryResumesItsReservedName(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, _, err := store.View(ctx)
-	if err != nil || len(after.Contexts) != 2 || after.Contexts[0].Name != before.Contexts[0].Name {
-		t.Fatalf("retry reserved another name: %#v %v", after, err)
+	if err != nil || len(after.Contexts) != 2 || after.Contexts[0].Name != before.Contexts[0].Name ||
+		after.Contexts[0].OwnershipID != before.Contexts[0].OwnershipID {
+		t.Fatalf("retry changed the reservation: %#v %v", after, err)
+	}
+}
+
+func TestReservationRetryRecoversATornMarkerForItsOwnStage(t *testing.T) {
+	t.Parallel()
+	store, sources := fixture(t)
+	stageOpened := false
+	store.fail = func(point string) error {
+		switch checkpoint(point) {
+		case checkpointAfterContextDirectory:
+			stageOpened = true
+		case checkpointWriteFile:
+			if stageOpened {
+				return errors.New("interrupted before writing the stage owner")
+			}
+		}
+		return nil
+	}
+	_, err := tryPublish(store, "example", sources)
+	expectState(t, err)
+	store.fail = nil
+	registry, _, err := store.View(t.Context())
+	if err != nil || len(registry.Contexts) != 1 || !stageOpened {
+		t.Fatalf("the interrupted owner was not reserved: %+v (%v)", registry, err)
+	}
+	ctx := t.Context()
+	if err := store.Transact(ctx, false, sources.Roots, func(tx contexts.Transaction) error {
+		_, err := tx.Reserve(ctx, "example", sources.Roots[0], contexts.DefaultConfiguration("example").Canonical())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recovered := publish(t, store, "example", sources)
+	if recovered.OwnershipID != registry.Contexts[0].OwnershipID || recovered.Mode != contexts.Ready {
+		t.Fatalf("retry changed the reserved ownership: %+v", recovered)
+	}
+}
+
+func TestRegistryRefusesMissingMalformedAndDuplicateOwnership(t *testing.T) {
+	t.Parallel()
+	first := contexts.Record{Name: "alpha", Mode: contexts.Initializing, SecretStoreType: "local-keyring",
+		OwnershipID: "ctx-0123456789abcdef0123456789abcdef"}
+	second := first
+	second.Name = "bravo"
+	registry := emptyRegistry()
+	for _, owner := range []string{"", "ctx-0123456789ABCDEF0123456789abcdef", first.OwnershipID} {
+		second.OwnershipID = owner
+		registry.Contexts = []contexts.Record{first, second}
+		expectState(t, validateRegistry(registry))
+	}
+	second.OwnershipID = "ctx-fedcba9876543210fedcba9876543210"
+	registry.Contexts = []contexts.Record{first, second}
+	if err := validateRegistry(registry); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAMixedRegistryCannotBeDiscardedAsAnotherBuildsStore(t *testing.T) {
+	t.Parallel()
+	registry := emptyRegistry()
+	registry.Contexts = []contexts.Record{
+		{Name: "alpha", OwnershipID: "ctx-0123456789abcdef0123456789abcdef", Mode: contexts.Initializing, SecretStoreType: "local-keyring"},
+		{Name: "bravo", OwnershipID: "ctx-fedcba9876543210fedcba9876543210", Mode: contexts.Initializing, SecretStoreType: "local-keyring"},
+	}
+	data, err := encodeRecord(registry, maxRegistry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mixed := bytes.Replace(data, []byte(`"ownershipId":"ctx-fedcba9876543210fedcba9876543210",`), nil, 1)
+	var read contexts.Registry
+	if err := decodeRecord(mixed, maxRegistry, &read); err == nil || isAnotherBuilds(err) {
+		t.Fatalf("missing owner was treated as an older store: %v", err)
+	}
+}
+
+func TestReinitializationMintsANewOwnerForTheSameName(t *testing.T) {
+	t.Parallel()
+	store, sources := fixture(t)
+	prior := publish(t, store, "example", sources)
+	if err := deleteContext(t, store, prior); err != nil {
+		t.Fatal(err)
+	}
+	again := publish(t, store, prior.Name, sources)
+	if !identifier(again.OwnershipID, "ctx-") || again.OwnershipID == prior.OwnershipID {
+		t.Fatalf("reinitialization reused ownership identity %q", again.OwnershipID)
+	}
+	other, otherSources := fixture(t)
+	independent := publish(t, other, prior.Name, otherSources)
+	if independent.OwnershipID == prior.OwnershipID || independent.OwnershipID == again.OwnershipID {
+		t.Fatal("independent stores shared ownership for the same context name")
+	}
+}
+
+func TestInitializingDeletionRefusesAForeignReservationOnItsRecordedInode(t *testing.T) {
+	t.Parallel()
+	store, _ := fixture(t)
+	ctx := t.Context()
+	var initializing contexts.Record
+	if err := store.Transact(ctx, true, nil, func(tx contexts.Transaction) error {
+		var err error
+		initializing, err = tx.Reserve(ctx, "example", "", contexts.DefaultConfiguration("example").Canonical())
+		return err
+	}); err != nil || initializing.DirectoryInode == 0 {
+		t.Fatalf("initializing context lacks its directory identity: %+v (%v)", initializing, err)
+	}
+	foreign, err := encodeRecord(reservation{Version: ReservationVersion, Name: initializing.Name,
+		OwnershipID: "ctx-0123456789abcdef0123456789abcdef"}, maxRecord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(store.options.Root, "contexts", initializing.Name, "state", "reservation.json")
+	writePrivate(t, path, foreign)
+	expectState(t, deleteContext(t, store, initializing))
+	if remained, err := os.ReadFile(path); err != nil || !bytes.Equal(remained, foreign) {
+		t.Fatalf("deletion changed the foreign reservation: %s (%v)", remained, err)
 	}
 }

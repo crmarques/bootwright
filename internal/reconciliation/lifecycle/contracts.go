@@ -34,6 +34,7 @@ type BeginInvocation func(context.Context) (context.Context, func())
 // status reports it and no capability reads it.
 type ContextIdentity struct {
 	Name        string
+	OwnershipID string
 	Revision    string
 	Mode        string
 	Incarnation string

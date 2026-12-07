@@ -169,6 +169,7 @@ type operationArea struct {
 	subtree  string
 	context  *directory
 	name     string
+	owner    string
 	active   func() bool
 	readOnly bool
 	// cached is set by a constructor whose area is its subtree's only writer
@@ -184,6 +185,8 @@ type operationArea struct {
 	// root, which no area bound measures.
 	logged bool
 }
+
+func (a *operationArea) ContextOwnershipID() string { return a.owner }
 
 // operationMeasure is what a caching area last measured of its subtree, and
 // which measurement that was. A write that succeeds counts its own change into

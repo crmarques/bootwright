@@ -65,6 +65,8 @@ func allocateIdentity(prefix string, entropy Entropy, taken func(string) bool) (
 
 func ValidOperationID(value string) bool { return validIdentity(operationIDPrefix, value) }
 
+func ValidContextOwnershipID(value string) bool { return validIdentity("ctx-", value) }
+
 func validIdentity(prefix, value string) bool {
 	if !strings.HasPrefix(value, prefix) || len(value) != len(prefix)+2*operationEntropy {
 		return false

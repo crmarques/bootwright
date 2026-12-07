@@ -31,8 +31,7 @@ const (
 // version is refused, never converted.
 const RegistryVersion = 1
 
-// Registry is an atomic context snapshot. A context's name is its identity, so
-// the registry holds no separate identifier and needs no allocation state.
+// Registry is an atomic snapshot keyed by context name.
 type Registry struct {
 	Version    int                  `json:"version"`
 	Contexts   []Record             `json:"contexts"`
@@ -50,6 +49,7 @@ type ControllerDescriptor struct {
 
 type Record struct {
 	Name                 string `json:"name"`
+	OwnershipID          string `json:"ownershipId"`
 	EnvironmentDirectory string `json:"environmentDirectory"`
 	Revision             string `json:"revision"`
 	Mode                 Mode   `json:"mode"`

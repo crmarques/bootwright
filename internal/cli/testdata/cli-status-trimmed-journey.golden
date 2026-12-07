@@ -62,9 +62,9 @@
   Capacity
     Apply invocations         1 of 256
     Invocation receipts       1 of 4096
-    Invocation history bytes  192 of 2097152
+    Invocation history bytes  245 of 2097152
     Desired selections        1 of 4096
     Input revisions           1 of 4096
     Retained operations       2 of 1024
     Operation area entries    40 of 11256
-    Operation area bytes      14967 of 142606336
+    Operation area bytes      15126 of 142606336

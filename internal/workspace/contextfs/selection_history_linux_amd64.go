@@ -33,6 +33,7 @@ type candidateSelection struct {
 type selectionReceipt struct {
 	Version        int                       `json:"version"`
 	Incarnation    string                    `json:"incarnation"`
+	OwnershipID    string                    `json:"ownershipId"`
 	Sequence       int                       `json:"sequence"`
 	Previous       string                    `json:"previous"`
 	Revision       string                    `json:"revision"`
@@ -111,7 +112,7 @@ func proveSelectionHead(ctx context.Context, dir *directory, record contexts.Rec
 		return damagedSelectionHistory(record.Name, record.SelectionSequence)
 	}
 	defer history.File.Close()
-	_, err = readSelectionReceipt(ctx, history, record.Name, born, record.SelectionSequence, record.Revision, record.SelectionDigest)
+	_, err = readSelectionReceipt(ctx, history, record, born, record.SelectionSequence, record.Revision, record.SelectionDigest)
 	return err
 }
 
@@ -197,7 +198,7 @@ func (t *transaction) writeSelectionReceipt(ctx context.Context, dir *directory,
 	}
 	defer history.File.Close()
 
-	receipt := selectionReceipt{Version: SelectionReceiptVersion, Incarnation: born, Sequence: prior.SelectionSequence + 1,
+	receipt := selectionReceipt{Version: SelectionReceiptVersion, Incarnation: born, OwnershipID: prior.OwnershipID, Sequence: prior.SelectionSequence + 1,
 		Previous: prior.Revision, Revision: candidate.revision, PreviousDigest: prior.SelectionDigest,
 		Recorded: t.store.options.Clock().UTC().Format(time.RFC3339Nano), Summary: candidate.summary}
 	name := selectionFilename(receipt.Sequence)
@@ -205,49 +206,51 @@ func (t *transaction) writeSelectionReceipt(ctx context.Context, dir *directory,
 	if err != nil {
 		return "", err
 	}
-	if err := removeUnpublishedReceipt(history, name); err != nil {
+	if err := removeUnpublishedReceipt(ctx, history, name, prior.OwnershipID); err != nil {
 		return "", err
 	}
 	if err := t.store.writeExclusive(ctx, history, name, data); err != nil {
 		return "", err
 	}
 	hash := digest(data)
-	_, err = readSelectionReceipt(ctx, history, prior.Name, born, receipt.Sequence, candidate.revision, hash)
+	_, err = readSelectionReceipt(ctx, history, prior, born, receipt.Sequence, candidate.revision, hash)
 	return hash, err
 }
 
-func removeUnpublishedReceipt(dir *directory, name string) error {
-	file, err := kernel.OpenRelative(dir, name, kernel.PathHandle, 0)
+func removeUnpublishedReceipt(ctx context.Context, dir *directory, name, owner string) error {
+	data, info, err := readBoundedIdentity(ctx, dir, name, maxSelectionReceipt, true)
 	if errors.Is(err, syscall.ENOENT) {
 		return nil
 	}
-	if err != nil {
-		return err
+	if canceled := ctx.Err(); canceled != nil {
+		return canceled
 	}
-	info, err := kernel.StatHandle(file)
-	file.Close()
-	if err != nil || !kernel.Private(info, syscall.S_IFREG, dir.Identity.Uid, dir.Identity.Gid) ||
-		info.Mode&0777 != 0600 || info.Size < 0 || info.Size > maxSelectionReceipt || info.Dev != dir.Identity.Dev {
+	if err != nil || info.Mode&0777 != 0600 || info.Dev != dir.Identity.Dev {
 		return state("unpublished desired selection receipt is unsafe")
+	}
+	var receipt selectionReceipt
+	if decodeRecord(data, maxSelectionReceipt, &receipt) == nil && receipt.OwnershipID != owner {
+		return state("unpublished desired selection receipt belongs to another context owner")
 	}
 	return unlinkVerified(dir, name, info, false)
 }
 
-func readSelectionReceipt(ctx context.Context, dir *directory, name, born string, sequence int, revision, hash string) (selectionReceipt, error) {
+func readSelectionReceipt(ctx context.Context, dir *directory, record contexts.Record, born string, sequence int, revision, hash string) (selectionReceipt, error) {
 	var receipt selectionReceipt
 	data, err := readBounded(ctx, dir, selectionFilename(sequence), maxSelectionReceipt, true)
 	if err == nil && digest(data) == hash && decodeRecord(data, maxSelectionReceipt, &receipt) == nil &&
-		validSelectionReceipt(receipt, born, sequence, revision) {
+		validSelectionReceipt(receipt, born, record.OwnershipID, sequence, revision) {
 		return receipt, nil
 	}
 	if ctx.Err() != nil {
 		return selectionReceipt{}, ctx.Err()
 	}
-	return selectionReceipt{}, damagedSelectionHistory(name, sequence)
+	return selectionReceipt{}, damagedSelectionHistory(record.Name, sequence)
 }
 
-func validSelectionReceipt(receipt selectionReceipt, born string, sequence int, revision string) bool {
-	if receipt.Version != SelectionReceiptVersion || receipt.Incarnation != born || receipt.Sequence != sequence ||
+func validSelectionReceipt(receipt selectionReceipt, born, owner string, sequence int, revision string) bool {
+	if receipt.Version != SelectionReceiptVersion || receipt.Incarnation != born || receipt.OwnershipID != owner ||
+		!identifier(owner, "ctx-") || receipt.Sequence != sequence ||
 		receipt.Revision != revision || !identifier(receipt.Revision, "rev-") || receipt.Previous == revision ||
 		receipt.Previous != "" && !identifier(receipt.Previous, "rev-") ||
 		!receipt.Summary.Compared && receipt.Summary.NetworkDescriptionsReplaced != 0 {
@@ -305,7 +308,7 @@ func readSelectionPage(ctx context.Context, dir *directory, record contexts.Reco
 	revision, hash := record.Revision, record.SelectionDigest
 	last := max(1, start-contexts.SelectionPageSize+1)
 	for sequence := record.SelectionSequence; sequence >= last; sequence-- {
-		receipt, err := readSelectionReceipt(ctx, history, record.Name, born, sequence, revision, hash)
+		receipt, err := readSelectionReceipt(ctx, history, record, born, sequence, revision, hash)
 		if err != nil {
 			return result, err
 		}
@@ -346,8 +349,8 @@ func (s *Store) ReadHistory(ctx context.Context, name, cursor string, callback f
 		}
 		active := true
 		defer func() { active = false }()
-		area := &operationArea{store: s, subtree: "operations", context: dir, name: name, active: func() bool { return active }, readOnly: true}
-		identity := lifecycle.ContextIdentity{Name: name, Revision: record.Revision, Mode: string(record.Mode), Incarnation: born}
+		area := &operationArea{store: s, subtree: "operations", context: dir, name: name, owner: record.OwnershipID, active: func() bool { return active }, readOnly: true}
+		identity := lifecycle.ContextIdentity{Name: name, OwnershipID: record.OwnershipID, Revision: record.Revision, Mode: string(record.Mode), Incarnation: born}
 		return safeError(callback(identity, selections, area))
 	})
 }

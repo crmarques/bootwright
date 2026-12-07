@@ -82,6 +82,9 @@ func (s Service) disposition(ctx context.Context, tx Transaction, name string) (
 	if canceled := ctx.Err(); canceled != nil {
 		return Disposition{}, canceled
 	}
+	if errors.Is(err, ErrForeignOperationEvidence) {
+		return Disposition{}, err
+	}
 	if err != nil {
 		current = &CurrentOperation{}
 	}

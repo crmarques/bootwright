@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"syscall"
 
 	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
@@ -85,8 +86,12 @@ func (t *transaction) reserveContextName(ctx context.Context, name, environment,
 	if len(t.registry.Contexts) >= maxContexts {
 		return contexts.Record{}, false, state("active context limit exceeded")
 	}
+	owner, err := t.allocateOwnershipID()
+	if err != nil {
+		return contexts.Record{}, false, err
+	}
 	registry := cloneRegistry(t.registry)
-	record = contexts.Record{Name: name, EnvironmentDirectory: environment, Mode: contexts.Initializing, SecretStoreType: secretStoreType}
+	record = contexts.Record{Name: name, OwnershipID: owner, EnvironmentDirectory: environment, Mode: contexts.Initializing, SecretStoreType: secretStoreType}
 	registry.Contexts = append(registry.Contexts, record)
 	if err := t.save(ctx, registry); err != nil {
 		return contexts.Record{}, false, err
@@ -97,6 +102,19 @@ func (t *transaction) reserveContextName(ctx context.Context, name, environment,
 	return record, true, nil
 }
 
+func (t *transaction) allocateOwnershipID() (string, error) {
+	for range 16 {
+		owner, err := t.store.candidate("ctx-")
+		if err != nil {
+			return "", err
+		}
+		if !slices.ContainsFunc(t.registry.Contexts, func(record contexts.Record) bool { return record.OwnershipID == owner }) {
+			return owner, nil
+		}
+	}
+	return "", state("context ownership identity exhausted its allocation attempts")
+}
+
 func (t *transaction) openContextReservation(ctx context.Context, record contexts.Record, fresh bool) (*directory, error) {
 	if t.container == nil {
 		container, err := t.store.ensureDirectory(ctx, t.root, "contexts")
@@ -105,12 +123,12 @@ func (t *transaction) openContextReservation(ctx context.Context, record context
 		}
 		t.container = container
 	}
-	if err := t.collectInitializationStages(ctx, record.Name); err != nil {
+	if err := t.collectInitializationStages(ctx, record); err != nil {
 		return nil, err
 	}
 	dir, err := kernel.OpenDirectory(t.container, record.Name)
 	if errors.Is(err, syscall.ENOENT) && record.DirectoryInode == 0 {
-		return t.createContextDirectory(ctx, record.Name)
+		return t.createContextDirectory(ctx, record)
 	}
 	if err != nil {
 		return nil, err
@@ -123,15 +141,16 @@ func (t *transaction) openContextReservation(ctx context.Context, record context
 		dir.File.Close()
 		return nil, state("initializing context directory was replaced")
 	}
-	if err := verifyReservation(ctx, dir, record.Name); err != nil {
+	if err := verifyReservation(ctx, dir, record); err != nil {
 		dir.File.Close()
 		return nil, err
 	}
 	return dir, nil
 }
 
-func (t *transaction) createContextDirectory(ctx context.Context, name string) (*directory, error) {
-	stageName, err := t.store.candidate(initializationStagePrefix(name))
+func (t *transaction) createContextDirectory(ctx context.Context, record contexts.Record) (*directory, error) {
+	name := record.Name
+	stageName, err := t.store.candidate(initializationStagePrefix(record))
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +164,7 @@ func (t *transaction) createContextDirectory(ctx context.Context, name string) (
 	}
 	runtime, makeErr := t.store.newDirectory(ctx, dir, "state")
 	if makeErr == nil {
-		data, _ := encodeRecord(reservation{Version: ReservationVersion, Name: name}, maxRecord)
+		data, _ := encodeRecord(reservation{Version: ReservationVersion, Name: name, OwnershipID: record.OwnershipID}, maxRecord)
 		// The registry does not yet record this directory's identity, so
 		// only its reservation lets a retry attribute it and record the
 		// identity deletion requires: an interrupted write keeps it.
@@ -237,14 +256,14 @@ func (t *transaction) Configuration(ctx context.Context, name string) ([]byte, e
 		return nil, err
 	}
 	defer dir.File.Close()
-	if err := verifyReservation(ctx, dir, name); err != nil {
-		return nil, err
-	}
-	data, err := readBounded(ctx, dir, "context.yaml", maxRecord, true)
+	record, err := t.record(name)
 	if err != nil {
 		return nil, err
 	}
-	record, err := t.record(name)
+	if err := verifyReservation(ctx, dir, record); err != nil {
+		return nil, err
+	}
+	data, err := readBounded(ctx, dir, "context.yaml", maxRecord, true)
 	if err != nil {
 		return nil, err
 	}
