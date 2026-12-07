@@ -514,7 +514,11 @@ def test_a_destroy_reports_a_removed_parent_as_a_change():
         tasks = load_tasks(SHARED, role + "destroy.yml")
         completion = tasks[index_of(tasks, lambda task: "removal evidence" in str(task.get("name", "")), "publishes the evidence")]
         module = next(value for key, value in completion.items() if key.endswith("_protocol"))
-        assert ("%s_parents is changed" % SHARED) in str(module["outcome"]), role
+        settles = {SHARED + "_" + name: {"changed": False} for name in ("stopped", "release")}
+        absent = Templar(loader=LOADER, variables=settles)
+        assert absent.template(module["outcome"]) == "unchanged", role
+        removed = Templar(loader=LOADER, variables={**settles, SHARED + "_parents": {"changed": True}})
+        assert removed.template(module["outcome"]) == "changed", role
 
 
 def test_the_apply_refuses_a_content_root_outside_its_context_and_kind():
