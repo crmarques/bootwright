@@ -403,6 +403,14 @@ def test_machine_observation_carries_the_typed_persistent_definition():
     assert "definition" not in substrate_libvirt_machine_protocol.absence(GONE, None, None, DIGEST)
 
 
+def test_machine_observation_keeps_a_domain_seen_without_ownership():
+    observed = machine_observation(domain="guest", owned=False, controller="", unit="", listener=False, disks=[])
+    evidence, _, _ = substrate_libvirt_machine_protocol.completion(
+        {"observed": True, "observation": observed, "digest": DIGEST, "power": "", "system": ""},
+    )
+    assert evidence["domain"] == "guest" and not evidence["absent"] and not evidence["owned"]
+
+
 # The domain's own state is what a removal reads to prove the machine is not in
 # use, so it is carried as evidence and never invented. A removal proving
 # absence reports no state at all, because a domain that is gone has none, and

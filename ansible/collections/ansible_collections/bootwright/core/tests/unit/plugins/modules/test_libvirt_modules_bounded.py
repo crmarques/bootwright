@@ -16,7 +16,6 @@ import pytest
 from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.testing import patch_module_args
 
-from ansible_collections.bootwright.core.plugins.action import substrate_libvirt_machine_protocol
 from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, substrate_libvirt
 from ansible_collections.bootwright.core.plugins.modules import (
     guest_agent_read,
@@ -135,10 +134,7 @@ def test_opt_in_persistent_definition_is_bounded_and_included_in_observation(mon
     answer["result"] = bounded_process.Result(0, xml.encode(), b"")
     appeared = result_of(libvirt_domain_inspect, arguments, capsys)
     assert appeared["observation"]["domain"] == "guest" and appeared["definition"] is not None
-    evidence, unused, unused_reason = substrate_libvirt_machine_protocol.completion(
-        {"observed": True, "observation": appeared["observation"], "digest": "a" * 64, "power": "", "system": ""},
-    )
-    assert evidence["domain"] == "guest" and not evidence["absent"] and not evidence["owned"]
+    assert appeared["observation"]["owned"] is False and appeared["definitionOwned"] is True
     answer["failure"] = "timeout"
     unavailable = result_of(libvirt_domain_inspect, arguments, capsys)
     assert unavailable["observation"] == dict(observation, definition=None) and unavailable["definition"] is None
