@@ -31,6 +31,8 @@ import (
 )
 
 const testContext = "lab"
+const testOwner = "ctx-cccccccccccccccccccccccccccccccc"
+const testCreator = "op-dddddddddddddddddddddddddddddddd"
 
 var testMoment = time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 
@@ -78,7 +80,7 @@ func catalog(credentialType string) api.Catalog {
 func frozen(t *testing.T, capability managedservice.Capability, objects api.Catalog) (reconciliation.Block, lifecycle.CapabilityPlan) {
 	t.Helper()
 	plan, err := capability.Plan(context.Background(), lifecycle.PlanInput{
-		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext},
+		Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner},
 		State: compilation.NewState(objects, objects, nil), Controller: "controller",
 	})
 	if err != nil {
@@ -160,7 +162,7 @@ func TestARegistryFreezesItsServingAndClientSecretsAndLendsEachOperationItsParts
 	}
 	certificate, _ := serving(t, "192.0.2.1")
 	material := map[string]secrets.Material{"mirror-serving": certificate, "mirror-push": credential("mirror", "secret")}
-	execution := lifecycle.Execution{Operation: "op-1", Context: testContext, Attempt: 1, Block: block, Material: material}
+	execution := lifecycle.Execution{Operation: "op-1", ApplyOperation: testCreator, Context: testContext, Attempt: 1, Block: block, Material: material}
 	_, _ = capability.Apply(context.Background(), execution)
 	_, _ = capability.Observe(context.Background(), execution)
 	_, _ = capability.Destroy(context.Background(), execution)
@@ -197,7 +199,7 @@ func TestARegistryFreezesItsServingAndClientSecretsAndLendsEachOperationItsParts
 // its password file needs a username and a password.
 func TestARegistryAuthenticatingFromARegistryDocumentRefusesAtPlan(t *testing.T) {
 	capability := managedservice.NewCapability(Definition(secretmaterial.BcryptPasswordFile), &scriptedRunner{})
-	_, err := capability.Requests(catalog("dockerConfigJson"), "controller", testContext)
+	_, err := capability.Requests(catalog("dockerConfigJson"), "controller", lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner})
 	if !strings.Contains(message(err), "usernamePassword") {
 		t.Fatalf("a dockerConfigJson credential = %v, want a refusal naming usernamePassword", err)
 	}
@@ -254,7 +256,7 @@ func TestARegistryIsPresentOnlyWhenItPresentsTheBoundCertificate(t *testing.T) {
 			Container: request.Image, ContentRoot: true, Postcondition: true, Request: block.RequestDigest, StartedAfterFiles: true, Unit: "active",
 		})
 		runner.result = lifecycle.RunResult{Outcome: "changed", Evidence: evidence}
-		result, err := capability.Apply(context.Background(), lifecycle.Execution{Operation: "op-1", Context: testContext, Attempt: 1, Block: block, Material: material})
+		result, err := capability.Apply(context.Background(), lifecycle.Execution{Operation: "op-1", ApplyOperation: testCreator, Context: testContext, Attempt: 1, Block: block, Material: material})
 		if result.Outcome != tc.outcome {
 			t.Errorf("%s: outcome %s (%v), want %s", name, result.Outcome, err, tc.outcome)
 		}

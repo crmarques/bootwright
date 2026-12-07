@@ -239,6 +239,9 @@ func addObserveReads(add, addRealRun func(string, string, string, string, func(m
 			"{{ bootwright_cluster_media_output.kubeconfig }}": "{{ containercluster_media_agent_kubeconfig }}",
 		}))
 	add("infra_managed_service", "observe.yml", observeCollection+"infra_service_inspect", "reads the managed service's unit, container and answers", read)
+	add("infra_managed_service", "observe.yml", observeCollection+"infra_service_ownership", "reads the original service claim and native marks", func(params, _ map[string]any) bool {
+		return params["state"] == "proved"
+	})
 	add("machine_hardware", "observe.yml", observeCollection+"machine_hardware_read", "reads each network interface's permanent hardware address", read)
 	add("machine_hardware", "observe.yml", "ansible.builtin.fail", "refuses a host whose interfaces it could not read without touching it", read)
 	add("infrastructureservices_mirror_images", "observe.yml", observeCollection+"infrastructureservices_mirror_image", "asks the image mirror for each manifest by digest and copies nothing", func(params, _ map[string]any) bool {

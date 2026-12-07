@@ -268,10 +268,8 @@ func declaredStepFirst(t *testing.T, engine *walkEngine, plan reconciliation.Pla
 	return moved
 }
 
-// withThisBuildsOrder is the A1 plan with the phase, order, replay safety, kept
-// and released modes and stop steps this build freezes for it, which the A1
-// build did not, so the proof first finds the effects and basis the A1 build
-// lacked.
+// withThisBuildsOrder gives the decoded fixture current requests, contract
+// pins and ordering so the proof reaches the A1 effects and basis gap.
 func withThisBuildsOrder(t *testing.T, engine *walkEngine, plan reconciliation.Plan) reconciliation.Plan {
 	t.Helper()
 	preview := thisBuildsRemoval(t, engine)
@@ -280,6 +278,7 @@ func withThisBuildsOrder(t *testing.T, engine *walkEngine, plan reconciliation.P
 		definition := block.BlockDefinition
 		computed, _ := preview.Plan.Block(block.ID)
 		definition.Dependencies = slices.Clone(computed.Dependencies)
+		definition.ContentDigest, definition.Request = computed.ContentDigest, slices.Clone(computed.Request)
 		inverse := reconciliation.Inverse{}
 		if definition.Inverse != nil {
 			inverse = *definition.Inverse

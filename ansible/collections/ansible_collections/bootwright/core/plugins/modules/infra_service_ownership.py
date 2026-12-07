@@ -27,7 +27,14 @@ options:
         footprint.
     type: str
     required: true
-    choices: [claimed, proved, directory, stopped, removed-unit, removed-directory, released]
+    choices:
+      - claimed
+      - proved
+      - directory
+      - stopped
+      - removed-unit
+      - removed-directory
+      - released
 author:
   - Bootwright contributors (@crmarques)
 """

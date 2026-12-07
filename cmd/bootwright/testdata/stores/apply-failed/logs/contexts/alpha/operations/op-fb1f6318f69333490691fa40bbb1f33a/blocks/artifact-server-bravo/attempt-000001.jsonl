@@ -1,3 +1,0 @@
-{"time":"2026-12-03T01:40:31Z","event":"opened"}
-{"time":"2026-12-03T01:40:32Z","event":"cause","block":"artifact-server-bravo","detail":"runner.exited-before-load: synthetic failure before mutation"}
-{"time":"2026-12-03T01:40:32Z","event":"outcome","block":"artifact-server-bravo","detail":"failed"}

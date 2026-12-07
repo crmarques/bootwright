@@ -98,9 +98,8 @@ func (c Capability) Kind() string { return string(c.definition.Kind) }
 
 func (Capability) PrecedesController(reconciliation.BlockDefinition) bool { return true }
 
-// Requests derives one request per managed service in canonical object order.
-// A caller projecting listeners may supply the context name alone. Planning
-// requires the ownership ID before freezing any request.
+// Requests derives service requests in canonical order. Planning requires
+// the ownership ID before freezing them.
 func (c Capability) Requests(catalog api.Catalog, controllerMachine string, identity lifecycle.ContextIdentity) ([]Request, error) {
 	return c.definition.requests(catalog, controllerMachine, identity)
 }

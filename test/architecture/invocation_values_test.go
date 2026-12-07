@@ -23,7 +23,7 @@ var reviewedInvocationValues = map[string]valueReview{
 	"internal/containercluster/agentinstall/install.go:pinValues":                     {keys: "linuxPreflightUntil", reason: "the deadline and proved identities for each frozen node", helper: true},
 	"internal/containercluster/agentinstall/install.go:runWithOutputs":                {keys: "keeps observes toolValue()", reason: "the installed tools and observation or retained-host selectors"},
 	"internal/containercluster/agentinstall/volume.go:volumeValues":                   {keys: "agentConfigBase64 rootVolumesBase64", reason: "the typed agent configuration and resolved root-volume proofs", helper: true},
-	"internal/infrastructureservices/managedservice/service.go:run":                   {keys: "fingerprint projection", reason: "the listener certificate fingerprint and projection selection"},
+	"internal/infrastructureservices/managedservice/service.go:run":                   {keys: "creator fingerprint projection", reason: "the original apply ID, listener certificate fingerprint and projection selection"},
 	"internal/machine/identity.go:PinValues":                                          {keys: "pinnedRootVolumeBase64 pinnedSerialBase64 pinnedUUIDBase64", reason: "the encoded hardware identity proved by the Machine block", helper: true},
 	"internal/machine/power/read.go:readValues":                                       {keys: "", reason: "the frozen survey indexes already-reviewed Machine pins", helper: true},
 	"internal/machine/power/registered.go:DriveRegistered":                            {keys: "lifecyclePower proveControllerSystem", reason: "the registered power and system-proof selectors with reviewed Machine pins"},
