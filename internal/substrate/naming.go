@@ -72,10 +72,13 @@ func InterfaceMAC(contextName, machine, iface string) string {
 	return "52:54:00:" + value[0:2] + ":" + value[2:4] + ":" + value[4:6]
 }
 
+const MaxKubeVirtName = 47
+
 func KubeVirtName(contextName, machine string) string {
 	sum := sha256.Sum256([]byte("bootwright.substrate.kubevirt.name-v1\x00" + contextName + "\x00" + machine))
-	head := strings.TrimRight(machine[:min(len(machine), 48)], "-")
-	return head + "-" + hex.EncodeToString(sum[:4])
+	suffix := "-" + hex.EncodeToString(sum[:4])
+	head := strings.TrimRight(machine[:min(len(machine), MaxKubeVirtName-len(suffix))], "-")
+	return head + suffix
 }
 
 func KubeVirtEndpoint(namespace, name string) string {

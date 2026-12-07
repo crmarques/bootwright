@@ -48,8 +48,8 @@
     "fingerprint": "10e48233d6f5a264a26e8fdf7fc0941707af1268e8cc2bbcd1e0ad7a91f22c84"
   },
   "machine-kubevirt-v1": {
-    "contentDigest": "3c67617052aa9ff2c5562085975074197e9c4681288ef7a7127321618375ff65",
-    "fingerprint": "a192cd9f4b21d5119b371b90bcc1cada9d8f0bfc7c539820c61ec66c443a3858"
+    "contentDigest": "30dc161ec4deb9d15ecd17091d357d4571a2a740c2b85e193836f8dc66c0d4e5",
+    "fingerprint": "94c1ebfa53ac1d1b7bf1a46bdf8af4613ec80f5c2dc8e779c6fe3f5116bdd63a"
   },
   "machine-libvirt-root-reset-v1": {
     "contentDigest": "901612fa75032213210790390df85fd44ccd9316d5cda86e61853a684101a908",

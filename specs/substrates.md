@@ -1880,9 +1880,11 @@ UID, the upload proxy and each answer. A check it cannot read is unknown and
 fails the block as `kubevirt.host-unproved`, so no machine effect follows.
 
 **Names and ownership.** The VirtualMachine is `<machine>-<digits>`: the
-Machine name cut to 48 bytes, without a trailing `-`, and the first 8
+Machine name cut to 38 bytes, without a trailing `-`, and the first 8
 hexadecimal digits of the SHA-256 of `bootwright.substrate.kubevirt.name-v1`,
-NUL, the context name, NUL and the Machine name. Its root DataVolume is `<vm>-root`
+NUL, the context name, NUL and the Machine name. The 47-byte ceiling follows
+the [live-migration limit](https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/release-notes).
+Its root DataVolume is `<vm>-root`
 and its upload DataVolume `<vm>-media`, each at most 63 bytes. Every object
 carries the labels `app.kubernetes.io/managed-by: bootwright`,
 `bootwright.io/context` and `bootwright.io/machine`, from which a port entry

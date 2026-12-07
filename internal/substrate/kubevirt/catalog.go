@@ -2,8 +2,10 @@ package kubevirt
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 // HostImplementation and MachineImplementation are the frozen identities of the
@@ -70,5 +72,6 @@ func HostContentDigest() string {
 func MachineContentDigest() string {
 	return reconciliation.ContentDigestOf("bootwright.substrate.kubevirt.machine-v1", MachineImplementation, MachineRequestVersion, machineEvidence,
 		"run-strategy-manual", "efi-no-secure-boot", "evict-live-migrate", "bridge-binding", "root-template-blank", "owner-annotation-mark",
-		LendVersion, LendEvidenceVersion, "spread-preferred-anti-affinity", lendBound, "pinned-snapshot-root")
+		LendVersion, LendEvidenceVersion, "spread-preferred-anti-affinity", lendBound, "pinned-snapshot-root",
+		"virtual-machine-name-limit="+strconv.Itoa(substrate.MaxKubeVirtName))
 }

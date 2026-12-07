@@ -1,5 +1,5 @@
 implementation: machine-kubevirt-v1
-content-digest: 3c67617052aa9ff2c5562085975074197e9c4681288ef7a7127321618375ff65
+content-digest: 30dc161ec4deb9d15ecd17091d357d4571a2a740c2b85e193836f8dc66c0d4e5
 request-version: machine-kubevirt-v1
 automation-formats: none
 mark-formats: bootwright.io/context, bootwright.io/lend, bootwright.io/machine, bootwright.io/owner, bootwright.substrate.kubevirt.owner-v1
@@ -17,6 +17,7 @@ effect-pins:
   spread-preferred-anti-affinity
   lend-bound-secret
   pinned-snapshot-root
+  virtual-machine-name-limit=47
 request-identity:
   identity.context
   identity.object

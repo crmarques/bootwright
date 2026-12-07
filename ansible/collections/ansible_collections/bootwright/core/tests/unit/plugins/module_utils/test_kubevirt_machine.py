@@ -24,6 +24,16 @@ FINAL = ("Succeeded", "Failed")
 CLAIMS = "/api/v1/namespaces/guests/persistentvolumeclaims/"
 
 
+def test_vm_name_keeps_the_migration_bound_and_matches_the_go_short_name():
+    assert VM == "master-0-538954ed"
+    assert len(arm.name("lab", "x" * 63)) == 47
+    machine = "a" * 37 + "-" + "b" * 25
+    name = arm.name("lab", machine)
+    assert name[:37] == "a" * 37
+    assert len(name) == 46
+    assert "--" not in name
+
+
 class FakeAPI:
     """An in-memory host API: objects by path, KubeVirt's template DataVolume, garbage collection, and the
     pvc-protection that keeps a claim a running instance mounts until the instance stops."""

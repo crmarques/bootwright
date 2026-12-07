@@ -39,6 +39,7 @@ REPLACE_SECONDS = 60
 VOLUME_SECONDS = 300
 MAX_CLAIM_PAGES = 10
 MAX_NODE_PAGES = 10
+MAX_VM_NAME = 47
 PROFILE_SECONDS = 120
 MEDIA_VOLUME = "media"
 GIB = 1 << 30
@@ -48,7 +49,8 @@ CONDITION_MESSAGE = 200
 
 def name(context, machine):
     digest = hashlib.sha256(("bootwright.substrate.kubevirt.name-v1\0" + context + "\0" + machine).encode()).hexdigest()
-    return machine[:48].rstrip("-") + "-" + digest[:8]
+    suffix = "-" + digest[:8]
+    return machine[:MAX_VM_NAME - len(suffix)].rstrip("-") + suffix
 
 
 def mark(operation, block, kind, namespace, object_name):

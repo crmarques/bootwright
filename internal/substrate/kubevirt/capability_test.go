@@ -17,19 +17,19 @@ import (
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
-func TestNamesStayWithin63BytesAndDeriveFromContextAndMachine(t *testing.T) {
-	long := strings.Repeat("a", 47) + "-" + strings.Repeat("b", 15)
+func TestNamesStayWithinTheMigrationLimitAndDeriveFromContextAndMachine(t *testing.T) {
+	long := strings.Repeat("a", 37) + "-" + strings.Repeat("b", 25)
 	for _, machine := range []string{"master-0", long, strings.Repeat("c", 63)} {
 		vm := substrate.KubeVirtName(testContext, machine)
-		if len(vm+"-media") > 63 || len(vm+"-root") > 63 || strings.HasSuffix(strings.TrimSuffix(vm, vm[len(vm)-9:]), "-") {
-			t.Fatalf("%q derives %q, past 63 bytes or ending in a dash before its digits", machine, vm)
+		if len(vm) > substrate.MaxKubeVirtName || len(vm+"-media") > 63 || strings.HasSuffix(vm[:len(vm)-9], "-") {
+			t.Fatalf("%q derives %q, past the migration or DataVolume limit or ending in a dash before its digits", machine, vm)
 		}
 		if vm != substrate.KubeVirtName(testContext, machine) || vm == substrate.KubeVirtName("other", machine) {
 			t.Fatalf("%q: the name is not deterministic per context and Machine", machine)
 		}
 	}
-	if got := substrate.KubeVirtName(testContext, long); !strings.HasPrefix(got, strings.Repeat("a", 47)+"-") || len(got) != 56 {
-		t.Fatalf("a 48-byte cut ending in a dash is trimmed: %q", got)
+	if got := substrate.KubeVirtName(testContext, long); !strings.HasPrefix(got, strings.Repeat("a", 37)+"-") || len(got) != 46 {
+		t.Fatalf("a 38-byte cut ending in a dash is trimmed: %q", got)
 	}
 	// The collection's derivation (kubevirt_machine.name) is held to this value.
 	if got := substrate.KubeVirtName("lab", "master-0"); got != "master-0-"+kubevirtNameDigits {
