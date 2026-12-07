@@ -799,7 +799,7 @@ def domain_state(runner, uri, name):
 
 
 def disk_size_gib(runner, path):
-    """Report a disk's virtual size in whole GiB, or zero when it cannot be read.
+    """Report an exact whole-GiB virtual size, or zero without that proof.
 
     A running or paused QEMU holds a write lock on every image it opened, and
     qemu-img refuses to open a locked image unless it is told to share it, so
@@ -811,8 +811,12 @@ def disk_size_gib(runner, path):
     if code != 0:
         return 0
     try:
-        return int(json.loads(output).get("virtual-size", 0)) // (1 << 30)
-    except (ValueError, TypeError):
+        size = json.loads(output).get("virtual-size")
+        if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
+            return 0
+        gib, remainder = divmod(size, 1 << 30)
+        return gib if remainder == 0 else 0
+    except (ValueError, AttributeError, TypeError):
         return 0
 
 

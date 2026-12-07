@@ -17,7 +17,7 @@ const RootResetMark = "root-reset.mark"
 
 func RootResetContentDigest() string {
 	return reconciliation.ContentDigestOf("bootwright.substrate.libvirt.machine-root-reset-v1", RootResetImplementation, MachineRequestVersion,
-		"blank-root-image-v1", RootResetMark)
+		"blank-root-image-v1", RootResetMark, exactDiskSizePolicy)
 }
 
 type RootResetEvidence struct {

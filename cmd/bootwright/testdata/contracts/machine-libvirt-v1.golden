@@ -1,5 +1,5 @@
 implementation: machine-libvirt-v1
-content-digest: 1a69edf6636f6998b4a10b61f8962cfbff57b567d2a9b977264a5b5dd8f20329
+content-digest: 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
 request-version: machine-libvirt-v1
 automation-formats: https://bootwright.io/substrate/v1
 mark-formats: https://bootwright.io/substrate/v1
@@ -14,6 +14,7 @@ effect-pins:
   attached-disk-evidence-v1
   verified-media-default
   typed-domain-definition-evidence-v1
+  exact-whole-gib-disk-size-v1
 request-identity:
   identity.context
   identity.object

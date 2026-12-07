@@ -1212,8 +1212,10 @@ plays no part in a removal.
 
 An owned domain with a readable definition that differs from the frozen
 request reads partial. An unreadable definition leaves an otherwise complete
-apply observation unknown. Disk sizes are proved independently. A reported size mismatch leaves apply
-observation unknown and the next apply refuses it.
+apply observation unknown. Disk sizes are proved independently. The native
+virtual size must be a positive whole number of GiB to prove the requested
+size. A fractional size or other mismatch leaves apply observation unknown
+and the next apply refuses it.
 
 **Unresolved.** An observation that proves nothing
 [names why](state-reconciliation.md#attempts-and-unknown-outcomes), first

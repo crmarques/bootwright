@@ -973,6 +973,16 @@ def test_a_disk_a_running_domain_holds_reads_its_size(tmp_path):
     assert observation["disks"] == [{"name": "root", "present": True, "sizeGiB": 60}]
 
 
+def test_a_fractionally_enlarged_disk_stays_present_without_its_frozen_size(tmp_path):
+    disk = tmp_path / "root.qcow2"
+    disk.write_bytes(b"")
+    native = '{"virtual-size": %d}' % ((60 << 30) + (1 << 20))
+    runner = runner_for({"info --force-share --output json " + str(disk): (0, native, "")})
+    request = machine_request([{"name": "root", "path": str(disk), "sizeGiB": 60}])
+    observation = observe_machine(runner, request, reader())
+    assert observation["disks"] == [{"name": "root", "present": True, "sizeGiB": 0}]
+
+
 # A disk attached to the domain by hand is outside the frozen request, so it is
 # listed apart from the frozen disks, by target and read-only.
 def test_a_disk_attached_by_hand_is_observed_beside_the_frozen_ones(tmp_path):

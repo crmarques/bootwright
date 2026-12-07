@@ -1,5 +1,5 @@
 implementation: machine-libvirt-root-reset-v1
-content-digest: 901612fa75032213210790390df85fd44ccd9316d5cda86e61853a684101a908
+content-digest: 9f150949b7a74093d3f50b20941faa790653c595c167c9a8f68fb83f59686a93
 request-version: machine-libvirt-v1
 automation-formats: https://bootwright.io/substrate/v1
 mark-formats: https://bootwright.io/substrate/v1
@@ -8,6 +8,7 @@ fixed-places: root-reset.mark
 effect-pins:
   blank-root-image-v1
   root-reset.mark
+  exact-whole-gib-disk-size-v1
 request-identity:
   identity.context
   identity.object

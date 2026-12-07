@@ -52,12 +52,12 @@
     "fingerprint": "94c1ebfa53ac1d1b7bf1a46bdf8af4613ec80f5c2dc8e779c6fe3f5116bdd63a"
   },
   "machine-libvirt-root-reset-v1": {
-    "contentDigest": "901612fa75032213210790390df85fd44ccd9316d5cda86e61853a684101a908",
-    "fingerprint": "ccaed82fac961105f1149e0327c7724468920b4e61b4f08309c903c93522b185"
+    "contentDigest": "9f150949b7a74093d3f50b20941faa790653c595c167c9a8f68fb83f59686a93",
+    "fingerprint": "7df276b15c6f5cbebd9588017307b77023b8369588ec5e23b52a727b04ed71e7"
   },
   "machine-libvirt-v1": {
-    "contentDigest": "1a69edf6636f6998b4a10b61f8962cfbff57b567d2a9b977264a5b5dd8f20329",
-    "fingerprint": "02396c3fcd3cf5d39701d28e09afc45ae4c6e7c64cedd8a9efad13df4add5921"
+    "contentDigest": "90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3",
+    "fingerprint": "967ff8c28cf746ad7971298c69de23f823f9cf5cb669f0f2952feea56edd44f3"
   },
   "machine-vsphere-v1": {
     "contentDigest": "76b9bbce5229bfe1a439d8a2a70ec427e42126f273bbb7fbab4d8aa78dc300ca",
