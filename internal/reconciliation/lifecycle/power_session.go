@@ -21,6 +21,7 @@ type powerSessions struct {
 	machines map[string]*powerSession
 	pending  map[string]map[string]bool
 	intents  []operationstore.PowerIntent
+	foreign  map[string]bool
 	keptOn   map[string]bool
 	log      *operationstore.Log
 }
@@ -63,7 +64,7 @@ func (s Service) freshOffRows(block reconciliation.Block) []string {
 }
 
 func (s engine) openPowerSessions(ctx context.Context, run invocation, decided operationPlan, states reconciliation.BlockStates, log *operationstore.Log) (*powerSessions, error) {
-	sessions := &powerSessions{machines: map[string]*powerSession{}, pending: map[string]map[string]bool{}, keptOn: map[string]bool{}, log: log}
+	sessions := &powerSessions{machines: map[string]*powerSession{}, pending: map[string]map[string]bool{}, foreign: map[string]bool{}, keptOn: map[string]bool{}, log: log}
 	if run.operation.Stage != nil {
 		for _, kept := range run.operation.Stage.KeptPower {
 			sessions.keptOn[kept.Machine] = sessions.keptOn[kept.Machine] || kept.Power == operationstore.PoweredOn
@@ -88,11 +89,16 @@ func (s engine) openPowerSessions(ctx context.Context, run invocation, decided o
 	fresh := s.startsFlow(decided)
 	kept := make([]operationstore.PowerIntent, 0, len(recorded.Intents))
 	for _, intent := range recorded.Intents {
-		if fresh || slices.Contains(abandoned[intent.Machine], Abandon) {
+		proved := slices.ContainsFunc(decided.entry, func(block reconciliation.Block) bool { return block.Object == intent.Machine })
+		switch {
+		case fresh && proved, !fresh && slices.Contains(abandoned[intent.Machine], Abandon):
 			continue
+		case fresh:
+			sessions.foreign[intent.Machine] = true
+		default:
+			sessions.machines[intent.Machine] = &powerSession{holders: map[string]bool{}, block: intent.Block}
 		}
 		kept = append(kept, intent)
-		sessions.machines[intent.Machine] = &powerSession{holders: map[string]bool{}, block: intent.Block}
 	}
 	sessions.intents = recorded.Intents
 	if len(kept) != len(recorded.Intents) {
@@ -404,6 +410,9 @@ func (s engine) closeSessions(ctx context.Context, run invocation) error {
 	run.power.mutex.Lock()
 	defer run.power.mutex.Unlock()
 	for _, intent := range run.power.intents {
+		if run.power.foreign[intent.Machine] {
+			continue
+		}
 		reason := "its put-back did not run"
 		if session := run.power.machines[intent.Machine]; session != nil && session.failed != nil {
 			reason = session.failed.Error()
