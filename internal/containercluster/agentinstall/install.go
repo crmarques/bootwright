@@ -220,7 +220,15 @@ func (c InstallCapability) Removal(ctx context.Context, block reconciliation.Blo
 }
 
 func installEffects(request InstallRequest) []reconciliation.LocatedEffect {
-	effects := []reconciliation.LocatedEffect{reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.LocationCluster+"/"+request.Identity.Cluster, "the installed cluster "+request.Identity.Cluster+" on its nodes' disks", reconciliation.RetainedOutlivesContext)}
+	cluster := request.Identity.Cluster
+	effects := []reconciliation.LocatedEffect{reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.LocationCluster+"/"+cluster, "the installed cluster "+cluster+" on its nodes' disks", reconciliation.RetainedOutlivesContext)}
+	if request.Physical() {
+		effects = effects[:0]
+		for _, node := range request.Nodes {
+			root := reconciliation.LocationMachine + "/" + node.Machine + "/" + reconciliation.MachineRoot
+			effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectData, root, "the installed cluster "+cluster+" on the disks of "+node.Machine, reconciliation.RetainedOutlivesContext))
+		}
+	}
 	for _, node := range request.Nodes {
 		bmc := reconciliation.LocationMachine + "/" + node.Machine + "/" + reconciliation.MachineBMC
 		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectConfiguration, bmc, "the agent installer media attached to "+node.Machine))

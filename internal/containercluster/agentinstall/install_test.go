@@ -194,6 +194,37 @@ func TestNoNodeHandedReadsAnUnmarkedAreaNoNodeRunsOrHoldsMediaFrom(t *testing.T)
 	}
 }
 
+func TestAPhysicalClusterRetainsItsDataOnEachNodesRootSoAnEraseCoversItsOwnNode(t *testing.T) {
+	data := func(catalog api.Catalog) []string {
+		removal, err := NewInstall(nil).Removal(context.Background(), reconciliation.Block{BlockDefinition: installPlan(t, catalog, reconciliation.Apply).Definitions[0]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var locations []string
+		for _, effect := range removal.Effects {
+			if effect.Class == reconciliation.EffectData {
+				locations = append(locations, effect.Location)
+			}
+		}
+		return locations
+	}
+	physical, request := physicalCatalog(), installPlan(t, physicalCatalog(), reconciliation.Apply).Definitions[0].Request
+	decoded, err := DecodeInstallRequest(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, node := range decoded.Nodes {
+		want = append(want, reconciliation.LocationMachine+"/"+node.Machine+"/"+reconciliation.MachineRoot)
+	}
+	if got := data(physical); !slices.Equal(got, want) {
+		t.Fatalf("a physical cluster retains its data at %v, want each node's root %v", got, want)
+	}
+	if got := data(singleNodeCatalog()); len(got) != 1 || !strings.HasPrefix(got[0], reconciliation.LocationCluster+"/") {
+		t.Fatalf("a virtual cluster retains its data at %v, want the cluster", got)
+	}
+}
+
 // A destroy block says what the removal does and lists only effects it
 // performs.
 func TestInstallDestroyPlanDescribesOnlyRelease(t *testing.T) {

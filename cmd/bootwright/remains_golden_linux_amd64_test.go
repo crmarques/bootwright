@@ -57,8 +57,8 @@ func TestTheEnvHaShapeDestroyNamesWhatRemains(t *testing.T) {
 	for _, named := range []string{
 		"Machine ocp-east-01\n",
 		"Machine ocp-west-03\n",
-		"cluster/ocp-east \"the installed cluster ocp-east on its nodes' disks\" (released, left as it is)",
-		"cluster/ocp-west \"the installed cluster ocp-west on its nodes' disks\" (released, left as it is)",
+		"machine/ocp-east-01/root \"the installed cluster ocp-east on the disks of ocp-east-01\" (released, left as it is)",
+		"machine/ocp-west-03/root \"the installed cluster ocp-west on the disks of ocp-west-03\" (released, left as it is)",
 		"machine/ceph-dc2-03/root \"the installed operating system of ceph-dc2-03\"",
 		"machine/ceph-dc1-01/disk/EXAMPLE-CEPH-DC1-01-D01 \"serial:EXAMPLE-CEPH-DC1-01-D01\" (cleared, not sanitized)",
 		"(kept by erase=ceph-dc1-01:retain)",

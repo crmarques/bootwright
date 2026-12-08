@@ -155,22 +155,26 @@ block cluster-install-physical
   impact eject-media physical-05
   group release-media machines physical-01 physical-02 physical-03 physical-04 physical-05
   group verify-absence machines physical-01 physical-02 physical-03 physical-04 physical-05
-  effect data cluster/physical "the installed cluster physical on its nodes' disks" retained released-machine
   effect configuration machine/physical-01/bmc "the agent installer media attached to physical-01" removed
   effect host-setting machine/physical-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/physical-01/bmc "the artifact server's certificate authority imported into the BMC of physical-01" retained released-machine
+  effect data machine/physical-01/root "the installed cluster physical on the disks of physical-01" retained released-machine
   effect configuration machine/physical-02/bmc "the agent installer media attached to physical-02" removed
   effect host-setting machine/physical-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/physical-02/bmc "the artifact server's certificate authority imported into the BMC of physical-02" retained released-machine
+  effect data machine/physical-02/root "the installed cluster physical on the disks of physical-02" retained released-machine
   effect configuration machine/physical-03/bmc "the agent installer media attached to physical-03" removed
   effect host-setting machine/physical-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/physical-03/bmc "the artifact server's certificate authority imported into the BMC of physical-03" retained released-machine
+  effect data machine/physical-03/root "the installed cluster physical on the disks of physical-03" retained released-machine
   effect configuration machine/physical-04/bmc "the agent installer media attached to physical-04" removed
   effect host-setting machine/physical-04/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/physical-04/bmc "the artifact server's certificate authority imported into the BMC of physical-04" retained released-machine
+  effect data machine/physical-04/root "the installed cluster physical on the disks of physical-04" retained released-machine
   effect configuration machine/physical-05/bmc "the agent installer media attached to physical-05" removed
   effect host-setting machine/physical-05/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/physical-05/bmc "the artifact server's certificate authority imported into the BMC of physical-05" retained released-machine
+  effect data machine/physical-05/root "the installed cluster physical on the disks of physical-05" retained released-machine
   influence physical-01 physical-02 physical-03 physical-04 physical-05
   inverted 0
   on-kept records

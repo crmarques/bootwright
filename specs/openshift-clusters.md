@@ -1232,7 +1232,10 @@ boot refuses `destroy.stage-keeps-host` naming why: a kept physical node
 refuses, since a staged destroy blanks no physical node's disks; a whole
 destroy erases each node disk whose `onRemoval` is not `retain`
 ([physical removal](managed-os.md#physical-removal))
-(`TestAStagedDestroyBlanksTheRootDisksOfVirtualNodesAnInstallationBooted`). A
+(`TestAStagedDestroyBlanksTheRootDisksOfVirtualNodesAnInstallationBooted`).
+A physical cluster's removal names its data on each node's root, so the plan
+shows it leaving with that node's erase and retained on the others
+(`TestAPhysicalClusterRetainsItsDataOnEachNodesRootSoAnEraseCoversItsOwnNode`). A
 node the scope releases, as `--from-stage machines --clusters <c>` releases the
 nodes only that cluster owns, needs no blank: the installation is taken back
 as the whole destroy takes it back, and the node leaves with its installed

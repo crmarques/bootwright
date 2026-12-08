@@ -1396,16 +1396,18 @@ block cluster-install-ocp-east
   impact eject-media ocp-east-03
   group release-media machines ocp-east-01 ocp-east-02 ocp-east-03
   group verify-absence machines ocp-east-01 ocp-east-02 ocp-east-03
-  effect data cluster/ocp-east "the installed cluster ocp-east on its nodes' disks" retained released-machine
   effect configuration machine/ocp-east-01/bmc "the agent installer media attached to ocp-east-01" removed
   effect host-setting machine/ocp-east-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ocp-east-01/bmc "the artifact server's certificate authority imported into the BMC of ocp-east-01" retained released-machine
+  effect data machine/ocp-east-01/root "the installed cluster ocp-east on the disks of ocp-east-01" retained released-machine
   effect configuration machine/ocp-east-02/bmc "the agent installer media attached to ocp-east-02" removed
   effect host-setting machine/ocp-east-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ocp-east-02/bmc "the artifact server's certificate authority imported into the BMC of ocp-east-02" retained released-machine
+  effect data machine/ocp-east-02/root "the installed cluster ocp-east on the disks of ocp-east-02" retained released-machine
   effect configuration machine/ocp-east-03/bmc "the agent installer media attached to ocp-east-03" removed
   effect host-setting machine/ocp-east-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ocp-east-03/bmc "the artifact server's certificate authority imported into the BMC of ocp-east-03" retained released-machine
+  effect data machine/ocp-east-03/root "the installed cluster ocp-east on the disks of ocp-east-03" retained released-machine
   influence ocp-east-01 ocp-east-02 ocp-east-03
   on-kept records
   on-released leaves
@@ -1418,16 +1420,18 @@ block cluster-install-ocp-west
   impact eject-media ocp-west-03
   group release-media machines ocp-west-01 ocp-west-02 ocp-west-03
   group verify-absence machines ocp-west-01 ocp-west-02 ocp-west-03
-  effect data cluster/ocp-west "the installed cluster ocp-west on its nodes' disks" retained released-machine
   effect configuration machine/ocp-west-01/bmc "the agent installer media attached to ocp-west-01" removed
   effect host-setting machine/ocp-west-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ocp-west-01/bmc "the artifact server's certificate authority imported into the BMC of ocp-west-01" retained released-machine
+  effect data machine/ocp-west-01/root "the installed cluster ocp-west on the disks of ocp-west-01" retained released-machine
   effect configuration machine/ocp-west-02/bmc "the agent installer media attached to ocp-west-02" removed
   effect host-setting machine/ocp-west-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ocp-west-02/bmc "the artifact server's certificate authority imported into the BMC of ocp-west-02" retained released-machine
+  effect data machine/ocp-west-02/root "the installed cluster ocp-west on the disks of ocp-west-02" retained released-machine
   effect configuration machine/ocp-west-03/bmc "the agent installer media attached to ocp-west-03" removed
   effect host-setting machine/ocp-west-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ocp-west-03/bmc "the artifact server's certificate authority imported into the BMC of ocp-west-03" retained released-machine
+  effect data machine/ocp-west-03/root "the installed cluster ocp-west on the disks of ocp-west-03" retained released-machine
   influence ocp-west-01 ocp-west-02 ocp-west-03
   on-kept records
   on-released leaves
