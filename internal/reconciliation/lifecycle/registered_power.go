@@ -27,15 +27,6 @@ func (s Service) applyOnNeeds(run invocation, execution Execution) ([]string, er
 	return slices.DeleteFunc(machines, func(machine string) bool { return !kept[machine] }), nil
 }
 
-func (s Service) drivePredecessor(ctx context.Context, run invocation, execution Execution, proof BlockEvidence) error {
-	material, release, err := s.servingMaterial(ctx, run, execution.Context, proof)
-	if err != nil {
-		return err
-	}
-	defer release()
-	return s.driveMachine(ctx, material, execution, proof, true)
-}
-
 // driveMachine presents a Machine's power its own step's binding, never the running step's, narrowed to what it declares.
 func (s Service) driveMachine(ctx context.Context, material stepMaterial, execution Execution, proof BlockEvidence, on bool) error {
 	lent, err := material.lendBound(proof.Block, ConsumeRegisteredPower)

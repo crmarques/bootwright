@@ -96,15 +96,8 @@ func (s Service) stopRemovalGroup(ctx context.Context, run invocation, execution
 		}
 		live = append(live, proof)
 	}
-	for _, proof := range live {
-		if err := run.unheld(proof.Block.Object); err != nil {
-			return err
-		}
-	}
-	for _, proof := range live {
-		if err := s.driveMachine(ctx, run.material, execution, proof, false); err != nil {
-			return err
-		}
+	if err := s.stopUnheld(ctx, run, execution, live); err != nil {
+		return err
 	}
 	if len(live) == 0 {
 		return nil
@@ -362,15 +355,32 @@ func (run invocation) unprovedStop(message, machine string) error {
 	return destroyInUse.Fail(message, "restore native power access to Machine/"+machine+", then repeat "+run.destroyRepeat()+"; "+unprovedPowerExit(run.tx.Identity().Name))
 }
 
-func (run invocation) unheld(machine string) error {
-	if run.power == nil {
-		return nil
+func (s Service) stopUnheld(ctx context.Context, run invocation, execution Execution, live []BlockEvidence) error {
+	var gates []*powerSession
+	defer func() {
+		for _, session := range gates {
+			session.gate.Unlock()
+		}
+	}()
+	machines := make([]string, 0, len(live))
+	for _, proof := range live {
+		machines = append(machines, proof.Block.Object)
 	}
-	session := run.power.session(machine)
-	session.gate.Lock()
-	defer session.gate.Unlock()
-	if len(session.holders) != 0 {
-		return engineRequestDefect.Fail("a stop step would stop Machine/"+machine+" while a running step still needs it on; nothing was stopped", "")
+	for _, machine := range slices.Compact(slices.Sorted(slices.Values(machines))) {
+		if run.power == nil {
+			break
+		}
+		session := run.power.session(machine)
+		session.gate.Lock()
+		gates = append(gates, session)
+		if len(session.holders) != 0 {
+			return engineRequestDefect.Fail("a stop step would stop Machine/"+machine+" while a running step still needs it on; nothing was stopped", "")
+		}
+	}
+	for _, proof := range live {
+		if err := s.driveMachine(ctx, run.material, execution, proof, false); err != nil {
+			return err
+		}
 	}
 	return nil
 }

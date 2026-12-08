@@ -49,3 +49,14 @@ def test_the_second_read_asks_for_the_media_state():
     assert task["ansible.builtin.include_role"]["tasks_from"] == "state_read"
     assert "'media': true" in task["vars"]["bootwright_machine_port"]
     assert task["when"] == "machine_power_ejected is defined"
+
+
+def test_a_transport_failure_of_the_second_read_is_named_before_the_proof():
+    retained = index("Retain the answer read after the eject")
+    named = index("Report a transport failure during the read after the eject")
+    proof = index("Prove a lifecycle power request can safely use the installed guest")
+    task = tasks()[named]
+    assert retained < named < proof
+    assert task["ansible.builtin.import_tasks"] == "transport_refusal.yml"
+    assert task["vars"]["machine_power_transport_result"] == "{{ machine_power_before | default({}) }}"
+    assert task["when"] == "machine_power_ejected is defined"

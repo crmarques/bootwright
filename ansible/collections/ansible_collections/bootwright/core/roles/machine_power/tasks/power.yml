@@ -245,6 +245,12 @@
   no_log: true
   when: machine_power_ejected is defined
 
+- name: Report a transport failure during the read after the eject
+  ansible.builtin.import_tasks: transport_refusal.yml
+  vars:
+    machine_power_transport_result: '{{ machine_power_before | default({}) }}'
+  when: machine_power_ejected is defined
+
 - name: Prove a lifecycle power request can safely use the installed guest
   ansible.builtin.assert:
     that:
