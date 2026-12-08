@@ -1,170 +1,170 @@
 {
   "addon-instance-v1": {
-    "contentDigest": "993b57e89d799b7d6b525517aa2dd88e8f31ece5cba2c1f1dcf19e590385f16c",
-    "fingerprint": "c13ee406fae4ba0fe0745bddf4e27ace1985662e09a4c72fa80687da3790ce75"
+    "contentDigest": "1395eb69c83884e1b8a16c46c86b36f595c9cc2225b0725f90afa81068b23dc4",
+    "fingerprint": "f1e52b0eaa020ac34c9497dbafdc32e66879f7138af24a3c04e2d993527cde7d"
   },
   "artifact-server-nginx-v1": {
     "contentDigest": "e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2",
-    "fingerprint": "ca9268060b1c9ade36b503c532a414da2f45ed76c6c874f3107ea5e56de47ecf"
+    "fingerprint": "7fc12073bdf5d5582197da90d7f325493b030f95a92536c8a2e5bee4cacc5399"
   },
   "ceph-export-v1": {
     "contentDigest": "779a3fd693839b85bcc6923373b06badd2d0a3562e91968f5a8a61d48caa95a6",
-    "fingerprint": "91a060fdca5abbc06660fcca9c61bbcb148653bc25506a2b4d981376c3295b15"
+    "fingerprint": "53eeb83051b4e876ea9a7086fd6ff8e625e3a42f08e9b47dc93ead7c442fe896"
   },
   "cluster-install-agent-v1": {
     "contentDigest": "6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd",
-    "fingerprint": "aeec1a5751226719b3681f61470f1b2955d2d0c2452bf9527707d0c565510438"
+    "fingerprint": "a152402b1d402ca73b41a1563c89690861f9cd0def948343ac42957de9f9a160"
   },
   "cluster-media-agent-v1": {
     "contentDigest": "eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244",
-    "fingerprint": "a14ce57edde343894c119117dd293b8886becb3036c89502f405f1189f9044a3"
+    "fingerprint": "7b2219ef82d8468863ebac46eeb90378e7a735dc11b0537d82653677d5b10a43"
   },
   "cluster-network-v1": {
     "contentDigest": "afe1ceb61b97e6e1db46f9f8cdbd258e943fc721257cb7753b63aab63457e366",
-    "fingerprint": "619dac3d4e7abc817b19ef2e208b545a9526a9112350973cf07cc0b54f4b18a5"
+    "fingerprint": "45b1d34e6b2e41124030163bad49fe51a0a3cb7a0c0076c79a474ec95f1f72a2"
   },
   "controller-prerequisites": {
     "contentDigest": "6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973",
-    "fingerprint": "eb419120c46632a43ea4b9edf51df1b2550a37e42ba0a8faab876273c759f4cc"
+    "fingerprint": "e8601ebb10f8086407e226b15847ef57aade7161904d79edf10d5e9bf32f4dce"
   },
   "dns-server-dnsmasq-v1": {
     "contentDigest": "f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c",
-    "fingerprint": "f83b9630c0b3a6f412621eb939abfea7f4bb9c612adbbeeb93fb4b5eb5d786e7"
+    "fingerprint": "22f4c2c4b27387ce1d9332932a25ad9fd41571a2a4d8932bb1bf9bc466182439"
   },
   "machine-baremetal-v1": {
     "contentDigest": "6e57381a45700b2ebe2c119278761057eea0347af980ff6f84c5b759b3e43ed8",
-    "fingerprint": "ab3e2f0e4c36cd43142c0244fbeb602d622e6a33a86a4f2c40e10725b0219ae4"
+    "fingerprint": "cda0af11e48d5574914c3b042f6ddc3bc1d1b74d5752ea6145a5a52131b4d572"
   },
   "machine-enrollment-v1": {
     "contentDigest": "d2d05546a2cd3beed5bcef4f258d7d2663300763af60ad8fee7dddf5a7f3d362",
-    "fingerprint": "61beb974a9c7ac90f9bf1097e8ee41fa050e2d3b3ff8bfebaacf2e522219627a"
+    "fingerprint": "db3640bd7d6b5dc10c5a79ed9de14745dcac12d512ad7a56fbdb1d45c28a12a4"
   },
   "machine-hardware-v1": {
     "contentDigest": "c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1",
-    "fingerprint": "39a705c76a22a0f74c1d9926a7a77eefcde37b70de9fa253d9075d340018b82d"
+    "fingerprint": "109591e698439f613721b4c0378aae3d601b945e4aa7775f5ab1433efe4657a0"
   },
   "machine-kubevirt-root-reset-v1": {
     "contentDigest": "b869502b1bab82e7cb43a06653737842a846ee187f94d754d119eac8bef8cd7c",
-    "fingerprint": "10dad18e0adff38fa41aeefbaeced2ab01583f0eb2778da03b99dbb997237a44"
+    "fingerprint": "b15a3b1cfaddd4eaedf11679840c19f53ab1e43dcf206467854c0b7b61a18842"
   },
   "machine-kubevirt-v1": {
     "contentDigest": "18df0153a185d1aee0621eee7dd20afa4af7b0cd99dfcc6a1ea9a80de380b0b0",
-    "fingerprint": "1622d31ae60f37546941ec4b41a01bab889d9fc03572550c500a2dd1eb2a1d6a"
+    "fingerprint": "ca10fcaed77bcc02ab731a735273dfd1f037e3dfc3a861d377524053d221dd48"
   },
   "machine-libvirt-root-reset-v1": {
     "contentDigest": "fc3ce0b9933baa9c5753a9548814105b984accf12d1c54517703bb30a1930a0f",
-    "fingerprint": "10d7adff54dae88d09eefdebcfe4e2a2284063f1910bce705651c87b410d5686"
+    "fingerprint": "97eb996950d88ca9663799fa436efa020b18adc34b28965b92dcbb3f6f4cd7f6"
   },
   "machine-libvirt-v1": {
     "contentDigest": "b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf",
-    "fingerprint": "95365c78c05a4d65671fe28e5066fa8c08a1202cd5b1b3bba21a94b63d4bc1a4"
+    "fingerprint": "6ecec78a6c0e4da8012d7f82987504db6ba074d5e5db117b29d3b4b55c4d5d7d"
   },
   "machine-vsphere-v1": {
     "contentDigest": "b37034713406b77af922c3f6b11bf76a298e1b0225db6dccf5ecc0a9d6afec4d",
-    "fingerprint": "ab187f74eb5f2f211e4b18412331b59077f9f7c4ce7ea214dfcdaca90f6a2162"
+    "fingerprint": "5d26006b14fd626635e83b450d7ee8881a6ba96dcd7472cd86b83e53134f0a4d"
   },
   "mirror-files-v1": {
     "contentDigest": "c5245a2614387ecdfa96c95df2fc10f1c5ebf4ff60ff37656a5d9f263bab2e36",
-    "fingerprint": "ca5eb492e2f220ea24a6b702fd81018d09298a5e6881d6482b5c90c0fc83ea96"
+    "fingerprint": "c413995b9d485ca0fad63b6d0743f2a3b45ce3b38292ecad5af89f52bfdc9e05"
   },
   "mirror-images-v1": {
     "contentDigest": "57fc369958c485666eea94a4d58caaee2ee9de2e37ed835fc63617bb29f7edfa",
-    "fingerprint": "105093c774f9c16b4be2bff977bea3841b894f661dcf1d0b209c827563841a94"
+    "fingerprint": "75fff9b66bb2a2027bf26bca40e13b19aee97df915a4a75f2d0cb517289b311b"
   },
   "mirror-release-v1": {
     "contentDigest": "0a7a0d06175c1ef9b6b76414cd6308f98605cb01e1791c10f2f29334c4fd9ade",
-    "fingerprint": "a6e7b4b2c91e056e62c1e249b69ae18e217fdf204763e3a0fed0aa831776419e"
+    "fingerprint": "8a08071cc3e2400bca87aadacb22ce9a19c7eb099bda5f2f46a8a061a288394c"
   },
   "ntp-server-chrony-v1": {
     "contentDigest": "1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6",
-    "fingerprint": "9db201ccf54aa279cdfeffc745f08acc4001c0448715f981375ee08f6ecc9066"
+    "fingerprint": "cd36ad2e665aa4d2fc8392cd1296504dabb245fcdf18ed0d51a531afd4e9eff9"
   },
   "os-disk-discovery-v1": {
     "contentDigest": "903d47ea16760dcdbdd4728466af8db43d03a713fd03a2bbe99b0ea76e14bc42",
-    "fingerprint": "4ed5716ea6de70585d8c57fddf156a352daeac7e911fb71c268623a077c5d429"
+    "fingerprint": "f7988169e3fb08afc44e94429bff36558a306fdfe3d14481ecff30bd0da3dd2d"
   },
   "os-host-firewall-v1": {
     "contentDigest": "8550f82a2e2370513d4e35e0e14d2f2cc4965d910599abd0243df00126361efd",
-    "fingerprint": "d1b0da961109bdb92c338ebf588965da768cc47ffb5c572e441d5c97c850e75b"
+    "fingerprint": "e758bb73202991fc79e5c7952cfc7a227bb979fdeb5259b09105bf6b640e2278"
   },
   "os-install-anaconda-v1": {
     "contentDigest": "93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c",
-    "fingerprint": "19a6c5ff93a5769ffc1ea7215cbe58aa0e9d6ff106208d8cdf1cc08153be821e"
+    "fingerprint": "a2d12da05ba621a3cbaff553dcd8f5bef7c4126cbca015142e7bd62dfc616b54"
   },
   "os-package-tree-v1": {
     "contentDigest": "2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb",
-    "fingerprint": "27317c1afea1eff5617f6026e467e5e1f3b0cb9de6524173ef6c1106dd749aeb"
+    "fingerprint": "24cd6b966975fac12065d7c382d9b5f94fa1854a60f8cd14bf6d9ac5153e9cb4"
   },
   "os-provided-hostname-v1": {
     "contentDigest": "030299f00c5d2d4bc7b7f83c4c04ff2d8987c2122061c1c84c6f8bb4d5c28175",
-    "fingerprint": "4d50982d9508a254e38ead5c63049708ab0306e76714143acde60ba1d804f5aa"
+    "fingerprint": "769f458f85095c728fc0bd8fcde73aa90b511de98aa88b165b802b40fb35c902"
   },
   "os-provided-registration-v1": {
     "contentDigest": "0fb5f78ccca444bb834fcbd3c07325852fc5b6ae4c5368134f8e7efd403936ce",
-    "fingerprint": "0bdf6e613a77763a9bb923cac06e0b64b9b8bcef689459b49a6ef3a01c608b10"
+    "fingerprint": "5d5eda00b494462fac911f498b297481d250eea47a39ab88a78922334883cad3"
   },
   "os-provided-time-v1": {
     "contentDigest": "4819cd4506a2a6d5428fc494fce756c4e69e3e7b20851101de6e2d6e5fe1b5e8",
-    "fingerprint": "59eea0b3636f10f1588792c265d84e12d9643da5e366305bb749a87ffef3d559"
+    "fingerprint": "f5d5a1474a4b3e36cb729927d3b3240a8a7ae0326cd9b6173674d97a480d909a"
   },
   "os-provided-update-v1": {
     "contentDigest": "654a3b72b7795159ca7f77a9a6d7e303f0c7be08b98b4cc1b27a3050fa8e234f",
-    "fingerprint": "bc98eec63c06e973a86f755252f3fe7f82d190f826d13451814187fca293f55a"
+    "fingerprint": "bca0e370d6114ec252e0502fed420d88a79c95d1e6a2d18799931b50989e10d5"
   },
   "physical-erase-v1": {
     "contentDigest": "6c1c49685138b533ada39706c004909f33a27c52b3694793cb4e121e09f6643e",
-    "fingerprint": "4039a81a4f9ac0f150dfa47aa586b7027085d3d650ae456040ef255c4cba6c64"
+    "fingerprint": "ba1fc61e767ad7fa2c177032cd5fbd2b23a6979a6f19cb8c95af0aa6f96180c8"
   },
   "proxy-squid-v1": {
     "contentDigest": "29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1",
-    "fingerprint": "502aeb97fb1be418950d4b602d1321598f5da017b39a356e1d436ed87551bd3a"
+    "fingerprint": "63e87bce98f1114c4cb275a86033b179f50fe3c143e482c8fa5f862d72c5e3b3"
   },
   "registry-distribution-v1": {
     "contentDigest": "6b3a5bf4e47e0d1e10cac3e3cc5ea1cee7bb54daa40046488b4cfbadaec8f6e8",
-    "fingerprint": "8238ad10ea2acad74f092c95f67592c10f7430859a99429fb4250bfdbb6a51ad"
+    "fingerprint": "c8e8912fe55580a7e5912a37d675b248d25fc3e93d5762d22cb2b37de5aeae0d"
   },
   "storage-ceph-core-v1": {
     "contentDigest": "09af30089de7b53b872f7ffc61ab9d977f5a7b78def4e52eb3b04995d0da0c33",
-    "fingerprint": "95e2403a578bfdcb6ef38912e70696ec86fcdb84e2755f72a3c5eca1a2b7cce4"
+    "fingerprint": "7fe5deda2f9d91f8baffde1ec8077f14cdd1bbad6f17594058b244848a8e7839"
   },
   "storage-ceph-host-kept-release-v1": {
     "contentDigest": "84513c593ac4137c1ac6fe782a824646090b8e4a9277e90ada84ff8c4e3d5043",
-    "fingerprint": "9bad68959bb1b641a9bbfad30226981b0fdb5853e8f60976316d4aae44fa61cc"
+    "fingerprint": "ff888482b6f09cc0489e305bab9449e46f7374d2d5bead72c99bcc9b3d7f8f4f"
   },
   "storage-ceph-host-v1": {
     "contentDigest": "3ab7d435f2a9c3dbc87435104f92c999b67237cb5f093e03dbb8469ae63275ce",
-    "fingerprint": "db7fe2de5fcc04c70e80ef4e97c6f49fbea87aea059aa5fe1132b8ac38045e1d"
+    "fingerprint": "e2772b0f9f50957eb738e70ecab690c499b9657a54446273e209babd743899e3"
   },
   "storage-ceph-image-v1": {
     "contentDigest": "f0822b3d0eb59977829abbed7248c391a51d33a21602d3cbba5e3035d50b62d8",
-    "fingerprint": "affaf3a5fa4eb4efa5ca15672d90a0915dccccca0a4d85fc41a2ad1e3688c111"
+    "fingerprint": "a91233faa4bc8f9237a2c0c424971d1034ccbf941d37cd715928317e446d5909"
   },
   "storage-ceph-kept-teardown-v1": {
     "contentDigest": "7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672",
-    "fingerprint": "cab0a7c627d283c913e9e0e3874a099d93adb50a9cd8955c80e104df5c472e1e"
+    "fingerprint": "929f948ff041983ca27d3e84b92b91d5adb1193b7fe34317107af56748c4f3aa"
   },
   "storage-ceph-physical-retirement-v1": {
     "contentDigest": "ae17123d1a8ca9d6479c714b8bc88b4393f7392033ef0ed24a1cc0655a54d93c",
-    "fingerprint": "359e7753f62e054510c64399aeab1b7012aa97078604afd31d3cfbf06a89c49d"
+    "fingerprint": "f13626d51105c1dee59acb356d0509420fbbc9a12ca989b0ad0c5506fbb53c90"
   },
   "storage-ceph-replication-v1": {
     "contentDigest": "267c7c7490133ee83ea90b72b0d07f9fbbe305888b53765a7ec6e6703cfa9f0d",
-    "fingerprint": "6b54844284457436a00db6ce12ba72121c87d376f7d9113b99eed2052de1b96c"
+    "fingerprint": "952626ee9a64310f6653a0d0b2aa4052d765a9002ff6c1f5ab4c0716bcdb7325"
   },
   "storage-ceph-signon-v1": {
     "contentDigest": "c0fca87d147262ff047a6762a604dab3ce3bd9ebb65550bc935bda5705f6f64b",
-    "fingerprint": "7730243702dca4288c321e744f00e8847da17ad16db8a5ddf04acca190b90d03"
+    "fingerprint": "6cf026343a37ffce3678acad989f8c0a1813455809292c654d357c5ac5c502fc"
   },
   "storage-ceph-smb-v1": {
     "contentDigest": "5f4e569a1ae79a747213fa29eefc8e924a1624c90b37a3c814d443c818782c11",
-    "fingerprint": "057fb753db2b50374ea0ebafb7a99b4eb3adc7a309ac86bee017cc49b59126b3"
+    "fingerprint": "db1e3fef705b2b331d9de549d4038a169a070529848648384806038d29ff9655"
   },
   "substrate-host-kubevirt-v1": {
     "contentDigest": "5d7f46edc8c92e966ba020609300d771fab58af9940daaaed931f41b7d11330e",
-    "fingerprint": "8394dc857ba8d8d33886bb4e2b1a2ad52a0b621a4661ba71b786622b32e04e56"
+    "fingerprint": "f2b71a0fb9ddd1f91248737ee53bbb580ac15f22c0740079dd6ef9586343ddd3"
   },
   "substrate-host-libvirt-v1": {
     "contentDigest": "787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed",
-    "fingerprint": "4ee7f470674804fa61de23f2961170eea4c8833f4d58859ec3d7bb949007a024"
+    "fingerprint": "a48c55d77ebf0338d879fbed490675ff2b546e05a0ad04f4ebf7b0f3062e0650"
   }
 }

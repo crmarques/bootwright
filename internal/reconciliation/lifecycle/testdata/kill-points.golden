@@ -456,6 +456,7 @@ proof-renewal
   publish reservations#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -509,7 +510,7 @@ proof-renewal
   append <op>/blocks/b/attempt-000002.jsonl#4
   replace <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#5
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   replace apply-invocations.json#3
 b

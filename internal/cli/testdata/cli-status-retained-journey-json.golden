@@ -154,7 +154,7 @@
         {
           "resource": "invocationBytes",
           "unit": "bytes",
-          "used": 245,
+          "used": 258,
           "limit": 2097152
         },
         {
@@ -184,7 +184,7 @@
         {
           "resource": "operationBytes",
           "unit": "bytes",
-          "used": 17820,
+          "used": 17833,
           "limit": 142606336
         }
       ],
