@@ -5235,7 +5235,8 @@ needs it on; a Machine is left as found on every exit (OD55, D306).
   [removal power column](#removal-power-column), or a kept managed Machine an
   `on` row of a restoring or additive apply step's
   [apply host column](#apply-host-column) names) holds it before its
-  capability runs (`TestAnAddedStepNeedsTheKeptMachinesItReachesOn`). The
+  capability runs (`TestAnAddedStepNeedsTheKeptMachinesItReachesOn`,
+  `TestARestoredRunningStepStartsItsKeptNodesAndReturnsThemOff`). The
   restore's proof-off set and that set read one table
   (`TestRestoreAndAdditionShareOneReachTable`), which the preview lists as
   `powersOn`. Any other power-on refuses
@@ -5306,8 +5307,11 @@ a restore, or, for a continuation that merges a fresh dependency into a
 pending step, the merged order, which freezes that step's column again. The
 column is part of the plan bytes and its digest; no request comparison and
 no inert-update proof reads it. The kept-host proof reads
-`placed` rows; the restore's proof-off set reads every row; the start set and
-`powersOn` read `on` rows; the fresh apply's entry set stays every realizing
+`placed` rows; the restore's proof-off set reads every row; the
+[power session](#power-session)'s start set and `powersOn` read `on` rows,
+and a step's own `power-on` and `power-off` impacts name only Machines its
+column needs `off`, which it boots itself
+(`TestEveryApplyPowerImpactIsTheStepsOwnBoot`); the fresh apply's entry set stays every realizing
 Machine step. A frozen apply block without a column refuses
 `engine.other-build`. An `on` and an `off` need on one Machine that the
 apply order puts neither way refuses the apply, or the merged

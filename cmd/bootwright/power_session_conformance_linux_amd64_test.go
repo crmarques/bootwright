@@ -124,3 +124,28 @@ func TestTheStartAgainLinesAreTheColumn(t *testing.T) {
 		t.Errorf("%s: the preview powers on and off again %v, want the column's %v", input, planned.PowerOffAfterOnline, want)
 	}
 }
+
+// TestEveryApplyPowerImpactIsTheStepsOwnBoot holds every corpus apply step's
+// power impact to a Machine its frozen apply host column needs off: the
+// step boots that Machine itself, as an installation or a disk discovery
+// does. A kept Machine an on row needs is started only by the engine's power
+// session, which the preview lists under powersOn, never by an impact.
+func TestEveryApplyPowerImpactIsTheStepsOwnBoot(t *testing.T) {
+	t.Parallel()
+	boots := 0
+	for _, input := range plannedCorpus(t) {
+		for _, block := range input.plan.Plan.Blocks {
+			for _, impact := range powerImpacts(block) {
+				machine := strings.Fields(impact)[1]
+				boots++
+				if block.Hosts == nil || !slices.Contains(*block.Hosts, reconciliation.ApplyHost{Machine: machine, Power: reconciliation.PowerOff, Placed: true}) &&
+					!slices.Contains(*block.Hosts, reconciliation.ApplyHost{Machine: machine, Power: reconciliation.PowerOff}) {
+					t.Errorf("%s: the apply step %s carries %q, but its frozen column does not need %s off", input.name, block.ID, impact, machine)
+				}
+			}
+		}
+	}
+	if boots == 0 {
+		t.Fatal("no corpus apply step boots a Machine")
+	}
+}
