@@ -766,6 +766,12 @@ or the one a removal takes back, to that block's capability through the
 request selects and what its evidence names. A plan without that block has
 installed nothing to run.
 
+`Execution` holds no port that powers a Machine: only the engine's [power
+session](state-reconciliation.md#power-session) starts and returns one, from
+the step's frozen `on` rows. Its one power member, `ReleaseHosts`, only ends
+the calling step's own hold of Machines its column needs on, before the step
+settles; `MachineStopped` only reads power.
+
 A capability may implement `Projector`. The engine gives it the unread
 evidence of a completed or partial observation and the catalog of the frozen
 input. The capability returns spec fragments limited to the leaves marked

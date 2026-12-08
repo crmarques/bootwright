@@ -87,7 +87,7 @@ func TestOnlineRemovalPausesBeforeMachinesAndContinuesAfterOperatorStop(t *testi
 	}
 	paused := result.Receipt.Operation
 	preview, err = h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
-	if err != nil || !preview.Continuation || !slices.Equal(preview.PowerOffAfterOnline, []string{"machine"}) {
+	if err != nil || !preview.Continuation || len(preview.PowerOffAfterOnline) != 0 {
 		t.Fatalf("paused preview = %+v (%v)", preview, err)
 	}
 	h.capability.quiescence["machine"] = Quiescence{State: Quiescent}

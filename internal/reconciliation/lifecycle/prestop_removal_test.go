@@ -30,7 +30,7 @@ func TestPreStopRemovalRunsBeforeTheStopProof(t *testing.T) {
 	completeApply(t, h)
 	h.capability.quiescence = map[string]Quiescence{"machine": {State: Live, Reason: "its domain is running", Stop: preStopMachineStop}}
 	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
-	if err != nil || slices.Contains(preview.PowerOff, "machine") || !slices.Equal(preview.PowerOffAfterOnline, []string{"machine"}) {
+	if err != nil || slices.Contains(preview.PowerOff, "machine") || len(preview.PowerOffAfterOnline) != 0 {
 		t.Fatalf("pre-stop preview = %+v (%v)", preview, err)
 	}
 	capability.onProbe = func(probe Probe) {
@@ -50,7 +50,7 @@ func TestPreStopRemovalRunsBeforeTheStopProof(t *testing.T) {
 	}
 	paused := result.Receipt.Operation
 	preview, err = h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
-	if err != nil || !preview.Continuation || !slices.Equal(preview.PowerOffAfterOnline, []string{"machine"}) {
+	if err != nil || !preview.Continuation || len(preview.PowerOffAfterOnline) != 0 {
 		t.Fatalf("paused preview = %+v (%v)", preview, err)
 	}
 	h.capability.quiescence["machine"] = Quiescence{State: Quiescent}
@@ -145,7 +145,7 @@ func TestPreStopRemovalKeepsUnrelatedMachinesStopFirst(t *testing.T) {
 	before, _ := durableOperation(t, h)
 	h.capability.quiescence = map[string]Quiescence{"unrelated": {State: Live, Reason: "in use"}}
 	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName})
-	if err != nil || !slices.Contains(preview.PowerOff, "unrelated") || slices.Contains(preview.PowerOff, "machine") || !slices.Equal(preview.PowerOffAfterOnline, []string{"machine"}) {
+	if err != nil || !slices.Contains(preview.PowerOff, "unrelated") || slices.Contains(preview.PowerOff, "machine") || len(preview.PowerOffAfterOnline) != 0 {
 		t.Fatalf("unrelated preview = %+v (%v)", preview, err)
 	}
 	_, err = destroy(h)

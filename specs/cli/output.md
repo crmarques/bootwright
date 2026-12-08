@@ -626,7 +626,7 @@ field between array, object, scalar, and `null`.
 | `receipt.next`, `lifecycle.next` | Lifecycle transition token. |
 | `selectedRevision`, `frozenRevision`, `baselineRevision` | Desired selection, revision pinned to the operation, and comparison baseline respectively. |
 | `state`, `outcome`, `status` | Durable lifecycle state, attempt or resolution outcome, and a check or realization status respectively. |
-| `powerOff`, `powerOffAfterOnline` | Machines to power off at entry or after online work. |
+| `powerOff`, `powerOffAfterOnline` | Machines to power off at entry, and Machines the power session starts for an unfinished step's `on` row and returns off. |
 | `receipt.stop` | Diagnostic code for a catalogued stop. |
 
 JSON uses no insignificant whitespace, does not HTML-escape strings, and ends
@@ -1212,11 +1212,10 @@ recorded reason beneath the row when present. The
 [presentation groups](#multi-machine-presentation) are never result rows. A
 preview and a refusal have no progress, result rows or log reference.
 
-A removal with online cleanup also names `Bootwright powers on and off again`:
-Machines that must read off at entry, that the registered removal starts for
-its online cleanup and stops again at a
-[stop step](../state-reconciliation.md#stop-steps) of the plan before it
-deletes their disks. It is absent without such a boundary.
+A removal also names `Bootwright powers on and off again`: every Machine an
+`on` row of an unfinished step names, which the
+[power session](../state-reconciliation.md#power-session) starts when it finds
+it off and returns off. It is absent when no unfinished step has an `on` row.
 
 ## Status results
 

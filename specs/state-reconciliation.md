@@ -5412,9 +5412,8 @@ follows [consumer edges](#consumer-edges)
 capability proves its targets stopped from native state; a silent or
 unreadable target is unproved and refuses. Beyond
 the entry reading, a fresh removal proves every affected Machine that probes
-quiescence stopped before registration, except a Machine the plan lists under
-`Bootwright powers on and off again`, a Machine whose proof follows a pre-stop
-block, and a contained hosted Machine, all below; a destroy over a destroy proves every managed target
+quiescence stopped before registration, except a Machine whose proof follows
+an online effect or a pre-stop block, and a contained hosted Machine, all below; a destroy over a destroy proves every managed target
 stopped at its stop step before the first effect that needs it. It reports
 `destroy.in-use` with the stop commands of the targets read
 running (or the remedy a capability names when no stop settles its block),
@@ -5441,9 +5440,12 @@ consumer edges and the retained line; tracked as
 A block is online when it does not retire and row d of its
 [power column](#removal-power-column) states `on` for a Machine: its effects
 are removed while those Machines remain reachable. Only Machine blocks whose inverse dependency closure contains
-such an effect defer the initial stop proof. The plan lists them under
-`Bootwright powers on and off again`; like every managed Machine, they are also
-`Power off before running`, because entry proves them off first. The
+such an effect defer the initial stop proof; like every managed Machine, they
+are also `Power off before running`, because entry proves them off first. The
+plan lists under `Bootwright powers on and off again` every Machine an `on` row
+of an unfinished step names, in plan order: the [power
+session](#power-session) starts each it finds off and returns it off
+(`TestTheStartAgainLinesAreTheColumn`). The
 engine durably completes every required online effect before probing all
 remaining deferred Machines. A deferred Machine still running is stopped
 gracefully through its identified power path and proved stopped; an unproved
@@ -5513,8 +5515,7 @@ A capability opts a block into the pre-stop phase through its facts. It does so 
 and its own published content and that no other block's inverse or retirement
 reads, such as an installation's unregistration from its subscription service.
 Machine blocks whose inverse dependency closure contains such a block, and
-that no online effect already defers, skip the initial stop proof and are
-listed under `Bootwright powers on and off again`. The removal plan freezes
+that no online effect already defers, skip the initial stop proof. The removal plan freezes
 that order as edges: a pre-stop block waits on no step, each step that waited
 on one waits on what it waited on instead, and every other step without
 another wait waits on every pre-stop block, its original edges kept in

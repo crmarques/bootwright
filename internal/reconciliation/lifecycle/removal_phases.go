@@ -553,8 +553,17 @@ func compareSurvivors(a, b SurvivingConsumer) int {
 func powerOffAfterOnline(plan reconciliation.Plan, phases removalPhases, states reconciliation.BlockStates) []string {
 	var names []string
 	for _, block := range plan.Blocks {
-		if (phases.machines[block.ID] || phases.preStopMachines[block.ID]) && states.Of(block.ID) != reconciliation.BlockDone && !slices.Contains(names, block.Object) {
-			names = append(names, block.Object)
+		rows := phases.power[block.ID]
+		if block.Inverse != nil && len(block.Inverse.Hosts) != 0 {
+			rows = block.Inverse.Hosts
+		}
+		if states.Of(block.ID) == reconciliation.BlockDone {
+			continue
+		}
+		for _, row := range rows {
+			if row.Power == reconciliation.PowerOn && !slices.Contains(names, row.Machine) {
+				names = append(names, row.Machine)
+			}
 		}
 	}
 	return names

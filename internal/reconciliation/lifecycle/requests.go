@@ -244,8 +244,8 @@ type PlanResult struct {
 	// PowerOff names, in plan order, the Machines a fresh destroy proves stopped before it registers, so
 	// the plan says what to stop before it is confirmed.
 	PowerOff []string
-	// PowerOffAfterOnline names Machines whose stop proof follows durable online cleanup:
-	// online service removal or a pre-stop inverse. They must remain reachable until then.
+	// PowerOffAfterOnline names, in plan order, the Machines an on row of an unfinished
+	// step needs running: the power session starts each found off and returns it off.
 	PowerOffAfterOnline []string
 	Authorizations      []string
 	AuthorizationSteps  []int
