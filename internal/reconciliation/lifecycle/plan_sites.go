@@ -34,10 +34,10 @@ func (d decider) planSites(ctx context.Context, view View, decided operationPlan
 
 func (d decider) siteSources(ctx context.Context, view View, decided operationPlan) (desiredstate.Sources, bool) {
 	verb := decided.verb
-	revision, digest := decided.basis.revision, decided.basis.input
+	revision := decided.basis.revision
 	source := decided.source
 	if revision == "" || decided.finalize {
-		revision, digest = decided.operation.Revision, decided.operation.InputDigest
+		revision = decided.operation.Revision
 	}
 	if source == "" || decided.finalize {
 		source = decided.operation.Source
@@ -60,17 +60,16 @@ func (d decider) siteSources(ctx context.Context, view View, decided operationPl
 		if apply.Verb != reconciliation.Apply {
 			return desiredstate.Sources{}, false
 		}
-		revision, digest = apply.Revision, apply.InputDigest
+		revision = apply.Revision
 	}
-	if revision == "" || digest == "" {
+	if revision == "" {
 		return desiredstate.Sources{}, false
 	}
 	if revision == view.Identity().Revision {
-		sources := view.Inputs()
-		return sources, digestOf(sources) == digest
+		return view.Inputs(), true
 	}
 	sources, err := view.Revision(ctx, revision)
-	return sources, err == nil && digestOf(sources) == digest
+	return sources, err == nil
 }
 
 func (s Service) namePlanSites(decided operationPlan, steps []PlanStep) {

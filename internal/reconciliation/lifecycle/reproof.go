@@ -187,11 +187,8 @@ func (s Service) verifyRemovalHost(ctx context.Context, view View) error {
 }
 
 func (s Service) recordedRefusal(view View, operation operationstore.Operation, proof executionProof) error {
-	switch inputDrift(view, operation) {
-	case driftRevision:
+	if inputDrift(view, operation) != "" {
 		return engineInputMoved.Fail("the context input changed after this operation registered", "restore the exact input revision this operation froze")
-	case driftBytes:
-		return engineInputMoved.Fail("the frozen input no longer matches this operation", "restore the exact input revision this operation froze")
 	}
 	if !proof.proved {
 		if proof.refusal != nil {

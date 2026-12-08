@@ -100,7 +100,7 @@ func TestDirectNamedLayoutAndPermanentDeletion(t *testing.T) {
 	}
 	// The name is the identity, so it becomes free. What must not come back is
 	// the deleted context's content.
-	next := publish(t, store, "example", sources)
+	next := publish(t, store, "example", changedSources(sources, "version: recreated\n"))
 	if next.Name != record.Name || next.Revision == record.Revision {
 		t.Fatalf("recreated name inherited its predecessor's revision: %#v", next)
 	}
@@ -140,7 +140,7 @@ func TestInterruptedDeletionResumesOnlyRecordedIdentity(t *testing.T) {
 			if err := deleteContext(t, store, registry.Contexts[0]); err != nil {
 				t.Fatal(err)
 			}
-			next := publish(t, store, "example", sources)
+			next := publish(t, store, "example", changedSources(sources, "version: recreated\n"))
 			if next.Name != record.Name || next.Revision == record.Revision {
 				t.Fatalf("resumed deletion left its predecessor's input behind: %#v", next)
 			}

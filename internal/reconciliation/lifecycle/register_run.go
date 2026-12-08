@@ -75,7 +75,7 @@ func (s engine) register(ctx context.Context, tx Transaction, store OperationSto
 	operation := operationstore.Operation{
 		Version: operationstore.OperationVersion, ID: identity, Verb: decided.verb,
 		Context: tx.Identity().Name, OwnershipID: tx.Identity().OwnershipID, Revision: tx.Identity().Revision,
-		InputDigest: inputDigest(tx), PlanDigest: digest, AutomationDigest: s.automation.CatalogDigest(),
+		PlanDigest: digest, AutomationDigest: s.automation.CatalogDigest(),
 		Executable: s.options.Executable,
 		Closure:    &closure, Contracts: contracts,
 		Source: decided.source, DeferredSourceProofs: decided.deferredSourceProofs, Predecessor: decided.predecessor, Restores: decided.restores, Stage: decided.stage, Bindings: bindings, State: reconciliation.OperationRunning,

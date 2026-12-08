@@ -130,10 +130,9 @@ func lineDiff(want, got string) string {
 	return out.String()
 }
 
-// The input digest binds an operation to the exact frozen bytes it planned
-// from, and a continuation recomputes it from the context's input before it
-// does work, so its bytes are pinned over one descriptor and one add-on marker
-// read through the view a transaction presents.
+// The input digest binds a fresh decision to the exact bytes it planned from
+// until it registers, so its bytes are pinned over one descriptor read through
+// the view a transaction presents.
 func TestInputDigestMatchesItsGolden(t *testing.T) {
 	t.Parallel()
 	workspace := &testWorkspace{
@@ -142,9 +141,6 @@ func TestInputDigestMatchesItsGolden(t *testing.T) {
 			Roots: []string{"/synthetic"},
 			Files: []desiredstate.SourceFile{
 				desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n")),
-			},
-			Markers: []desiredstate.SourceFile{
-				desiredstate.NewSourceFile("/synthetic/add-ons/_store/example/.bootwright-addon", []byte("example\n")),
 			},
 		},
 	}

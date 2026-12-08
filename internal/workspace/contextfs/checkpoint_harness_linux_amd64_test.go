@@ -891,39 +891,42 @@ func checkpointTraceShapes() map[string]map[checkpoint]int {
 	return map[string]map[checkpoint]int{
 		"init": {
 			checkpointMeasureSecretStorage: 13,
-			checkpointCreateFile:           15, checkpointWriteFile: 15, checkpointSyncFile: 15,
-			checkpointSyncDirectory: 50, checkpointBeforeRegistryRename: 4,
+			checkpointCreateFile:           16, checkpointWriteFile: 16, checkpointSyncFile: 16,
+			checkpointSyncDirectory: 51, checkpointBeforeRegistryRename: 4,
 			checkpointAfterRegistryRename: 4, checkpointAfterContextReservation: 1, checkpointMkdir: 10,
 			checkpointAfterContextDirectory: 1, checkpointBeforeContextPublish: 1, checkpointAfterContextPublish: 1, checkpointBeforeSecretRename: 3,
-			checkpointAfterSecretRename: 3, checkpointBeforeSecretPrune: 1, checkpointSyncContextFile: 9,
+			checkpointAfterSecretRename: 3, checkpointBeforeSecretPrune: 1, checkpointSyncContextFile: 10,
 			checkpointBeforeSecretUnlink: 1, checkpointAfterSecretUnlink: 1,
 			checkpointBeforeContextReady: 1, checkpointBeforeContextSubtree: 7,
+			checkpointBeforeRevisionRename: 1, checkpointAfterRevisionRename: 1,
 		},
 		"init-purge": {
 			checkpointMeasureSecretStorage:  13,
 			checkpointAfterContextDirectory: 1, checkpointAfterContextPublish: 1, checkpointAfterContextReservation: 1,
 			checkpointAfterRegistryRename: 5, checkpointAfterSecretRename: 3, checkpointAfterSecretUnlink: 1,
 			checkpointBeforeContextPublish: 1, checkpointBeforeContextReady: 1, checkpointBeforeContextRmdir: 1,
-			checkpointBeforeContextSubtree: 23, checkpointBeforeContextUnlink: 17, checkpointBeforeRegistryRename: 5,
+			checkpointBeforeContextSubtree: 23, checkpointBeforeContextUnlink: 18, checkpointBeforeRegistryRename: 5,
 			checkpointBeforeSecretPrune: 1, checkpointBeforeSecretRename: 3, checkpointBeforeSecretUnlink: 1,
-			checkpointCreateFile: 16, checkpointMkdir: 10, checkpointSyncContextFile: 9,
-			checkpointSyncDirectory: 63, checkpointSyncFile: 16, checkpointWriteFile: 16,
+			checkpointCreateFile: 17, checkpointMkdir: 10, checkpointSyncContextFile: 10,
+			checkpointSyncDirectory: 64, checkpointSyncFile: 17, checkpointWriteFile: 17,
+			checkpointBeforeRevisionRename: 1, checkpointAfterRevisionRename: 1,
 		},
 		"init-recovery": {
 			checkpointSyncInitialRegistryFile: 1, checkpointBeforeInitialRegistryRecovery: 1,
 			checkpointAfterInitialRegistryRecovery: 1, checkpointSyncDirectory: 1,
 		},
 		"update": {
-			checkpointMkdir: 1, checkpointSyncDirectory: 14, checkpointCreateFile: 4,
-			checkpointWriteFile: 4, checkpointSyncFile: 4, checkpointBeforeRegistryRename: 1,
+			checkpointMkdir: 1, checkpointSyncDirectory: 15, checkpointCreateFile: 5,
+			checkpointWriteFile: 5, checkpointSyncFile: 5, checkpointBeforeRegistryRename: 1,
 			checkpointAfterRegistryRename: 1, checkpointBeforeRevisionCleanup: 1,
-			checkpointBeforeRevisionRemove: 1, checkpointBeforeContextUnlink: 2,
-			checkpointBeforeRevisionRmdir: 1,
+			checkpointBeforeRevisionRemove: 1, checkpointBeforeContextUnlink: 3,
+			checkpointBeforeRevisionRmdir:  1,
+			checkpointBeforeRevisionRename: 1, checkpointAfterRevisionRename: 1,
 		},
 		"delete": {
 			checkpointBeforeContextSubtree: 12, checkpointCreateFile: 2, checkpointWriteFile: 2,
 			checkpointSyncFile: 2, checkpointSyncDirectory: 13, checkpointBeforeRegistryRename: 2,
-			checkpointAfterRegistryRename: 2, checkpointBeforeContextUnlink: 12,
+			checkpointAfterRegistryRename: 2, checkpointBeforeContextUnlink: 13,
 			checkpointBeforeContextRmdir: 1,
 		},
 		"evidence": {
@@ -1068,7 +1071,7 @@ func checkpointTraceShapes() map[string]map[checkpoint]int {
 // environment file holding content.
 func checkpointSources(root, content string) desiredstate.Sources {
 	input := filepath.Join(filepath.Dir(root), "input")
-	return desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte(content))}, Markers: []desiredstate.SourceFile{}}
+	return desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte(content))}}
 }
 
 // checkpointRecord returns the named context's registry record, if it has one.

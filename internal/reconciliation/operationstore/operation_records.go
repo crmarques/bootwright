@@ -21,7 +21,6 @@ type operationRegistration struct {
 	Context              string              `json:"context"`
 	OwnershipID          string              `json:"ownershipId"`
 	Revision             string              `json:"revision"`
-	InputDigest          string              `json:"inputDigest"`
 	PlanDigest           string              `json:"planDigest"`
 	AutomationDigest     string              `json:"automationDigest"`
 	Contracts            map[string]string   `json:"contracts"`
@@ -53,7 +52,7 @@ type operationStatus struct {
 func registrationOf(op Operation) operationRegistration {
 	return operationRegistration{
 		Version: op.Version, ID: op.ID, Verb: op.Verb, Context: op.Context, OwnershipID: op.OwnershipID,
-		Revision: op.Revision, InputDigest: op.InputDigest, PlanDigest: op.PlanDigest, AutomationDigest: op.AutomationDigest,
+		Revision: op.Revision, PlanDigest: op.PlanDigest, AutomationDigest: op.AutomationDigest,
 		Contracts: op.Contracts, Executable: op.Executable, Closure: op.Closure,
 		PreviousPublished: op.PreviousPublished, ApplyInvocation: op.ApplyInvocation, Source: op.Source, Replaces: op.Replaces,
 		Stage: op.Stage, DeferredSourceProofs: op.DeferredSourceProofs, Predecessor: op.Predecessor, Restores: op.Restores, Created: op.Created,
@@ -79,7 +78,7 @@ func registrationDigest(registration []byte) string {
 
 func (r operationRegistration) join(status operationStatus) Operation {
 	return Operation{
-		Version: r.Version, ID: r.ID, Verb: r.Verb, Context: r.Context, OwnershipID: r.OwnershipID, Revision: r.Revision, InputDigest: r.InputDigest,
+		Version: r.Version, ID: r.ID, Verb: r.Verb, Context: r.Context, OwnershipID: r.OwnershipID, Revision: r.Revision,
 		PlanDigest: r.PlanDigest, AutomationDigest: r.AutomationDigest, Contracts: r.Contracts, Executable: r.Executable, Closure: r.Closure,
 		PreviousPublished: r.PreviousPublished, ApplyInvocation: r.ApplyInvocation, Source: r.Source, Replaces: r.Replaces, Stage: r.Stage,
 		DeferredSourceProofs: r.DeferredSourceProofs, Predecessor: r.Predecessor, Restores: r.Restores, Created: r.Created,

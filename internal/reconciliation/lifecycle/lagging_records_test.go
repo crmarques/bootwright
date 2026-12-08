@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -97,11 +96,9 @@ func TestAFailedApplyWhoseBlocksAreAllDoneIsFinalizedByTheApply(t *testing.T) {
 	})
 	t.Run("an apply of a changed input finalizes it and then refuses as over a completed apply", func(t *testing.T) {
 		h, applied := laggingApply(t)
-		h.workspace.inputs = desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
-			desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
-		}}
+		h.service = publishEdit(t, h.workspace, h.service)
 		_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
-		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the desired state changed after this apply completed" {
+		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the desired state changed after this apply completed: it adds ArtifactServer/edited" {
 			t.Fatalf("the apply = %+v (%v)", reported, err)
 		}
 		if operation, _ := durableOperation(t, h); operation.ID != applied || operation.State != reconciliation.OperationDone ||

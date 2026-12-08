@@ -63,15 +63,11 @@ func TestDestroySiteLabelsReadTheFrozenApplyRevision(t *testing.T) {
 		marked := operationPlan{
 			verb: reconciliation.Apply, finalize: true,
 			operation: operationstore.Operation{
-				Verb: reconciliation.Destroy, Source: applied, Revision: view.Identity().Revision, InputDigest: digestOf(view.Inputs()),
+				Verb: reconciliation.Destroy, Source: applied, Revision: view.Identity().Revision,
 			},
 		}
 		if got := decision.planSites(ctx, view, marked, true); got["node"] != "original-site" || calls != 3 {
 			t.Fatalf("opposite-verb finalization used %v after %d compilations", got, calls)
-		}
-		h.workspace.revisions[original] = view.Inputs()
-		if got := decision.planSites(ctx, view, destroy, true); got != nil || calls != 3 {
-			t.Fatalf("preview trusted replacement bytes under an old revision ID: %v after %d compilations", got, calls)
 		}
 		return nil
 	})

@@ -39,7 +39,7 @@ func TestInputCapacityAgreesWithAdmission(t *testing.T) {
 	}
 	writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte(mutationJSON("applied", "retained")))
 	for index := range maxRevisions - 2 {
-		if err := os.Mkdir(filepath.Join(revisionDirectory(store, record), fmt.Sprintf("rev-%032x", index)), 0700); err != nil {
+		if err := os.Mkdir(filepath.Join(revisionDirectory(store, record), fmt.Sprintf("rev-%064x", index)), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}

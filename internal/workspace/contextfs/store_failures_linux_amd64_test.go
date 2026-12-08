@@ -249,7 +249,7 @@ func TestStoreCapacityNamesOnlyTheErrno(t *testing.T) {
 	t.Run("update", func(t *testing.T) {
 		store, sources := fixture(t)
 		record := publish(t, store, "example", sources)
-		input := desiredstate.Sources{Roots: sources.Roots, Files: []desiredstate.SourceFile{desiredstate.NewSourceFile(filepath.Join(sources.Roots[0], "environment.yaml"), []byte(large))}, Markers: []desiredstate.SourceFile{}}
+		input := desiredstate.Sources{Roots: sources.Roots, Files: []desiredstate.SourceFile{desiredstate.NewSourceFile(filepath.Join(sources.Roots[0], "environment.yaml"), []byte(large))}}
 		err := store.Transact(context.Background(), false, sources.Roots, func(tx contexts.Transaction) error {
 			if _, err := tx.MutationState(context.Background(), record.Name); err != nil {
 				return err

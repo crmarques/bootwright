@@ -67,7 +67,7 @@ func TestReadLogsTakesOnlyTheSharedRootLockAndReadsNoInput(t *testing.T) {
 	}
 	var sealed []string
 	if err := filepath.WalkDir(filepath.Join(store.options.Root, "contexts", "example", "desired-state"), func(path string, entry os.DirEntry, err error) error {
-		if err == nil && entry.Type().IsRegular() && entry.Name() != "manifest.json" {
+		if err == nil && entry.Type().IsRegular() && entry.Name() != "manifest.json" && entry.Name() != "manifest.sha256" {
 			sealed = append(sealed, path)
 		}
 		return err

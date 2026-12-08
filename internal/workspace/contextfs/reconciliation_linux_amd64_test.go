@@ -58,7 +58,7 @@ func TestWorkspaceCurrentOperationReadsTheBoundStatus(t *testing.T) {
 		operations := operationstore.New(tx.Operations(), tx.Logs(), clock)
 		operation := operationstore.Operation{
 			Version: operationstore.OperationVersion, ID: id, Verb: reconciliation.Apply, Context: record.Name, OwnershipID: record.OwnershipID,
-			Revision: record.Revision, InputDigest: strings.Repeat("b", 64), PlanDigest: digest, AutomationDigest: strings.Repeat("c", 64),
+			Revision: record.Revision, PlanDigest: digest, AutomationDigest: strings.Repeat("c", 64),
 			Contracts: fixtureOperationContracts(plan), Executable: operationstore.Executable{SHA256: strings.Repeat("d", 64)},
 			Closure:  &operationstore.Closure{Digest: strings.Repeat("e", 64), Python: "3.14", Ansible: "2.21.4"},
 			Bindings: []string{}, State: reconciliation.OperationRunning, Created: "2026-01-01T00:00:00Z", Updated: "2026-01-01T00:00:00Z",

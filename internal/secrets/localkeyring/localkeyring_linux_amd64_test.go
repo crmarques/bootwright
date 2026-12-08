@@ -59,7 +59,7 @@ func newUninitializedIntegrationStore(t *testing.T) *integrationStore {
 	}
 	root := filepath.Join(base, "state")
 	workspace := contextfs.New(contextfs.Options{Root: root, Owner: &contextfs.Ownership{UID: uint32(os.Geteuid()), GID: uint32(os.Getegid())}})
-	sources := desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte("apiVersion: bootwright.io/v1alpha1\n"))}, Markers: []desiredstate.SourceFile{}}
+	sources := desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte("apiVersion: bootwright.io/v1alpha1\n"))}}
 	err := workspace.Transact(context.Background(), true, sources.Roots, func(tx contexts.Transaction) error {
 		record, err := tx.Reserve(context.Background(), "example", input, contexts.DefaultConfiguration("example").Canonical())
 		if err != nil {
@@ -186,6 +186,19 @@ func TestABindingPinsOnlyStoredVersions(t *testing.T) {
 
 // A binding pins stored versions that stay readable after the current material
 // is replaced and the store rotated, and its release collects them.
+func TestLocalStoreOpensWithAContentAddressedRevision(t *testing.T) {
+	h := newIntegrationStore(t)
+	if !validHexID(h.context.Revision, "rev-", 64) {
+		t.Fatalf("workspace did not bind the keyring to a content-addressed revision: %q", h.context.Revision)
+	}
+	if err := h.view(func(session secretstore.StoreSession) error {
+		_, err := session.Inspect(context.Background())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLocalStoreLifecycleRetainsBindingsAndRotatesLogicalVersions(t *testing.T) {
 	h := newIntegrationStore(t)
 	storedDeclaration := declaration("credential", "opaque", "contextStore")

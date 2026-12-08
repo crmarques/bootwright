@@ -78,7 +78,7 @@ func registerUnknownApply(t *testing.T, repository *contextfs.Store) {
 	operation := operationstore.Operation{
 		Contracts: fixtureContracts(t, plan),
 		Version:   operationstore.OperationVersion, ID: id, Verb: reconciliation.Apply, Context: "alpha", Revision: "rev-1",
-		InputDigest: strings.Repeat("a", 64), PlanDigest: digest, AutomationDigest: strings.Repeat("b", 64),
+		PlanDigest: digest, AutomationDigest: strings.Repeat("b", 64),
 		Executable: exitBuild().Executable, Closure: exitClosure(), Bindings: []string{}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp,
 	}
 	ctx := context.Background()

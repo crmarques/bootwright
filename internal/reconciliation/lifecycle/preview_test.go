@@ -15,7 +15,6 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
@@ -777,12 +776,10 @@ func previewRows(ctx context.Context) []previewRow {
 		}},
 		{
 			name: "a running apply whose blocks are all done over a changed input", refusal: "apply.input-changed",
-			message: "the desired state changed after this apply completed",
+			message: "the desired state changed after this apply completed: it adds ArtifactServer/edited",
 			prepare: func(t *testing.T) previewCase {
 				c := killedCase(killedAt(ctx, t, nil, reconciliation.Apply, "replace <op>/status.json#1"), reconciliation.Apply)
-				c.workspace.inputs = desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
-					desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
-				}}
+				c.service = publishEdit(t, c.workspace, c.service)
 				return c
 			},
 		},

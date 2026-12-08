@@ -4,8 +4,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -16,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactserver"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -44,19 +41,18 @@ func exitPlan(t *testing.T) reconciliation.Plan {
 // runs, and records the operation done.
 func registerDone(ctx context.Context, t *testing.T, store *operationstore.Store, id, source string, plan reconciliation.Plan, runs ...string) {
 	t.Helper()
-	registerDoneUnder(ctx, t, store, "rev-1", strings.Repeat("a", 64), id, source, plan, runs...)
+	registerDoneUnder(ctx, t, store, "rev-1", id, source, plan, runs...)
 }
 
-// registerDoneUnder is registerDone over the input revision and input digest
-// the operation froze.
-func registerDoneUnder(ctx context.Context, t *testing.T, store *operationstore.Store, revision, input, id, source string, plan reconciliation.Plan, runs ...string) {
+// registerDoneUnder is registerDone over the input revision the operation froze.
+func registerDoneUnder(ctx context.Context, t *testing.T, store *operationstore.Store, revision, id, source string, plan reconciliation.Plan, runs ...string) {
 	t.Helper()
-	registerDoneWithAutomation(ctx, t, store, revision, input, id, source, strings.Repeat("b", 64), plan, runs...)
+	registerDoneWithAutomation(ctx, t, store, revision, id, source, strings.Repeat("b", 64), plan, runs...)
 }
 
 // registerDoneWithAutomation is registerDoneUnder freezing automation as the
 // registered automation digest, which no later update can change.
-func registerDoneWithAutomation(ctx context.Context, t *testing.T, store *operationstore.Store, revision, input, id, source, automation string, plan reconciliation.Plan, runs ...string) {
+func registerDoneWithAutomation(ctx context.Context, t *testing.T, store *operationstore.Store, revision, id, source, automation string, plan reconciliation.Plan, runs ...string) {
 	t.Helper()
 	digest, err := plan.Digest()
 	if err != nil {
@@ -66,7 +62,7 @@ func registerDoneWithAutomation(ctx context.Context, t *testing.T, store *operat
 	operation := operationstore.Operation{
 		Contracts: fixtureContracts(t, plan),
 		Version:   operationstore.OperationVersion, ID: id, Verb: plan.Verb, Context: "alpha", Revision: revision,
-		InputDigest: input, PlanDigest: digest, AutomationDigest: automation,
+		PlanDigest: digest, AutomationDigest: automation,
 		Executable: exitBuild().Executable, Closure: exitClosure(), Source: source, Bindings: []string{}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp,
 	}
 	if plan.Verb == reconciliation.Apply {
@@ -112,7 +108,7 @@ func TestContextCannotPurgeAForeignOperationUnderEitherAcknowledgement(t *testin
 		identity := tx.Identity()
 		owner = identity.OwnershipID
 		store := operationstore.New(tx.Operations(), tx.Logs(), exitStamp)
-		registerDoneUnder(ctx, t, store, identity.Revision, inputDigestOf(tx.Inputs()), id, "", exitPlan(t))
+		registerDoneUnder(ctx, t, store, identity.Revision, id, "", exitPlan(t))
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -310,7 +306,7 @@ func TestAnUpdateOverACompletedApplyWarnsAndTheNextApplyRefuses(t *testing.T) {
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
 	ctx := context.Background()
 	if err := repository.MutateLifecycle(ctx, "alpha", func(tx lifecycle.Transaction) error {
-		registerDoneUnder(ctx, t, operationstore.New(tx.Operations(), tx.Logs(), exitStamp), tx.Identity().Revision, inputDigestOf(tx.Inputs()),
+		registerDoneUnder(ctx, t, operationstore.New(tx.Operations(), tx.Logs(), exitStamp), tx.Identity().Revision,
 			"op-"+strings.Repeat("01", 16), "", exitPlan(t), "alpha")
 		return nil
 	}); err != nil {
@@ -373,17 +369,4 @@ func TestAnUpdateOverACompletedApplyWarnsAndTheNextApplyRefuses(t *testing.T) {
 		selections[1].HasLinkedOperation || !selections[2].HasLinkedOperation {
 		t.Fatalf("selections obscured the owning apply's frozen revision: %s", history)
 	}
-}
-
-// inputDigestOf is the input digest an apply records over sources: the
-// reconciliation.input-v1 hash of each file's path and content digest.
-func inputDigestOf(sources desiredstate.Sources) string {
-	var parts []string
-	for _, file := range append(slices.Clone(sources.Files), sources.Markers...) {
-		content := sha256.Sum256(file.Bytes())
-		parts = append(parts, file.Path()+"\x00"+hex.EncodeToString(content[:]))
-	}
-	slices.Sort(parts)
-	digest := sha256.Sum256([]byte("bootwright.reconciliation.input-v1\x00" + strings.Join(parts, "\x00")))
-	return hex.EncodeToString(digest[:])
 }

@@ -3,11 +3,13 @@
 package contextfs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
@@ -57,7 +59,7 @@ func prepareManifest(name, environment string, sources desiredstate.Sources) (ma
 		return 0
 	})
 	// Validate all lengths before copying any source bytes or creating a revision.
-	m.Revision = "rev-00000000000000000000000000000000"
+	m.Revision = "rev-" + strings.Repeat("0", 64)
 	for i := range m.Files {
 		m.Files[i].SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
 	}
@@ -71,6 +73,7 @@ func prepareManifest(name, environment string, sources desiredstate.Sources) (ma
 		data := files[file.Path].Bytes()
 		m.Files[i].SHA256 = digest(data)
 	}
+	m.Revision = "rev-" + revisionContentOf(m)
 	return m, files, nil
 }
 
@@ -119,6 +122,14 @@ func (t *transaction) Publish(ctx context.Context, name, environment string, sou
 	if err != nil {
 		return "", err
 	}
+	if slices.Contains(names, m.Revision) {
+		recorded, err := t.reuseFrozenRevision(ctx, prior, m, revisions)
+		if err != nil {
+			return "", err
+		}
+		t.rememberCandidate(name, m.Revision, environment, recorded, summary)
+		return m.Revision, nil
+	}
 	if len(names) == maxRevisions {
 		// An interrupted collection may have left the revision bound full.
 		// Establish its existing selection durably before reclaiming
@@ -138,31 +149,65 @@ func (t *transaction) Publish(ctx context.Context, name, environment string, sou
 				"a context that owns objects keeps every revision; take back what it owns with bootwright destroy --context "+name+", then repeat the update, which collects the revisions no operation needs; if the destroy cannot run, delete the context with bootwright context delete --name "+name+" --purge")
 		}
 	}
-	revision, err := t.store.freezeRevision(ctx, revisions, m, files)
-	if err != nil {
+	if err := t.store.freezeRevision(ctx, revisions, m, files); err != nil {
 		return "", err
 	}
+	t.rememberCandidate(name, m.Revision, environment, environment, summary)
+	return m.Revision, nil
+}
+
+func (t *transaction) rememberCandidate(name, revision, requested, recorded string, summary contexts.SelectionSummary) {
 	if t.candidateSelections == nil {
 		t.candidateSelections = make(map[string]candidateSelection)
 	}
-	t.candidateSelections[name] = candidateSelection{revision, summary}
-	return revision, nil
+	t.candidateSelections[name] = candidateSelection{revision: revision, summary: summary,
+		requestedEnvironment: requested, recordedEnvironment: recorded}
 }
 
-func (s *Store) freezeRevision(ctx context.Context, revisions *directory, m manifest, files map[string]desiredstate.SourceFile) (string, error) {
+func (t *transaction) reuseFrozenRevision(ctx context.Context, record contexts.Record, candidate manifest, revisions *directory) (string, error) {
+	var m manifest
+	var held *directory
+	var close func()
+	var err error
+	if candidate.Revision == record.Revision {
+		// The current registry is the independent provenance anchor. A
+		// matching content address cannot repair disagreement with it.
+		m, held, close, err = openManifest(ctx, t.root, record)
+	} else {
+		m, held, close, err = openRetainedManifest(ctx, t.root, record, candidate.Revision)
+	}
+	defer close()
+	if err != nil {
+		return "", safeError(err)
+	}
+	if !heldContext(held, record) {
+		return "", state("context directory was replaced")
+	}
+	if err := verifyFrozen(ctx, m, held, nil); err != nil {
+		return "", err
+	}
+	// The final rename can survive a process killed before the parent sync.
+	// Prove the content and establish durable visibility before selecting it.
+	if err := t.store.syncDirectory(ctx, revisions); err != nil {
+		return "", err
+	}
+	return m.EnvironmentDirectory, nil
+}
+
+func (s *Store) freezeRevision(ctx context.Context, revisions *directory, m manifest, files map[string]desiredstate.SourceFile) error {
+	// An interrupted stage is never reused; it holds a revision slot until collected.
 	for range 16 {
-		revision, err := s.candidate("rev-")
+		stage, err := s.candidate(revisionStagePrefix)
 		if err != nil {
-			return "", err
+			return err
 		}
-		fresh, err := s.newDirectory(ctx, revisions, revision)
+		fresh, err := s.newDirectory(ctx, revisions, stage)
 		if errors.Is(err, syscall.EEXIST) {
 			continue
 		}
 		if err != nil {
-			return "", safeError(err)
+			return safeError(err)
 		}
-		m.Revision = revision
 		for index, file := range m.Files {
 			if err = s.writeExclusive(ctx, fresh, blobName(index), files[file.Path].Bytes()); err != nil {
 				break
@@ -172,31 +217,60 @@ func (s *Store) freezeRevision(ctx context.Context, revisions *directory, m mani
 			var data []byte
 			data, err = encodeRecord(m, maxManifest)
 			if err == nil {
-				err = s.writeExclusive(ctx, fresh, "manifest.json", data)
+				err = s.writeExclusive(ctx, fresh, manifestName, data)
+			}
+			if err == nil {
+				err = s.writeExclusive(ctx, fresh, manifestSealName, []byte(digest(data)+"\n"))
 			}
 		}
 		if err == nil {
 			err = s.syncDirectory(ctx, fresh)
 		}
+		if err == nil {
+			err = s.checkpoint(ctx, checkpointBeforeRevisionRename)
+		}
+		if err == nil {
+			err = fresh.Verify()
+		}
+		if err == nil {
+			err = renameNoReplaceAt(revisions, stage, m.Revision)
+		}
 		if err != nil {
-			s.discardRevision(ctx, revisions, fresh, revision)
+			s.discardRevision(ctx, revisions, fresh, stage)
 			fresh.File.Close()
-			return "", safeError(err)
+			return safeError(err)
 		}
-		if err := s.syncDirectory(ctx, revisions); err != nil {
-			s.discardRevision(ctx, revisions, fresh, revision)
-			fresh.File.Close()
-			return "", err
+		defer fresh.File.Close()
+		if err := s.checkpoint(ctx, checkpointAfterRevisionRename); err != nil {
+			return err
 		}
-		fresh.File.Close()
-		return revision, nil
+		// The rename changes ctime. Tie the published entry to the
+		// post-rename metadata of the still-held directory.
+		expected, err := kernel.StatHandle(fresh.File)
+		if err != nil || !kernel.SameIdentity(expected, fresh.Identity) {
+			return state("the staged revision directory changed during publication")
+		}
+		published, err := kernel.OpenDirectory(revisions, m.Revision)
+		if err != nil {
+			return safeError(err)
+		}
+		defer published.File.Close()
+		if !kernel.SameFile(expected, published.Identity) {
+			return state("the published revision directory changed")
+		}
+		if err := verifyFrozen(ctx, m, published, nil); err != nil {
+			return safeError(err)
+		}
+		// Do not remove a visible final name if durability is uncertain. A
+		// retry independently verifies the immutable content before reuse.
+		return s.syncDirectory(ctx, revisions)
 	}
-	return "", state("input revision reservation exhausted its collision limit")
+	return state("input revision reservation exhausted its collision limit")
 }
 
 func (s *Store) discardRevision(ctx context.Context, revisions, fresh *directory, revision string) {
 	ctx = context.WithoutCancel(ctx)
-	remaining := desiredstate.MaxFiles + desiredstate.MaxMarkers + 1
+	remaining := maxFrozenEntries + 2
 	if s.walkContextTree(ctx, fresh, "desired-state/revisions/"+revision, removeContextTree, &remaining) != nil {
 		return
 	}
@@ -205,11 +279,7 @@ func (s *Store) discardRevision(ctx context.Context, revisions, fresh *directory
 	}
 }
 
-// Unchanged reports whether sources, with their Environment directory, freeze
-// exactly the context's selected revision: the manifest a publication would
-// write, its revision aside, equals the selected one, whose frozen bytes still
-// verify. A selected revision that cannot be read or verified is not the
-// unchanged one, so the update replaces it by publishing.
+// Unchanged compares content addresses after the selected revision verifies every blob.
 func (t *transaction) Unchanged(ctx context.Context, name, environment string, sources desiredstate.Sources) (bool, error) {
 	if err := t.available(ctx); err != nil {
 		return false, err
@@ -230,17 +300,10 @@ func (t *transaction) Unchanged(ctx context.Context, name, environment string, s
 	if err != nil {
 		return false, ctx.Err()
 	}
-	candidate.Revision = selected.Revision
-	if !reflect.DeepEqual(candidate, selected) {
+	if selected.Revision != candidate.Revision {
 		return false, nil
 	}
-	for index, file := range selected.Files {
-		data, err := readBounded(ctx, dir, blobName(index), file.Size, true)
-		if err != nil || len(data) != file.Size || digest(data) != file.SHA256 {
-			return false, ctx.Err()
-		}
-	}
-	if dir.Verify() != nil {
+	if err := verifyFrozen(ctx, selected, dir, nil); err != nil {
 		return false, ctx.Err()
 	}
 	if !t.shared && record.SelectionSequence > 0 {
@@ -285,6 +348,9 @@ func admitManifest(m manifest, root *directory, name, revision, environment stri
 	if err := validateManifest(m, name, revision, environment); err != nil {
 		return err
 	}
+	if "rev-"+revisionContentOf(m) != revision {
+		return state("input manifest content does not match its revision address")
+	}
 	if beneath(m.InputDirectory, root.Path) || beneath(m.EnvironmentDirectory, root.Path) {
 		return state("persisted input overlaps runtime state")
 	}
@@ -308,7 +374,7 @@ func readManifestAt(ctx context.Context, root *directory, name, revision string,
 		owned = append(owned, next)
 		parent = next
 	}
-	data, err := readBounded(ctx, parent, "manifest.json", min(maximum, maxManifest), true)
+	data, err := readBounded(ctx, parent, manifestName, min(maximum, maxManifest), true)
 	if err != nil {
 		close()
 		return manifest{}, nil, func() {}, state("referenced input manifest is missing or unsafe")
@@ -317,6 +383,11 @@ func readManifestAt(ctx context.Context, root *directory, name, revision string,
 	if err := decodeRecord(data, maxManifest, &m); err != nil {
 		close()
 		return manifest{}, nil, func() {}, err
+	}
+	seal, err := readBounded(ctx, parent, manifestSealName, manifestSealSize, true)
+	if err != nil || !bytes.Equal(seal, []byte(digest(data)+"\n")) {
+		close()
+		return manifest{}, nil, func() {}, state("the input manifest differs from its recorded publication")
 	}
 	return m, parent, close, nil
 }
@@ -331,7 +402,7 @@ func readSnapshot(ctx context.Context, root *directory, record contexts.Record) 
 }
 
 func readRetainedSnapshot(ctx context.Context, root *directory, record contexts.Record, revision string) (desiredstate.Sources, error) {
-	if !identifier(revision, "rev-") {
+	if !revisionIdentifier(revision) {
 		return desiredstate.Sources{}, state("the input revision identity is invalid")
 	}
 	m, dir, close, err := openRetainedManifest(ctx, root, record, revision)
@@ -358,23 +429,32 @@ func heldContext(revision *directory, record contexts.Record) bool {
 
 func readFrozen(ctx context.Context, m manifest, dir *directory) (desiredstate.Sources, error) {
 	result := desiredstate.Sources{Roots: []string{m.InputDirectory}, Files: []desiredstate.SourceFile{}, Markers: []desiredstate.SourceFile{}}
-	for index, file := range m.Files {
-		data, err := readBounded(ctx, dir, blobName(index), file.Size, true)
-		if err != nil {
-			return desiredstate.Sources{}, err
-		}
-		if len(data) != file.Size || digest(data) != file.SHA256 {
-			return desiredstate.Sources{}, state("frozen input length, digest or encoding is inconsistent")
-		}
+	err := verifyFrozen(ctx, m, dir, func(file frozenFile, data []byte) {
 		source := desiredstate.NewSourceFile(filepath.Join(m.InputDirectory, file.Path), data)
 		if file.Category == "yaml" {
 			result.Files = append(result.Files, source)
 		} else {
 			result.Markers = append(result.Markers, source)
 		}
-	}
-	if err := dir.Verify(); err != nil {
+	})
+	if err != nil {
 		return desiredstate.Sources{}, err
 	}
 	return result, nil
+}
+
+func verifyFrozen(ctx context.Context, m manifest, dir *directory, each func(frozenFile, []byte)) error {
+	for index, file := range m.Files {
+		data, err := readBounded(ctx, dir, blobName(index), file.Size, true)
+		if err != nil {
+			return err
+		}
+		if len(data) != file.Size || digest(data) != file.SHA256 {
+			return state("frozen input length, digest or encoding is inconsistent")
+		}
+		if each != nil {
+			each(file, data)
+		}
+	}
+	return dir.Verify()
 }

@@ -26,8 +26,10 @@ const (
 )
 
 type candidateSelection struct {
-	revision string
-	summary  contexts.SelectionSummary
+	revision             string
+	summary              contexts.SelectionSummary
+	requestedEnvironment string
+	recordedEnvironment  string
 }
 
 type selectionReceipt struct {
@@ -251,8 +253,8 @@ func readSelectionReceipt(ctx context.Context, dir *directory, record contexts.R
 func validSelectionReceipt(receipt selectionReceipt, born, owner string, sequence int, revision string) bool {
 	if receipt.Version != SelectionReceiptVersion || receipt.Incarnation != born || receipt.OwnershipID != owner ||
 		!identifier(owner, "ctx-") || receipt.Sequence != sequence ||
-		receipt.Revision != revision || !identifier(receipt.Revision, "rev-") || receipt.Previous == revision ||
-		receipt.Previous != "" && !identifier(receipt.Previous, "rev-") ||
+		receipt.Revision != revision || !revisionIdentifier(receipt.Revision) || receipt.Previous == revision ||
+		receipt.Previous != "" && !revisionIdentifier(receipt.Previous) ||
 		!receipt.Summary.Compared && receipt.Summary.NetworkDescriptionsReplaced != 0 {
 		return false
 	}

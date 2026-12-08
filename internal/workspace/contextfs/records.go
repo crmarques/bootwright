@@ -55,7 +55,7 @@ func decodeRecord(data []byte, maximum int, target any) error {
 	}
 	items := maxContexts
 	if _, ok := target.(*manifest); ok {
-		items = desiredstate.MaxFiles + desiredstate.MaxMarkers
+		items = maxFrozenEntries
 	}
 	depth, fields := 8, 16
 	if _, ok := target.(*controllerStateRecord); ok {
@@ -193,6 +193,14 @@ func identifier(value, prefix string) bool {
 	return true
 }
 
+func revisionIdentifier(value string) bool {
+	return strings.HasPrefix(value, "rev-") && validSelectionDigest(value[len("rev-"):])
+}
+
+func revisionDirectoryEntry(name string) bool {
+	return revisionIdentifier(name) || identifier(name, revisionStagePrefix)
+}
+
 func contextName(name string) bool {
 	if len(name) == 0 || len(name) > 63 || name[0] == '-' || name[len(name)-1] == '-' {
 		return false
@@ -277,7 +285,7 @@ func validateRegistryCandidate(r contexts.Registry) error {
 		if record.DetachOnDelete && record.Mode != contexts.Deleting {
 			return state("context detachment has no durable deletion intent")
 		}
-		if record.EnvironmentDirectory != "" && !canonicalPath(record.EnvironmentDirectory) || record.Revision != "" && !identifier(record.Revision, "rev-") || record.Revision != "" && record.EnvironmentDirectory == "" {
+		if record.EnvironmentDirectory != "" && !canonicalPath(record.EnvironmentDirectory) || record.Revision != "" && !revisionIdentifier(record.Revision) || record.Revision != "" && record.EnvironmentDirectory == "" {
 			return state("context input provenance is invalid")
 		}
 		if !validDirectoryBinding(record.DirectoryDevice, record.DirectoryInode, record.DirectoryBirth) || record.Mode != contexts.Initializing && record.DirectoryInode == 0 {
@@ -318,11 +326,21 @@ func validFrozenPath(path, category string) bool {
 	return category == "marker" && parts[len(parts)-1] == ".bootwright-addon"
 }
 
+const (
+	maxFrozenEntries    = desiredstate.MaxFiles + desiredstate.MaxMarkers
+	manifestName        = "manifest.json"
+	manifestSealName    = "manifest.sha256"
+	manifestSealSize    = 65
+	revisionStagePrefix = "stage-"
+)
+
 func validateManifest(m manifest, name, revision, environment string) error {
-	if m.Version != ManifestVersion || m.Context != name || m.Revision != revision || !contextName(name) || !identifier(revision, "rev-") || !canonicalPath(m.InputDirectory) || !canonicalPath(m.EnvironmentDirectory) || !beneath(m.InputDirectory, m.EnvironmentDirectory) || m.EnvironmentDirectory != environment || m.Files == nil {
+	if m.Version != ManifestVersion || m.Context != name || m.Revision != revision || !contextName(name) || !revisionIdentifier(revision) ||
+		!canonicalPath(m.InputDirectory) || !canonicalPath(m.EnvironmentDirectory) ||
+		!beneath(m.InputDirectory, m.EnvironmentDirectory) || m.EnvironmentDirectory != environment || m.Files == nil {
 		return state("input manifest identity is invalid")
 	}
-	if len(m.Files) > desiredstate.MaxFiles+desiredstate.MaxMarkers {
+	if len(m.Files) > maxFrozenEntries {
 		return state("input manifest has too many files")
 	}
 	yamlCount, markerCount, yamlBytes, markerBytes := 0, 0, 0, 0
@@ -331,28 +349,26 @@ func validateManifest(m manifest, name, revision, environment string) error {
 		if !validFrozenPath(file.Path, file.Category) || len(filepath.Join(m.InputDirectory, file.Path)) > maxPath || file.Path <= previous || file.Size < 0 || len(file.SHA256) != 64 {
 			return state("input manifest file is invalid or duplicated")
 		}
-		if file.Category == "marker" {
-			parts := strings.Split(filepath.Join(m.InputDirectory, file.Path), "/")
-			if len(parts) < 4 || parts[len(parts)-4] != "add-ons" || parts[len(parts)-3] != "_store" {
-				return state("input manifest marker is outside its permitted position")
-			}
-		}
 		digest, err := hex.DecodeString(file.SHA256)
 		if err != nil || hex.EncodeToString(digest) != file.SHA256 {
 			return state("input manifest digest is invalid")
 		}
 		previous = file.Path
-		if file.Category == "yaml" {
-			yamlCount++
-			yamlBytes += file.Size
-			if file.Size > desiredstate.MaxFileBytes {
-				return state("frozen YAML exceeds its byte limit")
+		if file.Category == "marker" {
+			parts := strings.Split(filepath.Join(m.InputDirectory, file.Path), "/")
+			if len(parts) < 4 || parts[len(parts)-4] != "add-ons" || parts[len(parts)-3] != "_store" {
+				return state("input manifest marker is outside its permitted position")
 			}
-		} else {
 			markerCount++
 			markerBytes += file.Size
 			if file.Size > desiredstate.MaxMarkerBytes {
 				return state("frozen marker exceeds its byte limit")
+			}
+		} else {
+			yamlCount++
+			yamlBytes += file.Size
+			if file.Size > desiredstate.MaxFileBytes {
+				return state("frozen YAML exceeds its byte limit")
 			}
 		}
 		if yamlCount > desiredstate.MaxFiles || markerCount > desiredstate.MaxMarkers || yamlBytes > desiredstate.MaxAllFileBytes || markerBytes > desiredstate.MaxAllMarkerBytes {
@@ -363,6 +379,18 @@ func validateManifest(m manifest, name, revision, environment string) error {
 }
 
 func digest(data []byte) string { value := sha256.Sum256(data); return hex.EncodeToString(value[:]) }
+
+func revisionContentOf(m manifest) string {
+	files := make([]desiredstate.RevisionFileDigest, 0, len(m.Files))
+	for _, file := range m.Files {
+		files = append(files, desiredstate.RevisionFileDigest{Path: file.Path, SHA256: file.SHA256})
+	}
+	environment, err := filepath.Rel(m.InputDirectory, m.EnvironmentDirectory)
+	if err != nil {
+		return ""
+	}
+	return desiredstate.RevisionDigest(environment, files)
+}
 
 func validSelectionDigest(value string) bool {
 	return len(value) == 64 && strings.Trim(value, "0123456789abcdef") == ""

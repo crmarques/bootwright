@@ -142,19 +142,20 @@ func TestInputCleanupSyncFailureKeepsDurableSelection(t *testing.T) {
 		}
 		return nil
 	}
-	expectState(t, replaceInput(store, record, sources))
+	first, second := changedSources(sources, "version: first\n"), changedSources(sources, "version: second\n")
+	expectState(t, replaceInput(store, record, first))
 	store.fail = nil
 	if !failed {
 		t.Fatal("cleanup durability boundary was not reached")
 	}
-	selected := requireSelectedInput(t, store, record, sources.Files[0].Bytes(), 1)
+	selected := requireSelectedInput(t, store, record, first.Files[0].Bytes(), 1)
 	if selected.Revision == record.Revision {
 		t.Fatal("cleanup failure rolled back published input")
 	}
-	if err := replaceInput(store, record, sources); err != nil {
+	if err := replaceInput(store, record, second); err != nil {
 		t.Fatal(err)
 	}
-	requireSelectedInput(t, store, record, sources.Files[0].Bytes(), 1)
+	requireSelectedInput(t, store, record, second.Files[0].Bytes(), 1)
 }
 
 func TestInputCleanupPreservesProtectedRevisions(t *testing.T) {
@@ -168,10 +169,11 @@ func TestInputCleanupPreservesProtectedRevisions(t *testing.T) {
 			store, sources := fixture(t)
 			record := publish(t, store, "example", sources)
 			writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte(evidence))
-			if err := replaceInput(store, record, sources); err != nil {
+			next := changedSources(sources, "version: next\n")
+			if err := replaceInput(store, record, next); err != nil {
 				t.Fatal(err)
 			}
-			requireSelectedInput(t, store, record, sources.Files[0].Bytes(), 2)
+			requireSelectedInput(t, store, record, next.Files[0].Bytes(), 2)
 		})
 	}
 }
@@ -252,7 +254,8 @@ func TestInputCleanupRefusesReplacedRevision(t *testing.T) {
 		replaced = true
 		return nil
 	}
-	expectState(t, replaceInput(store, record, sources))
+	next := changedSources(sources, "version: next\n")
+	expectState(t, replaceInput(store, record, next))
 	store.fail = nil
 	if !replaced {
 		t.Fatal("revision substitution was not reached")
@@ -262,7 +265,7 @@ func TestInputCleanupRefusesReplacedRevision(t *testing.T) {
 			t.Fatal("cleanup removed content after directory substitution")
 		}
 	}
-	requireSelectedInput(t, store, record, sources.Files[0].Bytes(), 2)
+	requireSelectedInput(t, store, record, next.Files[0].Bytes(), 2)
 }
 
 func TestInputCleanupRefusesUnsafeUnselectedPayload(t *testing.T) {
@@ -276,8 +279,9 @@ func TestInputCleanupRefusesUnsafeUnselectedPayload(t *testing.T) {
 	if err := syscall.Mkfifo(blob, 0600); err != nil {
 		t.Fatal(err)
 	}
-	expectState(t, replaceInput(store, record, sources))
-	requireSelectedInput(t, store, record, sources.Files[0].Bytes(), 2)
+	next := changedSources(sources, "version: next\n")
+	expectState(t, replaceInput(store, record, next))
+	requireSelectedInput(t, store, record, next.Files[0].Bytes(), 2)
 	if info, err := os.Lstat(blob); err != nil || info.Mode()&os.ModeNamedPipe == 0 {
 		t.Fatal("cleanup opened or removed unsafe unselected payload")
 	}
@@ -306,7 +310,8 @@ func TestInputCleanupRevalidatesSelectionAndEvidenceBeforeUnlink(t *testing.T) {
 				path := filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json")
 				return os.WriteFile(path, []byte(mutationJSON("pending", "none")), 0600)
 			}
-			expectState(t, replaceInput(store, record, sources))
+			next := changedSources(sources, "version: next\n")
+			expectState(t, replaceInput(store, record, next))
 			store.fail = nil
 			if !changed {
 				t.Fatal("effect-boundary substitution did not occur")
@@ -315,7 +320,11 @@ func TestInputCleanupRevalidatesSelectionAndEvidenceBeforeUnlink(t *testing.T) {
 			if err != nil || !bytes.Equal(data, sources.Files[0].Bytes()) {
 				t.Fatal("cleanup removed input after its retention proof changed")
 			}
-			requireSelectedInput(t, store, record, sources.Files[0].Bytes(), 2)
+			selected := next.Files[0].Bytes()
+			if target == "selection" {
+				selected = sources.Files[0].Bytes()
+			}
+			requireSelectedInput(t, store, record, selected, 2)
 		})
 	}
 }
@@ -325,7 +334,7 @@ func TestInputUpdateReclaimsFullRevisionDirectory(t *testing.T) {
 	store, sources := fixture(t)
 	record := publish(t, store, "example", sources)
 	for index := range maxRevisions - 1 {
-		name := fmt.Sprintf("rev-%032x", index)
+		name := fmt.Sprintf("rev-%064x", index)
 		if err := os.Mkdir(filepath.Join(revisionDirectory(store, record), name), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -336,13 +345,14 @@ func TestInputUpdateReclaimsFullRevisionDirectory(t *testing.T) {
 		}
 		return nil
 	}
-	expectState(t, replaceInput(store, record, sources))
+	next := changedSources(sources, "version: next\n")
+	expectState(t, replaceInput(store, record, next))
 	store.fail = nil
 	requireSelectedInput(t, store, record, sources.Files[0].Bytes(), maxRevisions)
-	if err := replaceInput(store, record, sources); err != nil {
+	if err := replaceInput(store, record, next); err != nil {
 		t.Fatal(err)
 	}
-	requireSelectedInput(t, store, record, sources.Files[0].Bytes(), 1)
+	requireSelectedInput(t, store, record, next.Files[0].Bytes(), 1)
 }
 
 // A context whose evidence is not pristine keeps every revision, so an update
@@ -353,16 +363,17 @@ func TestAProtectedContextAtTheRevisionBoundRefusesTheUpdate(t *testing.T) {
 	record := publish(t, store, "example", sources)
 	writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte(mutationJSON("applied", "retained")))
 	for index := range maxRevisions - 1 {
-		name := fmt.Sprintf("rev-%032x", index)
+		name := fmt.Sprintf("rev-%064x", index)
 		if err := os.Mkdir(filepath.Join(revisionDirectory(store, record), name), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	reported := diagnostics.Of(replaceInput(store, record, sources))
+	next := changedSources(sources, "version: next\n")
+	reported := diagnostics.Of(replaceInput(store, record, next))
 	if len(reported) != 1 || reported[0].Code != "context.state" || reported[0].Message != "retained revision count exceeds its limit" {
 		t.Fatalf("an update at the revision bound reported %#v", reported)
 	}
-	requireRemedy(t, replaceInput(store, record, sources), []string{"bootwright destroy --context example", "then repeat the update", "if the destroy cannot run, delete the context with bootwright context delete --name example --purge"}, []string{"--allow-orphans"})
+	requireRemedy(t, replaceInput(store, record, next), []string{"bootwright destroy --context example", "then repeat the update", "if the destroy cannot run, delete the context with bootwright context delete --name example --purge"}, []string{"--allow-orphans"})
 	entries, err := os.ReadDir(revisionDirectory(store, record))
 	if err != nil || len(entries) != maxRevisions {
 		t.Fatalf("the refused update left %d revisions (%v)", len(entries), err)

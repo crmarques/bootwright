@@ -28,7 +28,7 @@ const (
 	removeContextTree
 	syncContextTree
 	previewContextTree
-	maxContextEntries = maxSecretEntries + maxOperationEntries + maxRevisions*(desiredstate.MaxFiles+desiredstate.MaxMarkers+3) + 16 + contexts.MaxSelectionReceipts
+	maxContextEntries = maxSecretEntries + maxOperationEntries + maxRevisions*(maxFrozenEntries+4) + 16 + contexts.MaxSelectionReceipts
 )
 
 // maxContextStateEntries bounds what one context's state directory may hold.
@@ -67,7 +67,7 @@ func contextEntryAllowed(path, name string, directory bool) bool {
 	case "desired-state/" + selectionHistoryDir:
 		return !directory && validSelectionFilename(name)
 	case "desired-state/revisions":
-		return directory && identifier(name, "rev-")
+		return directory && revisionDirectoryEntry(name)
 	case "secrets":
 		_, err := secretPath(name, 1, 1)
 		return err == nil
@@ -76,7 +76,7 @@ func contextEntryAllowed(path, name string, directory bool) bool {
 		if directory {
 			return false
 		}
-		if name == "manifest.json" {
+		if name == manifestName || name == manifestSealName {
 			return true
 		}
 		if len(name) != 9 || !strings.HasPrefix(name, "file-") {
@@ -160,7 +160,7 @@ func contextDirectoryLimit(path string) int {
 			return maxOperationEntries
 		}
 	}
-	return desiredstate.MaxFiles + desiredstate.MaxMarkers + 1
+	return maxFrozenEntries + 2
 }
 
 func (s *Store) walkContextTree(ctx context.Context, dir *directory, path string, action contextTreeAction, remaining *int) error {

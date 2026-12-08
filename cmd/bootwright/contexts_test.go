@@ -18,7 +18,6 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/cli"
-	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/workspace/contextfs"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
@@ -90,7 +89,7 @@ func TestContextFileImportsOnlyTheNamedYAMLStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	frozen, err := repository.ReadInputs(t.Context(), "alpha")
-	if err != nil || len(frozen.Files) != 1 || len(frozen.Markers) != 0 ||
+	if err != nil || len(frozen.Files) != 1 ||
 		frozen.Files[0].Path() != path || !bytes.Equal(frozen.Files[0].Bytes(), update) {
 		t.Fatalf("frozen input did not preserve the single supplied stream and its path: %+v, %v", frozen, err)
 	}
@@ -676,19 +675,17 @@ func TestCompleteExampleContextRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	sources := exampleDirectory(t, "lab-rhel")
-	for _, collection := range [][]desiredstate.SourceFile{sources.Files, sources.Markers} {
-		for _, file := range collection {
-			relative, err := filepath.Rel(sources.Roots[0], file.Path())
-			if err != nil {
-				t.Fatal(err)
-			}
-			destination := filepath.Join(input, relative)
-			if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(destination, file.Bytes(), 0600); err != nil {
-				t.Fatal(err)
-			}
+	for _, file := range sources.Files {
+		relative, err := filepath.Rel(sources.Roots[0], file.Path())
+		if err != nil {
+			t.Fatal(err)
+		}
+		destination := filepath.Join(input, relative)
+		if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(destination, file.Bytes(), 0600); err != nil {
+			t.Fatal(err)
 		}
 	}
 	direct, _ := contextRun(t, services, 0, "validate", "--input-dir", input, "--output", "json")
@@ -761,7 +758,7 @@ func TestAnIdenticalReimportOverACompletedApplyPublishesNothing(t *testing.T) {
 		t.Fatalf("changed input over a completed apply published without confirmation: %q", stderr)
 	}
 	out, stderr = contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
-	want := "  warning  input.changed-since-apply\n    context alpha holds a completed apply, and apply refuses changed desired state until what that apply owns is taken back; importing the original files again does not undo this update, because they become a new revision apply refuses the same way\n    Next: take it back with bootwright destroy --context alpha, then run bootwright apply --context alpha\n"
+	want := "  warning  input.changed-since-apply\n    context alpha holds a completed apply, and apply refuses changed desired state until what that apply owns is taken back; importing the applied files again reselects the applied revision, over which that apply settles\n    Next: take it back with bootwright destroy --context alpha, then run bootwright apply --context alpha\n"
 	if !strings.HasPrefix(out, "  ✓ Context updated\n") || humanContent(stderr) != humanContent(want) {
 		t.Fatalf("changed input over a completed apply: %s %q", out, stderr)
 	}

@@ -39,7 +39,6 @@ type corpusRecorder struct {
 	admitted map[string]context.Context
 	store    *operationstore.Store
 	revision string
-	input    string
 }
 
 func (r corpusRecorder) register(id, source string, plan reconciliation.Plan, edit func(*operationstore.Operation)) operationstore.Operation {
@@ -51,7 +50,7 @@ func (r corpusRecorder) register(id, source string, plan reconciliation.Plan, ed
 	stamp := exitStamp().Format("2006-01-02T15:04:05Z")
 	operation := operationstore.Operation{
 		Contracts: fixtureContracts(r.t, plan), Version: operationstore.OperationVersion, ID: id, Verb: plan.Verb,
-		Context: "alpha", Revision: r.revision, InputDigest: r.input, PlanDigest: digest, AutomationDigest: strings.Repeat("b", 64),
+		Context: "alpha", Revision: r.revision, PlanDigest: digest, AutomationDigest: strings.Repeat("b", 64),
 		Executable: exitBuild().Executable, Closure: exitClosure(), Source: source, Bindings: []string{}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp,
 	}
 	if edit != nil {
@@ -392,7 +391,7 @@ func (e *corpusEngine) write(write func(r corpusRecorder)) {
 	ctx := context.Background()
 	err := e.repository.MutateLifecycle(ctx, "alpha", func(tx lifecycle.Transaction) error {
 		write(corpusRecorder{t: e.t, ctx: ctx, admitted: map[string]context.Context{}, store: operationstore.New(tx.Operations(), tx.Logs(), exitStamp),
-			revision: tx.Identity().Revision, input: inputDigestOf(tx.Inputs())})
+			revision: tx.Identity().Revision})
 		return nil
 	})
 	if err != nil {

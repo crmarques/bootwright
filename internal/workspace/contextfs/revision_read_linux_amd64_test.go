@@ -5,6 +5,7 @@ package contextfs
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,10 +18,11 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
-const missingRevision = "rev-0123456789abcdef0123456789abcdef"
+const missingRevision = "rev-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 func retainedFixture(t *testing.T) (*Store, contexts.Record, contexts.Record) {
 	t.Helper()
@@ -211,7 +213,7 @@ func TestARevisionReadRefusesAManifestOfAnotherContextOrRevision(t *testing.T) {
 		}
 		replaceFile(t, retainedPath(store, retained, retained.Revision, "manifest.json"), data)
 		_, err = readRevision(t, store, retained.Revision)
-		refusedWith(t, err, "input manifest identity is invalid")
+		refusedWith(t, err, "input manifest differs from its recorded publication")
 	})
 	t.Run("another context", func(t *testing.T) {
 		store, retained, _ := retainedFixture(t)
@@ -221,7 +223,7 @@ func TestARevisionReadRefusesAManifestOfAnotherContextOrRevision(t *testing.T) {
 		}
 		other := publish(t, store, "other", desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{
 			desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte("version: other\n")),
-		}, Markers: []desiredstate.SourceFile{}})
+		}})
 		copyTree(t, retainedPath(store, other, other.Revision), retainedPath(store, retained, other.Revision))
 		_, err := readRevision(t, store, other.Revision)
 		refusedWith(t, err, "input manifest identity is invalid")
@@ -234,6 +236,170 @@ func TestARevisionReadRefusesATamperedBlob(t *testing.T) {
 	replaceFile(t, retainedPath(store, retained, retained.Revision, blobName(0)), []byte("version: tampered\n"))
 	_, err := readRevision(t, store, retained.Revision)
 	refusedWith(t, err, "frozen input length, digest or encoding is inconsistent")
+}
+
+func TestReselectingRetainedYAMLFromAnotherCheckoutKeepsItsRevisionAndProvenance(t *testing.T) {
+	t.Parallel()
+	store, original, selected := retainedFixture(t)
+	moved := filepath.Join(filepath.Dir(store.options.Root), "another-checkout")
+	if err := os.Mkdir(moved, 0700); err != nil {
+		t.Fatal(err)
+	}
+	sources := desiredstate.Sources{Roots: []string{moved}, Files: []desiredstate.SourceFile{
+		desiredstate.NewSourceFile(filepath.Join(moved, "environment.yaml"), []byte("version: original\n")),
+	}}
+	reselected := publish(t, store, original.Name, sources)
+	if reselected.Revision != original.Revision || reselected.EnvironmentDirectory != original.EnvironmentDirectory ||
+		reselected.SelectionSequence != selected.SelectionSequence+1 || len(reselected.Revision) != len("rev-")+64 {
+		t.Fatalf("reselected %+v, expected original revision and a new selection", reselected)
+	}
+	if frozen, err := readRevision(t, store, reselected.Revision); err != nil || len(frozen.Roots) != 1 || frozen.Roots[0] != original.EnvironmentDirectory {
+		t.Fatalf("retained provenance %+v, %v", frozen.Roots, err)
+	}
+}
+
+func TestAnExistingCorruptContentAddressIsNotReplaced(t *testing.T) {
+	t.Parallel()
+	store, original, _ := retainedFixture(t)
+	path := retainedPath(store, original, original.Revision, blobName(0))
+	tampered := []byte("version: altered!\n")
+	replaceFile(t, path, tampered)
+	proposed := desiredstate.Sources{Roots: []string{original.EnvironmentDirectory}, Files: []desiredstate.SourceFile{
+		desiredstate.NewSourceFile(filepath.Join(original.EnvironmentDirectory, "environment.yaml"), []byte("version: original\n")),
+	}}
+	_, err := tryPublish(store, original.Name, proposed)
+	refusedWith(t, err, "frozen input length, digest or encoding is inconsistent")
+	if current, err := os.ReadFile(path); err != nil || !bytes.Equal(current, tampered) {
+		t.Fatalf("the corrupt blob was replaced: %q, %v", current, err)
+	}
+}
+
+func TestAnUnchangedAddressCannotRebaseTheCurrentlySelectedProvenance(t *testing.T) {
+	t.Parallel()
+	store, sources := fixture(t)
+	selected := publish(t, store, "example", sources)
+	moved := filepath.Join(filepath.Dir(store.options.Root), "rebased")
+	manifestPath := retainedPath(store, selected, selected.Revision, "manifest.json")
+	manifestBytes, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frozen manifest
+	if err := decodeRecord(manifestBytes, maxManifest, &frozen); err != nil {
+		t.Fatal(err)
+	}
+	frozen.InputDirectory, frozen.EnvironmentDirectory = moved, moved
+	manifestBytes, err = encodeRecord(frozen, maxManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registryPath := filepath.Join(store.options.Root, "registry.json")
+	before, err := os.ReadFile(registryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = store.Transact(t.Context(), true, sources.Roots, func(generic contexts.Transaction) error {
+		tx := generic.(*transaction)
+		if _, err := tx.MutationState(t.Context(), selected.Name); err != nil {
+			t.Fatal(err)
+		}
+		input, err := kernel.OpenDirectory(tx.leases[selected.Name], "desired-state")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer input.File.Close()
+		revisions, err := kernel.OpenDirectory(input, "revisions")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer revisions.File.Close()
+		candidate, _, err := prepareManifest(selected.Name, selected.EnvironmentDirectory, sources)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Replace both records after acquiring the lease so the registry's
+		// provenance check, not the earlier mapping or seal proof, decides.
+		replaceFile(t, manifestPath, manifestBytes)
+		replaceFile(t, retainedPath(store, selected, selected.Revision, manifestSealName), []byte(digest(manifestBytes)+"\n"))
+		_, err = tx.reuseFrozenRevision(t.Context(), selected, candidate, revisions)
+		return err
+	})
+	refusedWith(t, err, "input manifest identity is invalid")
+	after, err := os.ReadFile(registryPath)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("the registry or selection receipt head changed: %v", err)
+	}
+}
+
+func TestReselectRefusesRetainedProvenanceThatDiffersFromItsPublication(t *testing.T) {
+	t.Parallel()
+	store, original, selected := retainedFixture(t)
+	moved := filepath.Join(filepath.Dir(store.options.Root), "rebased")
+	manifestPath := retainedPath(store, original, original.Revision, manifestName)
+	data, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frozen manifest
+	if err := decodeRecord(data, maxManifest, &frozen); err != nil {
+		t.Fatal(err)
+	}
+	frozen.InputDirectory, frozen.EnvironmentDirectory = moved, moved
+	data, err = encodeRecord(frozen, maxManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replaceFile(t, manifestPath, data)
+	input := original.EnvironmentDirectory
+	proposed := desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{
+		desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte("version: original\n")),
+	}}
+	_, err = tryPublish(store, original.Name, proposed)
+	refusedWith(t, err, "the input manifest differs from its recorded publication")
+	requireSelectedInput(t, store, selected, []byte("version: updated\n"), selected.SelectionSequence)
+}
+
+func TestAnUnselectedRevisionCanBeReusedOnlyAfterItsCompleteRename(t *testing.T) {
+	for _, point := range []checkpoint{checkpointBeforeRevisionRename, checkpointAfterRevisionRename} {
+		t.Run(string(point), func(t *testing.T) {
+			store, sources := fixture(t)
+			prior := publish(t, store, "example", sources)
+			sources.Files[0] = desiredstate.NewSourceFile(sources.Files[0].Path(), []byte("version: next\n"))
+			proposed, _, err := prepareManifest(prior.Name, prior.EnvironmentDirectory, sources)
+			if err != nil {
+				t.Fatal(err)
+			}
+			interrupted := errors.New("publication interrupted")
+			store.fail = func(name string) error {
+				if name == string(point) {
+					return interrupted
+				}
+				return nil
+			}
+			if _, err := tryPublish(store, prior.Name, sources); err == nil {
+				t.Fatal("the interruption did not prevent selection")
+			}
+			store.fail = nil
+			count := 1
+			if point == checkpointAfterRevisionRename {
+				count++
+			}
+			stillSelected := requireSelectedInput(t, store, prior, []byte("version: original\n"), count)
+			if stillSelected.Revision != prior.Revision || stillSelected.SelectionSequence != prior.SelectionSequence {
+				t.Fatalf("interruption changed the selection: %+v", stillSelected)
+			}
+			final := retainedPath(store, prior, proposed.Revision)
+			_, err = os.Stat(final)
+			if point == checkpointBeforeRevisionRename && !errors.Is(err, os.ErrNotExist) ||
+				point == checkpointAfterRevisionRename && err != nil {
+				t.Fatalf("unexpected final visibility at %s: %v", point, err)
+			}
+			after := publish(t, store, prior.Name, sources)
+			if after.Revision != proposed.Revision || after.SelectionSequence != prior.SelectionSequence+1 {
+				t.Fatalf("retry selected %+v", after)
+			}
+		})
+	}
 }
 
 func TestARevisionReadRefusesAfterItsCallbackReturned(t *testing.T) {

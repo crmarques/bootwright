@@ -33,7 +33,7 @@ func fixture(t *testing.T) (*Store, desiredstate.Sources) {
 	if err := os.Mkdir(input, 0700); err != nil {
 		t.Fatal(err)
 	}
-	return New(testOptions(filepath.Join(base, "state"))), desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte("version: original\n"))}, Markers: []desiredstate.SourceFile{}}
+	return New(testOptions(filepath.Join(base, "state"))), desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte("version: original\n"))}}
 }
 
 func testOptions(root string) Options {
@@ -75,6 +75,7 @@ func tryPublish(store *Store, name string, sources desiredstate.Sources) (contex
 		}
 		registry = tx.Registry()
 		result.Revision = revision
+		result.EnvironmentDirectory = sources.Roots[0]
 		result.Mode = contexts.Ready
 		for i := range registry.Contexts {
 			if registry.Contexts[i].Name == result.Name {
@@ -835,10 +836,9 @@ func TestRegistryStrictnessAndManifestPaths(t *testing.T) {
 		t.Fatal("pure manifest validation wrote state")
 	}
 	markerRoot := filepath.Join(t.TempDir(), "add-ons", "_store", "sample")
-	markerSources := desiredstate.Sources{Roots: []string{markerRoot}, Markers: []desiredstate.SourceFile{desiredstate.NewSourceFile(filepath.Join(markerRoot, ".bootwright-addon"), []byte("native\n"))}}
-	if _, _, err := prepareManifest("example", markerRoot, markerSources); err != nil {
-		t.Fatal(err)
-	}
+	markerSources := desiredstate.Sources{Roots: []string{markerRoot}, Files: []desiredstate.SourceFile{desiredstate.NewSourceFile(filepath.Join(markerRoot, ".bootwright-addon"), []byte("native\n"))}}
+	_, _, err := prepareManifest("example", markerRoot, markerSources)
+	expectState(t, err)
 }
 
 func TestMutationGuardLayoutAndLeases(t *testing.T) {
@@ -896,7 +896,7 @@ func TestTransactionDoesNotPublishWithoutCommit(t *testing.T) {
 			return err
 		}
 		var err error
-		orphan, err = tx.Publish(context.Background(), record.Name, sources.Roots[0], sources, contexts.SelectionSummary{})
+		orphan, err = tx.Publish(context.Background(), record.Name, sources.Roots[0], changedSources(sources, "version: orphan\n"), contexts.SelectionSummary{})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -927,7 +927,7 @@ func TestReplacementDuringTransactionRefuses(t *testing.T) {
 					return err
 				}
 				if target == "revision-bytes" {
-					revision, err := tx.Publish(context.Background(), record.Name, sources.Roots[0], sources, contexts.SelectionSummary{})
+					revision, err := tx.Publish(context.Background(), record.Name, sources.Roots[0], changedSources(sources, "next"), contexts.SelectionSummary{})
 					if err != nil {
 						return err
 					}
@@ -979,7 +979,7 @@ func TestPublicationFailurePoints(t *testing.T) {
 				if _, err := tx.MutationState(context.Background(), original.Name); err != nil {
 					return err
 				}
-				revision, err := tx.Publish(context.Background(), original.Name, sources.Roots[0], sources, contexts.SelectionSummary{})
+				revision, err := tx.Publish(context.Background(), original.Name, sources.Roots[0], changedSources(sources, "next"), contexts.SelectionSummary{})
 				if err != nil {
 					return err
 				}
@@ -1102,7 +1102,7 @@ func TestCrashHelper(t *testing.T) {
 		}
 		return nil
 	}
-	publish(t, store, "example", sources)
+	publish(t, store, "example", changedSources(sources, "version: crash\n"))
 	t.Fatal("crash checkpoint was not reached")
 }
 
@@ -1111,7 +1111,7 @@ func FuzzPersistedRecords(f *testing.F) {
 	f.Add(valid, false)
 	f.Add([]byte("{\"version\":3,\"idNamespace\":\"0123456789abcdef\",\"nextIdentity\":1,\"contexts\":[]}\n"), false)
 	input := "/example/input"
-	m := manifest{Version: ManifestVersion, Context: "example", Revision: "rev-00000000000000000000000000000000", InputDirectory: input, EnvironmentDirectory: input, Files: []frozenFile{{Path: "environment.yaml", Category: "yaml", Size: 0, SHA256: digest(nil)}}}
+	m := manifest{Version: ManifestVersion, Context: "example", Revision: "rev-" + strings.Repeat("0", 64), InputDirectory: input, EnvironmentDirectory: input, Files: []frozenFile{{Path: "environment.yaml", Category: "yaml", Size: 0, SHA256: digest(nil)}}}
 	validManifest, _ := encodeRecord(m, maxManifest)
 	f.Add(validManifest, true)
 	f.Add([]byte(`{"version":1,"version":1}`), false)
@@ -1141,7 +1141,7 @@ func TestEveryPublicationEffectCanBeInterrupted(t *testing.T) {
 	publish(t, traceStore, "example", traceSources)
 	var trace []string
 	traceStore.fail = func(point string) error { trace = append(trace, point); return nil }
-	publish(t, traceStore, "example", traceSources)
+	publish(t, traceStore, "example", changedSources(traceSources, "next"))
 	commitIndex := slices.Index(trace, "after-registry-rename")
 	if commitIndex < 0 {
 		t.Fatal("no publication commit point")
@@ -1162,7 +1162,7 @@ func TestEveryPublicationEffectCanBeInterrupted(t *testing.T) {
 			if _, err := tx.MutationState(context.Background(), original.Name); err != nil {
 				return err
 			}
-			revision, err := tx.Publish(context.Background(), original.Name, sources.Roots[0], sources, contexts.SelectionSummary{})
+			revision, err := tx.Publish(context.Background(), original.Name, sources.Roots[0], changedSources(sources, "next"), contexts.SelectionSummary{})
 			if err != nil {
 				return err
 			}
@@ -1228,7 +1228,7 @@ func TestPendingSourceReplacementRefusesPublication(t *testing.T) {
 				if _, err := tx.MutationState(context.Background(), original.Name); err != nil {
 					return err
 				}
-				revision, err := tx.Publish(context.Background(), original.Name, sources.Roots[0], sources, contexts.SelectionSummary{})
+				revision, err := tx.Publish(context.Background(), original.Name, sources.Roots[0], changedSources(sources, "next"), contexts.SelectionSummary{})
 				if err != nil {
 					return err
 				}

@@ -112,5 +112,5 @@ func TestAnInjectedTestRootOnTmpfsIsUsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := New(testOptions(filepath.Join(base, "state")))
-	publish(t, store, "alpha", desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte("version: original\n"))}, Markers: []desiredstate.SourceFile{}})
+	publish(t, store, "alpha", desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte("version: original\n"))}})
 }

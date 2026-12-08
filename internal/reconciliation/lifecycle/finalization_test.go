@@ -12,7 +12,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -492,12 +491,10 @@ func TestARunningOperationWhoseBlocksAreAllDoneIsFinalized(t *testing.T) {
 	t.Run("an apply of a changed input over its running apply refuses as over a completed one", func(t *testing.T) {
 		run := killedAt(ctx, t, nil, reconciliation.Apply, "replace <op>/status.json#1")
 		service, _ := run.repairing()
-		run.snapshot.workspace.inputs = desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
-			desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
-		}}
+		service = publishEdit(t, run.snapshot.workspace, service)
 		_, err := service.Apply(ctx, ApplyRequest{ContextName: testContextName})
 		reported := diagnostics.Of(err)
-		if len(reported) != 1 || reported[0].Message != "the desired state changed after this apply completed" {
+		if len(reported) != 1 || reported[0].Message != "the desired state changed after this apply completed: it adds ArtifactServer/edited" {
 			t.Fatalf("the apply = %+v (%v)", reported, err)
 		}
 		if killRest(run.snapshot.workspace) != "applied" ||

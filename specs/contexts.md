@@ -206,8 +206,8 @@ selected input revision. An input update preserves the context's name, secrets
 and runtime state, and the
 [mutation guard](state-reconciliation.md#context-mutation-evidence) refuses one
 that would invalidate exact continuation. Once the guard admits it, an update
-whose admitted manifest equals the selected revision's, its revision aside,
-over frozen bytes that still verify, keeps that revision: it publishes
+whose content address equals the selected revision's keeps that revision if
+its frozen blobs still verify. It publishes
 nothing, asks nothing and reports the context unchanged, so a completed apply
 over that revision still
 [settles](state-reconciliation.md#lifecycle-unit). Changed input over a
@@ -220,9 +220,10 @@ custody of the material the added instances borrow, and names no destroy;
 the update computes that prediction in a read of its own under the shared root
 lock, before its own transactions. Otherwise it warns
 that apply refuses the input until `bootwright destroy --context <name>` takes
-back what that apply owns, and that importing the original files again does
-not undo the update: they become a new revision, which apply refuses the same
-way. Over a [trimmed](state-reconciliation.md#staged-destroy) context it warns
+back what that apply owns. Importing the applied files again from any
+checkout reselects the applied revision, whose blobs are verified first, and
+a completed apply over it then settles. Over a
+[trimmed](state-reconciliation.md#staged-destroy) context it warns
 `input.changes-kept` when the restoring apply would refuse the input: for a
 kept step, naming those steps and the destroy that takes them back, or for a
 step none took back; `input.settles-trimmed` when the input drops steps the
@@ -246,6 +247,21 @@ unlisted files never enter compilation. Paths must remain beneath the original
 input root, satisfy acquisition path/exclusion rules, and use their correct
 YAML or marker category. Lengths and digests are verified before compilation.
 Manifest integrity failures never fall back to the original source directory.
+
+A revision's identity is its content address: `rev-` followed by the SHA-256
+of the input-relative Environment directory and the sorted input-relative frozen
+paths with each file's SHA-256. Checkout locations and the context name do not
+enter it, so the same files from any checkout give the same revision, and a
+reader refuses a manifest whose files do not reproduce its address.
+Publication writes the blobs, the manifest and its private `manifest.sha256`
+seal under a random `stage-` name, syncs them and makes the complete revision
+visible under its address with a no-replace rename before the registry can
+select it; an interrupted stage is never selectable and counts toward the
+revision bound until the revision collector removes it. When the address is
+already present, publication verifies the seal and every recorded blob and
+reselects that revision with the provenance it was first published with; a
+damaged entry is refused, never overwritten. The seal pins the complete
+manifest, provenance included, which the address does not cover.
 
 Logical compiler paths are original input directory plus manifest-relative
 path. This preserves selection, counts, diagnostics and field-level
@@ -330,6 +346,7 @@ confirmed setup:
 | `desired-state/revisions/<revision-id>/` | Immutable input snapshot, so publication and protected recovery can retain a complete selected revision. Collect unselected revisions only with disposal proof. |
 | `manifest.json` | Original input provenance, blob mapping, sizes and hashes needed to verify and replay the snapshot. |
 | `file-NNNN` | Exact acquired descriptor or marker bytes; authored filenames never become storage paths. |
+| `manifest.sha256` | The SHA-256 of `manifest.json` and a newline: the private seal of the complete manifest, provenance included. |
 | `desired-state/selection-history/selection-NNNN.json` | One [selection receipt](#desired-revision-selection-history) per changed selection. |
 | `state/reservation.json` | Durable name-ownership evidence for interrupted creation and guarded deletion. |
 | `state/mutation.json` | Lifecycle ownership and operation evidence; missing or unknown evidence prevents destructive cleanup. |
@@ -693,7 +710,7 @@ One entry of `contexts`.
 | --- | --- | --- |
 | `version` | required | `contextfs.ManifestVersion`. |
 | `context` | required | The owning context's name. |
-| `revision` | required | The revision this manifest freezes. |
+| `revision` | required | The content address this manifest's Environment directory and files reproduce. |
 | `inputDirectory` | required | The input directory the revision was read from, provenance only. |
 | `environmentDirectory` | required | The Environment directory, beneath `inputDirectory` and equal to the registry's. |
 | `files` | required | The Manifest files, sorted by relative path, an empty array for none. |

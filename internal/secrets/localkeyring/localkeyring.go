@@ -320,7 +320,9 @@ func (i *Implementation) uniqueID(prefix string, exists func(string) bool) (stri
 }
 
 func validContext(context secretstore.Context) bool {
-	return validName(context.Name) && (context.Revision == "" || validID(context.Revision, "rev-")) && (context.Mode == "ready" || context.Mode == "initializing")
+	revision := context.Revision
+	return validName(context.Name) && (revision == "" || validHexID(revision, "rev-", 64)) &&
+		(context.Mode == "ready" || context.Mode == "initializing")
 }
 
 func validSelector(selector secretstore.Selector, context secretstore.Context, selection string) bool {

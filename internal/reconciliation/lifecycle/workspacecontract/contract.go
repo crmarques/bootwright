@@ -470,7 +470,7 @@ func aSecretAreaIsLentOnlyInsideItsTransaction(t *testing.T, s Subject) {
 
 func aViewReadsARetainedRevisionAndNothingElse(t *testing.T, s Subject) {
 	ctx := context.Background()
-	missing := "rev-0123456789abcdef0123456789abcdef"
+	missing := "rev-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	var escaped lifecycle.View
 	check := func(view lifecycle.View, what string) {
 		selected := view.Identity().Revision

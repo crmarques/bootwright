@@ -24,9 +24,8 @@ func unchanged(t *testing.T, store *Store, name, environment string, sources des
 }
 
 // Input is unchanged only when it freezes exactly the selected revision: the
-// same files and bytes under the same input and Environment directories, over
-// frozen bytes that still verify. A changed byte, file,
-// directory or Environment directory, and a selected revision whose frozen
+// same relative paths, bytes and Environment selection, over frozen bytes
+// that still verify. A changed byte, path or Environment selection, and a selected revision whose frozen
 // bytes no longer verify, are changed input that a publication replaces.
 func TestUnchangedInputIsExactlyTheSelectedRevision(t *testing.T) {
 	t.Parallel()
@@ -40,17 +39,23 @@ func TestUnchangedInputIsExactlyTheSelectedRevision(t *testing.T) {
 	if err := os.Mkdir(moved, 0700); err != nil {
 		t.Fatal(err)
 	}
+	movedSources := desiredstate.Sources{Roots: []string{moved}, Files: []desiredstate.SourceFile{
+		desiredstate.NewSourceFile(filepath.Join(moved, "environment.yaml"), []byte("version: original\n")),
+	}}
+	if same, err := unchanged(t, store, "example", moved, movedSources); err != nil || !same {
+		t.Fatalf("identical input from another checkout reads changed: %t (%v)", same, err)
+	}
 	for name, candidate := range map[string]struct {
 		environment string
 		sources     desiredstate.Sources
 	}{
 		"a changed byte": {input, desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{
-			desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte("version: changed\n"))}, Markers: []desiredstate.SourceFile{}}},
+			desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte("version: changed\n"))}}},
 		"an added file": {input, desiredstate.Sources{Roots: []string{input}, Files: append(sources.Files[:1:1],
-			desiredstate.NewSourceFile(filepath.Join(input, "added.yaml"), []byte("version: added\n"))), Markers: []desiredstate.SourceFile{}}},
+			desiredstate.NewSourceFile(filepath.Join(input, "added.yaml"), []byte("version: added\n")))}},
 		"another Environment directory": {filepath.Join(input, "nested"), sources},
-		"another input directory": {moved, desiredstate.Sources{Roots: []string{moved}, Files: []desiredstate.SourceFile{
-			desiredstate.NewSourceFile(filepath.Join(moved, "environment.yaml"), []byte("version: original\n"))}, Markers: []desiredstate.SourceFile{}}},
+		"another file path": {input, desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{
+			desiredstate.NewSourceFile(filepath.Join(input, "renamed.yaml"), []byte("version: original\n"))}}},
 	} {
 		if same, err := unchanged(t, store, "example", candidate.environment, candidate.sources); err != nil || same {
 			t.Fatalf("%s reads unchanged: %t (%v)", name, same, err)

@@ -111,7 +111,7 @@ func cloneRegistry(reg contexts.Registry) contexts.Registry {
 }
 
 func copySources(input desiredstate.Sources) desiredstate.Sources {
-	return desiredstate.Sources{Roots: slices.Clone(input.Roots), Files: slices.Clone(input.Files), Markers: slices.Clone(input.Markers)}
+	return desiredstate.Sources{Roots: slices.Clone(input.Roots), Files: slices.Clone(input.Files)}
 }
 
 func (r *repository) step(ctx context.Context, stage string) error {
@@ -360,7 +360,7 @@ func sameSources(a, b desiredstate.Sources) bool {
 			return p.Path() == q.Path() && string(p.Bytes()) == string(q.Bytes())
 		})
 	}
-	return slices.Equal(a.Roots, b.Roots) && same(a.Files, b.Files) && same(a.Markers, b.Markers)
+	return slices.Equal(a.Roots, b.Roots) && same(a.Files, b.Files)
 }
 
 func (tx transaction) HostReservations(ctx context.Context, name string) ([]string, error) {
@@ -589,12 +589,11 @@ func TestInitCompilesBeforeTransactionAndPublishesOriginalAcquisition(t *testing
 	input.Files = append(input.Files,
 		desiredstate.NewSourceFile(filepath.Join(input.Roots[0], "declared.yaml"), []byte("apiVersion: bootwright.io/v1alpha1\nkind: Secret\nmetadata:\n  name: material\n\nspec: {}\n")),
 		desiredstate.NewSourceFile(filepath.Join(input.Roots[0], "reserved.yaml"), []byte(reservedPlaybook)))
-	input.Markers = []desiredstate.SourceFile{desiredstate.NewSourceFile("/synthetic/input/add-ons/_store/example/.bootwright-addon", []byte("example\n"))}
 	got, err := service(t, r, input).Init(context.Background(), contexts.InitRequest{Name: "example", InputDirectory: "/synthetic/input"})
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	if got.Counts != (compilation.Counts{FilesSeen: 4, ObjectsDecoded: 4}) || got.FilesCopied != 5 || len(got.Diagnostics) != 1 || got.Diagnostics[0].Source.Path != "/synthetic/input/reserved.yaml" {
+	if got.Counts != (compilation.Counts{FilesSeen: 4, ObjectsDecoded: 4}) || got.FilesCopied != 4 || len(got.Diagnostics) != 1 || got.Diagnostics[0].Source.Path != "/synthetic/input/reserved.yaml" {
 		t.Fatalf("admission result lost counts or warnings: %#v", got)
 	}
 	if !got.Context.Current || got.Context.Mode != contexts.Ready || got.Context.Name != "example" || !r.create || !reflect.DeepEqual(r.roots, []string{"/synthetic/input"}) {
@@ -1649,7 +1648,7 @@ func TestChangedInputOverACompletedApplyWarnsBeforeThePrompt(t *testing.T) {
 	const applied = appliedEvidence
 	destroy := diagnostics.Diagnostic{
 		Severity: "warning", Code: "input.changed-since-apply", Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb, Certainty: diagnostics.CertaintyNone,
-		Message:     "context example holds a completed apply, and apply refuses changed desired state until what that apply owns is taken back; importing the original files again does not undo this update, because they become a new revision apply refuses the same way",
+		Message:     "context example holds a completed apply, and apply refuses changed desired state until what that apply owns is taken back; importing the applied files again reselects the applied revision, over which that apply settles",
 		Remediation: "take it back with bootwright destroy --context example, then run bootwright apply --context example",
 	}
 	adds := diagnostics.Diagnostic{

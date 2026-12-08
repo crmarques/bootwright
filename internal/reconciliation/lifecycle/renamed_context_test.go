@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
-	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -213,13 +212,11 @@ func TestRefusalsOverACompletedApplyNameTheirContext(t *testing.T) {
 		if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab-b", SkipConfirmation: true}); err != nil {
 			t.Fatal(err)
 		}
-		h.workspace.inputs = desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
-			desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
-		}}
+		h.service = publishEdit(t, h.workspace, h.service)
 		_, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab-b", SkipConfirmation: true})
 		reported := diagnostics.Of(err)
-		want := "take back what it owns with bootwright destroy --context lab-b, then run bootwright apply --context lab-b"
-		if len(reported) != 1 || reported[0].Message != "the desired state changed after this apply completed" || reported[0].Remediation != want {
+		want := "take back what it owns with bootwright destroy --context lab-b, then run bootwright apply --context lab-b; bootwright diff --context lab-b shows each change"
+		if len(reported) != 1 || reported[0].Message != "the desired state changed after this apply completed: it adds ArtifactServer/edited" || reported[0].Remediation != want {
 			t.Fatalf("the apply of a changed input = %+v (%v), want the remedy %q", reported, err, want)
 		}
 	})

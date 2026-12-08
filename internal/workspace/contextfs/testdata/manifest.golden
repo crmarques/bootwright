@@ -1,16 +1,10 @@
 {
   "version": 1,
   "context": "lab",
-  "revision": "rev-0123456789abcdef0123456789abcdef",
+  "revision": "rev-979d706dbd145d97d4cdd531c825fa32b67a6586fb82dafa869934eb14e16cd0",
   "inputDirectory": "/home/operator/platform",
   "environmentDirectory": "/home/operator/platform/environments/lab",
   "files": [
-    {
-      "path": "add-ons/_store/example/.bootwright-addon",
-      "category": "marker",
-      "size": 8,
-      "sha256": "13550350a8681c84c861aac2e5b440161c2b33a3e4f302ac680ca5b686de48de"
-    },
     {
       "path": "environments/lab/environment.yaml",
       "category": "yaml",

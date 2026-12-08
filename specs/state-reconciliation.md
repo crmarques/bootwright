@@ -1169,8 +1169,7 @@ publishes it exclusively before the index can name it, and never replaces it.
 | `.verb` | required | `apply` or `destroy` |
 | `.context` | required | the context the operation registered under |
 | `.ownershipId` | required | the registry owner of the operation, verified against the held context before using the record |
-| `.revision` | required | the desired input revision it froze |
-| `.inputDigest` | required | the digest of the frozen input |
+| `.revision` | required | the content address of the desired input revision it froze; the [context store](contexts.md#frozen-input-and-provenance) verifies the bytes against it before any read |
 | `.planDigest` | required | the digest `plan.json` must reproduce, see [record encoding](#record-encoding-and-versions) |
 | `.automationDigest` | required | the automation identity it registered with |
 | `.contracts` | required | implementation to execution contract fingerprint, see [dependency safety](#dependency-safety-during-recovery) |
@@ -1427,7 +1426,7 @@ only exit is an orphan-acknowledged deletion, because Bootwright supports no
 
 Changed desired state never turns continuation into reconciliation. A
 continuation verifies, before doing work, the operation's verb, its context
-identity and input revision, the frozen-input digest, the plan digest its
+identity and input revision, the plan digest its
 record names, the block states and attempt counts it read (unchanged since the
 command read them), that this executable supports the saved blocks'
 [execution contracts](#dependency-safety-during-recovery), and the
@@ -3677,7 +3676,7 @@ before it releases what an interrupted registration left; and a fresh apply
 both before it claims its operation directory, raises its evidence and binds a
 Secret, and again before it claims a controller host, reserves anything or
 registers. A continuation and a fresh apply each re-prove it together with the
-input revision and input digest the context holds: a continuation against
+input revision the context holds: a continuation against
 those its operation froze, and a fresh apply against those its plan was
 compiled from, so it never registers a plan under an input it was not compiled
 from.
@@ -4716,7 +4715,7 @@ It compares three sides:
 | Side | Source |
 | --- | --- |
 | desired | The authored catalog of the context's selected input revision, each object as its input file declares it before inheritance and defaults, with that file, compiled under the same lock, which is exactly what `apply` reads. |
-| applied | The authored catalog, with each object's file, of the input revision the owning apply froze, compiled by this build, and used only while that revision's bytes still match the input digest the apply recorded. Its effective catalog decides which observed value differs. |
+| applied | The authored catalog, with each object's file, of the input revision the owning apply froze, compiled by this build, and used only while that revision's bytes still verify against its content address. Its effective catalog decides which observed value differs. |
 | real | The applied object with what a read-only observation of each realized block proves [overlaid](#readings-and-their-fold) on it, [read live](#reading-the-real-side-live) and projected by its capability, and each object such a read found that no apply declared. It is not read from records; without an observation the applied side stands in for it. |
 
 The owning apply is the current operation when it is an apply, the apply a

@@ -90,7 +90,7 @@ func (d decider) planRestore(ctx context.Context, view View, store recordReader,
 }
 
 func (d decider) restoredFields(ctx context.Context, view View, head operationstore.Operation, after *compilation.State) (desiredstate.FieldDelta, error) {
-	if inputDigest(view) == head.InputDigest {
+	if view.Identity().Revision == head.Revision {
 		return desiredstate.FieldDelta{}, nil
 	}
 	unreadable := func(reason string) error {
@@ -105,9 +105,6 @@ func (d decider) restoredFields(ctx context.Context, view View, head operationst
 	sources, err := view.Revision(ctx, head.Revision)
 	if err != nil {
 		return desiredstate.FieldDelta{}, unreadable(firstMessage(err))
-	}
-	if digestOf(sources) != head.InputDigest {
-		return desiredstate.FieldDelta{}, unreadable("its bytes do not match the recorded input digest")
 	}
 	before, err := d.sources.compileSources(ctx, sources)
 	if err != nil {

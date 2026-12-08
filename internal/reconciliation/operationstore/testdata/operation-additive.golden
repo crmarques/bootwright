@@ -5,7 +5,6 @@
   "context": "example",
   "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
   "revision": "rev-efefefefefefefefefefefefefefefef",
-  "inputDigest": "1111111111111111111111111111111111111111111111111111111111111111",
   "planDigest": "be97db6703e0a8a900c22c0cc76639b8e4ad44fc845a890b3a31ee8cad349d4d",
   "automationDigest": "2222222222222222222222222222222222222222222222222222222222222222",
   "contracts": {

@@ -99,11 +99,19 @@ func TestABytesOnlyEditStillRefusesAndSaysSo(t *testing.T) {
 	applyRefusedWith(t, f, changedMessage+": its bytes changed, but it declares the same objects", namedRemedy)
 }
 
-func TestRestoredBytesUnderANewRevisionStillRefuseAndSaySo(t *testing.T) {
+func TestReselectedAppliedRevisionSettlesWithoutAnotherEffect(t *testing.T) {
 	t.Parallel()
-	f := appliedOver(t, diffState(pool("a", "3")))
-	f.update("rev-2", f.workspace.inputs)
-	applyRefusedWith(t, f, changedMessage+": its input revision changed, though its bytes repeat the ones this apply froze", namedRemedy)
+	f := newDiffHarness(t, "alpha")
+	operation := f.apply(t)
+	original := f.workspace.inputs
+	effects := len(f.capability.applies)
+	f.publish("rev-edited", "kind: Environment\n# edited\n", diffState(pool("b", "3")))
+	applyRefusedWith(t, f, changedMessage+": it adds CephPool/b and removes ArtifactServer/alpha", namedRemedy)
+	f.update(testRevision, original)
+	result, err := f.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
+	if err != nil || !result.Settled || result.Receipt.Operation != operation || len(f.capability.applies) != effects {
+		t.Fatalf("reselecting the applied revision did not settle without effects: %+v, %v", result, err)
+	}
 }
 
 func TestAnUnreadableFrozenRevisionRefusesWithTheGeneralMessage(t *testing.T) {
@@ -178,14 +186,6 @@ func TestAContinuationUnderAnotherRevisionRefusesWithItsMessage(t *testing.T) {
 	failedApply(t, h)
 	h.update("rev-2", h.workspace.inputs)
 	requireContinuationRefusal(t, h, "the context input changed after this operation registered")
-}
-
-func TestAContinuationUnderOtherBytesRefusesWithItsMessage(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t, "artifact-server-lab")
-	failedApply(t, h)
-	h.workspace.inputs = diffSources("kind: Environment\n# edited\n")
-	requireContinuationRefusal(t, h, "the frozen input no longer matches this operation")
 }
 
 func TestIncompatibleChangesOverACompletedApplyRefuse(t *testing.T) {

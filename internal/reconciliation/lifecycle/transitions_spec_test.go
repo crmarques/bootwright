@@ -229,9 +229,7 @@ func stateMachineRows() map[string]stateMachineRow {
 				"a completed apply under a changed input": {
 					arrange: func(t *testing.T, h *harness) {
 						completeApply(t, h)
-						h.workspace.inputs = desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
-							desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
-						}}
+						h.service = publishEdit(t, h.workspace, h.service)
 					},
 					apply: refuses(applyInputChanged), staged: "fresh destroy", floor: reconciliation.StageClusters, destroy: "fresh destroy", dryRun: reconciliation.Destroy, next: "none", reopens: true, shown: planning("destroy"),
 				},

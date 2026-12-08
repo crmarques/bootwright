@@ -1580,11 +1580,32 @@ func verifyPending(ctx context.Context, root *directory, name string, data []byt
 	return after, nil
 }
 
-func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) error {
+func (t *transaction) admitCommit(ctx context.Context, registry contexts.Registry) (contexts.Registry, error) {
 	if err := t.writable(ctx); err != nil {
-		return err
+		return registry, err
 	}
 	if err := validateRegistryCandidate(registry); err != nil {
+		return registry, err
+	}
+	if len(t.candidateSelections) == 0 {
+		return registry, nil
+	}
+	registry.Contexts = slices.Clone(registry.Contexts)
+	for i := range registry.Contexts {
+		record := &registry.Contexts[i]
+		if candidate, ok := t.candidateSelections[record.Name]; ok && record.Revision == candidate.revision {
+			if record.EnvironmentDirectory != candidate.requestedEnvironment {
+				return registry, state("registry selection differs from the supplied Environment directory")
+			}
+			record.EnvironmentDirectory = candidate.recordedEnvironment
+		}
+	}
+	return registry, nil
+}
+
+func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) error {
+	registry, err := t.admitCommit(ctx, registry)
+	if err != nil {
 		return err
 	}
 	if registry.Version != t.registry.Version || registry.Controller != t.registry.Controller || len(registry.Contexts) != len(t.registry.Contexts) {
@@ -1740,7 +1761,7 @@ func revisionEntries(dir *directory, prefix, suffix string) ([]string, error) {
 			}
 			candidate = name[:len(name)-len(suffix)]
 		}
-		if !identifier(candidate, prefix) {
+		if prefix == "rev-" && !revisionDirectoryEntry(candidate) || prefix != "rev-" && !identifier(candidate, prefix) {
 			return nil, state("retained state contains an unknown entry")
 		}
 	}

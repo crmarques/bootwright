@@ -71,6 +71,7 @@ func TestCommitProvesEveryEntryItRewrites(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store, alpha, beta := damagedPair(t)
+	alpha = publish(t, store, alpha.Name, checkpointSources(store.options.Root, "version: alpha\n"))
 	damage(t, store, "contexts/beta/context.yaml")
 	err := store.Transact(ctx, false, nil, func(tx contexts.Transaction) error {
 		registry := tx.Registry()

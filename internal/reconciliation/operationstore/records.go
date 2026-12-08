@@ -177,7 +177,6 @@ type Operation struct {
 	Context              string                        `json:"context"`
 	OwnershipID          string                        `json:"ownershipId"`
 	Revision             string                        `json:"revision"`
-	InputDigest          string                        `json:"inputDigest"`
 	PlanDigest           string                        `json:"planDigest"`
 	AutomationDigest     string                        `json:"automationDigest"`
 	Contracts            map[string]string             `json:"contracts"`
@@ -485,7 +484,7 @@ func validateOperation(operation Operation) error {
 	if err := validateOperationLinks(operation); err != nil {
 		return err
 	}
-	for _, value := range []string{operation.Context, operation.Revision, operation.InputDigest, operation.PlanDigest, operation.AutomationDigest} {
+	for _, value := range []string{operation.Context, operation.Revision, operation.PlanDigest, operation.AutomationDigest} {
 		if value == "" || len(value) > maxIdentifier {
 			return recordError("lifecycle operation identity fields are incomplete")
 		}

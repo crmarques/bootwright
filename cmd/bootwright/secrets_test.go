@@ -360,7 +360,7 @@ func TestSecretNameReuseCannotExposeAnotherContextIdentity(t *testing.T) {
 	addSecretInput(t, newInput, "secret.yaml", declaration)
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", newInput)
 	after, _, err := repository.View(context.Background())
-	if err != nil || len(after.Contexts) != 1 || before.Contexts[0].Revision == after.Contexts[0].Revision {
+	if err != nil || len(after.Contexts) != 1 || before.Contexts[0].OwnershipID == after.Contexts[0].OwnershipID {
 		t.Fatal("context name reuse did not establish new durable state", err)
 	}
 	status := secretResult(t, services, 0, "secret", "encryption", "status")

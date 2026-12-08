@@ -469,18 +469,12 @@ func unfinishedBlocks(frozen reconciliation.Plan, states reconciliation.BlockSta
 	return unfinished
 }
 
-const (
-	driftRevision = "revision"
-	driftBytes    = "bytes"
-)
+const driftRevision = "revision"
 
 func inputDrift(view View, operation operationstore.Operation) string {
 	identity := view.Identity()
-	switch {
-	case operation.Context != identity.Name || operation.Revision != identity.Revision:
+	if operation.Context != identity.Name || operation.Revision != identity.Revision {
 		return driftRevision
-	case operation.InputDigest != inputDigest(view):
-		return driftBytes
 	}
 	return ""
 }
@@ -505,7 +499,7 @@ const sameObjects = "its bytes changed, but it declares the same objects"
 
 func (d decider) namedChange(ctx context.Context, view View, operation operationstore.Operation) (string, bool) {
 	sources, err := view.Revision(ctx, operation.Revision)
-	if err != nil || digestOf(sources) != operation.InputDigest {
+	if err != nil {
 		return "", false
 	}
 	before, err := d.sources.compileSources(ctx, sources)
@@ -515,9 +509,6 @@ func (d decider) namedChange(ctx context.Context, view View, operation operation
 	after, err := d.sources.compile(ctx, view)
 	if err != nil {
 		return "", false
-	}
-	if operation.InputDigest == inputDigest(view) {
-		return "its input revision changed, though its bytes repeat the ones this apply froze", true
 	}
 	delta := desiredstate.Delta(before.Effective(), after.Effective())
 	if delta.Empty() {

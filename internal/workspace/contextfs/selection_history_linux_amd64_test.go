@@ -5,6 +5,7 @@ package contextfs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -258,8 +259,8 @@ func TestSelectionHistoryCursorAndDamagedLink(t *testing.T) {
 	t.Parallel()
 	store, sources := fixture(t)
 	record := publish(t, store, "example", sources)
-	for range contexts.SelectionPageSize {
-		record = publish(t, store, record.Name, sources)
+	for index := range contexts.SelectionPageSize {
+		record = publish(t, store, record.Name, changedSources(sources, fmt.Sprintf("version: %d\n", index)))
 	}
 	first, err := selectionPage(store, record.Name, "")
 	if err != nil || len(first.Receipts) != contexts.SelectionPageSize || first.Next == "" {
@@ -278,7 +279,7 @@ func TestSelectionHistoryCursorAndDamagedLink(t *testing.T) {
 	}
 	_, err = selectionPage(store, record.Name, first.Next)
 	expectRefusal(t, err, "context example cannot verify desired selection receipt 1")
-	record = publish(t, store, record.Name, sources)
+	record = publish(t, store, record.Name, changedSources(sources, "version: last\n"))
 	_, err = selectionPage(store, record.Name, first.Next)
 	expectRefusal(t, err, "desired selection history cursor is invalid or its selection has changed")
 	if err := os.Remove(receiptFile(store, record, record.SelectionSequence)); err != nil {

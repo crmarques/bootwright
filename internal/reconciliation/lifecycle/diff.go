@@ -284,10 +284,7 @@ func (s Service) appliedState(ctx context.Context, view View, owning operationst
 	if err != nil {
 		return unreadable(firstMessage(err))
 	}
-	if digestOf(sources) != owning.InputDigest {
-		return unreadable("its bytes no longer match the input digest apply " + owning.ID + " recorded")
-	}
-	if owning.InputDigest == inputDigest(view) {
+	if owning.Revision == view.Identity().Revision {
 		return desired, sources, ""
 	}
 	state, err := s.compileSources(ctx, sources)

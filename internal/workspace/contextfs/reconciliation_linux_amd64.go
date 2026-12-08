@@ -110,7 +110,7 @@ func retainedReader(root *directory, record contexts.Record, inputs desiredstate
 		if !active() {
 			return desiredstate.Sources{}, state("bounded lifecycle capability has closed")
 		}
-		if !identifier(id, "rev-") {
+		if !revisionIdentifier(id) {
 			return desiredstate.Sources{}, state("the input revision identity is invalid")
 		}
 		if id == record.Revision {

@@ -8,7 +8,6 @@ import (
 
 	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
 
-	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
@@ -46,7 +45,7 @@ func (t *transaction) collectRevisions(ctx context.Context, id string) error {
 		return err
 	}
 	for _, name := range names {
-		if !identifier(name, "rev-") {
+		if !revisionDirectoryEntry(name) {
 			return state("retained input contains an unknown entry")
 		}
 	}
@@ -71,7 +70,7 @@ func (t *transaction) collectRevision(ctx context.Context, owner, revisions *dir
 	}
 	defer dir.File.Close()
 	path := "desired-state/revisions/" + name
-	remaining := desiredstate.MaxFiles + desiredstate.MaxMarkers + 1
+	remaining := maxFrozenEntries + 2
 	if err := t.store.walkContextTree(ctx, dir, path, inspectContextTree, &remaining); err != nil {
 		return err
 	}
@@ -82,7 +81,7 @@ func (t *transaction) collectRevision(ctx context.Context, owner, revisions *dir
 	if err := guard(ctx); err != nil {
 		return err
 	}
-	remaining = desiredstate.MaxFiles + desiredstate.MaxMarkers + 1
+	remaining = maxFrozenEntries + 2
 	if err := t.store.walkContextTreeWithRemovalGuard(ctx, dir, path, removeContextTree, &remaining, guard); err != nil {
 		return err
 	}

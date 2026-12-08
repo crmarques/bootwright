@@ -604,7 +604,11 @@ func initializationMAC(record initializationRecord, key []byte) string {
 }
 
 func validID(value, prefix string) bool {
-	if len(value) != len(prefix)+32 || !strings.HasPrefix(value, prefix) {
+	return validHexID(value, prefix, 32)
+}
+
+func validHexID(value, prefix string, digits int) bool {
+	if len(value) != len(prefix)+digits || !strings.HasPrefix(value, prefix) {
 		return false
 	}
 	decoded, err := hex.DecodeString(value[len(prefix):])

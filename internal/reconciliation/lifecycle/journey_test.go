@@ -1936,12 +1936,32 @@ func (c *testClock) Now() time.Time {
 }
 
 func (h *harness) update(revision string, sources desiredstate.Sources) {
-	if h.workspace.revisions == nil {
-		h.workspace.revisions = map[string]desiredstate.Sources{}
+	h.workspace.update(revision, sources)
+}
+
+func (w *testWorkspace) update(revision string, sources desiredstate.Sources) {
+	if w.revisions == nil {
+		w.revisions = map[string]desiredstate.Sources{}
 	}
-	h.workspace.revisions[h.workspace.revision] = h.workspace.inputs
-	h.workspace.revision = revision
-	h.workspace.inputs = sources
+	w.revisions[w.revision] = w.inputs
+	w.revision = revision
+	w.inputs = sources
+}
+
+// publishEdit publishes a new revision of the workspace whose objects differ
+// from the ones the service compiled before, and returns the service reading it.
+func publishEdit(t *testing.T, w *testWorkspace, service Service) Service {
+	t.Helper()
+	frozen, _, err := service.compiler.Compile(t.Context(), w.inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := diffSources("kind: Environment\n# edited\n")
+	compiler := sourcesCompiler{states: map[string]*compilation.State{
+		digestOf(w.inputs): frozen, digestOf(sources): diffState(serverObject("edited", "v1")),
+	}}
+	w.update("rev-edited", sources)
+	return service.reconfigured(func(c *TestConfig) { c.Compiler = compiler })
 }
 
 type harness struct {
@@ -2489,24 +2509,24 @@ func TestDestroyOverACompletedDestroySucceedsWithoutEffects(t *testing.T) {
 	}
 }
 
-// Desired state changes only at rest, and a completed apply is not at rest
-// until what it owns is removed: a changed input names the destroy it needs
-// rather than being silently realized over the old one.
-func TestApplyOverACompletedApplyWithChangedInputRefuses(t *testing.T) {
+// A new content address over a completed apply is drift even when its objects
+// repeat the applied ones: the apply settles it without running a block, and a
+// changed object refuses (TestIncompatibleChangesOverACompletedApplyRefuse).
+func TestApplyOverACompletedApplyWithAnInertRevisionSettlesWithoutABlock(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
-	h.workspace.inputs = desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
+	h.update("rev-edited", desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
 		desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
-	}}
+	}})
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
-	if code := firstCode(err); code != "apply.input-changed" {
-		t.Fatalf("apply over a changed input = %q (%+v)", code, result)
+	if err != nil || result.Receipt.State != "done" || len(result.Blocks) != 0 {
+		t.Fatalf("apply over an inert revision = %v (%+v)", err, result)
 	}
 	if len(h.capability.applies) != 1 {
-		t.Fatalf("a refused apply ran %d blocks", len(h.capability.applies))
+		t.Fatalf("an inert settlement ran %d blocks", len(h.capability.applies))
 	}
 }
 
@@ -2997,9 +3017,9 @@ func TestContinuationRefusesDriftedInputExecutableOrHost(t *testing.T) {
 			h.capability.definitions[0].ContentDigest = strings.Repeat("8", 64)
 		},
 		"changed input": func(h *harness) {
-			h.workspace.inputs.Files = []desiredstate.SourceFile{
+			h.update("rev-edited", desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
 				desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment # edited\n")),
-			}
+			}})
 		},
 		"unbound host": func(h *harness) {
 			h.workspace.controller.State.Bindings = nil

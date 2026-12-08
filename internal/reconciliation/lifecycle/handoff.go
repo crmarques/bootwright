@@ -68,9 +68,6 @@ func handoff(contextName string, operation operationstore.Operation, frozen reco
 	}
 	if operation.Verb == reconciliation.Apply && drift != "" {
 		reason := "the selected input is not the revision " + operation.Revision + " the apply froze"
-		if drift == driftBytes {
-			reason = "the selected input's bytes are not the ones revision " + operation.Revision + " froze"
-		}
 		result.Reasons = append(result.Reasons, reason+"; "+contextCommand(contextName, "diff")+" names what changed")
 	}
 	result.Ready = len(result.Reasons) == 0

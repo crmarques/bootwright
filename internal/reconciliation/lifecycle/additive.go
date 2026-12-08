@@ -342,7 +342,7 @@ func (d decider) refuseUnnamedSecrets(view View, chain lineage, admission *addit
 
 func (d decider) compiledBoth(ctx context.Context, view View, operation operationstore.Operation) (before, after *compilation.State, ok bool) {
 	sources, err := view.Revision(ctx, operation.Revision)
-	if err != nil || digestOf(sources) != operation.InputDigest {
+	if err != nil {
 		return nil, nil, false
 	}
 	if before, err = d.sources.compileSources(ctx, sources); err != nil {
@@ -507,6 +507,12 @@ type candidateView struct {
 }
 
 func (v candidateView) Inputs() desiredstate.Sources { return v.inputs }
+
+func (v candidateView) Identity() ContextIdentity {
+	identity := v.View.Identity()
+	identity.Revision = ""
+	return identity
+}
 
 func (s Service) AddsTo(ctx context.Context, name string, candidate desiredstate.Sources) (string, error) {
 	return s.serving(command{}).addsTo(ctx, name, candidate)

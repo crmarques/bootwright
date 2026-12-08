@@ -209,6 +209,6 @@ func keptInputWarning(name string, kept KeptInputChange) diagnostics.Diagnostic 
 // appliedInputWarning is the warning of changed input over a completed apply,
 // which apply refuses until a destroy takes back what that apply owns.
 func appliedInputWarning(name string) diagnostics.Diagnostic {
-	return warning(contextInputChanged, "context "+name+" holds a completed apply, and apply refuses changed desired state until what that apply owns is taken back; importing the original files again does not undo this update, because they become a new revision apply refuses the same way",
+	return warning(contextInputChanged, "context "+name+" holds a completed apply, and apply refuses changed desired state until what that apply owns is taken back; importing the applied files again reselects the applied revision, over which that apply settles",
 		"take it back with bootwright destroy --context "+name+", then run bootwright apply --context "+name)
 }
