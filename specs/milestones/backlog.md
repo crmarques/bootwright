@@ -56,6 +56,11 @@ Alias cell.
 | [B2418](#b2418) | new, 2026-12-07 (WP7.48) | enabling | State reconciliation | Record and recover each day-two action in the context journal | WP8.16 owns actor, admitting and terminal action records. |
 | [B2426](#b2426) | new, 2026-12-08 (X1095) | enabling | Adapter runner, with Controller | Prove a stopped adapter's end by an emptied cgroup of its own | Durable replacement for the tree lock, subreaper walk and proven exit status; needs cgroup delegation for both runners. |
 | [B2429](#b2429) | new, 2026-12-08 (WP8.64) | product | Add-ons | Re-enable the online removal of an add-on instance after its review, with its review fixes and `destroy --operation` | The owner parked the add-on work of WP8.64 for review on 2026-12-08. |
+| [B2431](#b2431) | new, 2026-12-08 (WP8.53 review) | defect | Managed OS | The erase and Linux preflight image pin refuses a release record with no family | Pre-existing; found by the X1119 review, outside its outcome. |
+| [B2432](#b2432) | new, 2026-12-08 (WP8.53 review) | enabling | Container cluster and State reconciliation | The Agent installation states where its cluster data leaves with each node's erase | X1119 names the data per node of a physical cluster; the declaration across all nodes and the virtual case wait for an owner choice. |
+| [B2433](#b2433) | new, 2026-12-08 (WP8.53 review) | safety | Managed OS and State reconciliation | A kept physical node's erase serves as its RootDiskReset under its own reset custody | Needs the WP8.42 engine power session. |
+| [B2434](#b2434) | new, 2026-12-08 (WP8.53 review) | enabling | Managed OS | Erase physical disks through each device's native sanitize, keeping the read-back proof | Owner principle "native tool first" (2026-12-08); needs a design and real hardware. |
+| [B2435](#b2435) | new, 2026-12-08 (WP8.53 review) | enabling | Container cluster | The Agent installation records which nodes it handed its image | X1119 proves no node was handed the image only cluster-wide. |
 | [B2292](#b2292) | new, 2026-12-04 (X994) | enabling | Substrate | The remote capacity observer proves an existing allocation's reuse credit through one reader interface and each unknown reason names its command | B1099's remaining parts wait for phase 9 or later; X994 delivered only its absent-root part |
 | [B2274](#b2274) | new, 2026-12-04 (X976) | enabling | Workspace and Add-ons | The stored half of the add-on marker leaves the context manifest, the input digest and the constants | Audit 010 WP8.20 owns it, in window B: it removes the manifest marker category, `Sources.Markers`, the `Max*Marker*` constants and the input digest collection, each of which moves stored bytes or digests; a context whose last stored revision holds a marker gets a new input digest on its next admission |
 | [B2221](#b2221) | new, 2026-12-03 (D300) | product | Reconciliation | One deliberately paused partial apply: one declared rule for a never-attempted block beyond an intentional pause (audit 006 follow-up 001 step 5) | The [scenarios page](../deferred/reconciliation-scenarios.md) says a successor over a paused apply needs its own admission decision and exit evidence |
@@ -3680,6 +3685,36 @@ Re-enabling it carries:
 **Exit evidence:** the add-ons floor admitted over a started instance on a
 running cluster, a removal test per item, and the addition-seed and kill
 journeys.
+
+### B2431
+
+**Owner:** Managed OS. **Kind:** defect. **Definition:** Specified. **Outcome:** `pinRHELImage` (internal/managedos/installation/selection.go), which pins the physical erase image and the Linux preflight image, admits a release record whose family is empty; it requires the family Red Hat Enterprise Linux.
+**Requires:** none.
+**Exit evidence:** a pin test refusing an x86_64 release record with no family.
+
+### B2432
+
+**Owner:** Container cluster and State reconciliation. **Kind:** enabling. **Definition:** Candidate. **Outcome:** The Agent installation's removal declares that the cluster's data leaves with the erase of every node whose root is erased, and stays retained on the others, for physical and virtual clusters alike, instead of one cluster-wide retained line that X1119 replaced by one line per physical node.
+**Requires:** an owner choice between per-node lines and a cluster line the engine splits.
+**Exit evidence:** a test that the installed cluster leaves with the nodes whose roots are erased, and plan goldens of a partly erased cluster.
+
+### B2433
+
+**Owner:** Managed OS and State reconciliation. **Kind:** safety. **Definition:** Candidate. **Outcome:** The physical erase implements `lifecycle.RootDiskReset`, so a staged destroy of a booted physical cluster blanks its kept nodes under `data-loss` instead of refusing `destroy.stage-keeps-host`; a reset runs under its own removal custody, resolves a lost outcome by its mark and never boots again blind.
+**Requires:** the WP8.42 engine power session (kept power off before the erase boots it, off after).
+**Exit evidence:** lifecycle tests that a staged destroy of a booted physical cluster plans the erase under `data-loss`, that a kept physical node without a root erase still refuses naming `rootDisk.onRemoval`, that a lost reset resolves by its mark without booting again, and that a reset under `retain` is not blankable.
+
+### B2434
+
+**Owner:** Managed OS. **Kind:** enabling. **Definition:** Candidate. **Outcome:** The physical erase uses each device's own sanitize where it offers one (NVMe sanitize or format, SCSI sanitize, ATA secure erase, Redfish `SecureErase`, `blkdiscard`), keeps Bootwright's exact-disk proof and read-back verification of the result, and falls back to its own overwrite only where no native method is offered.
+**Requires:** a design choosing the method per device and the evidence each native method returns; real hardware for acceptance.
+**Exit evidence:** worker tests per native method, including the read-back refusal, and a live run on real hardware.
+
+### B2435
+
+**Owner:** Container cluster. **Kind:** enabling. **Definition:** Candidate. **Outcome:** The Agent installation's evidence names each node whose insert record its work area holds, so a node's erase freezes nothing when its own node was never handed the image even though another node was.
+**Requires:** a format move of the installation evidence.
+**Exit evidence:** a physical erase test where one node of a partly booted cluster freezes nothing to erase.
 
 ## Retired
 
