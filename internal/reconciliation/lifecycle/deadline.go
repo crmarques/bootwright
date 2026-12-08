@@ -42,6 +42,11 @@ func admitBounds(capability Capability, definitions []reconciliation.BlockDefini
 		if err != nil {
 			return err
 		}
+		// No input admits a bound with no deadline or, outside an uncapped
+		// family, no ceiling: the capability has a defect.
+		if bound.Deadline() <= 0 || !bound.Uncapped && bound.Ceiling <= 0 {
+			return engineRequestDefect.Fail("the capability of block "+definition.ID+" bounds its run with no deadline or no family ceiling", "")
+		}
 		if bound.Uncapped || bound.Deadline() <= bound.Ceiling {
 			continue
 		}

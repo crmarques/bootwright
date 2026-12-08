@@ -52,10 +52,25 @@ func TestAPlanPastItsFamilysCeilingRefusesNamingCountAndCeiling(t *testing.T) {
 // a family an owner decision leaves uncapped declares so.
 func TestABoundWithoutACeilingRefusesUnlessItsFamilyIsUncapped(t *testing.T) {
 	definitions := []reconciliation.BlockDefinition{{ID: "cluster-install-lab"}}
-	if admitBounds(boundedCapability{bound: Bound{Work: time.Hour}}, definitions) == nil {
-		t.Fatal("a bound with no ceiling was admitted")
-	}
 	if err := admitBounds(boundedCapability{bound: Bound{Work: 30 * time.Hour, Uncapped: true}}, definitions); err != nil {
 		t.Fatalf("an uncapped family's bound refused: %v", err)
+	}
+}
+
+// A capability that declares no ceiling, or no deadline at all, has a defect:
+// no input the operator could change would admit it, so the refusal is the
+// engine's defect stop, never the input stop that asks for fewer items.
+func TestABoundMissingItsCeilingOrDeadlineIsADefect(t *testing.T) {
+	definitions := []reconciliation.BlockDefinition{{ID: "cluster-install-lab"}}
+	for name, bound := range map[string]Bound{
+		"no ceiling":                  {Work: time.Hour},
+		"no deadline and no ceiling":  {},
+		"no deadline under a ceiling": {Ceiling: MaxDeadline},
+		"an uncapped empty bound":     {Uncapped: true},
+	} {
+		reported := diagnostics.Of(admitBounds(boundedCapability{bound: bound}, definitions))
+		if len(reported) != 1 || reported[0].Code != engineRequestDefect.Code || !strings.Contains(reported[0].Message, "cluster-install-lab") {
+			t.Errorf("%s: refusal = %+v, want %s naming the block", name, reported, engineRequestDefect.Code)
+		}
 	}
 }
