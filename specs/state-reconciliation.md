@@ -1542,10 +1542,13 @@ engine reads each planned block's bound and refuses one past its family's
 ceiling with `plan.deadline-exceeded`, naming the block, its deadline, the
 count and unit that drove it, and the ceiling, so nothing is registered.
 Nothing is clamped to fit. A held family's ceiling is `MaxDeadline`: the
-add-on instance, cluster networking and the mirror fills, whose per-item
-budgets their requests freeze. An installation's ceiling is derived from the
-largest shape the build admits
-([managed OS budgets](managed-os.md#budgets)). The runner signals the
+add-on instance, cluster networking, the mirror fills, whose per-item
+budgets their requests freeze, and the Agent media build. An installation's
+ceiling is derived from the largest shape the build admits
+([managed OS budgets](managed-os.md#budgets)). An Agent cluster
+installation is uncapped: its deadline grows with its rounds of nodes and
+no ceiling holds it ([D235](milestones/backlog.md#d235) (3)). A bound that
+names no ceiling and is not uncapped refuses. The runner signals the
 adapter at the deadline less the grace, so the whole stop ends within the
 deadline.
 

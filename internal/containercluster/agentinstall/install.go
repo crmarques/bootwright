@@ -336,6 +336,11 @@ func offered(produced []lifecycle.Produced, proved bool) []lifecycle.Produced {
 // was handed the image, is positive no effect;
 // that same cluster answering with the completion not yet true is a
 // positive partial realization the next attempt converges.
+func (InstallCapability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	request, err := DecodeInstallRequest(definition.Request)
+	return request.Bound(), err
+}
+
 func (c InstallCapability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
 	return c.observe(ctx, execution, reconciliation.Apply)
 }
@@ -582,7 +587,7 @@ func (c InstallCapability) runWithOutputs(ctx context.Context, execution lifecyc
 	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
 		Implementation: InstallImplementation, Operation: operation, Variable: installVariablePrefix,
 		Canonical: canonical, Placement: request.Placement, Materials: materials, Values: values,
-		Outputs: outputs, GroupLog: installerLogGroupNote(operation, InstallImplementation, request.WorkRoot), Refusals: refusals, Deadline: request.Deadline(), Grace: request.Termination.Grace(),
+		Outputs: outputs, GroupLog: installerLogGroupNote(operation, InstallImplementation, request.WorkRoot), Refusals: refusals, Deadline: request.Bound().Deadline(), Grace: request.Termination.Grace(),
 		NodeCount: len(request.Nodes), Parallelism: request.Budgets.FanOut, Preparation: preparation,
 	}))
 }

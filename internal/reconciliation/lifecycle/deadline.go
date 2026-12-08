@@ -14,6 +14,7 @@ type Bound struct {
 	Count       int
 	Unit        string
 	Each        time.Duration
+	Uncapped    bool
 }
 
 func (b Bound) Deadline() time.Duration { return b.Work + b.Grace }
@@ -41,7 +42,7 @@ func admitBounds(capability Capability, definitions []reconciliation.BlockDefini
 		if err != nil {
 			return err
 		}
-		if bound.Ceiling <= 0 || bound.Deadline() <= bound.Ceiling {
+		if bound.Uncapped || bound.Deadline() <= bound.Ceiling {
 			continue
 		}
 		driven := ""

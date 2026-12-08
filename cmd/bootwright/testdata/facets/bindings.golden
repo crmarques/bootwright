@@ -167,6 +167,7 @@ binding InfraProvider substrate-host-libvirt-v1 substrate-host
   bindingProver
 binding OpenShiftCluster cluster-media-agent-v1 cluster-media
   AdditionAnswerer
+  Bounded
   Hosts
   Keeper
   KeptHostAnswerer
@@ -179,6 +180,7 @@ binding OpenShiftCluster cluster-media-agent-v1 cluster-media
 binding OpenShiftCluster cluster-install-agent-v1 cluster-install
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Hosts
   KeptHostAnswerer
   KeptHostRemoval

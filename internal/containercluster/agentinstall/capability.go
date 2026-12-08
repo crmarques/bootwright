@@ -205,6 +205,11 @@ func (c MediaCapability) mutation(operation string, reading func(MediaRequest, s
 // declared release's installer is positive completion; nothing published at all
 // is positive no effect; anything of this block's own left behind is a positive
 // partial realization the next attempt converges by building again.
+func (MediaCapability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	request, err := DecodeMediaRequest(definition.Request)
+	return request.Bound(), err
+}
+
 func (c MediaCapability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
 	return lifecycle.ObserveBlock(ctx, c.mutation("observe", mediaReading), execution, reconciliation.Apply)
 }
@@ -384,7 +389,7 @@ func (c MediaCapability) runWithOutputs(ctx context.Context, execution lifecycle
 		Implementation: MediaImplementation, Operation: operation, Variable: mediaVariablePrefix,
 		Canonical: canonical, Placement: request.Placement, Materials: materials, Values: values,
 		Outputs: outputs, Refusals: mediaRefusals(execution, request, operation),
-		GroupLog: installerLogGroupNote(operation, MediaImplementation, request.WorkRoot), Deadline: request.Deadline(),
+		GroupLog: installerLogGroupNote(operation, MediaImplementation, request.WorkRoot), Deadline: request.Bound().Deadline(),
 	}))
 }
 

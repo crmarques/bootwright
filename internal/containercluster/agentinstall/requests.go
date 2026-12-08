@@ -299,6 +299,14 @@ func (r InstallRequest) Deadline() time.Duration {
 	return installDeadline(r.Budgets, len(r.Nodes)) + r.Termination.Grace()
 }
 
+func (r MediaRequest) Bound() lifecycle.Bound {
+	return lifecycle.Bound{Work: r.Deadline(), Ceiling: lifecycle.MaxDeadline}
+}
+
+func (r InstallRequest) Bound() lifecycle.Bound {
+	return lifecycle.Bound{Work: r.Deadline() - r.Termination.Grace(), Grace: r.Termination.Grace(), Uncapped: true}
+}
+
 func firmwareTermination(nodes []Node) *lifecycle.Termination {
 	for _, node := range nodes {
 		if node.Firmware.enforced() {

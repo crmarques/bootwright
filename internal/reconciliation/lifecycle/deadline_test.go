@@ -47,3 +47,15 @@ func TestAPlanPastItsFamilysCeilingRefusesNamingCountAndCeiling(t *testing.T) {
 		t.Fatalf("a capability that declares no bound refused: %v", err)
 	}
 }
+
+// A bound that names no ceiling is refused rather than read as unbounded; only
+// a family an owner decision leaves uncapped declares so.
+func TestABoundWithoutACeilingRefusesUnlessItsFamilyIsUncapped(t *testing.T) {
+	definitions := []reconciliation.BlockDefinition{{ID: "cluster-install-lab"}}
+	if admitBounds(boundedCapability{bound: Bound{Work: time.Hour}}, definitions) == nil {
+		t.Fatal("a bound with no ceiling was admitted")
+	}
+	if err := admitBounds(boundedCapability{bound: Bound{Work: 30 * time.Hour, Uncapped: true}}, definitions); err != nil {
+		t.Fatalf("an uncapped family's bound refused: %v", err)
+	}
+}
