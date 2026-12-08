@@ -11,11 +11,11 @@ import (
 )
 
 func (s Service) publishRecordedEvidence(ctx context.Context, tx Transaction, operation operationstore.Operation) error {
-	data, err := impliedEvidence(operation.Verb, operation.State, staged(operation))
+	evidence, err := impliedEvidence(operation.Verb, operation.State, staged(operation))
 	if err != nil {
 		return err
 	}
-	return tx.PublishEvidence(ctx, data)
+	return publishEvidence(ctx, tx, operation.ID, evidence)
 }
 
 func (s Service) completeStaged(ctx context.Context, tx Transaction, store recordReader, operation operationstore.Operation) error {

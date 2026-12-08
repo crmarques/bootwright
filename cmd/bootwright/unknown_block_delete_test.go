@@ -73,10 +73,7 @@ func registerUnknownApply(t *testing.T, repository *contextfs.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	published, err := evidence.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
+	published := mutationRecord(t, id, evidence)
 	stamp := exitStamp().Format(time.RFC3339)
 	operation := operationstore.Operation{
 		Contracts: fixtureContracts(t, plan),
@@ -101,8 +98,7 @@ func registerUnknownApply(t *testing.T, repository *contextfs.Store) {
 		if err := store.CompleteAttempt(ctx, id, "alpha", number, reconciliation.OutcomeUnknown, reconciliation.EffectUnknown, reconciliation.BlockUnknown, json.RawMessage(`{}`)); err != nil {
 			return err
 		}
-		operation.State = reconciliation.OperationUnknown
-		return store.UpdateOperation(ctx, operation)
+		return settleOperation(ctx, store, id, reconciliation.OperationUnknown)
 	}); err != nil {
 		t.Fatalf("registering the unknown apply: %+v", diagnostics.Of(err))
 	}

@@ -38,7 +38,7 @@
       "next": "",
       "blocks": [],
       "contradictions": [
-        "the mutation evidence reads applied and retained",
+        "the mutation evidence reads applied and retained for operation-1",
         "the operation directory operation-1 lists block records"
       ],
       "nextSteps": [
@@ -47,17 +47,17 @@
     },
     "plan": {
       "code": "engine.unindexed-records",
-      "message": "the context holds operation records or evidence that no index names: the mutation evidence reads applied and retained, the operation directory operation-1 lists block records",
+      "message": "the context holds operation records or evidence that no index names: the mutation evidence reads applied and retained for operation-1, the operation directory operation-1 lists block records",
       "remediation": "delete the context with bootwright context delete --name lab --purge --allow-orphans, which abandons what it may still own"
     },
     "apply": {
       "code": "engine.unindexed-records",
-      "message": "the context holds operation records or evidence that no index names: the mutation evidence reads applied and retained, the operation directory operation-1 lists block records",
+      "message": "the context holds operation records or evidence that no index names: the mutation evidence reads applied and retained for operation-1, the operation directory operation-1 lists block records",
       "remediation": "delete the context with bootwright context delete --name lab --purge --allow-orphans, which abandons what it may still own"
     },
     "destroy": {
       "code": "engine.unindexed-records",
-      "message": "the context holds operation records or evidence that no index names: the mutation evidence reads applied and retained, the operation directory operation-1 lists block records",
+      "message": "the context holds operation records or evidence that no index names: the mutation evidence reads applied and retained for operation-1, the operation directory operation-1 lists block records",
       "remediation": "delete the context with bootwright context delete --name lab --purge --allow-orphans, which abandons what it may still own"
     }
   },

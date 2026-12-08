@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -126,7 +125,7 @@ func TestCompleteRemovalWaitsOutABoundedRunsLease(t *testing.T) {
 	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatalf("the destroy beside a held lease = %+v", diagnostics.Of(err))
 	}
-	if w.awaited.Load() == 0 || !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+	if w.awaited.Load() == 0 || !sameEvidence(h.workspace.evidence, killPristine(t)) {
 		t.Fatalf("the removal awaited %d times and left evidence %q", w.awaited.Load(), h.workspace.evidence)
 	}
 }
@@ -152,7 +151,7 @@ func TestRestoreEvidenceWaitsOutABoundedRunsLease(t *testing.T) {
 		strings.Contains(err.Error(), "holds a lease") {
 		t.Fatalf("the restoration refused busy: %+v", diagnostics.Of(err))
 	}
-	if w.awaited.Load() == 0 || !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+	if w.awaited.Load() == 0 || !sameEvidence(h.workspace.evidence, killPristine(t)) {
 		t.Fatalf("the restoration awaited %d times and left evidence %q", w.awaited.Load(), h.workspace.evidence)
 	}
 }
@@ -209,7 +208,7 @@ func TestAnInterruptEndsTheLeaseWait(t *testing.T) {
 			_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 			return err
 		})
-		if !bytes.Equal(h.workspace.evidence, running(t, reconciliation.Apply)) {
+		if !sameEvidence(h.workspace.evidence, running(t, reconciliation.Apply)) {
 			t.Fatalf("the restoration left evidence %q", h.workspace.evidence)
 		}
 	})
@@ -225,7 +224,7 @@ func TestAnInterruptEndsTheLeaseWait(t *testing.T) {
 			_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 			return err
 		})
-		if !bytes.Equal(h.workspace.evidence, running(t, reconciliation.Destroy)) {
+		if !sameEvidence(h.workspace.evidence, running(t, reconciliation.Destroy)) {
 			t.Fatalf("the removal left evidence %q", h.workspace.evidence)
 		}
 	})
@@ -247,7 +246,7 @@ func TestAnInterruptEndsTheLeaseWait(t *testing.T) {
 			_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 			return err
 		})
-		if !bytes.Equal(h.workspace.evidence, running(t, reconciliation.Destroy)) {
+		if !sameEvidence(h.workspace.evidence, running(t, reconciliation.Destroy)) {
 			t.Fatalf("the finalization left evidence %q", h.workspace.evidence)
 		}
 	})

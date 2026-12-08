@@ -613,8 +613,19 @@ func (l *leasedLifecycle) admit(ctx context.Context, check func(lifecycle.View) 
 }
 
 // PublishEvidence replaces the context's mutation record atomically after
-// proving it still holds exactly what this transaction last observed.
+// proving it still holds exactly what this transaction last observed and that
+// the new record is exactly one generation after it, or replaces a record it
+// cannot read.
 func (t *lifecycleTransaction) PublishEvidence(ctx context.Context, data []byte) error {
+	previous, held := reconciliation.ReadMutationRecord(t.evidence)
+	next, qualified := reconciliation.ReadMutationRecord(data)
+	if !qualified || held && !previous.ImmediatelyPrecedes(next) {
+		return state("context mutation record must advance exactly one generation")
+	}
+	return t.publishEvidence(ctx, data)
+}
+
+func (t *lifecycleTransaction) publishEvidence(ctx context.Context, data []byte) error {
 	if err := t.base.available(ctx); err != nil {
 		return err
 	}
@@ -629,9 +640,6 @@ func (t *lifecycleTransaction) PublishEvidence(ctx context.Context, data []byte)
 	current, err := readBounded(ctx, runtime, "mutation.json", maxRecord, true)
 	if err != nil || !bytes.Equal(current, t.evidence) {
 		return state("context mutation evidence changed before publication")
-	}
-	if bytes.Equal(current, data) {
-		return nil
 	}
 	if err := t.base.store.checkpoint(ctx, checkpointBeforeEvidence); err != nil {
 		return err

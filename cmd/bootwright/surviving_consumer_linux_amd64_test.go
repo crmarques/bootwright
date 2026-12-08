@@ -167,10 +167,7 @@ func appliedDone(t *testing.T, repository interface {
 	if err != nil {
 		t.Fatal(err)
 	}
-	published, err := evidence.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
+	published := mutationRecord(t, "op-"+strings.Repeat("01", 16), evidence)
 	runs := make([]string, 0, len(plan.Blocks))
 	for _, block := range plan.Blocks {
 		runs = append(runs, block.ID)

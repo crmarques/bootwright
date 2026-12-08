@@ -61,7 +61,7 @@ func evidenceStatesViolations(spec string) []string {
 			continue
 		}
 		evidence := reconciliation.Evidence{Operation: reconciliation.MutationOperation(cells[0]), Ownership: reconciliation.MutationOwnership(cells[1])}
-		data, err := evidence.Bytes()
+		data, err := mutationRecord(evidence)
 		if err != nil || seen[evidence] {
 			violations = append(violations, fmt.Sprintf("row %q names no state, or one named before", line))
 			continue

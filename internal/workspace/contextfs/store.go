@@ -25,7 +25,7 @@ const (
 	maxSecretBytes   = 256 << 20
 )
 
-const pristineMutation = "{\"version\":1,\"operation\":\"none\",\"ownership\":\"none\"}\n"
+const pristineMutation = "{\"version\":1,\"generation\":1,\"operation\":\"none\",\"ownership\":\"none\"}\n"
 
 // Ownership is an explicit filesystem test seam; production uses UID and GID zero.
 type Ownership struct{ UID, GID uint32 }

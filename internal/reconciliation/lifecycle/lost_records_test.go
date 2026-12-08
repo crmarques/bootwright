@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -102,7 +101,7 @@ func TestAVerbOverALostIndexRefusesAndStatusNamesWhatNoIndexAccountsFor(t *testi
 			if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 				t.Fatal(err)
 			}
-			if !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+			if !sameEvidence(h.workspace.evidence, killPristine(t)) {
 				t.Fatalf("the completed removal left evidence %q", h.workspace.evidence)
 			}
 			directories := slices.Sorted(slices.Values([]string{applied, currentOperation(t, h)}))
@@ -110,7 +109,7 @@ func TestAVerbOverALostIndexRefusesAndStatusNamesWhatNoIndexAccountsFor(t *testi
 		}},
 		"after a completed apply": {remedy: orphanedDeletion, arrange: func(t *testing.T, h *harness) []string {
 			applied := completeApply(t, h)
-			return []string{"the mutation evidence reads applied and retained", unindexedDirectory(applied)}
+			return []string{"the mutation evidence reads applied and retained for " + applied, unindexedDirectory(applied)}
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -165,8 +164,9 @@ func TestTheDeletionARefusalNamesIsTheOneTheGuardAdmits(t *testing.T) {
 	ctx := context.Background()
 	unrecognized := "the mutation evidence reads an unrecognized record"
 	for name, test := range map[string]struct{ evidence, remedy, entry string }{
-		"respelled pristine evidence":  {`{"version":1,"operation":"none","ownership":"none"}`, plainDeletion, unrecognized},
-		"respelled protected evidence": {`{"ownership":"retained","operation":"applied","version":1}`, orphanedDeletion, unrecognized},
+		"respelled pristine evidence":  {`{"generation":1,"version":1,"operation":"none","ownership":"none"}` + "\n", unlistedDeletion, unrecognized},
+		"evidence naming no operation": {`{"version":1,"generation":2,"operation":"applied","ownership":"retained"}` + "\n", unlistedDeletion, unrecognized},
+		"evidence of no generation":    {`{"version":1,"operation":"none","ownership":"none"}` + "\n", unlistedDeletion, unrecognized},
 		"corrupt evidence":             {`{`, unlistedDeletion, unrecognized},
 		"unsupported evidence":         {`{"version":2,"operation":"none","ownership":"none"}` + "\n", unlistedDeletion, unrecognized},
 		"absent or empty evidence":     {``, unlistedDeletion, "the mutation evidence is absent or empty"},
@@ -313,7 +313,7 @@ func TestAFailedRemovalWhoseBlocksAreAllDoneIsFinalizedByTheDestroy(t *testing.T
 		t.Fatalf("the destroy = %+v, %+v (%v)", result, diagnostics.Of(err), err)
 	}
 	requireRemovalRecords(t, h, removal, reconciliation.OperationDone, reconciliation.BlockDone)
-	if !bytes.Equal(h.workspace.evidence, killPristine(t)) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+	if !sameEvidence(h.workspace.evidence, killPristine(t)) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 		t.Fatalf("the destroy left evidence %q and released %v", h.workspace.evidence, h.binder.released)
 	}
 	if len(h.capability.destroys) != destroys || len(h.capability.observes) != observes || len(h.presenter.presented) != presented {

@@ -78,7 +78,7 @@ func TestAnAbandonedContextsBridgeUseIsReleasedWithItsDeletion(t *testing.T) {
 			if err := tx.Reserve(ctx, []infrastructureservices.HostReservation{reservation}); err != nil {
 				return err
 			}
-			return tx.PublishEvidence(ctx, []byte(`{"version":1,"operation":"unknown","ownership":"retained"}`))
+			return tx.PublishEvidence(ctx, []byte(mutationJSON("unknown", "retained")))
 		}); err != nil {
 			t.Fatalf("%s's reservation failed: %#v", name, diagnostics.Of(err))
 		}

@@ -954,7 +954,7 @@ func TestReplacementDuringTransactionRefuses(t *testing.T) {
 					}
 				}
 				if target == "evidence" {
-					writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte("{\"version\":1,\"operation\":\"pending\",\"ownership\":\"none\"}\n"))
+					writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte(mutationJSON("pending", "none")))
 				}
 				return tx.Commit(context.Background(), registry)
 			})

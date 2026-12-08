@@ -20,7 +20,11 @@ func TestEvidenceOwedIsTheFinalizationReading(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
-						data, err := evidence.Bytes()
+						record, err := InitialMutationRecord().Advance("op-0123456789abcdef0123456789abcdef", evidence)
+						if err != nil {
+							t.Fatal(err)
+						}
+						data, err := record.Bytes()
 						if err != nil {
 							t.Fatal(err)
 						}
@@ -33,6 +37,9 @@ func TestEvidenceOwedIsTheFinalizationReading(t *testing.T) {
 				}
 			}
 		}
+	}
+	if owed, err := EvidenceOwed(Apply, false, []byte(`{"version":1,"operation":"applied","ownership":"retained"}`)); err != nil || !owed {
+		t.Fatal("evidence that names no operation and generation reads as finalized")
 	}
 	if _, err := EvidenceOwed("restore", false, nil); err == nil {
 		t.Fatal("an unrecognized verb owes no finalization")

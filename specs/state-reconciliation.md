@@ -440,10 +440,20 @@ default:
 
 ## Context mutation evidence
 
-Reconciliation owns a closed version-1 mutation record initialized with
-`operation: none` and `ownership: none`. Recognized operation states are `none`,
-`pending`, `failed`, `unknown` and `applied`; ownership is `none` or `retained`.
-The record has three roles. It is the input the context guard grants
+Reconciliation owns a closed version-1 mutation record
+(`reconciliation.MutationRecord`), read only in its canonical encoding:
+`version`, `generation`, `operationId`, `operation` and `ownership`, in that
+order. `context init` writes generation 1 with `operation: none`,
+`ownership: none` and no `operationId`. Recognized operation states are
+`none`, `pending`, `failed`, `unknown` and `applied`; ownership is `none` or
+`retained`. `operationId` names the operation whose intent or outcome the
+record states, even before an index names that operation; only pristine
+evidence (`none` and `none`) may name none, which a restoration or release
+over no operation writes. Every publication, under the context lease,
+advances the generation by exactly one from the record the transaction read,
+restoring an earlier state included, and the store refuses any other record,
+so two publications of the same state never leave the same bytes. Neither
+member permits lifecycle work. The record has three roles. It is the input the context guard grants
 `context update` and deletion from ([evidence states](#evidence-states)); the
 guard also reads the operation record the index names current, which never
 changes a verdict and names why a refusal holds: an interrupted (running or
@@ -469,21 +479,25 @@ evidence before any remote mutation. Missing or unknown evidence fails closed.
 A live lease refuses every context mutation.
 
 A fresh apply claims its [operation directory](#operation-records) and raises
-its running evidence in a transaction of its own, so nothing it holds is ever
-covered by evidence that permits update or deletion. Before it
-registers, it re-proves that this evidence still holds and that the operation
-directories are exactly those it listed right after its own claim, because
-evidence bytes are no token: a release that lowered them and a later claim that
-raised them again leave the same bytes, and only that claim's directory tells
-the two apart. A directory is reclaimed, below, only while the evidence reads
+its running evidence, naming the operation it claimed, in a transaction of its
+own, so nothing it holds is ever covered by evidence that permits update or
+deletion, and an interrupted registration is named by the evidence before any
+index names it. Before it registers, it re-proves that exactly the record it
+published still holds, one comparison of its bytes: a release that lowered
+the evidence and a later claim that raised it again leave another generation
+and operation. It also still re-proves that the operation directories are
+exactly those it listed right after its own claim; a later change removes
+that listing proof once this record is accepted live. A directory is reclaimed, below, only while the evidence reads
 pristine or trimmed or once a registration has moved the index, which refuses
 the apply on its own, and every raise over no operation, a completed destroy
 or a trimmed context claims first, so the claim that raised the evidence again stays listed while that
 evidence stands. The directories themselves are proved rather than their
 number, because a reclaim of an older claim beside a newer one leaves the same
 number. The claim precedes the evidence so that no running evidence, even from
-an invocation interrupted between the two, lands without one. Each raise is
-skipped when the evidence already reads so.
+an invocation interrupted between the two, lands without one. Each raise, and
+each publication of an operation's implied evidence, is skipped when the
+record already states that evidence for that operation, and a publication
+over no operation when the record already states it.
 
 A registration that provably did not happen, because it stopped before its
 index write or its index does not name the operation it wrote, releases the
@@ -494,9 +508,12 @@ directory under running evidence it found, because every apply that claimed
 before it then refuses. A claim that failed, interrupted or not, counts as one
 unless a listing of the operation directories read after it proves its
 directory absent, because a claim can fail after creating it; an older apply
-that such a failure provably left alone keeps its evidence and registers. The
-running evidence stays instead when a newer claim
-raised it since, which makes it that claim's, and when the index names no
+that such a failure provably left alone keeps its evidence and registers. It
+restores only while the record still is exactly the one it published, or the
+one it read before a claim that published nothing, so it never gives back
+another invocation's raise. The running evidence stays instead when a newer
+claim or publication raised it since, which makes it that invocation's, and
+when the index names no
 operation or a completed destroy while the context holds a reservation no
 operation owns, which keeps the context protected until a destroy or its next
 apply releases it. A restoration that fails is reported beside the failure that
@@ -632,7 +649,7 @@ transaction.
 | --- | --- | --- | --- | --- | --- |
 | 1 | `replace apply-invocations.json` | operation area | an open receipt no operation names | `apply` admits its own receipt; `destroy` settles | `a/ensure <op>#1` |
 | 2 | `ensure <op>`, `ensure <op>/blocks` | operation area | a claim that holds nothing under pristine evidence | `apply` claims another and its registration reclaims this one; `destroy` reclaims it in a transaction of its own | `a/ensure <op>/blocks#1`, `a/publish evidence#1` |
-| 3 | `publish evidence`, `pending` and `retained` | context store | running evidence beside the claim | `apply` skips its raise, registers and reclaims the claim; `destroy` publishes pristine evidence and reclaims it | `a/publish secret binding#1` |
+| 3 | `publish evidence`, `pending` and `retained` | context store | running evidence beside the claim | `apply` raises again naming its own claim, registers and reclaims the claim; `destroy` publishes pristine evidence and reclaims it | `a/publish secret binding#1` |
 | 4 | `publish secret binding` | custody | also a Secret binding no operation names | `apply` releases it once it registers; `destroy` once its evidence is pristine | `a/publish binding#1` |
 | 5 | `publish binding`, the controller host | controller state | also the context's controller binding | `apply` revalidates it; `destroy` keeps it | `a/publish reservations#1` |
 | 6 | `publish reservations` | controller state | also reservations no operation owns | `apply` reserves again; `destroy` releases them before its pristine evidence | `a/write <op>/plan.json#1` |

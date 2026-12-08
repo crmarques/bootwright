@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"slices"
 	"testing"
@@ -23,9 +22,9 @@ func (w *loweredThen) AwaitLifecycle(ctx context.Context, name string, callback 
 }
 
 func (w *loweredThen) MutateLifecycle(ctx context.Context, name string, callback func(Transaction) error) error {
-	raised := !bytes.Equal(w.evidence, w.pristine)
+	raised := !sameEvidence(w.evidence, w.pristine)
 	err := w.testWorkspace.MutateLifecycle(ctx, name, callback)
-	if then := w.then; then != nil && raised && bytes.Equal(w.evidence, w.pristine) {
+	if then := w.then; then != nil && raised && sameEvidence(w.evidence, w.pristine) {
 		w.then = nil
 		then()
 	}
@@ -59,13 +58,13 @@ func requireTheLaterBindingKept(ctx context.Context, t *testing.T, run killedRun
 		t.Fatalf("the repair = %+v (%v), with an apply registering %q after its pristine publication", result, err, registered)
 	}
 	applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone)
-	if killRest(w) != "applied" || !bytes.Equal(w.evidence, applied) || slices.Contains(binder.released, registered) {
+	if killRest(w) != "applied" || !sameEvidence(w.evidence, applied) || slices.Contains(binder.released, registered) {
 		t.Fatalf("the repair left %s under evidence %q and released %v, including the apply's %s", killRest(w), w.evidence, binder.released, registered)
 	}
 	if err := authorized(ctx, service, reconciliation.Destroy); err != nil {
 		t.Fatalf("the destroy of the apply failed: %v", err)
 	}
-	if killRest(w) != "removed" || !bytes.Equal(w.evidence, killPristine(t)) || !slices.Contains(binder.released, registered) || killUnreleased(binder) != 0 {
+	if killRest(w) != "removed" || !sameEvidence(w.evidence, killPristine(t)) || !slices.Contains(binder.released, registered) || killUnreleased(binder) != 0 {
 		t.Fatalf("the destroy left %s under evidence %q and released %v, not the apply's %s", killRest(w), w.evidence, binder.released, registered)
 	}
 }
@@ -80,7 +79,7 @@ func TestAnUnclaimedReleaseCollectsOnlyTheBindingsItReadFirst(t *testing.T) {
 	run := killedAt(ctx, t, nil, reconciliation.Apply, "replace index.json#1")
 	w := run.snapshot.workspace
 	running := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
-	if current, directories := operations(t, w); current != "" || len(directories) != 1 || !bytes.Equal(w.evidence, running) ||
+	if current, directories := operations(t, w); current != "" || len(directories) != 1 || !sameEvidence(w.evidence, running) ||
 		len(w.reservations) == 0 || killUnreleased(run.snapshot.binder) != 1 {
 		t.Fatalf("the kill left %q %v under evidence %q holding %v and %d bindings",
 			current, directories, w.evidence, w.reservations, killUnreleased(run.snapshot.binder))
@@ -102,7 +101,7 @@ func TestAFinalizationCollectsOnlyTheBindingsItReadFirst(t *testing.T) {
 	if run.writes[len(run.writes)-1] != point {
 		t.Fatalf("pristine evidence is not a removal's last write: %v", run.writes)
 	}
-	if w := run.snapshot.workspace; killRest(w) != "removed" || bytes.Equal(w.evidence, killPristine(t)) {
+	if w := run.snapshot.workspace; killRest(w) != "removed" || sameEvidence(w.evidence, killPristine(t)) {
 		t.Fatalf("the kill left %s under evidence %q", killRest(w), w.evidence)
 	}
 	requireTheLaterBindingKept(ctx, t, run, func(service Service) (*OperationResult, error) {

@@ -10,6 +10,7 @@ import (
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
@@ -125,8 +126,10 @@ func (v *view) OpenRun(context.Context, *lifecycle.RunHold) (string, error) {
 }
 
 func (v *view) PublishEvidence(_ context.Context, data []byte) error {
-	if len(data) == 0 {
-		return errors.New("context mutation evidence exceeds its bounds")
+	previous, held := reconciliation.ReadMutationRecord(v.workspace.evidence)
+	next, qualified := reconciliation.ReadMutationRecord(data)
+	if !qualified || held && !previous.ImmediatelyPrecedes(next) {
+		return errors.New("context mutation record must advance exactly one generation")
 	}
 	v.workspace.evidence = slices.Clone(data)
 	return nil

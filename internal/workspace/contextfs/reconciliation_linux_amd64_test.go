@@ -271,10 +271,7 @@ func TestLifecycleEvidenceIsPublishedUnderItsExpectation(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store, record := lifecycleFixture(t)
-	pending, err := reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained}.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
+	pending := mutationBytes(t, reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained})
 	if err := store.MutateLifecycle(ctx, "example", func(tx lifecycle.Transaction) error {
 		if string(tx.Evidence()) != pristineMutation {
 			t.Fatalf("initial evidence = %q", tx.Evidence())
@@ -285,12 +282,16 @@ func TestLifecycleEvidenceIsPublishedUnderItsExpectation(t *testing.T) {
 		if string(tx.Evidence()) != string(pending) {
 			t.Fatal("the transaction did not observe its own publication")
 		}
-		return tx.PublishEvidence(ctx, pending)
+		if err := tx.PublishEvidence(ctx, pending); err == nil {
+			t.Fatal("the record this transaction already published was published again")
+		}
+		return tx.PublishEvidence(ctx, nextMutationBytes(t, pending, reconciliation.Evidence{Operation: reconciliation.MutationApplied, Ownership: reconciliation.OwnershipRetained}))
 	}); err != nil {
 		t.Fatal(err)
 	}
+	applied := nextMutationBytes(t, pending, reconciliation.Evidence{Operation: reconciliation.MutationApplied, Ownership: reconciliation.OwnershipRetained})
 	stored, err := os.ReadFile(filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"))
-	if err != nil || string(stored) != string(pending) {
+	if err != nil || string(stored) != string(applied) {
 		t.Fatalf("stored evidence = %q (%v)", stored, err)
 	}
 	if err := store.MutateLifecycle(ctx, "example", func(tx lifecycle.Transaction) error {
@@ -609,10 +610,7 @@ func TestLifecyclePublicationCheckpointsFireAndFailClosed(t *testing.T) {
 				if err := area.Append(ctx, "log.jsonl", []byte("{}\n")); err != nil {
 					return err
 				}
-				pending, err := reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained}.Bytes()
-				if err != nil {
-					return err
-				}
+				pending := mutationBytes(t, reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained})
 				if err := tx.PublishEvidence(ctx, pending); err != nil {
 					return err
 				}
@@ -638,11 +636,7 @@ func TestLifecyclePublicationCheckpointsFireAndFailClosed(t *testing.T) {
 func TestPublicationLeavesNoStageOnFailure(t *testing.T) {
 	t.Parallel()
 	evidence := func(operation reconciliation.MutationOperation) []byte {
-		data, err := reconciliation.Evidence{Operation: operation, Ownership: reconciliation.OwnershipRetained}.Bytes()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return data
+		return mutationBytes(t, reconciliation.Evidence{Operation: operation, Ownership: reconciliation.OwnershipRetained})
 	}
 	// Larger than one write, so an interruption can fall between two of them.
 	record := []byte(strings.Repeat("x", 40000) + "\n")
@@ -760,7 +754,8 @@ func TestPublicationLeavesNoStageOnFailure(t *testing.T) {
 							}
 						}
 						if err := store.MutateLifecycle(ctx, "example", func(tx lifecycle.Transaction) error {
-							if err := tx.PublishEvidence(ctx, evidence(reconciliation.MutationApplied)); err != nil {
+							next := nextMutationBytes(t, tx.Evidence(), reconciliation.Evidence{Operation: reconciliation.MutationApplied, Ownership: reconciliation.OwnershipRetained})
+							if err := tx.PublishEvidence(ctx, next); err != nil {
 								return err
 							}
 							return tx.Operations().WriteExclusive(ctx, "retry.json", previous)
@@ -783,10 +778,7 @@ func TestAnEvidenceDestinationChangedBeforeTheRenameLeavesNoStage(t *testing.T) 
 	store, record := lifecycleFixture(t)
 	runtime := filepath.Join(store.options.Root, "contexts", record.Name, "state")
 	mutation := filepath.Join(runtime, "mutation.json")
-	data, err := reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained}.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := mutationBytes(t, reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained})
 	replaced := false
 	store.fail = func(point string) error {
 		if point != "before-evidence-rename" || replaced {
@@ -799,7 +791,7 @@ func TestAnEvidenceDestinationChangedBeforeTheRenameLeavesNoStage(t *testing.T) 
 		return os.Mkdir(mutation, 0700)
 	}
 	defer func() { store.fail = nil }()
-	err = store.MutateLifecycle(ctx, "example", func(tx lifecycle.Transaction) error {
+	err := store.MutateLifecycle(ctx, "example", func(tx lifecycle.Transaction) error {
 		return tx.PublishEvidence(ctx, data)
 	})
 	if !replaced {
@@ -1029,7 +1021,7 @@ func TestDestroyedContextIsDeletable(t *testing.T) {
 		if err := tx.Reserve(ctx, claim); err != nil {
 			return err
 		}
-		if err := tx.PublishEvidence(ctx, []byte(pristineMutation)); err != nil {
+		if err := tx.PublishEvidence(ctx, mutationBytes(t, reconciliation.PristineEvidence())); err != nil {
 			return err
 		}
 		return tx.Operations().WriteExclusive(ctx, "index.json", []byte("{\"version\":1}\n"))

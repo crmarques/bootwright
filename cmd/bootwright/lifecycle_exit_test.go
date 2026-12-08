@@ -51,6 +51,13 @@ func registerDone(ctx context.Context, t *testing.T, store *operationstore.Store
 // the operation froze.
 func registerDoneUnder(ctx context.Context, t *testing.T, store *operationstore.Store, revision, input, id, source string, plan reconciliation.Plan, runs ...string) {
 	t.Helper()
+	registerDoneWithAutomation(ctx, t, store, revision, input, id, source, strings.Repeat("b", 64), plan, runs...)
+}
+
+// registerDoneWithAutomation is registerDoneUnder freezing automation as the
+// registered automation digest, which no later update can change.
+func registerDoneWithAutomation(ctx context.Context, t *testing.T, store *operationstore.Store, revision, input, id, source, automation string, plan reconciliation.Plan, runs ...string) {
+	t.Helper()
 	digest, err := plan.Digest()
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +66,7 @@ func registerDoneUnder(ctx context.Context, t *testing.T, store *operationstore.
 	operation := operationstore.Operation{
 		Contracts: fixtureContracts(t, plan),
 		Version:   operationstore.OperationVersion, ID: id, Verb: plan.Verb, Context: "alpha", Revision: revision,
-		InputDigest: input, PlanDigest: digest, AutomationDigest: strings.Repeat("b", 64),
+		InputDigest: input, PlanDigest: digest, AutomationDigest: automation,
 		Executable: exitBuild().Executable, Closure: exitClosure(), Source: source, Bindings: []string{}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp,
 	}
 	if plan.Verb == reconciliation.Apply {
@@ -77,10 +84,21 @@ func registerDoneUnder(ctx context.Context, t *testing.T, store *operationstore.
 			t.Fatal(err)
 		}
 	}
-	operation.State = reconciliation.OperationDone
-	if err := store.UpdateOperation(ctx, operation); err != nil {
+	if err := settleOperation(ctx, store, id, reconciliation.OperationDone); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// settleOperation moves a registered operation to state, updating the record
+// the store holds: registration freezes links the registering caller's copy
+// does not carry.
+func settleOperation(ctx context.Context, store *operationstore.Store, id string, state reconciliation.OperationState) error {
+	operation, err := store.ReadOperation(ctx, id)
+	if err != nil {
+		return err
+	}
+	operation.State = state
+	return store.UpdateOperation(ctx, operation)
 }
 
 func TestContextCannotPurgeAForeignOperationUnderEitherAcknowledgement(t *testing.T) {
@@ -232,9 +250,9 @@ var namedDeletion = regexp.MustCompile(`bootwright (context delete[^,\n]*)`)
 // Evidence spelled otherwise than this build publishes it, beside no
 // operation, admits neither verb. Both refusals name the deletion the context
 // guard admits, and that command, run exactly as named, removes the context:
-// a plain one over evidence it reads as pristine, and the orphan
-// acknowledgement over any other, which over evidence it cannot read abandons
-// what it cannot list.
+// the orphan acknowledgement over evidence it cannot read, which abandons what
+// it cannot list. Only the exact pristine record reads as pristine, so no
+// respelling of it earns a plain deletion.
 func TestTheDeletionARefusalNamesOverUnrecognizedEvidenceRuns(t *testing.T) {
 	t.Parallel()
 	acknowledged := []string{"context", "delete", "--name", "alpha", "--purge", "--allow-orphans"}
@@ -244,10 +262,11 @@ func TestTheDeletionARefusalNamesOverUnrecognizedEvidenceRuns(t *testing.T) {
 		named    []string
 		entry    string
 	}{
-		"respelled protected evidence": {`{"ownership":"retained","operation":"applied","version":1}`, acknowledged, unrecognized},
-		"respelled pristine evidence":  {`{"version":1,"operation":"none","ownership":"none"}`, []string{"context", "delete", "--name", "alpha", "--purge"}, unrecognized},
+		"respelled protected evidence": {`{"ownership":"retained","operation":"applied","operationId":"op-00112233445566778899aabbccddeeff","generation":2,"version":1}` + "\n", acknowledged, unrecognized},
+		"respelled pristine evidence":  {`{"version":1,"generation":1,"operation":"none","ownership":"none"}`, acknowledged, unrecognized},
+		"the retired pristine record":  {`{"version":1,"operation":"none","ownership":"none"}` + "\n", acknowledged, unrecognized},
 		"corrupt evidence":             {`{`, acknowledged, unrecognized},
-		"unsupported evidence":         {`{"version":2,"operation":"none","ownership":"none"}` + "\n", acknowledged, unrecognized},
+		"unsupported evidence":         {`{"version":2,"generation":1,"operation":"none","ownership":"none"}` + "\n", acknowledged, unrecognized},
 		"empty evidence":               {``, acknowledged, "the mutation evidence is absent or empty"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -298,7 +317,7 @@ func TestAnUpdateOverACompletedApplyWarnsAndTheNextApplyRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	mutation := filepath.Join(root, "contexts", "alpha", "state", "mutation.json")
-	if err := os.WriteFile(mutation, []byte(`{"version":1,"operation":"applied","ownership":"retained"}`+"\n"), 0600); err != nil {
+	if err := os.WriteFile(mutation, appliedRecord(t), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(input, "environment.yaml"), []byte(strings.ReplaceAll(syntheticEnvironment, "example.test", "changed.test")), 0600); err != nil {

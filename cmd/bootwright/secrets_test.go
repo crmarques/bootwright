@@ -324,7 +324,7 @@ func TestSecretContextReplacementAndProtectedDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	mutation := filepath.Join(root, "contexts", registry.Contexts[0].Name, "state", "mutation.json")
-	if err := os.WriteFile(mutation, []byte(`{"version":1,"operation":"failed","ownership":"retained"}`), 0600); err != nil {
+	if err := os.WriteFile(mutation, failedRecord(t), 0600); err != nil {
 		t.Fatal(err)
 	}
 	contextRun(t, services, 1, "context", "delete", "--name", "renamed", "--purge", "--yes")

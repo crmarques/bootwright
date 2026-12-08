@@ -37,7 +37,7 @@ func TestInputCapacityAgreesWithAdmission(t *testing.T) {
 		capacity.SelectionLimit != contexts.MaxSelectionReceipts || capacity.RevisionLimit != maxRevisions {
 		t.Fatalf("capacity after one publication = %+v", capacity)
 	}
-	writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte(`{"version":1,"operation":"applied","ownership":"retained"}`+"\n"))
+	writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte(mutationJSON("applied", "retained")))
 	for index := range maxRevisions - 2 {
 		if err := os.Mkdir(filepath.Join(revisionDirectory(store, record), fmt.Sprintf("rev-%032x", index)), 0700); err != nil {
 			t.Fatal(err)

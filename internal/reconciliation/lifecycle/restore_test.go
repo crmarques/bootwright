@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -125,8 +124,8 @@ func TestARestoringApplyCreatesOnlyWhatAStagedDestroyTookBack(t *testing.T) {
 	if !slices.Equal(h.capability.destroys, []string{"charlie", "bravo", "alpha"}) {
 		t.Fatalf("the whole destroy over the restored lineage removed %v", h.capability.destroys)
 	}
-	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
-	if err != nil || !bytes.Equal(h.workspace.evidence, pristine) {
+	pristine, err := evidenceBytes(t, reconciliation.Destroy, reconciliation.OperationDone), error(nil)
+	if err != nil || !sameEvidence(h.workspace.evidence, pristine) {
 		t.Fatalf("the whole destroy left %s (%v)", h.workspace.evidence, err)
 	}
 }
@@ -784,8 +783,8 @@ func TestARestoreOfNothingSettlesAsAZeroBlockMember(t *testing.T) {
 	if err := destroyWith(h); err != nil || !slices.Equal(h.capability.destroys, []string{"alpha"}) {
 		t.Fatalf("the whole destroy over the settled lineage removed %v (%v)", h.capability.destroys, err)
 	}
-	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
-	if err != nil || !bytes.Equal(h.workspace.evidence, pristine) {
+	pristine, err := evidenceBytes(t, reconciliation.Destroy, reconciliation.OperationDone), error(nil)
+	if err != nil || !sameEvidence(h.workspace.evidence, pristine) {
 		t.Fatalf("the whole destroy left %s (%v)", h.workspace.evidence, err)
 	}
 }

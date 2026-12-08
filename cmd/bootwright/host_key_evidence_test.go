@@ -77,8 +77,7 @@ func TestClusterInfoAfterDestroyReadsRemovalEvidenceAsUnavailable(t *testing.T) 
 		if err := store.CompleteAttempt(ctx, operation.ID, "install-rhel-01", number, reconciliation.OutcomeChanged, reconciliation.EffectCompleted, reconciliation.BlockDone, absence); err != nil {
 			t.Fatal(err)
 		}
-		operation.State = reconciliation.OperationDone
-		if err := store.UpdateOperation(ctx, operation); err != nil {
+		if err := settleOperation(ctx, store, operation.ID, reconciliation.OperationDone); err != nil {
 			t.Fatal(err)
 		}
 	})

@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -518,7 +517,7 @@ func registrationSummary(view View, unindexed []string) (*RegistrationSummary, e
 		return nil, nil
 	}
 	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
-	if err != nil || bytes.Equal(view.Evidence(), pristine) && !holdsReservation(view) {
+	if err != nil || readsAs(view, pristine) && !holdsReservation(view) {
 		return nil, err
 	}
 	name := view.Identity().Name

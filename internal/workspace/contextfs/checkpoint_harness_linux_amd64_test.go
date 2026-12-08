@@ -1438,11 +1438,7 @@ func checkpointLifecycleScenario(scenario checkpointScenario) checkpointScenario
 
 func checkpointEvidence(t *testing.T) []byte {
 	t.Helper()
-	data, err := reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained}.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
+	return mutationBytes(t, reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained})
 }
 
 func checkpointEvidenceScenario() checkpointScenario {

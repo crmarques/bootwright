@@ -188,7 +188,7 @@ func (s engine) finalize(ctx context.Context, name string, decided operationPlan
 			}
 		}
 		if operation.Verb == reconciliation.Apply {
-			return s.publishImpliedEvidence(ctx, tx, operation.Verb, next)
+			return s.publishImpliedEvidence(ctx, tx, operation.ID, operation.Verb, next)
 		}
 		if staged(operation) {
 			return s.completeStaged(recordingContext(ctx), tx, store, operation)
@@ -269,7 +269,7 @@ func (s engine) completeRemoval(ctx context.Context, name string, completion rem
 		if err := releaseHeld(ctx, tx); err != nil {
 			return err
 		}
-		if err := s.publishImpliedEvidence(ctx, tx, reconciliation.Destroy, reconciliation.OperationDone); err != nil {
+		if err := s.publishImpliedEvidence(ctx, tx, completion.basis.operation, reconciliation.Destroy, reconciliation.OperationDone); err != nil {
 			return err
 		}
 		reclaim(ctx, tx, store)

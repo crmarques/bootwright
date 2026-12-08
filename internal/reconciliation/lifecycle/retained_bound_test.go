@@ -88,13 +88,14 @@ func boundStates() map[string]struct {
 // refusedAtTheBound runs verb over what the harness holds and requires it to
 // refuse at the retained-operation bound with exactly remedy, leaving the
 // records, directories, evidence, reservations, bindings and effects as they
-// were. A removal probes its targets' quiescence before it registers, which
-// only reads.
+// were, its evidence in the state it read: a removal raises before it
+// registers and restores that state under a later generation. A removal
+// probes its targets' quiescence before it registers, which only reads.
 func refusedAtTheBound(t *testing.T, h *harness, verb reconciliation.Verb, remedy string) {
 	t.Helper()
 	held := func() string {
 		_, directories := operations(t, h.workspace)
-		return fmt.Sprint("directories ", directories, ", evidence ", string(h.workspace.evidence), ", reservations ", h.workspace.reservations,
+		return fmt.Sprint("directories ", directories, ", evidence ", killEvidenceState(h.workspace.evidence), ", reservations ", h.workspace.reservations,
 			", issued ", h.binder.issued, ", released ", h.binder.released, ", applies ", h.capability.applies, ", destroys ", h.capability.destroys)
 	}
 	records, before := h.workspace.area.clone(), held()

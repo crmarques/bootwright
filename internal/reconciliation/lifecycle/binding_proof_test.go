@@ -54,8 +54,8 @@ func TestAFreshApplyRefusesMaterialItsCapabilityRefusesBeforeRegistration(t *tes
 	if !slices.Equal(h.binder.bound, []string{"artifact-server-tls"}) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 		t.Fatalf("bound %v and released %v, want the fresh binding released", h.binder.bound, h.binder.released)
 	}
-	pristine, _ := reconciliation.PristineEvidence().Bytes()
-	if string(h.workspace.evidence) != string(pristine) {
+	pristine, _ := reconciliation.InitialMutationRecord().Bytes()
+	if !sameEvidence(h.workspace.evidence, pristine) {
 		t.Fatalf("a refused binding left evidence %q", h.workspace.evidence)
 	}
 }

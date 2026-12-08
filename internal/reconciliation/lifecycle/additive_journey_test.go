@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"path"
@@ -229,7 +228,7 @@ func TestAnAdditiveRegistrationCrashedBeforeItsIndexWriteLeavesThePredecessorCur
 	if current.ID != root.ID || current.State != reconciliation.OperationDone {
 		t.Fatalf("the current operation is %s (%s), want the predecessor", current.ID, current.State)
 	}
-	if applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !bytes.Equal(f.workspace.evidence, applied) {
+	if applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !sameEvidence(f.workspace.evidence, applied) {
 		t.Fatalf("evidence = %q, want %q", f.workspace.evidence, applied)
 	}
 	if slices.Contains(f.binder.released, root.Bindings[0]) || len(f.binder.released) != 1 {

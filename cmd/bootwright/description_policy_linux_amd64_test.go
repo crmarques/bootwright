@@ -77,16 +77,8 @@ func TestInertUpdatePolicyThroughCLI(t *testing.T) {
 	if err := repository.MutateLifecycle(t.Context(), "alpha", func(tx lifecycle.Transaction) error {
 		store := operationstore.New(tx.Operations(), tx.Logs(), exitStamp)
 		id := "op-" + strings.Repeat("01", 16)
-		registerDoneUnder(t.Context(), t, store, tx.Identity().Revision, inputDigestOf(tx.Inputs()), id, "", plan, definition.ID)
-		operation, err := store.ReadOperation(t.Context(), id)
-		if err != nil {
-			return err
-		}
-		operation.AutomationDigest = (automationDigest{}).CatalogDigest()
-		if err := store.UpdateOperation(t.Context(), operation); err != nil {
-			return err
-		}
-		return tx.PublishEvidence(t.Context(), []byte(`{"version":1,"operation":"applied","ownership":"retained"}`+"\n"))
+		registerDoneWithAutomation(t.Context(), t, store, tx.Identity().Revision, inputDigestOf(tx.Inputs()), id, "", (automationDigest{}).CatalogDigest(), plan, definition.ID)
+		return tx.PublishEvidence(t.Context(), appliedRecord(t))
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,7 @@ import (
 // its one ready context, with empty operation and run areas, on host, whose
 // completed setup binds no context and retains no tool source.
 func NewJourneyWorkspace(host evidence.InstalledHostIdentity) (Workspace, string, error) {
-	pristine, err := reconciliation.PristineEvidence().Bytes()
+	pristine, err := reconciliation.InitialMutationRecord().Bytes()
 	if err != nil {
 		return nil, "", err
 	}

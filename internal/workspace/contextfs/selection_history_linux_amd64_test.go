@@ -359,7 +359,7 @@ func TestTheSelectionLimitNamesOnlyExitsThatFreeIt(t *testing.T) {
 		unwanted []string
 	}{
 		"pristine":  {pristineMutation, []string{purge, recreate}, []string{"destroy", "--allow-orphans", "Continue or destroy"}},
-		"protected": {`{"version":1,"operation":"applied","ownership":"retained"}` + "\n", []string{"bootwright destroy --context example", purge, recreate}, []string{"--allow-orphans"}},
+		"protected": {mutationJSON("applied", "retained"), []string{"bootwright destroy --context example", purge, recreate}, []string{"--allow-orphans"}},
 		"unread":    {"{", []string{purge + " --allow-orphans", "<new-name>", "never use example for a context again"}, []string{"destroy"}},
 	} {
 		t.Run(name, func(t *testing.T) {

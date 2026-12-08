@@ -14,7 +14,7 @@ import (
 // service tells apart, keeping its context.state diagnostic, and only a
 // completed apply reads as applied.
 func TestUnreadableEvidenceIsToldApartAndOnlyACompletedApplyReadsApplied(t *testing.T) {
-	for _, data := range []string{"", "{", `{"version":2,"operation":"none","ownership":"none"}`} {
+	for _, data := range []string{"", "{", `{"version":2,"operation":"none","ownership":"none"}`, `{"version":1,"operation":"none","ownership":"none"}` + "\n"} {
 		_, err := (Guard{}).Check(context.Background(), []byte(data), nil)
 		reported := diagnostics.Of(err)
 		if !errors.Is(err, contexts.ErrUnreadableEvidence) || len(reported) != 1 || reported[0].Code != "context.state" ||
@@ -23,10 +23,7 @@ func TestUnreadableEvidenceIsToldApartAndOnlyACompletedApplyReadsApplied(t *test
 		}
 	}
 	for _, operation := range []reconciliation.MutationOperation{reconciliation.MutationNone, reconciliation.MutationPending, reconciliation.MutationFailed, reconciliation.MutationUnknown, reconciliation.MutationApplied} {
-		data, err := reconciliation.Evidence{Operation: operation, Ownership: reconciliation.OwnershipRetained}.Bytes()
-		if err != nil {
-			t.Fatal(err)
-		}
+		data := recordBytes(t, reconciliation.Evidence{Operation: operation, Ownership: reconciliation.OwnershipRetained})
 		got, err := (Guard{}).Check(context.Background(), data, nil)
 		if err != nil || got.Applied != (operation == reconciliation.MutationApplied) {
 			t.Fatalf("%s reads %+v (%v)", operation, got, err)

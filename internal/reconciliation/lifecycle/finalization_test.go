@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -179,11 +180,35 @@ func evidenceBytes(t *testing.T, verb reconciliation.Verb, state reconciliation.
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := evidence.Bytes()
+	return recordOf(t, evidence)
+}
+
+// fixtureOperation is the operation a fixture's mutation record names when
+// it states anything but pristine evidence.
+const fixtureOperation = "op-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+
+func recordOf(t testing.TB, evidence reconciliation.Evidence) []byte {
+	t.Helper()
+	record := reconciliation.InitialMutationRecord()
+	if evidence != reconciliation.PristineEvidence() {
+		var err error
+		if record, err = record.Advance(fixtureOperation, evidence); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, err := record.Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
 	return data
+}
+
+// sameEvidence reports whether two mutation records state the same evidence,
+// whatever operation and generation each names.
+func sameEvidence(data, want []byte) bool {
+	got, readable := reconciliation.ReadEvidence(data)
+	expected, known := reconciliation.ReadEvidence(want)
+	return readable && known && got == expected
 }
 
 // A removal interrupted after its record says done, and before it released
@@ -202,7 +227,7 @@ func TestAnInterruptedRemovalFinalizationIsCompletedByTheNextDestroy(t *testing.
 				t.Fatalf("pristine evidence is not a removal's last write: %v", run.writes)
 			}
 			w := run.snapshot.workspace
-			if killRest(w) != "removed" || bytes.Equal(w.evidence, pristine) {
+			if killRest(w) != "removed" || sameEvidence(w.evidence, pristine) {
 				t.Fatalf("the kill left %s under evidence %q", killRest(w), w.evidence)
 			}
 			service, host := run.repairing()
@@ -231,7 +256,7 @@ func TestAReservationHeldBesideACompletedRemovalIsReleasedByTheNextDestroy(t *te
 	run := killedAt(ctx, t, []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy}, reconciliation.Apply, "write <op>/plan.json#1")
 	w := run.snapshot.workspace
 	running := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
-	if killRest(w) != "removed" || !bytes.Equal(w.evidence, running) || len(w.reservations) == 0 {
+	if killRest(w) != "removed" || !sameEvidence(w.evidence, running) || len(w.reservations) == 0 {
 		t.Fatalf("the kill left %s under evidence %q holding %v", killRest(w), w.evidence, w.reservations)
 	}
 	service, host := run.repairing()
@@ -245,7 +270,7 @@ func TestAReservationHeldBesideACompletedRemovalIsReleasedByTheNextDestroy(t *te
 	if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.Operation != current {
 		t.Fatalf("the next destroy = %+v (%v)", result, err)
 	}
-	if len(w.reservations) != 0 || !bytes.Equal(w.evidence, pristine) {
+	if len(w.reservations) != 0 || !sameEvidence(w.evidence, pristine) {
 		t.Fatalf("the next destroy left %v under evidence %q", w.reservations, w.evidence)
 	}
 	if len(run.rig.harness.presenter.presented) != presented || host.reads.Load() != 0 || !maps.Equal(run.snapshot.host.effects, effects) {
@@ -305,7 +330,7 @@ func TestADestroyInterruptedOnceItsRemovalReadsDoneStillFinishesIt(t *testing.T)
 		if ctx.Err() == nil || err != nil || result == nil || result.Receipt.State != "done" {
 			t.Fatalf("the destroy interrupted %t = %+v (%v)", ctx.Err() != nil, result, err)
 		}
-		if !bytes.Equal(h.workspace.evidence, pristine) || len(h.workspace.reservations) != 0 || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+		if !sameEvidence(h.workspace.evidence, pristine) || len(h.workspace.reservations) != 0 || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 			t.Fatalf("the interrupted removal left %v under evidence %q, released %v", h.workspace.reservations, h.workspace.evidence, h.binder.released)
 		}
 		settled, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
@@ -322,7 +347,7 @@ func TestADestroyInterruptedOnceItsRemovalReadsDoneStillFinishesIt(t *testing.T)
 			t.Fatalf("the finalizing destroy interrupted %t = %v", ctx.Err() != nil, err)
 		}
 		w := run.snapshot.workspace
-		if killRest(w) != "removed" || !bytes.Equal(w.evidence, pristine) || len(w.reservations) != 0 || killUnreleased(run.snapshot.binder) != 0 {
+		if killRest(w) != "removed" || !sameEvidence(w.evidence, pristine) || len(w.reservations) != 0 || killUnreleased(run.snapshot.binder) != 0 {
 			t.Fatalf("the interrupted finalization left %s holding %v and %d bindings under evidence %q",
 				killRest(w), w.reservations, killUnreleased(run.snapshot.binder), w.evidence)
 		}
@@ -368,7 +393,7 @@ func TestARemovalWhoseBindingReleaseFailsReportsIncompleteFinalization(t *testin
 			}
 			requireIncompleteRemoval(t, reported, err)
 			running := evidenceBytes(t, reconciliation.Destroy, reconciliation.OperationRunning)
-			if !bytes.Equal(h.workspace.evidence, running) {
+			if !sameEvidence(h.workspace.evidence, running) {
 				t.Fatalf("evidence = %q, want the running evidence %q", h.workspace.evidence, running)
 			}
 			if len(h.binder.released) != 0 || len(h.workspace.reservations) != 0 {
@@ -381,7 +406,7 @@ func TestARemovalWhoseBindingReleaseFailsReportsIncompleteFinalization(t *testin
 				t.Fatalf("the repeated destroy reported %+v while its release still fails", failed)
 			}
 			requireIncompleteRemoval(t, diagnostics.Of(err), err)
-			if !bytes.Equal(h.workspace.evidence, running) || len(h.binder.released) != 0 {
+			if !sameEvidence(h.workspace.evidence, running) || len(h.binder.released) != 0 {
 				t.Fatalf("the repeated destroy left evidence %q and released %v", h.workspace.evidence, h.binder.released)
 			}
 			h.binder.releaseErr = nil
@@ -389,7 +414,7 @@ func TestARemovalWhoseBindingReleaseFailsReportsIncompleteFinalization(t *testin
 			if err != nil || !repeated.Settled || repeated.Receipt.Operation != result.Receipt.Operation {
 				t.Fatalf("the next destroy = %+v (%v)", repeated, err)
 			}
-			if !bytes.Equal(h.workspace.evidence, killPristine(t)) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+			if !sameEvidence(h.workspace.evidence, killPristine(t)) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 				t.Fatalf("the next destroy left evidence %q and released %v", h.workspace.evidence, h.binder.released)
 			}
 			if len(h.capability.destroys) != removals || len(h.presenter.presented) != presented {
@@ -433,7 +458,7 @@ func TestAnInterruptedApplyFinalizationIsCompletedByTheRepeatedApply(t *testing.
 			if err != nil || !result.Settled || result.Recovered != RecoveredFinalization || result.Receipt.Operation != first.Receipt.Operation {
 				t.Fatalf("the repeated apply = %+v (%v)", result, err)
 			}
-			if applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !bytes.Equal(h.workspace.evidence, applied) {
+			if applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !sameEvidence(h.workspace.evidence, applied) {
 				t.Fatalf("evidence = %q, want %q", h.workspace.evidence, applied)
 			}
 			if len(h.capability.applies) != applies || len(h.presenter.presented) != presented || h.workspace.mutations != mutations+1 {
@@ -476,7 +501,7 @@ func TestARunningOperationWhoseBlocksAreAllDoneIsFinalized(t *testing.T) {
 			t.Fatalf("the apply = %+v (%v)", reported, err)
 		}
 		if killRest(run.snapshot.workspace) != "applied" ||
-			!bytes.Equal(run.snapshot.workspace.evidence, evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone)) {
+			!sameEvidence(run.snapshot.workspace.evidence, evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone)) {
 			t.Fatalf("the refusal did not follow the finalization: %s under %q", killRest(run.snapshot.workspace), run.snapshot.workspace.evidence)
 		}
 	})
@@ -573,7 +598,7 @@ func TestAnUnknownOperationWhoseBlocksAreAllDoneIsFinalizedByItsOwnVerb(t *testi
 			t.Fatalf("the apply = %+v, %+v (%v)", result, diagnostics.Of(err), err)
 		}
 		requireRecordedWithEveryBlockDone(t, h, reconciliation.Apply, reconciliation.OperationDone)
-		if want := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !bytes.Equal(h.workspace.evidence, want) {
+		if want := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !sameEvidence(h.workspace.evidence, want) {
 			t.Fatalf("evidence = %q, want %q", h.workspace.evidence, want)
 		}
 		if len(h.capability.applies) != applies || len(h.capability.observes) != observes || len(h.presenter.presented) != presented {
@@ -617,7 +642,7 @@ func TestAnUnknownOperationWhoseBlocksAreAllDoneIsFinalizedByItsOwnVerb(t *testi
 			t.Fatalf("the destroy = %+v, %+v (%v)", result, diagnostics.Of(err), err)
 		}
 		requireRecordedWithEveryBlockDone(t, h, reconciliation.Destroy, reconciliation.OperationDone)
-		if !bytes.Equal(h.workspace.evidence, killPristine(t)) || len(h.workspace.reservations) != 0 || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+		if !sameEvidence(h.workspace.evidence, killPristine(t)) || len(h.workspace.reservations) != 0 || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 			t.Fatalf("the destroy left evidence %q, reservations %v and released %v", h.workspace.evidence, h.workspace.reservations, h.binder.released)
 		}
 		if len(h.capability.destroys) != destroys || len(h.capability.observes) != observes || len(h.presenter.presented) != presented {
@@ -721,7 +746,7 @@ func TestAFreshApplyOverAnUnfinalizedRemovalFinishesItFirst(t *testing.T) {
 	var seen []string
 	service = service.reconfigured(func(c *TestConfig) {
 		c.Options.Presenter = presenterFunc(func(_ context.Context, result PlanResult) error {
-			seen = append(seen, result.Verb, killRest(w), strings.TrimSpace(string(w.evidence)))
+			seen = append(seen, result.Verb, killRest(w), strconv.FormatBool(sameEvidence(w.evidence, pristine)))
 			if killUnreleased(binder) != 0 || len(w.reservations) != 0 {
 				seen = append(seen, "still held")
 			}
@@ -732,7 +757,7 @@ func TestAFreshApplyOverAnUnfinalizedRemovalFinishesItFirst(t *testing.T) {
 	if err != nil || result.Settled || result.Receipt.State != "done" {
 		t.Fatalf("the apply = %+v (%v)", result, err)
 	}
-	if want := []string{"apply", "removed", strings.TrimSpace(string(pristine))}; !slices.Equal(seen, want) {
+	if want := []string{"apply", "removed", "true"}; !slices.Equal(seen, want) {
 		t.Fatalf("at presentation the context held %q, want %q", seen, want)
 	}
 }
@@ -782,7 +807,7 @@ func TestAFinalizationThatLeavesAnotherBehindRefuses(t *testing.T) {
 		t.Fatalf("the refusal ran %d blocks, presented %d plans and opened %d transactions",
 			len(h.capability.applies)-applies, len(h.presenter.presented)-presented, h.workspace.mutations-mutations)
 	}
-	if !bytes.Equal(h.workspace.evidence, pending) {
+	if !sameEvidence(h.workspace.evidence, pending) {
 		t.Fatalf("evidence = %q", h.workspace.evidence)
 	}
 }
@@ -810,7 +835,7 @@ func TestAFinalizationRefusesWhenTheContextChangedBeforeIt(t *testing.T) {
 		_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 		requireContextChanged(t, err, "apply", "it was planned from operation "+applied+" (done), "+
 			"and the context now holds operation "+removal+" (done)")
-		if !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+		if !sameEvidence(h.workspace.evidence, killPristine(t)) {
 			t.Fatalf("the refused finalization left evidence %q over a removed context", h.workspace.evidence)
 		}
 	})
@@ -842,7 +867,7 @@ func TestAFinalizationRefusesWhenTheContextChangedBeforeIt(t *testing.T) {
 			t.Fatalf("the removal failed with %+v (%v)", reported, err)
 		}
 		requireIncompleteRemoval(t, reported[1:], err)
-		if applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !bytes.Equal(h.workspace.evidence, applied) {
+		if applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !sameEvidence(h.workspace.evidence, applied) {
 			t.Fatalf("evidence = %q, want the later apply's %q", h.workspace.evidence, applied)
 		}
 	})

@@ -40,6 +40,10 @@ type registering struct {
 	// its publication reported success, or it claimed a directory under
 	// running evidence it found, which makes every older claim refuse.
 	raised bool
+	// before and intent are the mutation records this invocation read and
+	// then published, or may have published, for the operation; it restores
+	// the evidence only while one of them still stands.
+	before, intent reconciliation.MutationRecord
 	// known are the operation directories read before anything was raised,
 	// with the one this invocation claimed or registered. A reclaim only
 	// removes directories, so one beyond them is a newer invocation's claim,
@@ -77,36 +81,63 @@ func (s Service) allocate(record *registering) (string, error) {
 	return identity, nil
 }
 
-func impliedEvidence(verb reconciliation.Verb, state reconciliation.OperationState, staged bool) ([]byte, error) {
-	evidence, err := reconciliation.EvidenceFor(verb, state, staged)
-	if err != nil {
-		return nil, err
-	}
-	return evidence.Bytes()
+func impliedEvidence(verb reconciliation.Verb, state reconciliation.OperationState, staged bool) (reconciliation.Evidence, error) {
+	return reconciliation.EvidenceFor(verb, state, staged)
 }
 
-// raise publishes the running evidence of verb before the step it protects,
-// unless the context already reads so, and records the attempt first.
-func (s Service) raise(ctx context.Context, tx Transaction, verb reconciliation.Verb, record *registering) error {
+func readsAs(view View, evidence reconciliation.Evidence) bool {
+	read, readable := reconciliation.ReadEvidence(view.Evidence())
+	return readable && read == evidence
+}
+
+// advance is the mutation record one generation after the held one, naming
+// operation in evidence, unless the held record already states it for that
+// operation, or for any when operation is empty. Over a record it cannot read
+// it starts again after the initial generation, as the store admits only
+// there.
+func advance(view View, operation string, evidence reconciliation.Evidence) (reconciliation.MutationRecord, bool, error) {
+	held, readable := reconciliation.ReadMutationRecord(view.Evidence())
+	if !readable {
+		held = reconciliation.InitialMutationRecord()
+	} else if held.Evidence() == evidence && (operation == "" || held.OperationID == operation) {
+		return held, false, nil
+	}
+	next, err := held.Advance(operation, evidence)
+	return next, err == nil, err
+}
+
+func publishRecord(ctx context.Context, tx Transaction, record reconciliation.MutationRecord) error {
+	data, err := record.Bytes()
+	if err != nil {
+		return err
+	}
+	return tx.PublishEvidence(ctx, data)
+}
+
+// publishEvidence advances the mutation record to evidence for operation.
+func publishEvidence(ctx context.Context, tx Transaction, operation string, evidence reconciliation.Evidence) error {
+	next, publish, err := advance(tx, operation, evidence)
+	if err != nil || !publish {
+		return err
+	}
+	return publishRecord(ctx, tx, next)
+}
+
+// raise publishes the running evidence of verb, naming operation, before the
+// step it protects, unless the context already reads so for it, and records
+// the attempt and the record it publishes first.
+func (s Service) raise(ctx context.Context, tx Transaction, verb reconciliation.Verb, operation string, record *registering) error {
 	running, err := impliedEvidence(verb, reconciliation.OperationRunning, false)
 	if err != nil {
 		return err
 	}
-	if bytes.Equal(tx.Evidence(), running) {
-		return nil
-	}
-	record.raised = true
-	return tx.PublishEvidence(ctx, running)
-}
-
-// settle publishes the evidence of verb in state unless the context already
-// reads so.
-func (s Service) settle(ctx context.Context, tx Transaction, verb reconciliation.Verb, state reconciliation.OperationState) error {
-	data, err := impliedEvidence(verb, state, false)
-	if err != nil || bytes.Equal(tx.Evidence(), data) {
+	next, publish, err := advance(tx, operation, running)
+	if err != nil || !publish {
 		return err
 	}
-	return tx.PublishEvidence(ctx, data)
+	held, _ := reconciliation.ReadMutationRecord(tx.Evidence())
+	record.raised, record.before, record.intent = true, held, next
+	return publishRecord(ctx, tx, next)
 }
 
 // protect re-proves, reclaims idle claims, and claims a fresh apply before raising its evidence.
@@ -123,6 +154,8 @@ func (s engine) protect(ctx context.Context, name string, decided operationPlan,
 		if err := record.survey(ctx, store); err != nil {
 			return err
 		}
+		held, _ := reconciliation.ReadMutationRecord(tx.Evidence())
+		record.before, record.intent = held, held
 		identity, err := s.allocate(record)
 		if err != nil {
 			return err
@@ -137,7 +170,7 @@ func (s engine) protect(ctx context.Context, name string, decided operationPlan,
 			return atTheBound(ctx, tx, store, reconciliation.Apply, err)
 		}
 		record.raised = true
-		if err := s.raise(ctx, tx, reconciliation.Apply, record); err != nil {
+		if err := s.raise(ctx, tx, reconciliation.Apply, identity, record); err != nil {
 			return err
 		}
 		claimed, err := store.Claimed(ctx)
@@ -297,6 +330,9 @@ func (s Service) restoreEvidence(ctx context.Context, name string, record *regis
 		if err != nil || record.newer(claimed) {
 			return err
 		}
+		if held, readable := reconciliation.ReadMutationRecord(tx.Evidence()); !readable || held != record.intent && held != record.before {
+			return nil
+		}
 		index, err := store.Index(ctx)
 		if err != nil {
 			return err
@@ -310,14 +346,12 @@ func (s Service) restoreEvidence(ctx context.Context, name string, record *regis
 		if current.Verb == reconciliation.Destroy && current.State == reconciliation.OperationDone && !staged(current) && holdsReservation(tx) {
 			return nil
 		}
-		data, err := impliedEvidence(current.Verb, current.State, staged(current))
+		implied, err := impliedEvidence(current.Verb, current.State, staged(current))
 		if err != nil {
 			return err
 		}
-		if !bytes.Equal(tx.Evidence(), data) {
-			if err := tx.PublishEvidence(ctx, data); err != nil {
-				return err
-			}
+		if err := publishEvidence(ctx, tx, current.ID, implied); err != nil {
+			return err
 		}
 		reclaim(ctx, tx, store)
 		return nil
@@ -341,7 +375,7 @@ func reclaim(ctx context.Context, tx Transaction, store OperationStore) {
 		return
 	}
 	resting, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, true)
-	if err != nil || !bytes.Equal(tx.Evidence(), pristine) && !bytes.Equal(tx.Evidence(), resting) {
+	if err != nil || !readsAs(tx, pristine) && !readsAs(tx, resting) {
 		return
 	}
 	_, _ = store.Reclaim(ctx)
@@ -401,11 +435,10 @@ func unclaimed(ctx context.Context, view View, store decisionRecords) (operation
 	if err != nil {
 		return operationPlan{}, err
 	}
-	evidence := view.Evidence()
-	if bytes.Equal(evidence, pristine) && !holdsReservation(view) {
+	if readsAs(view, pristine) && !holdsReservation(view) {
 		return settledDestroy(ctx, store, operationPlan{noop: true, verb: reconciliation.Destroy}), nil
 	}
-	return operationPlan{unclaimed: true, verb: reconciliation.Destroy, basis: basis{evidence: evidence}}, nil
+	return operationPlan{unclaimed: true, verb: reconciliation.Destroy, basis: basis{evidence: view.Evidence()}}, nil
 }
 
 // settledDestroy marks a destroy that settles beside a claim that holds
@@ -461,8 +494,8 @@ func unindexed(ctx context.Context, view View, store decisionRecords) ([]string,
 		return nil, err
 	}
 	entries := []string{}
-	if evidence := view.Evidence(); !bytes.Equal(evidence, pristine) && !bytes.Equal(evidence, running) {
-		entries = append(entries, "the mutation evidence "+evidenceReading(evidence))
+	if !readsAs(view, pristine) && !readsAs(view, running) {
+		entries = append(entries, "the mutation evidence "+evidenceReading(view.Evidence()))
 	}
 	claimed, err := store.Claimed(ctx)
 	if err != nil {
@@ -480,22 +513,22 @@ func unindexed(ctx context.Context, view View, store decisionRecords) ([]string,
 	return entries, nil
 }
 
-// evidenceReading names recognized evidence by its operation and ownership,
-// and evidence of no bytes as absent or empty, since a ready context's store
-// reads absent evidence as empty.
+// evidenceReading names a recognized record by its operation and ownership
+// and the operation it names, and evidence of no bytes as absent or empty,
+// since a ready context's store reads absent evidence as empty.
 func evidenceReading(data []byte) string {
 	if len(data) == 0 {
 		return "is absent or empty"
 	}
-	for _, operation := range []reconciliation.MutationOperation{reconciliation.MutationNone, reconciliation.MutationPending, reconciliation.MutationFailed, reconciliation.MutationUnknown, reconciliation.MutationApplied} {
-		for _, ownership := range []reconciliation.MutationOwnership{reconciliation.OwnershipNone, reconciliation.OwnershipRetained} {
-			recognized, err := reconciliation.Evidence{Operation: operation, Ownership: ownership}.Bytes()
-			if err == nil && bytes.Equal(data, recognized) {
-				return "reads " + string(operation) + " and " + string(ownership)
-			}
-		}
+	record, readable := reconciliation.ReadMutationRecord(data)
+	if !readable {
+		return "reads an unrecognized record"
 	}
-	return "reads an unrecognized record"
+	reading := "reads " + string(record.Operation) + " and " + string(record.Ownership)
+	if record.OperationID != "" {
+		reading += " for " + record.OperationID
+	}
+	return reading
 }
 
 // releaseUnclaimed gives back what an interrupted registration left. Under the
@@ -525,7 +558,7 @@ func (s engine) releaseUnclaimed(ctx context.Context, name string, decided opera
 		if err := releaseHeld(ctx, tx); err != nil {
 			return err
 		}
-		if err := s.settle(ctx, tx, reconciliation.Destroy, reconciliation.OperationDone); err != nil {
+		if err := publishEvidence(ctx, tx, "", reconciliation.PristineEvidence()); err != nil {
 			return err
 		}
 		reclaim(ctx, tx, store)

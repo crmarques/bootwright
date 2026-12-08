@@ -9,6 +9,7 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
@@ -17,7 +18,7 @@ import (
 // proof before this collector can remove their inputs.
 func (t *transaction) collectRevisions(ctx context.Context, id string) error {
 	dir, held := t.leases[id]
-	if !held || !bytes.Equal(t.evidence[id], []byte(pristineMutation)) {
+	if evidence, readable := reconciliation.ReadEvidence(t.evidence[id]); !held || !readable || evidence != reconciliation.PristineEvidence() {
 		return nil
 	}
 	if err := t.checkControllerRecovery(ctx, id); err != nil {

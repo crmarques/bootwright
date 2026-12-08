@@ -42,7 +42,7 @@ func TestADeletedContextsReservationsAreReleasedForAnotherContext(t *testing.T) 
 		if err := tx.Reserve(ctx, []infrastructureservices.HostReservation{{Context: record.Name, Kind: "substrate-machine", Service: "rhel-01", Keys: machine}}); err != nil {
 			return err
 		}
-		return tx.PublishEvidence(ctx, []byte(`{"version":1,"operation":"unknown","ownership":"retained"}`))
+		return tx.PublishEvidence(ctx, []byte(mutationJSON("unknown", "retained")))
 	}); err != nil {
 		t.Fatalf("the abandoned context's reservation failed: %#v", diagnostics.Of(err))
 	}
@@ -102,7 +102,7 @@ func TestADeletionRetryAfterItsClaimsWereDroppedFindsThemReleased(t *testing.T) 
 		if err := tx.Reserve(ctx, []infrastructureservices.HostReservation{{Context: record.Name, Kind: "substrate-machine", Service: "rhel-01", Keys: keys}}); err != nil {
 			return err
 		}
-		return tx.PublishEvidence(ctx, []byte(`{"version":1,"operation":"unknown","ownership":"retained"}`))
+		return tx.PublishEvidence(ctx, []byte(mutationJSON("unknown", "retained")))
 	}); err != nil {
 		t.Fatalf("the context's reservation failed: %#v", diagnostics.Of(err))
 	}

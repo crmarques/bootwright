@@ -17,6 +17,7 @@ import (
 	controllerevidence "github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
@@ -186,12 +187,29 @@ func evidenceIsPublishedWholeAndReadBackAsACopy(t *testing.T, s Subject) {
 	ctx := context.Background()
 	var initial []byte
 	read(t, s, func(view lifecycle.View) { initial = view.Evidence() })
-	next := []byte("{\"evidence\":\"next\"}\n")
+	held, readable := reconciliation.ReadMutationRecord(initial)
+	if !readable {
+		t.Fatalf("the initial evidence %q is no mutation record", initial)
+	}
+	advanced, err := held.Advance("op-0123456789abcdef0123456789abcdef", reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained})
+	if err != nil {
+		t.Fatal(err)
+	}
+	skipped := advanced
+	skipped.Generation++
+	next, err := advanced.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, err := skipped.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
 	mutate(t, s, func(tx lifecycle.Transaction) {
 		evidence(t, tx, initial, "the transaction's evidence")
-		for _, empty := range [][]byte{nil, {}} {
-			if err := tx.PublishEvidence(ctx, empty); err == nil {
-				t.Fatal("empty evidence was published")
+		for _, refused := range [][]byte{nil, {}, initial, stale, []byte("{\"evidence\":\"next\"}\n")} {
+			if err := tx.PublishEvidence(ctx, refused); err == nil {
+				t.Fatalf("evidence %q that is not one generation on was published", refused)
 			}
 		}
 		evidence(t, tx, initial, "the evidence after a refused publication")

@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"path"
@@ -275,7 +274,7 @@ func completeRemoval(t *testing.T, h *harness) {
 	if result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil || result.Receipt.State != "done" {
 		t.Fatalf("the removal = %+v (%v)", result, err)
 	}
-	if !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+	if !sameEvidence(h.workspace.evidence, killPristine(t)) {
 		t.Fatalf("the completed removal left evidence %q", h.workspace.evidence)
 	}
 }

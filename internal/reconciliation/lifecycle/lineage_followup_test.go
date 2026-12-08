@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -102,7 +101,7 @@ func TestACrashBetweenTheReleasesOfALineageRemovalIsFinalizedByTheNextDestroy(t 
 		t.Fatal("the crash between the releases reported success")
 	}
 	removal, _ := durableOperation(t, h)
-	if removal.Verb != reconciliation.Destroy || removal.State != reconciliation.OperationDone || bytes.Equal(h.workspace.evidence, killPristine(t)) {
+	if removal.Verb != reconciliation.Destroy || removal.State != reconciliation.OperationDone || sameEvidence(h.workspace.evidence, killPristine(t)) {
 		t.Fatalf("the removal is %s %s with evidence %q, want a done record beside unfinished evidence", removal.Verb, removal.State, h.workspace.evidence)
 	}
 	h.binder.kill = nil
@@ -115,7 +114,7 @@ func TestACrashBetweenTheReleasesOfALineageRemovalIsFinalizedByTheNextDestroy(t 
 			t.Fatalf("released %v, want %s released by the finalization", h.binder.released, binding)
 		}
 	}
-	if !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+	if !sameEvidence(h.workspace.evidence, killPristine(t)) {
 		t.Fatalf("evidence = %q, want pristine", h.workspace.evidence)
 	}
 }

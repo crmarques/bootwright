@@ -129,10 +129,9 @@ func lineDiff(want, got string) string {
 	return out.String()
 }
 
-// The context guard reads mutation evidence, which Bytes formats by hand, so
-// each of the five values an operation can leave is compared with its golden
-// and read back through ReadEvidence, the reading the guard grants its
-// disposition from.
+// Each of the five states an operation can leave is compared with its golden
+// mutation record and read back through ReadEvidence, the reading the guard
+// grants its disposition from.
 func TestMutationEvidenceMatchesItsGoldens(t *testing.T) {
 	values := map[string]Evidence{
 		"evidence-pristine": PristineEvidence(),
@@ -142,8 +141,18 @@ func TestMutationEvidenceMatchesItsGoldens(t *testing.T) {
 		"evidence-pending":  {Operation: MutationPending, Ownership: OwnershipRetained},
 	}
 	golden := map[string]string{}
+	record := func(value Evidence) ([]byte, error) {
+		if value == PristineEvidence() {
+			return InitialMutationRecord().Bytes()
+		}
+		next, err := InitialMutationRecord().Advance("op-0123456789abcdef0123456789abcdef", value)
+		if err != nil {
+			return nil, err
+		}
+		return next.Bytes()
+	}
 	for name, value := range values {
-		data, err := value.Bytes()
+		data, err := record(value)
 		if err != nil {
 			t.Fatalf("%s: %v", name, diagnostics.Of(err))
 		}
@@ -166,7 +175,7 @@ func TestMutationEvidenceMatchesItsGoldens(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s %s: %v", verb, state, diagnostics.Of(err))
 			}
-			data, err := evidence.Bytes()
+			data, err := record(evidence)
 			if err != nil || golden[string(data)] != name {
 				t.Fatalf("%s %s leaves %q, not the %s golden (%v)", verb, state, data, name, err)
 			}

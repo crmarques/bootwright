@@ -636,6 +636,7 @@ f
   replace apply-invocations.json#1
   ensure <op>#1
   ensure <op>/blocks#1
+  publish evidence#1
   publish secret binding#1
   publish binding#1
   publish reservations#1
@@ -682,7 +683,7 @@ f
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
-  publish evidence#1
+  publish evidence#2
   replace apply-invocations.json#2
 g
   replace <op>/status.json#1

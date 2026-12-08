@@ -22,10 +22,7 @@ func TestTheGuardVerdictsDoNotMove(t *testing.T) {
 	}
 	for _, operation := range []reconciliation.MutationOperation{reconciliation.MutationNone, reconciliation.MutationPending, reconciliation.MutationFailed, reconciliation.MutationUnknown, reconciliation.MutationApplied} {
 		for _, ownership := range []reconciliation.MutationOwnership{reconciliation.OwnershipNone, reconciliation.OwnershipRetained} {
-			data, err := reconciliation.Evidence{Operation: operation, Ownership: ownership}.Bytes()
-			if err != nil {
-				continue
-			}
+			data := recordBytes(t, reconciliation.Evidence{Operation: operation, Ownership: ownership})
 			alone, err := (Guard{}).Check(context.Background(), data, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -38,7 +35,7 @@ func TestTheGuardVerdictsDoNotMove(t *testing.T) {
 			}
 		}
 	}
-	owed, _ := reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained}.Bytes()
+	owed := recordBytes(t, reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained})
 	for _, row := range []struct {
 		current *contexts.CurrentOperation
 		want    string
@@ -56,12 +53,12 @@ func TestTheGuardVerdictsDoNotMove(t *testing.T) {
 		}
 	}
 	applied, _ := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationDone, false)
-	data, _ := applied.Bytes()
+	data := recordBytes(t, applied)
 	if got, _ := (Guard{}).Check(context.Background(), data, &contexts.CurrentOperation{Verb: "apply", State: "done"}); got.Hold != contexts.HoldOwnsObjects {
 		t.Errorf("a finalized apply holds %q", got.Hold)
 	}
 	trimmed, _ := reconciliation.EvidenceFor(reconciliation.Destroy, reconciliation.OperationDone, true)
-	data, _ = trimmed.Bytes()
+	data = recordBytes(t, trimmed)
 	for releasing, want := range map[bool]string{true: contexts.HoldStagedReleasing, false: contexts.HoldOwnsObjects} {
 		if got, _ := (Guard{}).Check(context.Background(), data, &contexts.CurrentOperation{Verb: "destroy", State: "done", Staged: true, Releasing: releasing}); got.Hold != want {
 			t.Errorf("a done staged destroy releasing=%v holds %q, want %q", releasing, got.Hold, want)

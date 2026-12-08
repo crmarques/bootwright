@@ -302,7 +302,7 @@ func TestACompletedRemovalWithdrawsEveryEntryBeforeReleasingReservations(t *test
 	if reservedAtWithdrawal == 0 || len(kept(h)) != 0 || len(h.workspace.reservations) != 0 || h.binder.journal[len(h.binder.journal)-1] != "withdraw" {
 		t.Fatalf("reserved at withdrawal %d, kept %v, reserved %v, journal %v", reservedAtWithdrawal, kept(h), h.workspace.reservations, h.binder.journal)
 	}
-	if !bytes.Equal(h.workspace.evidence, pristineEvidence(t)) {
+	if !sameEvidence(h.workspace.evidence, pristineEvidence(t)) {
 		t.Fatalf("the completed removal left evidence %s", h.workspace.evidence)
 	}
 }
@@ -349,7 +349,7 @@ func TestAFinalizationWithdrawsWhatAnInterruptedRemovalLeft(t *testing.T) {
 			if _, err := destroy(h); !reports(err, refusal) {
 				t.Fatalf("the interrupted removal returned %v", err)
 			}
-			if len(kept(h)) != 1 || bytes.Equal(h.workspace.evidence, pristineEvidence(t)) || len(h.workspace.reservations) == 0 && len(h.capability.reservations) != 0 {
+			if len(kept(h)) != 1 || sameEvidence(h.workspace.evidence, pristineEvidence(t)) || len(h.workspace.reservations) == 0 && len(h.capability.reservations) != 0 {
 				t.Fatalf("the interrupted removal left custody %v and evidence %s", kept(h), h.workspace.evidence)
 			}
 			h.binder.withdrawErr = nil
@@ -424,7 +424,7 @@ func logHas(h *harness, event string) bool {
 
 func pristineEvidence(t *testing.T) []byte {
 	t.Helper()
-	data, err := reconciliation.PristineEvidence().Bytes()
+	data, err := reconciliation.InitialMutationRecord().Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}

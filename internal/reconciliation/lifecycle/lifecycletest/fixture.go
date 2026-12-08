@@ -156,7 +156,7 @@ func New(definitions []reconciliation.BlockDefinition, options ...Option) *Fixtu
 	if err != nil {
 		panic(err)
 	}
-	pristine, err := reconciliation.PristineEvidence().Bytes()
+	pristine, err := reconciliation.InitialMutationRecord().Bytes()
 	if err != nil {
 		panic(err)
 	}

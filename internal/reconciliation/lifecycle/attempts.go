@@ -934,12 +934,12 @@ func declaresGroup(block reconciliation.Block, id string) bool {
 
 // publishImpliedEvidence publishes the context mutation evidence the operation state implies.
 // The operation record is authoritative; the evidence is what it implies.
-func (s Service) publishImpliedEvidence(ctx context.Context, tx Transaction, verb reconciliation.Verb, state reconciliation.OperationState) error {
-	data, err := impliedEvidence(verb, state, false)
+func (s Service) publishImpliedEvidence(ctx context.Context, tx Transaction, operation string, verb reconciliation.Verb, state reconciliation.OperationState) error {
+	evidence, err := impliedEvidence(verb, state, false)
 	if err != nil {
 		return err
 	}
-	return tx.PublishEvidence(ctx, data)
+	return publishEvidence(ctx, tx, operation, evidence)
 }
 
 // finish records the operation's terminal state, withdraws the produced
@@ -980,7 +980,7 @@ func (s engine) finish(ctx context.Context, tx Transaction, store OperationStore
 		if err := tx.ReleaseReservations(ctx); err != nil {
 			return result, err
 		}
-	} else if err := s.publishImpliedEvidence(ctx, tx, operation.Verb, next); err != nil {
+	} else if err := s.publishImpliedEvidence(ctx, tx, operation.ID, operation.Verb, next); err != nil {
 		return result, err
 	}
 	name := tx.Identity().Name

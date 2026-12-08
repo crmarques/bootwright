@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"go/ast"
@@ -60,11 +59,7 @@ func planIDs(plan reconciliation.Plan) []string {
 
 func trimmedEvidence(t *testing.T) []byte {
 	t.Helper()
-	data, err := reconciliation.Evidence{Operation: reconciliation.MutationNone, Ownership: reconciliation.OwnershipRetained}.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
+	return recordOf(t, reconciliation.Evidence{Operation: reconciliation.MutationNone, Ownership: reconciliation.OwnershipRetained})
 }
 
 // A staged destroy from the clusters stage takes back the cluster step and
@@ -85,7 +80,7 @@ func TestAStagedDestroyTrimsTheContextAndAWholeDestroyFinishesIt(t *testing.T) {
 		!slices.Equal(removal.Stage.TakenBack, []string{"charlie"}) || !slices.Equal(planIDs(plan), []string{"charlie"}) {
 		t.Fatalf("the staged destroy recorded %+v over %v", removal, planIDs(plan))
 	}
-	if !bytes.Equal(h.workspace.evidence, trimmedEvidence(t)) {
+	if !sameEvidence(h.workspace.evidence, trimmedEvidence(t)) {
 		t.Fatalf("the trimmed context's evidence reads %s", h.workspace.evidence)
 	}
 	if disposition, err := (contextguard.Guard{}).Check(ctx, h.workspace.evidence, nil); err != nil || !disposition.Update || disposition.Dispose {
@@ -111,8 +106,8 @@ func TestAStagedDestroyTrimsTheContextAndAWholeDestroyFinishesIt(t *testing.T) {
 	if whole.Stage != nil || whole.Replaces != removal.ID || whole.Source != applied || !slices.Equal(planIDs(wholePlan), []string{"bravo", "alpha"}) {
 		t.Fatalf("the whole destroy recorded %+v over %v", whole, planIDs(wholePlan))
 	}
-	pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
-	if err != nil || !bytes.Equal(h.workspace.evidence, pristine) {
+	pristine, err := evidenceBytes(t, reconciliation.Destroy, reconciliation.OperationDone), error(nil)
+	if err != nil || !sameEvidence(h.workspace.evidence, pristine) {
 		t.Fatalf("the whole destroy left the evidence %s (%v)", h.workspace.evidence, err)
 	}
 }
@@ -361,7 +356,7 @@ func TestAFailedStagedDestroyIsReplacedAtItsFloor(t *testing.T) {
 	if !trimmed(replacement) || replacement.Replaces != failed.ID || !slices.Equal(replacement.Stage.TakenBack, failed.Stage.TakenBack) || !slices.Equal(planIDs(plan), []string{"charlie"}) {
 		t.Fatalf("the replacement recorded %+v over %v", replacement, planIDs(plan))
 	}
-	if len(h.binder.released) != 0 || !bytes.Equal(h.workspace.evidence, trimmedEvidence(t)) {
+	if len(h.binder.released) != 0 || !sameEvidence(h.workspace.evidence, trimmedEvidence(t)) {
 		t.Fatalf("the replacement released %v and left the evidence %s", h.binder.released, h.workspace.evidence)
 	}
 }
@@ -535,7 +530,7 @@ func TestAResolutionThatCompletesAStagedDestroyDiscardsItsCustody(t *testing.T) 
 	if held := kept(h); !slices.Equal(held, []string{"alpha/kubeconfig=" + producedCanary, "bravo/kubeconfig=" + producedCanary}) {
 		t.Fatalf("the resolved staged destroy left custody %v", held)
 	}
-	if !bytes.Equal(h.workspace.evidence, trimmedEvidence(t)) {
+	if !sameEvidence(h.workspace.evidence, trimmedEvidence(t)) {
 		t.Fatalf("the resolved staged destroy left the evidence %s", h.workspace.evidence)
 	}
 }

@@ -186,8 +186,8 @@ func TestAttemptNumberFormattingAndExhaustion(t *testing.T) {
 // The guard reads these exact bytes, so a drift here silently changes what a
 // context considers disposable.
 func TestPristineEvidenceMatchesTheStoredRecord(t *testing.T) {
-	data, err := PristineEvidence().Bytes()
-	if err != nil || string(data) != "{\"version\":1,\"operation\":\"none\",\"ownership\":\"none\"}\n" {
+	data, err := InitialMutationRecord().Bytes()
+	if err != nil || string(data) != "{\"version\":1,\"generation\":1,\"operation\":\"none\",\"ownership\":\"none\"}\n" {
 		t.Fatalf("pristine evidence = %q (%v)", data, err)
 	}
 }
@@ -213,8 +213,8 @@ func TestEvidenceForEveryTerminalState(t *testing.T) {
 			if err != nil || evidence.Operation != tc.operation || evidence.Ownership != tc.ownership {
 				t.Fatalf("evidence = %+v (%v), want %s/%s", evidence, err, tc.operation, tc.ownership)
 			}
-			if _, err := evidence.Bytes(); err != nil {
-				t.Fatal(err)
+			if !evidence.Valid() {
+				t.Fatalf("evidence %+v is not valid", evidence)
 			}
 		})
 	}
@@ -224,7 +224,7 @@ func TestEvidenceForEveryTerminalState(t *testing.T) {
 	if _, err := EvidenceFor(Apply, "partial", false); err == nil {
 		t.Fatal("an unrecognized operation state produced evidence")
 	}
-	if _, err := (Evidence{Operation: "adopted", Ownership: OwnershipNone}).Bytes(); err == nil {
+	if _, err := InitialMutationRecord().Advance("op-0123456789abcdef0123456789abcdef", Evidence{Operation: "adopted", Ownership: OwnershipNone}); err == nil {
 		t.Fatal("an invalid evidence value encoded")
 	}
 }

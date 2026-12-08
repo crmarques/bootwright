@@ -24,7 +24,7 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
-const pristineEvidence = `{"version":1,"operation":"none","ownership":"none"}`
+const pristineEvidence = `{"version":1,"generation":1,"operation":"none","ownership":"none"}` + "\n"
 
 const orphanAction = "delete, abandoning the objects bootwright status --context example and bootwright diff --context example list, freeing the exclusive keys the plan names, and removing any custodied cluster kubeconfig (export it first with bootwright cluster kubeconfig --context example --name <cluster>)" + retainedAction + orphanNameWarning
 
@@ -721,7 +721,7 @@ func retiredIndex() error {
 // deletion with the exit it names, under the lease and before anything is
 // presented, and only the orphan acknowledgement deletes the context.
 func TestEvidenceTheStoreProvesUnreadableRefusesWithItsOwnExit(t *testing.T) {
-	for _, evidence := range []string{pristineEvidence, `{"version":1,"operation":"applied","ownership":"retained"}`} {
+	for _, evidence := range []string{pristineEvidence, appliedEvidence} {
 		for _, command := range []string{"update", "delete"} {
 			r := existingRepository(t)
 			r.evidence["example"] = []byte(evidence)
@@ -764,7 +764,7 @@ func TestProtectedStatesRefuseRecreationAndUnsafeUpdateOrDelete(t *testing.T) {
 				t.Run(operation+"/"+ownership+"/"+command, func(t *testing.T) {
 					r := existingRepository(t)
 					before := cloneRegistry(r.registry)
-					data := []byte(`{"version":1,"operation":"` + operation + `","ownership":"` + ownership + `"}`)
+					data := mutation(operation, ownership)
 					r.evidence["example"] = data
 					s := service(t, r, sourceFixture("/synthetic/input"))
 					var succeeded bool
@@ -1142,7 +1142,7 @@ func TestSingleFileUpdateSharesTheMutationGuardAndConfirmation(t *testing.T) {
 		r.configInput = append(r.configInput, []byte("\n---\n")...)
 		r.configInput = append(r.configInput, input.Files[1].Bytes()...)
 		if pending {
-			r.evidence["example"] = []byte(`{"version":1,"operation":"pending","ownership":"none"}`)
+			r.evidence["example"] = []byte(`{"version":1,"generation":2,"operationId":"op-00112233445566778899aabbccddeeff","operation":"pending","ownership":"none"}` + "\n")
 		}
 		got, err := service(t, r, input).Update(t.Context(), contexts.UpdateRequest{Name: "example", InputFile: path})
 		if !slices.Contains(r.calls, "guard") || slices.Contains(r.calls, "read") {
@@ -1338,7 +1338,7 @@ func TestOrphanAcknowledgementIsRequiredToDeleteAContextThatStillOwnsObjects(t *
 	for _, operation := range []string{"pending", "failed", "unknown", "applied"} {
 		t.Run(operation, func(t *testing.T) {
 			r := existingRepository(t)
-			r.evidence["example"] = []byte(`{"version":1,"operation":"` + operation + `","ownership":"retained"}`)
+			r.evidence["example"] = mutation(operation, "retained")
 			s := service(t, r, sourceFixture("/synthetic/input"))
 			refused, err := s.Delete(context.Background(), contexts.DeleteRequest{Name: "example", Purge: true, SkipConfirmation: true})
 			if refused != nil || err == nil || slices.Contains(r.calls, "delete") || slices.Contains(r.calls, "commit") {
@@ -1361,7 +1361,7 @@ func TestOrphanAcknowledgementIsRequiredToDeleteAContextThatStillOwnsObjects(t *
 func TestAnAcknowledgedDeletionReleasesAndReportsTheContextsReservations(t *testing.T) {
 	keys := []string{"libvirt-domain:lab-rhel-01", "socket:192.0.2.1:8000"}
 	r := existingRepository(t)
-	r.evidence["example"] = []byte(`{"version":1,"operation":"unknown","ownership":"retained"}`)
+	r.evidence["example"] = []byte(`{"version":1,"generation":2,"operationId":"op-00112233445566778899aabbccddeeff","operation":"unknown","ownership":"retained"}` + "\n")
 	r.reservations = map[string][]string{"example": slices.Clone(keys), "other": {"unit:other"}}
 	s := service(t, r, sourceFixture("/synthetic/input"))
 	if _, err := s.Delete(context.Background(), contexts.DeleteRequest{Name: "example", Purge: true, SkipConfirmation: true}); err == nil || len(r.reservations["example"]) != 2 {
@@ -1451,7 +1451,7 @@ func TestOrphanAcknowledgementClaimsNothingAndReplacesNoOtherSafeguard(t *testin
 		t.Fatalf("a disposable context was reported abandoned: %#v %v", got, err)
 	}
 	r = existingRepository(t)
-	r.evidence["example"] = []byte(`{"version":1,"operation":"applied","ownership":"retained"}`)
+	r.evidence["example"] = []byte(appliedEvidence)
 	if got, err := service(t, r, sourceFixture("/synthetic/input")).Delete(context.Background(), contexts.DeleteRequest{Name: "example", AllowOrphans: true, SkipConfirmation: true}); got != nil || err == nil || len(r.calls) != 0 {
 		t.Fatal("acknowledgement replaced --purge", err, r.calls)
 	}
@@ -1462,7 +1462,7 @@ func TestOrphanAcknowledgementClaimsNothingAndReplacesNoOtherSafeguard(t *testin
 // names the destroy that removes them and the acknowledged deletion.
 func TestOrdinaryConfirmationNamesTheObjectsADeletionAbandons(t *testing.T) {
 	r := existingRepository(t)
-	r.evidence["example"] = []byte(`{"version":1,"operation":"applied","ownership":"retained"}`)
+	r.evidence["example"] = []byte(appliedEvidence)
 	_, err := service(t, r, sourceFixture("/synthetic/input")).Delete(context.Background(), contexts.DeleteRequest{Name: "example", Purge: true})
 	requireCode(t, err, "context.unsafe-delete")
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "context example still owns realized objects; deleting it would orphan them" ||
@@ -1595,7 +1595,7 @@ func TestAnUpdateChecksItsControllerInputThroughTheTransaction(t *testing.T) {
 // counts and warnings, whether the context is pristine or holds a completed
 // apply, which then still settles.
 func TestAnIdenticalUpdateKeepsTheSelectedRevisionAndAsksNothing(t *testing.T) {
-	applied := `{"version":1,"operation":"applied","ownership":"retained"}`
+	applied := appliedEvidence
 	excluding := sourceFixture("/synthetic/input")
 	excluding.Files = append(excluding.Files, desiredstate.NewSourceFile("/synthetic/input/reserved.yaml", []byte(reservedPlaybook)))
 	for name, row := range map[string]struct {
@@ -1646,7 +1646,7 @@ func TestAnIdenticalUpdateKeepsTheSelectedRevisionAndAsksNothing(t *testing.T) {
 // or that the comparison could not run (B1859); over pristine evidence it does
 // not.
 func TestChangedInputOverACompletedApplyWarnsBeforeThePrompt(t *testing.T) {
-	const applied = `{"version":1,"operation":"applied","ownership":"retained"}`
+	const applied = appliedEvidence
 	destroy := diagnostics.Diagnostic{
 		Severity: "warning", Code: "input.changed-since-apply", Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb, Certainty: diagnostics.CertaintyNone,
 		Message:     "context example holds a completed apply, and apply refuses changed desired state until what that apply owns is taken back; importing the original files again does not undo this update, because they become a new revision apply refuses the same way",
@@ -1658,7 +1658,7 @@ func TestChangedInputOverACompletedApplyWarnsBeforeThePrompt(t *testing.T) {
 			"which bootwright diff --context example --observe and the apply prove",
 		Remediation: "run bootwright apply --context example",
 	}
-	const trimmed = `{"version":1,"operation":"none","ownership":"retained"}`
+	const trimmed = `{"version":1,"generation":2,"operationId":"op-00112233445566778899aabbccddeeff","operation":"none","ownership":"retained"}` + "\n"
 	keptChange := contexts.KeptInputChange{Removal: "op-2", Steps: []string{"bravo", "host"}, Remedy: "take it back with bootwright destroy --dry-run --context example --from-stage substrates, then apply again"}
 	kept := diagnostics.Diagnostic{
 		Severity: "warning", Code: "input.changes-kept", Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb, Certainty: diagnostics.CertaintyNone,
@@ -1774,7 +1774,7 @@ func TestUpdateAndDeletionPresentTheirPlanBeforeTheConfirmation(t *testing.T) {
 // naming the repetition of the command, and the same command with the store
 // unchanged writes.
 func TestAStoreChangedWhileAPromptWasAnsweredRefusesWithNoWrite(t *testing.T) {
-	applied := []byte(`{"version":1,"operation":"applied","ownership":"retained"}`)
+	applied := []byte(appliedEvidence)
 	for _, test := range []struct {
 		name   string
 		change func(*repository)
@@ -1933,7 +1933,7 @@ func TestContextCurrentShowsItsDamage(t *testing.T) {
 
 func TestDeletionTreatsAnUnreadableOwnedInventoryAsUnlisted(t *testing.T) {
 	r := existingRepository(t)
-	r.evidence["example"] = []byte(`{"version":1,"operation":"applied","ownership":"retained"}`)
+	r.evidence["example"] = []byte(appliedEvidence)
 	r.owned = map[string][]contexts.OwnedObject{"example": {{Kind: "Machine", Name: "partial-list", Life: "realized"}}}
 	r.ownedErr = contexts.ErrUnreadableEvidence
 	s := service(t, r, sourceFixture("/synthetic/input"))

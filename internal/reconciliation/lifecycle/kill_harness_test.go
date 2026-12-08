@@ -887,7 +887,7 @@ func killClock() time.Time { return time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC
 
 func killPristine(t *testing.T) []byte {
 	t.Helper()
-	data, err := reconciliation.PristineEvidence().Bytes()
+	data, err := reconciliation.InitialMutationRecord().Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -917,7 +917,7 @@ type killState struct {
 func killStateOf(w *testWorkspace, binder *testBinder, host *killHost) killState {
 	return killState{
 		rest:           killRest(w),
-		evidence:       strings.TrimSpace(string(w.evidence)),
+		evidence:       killEvidenceState(w.evidence),
 		reservations:   fmt.Sprintf("%v", w.reservations),
 		bindings:       fmt.Sprintf("%v", w.controller.State.Bindings),
 		realized:       fmt.Sprintf("%v", host.realizedBlocks()),
@@ -1028,7 +1028,7 @@ func killReadBack(w *testWorkspace) []string {
 // pristine evidence over blocks it ran. It reads the files directly, because a
 // write about to land holds the area.
 func killPristineViolations(files map[string][]byte, evidence, pristine []byte) []string {
-	if !bytes.Equal(evidence, pristine) {
+	if !sameEvidence(evidence, pristine) {
 		return nil
 	}
 	var index operationstore.Index
@@ -1070,7 +1070,7 @@ func killPristineViolations(files map[string][]byte, evidence, pristine []byte) 
 func killInvariants(snapshot *killSnapshot, pristine []byte) []string {
 	w := snapshot.workspace
 	failures := killPristineViolations(w.area.clone().files, w.evidence, pristine)
-	if bytes.Equal(w.evidence, pristine) {
+	if sameEvidence(w.evidence, pristine) {
 		if realized := snapshot.host.heldBlocks(); len(realized) != 0 {
 			failures = append(failures, fmt.Sprintf("the evidence is pristine while the host holds %v", realized))
 		}
@@ -1086,8 +1086,7 @@ func killInvariants(snapshot *killSnapshot, pristine []byte) []string {
 // its staged destroy took back.
 func killTrimmedCustody(snapshot *killSnapshot) []string {
 	ctx := context.Background()
-	trimmed, err := reconciliation.Evidence{Operation: reconciliation.MutationNone, Ownership: reconciliation.OwnershipRetained}.Bytes()
-	if err != nil || !bytes.Equal(snapshot.workspace.evidence, trimmed) {
+	if evidence, readable := reconciliation.ReadEvidence(snapshot.workspace.evidence); !readable || evidence != (reconciliation.Evidence{Operation: reconciliation.MutationNone, Ownership: reconciliation.OwnershipRetained}) {
 		return nil
 	}
 	store := testOperationStore(snapshot.workspace.area, snapshot.workspace.logArea, killClock)
@@ -1259,7 +1258,7 @@ func killJourneys() []killJourney {
 			t.Fatalf("the removal an unraised claim starts beside failed: %v", err)
 		}
 		killApplyAt(ctx, t, rig, killUnraised)
-		if w := rig.harness.workspace; !bytes.Equal(w.evidence, killPristine(t)) || killIdleClaims(w) != 1 || killRest(w) != "removed" {
+		if w := rig.harness.workspace; !sameEvidence(w.evidence, killPristine(t)) || killIdleClaims(w) != 1 || killRest(w) != "removed" {
 			t.Fatalf("the killed apply left %d idle claims beside %s under evidence %s", killIdleClaims(w), killRest(w), w.evidence)
 		}
 	}
@@ -2063,3 +2062,13 @@ func (h *killHost) ValidateEvidence(block reconciliation.Block, _ reconciliation
 }
 
 func (*killHost) FieldCoverage() []FieldCoverage { return nil }
+
+// killEvidenceState is what a convergence compares of the mutation record:
+// its state, since the generation counts the publications each path made.
+func killEvidenceState(data []byte) string {
+	evidence, readable := reconciliation.ReadEvidence(data)
+	if !readable {
+		return strings.TrimSpace(string(data))
+	}
+	return string(evidence.Operation) + "/" + string(evidence.Ownership)
+}

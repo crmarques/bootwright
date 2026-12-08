@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"path"
@@ -74,9 +73,9 @@ func TestADestroyWithoutAFloorContinuesAnUnfinishedStagedDestroy(t *testing.T) {
 				t.Fatalf("the whole destroy returned %+v", diagnostics.Of(err))
 			}
 			whole, plan := currentRecord(t, h)
-			pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
+			pristine, err := evidenceBytes(t, reconciliation.Destroy, reconciliation.OperationDone), error(nil)
 			if whole.Stage != nil || whole.State != reconciliation.OperationDone || !slices.Equal(planIDs(plan), []string{"bravo", "alpha"}) ||
-				err != nil || !bytes.Equal(h.workspace.evidence, pristine) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+				err != nil || !sameEvidence(h.workspace.evidence, pristine) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 				t.Fatalf("the whole destroy recorded %+v over %v, left %s and released %v (%v)", whole, planIDs(plan), h.workspace.evidence, h.binder.released, err)
 			}
 		})
@@ -103,7 +102,7 @@ func TestALowerFloorWidensAnUnfinishedStagedDestroyCumulatively(t *testing.T) {
 		!slices.Equal(lower.Stage.TakenBack, []string{"addon", "host", "installation", "machine"}) || !slices.Equal(planIDs(plan), []string{"installation", "machine", "host"}) {
 		t.Fatalf("the lower floor recorded %+v over %v", lower, planIDs(plan))
 	}
-	if len(h.binder.released) != 0 || !bytes.Equal(h.workspace.evidence, trimmedEvidence(t)) {
+	if len(h.binder.released) != 0 || !sameEvidence(h.workspace.evidence, trimmedEvidence(t)) {
 		t.Fatalf("the lower floor released %v and left the evidence %s", h.binder.released, h.workspace.evidence)
 	}
 }
@@ -416,8 +415,8 @@ func TestAWideningOverARestoreRemovesEachStepOnce(t *testing.T) {
 				}
 			}
 			continued, _ := currentRecord(t, h)
-			pristine, err := impliedEvidence(reconciliation.Destroy, reconciliation.OperationDone, false)
-			if continued.Stage != nil || continued.ID == staged.ID || !slices.Equal(h.capability.destroys, removed) || err != nil || !bytes.Equal(h.workspace.evidence, pristine) {
+			pristine, err := evidenceBytes(t, reconciliation.Destroy, reconciliation.OperationDone), error(nil)
+			if continued.Stage != nil || continued.ID == staged.ID || !slices.Equal(h.capability.destroys, removed) || err != nil || !sameEvidence(h.workspace.evidence, pristine) {
 				t.Fatalf("the whole destroy %s removed %v and left the evidence %s (%v), want %v", continued.ID, h.capability.destroys, h.workspace.evidence, err, removed)
 			}
 		})
@@ -501,7 +500,7 @@ func TestADestroyWithoutAFloorFinalizesAStagedDestroyAtItsFrozenFloor(t *testing
 			}
 			finalized, plan := currentRecord(t, h)
 			if finalized.ID != staged.ID || !trimmed(finalized) || finalized.Stage.Floor != reconciliation.StageClusters || !slices.Equal(planIDs(plan), []string{"charlie"}) ||
-				len(h.capability.destroys) != 0 || !bytes.Equal(h.workspace.evidence, trimmedEvidence(t)) || len(h.binder.released) != 0 {
+				len(h.capability.destroys) != 0 || !sameEvidence(h.workspace.evidence, trimmedEvidence(t)) || len(h.binder.released) != 0 {
 				t.Fatalf("the finalizing destroy recorded %+v over %v, removed %v and left %s", finalized, planIDs(plan), h.capability.destroys, h.workspace.evidence)
 			}
 			same := stagedDestroy(t, h, reconciliation.StageClusters)

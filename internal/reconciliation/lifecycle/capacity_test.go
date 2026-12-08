@@ -63,7 +63,7 @@ func TestStatusShowsCapacityAndWarnsAtEightyPercent(t *testing.T) {
 		t.Fatalf("%d of %d apply invocations did not warn: %+v (%v)", just+1, operationstore.MaxApplyInvocations, status.Capacity, err)
 	}
 	h.workspace.input = &InputCapacity{Selections: 1, SelectionLimit: contexts.MaxSelectionReceipts, Revisions: 4000, RevisionLimit: 4096}
-	pristine, err := reconciliation.PristineEvidence().Bytes()
+	pristine, err := reconciliation.InitialMutationRecord().Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}

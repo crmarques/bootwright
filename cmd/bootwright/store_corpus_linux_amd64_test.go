@@ -90,8 +90,7 @@ func (r corpusRecorder) complete(id, block string, outcome reconciliation.Outcom
 
 func (r corpusRecorder) finish(operation operationstore.Operation, state reconciliation.OperationState) {
 	r.t.Helper()
-	operation.State = state
-	if err := r.store.UpdateOperation(r.ctx, operation); err != nil {
+	if err := settleOperation(r.ctx, r.store, operation.ID, state); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -379,10 +378,7 @@ var corpusShapes = map[string]corpusShape{
 			r.attempt(removal.ID, block, r.complete(removal.ID, block, reconciliation.OutcomeChanged, reconciliation.EffectCompleted, reconciliation.BlockDone))
 			r.finish(removal, reconciliation.OperationDone)
 		})
-		trimmed, err := reconciliation.Evidence{Operation: reconciliation.MutationNone, Ownership: reconciliation.OwnershipRetained}.Bytes()
-		if err != nil {
-			e.t.Fatal(err)
-		}
+		trimmed := mutationRecord(e.t, "op-"+strings.Repeat("02", 16), reconciliation.Evidence{Operation: reconciliation.MutationNone, Ownership: reconciliation.OwnershipRetained})
 		if err := os.WriteFile(filepath.Join(e.root, "contexts", "alpha", "state", "mutation.json"), trimmed, 0600); err != nil {
 			e.t.Fatal(err)
 		}

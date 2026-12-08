@@ -102,7 +102,7 @@ func TestContextRefusalsNameTheContextAndTheNextCommand(t *testing.T) {
 	})
 	t.Run("update over pending evidence whose operation record cannot be read", func(t *testing.T) {
 		r := existingRepository(t)
-		r.evidence["example"] = []byte(`{"version":1,"operation":"pending","ownership":"retained"}`)
+		r.evidence["example"] = []byte(`{"version":1,"generation":2,"operationId":"op-00112233445566778899aabbccddeeff","operation":"pending","ownership":"retained"}` + "\n")
 		r.current = map[string]contexts.CurrentOperation{"example": {}}
 		_, err := service(t, r, sourceFixture("/synthetic/input")).Update(context.Background(), contexts.UpdateRequest{Name: "example", InputDirectory: "/synthetic/input", SkipConfirmation: true})
 		want := diagnostics.Of(contexts.IncompleteOperation("example"))[0]

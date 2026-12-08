@@ -283,7 +283,7 @@ func TestPowerAdmissionGuardsNewRemovalOverPartialApplyAndExemptsRegisteredRecov
 		t.Fatalf("apply did not continue on a running machine: %+v %v", resumed, err)
 	}
 	rewriteState(t, h, path.Join(first, "status.json"), string(reconciliation.OperationDone))
-	h.workspace.evidence = []byte(`{"operation":"pending","ownership":"retained","version":1}`)
+	h.workspace.evidence = evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
 	before := slices.Clone(h.workspace.evidence)
 	mutations := h.workspace.mutations
 	_, err = h.service.Destroy(ctx, DestroyRequest{SkipConfirmation: true})

@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"slices"
 
@@ -26,7 +25,7 @@ func (s Service) SecretHolds(ctx context.Context, name string) (custody.Holds, e
 		if err != nil {
 			return err
 		}
-		raised := bytes.Equal(view.Evidence(), running)
+		raised := readsAs(view, running)
 		if index.Current == "" {
 			holds.Registering = raised
 			return nil

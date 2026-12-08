@@ -111,10 +111,7 @@ func failedApplyNaming(t *testing.T, repository *contextfs.Store, binding string
 	if err != nil {
 		t.Fatal(err)
 	}
-	published, err := evidence.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
+	published := mutationRecord(t, id, evidence)
 	effect, state, err := reconciliation.AttemptTransition(reconciliation.OutcomeFailed)
 	if err != nil {
 		t.Fatal(err)
@@ -143,8 +140,7 @@ func failedApplyNaming(t *testing.T, repository *contextfs.Store, binding string
 		if err := store.CompleteAttempt(ctx, id, "alpha", number, reconciliation.OutcomeFailed, effect, state, json.RawMessage(`{}`)); err != nil {
 			return err
 		}
-		operation.State = reconciliation.OperationFailed
-		return store.UpdateOperation(ctx, operation)
+		return settleOperation(ctx, store, id, reconciliation.OperationFailed)
 	}); err != nil {
 		t.Fatal(err)
 	}

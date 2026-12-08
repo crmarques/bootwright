@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -83,7 +82,7 @@ func TestAFailedApplyWhoseBlocksAreAllDoneIsFinalizedByTheApply(t *testing.T) {
 		if operation, _ := durableOperation(t, h); operation.ID != applied || operation.State != reconciliation.OperationDone {
 			t.Fatalf("the apply left %s %s", operation.ID, operation.State)
 		}
-		if want := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !bytes.Equal(h.workspace.evidence, want) {
+		if want := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !sameEvidence(h.workspace.evidence, want) {
 			t.Fatalf("evidence = %q, want %q", h.workspace.evidence, want)
 		}
 		if len(h.capability.applies) != applies || len(h.capability.observes) != observes || len(h.presenter.presented) != presented ||
@@ -106,7 +105,7 @@ func TestAFailedApplyWhoseBlocksAreAllDoneIsFinalizedByTheApply(t *testing.T) {
 			t.Fatalf("the apply = %+v (%v)", reported, err)
 		}
 		if operation, _ := durableOperation(t, h); operation.ID != applied || operation.State != reconciliation.OperationDone ||
-			!bytes.Equal(h.workspace.evidence, evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone)) {
+			!sameEvidence(h.workspace.evidence, evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone)) {
 			t.Fatalf("the refusal did not follow the finalization: %s under %q", operation.State, h.workspace.evidence)
 		}
 	})
@@ -151,7 +150,7 @@ func TestAFailedApplyWhoseBlocksAreAllDoneIsReplacedByARemovalOfItsWholePlan(t *
 	if removal.Verb != reconciliation.Destroy || removal.State != reconciliation.OperationDone || removal.Source != applied {
 		t.Fatalf("the removal reads %s %s from %s", removal.Verb, removal.State, removal.Source)
 	}
-	if !bytes.Equal(h.workspace.evidence, killPristine(t)) || len(h.workspace.reservations) != 0 || !slices.Contains(h.binder.released, "bind-1") {
+	if !sameEvidence(h.workspace.evidence, killPristine(t)) || len(h.workspace.reservations) != 0 || !slices.Contains(h.binder.released, "bind-1") {
 		t.Fatalf("the removal left evidence %q and reservations %v, and released %v", h.workspace.evidence, h.workspace.reservations, h.binder.released)
 	}
 	source, err := operationstore.New(h.workspace.area, h.workspace.logArea, func() time.Time { return time.Unix(0, 0) }).ReadOperation(ctx, applied)
@@ -343,7 +342,7 @@ func TestTheRecordStatesBothVerbsRefusedMatchTheirGoldens(t *testing.T) {
 			}
 			_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 			h.binder.releaseErr = nil
-			if (err != nil) != protected || bytes.Equal(h.workspace.evidence, killPristine(t)) == protected {
+			if (err != nil) != protected || sameEvidence(h.workspace.evidence, killPristine(t)) == protected {
 				t.Fatalf("the removal = %v under %q", err, h.workspace.evidence)
 			}
 			lose(h, path.Join(currentOperation(t, h), "blocks", "bravo")+"/")

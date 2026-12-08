@@ -12,10 +12,10 @@ import (
 func TestUpdateAndDeleteRefuseWithTheReasonTheRecordsGive(t *testing.T) {
 	t.Parallel()
 	const (
-		running      = `{"version":1,"operation":"pending","ownership":"retained"}` + "\n"
-		failed       = `{"version":1,"operation":"failed","ownership":"retained"}` + "\n"
-		unknown      = `{"version":1,"operation":"unknown","ownership":"retained"}` + "\n"
-		applied      = `{"version":1,"operation":"applied","ownership":"retained"}` + "\n"
+		running      = pendingEvidence
+		failed       = failedEvidence
+		unknown      = unknownEvidence
+		applied      = appliedEvidence
 		interrupted  = "context example's apply op-1 is running at read time, interrupted or between two of its transactions, and a change would alter the input it continues from"
 		owedCause    = " completed and its finalization is owed, or a later apply had not registered at read time"
 		finishes     = " --context example finishes it without effects, and an apply over a changed input then also plans the change"
@@ -30,8 +30,7 @@ func TestUpdateAndDeleteRefuseWithTheReasonTheRecordsGive(t *testing.T) {
 		return &contexts.CurrentOperation{Operation: "op-1", Verb: "apply", State: state}
 	}
 	stagedEvidence, _ := reconciliation.EvidenceFor(reconciliation.Destroy, reconciliation.OperationDone, true)
-	stagedBytes, _ := stagedEvidence.Bytes()
-	staged := string(stagedBytes)
+	staged := string(mutationOf(stagedEvidence))
 	orphan := diagnostics.Of(contexts.UnsafeDeleteWithRemediation("context example still owns realized objects; deleting it would orphan them", ""))[0].Message
 	for name, row := range map[string]struct {
 		evidence      string

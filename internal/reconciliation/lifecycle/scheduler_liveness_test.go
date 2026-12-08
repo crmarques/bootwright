@@ -229,7 +229,7 @@ func TestAnAttemptTheStoreWillNotStartEndsTheInvocation(t *testing.T) {
 				t.Fatalf("an attempt that never started is recorded: %v", records)
 			}
 			applied, _ := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationRunning, false)
-			if want, _ := applied.Bytes(); string(h.workspace.evidence) != string(want) {
+			if want := recordOf(t, applied); !sameEvidence(h.workspace.evidence, want) {
 				t.Fatalf("evidence = %q", h.workspace.evidence)
 			}
 

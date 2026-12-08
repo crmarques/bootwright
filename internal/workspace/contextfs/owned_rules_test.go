@@ -32,7 +32,7 @@ func TestTheStoreCopiesOfOwnedRulesAgreeWithTheirOwners(t *testing.T) {
 		}
 	})
 	t.Run("the pristine mutation record is the reconciliation owner's bytes", func(t *testing.T) {
-		owned, err := reconciliation.PristineEvidence().Bytes()
+		owned, err := reconciliation.InitialMutationRecord().Bytes()
 		if err != nil || !bytes.Equal(owned, []byte(pristineMutation)) {
 			t.Fatalf("the store writes %q as pristine, the owner encodes %q (%v)", pristineMutation, owned, err)
 		}

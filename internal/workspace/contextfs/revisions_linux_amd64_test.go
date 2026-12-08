@@ -160,8 +160,8 @@ func TestInputCleanupSyncFailureKeepsDurableSelection(t *testing.T) {
 func TestInputCleanupPreservesProtectedRevisions(t *testing.T) {
 	t.Parallel()
 	for _, evidence := range []string{
-		"{\"version\":1,\"operation\":\"applied\",\"ownership\":\"retained\"}\n",
-		"{\"version\":1,\"operation\":\"pending\",\"ownership\":\"none\"}\n",
+		mutationJSON("applied", "retained"),
+		mutationJSON("pending", "none"),
 		"{\"version\":2,\"operation\":\"none\",\"ownership\":\"none\"}\n",
 	} {
 		t.Run(evidence, func(t *testing.T) {
@@ -191,7 +191,7 @@ func TestFailedPublicationRemovesItsRevision(t *testing.T) {
 		t.Run(fmt.Sprintf("%s-%d", target.point, target.occurrence), func(t *testing.T) {
 			store, sources := fixture(t)
 			record := publish(t, store, "example", sources)
-			writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte("{\"version\":1,\"operation\":\"applied\",\"ownership\":\"retained\"}\n"))
+			writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte(mutationJSON("applied", "retained")))
 			before, err := os.ReadDir(revisionDirectory(store, record))
 			if err != nil {
 				t.Fatal(err)
@@ -304,7 +304,7 @@ func TestInputCleanupRevalidatesSelectionAndEvidenceBeforeUnlink(t *testing.T) {
 					return os.WriteFile(registryPath, oldRegistry, 0600)
 				}
 				path := filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json")
-				return os.WriteFile(path, []byte("{\"version\":1,\"operation\":\"pending\",\"ownership\":\"none\"}\n"), 0600)
+				return os.WriteFile(path, []byte(mutationJSON("pending", "none")), 0600)
 			}
 			expectState(t, replaceInput(store, record, sources))
 			store.fail = nil
@@ -351,7 +351,7 @@ func TestAProtectedContextAtTheRevisionBoundRefusesTheUpdate(t *testing.T) {
 	t.Parallel()
 	store, sources := fixture(t)
 	record := publish(t, store, "example", sources)
-	writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte("{\"version\":1,\"operation\":\"applied\",\"ownership\":\"retained\"}\n"))
+	writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte(mutationJSON("applied", "retained")))
 	for index := range maxRevisions - 1 {
 		name := fmt.Sprintf("rev-%032x", index)
 		if err := os.Mkdir(filepath.Join(revisionDirectory(store, record), name), 0700); err != nil {

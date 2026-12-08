@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -401,7 +400,7 @@ func TestALostBindingLeavesARemovalWhoseBlocksAreAllDoneToItsDestroy(t *testing.
 				t.Fatalf("the destroy = %+v, %+v (%v)", result, diagnostics.Of(err), err)
 			}
 			requireRecordedWithEveryBlockDone(t, h, reconciliation.Destroy, reconciliation.OperationDone)
-			if !bytes.Equal(h.workspace.evidence, killPristine(t)) || len(h.workspace.reservations) != 0 {
+			if !sameEvidence(h.workspace.evidence, killPristine(t)) || len(h.workspace.reservations) != 0 {
 				t.Fatalf("the destroy left evidence %q and reservations %v", h.workspace.evidence, h.workspace.reservations)
 			}
 			if len(h.capability.destroys) != destroys || len(h.capability.observes) != observes || len(h.presenter.presented) != presented {

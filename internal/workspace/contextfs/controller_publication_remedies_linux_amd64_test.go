@@ -119,7 +119,7 @@ func TestAnUnknownControllerPublicationNamesTheDeletionThatMetIt(t *testing.T) {
 		if err := tx.Reserve(ctx, checkpointClaim); err != nil {
 			return err
 		}
-		return tx.PublishEvidence(ctx, []byte(`{"version":1,"operation":"unknown","ownership":"retained"}`))
+		return tx.PublishEvidence(ctx, []byte(mutationJSON("unknown", "retained")))
 	}); err != nil {
 		t.Fatalf("the reservation failed: %+v", diagnostics.Of(err))
 	}

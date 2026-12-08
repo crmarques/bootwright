@@ -1,5 +1,7 @@
 {
   "version": 1,
+  "generation": 2,
+  "operationId": "op-0123456789abcdef0123456789abcdef",
   "operation": "pending",
   "ownership": "retained"
 }

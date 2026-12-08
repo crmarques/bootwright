@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -108,7 +107,7 @@ func TestAnAbandonedEnrollmentLetsTheDestroyCompleteWithoutReachingItsHost(t *te
 	}) {
 		t.Fatalf("abandoned block = %+v", result.Blocks)
 	}
-	if !bytes.Equal(h.workspace.evidence, pristineEvidence(t)) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+	if !sameEvidence(h.workspace.evidence, pristineEvidence(t)) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 		t.Fatalf("completed abandonment left evidence %s, released %v", h.workspace.evidence, h.binder.released)
 	}
 }
@@ -196,7 +195,7 @@ func TestAnAbandoningDestroyDefersNoOtherEnrollmentProof(t *testing.T) {
 	if err != nil || finished == nil || finished.Receipt.State != "done" || !slices.Equal(h.capability.destroys, []string{"artifact", "provider"}) {
 		t.Fatalf("abandoning both = %+v, %v, effects = %v", finished, err, h.capability.destroys)
 	}
-	if !bytes.Equal(h.workspace.evidence, pristineEvidence(t)) {
+	if !sameEvidence(h.workspace.evidence, pristineEvidence(t)) {
 		t.Fatalf("completed abandonment left evidence %s", h.workspace.evidence)
 	}
 }

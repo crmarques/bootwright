@@ -91,7 +91,7 @@ func (s engine) register(ctx context.Context, tx Transaction, store OperationSto
 		operation.Replaces = decided.basis.operation
 	}
 	if decided.verb == reconciliation.Destroy {
-		if err := s.raise(ctx, tx, reconciliation.Destroy, record); err != nil {
+		if err := s.raise(ctx, tx, reconciliation.Destroy, operation.ID, record); err != nil {
 			return fail(err)
 		}
 	}
@@ -128,7 +128,7 @@ func (s engine) resume(ctx context.Context, tx Transaction, store OperationStore
 	}
 	err = record.survey(ctx, store)
 	if err == nil {
-		err = s.raise(ctx, tx, operation.Verb, record)
+		err = s.raise(ctx, tx, operation.Verb, operation.ID, record)
 	}
 	rebound := len(decided.rebound) != 0 && (!slices.Equal(operation.Bindings, decided.operation.Bindings) || !maps.Equal(operation.Rebound, decided.operation.Rebound))
 	if err == nil && (rebound || operation.State != reconciliation.OperationRunning) {

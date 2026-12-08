@@ -122,7 +122,7 @@ func TestContextConfigurationMatchesItsGolden(t *testing.T) {
 // Machine (B829).
 func TestTheOrphanedDeletionInventoryGolden(t *testing.T) {
 	r := existingRepository(t)
-	r.evidence["example"] = []byte(`{"version":1,"operation":"applied","ownership":"retained"}`)
+	r.evidence["example"] = []byte(appliedEvidence)
 	r.reservations = map[string][]string{"example": {"bmc:192.0.2.1:8000/1", "libvirt-domain:bootwright-example-rhel-01", "media:rhel-9.iso",
 		"path:/srv/artifacts/private/sno", "path:/var/lib/bootwright-hosted/example/clusters/compact", "path:/var/lib/bootwright-hosted/example/clusters/sno"}}
 	r.workAreas = map[string][]contexts.WorkArea{"example": {
@@ -157,7 +157,7 @@ func TestTheOrphanedDeletionInventoryGolden(t *testing.T) {
 
 func TestTheOrphanRefusalListsSixtyFourObjects(t *testing.T) {
 	r := existingRepository(t)
-	r.evidence["example"] = []byte(`{"version":1,"operation":"applied","ownership":"retained"}`)
+	r.evidence["example"] = []byte(appliedEvidence)
 	owned := make([]contexts.OwnedObject, 70)
 	for index := range owned {
 		owned[index] = contexts.OwnedObject{
@@ -191,7 +191,7 @@ func TestTheOrphanRefusalListsSixtyFourObjects(t *testing.T) {
 
 func TestTheAbandonedListConfirmedIsTheListDeleted(t *testing.T) {
 	r := existingRepository(t)
-	r.evidence["example"] = []byte(`{"version":1,"operation":"applied","ownership":"retained"}`)
+	r.evidence["example"] = []byte(appliedEvidence)
 	r.owned = map[string][]contexts.OwnedObject{"example": {{Kind: "Machine", Name: "fixture", Life: "unproved"}}}
 	r.confirming = func() {
 		r.owned["example"][0].Life = "retained"

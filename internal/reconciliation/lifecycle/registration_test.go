@@ -269,7 +269,7 @@ func TestAFailedEvidencePublicationBindsNothing(t *testing.T) {
 				t.Fatalf("the apply bound %d, claimed the host %d times, reserved %v and left %q %v",
 					h.binder.issued, h.workspace.binds, h.workspace.reservations, current, directories)
 			}
-			if len(h.capability.applies) != 0 || !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+			if len(h.capability.applies) != 0 || !sameEvidence(h.workspace.evidence, killPristine(t)) {
 				t.Fatalf("the apply ran %v and left evidence %q", h.capability.applies, h.workspace.evidence)
 			}
 		})
@@ -290,7 +290,7 @@ func TestARegistrationThatProvablyFailedRestoresTheEvidence(t *testing.T) {
 		if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 			t.Fatal("an interrupted registration reported success")
 		}
-		if !bytes.Equal(h.workspace.evidence, killPristine(t)) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+		if !sameEvidence(h.workspace.evidence, killPristine(t)) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 			t.Fatalf("evidence %q, released %v", h.workspace.evidence, h.binder.released)
 		}
 	})
@@ -304,7 +304,7 @@ func TestARegistrationThatProvablyFailedRestoresTheEvidence(t *testing.T) {
 		if current != "" || len(directories) != 0 {
 			t.Fatalf("the apply left %q %v", current, directories)
 		}
-		if !bytes.Equal(h.workspace.evidence, killPristine(t)) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+		if !sameEvidence(h.workspace.evidence, killPristine(t)) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 			t.Fatalf("evidence %q, released %v", h.workspace.evidence, h.binder.released)
 		}
 	})
@@ -317,7 +317,7 @@ func TestARegistrationThatProvablyFailedRestoresTheEvidence(t *testing.T) {
 		if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 			t.Fatal("an interrupted registration reported success")
 		}
-		if applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !bytes.Equal(h.workspace.evidence, applied) {
+		if applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !sameEvidence(h.workspace.evidence, applied) {
 			t.Fatalf("evidence = %q, want %q", h.workspace.evidence, applied)
 		}
 		if len(h.binder.released) != 0 {
@@ -338,7 +338,7 @@ func TestARegistrationThatProvablyFailedRestoresTheEvidence(t *testing.T) {
 		if record, _ := durableOperation(t, h); record.State != reconciliation.OperationFailed {
 			t.Fatalf("the resolution left the apply %s", record.State)
 		}
-		if failed := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationFailed); !bytes.Equal(h.workspace.evidence, failed) {
+		if failed := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationFailed); !sameEvidence(h.workspace.evidence, failed) {
 			t.Fatalf("evidence = %q, want %q", h.workspace.evidence, failed)
 		}
 	})
@@ -363,7 +363,7 @@ func TestAnApplyInterruptedBeforeItRegistersGivesBackWhatItRaised(t *testing.T) 
 		t.Fatal("an interrupted apply reported success")
 	}
 	current, _ := operations(t, h.workspace)
-	if current != "" || !slices.Equal(h.binder.released, []string{"bind-1"}) || !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+	if current != "" || !slices.Equal(h.binder.released, []string{"bind-1"}) || !sameEvidence(h.workspace.evidence, killPristine(t)) {
 		t.Fatalf("the interrupted apply left %q, released %v under evidence %q", current, h.binder.released, h.workspace.evidence)
 	}
 }
@@ -386,7 +386,7 @@ func TestAFailedRestorationIsReportedBesideItsCause(t *testing.T) {
 		reported[1].Message != "the evidence could not be restored" {
 		t.Fatalf("the apply failed with %+v (%v)", reported, err)
 	}
-	if running := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning); !bytes.Equal(h.workspace.evidence, running) {
+	if running := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning); !sameEvidence(h.workspace.evidence, running) {
 		t.Fatalf("evidence = %q, want %q", h.workspace.evidence, running)
 	}
 }
@@ -406,7 +406,7 @@ func TestAFailedRegistrationWithReservationsKeepsItsEvidence(t *testing.T) {
 		t.Fatal("an interrupted registration reported success")
 	}
 	running := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
-	if !bytes.Equal(h.workspace.evidence, running) || len(h.workspace.reservations) == 0 || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+	if !sameEvidence(h.workspace.evidence, running) || len(h.workspace.reservations) == 0 || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 		t.Fatalf("evidence %q, reservations %v, released %v", h.workspace.evidence, h.workspace.reservations, h.binder.released)
 	}
 	delete(h.workspace.area.fail, plan)
@@ -415,7 +415,7 @@ func TestAFailedRegistrationWithReservationsKeepsItsEvidence(t *testing.T) {
 	if err != nil || !result.Settled || result.Recovered != RecoveredRelease {
 		t.Fatalf("the destroy = %+v (%v)", result, err)
 	}
-	if len(h.workspace.reservations) != 0 || !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+	if len(h.workspace.reservations) != 0 || !sameEvidence(h.workspace.evidence, killPristine(t)) {
 		t.Fatalf("the destroy left %v under evidence %q", h.workspace.reservations, h.workspace.evidence)
 	}
 }
@@ -453,7 +453,7 @@ func TestARegistrationThatMayHaveHappenedKeepsItsBinding(t *testing.T) {
 			if len(h.binder.released) != 0 {
 				t.Fatalf("released %v beside %s", h.binder.released, stranded)
 			}
-			if running := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning); !bytes.Equal(h.workspace.evidence, running) {
+			if running := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning); !sameEvidence(h.workspace.evidence, running) {
 				t.Fatalf("evidence = %q, want %q", h.workspace.evidence, running)
 			}
 			result, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
@@ -505,7 +505,7 @@ func TestAContinuationProjectsBeforeItsFirstEffect(t *testing.T) {
 	if err != nil || result.Receipt.State != "done" {
 		t.Fatalf("the continuation = %+v (%v)", result, err)
 	}
-	if running := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning); !bytes.Equal(observed, running) {
+	if running := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning); !sameEvidence(observed, running) {
 		t.Fatalf("the first effect ran under evidence %q, want %q", observed, running)
 	}
 }
@@ -636,7 +636,7 @@ func TestADestroyReleasesWhatAnInterruptedRegistrationLeft(t *testing.T) {
 			if err != nil || !result.Settled || result.Recovered != RecoveredRelease || result.Receipt.Operation != "none" || result.Receipt.State != "done" {
 				t.Fatalf("the destroy = %+v (%v)", result, err)
 			}
-			if len(h.presenter.presented) != 0 || len(h.workspace.reservations) != 0 || !bytes.Equal(h.workspace.evidence, pristine) {
+			if len(h.presenter.presented) != 0 || len(h.workspace.reservations) != 0 || !sameEvidence(h.workspace.evidence, pristine) {
 				t.Fatalf("the destroy presented %d plans and left %v under evidence %q",
 					len(h.presenter.presented), h.workspace.reservations, h.workspace.evidence)
 			}
@@ -668,7 +668,7 @@ func TestADestroyReleaseRefusesWhenTheEvidenceMovedBeforeIt(t *testing.T) {
 	}
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 	requireContextChanged(t, err, "destroy", "it was planned from no operation, and the context now holds no operation with different mutation evidence")
-	if len(h.workspace.reservations) == 0 || !bytes.Equal(h.workspace.evidence, running) || slices.Contains(h.binder.released, stranded) {
+	if len(h.workspace.reservations) == 0 || !sameEvidence(h.workspace.evidence, running) || slices.Contains(h.binder.released, stranded) {
 		t.Fatalf("the refused destroy left %v under evidence %q, released %v", h.workspace.reservations, h.workspace.evidence, h.binder.released)
 	}
 }
@@ -689,7 +689,7 @@ func TestADestroyReleaseRefusesWhenAnOperationRegisteredBeforeIt(t *testing.T) {
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 	registered := currentOperation(t, h)
 	requireContextChanged(t, err, "destroy", "it was planned from no operation, and the context now holds operation "+registered+" (running)")
-	if record, _ := durableOperation(t, h); record.State != reconciliation.OperationRunning || !bytes.Equal(h.workspace.evidence, running) {
+	if record, _ := durableOperation(t, h); record.State != reconciliation.OperationRunning || !sameEvidence(h.workspace.evidence, running) {
 		t.Fatalf("the refused destroy left %s under evidence %q", record.State, h.workspace.evidence)
 	}
 }
@@ -733,7 +733,7 @@ func TestConcurrentFreshAppliesThatBothFailLeaveNothingRaised(t *testing.T) {
 	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 	requireContextChanged(t, err, "apply", "it was planned from no operation, and the context now holds no operation with different mutation evidence")
 	requireRefusedRegistration(t, h, "", 0)
-	if !bytes.Equal(h.workspace.evidence, killPristine(t)) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+	if !sameEvidence(h.workspace.evidence, killPristine(t)) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 		t.Fatalf("both refusals left evidence %q, released %v", h.workspace.evidence, h.binder.released)
 	}
 }
@@ -845,14 +845,14 @@ func TestAFreshApplyWhoseClaimFailedRestoresTheEvidenceItsDirectoryMayHold(t *te
 				if err != nil || result.Receipt.State != "done" || currentOperation(t, h) != first || len(h.binder.released) != 0 {
 					t.Fatalf("the apply = %+v (%v), released %v", result, err, h.binder.released)
 				}
-				if applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !bytes.Equal(h.workspace.evidence, applied) {
+				if applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !sameEvidence(h.workspace.evidence, applied) {
 					t.Fatalf("evidence = %q, want %q", h.workspace.evidence, applied)
 				}
 				return
 			}
 			requireContextChanged(t, err, "apply", "it was planned from no operation, and the context now holds no operation with different mutation evidence")
 			requireRefusedRegistration(t, h, "", 0)
-			if !bytes.Equal(h.workspace.evidence, killPristine(t)) || h.binder.issued != 1 || !slices.Equal(h.binder.released, []string{"bind-1"}) ||
+			if !sameEvidence(h.workspace.evidence, killPristine(t)) || h.binder.issued != 1 || !slices.Equal(h.binder.released, []string{"bind-1"}) ||
 				len(h.workspace.reservations) != 0 {
 				t.Fatalf("both failures left evidence %q and reservations %v, bound %d and released %v",
 					h.workspace.evidence, h.workspace.reservations, h.binder.issued, h.binder.released)
@@ -883,7 +883,7 @@ func TestABindingListingThatFailsRefusesOnlyWhatReopensABinding(t *testing.T) {
 	idle.workspace.evidence = evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
 	idle.workspace.reservations = reservationOf("alpha")
 	settled, err := idle.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
-	if err != nil || !settled.Settled || len(idle.workspace.reservations) != 0 || !bytes.Equal(idle.workspace.evidence, killPristine(t)) {
+	if err != nil || !settled.Settled || len(idle.workspace.reservations) != 0 || !sameEvidence(idle.workspace.evidence, killPristine(t)) {
 		t.Fatalf("the destroy = %+v (%v) left %v under evidence %q", settled, err, idle.workspace.reservations, idle.workspace.evidence)
 	}
 }
@@ -909,14 +909,14 @@ func TestAnApplyWhoseBindingAnUnclaimedReleaseTookRefuses(t *testing.T) {
 	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 	requireContextChanged(t, err, "apply", "it was planned from no operation, and the context now holds no operation with different mutation evidence")
 	requireRefusedRegistration(t, h, "", 0)
-	if !slices.Contains(h.binder.released, "bind-1") || !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+	if !slices.Contains(h.binder.released, "bind-1") || !sameEvidence(h.workspace.evidence, killPristine(t)) {
 		t.Fatalf("released %v under evidence %q", h.binder.released, h.workspace.evidence)
 	}
 }
 
-// Evidence bytes are no token: another fresh apply's protection raises the
-// same bytes the release lowered. Only the directory it claims tells the two
-// apart, so the apply refuses on that claim and leaves the evidence to it.
+// A release and another claim that leave the very record the apply raised,
+// which generations rule out, still leave the directory it claimed: the
+// listing proof refuses on that claim and leaves the evidence to it.
 func TestAnApplyRefusesWhenAnotherClaimRaisedTheEvidenceAgain(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -928,10 +928,11 @@ func TestAnApplyRefusesWhenAnotherClaimRaisedTheEvidenceAgain(t *testing.T) {
 			return
 		}
 		h.workspace.beforeMutation = nil
+		raised := slices.Clone(h.workspace.evidence)
 		if result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil || !result.Settled {
 			t.Fatalf("the destroy = %+v (%v)", result, err)
 		}
-		h.workspace.evidence = slices.Clone(running)
+		h.workspace.evidence = raised
 		if err := operationstore.New(h.workspace.area, h.workspace.logArea, killClock).Claim(ctx, "op-"+strings.Repeat("0f", 16), reconciliation.Plan{}); err != nil {
 			t.Fatal(err)
 		}
@@ -939,7 +940,7 @@ func TestAnApplyRefusesWhenAnotherClaimRaisedTheEvidenceAgain(t *testing.T) {
 	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 	requireContextChanged(t, err, "apply", "it was planned from no operation, and the context now holds no operation with an operation claimed since it was read")
 	requireRefusedRegistration(t, h, "", 0)
-	if !slices.Contains(h.binder.released, "bind-1") || !bytes.Equal(h.workspace.evidence, running) {
+	if !slices.Contains(h.binder.released, "bind-1") || !sameEvidence(h.workspace.evidence, running) {
 		t.Fatalf("released %v under evidence %q", h.binder.released, h.workspace.evidence)
 	}
 }
@@ -966,13 +967,14 @@ func TestAnApplyRefusesWhenReclaimsAndNewerClaimsKeepTheCount(t *testing.T) {
 			return
 		}
 		h.workspace.beforeMutation = nil
+		raised := slices.Clone(h.workspace.evidence)
 		if result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil || result.Recovered != RecoveredRelease {
 			t.Fatalf("the destroy = %+v (%v)", result, err)
 		}
 		if _, directories := operations(t, h.workspace); len(directories) != 0 {
 			t.Fatalf("the release kept the claims %v", directories)
 		}
-		h.workspace.evidence = slices.Clone(running)
+		h.workspace.evidence = raised
 		for _, claim := range []string{"0c", "0d"} {
 			if err := store.Claim(ctx, "op-"+strings.Repeat(claim, 16), reconciliation.Plan{}); err != nil {
 				t.Fatal(err)
@@ -982,7 +984,7 @@ func TestAnApplyRefusesWhenReclaimsAndNewerClaimsKeepTheCount(t *testing.T) {
 	_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 	requireContextChanged(t, err, "apply", "it was planned from no operation, and the context now holds no operation with an operation claimed since it was read")
 	requireRefusedRegistration(t, h, "", 0)
-	if !slices.Contains(h.binder.released, "bind-1") || !bytes.Equal(h.workspace.evidence, running) {
+	if !slices.Contains(h.binder.released, "bind-1") || !sameEvidence(h.workspace.evidence, running) {
 		t.Fatalf("released %v under evidence %q", h.binder.released, h.workspace.evidence)
 	}
 }
@@ -1010,7 +1012,7 @@ func TestRefusedFreshAppliesReclaimTheirClaims(t *testing.T) {
 		if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 			t.Fatal("an apply whose binding failed reported success")
 		}
-		if _, directories := operations(t, h.workspace); len(directories) != operationstore.MaxOperations-short || !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+		if _, directories := operations(t, h.workspace); len(directories) != operationstore.MaxOperations-short || !sameEvidence(h.workspace.evidence, killPristine(t)) {
 			t.Fatalf("the refused apply left %d directories under evidence %q", len(directories), h.workspace.evidence)
 		}
 	}
@@ -1047,7 +1049,7 @@ func TestAFreshApplyRefusesAtItsClaimWhenTheAreaCannotHoldItsFirstPass(t *testin
 	if current, directories := operations(t, h.workspace); current != "" || !slices.Equal(directories, []string{"retained"}) {
 		t.Fatalf("the refused apply left operation %q and directories %v", current, directories)
 	}
-	if !bytes.Equal(h.workspace.evidence, killPristine(t)) || len(h.binder.bound) != 0 || len(h.capability.applies) != 0 {
+	if !sameEvidence(h.workspace.evidence, killPristine(t)) || len(h.binder.bound) != 0 || len(h.capability.applies) != 0 {
 		t.Fatalf("the refused apply left evidence %q, bound %v and applied %v", h.workspace.evidence, h.binder.bound, h.capability.applies)
 	}
 	delete(h.workspace.area.files, "retained/record-0")
@@ -1461,7 +1463,7 @@ func TestARemovalTheAreaCannotHoldRefusesAtItsRegistration(t *testing.T) {
 	if now, after := operations(t, h.workspace); now != current || !slices.Equal(slices.DeleteFunc(after, func(name string) bool { return name == "filled" }), directories) {
 		t.Fatalf("the refused removal left operation %q and directories %v, want %q and %v", now, after, current, directories)
 	}
-	if !bytes.Equal(h.workspace.evidence, applied) || len(h.binder.released) != 0 || !slices.Equal(h.binder.bound, bound) || len(h.capability.destroys) != 0 {
+	if !sameEvidence(h.workspace.evidence, applied) || len(h.binder.released) != 0 || !slices.Equal(h.binder.bound, bound) || len(h.capability.destroys) != 0 {
 		t.Fatalf("the refused removal left evidence %q, released %v, bound %v and removed %v", h.workspace.evidence, h.binder.released, h.binder.bound, h.capability.destroys)
 	}
 	delete(h.workspace.area.files, "filled/record-0")
@@ -1490,7 +1492,7 @@ func TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheDirectoryBound(t *testing
 	if current, directories := operations(t, h.workspace); current != "" || len(directories) != operationstore.MaxOperations-short {
 		t.Fatalf("the refused apply left operation %q and %d directories", current, len(directories))
 	}
-	if !bytes.Equal(h.workspace.evidence, killPristine(t)) || len(h.binder.bound) != 0 || len(h.capability.applies) != 0 {
+	if !sameEvidence(h.workspace.evidence, killPristine(t)) || len(h.binder.bound) != 0 || len(h.capability.applies) != 0 {
 		t.Fatalf("the refused apply left evidence %q, bound %v and applied %v", h.workspace.evidence, h.binder.bound, h.capability.applies)
 	}
 	delete(h.workspace.area.directories, "retained-0")
@@ -1564,7 +1566,7 @@ func TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheByteBound(t *testing.T) {
 	if current, directories := operations(t, h.workspace); current != "" || !slices.Equal(directories, []string{"filled"}) {
 		t.Fatalf("the refused apply left operation %q and directories %v", current, directories)
 	}
-	if !bytes.Equal(h.workspace.evidence, killPristine(t)) || len(h.binder.bound) != 0 || len(h.capability.applies) != 0 {
+	if !sameEvidence(h.workspace.evidence, killPristine(t)) || len(h.binder.bound) != 0 || len(h.capability.applies) != 0 {
 		t.Fatalf("the refused apply left evidence %q, bound %v and applied %v", h.workspace.evidence, h.binder.bound, h.capability.applies)
 	}
 	area.files["filled/output"] = area.files["filled/output"][1:]
@@ -1633,7 +1635,7 @@ func TestARegistrationReclaimsWhatRefusedAppliesKeptBesideAnUnownedReservation(t
 		if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 			t.Fatal("an apply whose binding failed reported success")
 		}
-		if _, directories := operations(t, h.workspace); len(directories) != retained+attempt || !bytes.Equal(h.workspace.evidence, running) {
+		if _, directories := operations(t, h.workspace); len(directories) != retained+attempt || !sameEvidence(h.workspace.evidence, running) {
 			t.Fatalf("refused apply %d left %d directories under evidence %q", attempt, len(directories), h.workspace.evidence)
 		}
 	}
@@ -1681,7 +1683,7 @@ func TestAnApplyOverACompletedDestroyRefusesWhenAFinalizationTookItsBinding(t *t
 	requireContextChanged(t, err, "apply", "it was planned from operation "+removal+" (done), "+
 		"and the context now holds operation "+removal+" (done) with different mutation evidence")
 	requireRefusedRegistration(t, h, removal, 1, recorded...)
-	if !slices.Contains(h.binder.released, "bind-2") || !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+	if !slices.Contains(h.binder.released, "bind-2") || !sameEvidence(h.workspace.evidence, killPristine(t)) {
 		t.Fatalf("released %v under evidence %q", h.binder.released, h.workspace.evidence)
 	}
 }
@@ -1734,7 +1736,7 @@ func TestARemovalWhosePublicationFailedCollectsNothing(t *testing.T) {
 		})
 		_, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
 		requireIncompleteRemoval(t, diagnostics.Of(err), err)
-		if bytes.Equal(h.workspace.evidence, pristine) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+		if sameEvidence(h.workspace.evidence, pristine) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 			t.Fatalf("the removal left evidence %q, released %v beside %s", h.workspace.evidence, h.binder.released, stranded)
 		}
 	})
@@ -1764,7 +1766,7 @@ type pristineFailing struct {
 }
 
 func (tx pristineFailing) PublishEvidence(ctx context.Context, data []byte) error {
-	if bytes.Equal(data, tx.pristine) {
+	if sameEvidence(data, tx.pristine) {
 		return tx.err
 	}
 	return tx.Transaction.PublishEvidence(ctx, data)
@@ -1797,7 +1799,7 @@ func TestADestroyOverUnindexedRecordsRefuses(t *testing.T) {
 		},
 		"failed evidence": {
 			verb: reconciliation.Apply, state: reconciliation.OperationFailed, reserved: true,
-			named: "the mutation evidence reads failed and retained", remedy: orphanedDeletion,
+			named: "the mutation evidence reads failed and retained for " + fixtureOperation, remedy: orphanedDeletion,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1889,7 +1891,7 @@ func TestADestroyThatSettlesBesideAnIdleClaimReclaimsIt(t *testing.T) {
 				if err != nil || !result.Settled || result.Recovered != "" || h.workspace.mutations != mutations+transactions {
 					t.Fatalf("the destroy = %+v (%v) after %d transactions, want %d", result, err, h.workspace.mutations-mutations, transactions)
 				}
-				if now, found := operations(t, h.workspace); now != current || !slices.Equal(found, recorded) || !bytes.Equal(h.workspace.evidence, killPristine(t)) {
+				if now, found := operations(t, h.workspace); now != current || !slices.Equal(found, recorded) || !sameEvidence(h.workspace.evidence, killPristine(t)) {
 					t.Fatalf("the settling destroy left %s %v under evidence %s, want %s %v", now, found, h.workspace.evidence, current, recorded)
 				}
 			}
@@ -1922,7 +1924,7 @@ func TestADestroyThatSettlesKeepsIdleClaimsUnderEvidenceRaisedSince(t *testing.T
 	if err != nil || !result.Settled || result.Recovered != "" || h.workspace.mutations != 1 {
 		t.Fatalf("the destroy = %+v (%v) after %d transactions", result, err, h.workspace.mutations)
 	}
-	if _, found := operations(t, h.workspace); !slices.Equal(found, []string{idle, newer}) || !bytes.Equal(h.workspace.evidence, running) {
+	if _, found := operations(t, h.workspace); !slices.Equal(found, []string{idle, newer}) || !sameEvidence(h.workspace.evidence, running) {
 		t.Fatalf("the settling destroy left %v under evidence %s", found, h.workspace.evidence)
 	}
 }
@@ -2071,5 +2073,47 @@ func TestTheRemovalOfTheLargestApplyFreezesItsGatesWithinItsRoom(t *testing.T) {
 	}
 	if kept, want := room.Bytes-operationstore.ReservedBytes, 2*(int64(len(encoded))+int64(len(frozen.Blocks))*operationstore.FirstPassBlockBytes); kept < want {
 		t.Fatalf("the apply keeps %d bytes for its removals, and the frozen removal and its replacement take %d", kept, want)
+	}
+}
+
+// The running evidence a fresh apply raises names the operation it claimed,
+// and its re-proof compares that exact record: a release and a later raise
+// for the same operation leave the same state, operation and directories but
+// another generation, so the apply refuses and leaves the newer record.
+func TestAnApplyRefusesWhenItsRaisedRecordWasRepublished(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newHarness(t, "alpha")
+	start := h.workspace.mutations
+	var republished []byte
+	h.workspace.beforeMutation = func() {
+		if h.workspace.mutations != start+1 {
+			return
+		}
+		h.workspace.beforeMutation = nil
+		raised, readable := reconciliation.ReadMutationRecord(h.workspace.evidence)
+		if _, directories := operations(t, h.workspace); !readable || raised.Evidence() != (reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained}) ||
+			!slices.Equal(directories, []string{raised.OperationID}) {
+			t.Fatalf("the raise left %q beside %v", h.workspace.evidence, directories)
+		}
+		released, err := raised.Advance("", reconciliation.PristineEvidence())
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := released.Advance(raised.OperationID, raised.Evidence())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if republished, err = again.Bytes(); err != nil {
+			t.Fatal(err)
+		}
+		h.workspace.evidence = slices.Clone(republished)
+	}
+	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
+		t.Fatal("the apply registered over a republished record")
+	}
+	requireRefusedRegistration(t, h, "", 0)
+	if !bytes.Equal(h.workspace.evidence, republished) {
+		t.Fatalf("the refused apply restored %q over the newer record %q", h.workspace.evidence, republished)
 	}
 }

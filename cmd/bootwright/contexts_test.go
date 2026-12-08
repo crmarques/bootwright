@@ -595,7 +595,7 @@ func TestProtectedContextCannotBeDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	mutation := filepath.Join(root, "contexts", "alpha", "state", "mutation.json")
-	if err := os.WriteFile(mutation, []byte(`{"version":1,"operation":"failed","ownership":"retained"}`), 0600); err != nil {
+	if err := os.WriteFile(mutation, failedRecord(t), 0600); err != nil {
 		t.Fatal(err)
 	}
 	contextRun(t, services, 1, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
@@ -740,7 +740,7 @@ func TestAnIdenticalReimportOverACompletedApplyPublishesNothing(t *testing.T) {
 	services, repository, input, root := contextFixture(t)
 	contextRun(t, services, 0, "context", "init", "--name", "alpha", "--input-dir", input)
 	mutation := filepath.Join(root, "contexts", "alpha", "state", "mutation.json")
-	if err := os.WriteFile(mutation, []byte(`{"version":1,"operation":"applied","ownership":"retained"}`+"\n"), 0600); err != nil {
+	if err := os.WriteFile(mutation, appliedRecord(t), 0600); err != nil {
 		t.Fatal(err)
 	}
 	before := stateFingerprint(t, root)

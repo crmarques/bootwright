@@ -27,10 +27,7 @@ func retainedFixture(t *testing.T) (*Store, contexts.Record, contexts.Record) {
 	ctx := context.Background()
 	store, sources := fixture(t)
 	retained := publish(t, store, "example", sources)
-	pending, err := reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained}.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
+	pending := mutationBytes(t, reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained})
 	if err := store.MutateLifecycle(ctx, "example", func(tx lifecycle.Transaction) error {
 		return tx.PublishEvidence(ctx, pending)
 	}); err != nil {

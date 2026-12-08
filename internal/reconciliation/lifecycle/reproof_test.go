@@ -275,7 +275,7 @@ func TestATransitionRefusesWhenTheOperationRecordChangedBeforeMutation(t *testin
 		if err != nil || result.Receipt.State != "done" || result.Receipt.Operation == continued {
 			t.Fatalf("the removal = %+v (%v)", result, err)
 		}
-		if !bytes.Equal(h.workspace.evidence, killPristine(t)) || h.binder.issued != 0 {
+		if !sameEvidence(h.workspace.evidence, killPristine(t)) || h.binder.issued != 0 {
 			t.Fatalf("the removal left evidence %q, issued %d", h.workspace.evidence, h.binder.issued)
 		}
 	})

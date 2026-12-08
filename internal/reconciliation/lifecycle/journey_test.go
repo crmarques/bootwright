@@ -665,8 +665,10 @@ func (v *testView) Runs() operationstore.Area {
 }
 
 func (v *testView) PublishEvidence(_ context.Context, data []byte) error {
-	if len(data) == 0 {
-		return errors.New("context mutation evidence exceeds its bounds")
+	previous, held := reconciliation.ReadMutationRecord(v.workspace.evidence)
+	next, qualified := reconciliation.ReadMutationRecord(data)
+	if !qualified || held && !previous.ImmediatelyPrecedes(next) {
+		return errors.New("context mutation record must advance exactly one generation")
 	}
 	if err := v.killed("publish evidence"); err != nil {
 		return err
@@ -1995,7 +1997,7 @@ func newTestService(t *testing.T, definitions []reconciliation.BlockDefinition, 
 	catalog := api.NewCatalog([]api.Object{api.NewObject(api.Environment, "lab", api.Value{}, api.MapValue(
 		api.FieldValue{Name: "controller", Value: api.MapValue(api.FieldValue{Name: "machineRef", Value: api.StringValue("controller")})},
 	))})
-	pristine, err := reconciliation.PristineEvidence().Bytes()
+	pristine, err := reconciliation.InitialMutationRecord().Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2080,8 +2082,8 @@ func TestFreshApplyRegistersExecutesAndPublishesEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, _ := applied.Bytes()
-	if string(h.workspace.evidence) != string(want) {
+	want := recordOf(t, applied)
+	if !sameEvidence(h.workspace.evidence, want) {
 		t.Fatalf("evidence = %q, want %q", h.workspace.evidence, want)
 	}
 	if len(h.workspace.reservations) == 0 && len(h.capability.reservations) != 0 {
@@ -2313,8 +2315,8 @@ func TestDeclinedConfirmationRegistersNothing(t *testing.T) {
 	if len(h.binder.bound) != 0 || len(h.workspace.reservations) != 0 || h.workspace.mutations != 0 {
 		t.Fatal("a declined apply bound, reserved or mutated")
 	}
-	pristine, _ := reconciliation.PristineEvidence().Bytes()
-	if string(h.workspace.evidence) != string(pristine) {
+	pristine, _ := reconciliation.InitialMutationRecord().Bytes()
+	if !sameEvidence(h.workspace.evidence, pristine) {
 		t.Fatal("a declined apply changed the context evidence")
 	}
 }
@@ -2433,8 +2435,8 @@ func TestAppliedContextRepeatsWithoutEffectAndDestroysInstead(t *testing.T) {
 	if !slices.Equal(h.capability.destroys, []string{"artifact-server-lab"}) {
 		t.Fatalf("destroyed blocks = %v", h.capability.destroys)
 	}
-	pristine, _ := reconciliation.PristineEvidence().Bytes()
-	if string(h.workspace.evidence) != string(pristine) {
+	pristine, _ := reconciliation.InitialMutationRecord().Bytes()
+	if !sameEvidence(h.workspace.evidence, pristine) {
 		t.Fatalf("a completed destroy left evidence %q", h.workspace.evidence)
 	}
 	if len(h.workspace.reservations) != 0 {
@@ -2518,8 +2520,8 @@ func TestFailedBlockLeavesTheOperationContinuable(t *testing.T) {
 		t.Fatalf("failed apply = %+v (%v)", result, err)
 	}
 	applied, _ := reconciliation.EvidenceFor(reconciliation.Apply, reconciliation.OperationFailed, false)
-	want, _ := applied.Bytes()
-	if string(h.workspace.evidence) != string(want) {
+	want := recordOf(t, applied)
+	if !sameEvidence(h.workspace.evidence, want) {
 		t.Fatalf("evidence = %q", h.workspace.evidence)
 	}
 	retried, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
@@ -3732,8 +3734,8 @@ func TestADestroyOverAnApplyThatStartedNothingCompletes(t *testing.T) {
 		t.Fatalf("a removal of nothing reached the host: destroys=%v probes=%v observes=%v",
 			h.capability.destroys, h.capability.probes, h.capability.observes)
 	}
-	pristine, _ := reconciliation.PristineEvidence().Bytes()
-	if !slices.Equal(h.workspace.evidence, pristine) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
+	pristine, _ := reconciliation.InitialMutationRecord().Bytes()
+	if !sameEvidence(h.workspace.evidence, pristine) || !slices.Equal(h.binder.released, []string{"bind-1"}) {
 		t.Fatalf("evidence = %q, released bindings = %v", h.workspace.evidence, h.binder.released)
 	}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
@@ -3997,11 +3999,8 @@ func TestAnInterruptedBlockIsRecordedUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected, err := unknown.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(h.workspace.evidence, expected) {
+	expected := recordOf(t, unknown)
+	if !sameEvidence(h.workspace.evidence, expected) {
 		t.Fatalf("evidence = %q, want %q", h.workspace.evidence, expected)
 	}
 	h.capability.hold, h.capability.errorFor = nil, nil
@@ -4184,8 +4183,8 @@ func TestStagedApplyPausesAtTheStageBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, _ := paused.Bytes()
-	if string(h.workspace.evidence) != string(want) {
+	want := recordOf(t, paused)
+	if !sameEvidence(h.workspace.evidence, want) {
 		t.Fatalf("evidence = %q, want %q", h.workspace.evidence, want)
 	}
 }
@@ -4291,8 +4290,8 @@ func TestDestroyOverAFailedApplyRemovesEveryStartedBlock(t *testing.T) {
 	if !slices.Equal(h.capability.destroys, []string{"host-cluster", "host-node", "provider-metal"}) {
 		t.Fatalf("destroyed blocks = %v, applied = %v", h.capability.destroys, h.capability.applies)
 	}
-	pristine, _ := reconciliation.PristineEvidence().Bytes()
-	if string(h.workspace.evidence) != string(pristine) {
+	pristine, _ := reconciliation.InitialMutationRecord().Bytes()
+	if !sameEvidence(h.workspace.evidence, pristine) {
 		t.Fatalf("evidence = %q", h.workspace.evidence)
 	}
 }
@@ -4437,8 +4436,8 @@ func TestDestroyOverAnInterruptedApplyResolvesThenRemoves(t *testing.T) {
 			if !slices.Equal(h.capability.destroys, []string{"alpha", "bravo"}) {
 				t.Fatalf("destroyed blocks = %v", h.capability.destroys)
 			}
-			pristine, _ := reconciliation.PristineEvidence().Bytes()
-			if !slices.Equal(h.workspace.evidence, pristine) {
+			pristine, _ := reconciliation.InitialMutationRecord().Bytes()
+			if !sameEvidence(h.workspace.evidence, pristine) {
 				t.Fatalf("evidence = %q", h.workspace.evidence)
 			}
 			if !slices.Equal(h.binder.released, []string{"bind-1"}) {
@@ -4642,7 +4641,7 @@ func TestFreshApplyRefusesWhenTheContextChangedBeforeMutation(t *testing.T) {
 	if h.binder.issued != 1 || len(h.binder.released) != 0 {
 		t.Fatalf("issued %d, released %v", h.binder.issued, h.binder.released)
 	}
-	if applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); string(h.workspace.evidence) != string(applied) {
+	if applied := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationDone); !sameEvidence(h.workspace.evidence, applied) {
 		t.Fatalf("evidence = %s, want the registered apply's %s", h.workspace.evidence, applied)
 	}
 }
@@ -4712,11 +4711,11 @@ func TestFreshApplyRefusesWhenTheInputChangedBeforeMutation(t *testing.T) {
 	if h.workspace.area.written("op-" + strings.Repeat("01", 16)) {
 		t.Fatal("a stale apply wrote operation records")
 	}
-	pristine, err := reconciliation.PristineEvidence().Bytes()
+	pristine, err := reconciliation.InitialMutationRecord().Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(h.workspace.evidence) != string(pristine) {
+	if !sameEvidence(h.workspace.evidence, pristine) {
 		t.Fatalf("a stale apply published evidence: %s", h.workspace.evidence)
 	}
 	if h.binder.issued != 0 || len(h.binder.released) != 0 {

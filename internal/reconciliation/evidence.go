@@ -2,8 +2,9 @@ package reconciliation
 
 import (
 	"bytes"
-	"encoding/json"
-	"fmt"
+	"math"
+
+	"github.com/crmarques/bootwright/internal/canonicaljson"
 )
 
 const maxEvidenceBytes = 65536
@@ -25,7 +26,7 @@ const (
 	OwnershipRetained MutationOwnership = "retained"
 )
 
-// Evidence is the closed version-1 mutation record: the guard's disposition
+// Evidence is the state pair of a mutation record: the guard's disposition
 // input, the mark of a finalization the next verb owes, and a fresh apply's
 // protection before it registers. It never permits lifecycle work.
 type Evidence struct {
@@ -46,68 +47,87 @@ func (e Evidence) Valid() bool {
 	return e.Ownership == OwnershipNone || e.Ownership == OwnershipRetained
 }
 
-func (e Evidence) Bytes() ([]byte, error) {
-	if !e.Valid() {
-		return nil, stateError("context mutation evidence is not a recognized state")
-	}
-	return fmt.Appendf(nil, "{\"version\":1,\"operation\":%q,\"ownership\":%q}\n", e.Operation, e.Ownership), nil
+const MutationRecordVersion = 1
+
+// MutationRecord is the context's mutation record. It names the operation
+// whose intent or outcome it states, even before an index names that
+// operation, and its generation tells two publications of the same state
+// apart. Neither member grants lifecycle work.
+type MutationRecord struct {
+	Version     int               `json:"version"`
+	Generation  uint64            `json:"generation"`
+	OperationID string            `json:"operationId,omitempty"`
+	Operation   MutationOperation `json:"operation"`
+	Ownership   MutationOwnership `json:"ownership"`
 }
 
-// ReadEvidence is the one reading of a mutation record the context guard
-// grants a disposition from: a single version-1 object holding the version,
-// operation and ownership members once each, in any order and spacing, with a
-// recognized state. Anything else is missing, corrupt or unsupported evidence,
-// which reads as nothing.
-func ReadEvidence(data []byte) (Evidence, bool) {
+func InitialMutationRecord() MutationRecord {
+	return MutationRecord{Version: MutationRecordVersion, Generation: 1, Operation: MutationNone, Ownership: OwnershipNone}
+}
+
+func (m MutationRecord) Evidence() Evidence {
+	return Evidence{Operation: m.Operation, Ownership: m.Ownership}
+}
+
+func (m MutationRecord) valid() bool {
+	if m.Version != MutationRecordVersion || m.Generation == 0 || !m.Evidence().Valid() {
+		return false
+	}
+	if m.OperationID == "" {
+		return m.Evidence() == PristineEvidence()
+	}
+	return ValidOperationID(m.OperationID)
+}
+
+// Advance is the record one publication after m, naming operation in
+// evidence. Restoring an earlier state advances the generation too.
+func (m MutationRecord) Advance(operation string, evidence Evidence) (MutationRecord, error) {
+	if !m.valid() || m.Generation == math.MaxUint64 {
+		return MutationRecord{}, stateError("context mutation generation cannot advance")
+	}
+	next := MutationRecord{Version: MutationRecordVersion, Generation: m.Generation + 1, OperationID: operation,
+		Operation: evidence.Operation, Ownership: evidence.Ownership}
+	if !next.valid() {
+		return MutationRecord{}, stateError("context mutation record has no valid operation and state")
+	}
+	return next, nil
+}
+
+// ImmediatelyPrecedes reports whether next is exactly one publication after m.
+func (m MutationRecord) ImmediatelyPrecedes(next MutationRecord) bool {
+	return m.valid() && next.valid() && m.Generation < math.MaxUint64 && next.Generation == m.Generation+1
+}
+
+func (m MutationRecord) Bytes() ([]byte, error) {
+	if !m.valid() {
+		return nil, stateError("context mutation record has no valid generation, operation and state")
+	}
+	return canonicaljson.Encode(m, canonicaljson.Line)
+}
+
+// ReadMutationRecord accepts only the complete canonical record, so neither
+// an operation nor a generation is ever inferred.
+func ReadMutationRecord(data []byte) (MutationRecord, bool) {
 	if len(data) == 0 || len(data) > maxEvidenceBytes {
-		return Evidence{}, false
+		return MutationRecord{}, false
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
-		return Evidence{}, false
+	var m MutationRecord
+	if err := canonicaljson.DecodeClosed(data, &m); err != nil {
+		return MutationRecord{}, false
 	}
-	seen := map[string]bool{}
-	var evidence Evidence
-	for decoder.More() {
-		token, err := decoder.Token()
-		key, ok := token.(string)
-		if err != nil || !ok || seen[key] {
-			return Evidence{}, false
-		}
-		seen[key] = true
-		if token, err = decoder.Token(); err != nil {
-			return Evidence{}, false
-		}
-		switch key {
-		case "version":
-			number, ok := token.(json.Number)
-			if !ok || string(number) != "1" {
-				return Evidence{}, false
-			}
-		case "operation":
-			operation, ok := token.(string)
-			if !ok {
-				return Evidence{}, false
-			}
-			evidence.Operation = MutationOperation(operation)
-		case "ownership":
-			ownership, ok := token.(string)
-			if !ok {
-				return Evidence{}, false
-			}
-			evidence.Ownership = MutationOwnership(ownership)
-		default:
-			return Evidence{}, false
-		}
+	written, err := m.Bytes()
+	if err != nil || !bytes.Equal(data, written) {
+		return MutationRecord{}, false
 	}
-	if token, err := decoder.Token(); err != nil || token != json.Delim('}') || len(seen) != 3 {
-		return Evidence{}, false
-	}
-	if len(bytes.TrimLeft(data[decoder.InputOffset():], " \t\r\n")) != 0 {
-		return Evidence{}, false
-	}
-	return evidence, evidence.Valid()
+	return m, true
+}
+
+// ReadEvidence is the one reading the context guard grants a disposition
+// from: the state pair of a canonical mutation record. Anything else is
+// missing, corrupt or unsupported evidence, which reads as nothing.
+func ReadEvidence(data []byte) (Evidence, bool) {
+	record, ok := ReadMutationRecord(data)
+	return record.Evidence(), ok
 }
 
 func EvidenceOwed(verb Verb, staged bool, data []byte) (bool, error) {
@@ -115,11 +135,8 @@ func EvidenceOwed(verb Verb, staged bool, data []byte) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	bytes, err := implied.Bytes()
-	if err != nil {
-		return false, err
-	}
-	return string(data) != string(bytes), nil
+	read, ok := ReadEvidence(data)
+	return !ok || read != implied, nil
 }
 
 // EvidenceFor maps an operation to the evidence its context must carry before
