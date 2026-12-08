@@ -77,14 +77,14 @@ func Run(ctx context.Context, invocation Invocation, judge Judge) Ending {
 			return Ending{Kind: Aborted, Failure: err}
 		}
 	}
-	started, gone, waited := start(command)
+	started, gone, waited, reap := start(command)
 	if err := <-started; err != nil {
 		return Ending{Kind: NotStarted}
 	}
 	childOutput.Close()
 	childInput.Close()
 	closeOutsideForks(tree)
-	run := &session{invocation: invocation, judge: judge, command: command, input: input, output: output, gone: gone, waited: waited}
+	run := &session{invocation: invocation, judge: judge, command: command, input: input, output: output, gone: gone, waited: waited, reap: reap}
 	return run.supervise(ctx)
 }
 
@@ -174,8 +174,8 @@ func closeOutsideForks(file *os.File) {
 // adapter is reaped. The kernel sends Pdeathsig when the creating thread dies,
 // not the process (syscall.SysProcAttr, https://go.dev/issue/27505), and the
 // runtime ends a thread whose locked goroutine exits.
-func start(command *exec.Cmd) (<-chan error, <-chan struct{}, <-chan error) {
-	started, exited, waited := make(chan error, 1), make(chan struct{}), make(chan error, 1)
+func start(command *exec.Cmd) (<-chan error, <-chan struct{}, <-chan error, chan<- struct{}) {
+	started, exited, waited, reap := make(chan error, 1), make(chan struct{}), make(chan error, 1), make(chan struct{})
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
@@ -185,9 +185,10 @@ func start(command *exec.Cmd) (<-chan error, <-chan struct{}, <-chan error) {
 		}
 		started <- nil
 		go observeExit(command.Process.Pid, exited)
+		<-reap
 		waited <- command.Wait()
 	}()
-	return started, exited, waited
+	return started, exited, waited, reap
 }
 
 func observeExit(pid int, exited chan<- struct{}) {
@@ -211,6 +212,8 @@ type session struct {
 	output     *os.File
 	gone       <-chan struct{}
 	waited     <-chan error
+	reap       chan<- struct{}
+	reaping    bool
 	cancelled  <-chan struct{}
 	drain      <-chan time.Time
 	timer      *time.Timer
@@ -256,6 +259,8 @@ func (s *session) supervise(ctx context.Context) Ending {
 		case <-s.gone:
 			s.gone, s.exitSeen = nil, true
 			s.killGroup()
+			s.reaping = true
+			close(s.reap)
 		case <-s.backstop:
 			s.backstop = nil
 			s.unended = s.unended || !s.exitSeen
@@ -343,7 +348,7 @@ func (s *session) stop() {
 }
 
 func (s *session) killGroup() {
-	if s.stopping && !s.groupKilled {
+	if s.stopping && !s.groupKilled && !s.reaping {
 		s.groupKilled = true
 		_ = syscall.Kill(-s.command.Process.Pid, syscall.SIGKILL)
 	}

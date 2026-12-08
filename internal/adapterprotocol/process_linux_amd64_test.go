@@ -290,3 +290,31 @@ func TestTheAdapterInheritsItsTreeLock(t *testing.T) {
 		t.Fatalf("descriptor %d is %q, want the tree lock", treeLockDescriptor, output.String())
 	}
 }
+
+// The runner kills only a group whose leader it has not reaped: once the
+// adapter is reaped its process group ID may name another group, so a stop
+// that arrives after the reap signals no group.
+func TestAStopAfterTheAdapterIsReapedSignalsNoGroup(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	script := `sleep 30 & echo $! > ` + pidFile + `; exit 0`
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	invocation := Invocation{
+		Program: "/bin/sh", Automation: t.TempDir(), StopOnBreach: true, Admission: Lifecycle,
+		Command: func(string, ...string) *exec.Cmd { return exec.Command("/bin/sh", "-c", script) },
+	}
+	time.AfterFunc(time.Second, cancel)
+	Run(ctx, invocation, stoppingJudge{cancel: cancel, drain: 3 * time.Second})
+	data, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Kill(pid, syscall.SIGKILL)
+	if err := syscall.Kill(pid, 0); err != nil {
+		t.Fatalf("a stop after the adapter was reaped signaled its group: %v", err)
+	}
+}
