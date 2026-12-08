@@ -34,7 +34,7 @@ func foreignValueReads() map[string]string {
 	return map[string]string{
 		"interfaces": nmstate, "state": nmstate, "routes": nmstate, "routes.config": nmstate, "destination": nmstate,
 		"next-hop-address": nmstate, "next-hop-interface": nmstate, "dhcp": nmstate, "autoconf": nmstate,
-		"mac-address": nmstate, "ipv4.address": nmstate, "ipv6.address": nmstate, "link-aggregation": nmstate,
+		"mac-address": nmstate, "ipv4.address": nmstate, "ipv4.forwarding": nmstate, "ipv6.address": nmstate, "link-aggregation": nmstate,
 		"link-aggregation.port": nmstate, "options": nmstate, "vlan.id": nmstate, "vlan.base-iface": nmstate,
 		"base-iface": nmstate, "bridge.port": nmstate, "dns-resolver.config.server": nmstate, "ovn": nmstate, "ovs-db": nmstate,
 		"nameResolutionRefs":         "a key the native network state may no longer carry, read only to refuse it",

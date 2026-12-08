@@ -8,6 +8,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	co "github.com/crmarques/bootwright/internal/addons/clusterobjects"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -230,5 +231,35 @@ func TestEachRevertAsksNmstateAgainThroughMaxUnavailableAndNamesALeftNode(t *tes
 				t.Fatalf("the enactment of %s names no policy matching no node: %+v", revert.Object.Name, target.Unmatched)
 			}
 		}
+	}
+}
+
+func TestTheRevertKeepsTheForwardingAMachineDeclares(t *testing.T) {
+	cluster, catalog := addressedFixture("bridge")
+	cluster = cluster.WithSpec(cluster.Spec().With("networking", mapping()))
+	objects := []api.Object{}
+	for _, o := range catalog.Objects() {
+		if o.Kind() == api.Machine && o.Name() == "machine-b" {
+			ipv4 := mapping(field("enabled", api.BoolValue(true)), field("dhcp", api.BoolValue(false)), field("forwarding", api.BoolValue(true)))
+			forwarded := mapping(field("name", text("eth1")), field("type", text("ethernet")), field("ipv4", ipv4))
+			install := mapping(field("name", text("eth0")), field("type", text("ethernet")))
+			network := o.Spec().Get("network")
+			addresses := append(network.Get("addresses").Items(), mapping(field("name", text("host-4")), field("address", text("198.51.100.13")), field("interface", text("eth1"))))
+			network = network.With("addresses", api.ListValue(addresses...))
+			o = o.WithSpec(o.Spec().With("network", network.With("inline", mapping(field("nmstate", mapping(field("interfaces", api.ListValue(install, forwarded))))))))
+			if native, issues := machine.ComposeNetwork(o, catalog); len(issues) != 0 || !native.Present() {
+				t.Fatalf("the forwarding Machine composes %v: %v", native, issues)
+			}
+		}
+		objects = append(objects, o)
+	}
+	program, err := RenderForwarding(cluster, api.NewCatalog(objects), []string{"eth1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared, _ := revertedInterface(t, program, "node-b", "eth1")["ipv4"].(map[string]any)
+	restored, _ := revertedInterface(t, program, "node-a", "eth1")["ipv4"].(map[string]any)
+	if declared["forwarding"] != true || restored["forwarding"] != false {
+		t.Fatalf("the revert restates forwarding %v where the Machine declares it on and %v where it declares none", declared["forwarding"], restored["forwarding"])
 	}
 }

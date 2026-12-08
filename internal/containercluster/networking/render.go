@@ -136,17 +136,12 @@ func nodeRevert(node api.Value, policy co.Ref, networks []api.Value, native api.
 		mappings = append(mappings, mapping(field("localnet", network.Get("name")), field("state", text("absent"))))
 	}
 	for _, name := range forwarded {
-		nic, addressed := addressedInterface(native, name)
-		if !addressed {
-			continue
-		}
-		if !restated(interfaces, name) {
-			interfaces = append(interfaces, nativePort(nic))
-		}
-		for i, entry := range interfaces {
-			if entry.Get("name").Text() == name && entry.Get("state").Text() == "up" {
-				interfaces[i] = entry.With("ipv4", entry.Get("ipv4").With("forwarding", api.BoolValue(forwarding)))
+		if nic, addressed := addressedInterface(native, name); addressed {
+			port := nativePort(nic)
+			if !port.Get("ipv4").Has("forwarding") {
+				port = port.With("ipv4", port.Get("ipv4").With("forwarding", api.BoolValue(forwarding)))
 			}
+			interfaces = append(interfaces, port)
 		}
 	}
 	slices.SortFunc(interfaces, func(a, b api.Value) int {
