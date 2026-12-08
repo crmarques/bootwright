@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -112,17 +113,29 @@ func (t *transaction) Publish(ctx context.Context, name, environment string, sou
 		return "", safeError(err)
 	}
 	defer revisions.File.Close()
+	if err := t.collectStages(ctx, dir, revisions, name); err != nil {
+		return "", err
+	}
 	names, err := revisionEntries(revisions, "rev-", "")
 	if err != nil {
 		return "", err
 	}
 	if slices.Contains(names, m.Revision) {
-		recorded, err := t.reuseFrozenRevision(ctx, prior, m, revisions)
-		if err != nil {
+		recorded, damaged, err := t.reuseFrozenRevision(ctx, prior, m, revisions)
+		if err == nil {
+			t.rememberCandidate(name, m.Revision, environment, recorded, summary)
+			return m.Revision, nil
+		}
+		if !damaged {
 			return "", err
 		}
-		t.rememberCandidate(name, m.Revision, environment, recorded, summary)
-		return m.Revision, nil
+		if m.Revision == prior.Revision {
+			return "", damagedSelection(prior)
+		}
+		if err := t.setAside(ctx, dir, revisions, m.Revision, name); err != nil {
+			return "", err
+		}
+		names = slices.DeleteFunc(names, func(entry string) bool { return entry == m.Revision })
 	}
 	if len(names) == maxRevisions {
 		// An interrupted collection may have left the revision bound full.
@@ -158,7 +171,7 @@ func (t *transaction) rememberCandidate(name, revision, requested, recorded stri
 		requestedEnvironment: requested, recordedEnvironment: recorded}
 }
 
-func (t *transaction) reuseFrozenRevision(ctx context.Context, record contexts.Record, candidate manifest, revisions *directory) (string, error) {
+func (t *transaction) reuseFrozenRevision(ctx context.Context, record contexts.Record, candidate manifest, revisions *directory) (string, bool, error) {
 	var m manifest
 	var held *directory
 	var close func()
@@ -172,20 +185,46 @@ func (t *transaction) reuseFrozenRevision(ctx context.Context, record contexts.R
 	}
 	defer close()
 	if err != nil {
-		return "", safeError(err)
+		return "", ctx.Err() == nil, safeError(err)
 	}
 	if !heldContext(held, record) {
-		return "", state("context directory was replaced")
+		return "", false, state("context directory was replaced")
 	}
 	if err := verifyFrozen(ctx, m, held, nil); err != nil {
-		return "", err
+		return "", ctx.Err() == nil, err
 	}
 	// The final rename can survive a process killed before the parent sync.
 	// Prove the content and establish durable visibility before selecting it.
 	if err := t.store.syncDirectory(ctx, revisions); err != nil {
-		return "", err
+		return "", false, err
 	}
-	return m.EnvironmentDirectory, nil
+	return m.EnvironmentDirectory, false, nil
+}
+
+func damagedSelection(record contexts.Record) error {
+	return contexts.StateErrorWithRemediation(
+		fmt.Sprintf("the selected input revision %s of context %s is damaged: its files no longer prove its address", record.Revision, record.Name),
+		"import files that differ from it with bootwright context update --name "+record.Name+" --input-dir <dir>, which selects a new revision; Bootwright never reselects a damaged revision")
+}
+
+func (t *transaction) setAside(ctx context.Context, owner, revisions *directory, revision, id string) error {
+	stage, err := t.store.candidate(revisionStagePrefix)
+	if err != nil {
+		return err
+	}
+	if err := t.store.checkpoint(ctx, checkpointBeforeRevisionSetAside); err != nil {
+		return err
+	}
+	if err := t.verifyRevisionCollection(ctx, owner, id); err != nil {
+		return err
+	}
+	if err := renameNoReplaceAt(revisions, revision, stage); err != nil {
+		return safeError(err)
+	}
+	if err := t.store.syncDirectory(ctx, revisions); err != nil {
+		return err
+	}
+	return t.collectRevision(ctx, owner, revisions, stage, id)
 }
 
 func (s *Store) freezeRevision(ctx context.Context, revisions *directory, m manifest, files map[string]desiredstate.SourceFile) error {
@@ -289,16 +328,19 @@ func (t *transaction) Unchanged(ctx context.Context, name, environment string, s
 	if err != nil {
 		return false, err
 	}
-	selected, dir, close, err := openManifest(ctx, t.root, record)
-	defer close()
-	if err != nil {
-		return false, ctx.Err()
-	}
-	if selected.Revision != candidate.Revision {
+	if candidate.Revision != record.Revision {
 		return false, nil
 	}
-	if err := verifyFrozen(ctx, selected, dir, nil); err != nil {
-		return false, ctx.Err()
+	selected, dir, close, err := openManifest(ctx, t.root, record)
+	defer close()
+	if err == nil {
+		err = verifyFrozen(ctx, selected, dir, nil)
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		return false, damagedSelection(record)
 	}
 	if !t.shared && record.SelectionSequence > 0 {
 		if err := t.syncIntent(ctx); err != nil {

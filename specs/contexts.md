@@ -256,12 +256,17 @@ reader refuses a manifest whose files do not reproduce its address.
 Publication writes the blobs, the manifest and its private `manifest.sha256`
 seal under a random `stage-` name, syncs them and makes the complete revision
 visible under its address with a no-replace rename before the registry can
-select it; an interrupted stage is never selectable and counts toward the
-revision bound until the revision collector removes it. When the address is
-already present, publication verifies the seal and every recorded blob and
-reselects that revision with the provenance it was first published with; a
-damaged entry is refused, never overwritten. The seal pins the complete
-manifest, provenance included, which the address does not cover.
+select it. A stage name is never selectable or referenced, so every
+publication, in any context and under its mutation lease, first removes the
+stages that interrupted publications left, before it counts the revision
+bound. When the address is already present, publication verifies the seal and
+every recorded blob and reselects that revision with the provenance it was
+first published with. An unselected entry that does not verify is damage:
+publication renames it to a stage name, removes it, and freezes the files
+again under the address, never writing into the damaged entry. A selected
+revision that does not verify refuses, naming the damage; an update to files
+that differ selects a new revision. The seal pins the complete manifest,
+provenance included, which the address does not cover.
 
 Logical compiler paths are original input directory plus manifest-relative
 path. This preserves selection, counts, diagnostics and field-level

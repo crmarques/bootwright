@@ -4,11 +4,14 @@ package contextfs
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
@@ -25,8 +28,9 @@ func unchanged(t *testing.T, store *Store, name, environment string, sources des
 
 // Input is unchanged only when it freezes exactly the selected revision: the
 // same relative paths, bytes and Environment selection, over frozen bytes
-// that still verify. A changed byte, path or Environment selection, and a selected revision whose frozen
-// bytes no longer verify, are changed input that a publication replaces.
+// that still verify. A changed byte, path or Environment selection is changed
+// input; the same files over a selected revision whose frozen bytes no longer
+// verify refuse as damage.
 func TestUnchangedInputIsExactlyTheSelectedRevision(t *testing.T) {
 	t.Parallel()
 	store, sources := fixture(t)
@@ -62,8 +66,8 @@ func TestUnchangedInputIsExactlyTheSelectedRevision(t *testing.T) {
 		}
 	}
 	writePrivate(t, filepath.Join(store.options.Root, "contexts", "example", "desired-state", "revisions", record.Revision, blobName(0)), []byte("version: tampered\n"))
-	if same, err := unchanged(t, store, "example", input, sources); err != nil || same {
-		t.Fatalf("a selected revision whose frozen bytes no longer verify reads unchanged: %t (%v)", same, err)
+	if same, err := unchanged(t, store, "example", input, sources); same || !strings.Contains(fmt.Sprint(diagnostics.Of(err)), "is damaged") {
+		t.Fatalf("a selected revision whose frozen bytes no longer verify reads unchanged or names no damage: %t (%v)", same, err)
 	}
 }
 

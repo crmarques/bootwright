@@ -63,6 +63,25 @@ func (t *transaction) collectRevisions(ctx context.Context, id string) error {
 	return nil
 }
 
+func (t *transaction) collectStages(ctx context.Context, owner, revisions *directory, id string) error {
+	names, err := kernel.DirectoryNames(revisions, maxRevisions)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if !identifier(name, revisionStagePrefix) {
+			continue
+		}
+		if err := t.store.checkpoint(ctx, checkpointBeforeStageRevisionCleanup); err != nil {
+			return err
+		}
+		if err := t.collectRevision(ctx, owner, revisions, name, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (t *transaction) collectRevision(ctx context.Context, owner, revisions *directory, name, id string) error {
 	dir, err := kernel.OpenDirectory(revisions, name)
 	if err != nil {

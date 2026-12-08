@@ -853,6 +853,7 @@ func checkpointScenarios() []checkpointScenario {
 		checkpointInitPurgeScenario(),
 		checkpointRecoveryScenario(),
 		checkpointUpdateScenario(),
+		checkpointRepublishScenario(),
 		checkpointDeleteScenario(),
 		checkpointEvidenceScenario(),
 		checkpointOperationExclusiveScenario(),
@@ -922,6 +923,13 @@ func checkpointTraceShapes() map[string]map[checkpoint]int {
 			checkpointBeforeRevisionRemove: 1, checkpointBeforeContextUnlink: 3,
 			checkpointBeforeRevisionRmdir:  1,
 			checkpointBeforeRevisionRename: 1, checkpointAfterRevisionRename: 1,
+		},
+		"update-republish": {
+			checkpointBeforeStageRevisionCleanup: 1, checkpointBeforeRevisionSetAside: 1,
+			checkpointBeforeRevisionRemove: 2, checkpointBeforeContextUnlink: 4, checkpointBeforeRevisionRmdir: 2,
+			checkpointMkdir: 1, checkpointCreateFile: 5, checkpointWriteFile: 5, checkpointSyncFile: 5,
+			checkpointSyncDirectory: 18, checkpointBeforeRevisionRename: 1, checkpointAfterRevisionRename: 1,
+			checkpointBeforeRegistryRename: 1, checkpointAfterRegistryRename: 1,
 		},
 		"delete": {
 			checkpointBeforeContextSubtree: 12, checkpointCreateFile: 2, checkpointWriteFile: 2,
@@ -1330,6 +1338,46 @@ func checkpointUpdateScenario() checkpointScenario {
 		},
 		settled: func(_ *testing.T, ctx context.Context, store *Store) error {
 			return checkpointSelected(ctx, store, content, 1)
+		},
+		reads: func(_ *testing.T, ctx context.Context, store *Store) error {
+			_, err := store.ReadInputs(ctx, checkpointContext)
+			return err
+		},
+		mutate: func(_ *testing.T, ctx context.Context, store *Store) error {
+			return checkpointCommit(ctx, store, checkpointContext)
+		},
+	}
+}
+
+// checkpointRepublishScenario republishes, in a context that owns objects, the
+// files of an unselected revision whose blob was damaged, beside the stage a
+// killed publication left.
+func checkpointRepublishScenario() checkpointScenario {
+	const content = "version: original\n"
+	return checkpointScenario{
+		name: "update-republish",
+		prepare: func(t *testing.T) *Store {
+			t.Helper()
+			store, record := lifecycleFixture(t)
+			writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte(mutationJSON("applied", "retained")))
+			if err := checkpointReplaceInput(t.Context(), store, "version: next\n"); err != nil {
+				t.Fatal(err)
+			}
+			replaceFile(t, retainedPath(store, record, record.Revision, "file-0000"), []byte("version: damaged\n"))
+			killedStage(t, store, record, 1)
+			return store
+		},
+		operate: func(_ *testing.T, ctx context.Context, store *Store) error {
+			return checkpointReplaceInput(ctx, store, content)
+		},
+		// specs/contexts.md, Storage, locking and publication: the update is
+		// repeated; it collects every stage, sets a damaged unselected entry
+		// aside and publishes its files again.
+		retry: func(_ *testing.T, ctx context.Context, store *Store) error {
+			return checkpointReplaceInput(ctx, store, content)
+		},
+		settled: func(_ *testing.T, ctx context.Context, store *Store) error {
+			return checkpointSelected(ctx, store, content, 2)
 		},
 		reads: func(_ *testing.T, ctx context.Context, store *Store) error {
 			_, err := store.ReadInputs(ctx, checkpointContext)

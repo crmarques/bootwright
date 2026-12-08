@@ -258,7 +258,9 @@ func TestReselectingRetainedYAMLFromAnotherCheckoutKeepsItsRevisionAndProvenance
 	}
 }
 
-func TestAnExistingCorruptContentAddressIsNotReplaced(t *testing.T) {
+// A corrupt unselected address is set aside, never repaired in place, and
+// its files are frozen again under the same address.
+func TestAnExistingCorruptContentAddressIsRepublishedFromTheProposedFiles(t *testing.T) {
 	t.Parallel()
 	store, original, _ := retainedFixture(t)
 	path := retainedPath(store, original, original.Revision, blobName(0))
@@ -267,10 +269,12 @@ func TestAnExistingCorruptContentAddressIsNotReplaced(t *testing.T) {
 	proposed := desiredstate.Sources{Roots: []string{original.EnvironmentDirectory}, Files: []desiredstate.SourceFile{
 		desiredstate.NewSourceFile(filepath.Join(original.EnvironmentDirectory, "environment.yaml"), []byte("version: original\n")),
 	}}
-	_, err := tryPublish(store, original.Name, proposed)
-	refusedWith(t, err, "frozen input length, digest or encoding is inconsistent")
-	if current, err := os.ReadFile(path); err != nil || !bytes.Equal(current, tampered) {
-		t.Fatalf("the corrupt blob was replaced: %q, %v", current, err)
+	republished, err := tryPublish(store, original.Name, proposed)
+	if err != nil || republished.Revision != original.Revision {
+		t.Fatalf("republication = %+v (%v), want the original address", republished, err)
+	}
+	if current, err := os.ReadFile(path); err != nil || bytes.Equal(current, tampered) || !bytes.Equal(current, []byte("version: original\n")) {
+		t.Fatalf("the address holds %q (%v), want the proposed files", current, err)
 	}
 }
 
@@ -321,7 +325,7 @@ func TestAnUnchangedAddressCannotRebaseTheCurrentlySelectedProvenance(t *testing
 		// provenance check, not the earlier mapping or seal proof, decides.
 		replaceFile(t, manifestPath, manifestBytes)
 		replaceFile(t, retainedPath(store, selected, selected.Revision, manifestSealName), []byte(digest(manifestBytes)+"\n"))
-		_, err = tx.reuseFrozenRevision(t.Context(), selected, candidate, revisions)
+		_, _, err = tx.reuseFrozenRevision(t.Context(), selected, candidate, revisions)
 		return err
 	})
 	refusedWith(t, err, "input manifest identity is invalid")
@@ -331,7 +335,9 @@ func TestAnUnchangedAddressCannotRebaseTheCurrentlySelectedProvenance(t *testing
 	}
 }
 
-func TestReselectRefusesRetainedProvenanceThatDiffersFromItsPublication(t *testing.T) {
+// A retained manifest that differs from its publication is damage: the
+// republication sets it aside and freezes the same files again.
+func TestReselectRepublishesARetainedRevisionWhoseProvenanceDiffersFromItsPublication(t *testing.T) {
 	t.Parallel()
 	store, original, selected := retainedFixture(t)
 	moved := filepath.Join(filepath.Dir(store.options.Root), "rebased")
@@ -354,9 +360,15 @@ func TestReselectRefusesRetainedProvenanceThatDiffersFromItsPublication(t *testi
 	proposed := desiredstate.Sources{Roots: []string{input}, Files: []desiredstate.SourceFile{
 		desiredstate.NewSourceFile(filepath.Join(input, "environment.yaml"), []byte("version: original\n")),
 	}}
-	_, err = tryPublish(store, original.Name, proposed)
-	refusedWith(t, err, "the input manifest differs from its recorded publication")
-	requireSelectedInput(t, store, selected, []byte("version: updated\n"), selected.SelectionSequence)
+	after, err := tryPublish(store, original.Name, proposed)
+	if err != nil || after.Revision != original.Revision || after.EnvironmentDirectory != input {
+		t.Fatalf("the republication selected %+v (%v)", after, err)
+	}
+	requireSelectedInput(t, store, selected, []byte("version: original\n"), 2)
+	data, err = os.ReadFile(manifestPath)
+	if err != nil || decodeRecord(data, maxManifest, &frozen) != nil || frozen.InputDirectory != input {
+		t.Fatalf("the republished manifest names %q (%v)", frozen.InputDirectory, err)
+	}
 }
 
 func TestAnUnselectedRevisionCanBeReusedOnlyAfterItsCompleteRename(t *testing.T) {
