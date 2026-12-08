@@ -476,6 +476,29 @@ func (r Request) serialRoot() bool {
 	return r.Target.Physical && hardware != nil && hardware.SerialNumber != "" && hardware.RootDevice == "" && hardware.RootVolumeRef == nil
 }
 
+func ProveDiscoveredRootRecord(dependents []lifecycle.BlockEvidence, request Request, digest string) error {
+	if request.DiscoveryProof == nil {
+		return nil
+	}
+	machine := request.Identity.Object
+	for _, original := range dependents {
+		if original.Block.ID != BlockID(machine) {
+			continue
+		}
+		if !OriginalInstall(original, machine) || original.Block.RequestDigest != digest {
+			break
+		}
+		if original.State != reconciliation.BlockDone {
+			return nil
+		}
+		if evidence, err := decodeEvidence(original.Evidence, digest); err != nil || !evidence.Postcondition || evidence.Absent {
+			return installRecordsMissing.Fail("the completed installation of Machine/"+machine+" proves no installation on the root disk it discovered, so that disk is not erased", "")
+		}
+		return nil
+	}
+	return installRecordsMissing.Fail("Machine/"+machine+" has no original installation apply record under the request whose discovered root disk this erase froze, so that disk is not erased", "")
+}
+
 func RecordedRootWWN(proof lifecycle.BlockEvidence, request Request, digest string) (string, error) {
 	if !request.Requires.RootWWN || proof.State != reconciliation.BlockDone {
 		return "", nil

@@ -94,10 +94,20 @@ func DecodeEraseRequest(data []byte) (EraseRequest, error) {
 	if err != nil || len(request.Targets) == 0 && request.Root == (EraseRoot{}) {
 		return request, err
 	}
-	if request.Root != eraseRootOf(request.Targets, request.Install.Target.Hardware) {
+	if request.Root != eraseRootOf(request.Targets, request.Install.Target.Hardware) || !discoveredRootFrozen(request) {
 		return EraseRequest{}, stopRecordsMissing.Fail("the frozen physical erase request names another root disposition than its targets and declared root disk", "destroy it with the build that applied it")
 	}
 	return request, nil
+}
+
+func discoveredRootFrozen(request EraseRequest) bool {
+	hardware := request.Install.Target.Hardware
+	if request.Install.DiscoveryProof == nil || request.Root.Target < 0 {
+		return true
+	}
+	target := request.Targets[request.Root.Target]
+	return hardware != nil && target.DeviceName == hardware.RootDevice && target.SerialNumber == hardware.SerialNumber && target.SizeBytes == hardware.SizeBytes &&
+		(hardware.RootDevice == "" || target.WWN == hardware.WWN)
 }
 
 func IsErase(implementation string) bool { return implementation == EraseImplementation }
@@ -121,7 +131,13 @@ func eraseRequestOf(machine api.Object, install installation.Request, network in
 	request.Network, request.Publication = network, publication
 	root := substrate.DeclaredRootDevicePath(machine)
 	hardware := install.Target.Hardware
-	targets, err := declaredEraseTargets(machine)
+	if substrate.MachineRootDisk(machine).Has("discover") && substrate.RootEraseSelected(machine) {
+		if hardware == nil || install.DiscoveryProof == nil {
+			return request, refusal("api.invariant", "physical erase of a discovered root requires the identity its installation froze from its discovery proof", "plan the destroy again once the installation's discovery is recorded")
+		}
+		root = hardware.RootDevice
+	}
+	targets, err := eraseTargetsOf(machine, hardware)
 	if err != nil {
 		return request, err
 	}
@@ -296,9 +312,24 @@ func EraseCoverageBytes(target EraseTarget) int64 {
 }
 
 func declaredEraseTargets(machine api.Object) ([]EraseTarget, error) {
+	return eraseTargetsOf(machine, nil)
+}
+
+func eraseTargetsOf(machine api.Object, installed *installation.Hardware) ([]EraseTarget, error) {
+	values := substrate.EraseTargets(machine)
+	if root := substrate.MachineRootDisk(machine); root.Has("discover") && substrate.Erases(root) {
+		values = values[1:]
+		if installed != nil {
+			frozen := substrate.DiskTarget{DeviceName: installed.RootDevice, SerialNumber: installed.SerialNumber, SizeBytes: installed.SizeBytes, Method: substrate.RemovalAction(root)}
+			if installed.RootDevice != "" {
+				frozen.WWN = installed.WWN
+			}
+			values = append([]substrate.DiskTarget{frozen}, values...)
+		}
+	}
 	var targets []EraseTarget
 	seen := [3]map[string]bool{{}, {}, {}}
-	for _, value := range substrate.EraseTargets(machine) {
+	for _, value := range values {
 		target := EraseTarget{DeviceName: value.DeviceName, Method: value.Method, WWN: value.WWN, SerialNumber: value.SerialNumber, SizeBytes: value.SizeBytes}
 		if !eraseMethod(target.Method) {
 			return nil, refusal("api.value", "physical erase target method must be logicalOverwrite or metadataClear", eraseTargetsRemedy)

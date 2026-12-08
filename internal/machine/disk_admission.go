@@ -46,15 +46,18 @@ func validateRootRemoval(o api.Object, physicalInstall bool) []api.Issue {
 	if refusal, refused := eraseTrustRefusal(o, path); refused {
 		return []api.Issue{refusal}
 	}
-	if !root.Has("serialNumber") || !root.Has("sizeBytes") {
-		return []api.Issue{invariant(path, "erasing the root disk on removal names it by its serialNumber and sizeBytes, and "+o.Identity()+" declares "+missingIdentity(root),
-			"declare "+substrate.RootDiskPath+".serialNumber and sizeBytes, the root disk's serial number and exact capacity, or set onRemoval to retain")}
-	}
-	for _, selector := range []string{"volumeRef", "bootVolume", "discover"} {
+	for _, selector := range []string{"volumeRef", "bootVolume"} {
 		if root.Has(selector) {
 			return []api.Issue{invariant(path, "a root disk selected by "+selector+" has no declared identity to erase it by",
 				"remove "+substrate.RootDiskPath+"."+selector+" and name the root by its wwn or by serialNumber and sizeBytes, or set onRemoval to retain")}
 		}
+	}
+	if root.Has("discover") {
+		return nil
+	}
+	if !root.Has("serialNumber") || !root.Has("sizeBytes") {
+		return []api.Issue{invariant(path, "erasing the root disk on removal names it by its serialNumber and sizeBytes, and "+o.Identity()+" declares "+missingIdentity(root),
+			"declare "+substrate.RootDiskPath+".serialNumber and sizeBytes, the root disk's serial number and exact capacity, select it with discover, or set onRemoval to retain")}
 	}
 	return overwriteBound(root, "$."+substrate.RootDiskPath+".sizeBytes")
 }

@@ -1190,7 +1190,7 @@ never desired state. Each attribute refusal names
 `$.spec.hardware.firmware.biosAttributes` and the entry's position,
 because a map key is no path segment.
 
-### Data disks and disk actions
+## Data disks and disk actions
 
 A destructive disk action is declared beside the identity it destroys: the
 `rootDisk` carries `onRemoval`, and each `dataDisks[]` entry carries
@@ -1218,13 +1218,15 @@ per-Machine intent and never a kind default.
 
 `rootDisk.onRemoval` takes the same three values for the root disk and is
 absent by default, which retains the installed system. The root is erased only
-under an identity the Machine declares: a `rootDisk.onRemoval` other than
-`retain` requires `rootDisk.serialNumber` and `rootDisk.sizeBytes`, and beside
-`volumeRef`, `bootVolume` or `discover` it refuses at its path, because a
-selected root has no declared identity to erase by. A `logicalOverwrite` disk,
+under an identity the Machine declares or its installation recorded: a
+`rootDisk.onRemoval` other than `retain` requires `rootDisk.serialNumber` and
+`rootDisk.sizeBytes`, or `discover`, which erases only the identity the
+installation froze and recorded
+([discovered roots](../state-reconciliation.md#opt-in-physical-logical-overwrite),
+D306). Beside `volumeRef` or `bootVolume` it refuses at its path. A `logicalOverwrite` disk,
 root or data, is at most 896 GiB, so its write and read-back fit the erase
 deadline; a larger one refuses at that disk's `sizeBytes`, with the remedy of
-`metadataClear` or a smaller disk.
+`metadataClear` or a smaller disk; a discovered root refuses at erase plan.
 
 An `onRemoval` other than `retain`, on the root or a data disk, also requires
 a [verified BMC](../secrets.md#client-tls-trust) in this Machine's effective

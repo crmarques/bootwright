@@ -30,6 +30,11 @@ type rootErase struct {
 func installedRootErase(t *testing.T, machine api.Object, state reconciliation.BlockState, evidence func(installation.Request, string) installation.Evidence) rootErase {
 	t.Helper()
 	install := requestOf(t, labCatalog(metalProvider(), machine, sshKeySecret(api.MapValue(field("generated", api.MapValue())))), machine.Name())
+	return frozenErase(t, machine, install, state, evidence)
+}
+
+func frozenErase(t *testing.T, machine api.Object, install installation.Request, state reconciliation.BlockState, evidence func(installation.Request, string) installation.Evidence) rootErase {
+	t.Helper()
 	request, err := eraseRequest(machine, install)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))

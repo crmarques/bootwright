@@ -151,7 +151,7 @@ func TestRootRemovalRequiresTheRootsSerialNumberAndSize(t *testing.T) {
 
 func TestRootRemovalRefusesBesideASelectorThatDeclaresNoIdentity(t *testing.T) {
 	volume := m("storageId", "RAID-Integrated-1", "volumeId", "Disk_Virtual_0")
-	for selector, value := range map[string]api.Value{"volumeRef": volume, "bootVolume": m(), "discover": m()} {
+	for selector, value := range map[string]api.Value{"volumeRef": volume, "bootVolume": m()} {
 		t.Run(selector, func(t *testing.T) {
 			erasing := diskRoot("metadataClear").Without("wwn").With(selector, value)
 			issue := diskOneIssue(t, physicalDisks(diskMachine(erasing)), "$.spec.hardware.rootDisk.onRemoval")
@@ -504,4 +504,15 @@ func TestADataDiskSerialDeclaredByAnotherMachineRefuses(t *testing.T) {
 	}
 	machine := diskMachine(diskRoot(""), clearedDisk("", "SHARED-01"))
 	diskNoIssues(t, validateSelectingSerials(machine, api.NewCatalog([]api.Object{machine})))
+}
+
+func TestARootErasedBesideDiscoverIsAdmittedOnAPhysicalInstall(t *testing.T) {
+	for _, method := range []string{"logicalOverwrite", "metadataClear"} {
+		discovered := diskRoot(method).Without("wwn").Without("serialNumber").Without("sizeBytes").With("discover", m())
+		diskNoIssues(t, physicalDisks(diskMachine(discovered)))
+	}
+	volume := diskRoot("metadataClear").Without("wwn").With("discover", m()).With("volumeRef", m("storageId", "RAID-Integrated-1", "volumeId", "Disk_Virtual_0"))
+	if issue := diskOneIssue(t, physicalDisks(diskMachine(volume)), "$.spec.hardware.rootDisk.onRemoval"); !strings.Contains(issue.Message, "volumeRef") {
+		t.Fatalf("issue = %+v", issue)
+	}
 }

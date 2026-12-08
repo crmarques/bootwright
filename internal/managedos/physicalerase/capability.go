@@ -550,6 +550,9 @@ func (c Capability) invoke(ctx context.Context, execution lifecycle.Execution, r
 	if install.Target.Hardware == nil {
 		return lifecycle.RunResult{}, nil, stopRecordsMissing.Fail("physical erase has no frozen physical hardware", "")
 	}
+	if err := installation.ProveDiscoveredRootRecord(execution.OriginalRemovalDependents, install, request.InstallDigest); err != nil {
+		return lifecycle.RunResult{}, nil, err
+	}
 	recorded, err := installedRootWWN(execution, request)
 	if err != nil {
 		return lifecycle.RunResult{}, nil, err

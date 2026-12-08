@@ -5959,7 +5959,13 @@ target supplies `serialNumber` and exact `sizeBytes`, and either both
 `deviceName` and `wwn` or neither, the pair derived from a declared `wwn`; a target without them is the one whole disk
 the RAM worker finds reporting that serial number, which must be fixed,
 writable and exactly that size, and none or several refuse before the first
-write; a partition and a hidden NVMe path node (its `hidden` attribute reads
+write. A root selected by `discover` supplies the identity its installation
+froze from the discovery proof, bound by the install request digest the erase
+freezes, never a later discovery report; its original apply record must agree
+before any effect: a missing record or another request digest refuses
+`erase.records-missing`, and a completed record that proves no installation on
+that disk refuses `install.records-missing`
+(`TestAMissingOrContradictoryInstallRecordRefusesBeforeTheWorker`); a partition and a hidden NVMe path node (its `hidden` attribute reads
 `1`) are not candidates, the node being its head node's own disk. A target's `method` is its disk's `onRemoval`; the frozen request records each
 target's resolved method. The policy lists the root only when its `onRemoval`
 is not `retain`, as the

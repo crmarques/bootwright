@@ -9148,6 +9148,15 @@ Q79 (b) narrow substrate arm. Taken by the session, pending the owner's review:
 
 No push, release or live command is authorized.
 
+Superseded in part: (3) by [D306](#d306) (OD58, 2026-12-07): a root selected by
+`discover` may declare a non-retain `onRemoval` on a physical `os.install`
+Machine; its erase target is the disk identity the original installation froze
+from its discovery proof and its apply record proves, never a later discovery,
+and missing or contradictory records refuse the erase before any effect:
+`erase.records-missing` for a missing record or another request digest,
+`install.records-missing` for a completion that proves no installation. Roots
+selected by `volumeRef` or `bootVolume` still refuse.
+
 ### D276
 
 **owner** (2026-11-18): shown [audit 006](../../audits/006-lifecycle-flows/report-fable.md) and its plan, asks to "implement plan".
