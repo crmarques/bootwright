@@ -93,8 +93,8 @@ func TestAttemptRecordsOfTheOptionalMembersMatchTheirGoldens(t *testing.T) {
 		t.Fatal(err)
 	}
 	warnings := []Warning{
-		{Code: "storage.health", Message: "the pool is nearfull", Object: &WarningObject{Kind: "CephPool", Name: "rbd-data"}},
-		{Code: "storage.not-ready", Message: "a check kept the block from ready"},
+		{Code: "ceph.unhealthy", Message: "the pool is nearfull", Object: &WarningObject{Kind: "CephPool", Name: "rbd-data"}},
+		{Code: "ceph.unready", Message: "a check kept the block from ready"},
 	}
 	if err := store.CompleteAttempt(ctx, operation.ID, "server-lab", 1, reconciliation.OutcomeChanged, reconciliation.EffectCompleted,
 		reconciliation.BlockDone, json.RawMessage(`{"postcondition":true}`), warnings...); err != nil {

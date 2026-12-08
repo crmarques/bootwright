@@ -69,13 +69,13 @@ func (r *warningRecorder) Observe(ctx context.Context, execution Execution) (Obs
 }
 
 func shadowed(message string) operationstore.Warning {
-	return operationstore.Warning{Code: "substrate.shadowed-route", Message: message}
+	return operationstore.Warning{Code: "libvirt.network-shadowed", Message: message}
 }
 
 func warningMessages(reported []diagnostics.Diagnostic) []string {
 	var messages []string
 	for _, d := range reported {
-		if d.Severity != "warning" || d.Code != "substrate.shadowed-route" || d.Remediation != "" {
+		if d.Severity != "warning" || d.Code != "libvirt.network-shadowed" || d.Remediation != "" {
 			return append(messages, "unexpected diagnostic "+d.Code+" "+d.Severity)
 		}
 		messages = append(messages, d.Object.Kind+"/"+d.Object.Name+": "+d.Message)
@@ -91,8 +91,8 @@ func TestAdapterWarningsReachTheRunAndStatusOncePerAttempt(t *testing.T) {
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{definition("alpha"), definition("bravo"), dependent("charlie", "alpha")})
 	recorder := &warningRecorder{testCapability: h.capability, warnFor: map[string][]operationstore.Warning{
 		"charlie": {shadowed("charlie shadows")},
-		"alpha": {shadowed("alpha first"), {Code: "substrate.shadowed-route", Message: "alpha names a planned object",
-			Object: &operationstore.WarningObject{Kind: "ArtifactServer", Name: "charlie"}}, {Code: "substrate.shadowed-route",
+		"alpha": {shadowed("alpha first"), {Code: "libvirt.network-shadowed", Message: "alpha names a planned object",
+			Object: &operationstore.WarningObject{Kind: "ArtifactServer", Name: "charlie"}}, {Code: "libvirt.network-shadowed",
 			Message: "alpha names an object outside the plan", Object: &operationstore.WarningObject{Kind: "InfraProvider", Name: "lab-host"}}},
 		"bravo": {{Code: "substrate.unregistered", Message: "dropped"}, shadowed("bravo finished first")},
 	}}
@@ -199,11 +199,13 @@ func TestEveryRegisteredAdapterWarningCodeIsReported(t *testing.T) {
 			t.Errorf("registered code %s reports %+v (%v)", code, reported, ok)
 		}
 	}
-	if reported, ok := adapterWarning(plan, block, operationstore.Warning{Code: "substrate.lend-not-revoked", Message: "m"}); !ok || reported.Severity != "warning" {
+	if reported, ok := adapterWarning(plan, block, operationstore.Warning{Code: "kubevirt.access-unrevoked", Message: "m"}); !ok || reported.Severity != "warning" {
 		t.Errorf("a lent token's failed revoke reports %+v (%v)", reported, ok)
 	}
-	if _, ok := adapterWarning(plan, block, operationstore.Warning{Code: "substrate.unregistered", Message: "m"}); ok {
-		t.Fatal("an unregistered code was reported")
+	for _, code := range []string{"substrate.unregistered", "storage.health", "storage.not-ready", "substrate.shadowed-route", "substrate.lend-not-revoked", "runner.output-redacted"} {
+		if _, ok := adapterWarning(plan, block, operationstore.Warning{Code: code, Message: "m"}); ok {
+			t.Errorf("the unregistered code %s was reported", code)
+		}
 	}
 }
 

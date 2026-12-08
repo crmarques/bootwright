@@ -76,7 +76,7 @@ func (l *hostLender) LendHostAccess(_ context.Context, lend HostLend) (secrets.M
 func TestAFailedRevokeReachesThePowerCommandAndTheReadings(t *testing.T) {
 	revoked := func(t *testing.T, warnings []diagnostics.Diagnostic) {
 		t.Helper()
-		if len(warnings) != 1 || warnings[0].Severity != "warning" || warnings[0].Code != "substrate.lend-not-revoked" || !strings.Contains(warnings[0].Message, "Secret nested/lend-1") {
+		if len(warnings) != 1 || warnings[0].Severity != "warning" || warnings[0].Code != "kubevirt.access-unrevoked" || !strings.Contains(warnings[0].Message, "Secret nested/lend-1") {
 			t.Fatalf("warnings = %+v", warnings)
 		}
 	}

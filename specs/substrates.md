@@ -253,7 +253,7 @@ than the managed prefix and names a gateway on every hop, a VPN `/8` covering
 it for one, is admitted with a warning: the managed network's connected route
 wins by longest prefix, so only that route's hosts inside the prefix stop being
 reached through the gateway. The apply reports each such route, as the host
-carried it before any network was defined, as a `substrate.shadowed-route`
+carried it before any network was defined, as a `libvirt.network-shadowed`
 [adapter warning](architecture.md#the-adapter-result-protocol) of its completed
 result, which the run's diagnostics and `status` carry; it names the route, its
 gateway and device, the prefix and the Network, and is no evidence and
@@ -2121,7 +2121,7 @@ session, or an answer that is not HTTP, exceeds its bound or, when
 successful, is not JSON.
 
 A revoke that fails changes no run's result. A block's attempt reports it as
-the warning `substrate.lend-not-revoked`, naming the Secret and the lifetime
+the warning `kubevirt.access-unrevoked`, naming the Secret and the lifetime
 that still bounds the token, which then expires at that lifetime as an
 unbound token would. A power command and a power or media reading report the
 same warning in their result, a failed power command beside its error: on

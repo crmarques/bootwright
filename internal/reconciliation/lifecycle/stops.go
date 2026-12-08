@@ -490,15 +490,15 @@ var (
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning that a destroy started Machines for a hosted removal and completed without stopping them again", Remedy: "stop the Machines the message names before a new apply or destroy",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
-	storageHealth = diagnostics.Stop{Code: "storage.health", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
+	cephUnhealthy = diagnostics.Stop{Code: "ceph.unhealthy", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning: a read-only Ceph observation reported a health check naming a pool or filesystem", Remedy: "resolve the health check through the Ceph cluster",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
-	storageNotReady = diagnostics.Stop{Code: "storage.not-ready", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
+	cephUnready = diagnostics.Stop{Code: "ceph.unready", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning: a read-only Ceph observation completed with checks that kept the block from ready", Remedy: "resolve the checks the message names through the Ceph cluster",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
-	substrateShadowedRoute = diagnostics.Stop{Code: "substrate.shadowed-route", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
+	libvirtNetworkShadowed = diagnostics.Stop{Code: "libvirt.network-shadowed", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning: a libvirt host apply admitted a main-table route broader than a managed network's", Remedy: "narrow the route the message names on the libvirt host",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
@@ -548,10 +548,12 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineCredentialPreparationInvalid, engineCredentialUpdateUnproved, engineControllerUnprepared, engineControllerUnbound, engineControllerOtherHost,
 	engineRuntimeUnprepared, engineClientNotInstalled, engineWiringMissing, engineLogUnmaintained, engineProducedNameInvalid,
 	planControllerOrder, planRemovalUnavailable, planReservationKeyTooLong, planHostKeyUnreadable, planSocketConflict, planTemplateValue, planObjectUnsupported,
-	planConsumerOutlivesDestroy, destroyAbandonUnsafe, destroyMachinesLeftRunning, storageHealth, storageNotReady, substrateShadowedRoute, controllerOutdatedClient,
+	planConsumerOutlivesDestroy, destroyAbandonUnsafe, destroyMachinesLeftRunning, cephUnhealthy, cephUnready, libvirtNetworkShadowed, controllerOutdatedClient,
 	engineSignOnUnapplied, engineSignOnClusterUnknown, engineSignOnExternal, engineSignOnAbsent, engineSignOnSuspensionDamaged, engineSignOnMoved}
 
-var relayedWarnings = []string{storageHealth.Code, storageNotReady.Code, substrateShadowedRoute.Code, "substrate.lend-not-revoked", OutputRedactedWarning}
+var relayedWarnings = []string{cephUnhealthy.Code, cephUnready.Code, libvirtNetworkShadowed.Code, "kubevirt.access-unrevoked", OutputRedactedWarning}
+
+func RelayedWarnings() []string { return slices.Clone(relayedWarnings) }
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }
 

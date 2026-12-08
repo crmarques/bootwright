@@ -2306,7 +2306,7 @@ tolerated set holds only `CHA_ERROR_SENDING_REPORT`: IBM Call Home's egress is
 the operator's network, not the cluster's state, even once the
 [Call Home route](#call-home-route) is proved. A readiness timeout names the
 checks still blocking in its refusal detail. A read-only observation that is
-not ready reports the same entries, at most 16, as `storage.not-ready`
+not ready reports the same entries, at most 16, as `ceph.unready`
 warnings `not ready: <entry>` beside its evidence, which `diff --observe`
 shows as notes; an apply or removal reports none. A manager daemon
 cephadm does not report running is not ready, named beside those checks,
@@ -3008,7 +3008,7 @@ facts only to end its own readiness waits
 ([named exception](architecture.md#named-exceptions)).
 
 A cluster block's read under `diff --observe` names each scoped check it
-passed, one per pool or filesystem, as a `storage.health` warning
+passed, one per pool or filesystem, as a `ceph.unhealthy` warning
 `health: <check> names pool <name>` (or `filesystem <name>`), which
 `diff --observe` shows as a note, so a check on a pool no object declares
 stays visible beside the reading's

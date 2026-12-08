@@ -1187,7 +1187,7 @@ func TestNativeErrorOnlyReachesAnOptedInCallersDiagnostic(t *testing.T) {
 // warning of an unregistered code breaks the protocol like any other
 // malformed record.
 func TestACompletedRunHandsItsWarningsOnce(t *testing.T) {
-	const completion = `{"evidence":{"absent":false},"outcome":"changed","phase":"completed","warnings":[{"code":"substrate.shadowed-route","message":"route 10.0.0.0/8 via 192.0.2.1 covers 10.20.0.0/24"},{"code":"substrate.shadowed-route","message":"m","object":{"kind":"InfraProvider","name":"lab"}}]}`
+	const completion = `{"evidence":{"absent":false},"outcome":"changed","phase":"completed","warnings":[{"code":"libvirt.network-shadowed","message":"route 10.0.0.0/8 via 192.0.2.1 covers 10.20.0.0/24"},{"code":"libvirt.network-shadowed","message":"m","object":{"kind":"InfraProvider","name":"lab"}}]}`
 	run := func(script string) ([][]operationstore.Warning, lifecycle.RunResult, error) {
 		runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", script) })
 		var output bytes.Buffer
@@ -1201,8 +1201,8 @@ func TestACompletedRunHandsItsWarningsOnce(t *testing.T) {
 	}
 	handed, result, err := run(`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + completion + `' >&3; exit 0`)
 	want := []operationstore.Warning{
-		{Code: "substrate.shadowed-route", Message: "route 10.0.0.0/8 via 192.0.2.1 covers 10.20.0.0/24"},
-		{Code: "substrate.shadowed-route", Message: "m", Object: &operationstore.WarningObject{Kind: "InfraProvider", Name: "lab"}},
+		{Code: "libvirt.network-shadowed", Message: "route 10.0.0.0/8 via 192.0.2.1 covers 10.20.0.0/24"},
+		{Code: "libvirt.network-shadowed", Message: "m", Object: &operationstore.WarningObject{Kind: "InfraProvider", Name: "lab"}},
 	}
 	if err != nil || result.Outcome != "changed" || len(handed) != 1 || len(handed[0]) != 2 || handed[0][0] != want[0] ||
 		handed[0][1].Message != "m" || *handed[0][1].Object != *want[1].Object {
@@ -1212,7 +1212,7 @@ func TestACompletedRunHandsItsWarningsOnce(t *testing.T) {
 	if err == nil || len(handed) != 0 {
 		t.Fatalf("a failed exit handed %+v (%v)", handed, err)
 	}
-	unregistered := strings.Replace(completion, `"substrate.shadowed-route"`, `"substrate.unregistered"`, 1)
+	unregistered := strings.Replace(completion, `"libvirt.network-shadowed"`, `"substrate.unregistered"`, 1)
 	handed, _, err = run(`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + unregistered + `' >&3; exit 0`)
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "runner.result-incomplete" || len(handed) != 0 {
 		t.Fatalf("an unregistered warning code reported %+v and handed %+v", reported, handed)

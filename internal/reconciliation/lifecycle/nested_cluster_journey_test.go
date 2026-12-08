@@ -522,7 +522,7 @@ func TestANestedClusterIsAppliedOnAHostThisContextBuildsAndDestroyedFirst(t *tes
 	if err != nil {
 		t.Fatalf("continuation: %v (calls %v)", diagnostics.Of(err), host.calls)
 	}
-	if slices.ContainsFunc(continued.Warnings, func(warning diagnostics.Diagnostic) bool { return warning.Code == kubevirt.LendNotRevoked }) || host.revoked != host.minted {
+	if slices.ContainsFunc(continued.Warnings, func(warning diagnostics.Diagnostic) bool { return warning.Code == kubevirt.AccessUnrevoked }) || host.revoked != host.minted {
 		t.Fatalf("a revoke was not proved: %d of %d minted, warnings %+v", host.revoked, host.minted, continued.Warnings)
 	}
 	if host.failAt != "" || host.minted <= interrupted || len(host.lendRefused) != 0 {

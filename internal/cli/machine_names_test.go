@@ -257,7 +257,7 @@ func TestRenderClustersTreatsEmptyAsOmissionAndRefusesOnlySeparators(t *testing.
 }
 
 func TestAFailedRevokeIsShownByThePowerCommandsAndTheReadings(t *testing.T) {
-	revoke := []diagnostics.Diagnostic{{Severity: "warning", Code: "substrate.lend-not-revoked", Message: "Secret nested/bootwright-lend-1 may remain"}}
+	revoke := []diagnostics.Diagnostic{{Severity: "warning", Code: "kubevirt.access-unrevoked", Message: "Secret nested/bootwright-lend-1 may remain"}}
 	for name, tc := range map[string]struct {
 		args string
 		set  func(*dispatchRecord)
@@ -286,7 +286,7 @@ func TestAFailedRevokeIsShownByThePowerCommandsAndTheReadings(t *testing.T) {
 				if structured {
 					shown = out.String()
 				}
-				if code != 0 || !strings.Contains(shown, "substrate.lend-not-revoked") || !strings.Contains(shown, "bootwright-lend-1") {
+				if code != 0 || !strings.Contains(shown, "kubevirt.access-unrevoked") || !strings.Contains(shown, "bootwright-lend-1") {
 					t.Fatalf("code=%d out=%q err=%q", code, out.String(), errOut.String())
 				}
 			})
@@ -295,7 +295,7 @@ func TestAFailedRevokeIsShownByThePowerCommandsAndTheReadings(t *testing.T) {
 }
 
 func TestAFailedSingleMachinePowerCommandShowsItsRevokeWarning(t *testing.T) {
-	revoke := []diagnostics.Diagnostic{{Severity: "warning", Code: "substrate.lend-not-revoked", Message: "Secret nested/bootwright-lend-1 may remain"}}
+	revoke := []diagnostics.Diagnostic{{Severity: "warning", Code: "kubevirt.access-unrevoked", Message: "Secret nested/bootwright-lend-1 may remain"}}
 	for _, structured := range []bool{false, true} {
 		t.Run(fmt.Sprintf("json=%t", structured), func(t *testing.T) {
 			record := &dispatchRecord{err: diagnostics.NewFailureWithRemediation("power.failed", "Machine/a did not stop", "", "repeat the stop")}
@@ -310,7 +310,7 @@ func TestAFailedSingleMachinePowerCommandShowsItsRevokeWarning(t *testing.T) {
 			if structured {
 				shown = out.String()
 			}
-			if code != 1 || !strings.Contains(shown, "power.failed") || !strings.Contains(shown, "substrate.lend-not-revoked") || !strings.Contains(shown, "bootwright-lend-1") {
+			if code != 1 || !strings.Contains(shown, "power.failed") || !strings.Contains(shown, "kubevirt.access-unrevoked") || !strings.Contains(shown, "bootwright-lend-1") {
 				t.Fatalf("code=%d out=%q err=%q", code, out.String(), errOut.String())
 			}
 		})

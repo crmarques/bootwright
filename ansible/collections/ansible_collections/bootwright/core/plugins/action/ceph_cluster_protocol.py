@@ -61,8 +61,8 @@ def pending(arguments):
 def warning(entry):
     note = ceph_native.HEALTH_NOTE.fullmatch(entry)
     if note is None:
-        return {"code": "storage.not-ready", "message": "not ready: " + entry}
-    return {"code": "storage.health", "message": "health: " + note[1] + " names " + ("pool " if note[2] == "pool" else "filesystem ") + note[3]}
+        return {"code": "ceph.unready", "message": "not ready: " + entry}
+    return {"code": "ceph.unhealthy", "message": "health: " + note[1] + " names " + ("pool " if note[2] == "pool" else "filesystem ") + note[3]}
 
 
 REFUSALS = tuple(dict.fromkeys(ceph_core.HOST_REASONS + ceph_core.CLUSTER_REASONS))

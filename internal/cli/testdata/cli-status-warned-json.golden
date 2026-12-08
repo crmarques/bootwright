@@ -150,7 +150,7 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "substrate.shadowed-route",
+      "code": "libvirt.network-shadowed",
       "message": "route 10.0.0.0/8 via 192.0.2.1 dev eth0 covers 10.20.0.0/24: the connected route of attachment lab wins by longest prefix, so the hosts of 10.20.0.0/24 are no longer reached through 192.0.2.1",
       "object": {
         "apiVersion": "bootwright.io/v1alpha1",

@@ -10,8 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/cli"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 var stopCodeShape = regexp.MustCompile(`^[a-z]+(\.[a-z0-9-]+)+$`)
@@ -166,5 +168,39 @@ func TestEveryCatalogedRemedyNamesASupportedExit(t *testing.T) {
 	}
 	if abandoning == 0 {
 		t.Fatal("no stop abandons its context, so the check proves nothing")
+	}
+}
+
+// codeSubjects and codeSituations are the code naming rule of
+// specs/cli/stops.md: the subjects an operator acts on and the closed
+// situation suffixes.
+var (
+	codeSubjects   = []string{"context", "operation", "apply", "destroy", "plan", "input", "adapter", "host", "ceph", "erase", "libvirt", "kubevirt", "vsphere"}
+	codeSituations = []string{"busy", "changed", "missing", "unproved", "refused", "damaged", "unsupported-build", "unhealthy", "unready", "shadowed", "unrevoked", "redacted"}
+)
+
+func codeFollowsTheNamingRule(code string) bool {
+	subject, situation, found := strings.Cut(code, ".")
+	if !found || !slices.Contains(codeSubjects, subject) || !stopCodeShape.MatchString(code) || strings.Contains(situation, ".") {
+		return false
+	}
+	return slices.ContainsFunc(codeSituations, func(suffix string) bool {
+		return situation == suffix || strings.HasSuffix(situation, "-"+suffix)
+	})
+}
+
+// Every warning code a stored attempt keeps and status relays follows the
+// code naming rule, and the old names do not.
+func TestRelayedWarningCodesFollowTheNamingRule(t *testing.T) {
+	t.Parallel()
+	for _, code := range append(lifecycle.RelayedWarnings(), adapterprotocol.WarningCodes()...) {
+		if !codeFollowsTheNamingRule(code) {
+			t.Errorf("the relayed warning code %s breaks the code naming rule of specs/cli/stops.md", code)
+		}
+	}
+	for _, planted := range []string{"storage.health", "storage.not-ready", "substrate.shadowed-route", "substrate.lend-not-revoked", "runner.output-redacted"} {
+		if codeFollowsTheNamingRule(planted) {
+			t.Errorf("the code naming rule admits %s", planted)
+		}
 	}
 }

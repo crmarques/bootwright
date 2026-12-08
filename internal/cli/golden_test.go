@@ -812,7 +812,7 @@ func cliGoldens() []cliGolden {
 			r.result.lifecycleOperation.Warnings = []diagnostics.Diagnostic{shadowedRoute()}
 		},
 			stderr: "  warning  InfraProvider/lab-libvirt\n" +
-				"    substrate.shadowed-route\n" +
+				"    libvirt.network-shadowed\n" +
 				"    route 10.0.0.0/8 via 192.0.2.1 dev eth0 covers 10.20.0.0/24: the connected route of\n" +
 				"    attachment lab wins by longest prefix, so the hosts of 10.20.0.0/24 are no longer reached\n" +
 				"    through 192.0.2.1\n"},
@@ -1590,7 +1590,7 @@ func untilPlanFixture(revision string) *lifecycle.PlanResult {
 }
 
 func shadowedRoute() diagnostics.Diagnostic {
-	return diagnostics.Diagnostic{Severity: "warning", Code: "substrate.shadowed-route",
+	return diagnostics.Diagnostic{Severity: "warning", Code: "libvirt.network-shadowed",
 		Message: "route 10.0.0.0/8 via 192.0.2.1 dev eth0 covers 10.20.0.0/24: the connected route of attachment lab wins by longest prefix, so the hosts of 10.20.0.0/24 are no longer reached through 192.0.2.1",
 		Object:  &diagnostics.ObjectIdentity{APIVersion: "bootwright.io/v1alpha1", Kind: "InfraProvider", Name: "lab-libvirt"}}
 }

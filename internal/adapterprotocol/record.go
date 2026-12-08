@@ -52,7 +52,7 @@ type WarningObject struct {
 	Name string `json:"name"`
 }
 
-var warningCodes = []string{"storage.health", "storage.not-ready", "substrate.shadowed-route"}
+var warningCodes = []string{"ceph.unhealthy", "ceph.unready", "libvirt.network-shadowed"}
 
 func WarningCodes() []string { return slices.Clone(warningCodes) }
 

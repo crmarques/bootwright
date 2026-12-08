@@ -516,7 +516,7 @@ def shadowed(arguments):
     shadows = arguments.get("shadows")
     if not isinstance(shadows, list):
         return []
-    return [{"code": "substrate.shadowed-route", "message": shadow} for shadow in shadows if isinstance(shadow, str)]
+    return [{"code": "libvirt.network-shadowed", "message": shadow} for shadow in shadows if isinstance(shadow, str)]
 
 
 REFUSALS = ("tooling-not-installed", "network-guests-running", "trunk-guests-running", "trunk-plugged", "guests-unanswered")

@@ -3738,6 +3738,8 @@ terminal.
 | `baremetal.unconfigured` | the physical Machine capability runs without its adapter |
 | `ceph.request-invalid` | a Ceph request, its frozen identity or its planning state breaks its bounds or its shape, so no adapter ran |
 | `ceph.unconfigured` | a Ceph capability runs without an adapter, a proof reader or a bound Secret it needs |
+| `ceph.unhealthy` | a warning: a read-only Ceph observation reported a health check naming a pool or filesystem |
+| `ceph.unready` | a warning: a read-only Ceph observation completed with checks that kept the block from ready |
 | `clients.evidence-unencodable` | the controller prerequisites evidence cannot be written within its bounds after the stage ran |
 | `clients.plan-defect` | the controller prerequisites capability is planned without compiled desired state or without the Machine its block names, so nothing ran |
 | `clients.publication-missing` | the controller prerequisites block runs without the stage capability that publishes its clients, so nothing ran |
@@ -3765,6 +3767,7 @@ terminal.
 | `kubevirt.plan-without-state` | the KubeVirt capability was asked to plan without compiled desired state |
 | `kubevirt.unconfigured` | the KubeVirt capability runs without its adapter, so nothing ran |
 | `lend.undeclared` | a capability reads bound material its block does not declare for that read, so the engine lends it nothing |
+| `libvirt.network-shadowed` | a warning: a libvirt host apply admitted a main-table route broader than a managed network's |
 | `libvirt.request-invalid` | a plan reached the libvirt capability without compiled state, or a request it composed breaks its shape or its bounds, so no adapter ran |
 | `libvirt.unconfigured` | a libvirt capability runs without its adapter |
 | `logs.records-unreadable` | a warning: a record of the operation could not be read, so its logs are shown without the block order, verb or state the records give |
@@ -3792,9 +3795,6 @@ terminal.
 | `service.password-file-failed` | the password file a service authenticates its clients with could not be derived from its credential |
 | `service.request-invalid` | the plan input a managed service is derived from is not usable, so nothing was planned |
 | `service.unconfigured` | the managed service capability runs without an adapter or a certificate check it needs |
-| `storage.health` | a warning: a read-only Ceph observation reported a health check naming a pool or filesystem |
-| `storage.not-ready` | a warning: a read-only Ceph observation completed with checks that kept the block from ready |
-| `substrate.shadowed-route` | a warning: a libvirt host apply admitted a main-table route broader than a managed network's |
 
 ## Removal model
 

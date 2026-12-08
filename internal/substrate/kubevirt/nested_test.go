@@ -393,7 +393,7 @@ func TestARevokeThatFailsWarnsAndFailsNothing(t *testing.T) {
 	back()
 	var request LendRequest
 	_ = json.Unmarshal(runner.runs[0].Canonical, &request)
-	if len(warned) != 1 || warned[0].Code != LendNotRevoked || !strings.Contains(warned[0].Message, "guests/"+request.Secret) || !strings.Contains(warned[0].Message, "30m0s") {
+	if len(warned) != 1 || warned[0].Code != AccessUnrevoked || !strings.Contains(warned[0].Message, "guests/"+request.Secret) || !strings.Contains(warned[0].Message, "30m0s") {
 		t.Fatalf("warned %+v", warned)
 	}
 }

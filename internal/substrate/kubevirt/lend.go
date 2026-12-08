@@ -136,13 +136,13 @@ func (l Lender) revoke(ctx context.Context, execution lifecycle.Execution, reque
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), revokeDeadline)
 	defer cancel()
 	if _, _, err := l.run(bounded, execution, revokeOperation, request, canonical, placement); err != nil {
-		lifecycle.ReportWarning(bounded, execution, LendNotRevoked, "the token lent from host cluster "+request.Cluster+" was not revoked: Secret "+request.Namespace+"/"+request.Secret+
+		lifecycle.ReportWarning(bounded, execution, AccessUnrevoked, "the token lent from host cluster "+request.Cluster+" was not revoked: Secret "+request.Namespace+"/"+request.Secret+
 			" may remain until a later lend sweeps it, and the token stays valid until it expires "+
 			(time.Duration(request.ExpirationSeconds)*time.Second).String()+" after it was minted")
 	}
 }
 
-const LendNotRevoked = "substrate.lend-not-revoked"
+const AccessUnrevoked = "kubevirt.access-unrevoked"
 
 var lends atomic.Uint64
 

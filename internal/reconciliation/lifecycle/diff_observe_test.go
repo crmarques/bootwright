@@ -771,8 +771,8 @@ func TestAnObservationsWarningsReadAsItsBlocksNotes(t *testing.T) {
 	f, projecting, _ := observedFixture(t, "alpha", "bravo")
 	f.binder.material = map[string]secrets.Material{"artifact-server-tls": secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("lent-private-key-bytes")})}
 	partial := imageObservation("v1", reconciliation.EffectPartial)
-	partial.warnings = []operationstore.Warning{{Code: "storage.not-ready", Message: "not ready: keepalived@ingress.rgw.objects.dc1"},
-		{Code: "storage.not-ready", Message: "not ready: lent-private-key-bytes"}}
+	partial.warnings = []operationstore.Warning{{Code: "ceph.unready", Message: "not ready: keepalived@ingress.rgw.objects.dc1"},
+		{Code: "ceph.unready", Message: "not ready: lent-private-key-bytes"}}
 	partial.observation.Shortfall = "not ready: lent-private-key-bytes"
 	projecting.answers["alpha"] = partial
 	unknown := scriptedObservation{observation: Observation{Effect: reconciliation.EffectUnknown}, warnings: partial.warnings}
@@ -794,7 +794,7 @@ func TestAReadyObservationsHealthWarningReadsAsItsNote(t *testing.T) {
 	t.Parallel()
 	f, projecting, _ := observedFixture(t, "alpha")
 	ready := imageObservation("v1", reconciliation.EffectCompleted)
-	ready.warnings = []operationstore.Warning{{Code: "storage.health", Message: "health: POOL_APP_NOT_ENABLED names pool e2e-hand-pool"}}
+	ready.warnings = []operationstore.Warning{{Code: "ceph.unhealthy", Message: "health: POOL_APP_NOT_ENABLED names pool e2e-hand-pool"}}
 	projecting.answers["alpha"] = ready
 	alpha := objectOf(t, f.observe(t), api.ArtifactServer, "alpha")
 	if alpha.Real.State != "present" || !slices.Contains(alpha.Real.Notes, "alpha: health: POOL_APP_NOT_ENABLED names pool e2e-hand-pool") {
@@ -802,7 +802,7 @@ func TestAReadyObservationsHealthWarningReadsAsItsNote(t *testing.T) {
 	}
 	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: "CephCluster", Object: "storage"}}
 	reported, ok := adapterWarning(reconciliation.Plan{Blocks: []reconciliation.Block{block}}, block, ready.warnings[0])
-	if !ok || reported.Code != "storage.health" || reported.Severity != "warning" || reported.Object.Kind != "CephCluster" {
+	if !ok || reported.Code != "ceph.unhealthy" || reported.Severity != "warning" || reported.Object.Kind != "CephCluster" {
 		t.Fatalf("a health warning reports %+v (%v)", reported, ok)
 	}
 }

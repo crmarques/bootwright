@@ -348,7 +348,7 @@ func (a hostedAccess) LendHostAccess(ctx context.Context, lend power.HostLend) (
 		Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: string(api.Machine), Object: lend.Machine}, RequestDigest: lend.Digest},
 		Warn: func(_ context.Context, reported []operationstore.Warning) {
 			for _, warning := range reported {
-				if warning.Code == kubevirt.LendNotRevoked {
+				if warning.Code == kubevirt.AccessUnrevoked {
 					lend.NotRevoked(warning.Message)
 				}
 			}

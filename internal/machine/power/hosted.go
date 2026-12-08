@@ -68,7 +68,7 @@ type warnings struct {
 func (w *warnings) notRevoked(message string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.reported = append(w.reported, diagnostics.Diagnostic{Severity: "warning", Code: "substrate.lend-not-revoked", Message: message})
+	w.reported = append(w.reported, diagnostics.Diagnostic{Severity: "warning", Code: "kubevirt.access-unrevoked", Message: message})
 }
 
 func (w *warnings) list() []diagnostics.Diagnostic {

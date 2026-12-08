@@ -10,7 +10,7 @@ import (
 var warningOnlyDiagnosticCodes = []string{
 	"api.deferred", "api.unrealized", "api.unverified", "access.exit", "access.unproved", "context.orphaned",
 	"controller.added-set-overflow", "controller.loader-preload", "controller.runtime-retention", "controller.untested-release",
-	"input.secrets-directory", "install.foreign-media", "runner.output-redacted", "substrate.lend-not-revoked",
+	"input.secrets-directory", "install.foreign-media", "adapter.output-redacted", "kubevirt.access-unrevoked",
 }
 
 // specs/cli/output.md requires every error diagnostic other than cli.usage to

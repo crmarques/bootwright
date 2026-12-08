@@ -1211,7 +1211,7 @@ the structured export, base64 when they hold a control byte, or the file itself.
 Tasks that handle material use `no_log` at the source. Before retaining new
 lifecycle adapter output, the runner matches exact lent value, password and
 private-key parts of at least eight bytes, including across writes. The runner
-reports the first match as `runner.output-redacted` through an attempt warning
+reports the first match as `adapter.output-redacted` through an attempt warning
 or an available private event log. Redaction labels omit the Secret name
 when printing it would reproduce lent material. This filtering applies to
 bytes newly written to the adapter output stream. The runner passes public adapter values

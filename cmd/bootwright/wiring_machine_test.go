@@ -487,8 +487,8 @@ type warningLender struct{}
 func (warningLender) LendHostAccess(ctx context.Context, execution lifecycle.Execution, _, _ string, _ machine.Placement, _ time.Duration) (secrets.Material, func(), error) {
 	return secrets.Material{}, func() {
 		execution.Warn(ctx, []operationstore.Warning{
-			{Code: "storage.health", Message: "a warning another code reports"},
-			{Code: kubevirt.LendNotRevoked, Message: "the token lent from host cluster host was not revoked"},
+			{Code: "ceph.unhealthy", Message: "a warning another code reports"},
+			{Code: kubevirt.AccessUnrevoked, Message: "the token lent from host cluster host was not revoked"},
 		})
 	}, nil
 }

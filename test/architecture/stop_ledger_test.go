@@ -29,7 +29,7 @@ func TestEveryLifecycleDiagnosticIsBuiltFromADeclaredStop(t *testing.T) {
 	for code, places := range codes.emitted {
 		for _, place := range places {
 			// Retained-output redaction is cataloged as a progress and log warning.
-			if code == "runner.output-redacted" && place.source.path == "internal/reconciliation/lifecycle/invocation.go" {
+			if code == "adapter.output-redacted" && place.source.path == "internal/reconciliation/lifecycle/invocation.go" {
 				continue
 			}
 			if declared[place] {

@@ -622,6 +622,6 @@
     # managed network's connected route wins by longest prefix and only the
     # summary route's hosts inside the prefix stop being reached through it.
     # Each one the host carried before any network was defined is reported as
-    # a substrate.shadowed-route warning of the run.
+    # a libvirt.network-shadowed warning of the run.
     shadows: '{{ substrate_libvirt_host_running.observation.shadows }}'
   no_log: true

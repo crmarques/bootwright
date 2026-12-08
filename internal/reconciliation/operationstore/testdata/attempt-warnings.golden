@@ -12,7 +12,7 @@
   },
   "warnings": [
     {
-      "code": "storage.health",
+      "code": "ceph.unhealthy",
       "message": "the pool is nearfull",
       "object": {
         "kind": "CephPool",
@@ -20,7 +20,7 @@
       }
     },
     {
-      "code": "storage.not-ready",
+      "code": "ceph.unready",
       "message": "a check kept the block from ready"
     }
   ],

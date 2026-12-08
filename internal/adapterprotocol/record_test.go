@@ -481,14 +481,14 @@ func TestWarningsAreBoundedRegisteredLifecycleCompletionData(t *testing.T) {
 	completion := func(warnings string) string {
 		return `{"evidence":{"ready":true},"outcome":"changed","phase":"completed","warnings":` + warnings + `}`
 	}
-	shadow := `{"code":"substrate.shadowed-route","message":"route 10.0.0.0/8 via 192.0.2.1 dev eth0 covers 10.20.0.0/24"}`
+	shadow := `{"code":"libvirt.network-shadowed","message":"route 10.0.0.0/8 via 192.0.2.1 dev eth0 covers 10.20.0.0/24"}`
 	records := accepts(t, Lifecycle,
 		completion(`[`+shadow+`]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"m","object":{"kind":"InfraProvider","name":"lab-host.example"}}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"m","object":{"kind":"InfraProvider","name":"lab-host.example"}}]`),
 		completion(`[`+strings.TrimSuffix(strings.Repeat(shadow+",", MaxWarnings), ",")+`]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"`+strings.Repeat("x", MaxWarningMessage)+`"}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"`+strings.Repeat("x", MaxWarningMessage)+`"}]`),
 	)
-	if len(records) != 4 || len(records[0].Warnings) != 1 || records[0].Warnings[0].Code != "substrate.shadowed-route" ||
+	if len(records) != 4 || len(records[0].Warnings) != 1 || records[0].Warnings[0].Code != "libvirt.network-shadowed" ||
 		records[0].Warnings[0].Message != "route 10.0.0.0/8 via 192.0.2.1 dev eth0 covers 10.20.0.0/24" || records[0].Warnings[0].Object != nil ||
 		records[1].Warnings[0].Object == nil || *records[1].Warnings[0].Object != (WarningObject{Kind: "InfraProvider", Name: "lab-host.example"}) ||
 		len(records[2].Warnings) != MaxWarnings {
@@ -502,30 +502,30 @@ func TestWarningsAreBoundedRegisteredLifecycleCompletionData(t *testing.T) {
 		completion(`null`),
 		completion(shadow),
 		completion(`[null]`),
-		completion(`["substrate.shadowed-route"]`),
+		completion(`["libvirt.network-shadowed"]`),
 		completion(`[`+strings.TrimSuffix(strings.Repeat(shadow+",", MaxWarnings+1), ",")+`]`),
 		completion(`[{"code":"substrate.unregistered","message":"m"}]`),
 		completion(`[{"code":"SUBSTRATE.SHADOWED-ROUTE","message":"m"}]`),
-		completion(`[{"code":"substrate.shadowed-route"}]`),
+		completion(`[{"code":"libvirt.network-shadowed"}]`),
 		completion(`[{"message":"m"}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":""}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"   "}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":1}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"`+strings.Repeat("x", MaxWarningMessage+1)+`"}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"line\nnext"}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"\u001b[31m"}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"café"}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"m","remedy":"r"}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"m","object":null}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"m","object":{"kind":"InfraProvider"}}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"m","object":{"kind":"infraProvider","name":"lab"}}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"m","object":{"kind":"InfraProvider","name":"Lab"}}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"m","object":{"kind":"InfraProvider","name":"-lab"}}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"m","object":{"kind":"InfraProvider","name":"`+strings.Repeat("a", 254)+`"}}]`),
-		completion(`[{"code":"substrate.shadowed-route","message":"m","object":{"kind":"InfraProvider","name":"lab","uid":"x"}}]`),
-		completion(`[{"message":"m","code":"substrate.shadowed-route"}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":""}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"   "}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":1}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"`+strings.Repeat("x", MaxWarningMessage+1)+`"}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"line\nnext"}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"\u001b[31m"}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"café"}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"m","remedy":"r"}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"m","object":null}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"m","object":{"kind":"InfraProvider"}}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"m","object":{"kind":"infraProvider","name":"lab"}}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"m","object":{"kind":"InfraProvider","name":"Lab"}}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"m","object":{"kind":"InfraProvider","name":"-lab"}}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"m","object":{"kind":"InfraProvider","name":"`+strings.Repeat("a", 254)+`"}}]`),
+		completion(`[{"code":"libvirt.network-shadowed","message":"m","object":{"kind":"InfraProvider","name":"lab","uid":"x"}}]`),
+		completion(`[{"message":"m","code":"libvirt.network-shadowed"}]`),
 	)
-	if got := WarningCodes(); !slices.Equal(got, []string{"storage.health", "storage.not-ready", "substrate.shadowed-route"}) {
+	if got := WarningCodes(); !slices.Equal(got, []string{"ceph.unhealthy", "ceph.unready", "libvirt.network-shadowed"}) {
 		t.Fatalf("registered warning codes = %v", got)
 	}
 }

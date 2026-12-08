@@ -35,7 +35,7 @@ func FuzzDecodeRecord(f *testing.F) {
 		`{"evidence":{"note":"café <b>"},"outcome":"unchanged","phase":"completed"}`,
 		`{"evidence":null,"outcome":"changed","phase":"completed"}`,
 		`{"evidence":{"b":1,"a":2},"outcome":"changed","phase":"completed"}`,
-		`{"evidence":{},"outcome":"changed","phase":"completed","warnings":[{"code":"storage.health","message":"degraded","object":{"kind":"Machine","name":"node-1"}}]}`,
+		`{"evidence":{},"outcome":"changed","phase":"completed","warnings":[{"code":"ceph.unhealthy","message":"degraded","object":{"kind":"Machine","name":"node-1"}}]}`,
 		`{"evidence":{},"outcome":"changed","phase":"completed","warnings":[]}`,
 		`{"evidence":{"a":[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]},"outcome":"changed","phase":"completed"}`,
 	} {

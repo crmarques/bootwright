@@ -230,7 +230,7 @@ def warned(entries):
 
 
 COMPLETED = {"phase": "completed", "outcome": "changed", "digest": DIGEST, "proved": True}
-SHADOW = "substrate.shadowed-route"
+SHADOW = "libvirt.network-shadowed"
 
 
 def test_a_completion_carries_its_registered_warnings_clipped_and_marked():
@@ -286,7 +286,7 @@ def raising(arguments):
 
 
 @pytest.mark.parametrize("builder", [raising, lambda arguments: None, lambda arguments: {"code": SHADOW, "message": "m"},
-                                     lambda arguments: "substrate.shadowed-route"])
+                                     lambda arguments: "libvirt.network-shadowed"])
 def test_a_warning_builder_that_fails_yields_no_warnings_and_never_fails_the_completion(builder):
     capability = adapter_protocol.Capability("widget", "unpublished", completion, warnings=builder)
     result, records = published(COMPLETED, capability)

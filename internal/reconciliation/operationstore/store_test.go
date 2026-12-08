@@ -1978,7 +1978,7 @@ func TestACompletionCarriesItsWarningsOrRecordsItsOutcomeWithoutThem(t *testing.
 	ctx := context.Background()
 	store, _ := newStore(t)
 	many := make([]Warning, MaxWarnings+1)
-	shadow := Warning{Code: "substrate.shadowed-route", Message: "route 10.0.0.0/8 via 192.0.2.1 covers 10.20.0.0/24"}
+	shadow := Warning{Code: "libvirt.network-shadowed", Message: "route 10.0.0.0/8 via 192.0.2.1 covers 10.20.0.0/24"}
 	for index := range many {
 		many[index] = shadow
 	}

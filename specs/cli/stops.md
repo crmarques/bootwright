@@ -102,6 +102,37 @@ optional detail, a closed token, only fills its message; neither is the stop's
 Cause. For managed-OS installation and the host firewall,
 `installation.DetailRefusal` renders the detail.
 
+## Code naming rule
+
+A code is `<subject>.<situation>`. The subject is what the operator acts on:
+`context`, `operation`, `apply`, `destroy`, `plan`, `input`, `adapter`, `host`,
+or a capability noun such as `ceph`, `erase`, `libvirt`, `kubevirt` or
+`vsphere`; never a Go layer such as `engine`, `records`, `operations`,
+`runner` or `lifecycle`. The situation is an adjective or participle, optionally
+after the noun it qualifies, ending in one suffix of a closed list, each with
+one meaning, and names no mechanism:
+
+| Suffix | Meaning |
+| --- | --- |
+| `-busy` | another command or process holds what the code's subject needs |
+| `-changed` | a fact the records froze no longer holds |
+| `-missing` | something the subject needs is absent |
+| `-unproved` | an effect or identity could not be proved |
+| `-refused` | the subject refused the request |
+| `-damaged` | records or objects exist but cannot be read as they must |
+| `-unsupported-build` | another build froze what this build cannot continue |
+| `-unhealthy` | a native health check names an owned object |
+| `-unready` | an observation completed and proved a declared readiness check failing |
+| `-shadowed` | a broader route the host holds covers an owned network |
+| `-unrevoked` | lent access outlived its return |
+| `-redacted` | Bootwright removed secret material from retained output |
+
+The relayed adapter warnings, whose codes a stored attempt keeps, follow the
+rule now (`TestRelayedWarningCodesFollowTheNamingRule`); the rest of the
+catalog moves to it in one rename. Under the
+[development policy](../project.md#design-priorities-and-non-goals) a code is
+renamed without an alias.
+
 ## Catalog
 
 Each section below holds the stops one Go package declares.
@@ -334,9 +365,9 @@ Recovery cells are shown by `explain` alone.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `plan.consumer-outlives-destroy` | operation | none | target | - | change-input | a warning that a consumer runs where a destroy of this context will neither delete nor release it, so that destroy will refuse before registration; or that a provided host keeps using a managed service that destroy removes, which a fresh destroy's preview and result name again | run the consumer on Machines this context deletes or releases, or keep this context while the consumer runs |
 | `destroy.machines-left-running` | operation | none | target | - | none | a warning that a destroy started Machines for a hosted removal and completed without stopping them again | stop the Machines the message names before a new apply or destroy |
-| `storage.health` | block | none | target | - | none | a warning: a read-only Ceph observation reported a health check naming a pool or filesystem | resolve the health check through the Ceph cluster |
-| `storage.not-ready` | block | none | target | - | none | a warning: a read-only Ceph observation completed with checks that kept the block from ready | resolve the checks the message names through the Ceph cluster |
-| `substrate.shadowed-route` | block | none | target | - | none | a warning: a libvirt host apply admitted a main-table route broader than a managed network's | narrow the route the message names on the libvirt host |
+| `ceph.unhealthy` | block | none | target | - | none | a warning: a read-only Ceph observation reported a health check naming a pool or filesystem | resolve the health check through the Ceph cluster |
+| `ceph.unready` | block | none | target | - | none | a warning: a read-only Ceph observation completed with checks that kept the block from ready | resolve the checks the message names through the Ceph cluster |
+| `libvirt.network-shadowed` | block | none | target | - | none | a warning: a libvirt host apply admitted a main-table route broader than a managed network's | narrow the route the message names on the libvirt host |
 | `controller.outdated-client` | operation | none | build | - | other-verb | a warning: an apply's controller stage proved a client below this build's minimum, which a settling apply and a removal keep running | take the apply back with destroy and apply again to install this build's default client, or keep the build that applied it |
 | `apply.inventory-pending` | operation | none | input | - | other-verb | a warning: a scoped apply freezes no step that waits for the disk inventory of a Machine outside its selection | none needed; a later apply adds those steps for review once machine discover or a plain apply completes the inventory |
 | `apply.edges-kept-frozen` | operation | none | build | - | other-verb | a warning: this executable orders a started step of the lineage differently, and the step keeps the edges its apply froze | none needed; to take the new order, take the step back with destroy and apply again |
