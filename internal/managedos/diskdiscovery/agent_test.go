@@ -24,7 +24,7 @@ func TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage(t *testing.T) 
 	op := "op-" + strings.Repeat("a", 32)
 	sha := strings.Repeat("b", 64)
 	root := inventoryDisk("EXAMPLE-RAID", "0x5000000000000001", 1<<30)
-	request := DiscoveryRequest{Agent: &AgentPreflight{Cluster: cluster, ProofLifetimeSeconds: AgentProofLifetimeSeconds, Root: root.DiskIdentity}, BootMedia: installation.Media{SHA256: sha},
+	request := DiscoveryRequest{Agent: &AgentPreflight{Cluster: cluster, Root: root.DiskIdentity}, BootMedia: installation.Media{SHA256: sha},
 		Identity: installation.Identity{Context: testContext, Object: name, Block: DiscoveryBlockID(name)}, Inventory: InventoryBoot, Version: DiscoveryVersion,
 		Interfaces: []installation.Interface{{MACAddress: mac, Name: "eno1"}}}
 	wire, err := request.Canonical()
@@ -32,7 +32,8 @@ func TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage(t *testing.T) 
 		t.Fatal(err)
 	}
 	base := lifecycle.BlockEvidence{Operation: op, Kind: installation.Kind, Object: name, Implementation: DiscoveryImplementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone,
-		Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: DiscoveryBlockID(name), ContentDigest: DiscoveryContentDigest(), Request: wire}, RequestDigest: strings.Repeat("c", 64)}}
+		Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: DiscoveryBlockID(name), ContentDigest: DiscoveryContentDigest(), Request: wire,
+			ProofWindow: &reconciliation.ProofWindow{Dependent: "cluster-install-edge", LifetimeSeconds: AgentProofLifetimeSeconds}}, RequestDigest: strings.Repeat("c", 64)}}
 	now := time.Unix(10000, 0)
 	for _, tc := range []struct {
 		name   string
@@ -70,8 +71,14 @@ func TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage(t *testing.T) 
 		{name: "unsettled record", change: func(_ *lifecycle.Execution, b *lifecycle.BlockEvidence, _ *diskselection.Report, _ *DiscoveryEvidence) {
 			b.State = reconciliation.BlockPending
 		}},
-		{name: "future timestamp", change: func(_ *lifecycle.Execution, _ *lifecycle.BlockEvidence, _ *diskselection.Report, e *DiscoveryEvidence) {
+		{name: "a future start is the installation's freshness question", valid: true, change: func(_ *lifecycle.Execution, _ *lifecycle.BlockEvidence, _ *diskselection.Report, e *DiscoveryEvidence) {
 			e.BootStartedAt = now.Unix() + 1
+		}},
+		{name: "no proof window", change: func(_ *lifecycle.Execution, b *lifecycle.BlockEvidence, _ *diskselection.Report, _ *DiscoveryEvidence) {
+			b.Block.ProofWindow = nil
+		}},
+		{name: "a window for another installation", change: func(_ *lifecycle.Execution, b *lifecycle.BlockEvidence, _ *diskselection.Report, _ *DiscoveryEvidence) {
+			b.Block.ProofWindow = &reconciliation.ProofWindow{Dependent: "cluster-install-other", LifetimeSeconds: AgentProofLifetimeSeconds}
 		}},
 		{name: "saved inventory lacks agent binding", change: func(_ *lifecycle.Execution, b *lifecycle.BlockEvidence, _ *diskselection.Report, _ *DiscoveryEvidence) {
 			saved := request
@@ -88,7 +95,8 @@ func TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage(t *testing.T) 
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			record := base
-			e := lifecycle.Execution{Context: testContext, Incarnation: "example", ApplyOperation: op}
+			e := lifecycle.Execution{Context: testContext, Incarnation: "example", ApplyOperation: op,
+				Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "cluster-install-edge"}}}
 			report := diskselection.Report{Version: diskselection.Version, Source: diskselection.SourceLinux, Disks: slices.Clone([]diskselection.Disk{root}),
 				Binding: diskselection.Binding{Attempt: "attempt-000001", Context: e.Context, Incarnation: e.Incarnation, Operation: op, Machine: name,
 					UUID: uuid, MACs: []string{mac}, RequestDigest: record.Block.RequestDigest, MediaSHA256: sha, ToolDigest: record.Block.ContentDigest, Nonce: strings.Repeat("d", 64)}}
@@ -105,9 +113,9 @@ func TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage(t *testing.T) 
 				t.Fatal(err)
 			}
 			e.ApplyProved = append([]lifecycle.BlockEvidence{record}, e.ApplyProved...)
-			deadline, err := ProveAgentRoot(e, cluster, name, uuid, []string{mac}, root.DiskIdentity, now)
-			if (err == nil) != tc.valid || tc.valid && deadline != proof.BootStartedAt+3600 {
-				t.Fatalf("proof deadline %d, error %v", deadline, err)
+			started, lifetime, err := ProveAgentRoot(e, cluster, name, uuid, []string{mac}, root.DiskIdentity)
+			if (err == nil) != tc.valid || tc.valid && (started != proof.BootStartedAt || lifetime != AgentProofLifetimeSeconds) {
+				t.Fatalf("proof started %d for %d seconds, error %v", started, lifetime, err)
 			}
 		})
 	}
@@ -167,8 +175,7 @@ func TestAgentDiscoveryPlansOnlyWithAPinnedImageAndNoProtectedDisks(t *testing.T
 				t.Fatalf("Agent inventory blocks = %v", plan.Definitions)
 			}
 			r, err := DecodeDiscoveryRequest(plan.Definitions[0].Request)
-			if err != nil || r.Agent == nil || r.Agent.Cluster != "edge" || r.Inventory != InventoryBoot || r.BootMedia.SHA256 != installationtest.BootDigest || r.SSH.Port != 2222 ||
-				r.Agent.ProofLifetimeSeconds != AgentProofLifetimeSeconds {
+			if err != nil || r.Agent == nil || r.Agent.Cluster != "edge" || r.Inventory != InventoryBoot || r.BootMedia.SHA256 != installationtest.BootDigest || r.SSH.Port != 2222 {
 				t.Fatalf("unproved Agent request = %+v (%v)", r, err)
 			}
 			window := plan.Definitions[0].ProofWindow
@@ -189,19 +196,4 @@ func explicitInventory(t *testing.T, name string) lifecycle.BlockEvidence {
 	}
 	return lifecycle.BlockEvidence{Operation: "op-" + strings.Repeat("e", 32), Kind: installation.Kind, Object: name, Implementation: DiscoveryImplementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone,
 		Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: InventoryBlockID(name), ContentDigest: DiscoveryContentDigest(), Request: wire}, RequestDigest: strings.Repeat("f", 64)}}
-}
-
-// A preflight whose request froze no proof lifetime proves no root.
-func TestAnAgentPreflightWithoutItsFrozenLifetimeProvesNoRoot(t *testing.T) {
-	request := DiscoveryRequest{Agent: &AgentPreflight{Cluster: "edge"}, Version: DiscoveryVersion}
-	wire, err := request.Canonical()
-	if err != nil {
-		t.Fatal(err)
-	}
-	record := lifecycle.BlockEvidence{Operation: "op-" + strings.Repeat("a", 32), Kind: installation.Kind, Object: "node-one", Implementation: DiscoveryImplementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone,
-		Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: DiscoveryBlockID("node-one"), ContentDigest: DiscoveryContentDigest(), Request: wire}, RequestDigest: strings.Repeat("c", 64)}}
-	e := lifecycle.Execution{Context: testContext, ApplyOperation: record.Operation, Proved: []lifecycle.BlockEvidence{record}}
-	if _, err := ProveAgentRoot(e, "edge", "node-one", "", nil, diskselection.DiskIdentity{}, time.Unix(10000, 0)); err == nil {
-		t.Fatal("a preflight with no frozen lifetime proved its root")
-	}
 }

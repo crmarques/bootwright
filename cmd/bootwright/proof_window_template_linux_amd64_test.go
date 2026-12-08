@@ -94,8 +94,8 @@ func TestTheEnvHaShapeFreezesTheEastPreflightsIntoTheirInstallationsWindow(t *te
 			continue
 		}
 		request, err := diskdiscovery.DecodeDiscoveryRequest(block.Request)
-		if err != nil || request.Agent == nil || request.Agent.ProofLifetimeSeconds != diskdiscovery.AgentProofLifetimeSeconds || window.LifetimeSeconds != diskdiscovery.AgentProofLifetimeSeconds {
-			t.Fatalf("preflight %s freezes the lifetime %d beside its request %+v (%v)", block.ID, window.LifetimeSeconds, request.Agent, err)
+		if err != nil || request.Agent == nil || window.LifetimeSeconds != diskdiscovery.AgentProofLifetimeSeconds {
+			t.Fatalf("preflight %s freezes the lifetime %d for its request %+v (%v)", block.ID, window.LifetimeSeconds, request.Agent, err)
 		}
 		if window.Dependent != install.ID || !slices.Contains(install.Dependencies, block.ID) {
 			t.Fatalf("preflight %s names %s, want east's installation %s", block.ID, window.Dependent, install.ID)

@@ -496,7 +496,12 @@ preview and the registered result. A step awaiting original enrollment evidence 
 preview's `selection` field. In a partial result and in status, that pending
 block carries the original proof's `unresolved` reason and remedy. A preview step's optional
 `previousFailure` uses the same shape as `failure` and comes from the
-removal being retried. Its effect still needs to be attempted. A
+removal being retried. Its effect still needs to be attempted. An apply preview step a
+[proof window](../state-reconciliation.md#proof-windows) holds carries
+`proofRenewal`, `{before, times}`, omitted otherwise: the dependent it proves
+for and how many times its listed effects may run again; the human step adds
+the line `may run again up to <times> times, repeating the effects above, if
+its proof expires before <before> uses it`. A
 `destroy-admission` check with status `failed` says no cleanup would start.
 In an executed result, `remaining` lists the IDs of unfinished blocks in
 frozen order. Under `--keep-going`, `retiringWithHosts` names each done step

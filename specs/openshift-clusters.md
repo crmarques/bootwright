@@ -352,7 +352,16 @@ cluster's installation and freezes that hour as
 cluster form the installation's group, so the installation's BMC media keys are
 held from the first preflight's start until the installation settles, and no
 other installation on the same BMC slips into that hour; clusters that share no
-BMC run their preflights and installations together. An installation that finds
+BMC run their preflights and installations together. Before its first handoff
+the installation requires every node's receipt to stay valid for at least the
+frozen boot budget (`budgets.bootSeconds`), the phase in which every node is
+handed its media, so no receipt expires after another node received the
+image; a receipt that started after the controller's current time (a clock
+stepped back) counts as expired. The controller checks this before the
+`prepared` record and the adapter checks it again before its own first
+handoff, naming the node as the `preflight-expired` refusal. A window shorter
+than the boot budget can never hand off and refuses as
+`openshift.machine-proof-missing`. An installation that finds
 a node's receipt expired before it handed media to any node ends its attempt
 with no effect, and the apply runs the expired preflights again and then the
 installation, at most twice in one apply; a third expiry stops with

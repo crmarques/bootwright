@@ -3,6 +3,7 @@ package agentinstall
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -191,34 +192,39 @@ func TestAgentRunnerCannotOpenANewHandoffWithoutProofForEveryNode(t *testing.T) 
 	catalog, _ := preflightCatalog()
 	_, request, _ := onlyRequests(t, catalog)
 	reader := &pinsByName{pins: map[string]machine.HardwareIdentity{"metal-01": {UUID: "uuid-1"}, "metal-02": {UUID: "uuid-2"}}}
+	boot := time.Duration(request.Budgets.BootSeconds) * time.Second
 	for _, tc := range []struct {
 		name, refusedNode string
-		delta             time.Duration
+		age, lifetime     time.Duration
 		previousHandoff   bool
 		wantValues        bool
+		wantExpired       bool
 	}{
-		{name: "both nodes proved", delta: time.Minute, wantValues: true},
-		{name: "second node is unproved", refusedNode: "metal-02", delta: time.Minute},
-		{name: "first handoff cannot use expired proof", delta: -time.Minute},
-		{name: "expired proof can reach adapter only to inspect prior handoff", delta: -time.Minute, previousHandoff: true, wantValues: true},
+		{name: "both nodes proved", age: time.Minute, lifetime: time.Hour, wantValues: true},
+		{name: "second node is unproved", refusedNode: "metal-02", age: time.Minute, lifetime: time.Hour},
+		{name: "first handoff cannot use expired proof", age: time.Hour + time.Minute, lifetime: time.Hour, wantExpired: true},
+		{name: "a proof expiring within the boot budget is expired", age: time.Hour - boot + time.Minute, lifetime: time.Hour, wantExpired: true},
+		{name: "a clock stepped back makes the proof stale", age: -time.Minute, lifetime: time.Hour, wantExpired: true},
+		{name: "a lifetime shorter than the boot budget can never hand off", age: time.Minute, lifetime: boot - time.Second},
+		{name: "expired proof can reach adapter only to inspect prior handoff", age: time.Hour + time.Minute, lifetime: time.Hour, previousHandoff: true, wantValues: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			capability := NewInstall(nil).WithIdentities(reader).WithLinuxPreflight(
-				func(_ lifecycle.Execution, cluster, machine, uuid string, macs []string, root diskselection.DiskIdentity, now time.Time) (int64, error) {
+				func(_ lifecycle.Execution, cluster, machine, uuid string, macs []string, root diskselection.DiskIdentity) (int64, int64, error) {
 					if machine == tc.refusedNode {
-						return 0, fmt.Errorf("missing Linux evidence")
+						return 0, 0, fmt.Errorf("missing Linux evidence")
 					}
 					if cluster != "metal" || uuid == "" || len(macs) != 1 || root.SerialNumber != "EXAMPLE-RAID" {
 						t.Fatal("the Linux proof reader received incomplete frozen identity")
 					}
-					return now.Add(tc.delta).Unix(), nil
+					return time.Now().Add(-tc.age).Unix(), int64(tc.lifetime / time.Second), nil
 				})
 			e := lifecycle.Execution{}
 			if tc.previousHandoff {
 				e.ApplyPreparations = []json.RawMessage{json.RawMessage(`{"identity":"` + strings.Repeat("a", 64) + `"}`)}
 			}
 			values, err := capability.pinValues(e, "apply", request)
-			if (err == nil) != tc.wantValues {
+			if (err == nil) != tc.wantValues || errors.As(err, new(lifecycle.ProofExpired)) != tc.wantExpired {
 				t.Fatalf("handoff values %v, error %v", values, err)
 			}
 			if tc.wantValues && (values["linuxPreflightUntilNode0"] == "" || values["linuxPreflightUntilNode1"] == "" || values["linuxPreflightUntilNode2"] != "") {

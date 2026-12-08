@@ -229,7 +229,7 @@ CASES = {
     "containercluster_install_protocol": common([
         {"reason": "hardware-mismatch", "node": 0}, {"reason": "identity-mismatch", "node": "2"},
         {"reason": "machine-running", "node": 999}, {"reason": "machine-running", "node": 1000},
-        {"reason": "root-volume-mismatch", "node": 2},
+        {"reason": "root-volume-mismatch", "node": 2}, {"reason": "preflight-expired", "node": 1},
     ] + [{"reason": reason} for reason in CLUSTER_REFUSALS]) + completions(
         {"identity": "c" * 64, "state": CLUSTER},
         {"identity": "d" * 64, "state": dict(CLUSTER, completed="true", missing=["sno-01"], media=["sno-01"])},

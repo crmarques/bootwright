@@ -20,9 +20,6 @@ argument_specs:
               cluster:
                 type: str
                 required: true
-              proofLifetimeSeconds:
-                type: int
-                required: true
               root:
                 type: dict
                 required: true

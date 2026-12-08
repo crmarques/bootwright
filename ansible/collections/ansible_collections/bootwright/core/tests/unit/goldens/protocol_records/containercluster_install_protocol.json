@@ -170,6 +170,21 @@
     }
   },
   {
+    "case": "refused preflight-expired 1",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "preflight-expired-node-1"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
     "case": "refused wait-host-error",
     "records": [
       [

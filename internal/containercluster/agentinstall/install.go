@@ -45,7 +45,7 @@ func (c InstallCapability) WithHostAccess(access HostAccess) InstallCapability {
 	return c
 }
 
-type agentRootProof func(lifecycle.Execution, string, string, string, []string, diskselection.DiskIdentity, time.Time) (int64, error)
+type agentRootProof func(lifecycle.Execution, string, string, string, []string, diskselection.DiskIdentity) (int64, int64, error)
 
 func (c InstallCapability) WithLinuxPreflight(prove agentRootProof) InstallCapability {
 	c.preflight = prove
@@ -540,6 +540,7 @@ func (c InstallCapability) runWithOutputs(ctx context.Context, execution lifecyc
 	if operation == "apply" {
 		maps.Copy(refusals, preBootRefusals(execution.Context, execution.Continuation, request))
 		maps.Copy(refusals, rootVolumeRefusals(execution, request))
+		maps.Copy(refusals, preflightRefusals(request))
 		maps.Copy(refusals, waitRefusals(execution, request))
 	}
 	// The attempt adds the placement's identity and host key. The serving
@@ -719,11 +720,17 @@ func (c InstallCapability) pinValues(execution lifecycle.Execution, operation st
 			for _, nic := range node.Hardware.Interfaces {
 				macs = append(macs, strings.ToLower(nic.MACAddress))
 			}
-			deadline, err := c.preflight(execution, request.Identity.Cluster, node.Machine, pin.UUID, macs, diskselection.DiskIdentity(*node.Hardware.RootDisk), now)
+			started, lifetime, err := c.preflight(execution, request.Identity.Cluster, node.Machine, pin.UUID, macs, diskselection.DiskIdentity(*node.Hardware.RootDisk))
 			if err != nil {
 				return nil, err
 			}
-			if deadline <= now.Unix() && !used {
+			handoff := int64(request.Budgets.BootSeconds)
+			if !used && lifetime < handoff {
+				return nil, openshiftMachineProofMissing.Fail("the Linux root preflight of Machine/"+node.Machine+" stays valid for "+strconv.FormatInt(lifetime, 10)+
+					" seconds, shorter than the "+strconv.FormatInt(handoff, 10)+"-second boot budget in which the installation hands every node its media", "")
+			}
+			deadline := started + lifetime
+			if !used && (started > now.Unix() || deadline-now.Unix() < handoff) {
 				expired = append(expired, node.Machine)
 			}
 			values["linuxPreflightUntil"+nodeVariable(index)] = strconv.FormatInt(deadline, 10)

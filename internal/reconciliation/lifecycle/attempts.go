@@ -173,8 +173,8 @@ func (held retryHeld) stop(block, command string) error {
 
 // startAttempt rechecks observation and dependency gates before recording an attempt.
 func (s Service) startAttempt(ctx context.Context, run invocation, block reconciliation.Block, proved ...BlockEvidence) (int, error) {
-	if retryUnobserved(ctx, run.store, run.operation, block.ID) {
-		_, unreadable := retryWaiting(ctx, run.store, run.operation, block.ID)
+	if retryUnobserved(ctx, run.store, run.operation, block) {
+		_, unreadable := retryWaiting(ctx, run.store, run.operation, block)
 		return 0, retryHeld{block: block.ID, unreadable: unreadable}
 	}
 	if err := startAdmitted(ctx, run, block); err != nil {
@@ -241,20 +241,20 @@ func prerequisitesAdmitted(ctx context.Context, run invocation, block reconcilia
 // apply's effect (OD33), an observation that never completed, one that
 // recorded another state than its block holds, or one that cannot be read.
 // Only a removal's reading of an apply writes that row; a destroy never waits.
-func retryUnobserved(ctx context.Context, store OperationStore, operation operationstore.Operation, block string) bool {
+func retryUnobserved(ctx context.Context, store OperationStore, operation operationstore.Operation, block reconciliation.Block) bool {
 	held, _ := retryWaiting(ctx, store, operation, block)
 	return held
 }
 
-func retryWaiting(ctx context.Context, store OperationStore, operation operationstore.Operation, block string) (held, unreadable bool) {
+func retryWaiting(ctx context.Context, store OperationStore, operation operationstore.Operation, block reconciliation.Block) (held, unreadable bool) {
 	if operation.Verb != reconciliation.Apply {
 		return false, false
 	}
-	record, err := store.Block(recordingContext(ctx), operation.ID, block)
+	record, err := store.Block(recordingContext(ctx), operation.ID, block.ID)
 	if err != nil || record.Attempts < 1 {
 		return err != nil, err != nil
 	}
-	last, found, err := store.LastResolution(recordingContext(ctx), operation.ID, block, record.Attempts)
+	last, found, err := store.LastResolution(recordingContext(ctx), operation.ID, block.ID, record.Attempts)
 	if err != nil || !found {
 		return err != nil, err != nil
 	}
@@ -262,8 +262,7 @@ func retryWaiting(ctx context.Context, store OperationStore, operation operation
 	if err != nil {
 		return true, false
 	}
-	// Only a proof-window renewal moves a done block back to pending.
-	renewed := state == reconciliation.BlockDone && record.State == reconciliation.BlockPending
+	renewed := state == reconciliation.BlockDone && record.State == reconciliation.BlockPending && renewedProof(block, state, record.State, renewedBy(ctx, store, operation.ID, block))
 	return last.Phase != "observed" || state != record.State && !renewed ||
 		last.Removal && last.Outcome == reconciliation.OutcomeFailed && last.Effect == reconciliation.EffectUnknown, false
 }
@@ -1287,4 +1286,23 @@ func (s Service) recordedBlockResults(ctx context.Context, store OperationStore,
 		return nil, err
 	}
 	return blocks, nil
+}
+
+func renewedProof(block reconciliation.Block, settled, recorded reconciliation.BlockState, renewed []string) bool {
+	return block.ProofWindow != nil && settled == reconciliation.BlockDone && recorded == reconciliation.BlockPending && slices.Contains(renewed, block.ID)
+}
+
+func renewedBy(ctx context.Context, store OperationStore, operation string, block reconciliation.Block) []string {
+	if block.ProofWindow == nil {
+		return nil
+	}
+	record, err := store.Block(recordingContext(ctx), operation, block.ProofWindow.Dependent)
+	if err != nil || record.Attempts < 1 {
+		return nil
+	}
+	attempt, err := store.Attempt(recordingContext(ctx), operation, block.ProofWindow.Dependent, record.Attempts)
+	if err != nil {
+		return nil
+	}
+	return attempt.Renewed
 }

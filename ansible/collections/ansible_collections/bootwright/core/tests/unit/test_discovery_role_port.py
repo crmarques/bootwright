@@ -45,13 +45,13 @@ def test_ansible_refuses_incomplete_or_undeclared_ssh_fields(entry, change):
 
 
 @pytest.mark.parametrize("entry", ("apply", "observe", "destroy"))
-@pytest.mark.parametrize("missing", (None, "cluster", "proofLifetimeSeconds", "root", "wwn", "serialNumber", "sizeBytes"))
+@pytest.mark.parametrize("missing", (None, "cluster", "root", "wwn", "serialNumber", "sizeBytes"))
 def test_ansible_validates_the_optional_frozen_agent_preflight(entry, missing):
     values = request({"port": 22})
     discovery = values["bootwright_disk_discovery_request"]
     discovery["inventory"] = "boot"
     root = {"wwn": "0x5000000000000001", "serialNumber": "EXAMPLE-OS", "sizeBytes": 128849018880}
-    agent = {"cluster": "example", "proofLifetimeSeconds": 3600, "root": root}
+    agent = {"cluster": "example", "root": root}
     discovery["agent"] = agent
     if missing is not None:
         del (agent if missing in agent else root)[missing]

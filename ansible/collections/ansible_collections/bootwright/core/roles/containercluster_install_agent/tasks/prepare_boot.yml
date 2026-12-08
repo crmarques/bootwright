@@ -67,6 +67,43 @@
     - not (containercluster_install_agent_settled | bool)
     - item.hardware.rootSelector | default('') == 'linuxPreflight'
 
+# Before the first handoff, every Linux preflight must outlast the boot budget
+# in which the nodes are handed their media, so no node's proof expires after
+# another node was handed the image. A shorter proof is named to the runner,
+# which renews the window and repeats the preflights.
+- name: Find a Linux preflight that expires within the boot budget before any handoff
+  ansible.builtin.set_fact:
+    containercluster_install_agent_expired_preflight: '{{ ansible_loop.index0 }}'
+  loop: '{{ bootwright_cluster_install_request.nodes }}'
+  loop_control:
+    extended: true
+    label: '{{ item.machine }}'
+  when:
+    - not (containercluster_install_agent_settled | bool)
+    - item.hardware.rootSelector | default('') == 'linuxPreflight'
+    - >-
+      containercluster_install_agent_prior_handoffs.results | selectattr('stat', 'defined')
+      | map(attribute='stat') | selectattr('exists') | list | length == 0
+    - >-
+      containercluster_install_agent_state.powered | intersect(containercluster_install_agent_state.ownMedia) | length == 0
+    - >-
+      (bootwright_cluster_install_values['linuxPreflightUntilNode' ~ ansible_loop.index0] | default(0) | int)
+      <= ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int)
+         + (bootwright_cluster_install_request.budgets.bootSeconds | int)
+
+- name: Publish the Linux preflight that expires before the handoff
+  bootwright.core.containercluster_install_protocol:
+    phase: refused
+    reason: preflight-expired
+    node: '{{ containercluster_install_agent_expired_preflight }}'
+  when: containercluster_install_agent_expired_preflight is defined
+  no_log: true
+
+- name: Stop before handing the media to any node
+  ansible.builtin.fail: {}
+  when: containercluster_install_agent_expired_preflight is defined
+  no_log: true
+
 - name: Require current Linux preflight or positive running custody for every opted-in node
   ansible.builtin.assert:
     that:

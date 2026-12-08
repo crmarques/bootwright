@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"strconv"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -140,6 +141,11 @@ type Receipt struct {
 // PlanStep is one frozen block as a preview presents it. Selection is empty
 // when no stage selection is active, and otherwise says whether this
 // invocation would start the block or why it would not.
+type ProofRenewal struct {
+	Before string
+	Times  int
+}
+
 type PlanStep struct {
 	Phase          string
 	ID             string
@@ -166,6 +172,7 @@ type PlanStep struct {
 	Retains    []string
 	LeavesWith []string
 	Nothing    string
+	Renewal    *ProofRenewal
 	Basis      string
 	Survivors  []Survivor
 }
@@ -564,4 +571,8 @@ type StatusResult struct {
 	// to a human and absent from the structured result.
 	LogLocation string
 	Warnings    []diagnostics.Diagnostic
+}
+
+func RenewalLine(renewal ProofRenewal) string {
+	return "may run again up to " + strconv.Itoa(renewal.Times) + " times, repeating the effects above, if its proof expires before " + renewal.Before + " uses it"
 }

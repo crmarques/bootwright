@@ -181,7 +181,7 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 			Impacts:     discoveryImpacts(r),
 			Requires:    dependencies, Exclusive: []string{infrastructureservices.ControllerMediaReservationKey(r.Controller.Endpoint).String(), infrastructureservices.ControllerReservationKey(r.Controller.Endpoint).String()}})
 		if r.Agent != nil && input.Verb == reconciliation.Apply {
-			plan.Definitions[len(plan.Definitions)-1].ProofWindow = &reconciliation.ProofWindow{LifetimeSeconds: r.Agent.ProofLifetimeSeconds,
+			plan.Definitions[len(plan.Definitions)-1].ProofWindow = &reconciliation.ProofWindow{LifetimeSeconds: AgentProofLifetimeSeconds,
 				Consumer: reconciliation.ObjectRef{Kind: string(api.OpenShiftCluster), Object: r.Agent.Cluster, Family: agentInstallFamily}}
 		}
 		if r.Controller.VirtualMedia.EnableVerification {

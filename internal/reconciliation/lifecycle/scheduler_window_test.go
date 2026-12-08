@@ -237,3 +237,116 @@ func TestAnExpiryOutsideTheGroupRenewsNothing(t *testing.T) {
 		t.Fatalf("the preflight ran %d times: %v", count, h.capability.calls)
 	}
 }
+
+// Review finding 1: a continuation's reserved span never holds back the
+// observation of an unproved block that shares one of its claims, so a later
+// apply always observes it and then makes progress.
+func TestASpanNeverHoldsBackAnObservation(t *testing.T) {
+	t.Parallel()
+	c := windowScheduler(t, map[string]reconciliation.BlockState{"preflight-a": reconciliation.BlockDone, "install-a": reconciliation.BlockFailed, "install-b": reconciliation.BlockUnknown},
+		keyed(windowed("preflight-a", "install-a"), "bmc-a"), keyed(dependent("install-a", "preflight-a"), "bmc-media"), keyed(definition("install-b"), "bmc-media"))
+	c.reserveContinuations()
+	next, _, ok := c.next()
+	if !ok || next.ID != "install-b" {
+		t.Fatalf("the apply starts %q (%t), want the observation of install-b", next.ID, ok)
+	}
+	c.reserveContinuations()
+	if c.spanOpen("install-a") {
+		t.Fatal("a continuation reserved its span while a block is still unproved")
+	}
+}
+
+// Review finding 3: a failed proof's retry opens its group's span only through
+// group admission, which waits for every other dependency of the dependent.
+func TestARetriedProofOpensItsSpanOnlyThroughGroupAdmission(t *testing.T) {
+	t.Parallel()
+	pending := reconciliation.BlockPending
+	c := windowScheduler(t, map[string]reconciliation.BlockState{"media": pending, "preflight": reconciliation.BlockFailed, "install": pending},
+		definition("media"), keyed(windowed("preflight", "install"), "bmc-one"), keyed(dependent("install", "media", "preflight"), "bmc-media"))
+	preflight, _ := c.plan.Block("preflight")
+	if c.free(preflight) {
+		t.Fatal("the failed preflight retries while its installation's media is pending")
+	}
+	c.readiness.moved("media", pending, reconciliation.BlockDone)
+	c.states["media"] = reconciliation.BlockDone
+	if !c.free(preflight) {
+		t.Fatal("the failed preflight waits although its group is admitted")
+	}
+}
+
+// Review finding 9: with two continuations sharing a claim, the one earlier in
+// the frozen order always takes it.
+func TestContinuationsReserveInFrozenOrder(t *testing.T) {
+	t.Parallel()
+	done, failed := reconciliation.BlockDone, reconciliation.BlockFailed
+	for range 64 {
+		c := windowScheduler(t, map[string]reconciliation.BlockState{"preflight-a": done, "preflight-b": done, "install-a": failed, "install-b": failed},
+			keyed(windowed("preflight-a", "install-a"), "bmc-a"), keyed(windowed("preflight-b", "install-b"), "bmc-b"),
+			keyed(dependent("install-a", "preflight-a"), "bmc-media"), keyed(dependent("install-b", "preflight-b"), "bmc-media"))
+		c.reserveContinuations()
+		if !c.spanOpen("install-a") || c.spanOpen("install-b") {
+			t.Fatalf("the reservation took spans %v, want install-a's", c.windows.spans)
+		}
+	}
+}
+
+// Review finding 8: one expired proof renews the whole group, so the proofs
+// of one dependent never expire one after another.
+func TestAnExpiryRenewsTheWholeGroup(t *testing.T) {
+	t.Parallel()
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{keyed(windowed("preflight-one", "install"), "bmc-one"),
+		keyed(windowed("preflight-two", "install"), "bmc-two"), keyed(dependent("install", "preflight-one", "preflight-two"), "bmc-one", "bmc-two")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := func(string) reconciliation.BlockState { return reconciliation.BlockDone }
+	if proofs := renewableProofs(plan, done, "install", []string{"preflight-two"}); !slices.Equal(proofs, []string{"preflight-one", "preflight-two"}) {
+		t.Fatalf("the renewal names %v, want the whole group", proofs)
+	}
+	if proofs := renewableProofs(plan, done, "install", []string{"elsewhere"}); proofs != nil {
+		t.Fatalf("an expiry outside the group renews %v", proofs)
+	}
+}
+
+// Review finding 5: only a proof a renewal named returns from done to pending
+// without a new observation.
+func TestOnlyARenewedProofSkipsItsObservationHold(t *testing.T) {
+	t.Parallel()
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{windowed("preflight", "install"), keyed(dependent("install", "preflight"), "bmc"), definition("plain")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	preflight, _ := plan.Block("preflight")
+	plain, _ := plan.Block("plain")
+	done, pending := reconciliation.BlockDone, reconciliation.BlockPending
+	for _, test := range []struct {
+		name    string
+		block   reconciliation.Block
+		renewed []string
+		want    bool
+	}{
+		{"a renewed proof", preflight, []string{"preflight"}, true},
+		{"a proof its dependent did not renew", preflight, nil, false},
+		{"a block that declares no window", plain, []string{"plain"}, false},
+	} {
+		if got := renewedProof(test.block, done, pending, test.renewed); got != test.want {
+			t.Errorf("%s: renewed = %t, want %t", test.name, got, test.want)
+		}
+	}
+	if renewedProof(preflight, done, done, []string{"preflight"}) {
+		t.Error("a proof whose record still reads done counts as renewed")
+	}
+}
+
+func TestAnApplyPreviewNamesEachProofsRenewals(t *testing.T) {
+	t.Parallel()
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{windowed("preflight", "install"), keyed(dependent("install", "preflight"), "bmc")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range steps(plan, reconciliation.BlockStates{}) {
+		if want := (step.ID == "preflight"); (step.Renewal != nil) != want || want && *step.Renewal != (ProofRenewal{Before: "install", Times: operationstore.MaxProofRenewals}) {
+			t.Fatalf("step %s states the renewal %+v", step.ID, step.Renewal)
+		}
+	}
+}

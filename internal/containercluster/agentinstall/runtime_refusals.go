@@ -28,6 +28,20 @@ func runtimeRefusals(contextName, continuation string, request InstallRequest) m
 	return refusals
 }
 
+func preflightRefusals(request InstallRequest) map[string]error {
+	refusals := map[string]error{}
+	for index, node := range request.Nodes {
+		if node.Hardware == nil || node.Hardware.RootSelector != linuxPreflightRoot {
+			continue
+		}
+		expired := openshiftMachineProofMissing.Fail("the Linux root preflight of Machine/"+node.Machine+" expires within the boot budget, before any node of OpenShiftCluster/"+
+			request.Identity.Cluster+" was handed media", "").(*diagnostics.Failure)
+		expired.Diagnostics[0].Object = &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: string(api.Machine), Name: node.Machine}
+		refusals[nodeRefusal("preflight-expired", index)] = lifecycle.ProofExpired{Objects: []string{node.Machine}, Refusal: expired}
+	}
+	return refusals
+}
+
 func rootVolumeRefusals(execution lifecycle.Execution, request InstallRequest) map[string]error {
 	continuation := execution.Continuation
 	if continuation == "" {

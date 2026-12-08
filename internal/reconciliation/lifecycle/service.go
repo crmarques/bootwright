@@ -380,6 +380,9 @@ func steps(plan reconciliation.Plan, states reconciliation.BlockStates) []PlanSt
 			Impacts: slices.Clone(block.Impacts), State: state,
 			After: after, Wave: schedule.Waves[block.ID] + 1, Consumes: slices.Clone(block.Consumes),
 		}
+		if block.ProofWindow != nil && plan.Verb == reconciliation.Apply {
+			step.Renewal = &ProofRenewal{Before: block.ProofWindow.Dependent, Times: operationstore.MaxProofRenewals}
+		}
 		if block.Inverse != nil {
 			step.Phase = block.Inverse.Phase
 			step.Retains, step.LeavesWith, step.Nothing = block.Inverse.Kept(), block.Inverse.Leaving(), nothingLine(block)

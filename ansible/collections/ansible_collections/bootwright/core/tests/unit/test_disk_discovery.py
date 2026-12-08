@@ -682,7 +682,7 @@ def test_agent_discovery_media_exception_keeps_management_verification(verificat
     request = {
         "version": controller.VERSION, "identity": {"context": "lab", "object": "node", "ownershipId": "ctx-" + "c" * 32},
         "bootMedia": {"sha256": digest}, "interfaces": [], "inventory": "boot", "network": {},
-        "agent": {"cluster": "lab", "proofLifetimeSeconds": 3600, "root": {"wwn": "0x5000000000000001", "serialNumber": "EXAMPLE", "sizeBytes": 1073741824}},
+        "agent": {"cluster": "lab", "root": {"wwn": "0x5000000000000001", "serialNumber": "EXAMPLE", "sizeBytes": 1073741824}},
         "controller": {
             "endpoint": "https://bmc.example.test/redfish/v1/Systems/1", "tlsVerification": verification, "tlsVerify": True,
             "virtualMedia": {"trust": "disableVerification", "enableVerification": False, "restoreVerification": False},

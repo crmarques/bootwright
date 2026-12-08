@@ -191,3 +191,27 @@ func TestARemovalStepShowsItsPhase(t *testing.T) {
 		}
 	}
 }
+
+// Review finding 6: an apply preview states, under each proof a window holds,
+// that its effects may run again up to the renewal budget, in text and JSON.
+func TestAnApplyPreviewStatesEachProofsRenewals(t *testing.T) {
+	result := previewResult()
+	result.Steps = []lifecycle.PlanStep{
+		{ID: "os-disk-discovery-node-01", Description: "prove the root disk of node-01", Stage: "machines", State: "pending", Impacts: []string{"boot node-01 from the discovery image"},
+			Renewal: &lifecycle.ProofRenewal{Before: "cluster-install-edge", Times: 2}},
+	}
+	var out bytes.Buffer
+	if err := writeLifecyclePlan(&out, result); err != nil {
+		t.Fatal(err)
+	}
+	if want := "      boot node-01 from the discovery image\n      may run again up to 2 times, repeating the effects above, if its proof expires before\n      cluster-install-edge uses it\n"; !strings.Contains(out.String(), want) {
+		t.Fatalf("plan text = %q, missing %q", out.String(), want)
+	}
+	encoded, err := json.Marshal(displayPlanSteps(result.Steps))
+	if err != nil || !strings.Contains(string(encoded), `"proofRenewal":{"before":"cluster-install-edge","times":2}`) {
+		t.Fatalf("plan steps = %s (%v)", encoded, err)
+	}
+	if encoded, err = json.Marshal(displayPlanSteps(previewResult().Steps)); err != nil || strings.Contains(string(encoded), "proofRenewal") {
+		t.Fatalf("a step no window holds encodes %s (%v)", encoded, err)
+	}
+}

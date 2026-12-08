@@ -127,7 +127,7 @@ func TestAStopStepOfADestroyStartsPastTheDeclaredRetryBoundary(t *testing.T) {
 	}
 	asApply := operation
 	asApply.Verb = reconciliation.Apply
-	if !retryUnobserved(ctx, store, asApply, gate.ID) {
+	if !retryUnobserved(ctx, store, asApply, gate) {
 		t.Fatal("the planted records would not hold an apply's retry")
 	}
 	number, err := h.service.startAttempt(ctx, invocation{store: store, operation: operation}, gate)

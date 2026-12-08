@@ -47,6 +47,9 @@ func (c *scheduler) spanned(dependent string) []string {
 }
 
 func (c *scheduler) windowFree(block reconciliation.Block) bool {
+	if unproved(c.states.Of(block.ID)) {
+		return true
+	}
 	owner := block.ID
 	if dependent, member := c.windows.members[block.ID]; member {
 		owner = dependent
@@ -57,7 +60,7 @@ func (c *scheduler) windowFree(block reconciliation.Block) bool {
 		}
 	}
 	dependent, member := c.windows.members[block.ID]
-	if !member || c.observeOnly || c.states.Of(block.ID) != reconciliation.BlockPending || c.spanOpen(dependent) {
+	if !member || c.observeOnly || c.spanOpen(dependent) {
 		return true
 	}
 	return c.groupAdmits(dependent)
@@ -79,7 +82,7 @@ func (c *scheduler) groupAdmits(dependent string) bool {
 		if c.states.Of(member) == reconciliation.BlockDone {
 			continue
 		}
-		if c.running[member] || c.worked[member] || !c.startable(index, c.plan.Blocks[index]) {
+		if c.running[member] || c.worked[member] || !c.memberReady(index, c.plan.Blocks[index]) {
 			return false
 		}
 		keys = append(keys, c.plan.Blocks[index].Exclusive...)
@@ -97,6 +100,13 @@ func (c *scheduler) groupAdmits(dependent string) bool {
 		}
 	}
 	return true
+}
+
+func (c *scheduler) memberReady(index int, block reconciliation.Block) bool {
+	if c.states.Of(block.ID) != reconciliation.BlockFailed {
+		return c.startable(index, block)
+	}
+	return c.deferredSource[block.ID] == nil && c.readiness.waiting[index] == 0 && c.selection.Admits(block)
 }
 
 func (c *scheduler) openSpan(dependent string) {
@@ -120,11 +130,14 @@ func (c *scheduler) takeSpan(block reconciliation.Block) {
 }
 
 func (c *scheduler) reserveContinuations() {
-	if c.observeOnly {
+	if c.observeOnly || c.anyState(unproved) {
 		return
 	}
-	for dependent := range c.windows.groups {
-		consumer := c.plan.Blocks[c.windows.positions[dependent]]
+	for _, consumer := range c.plan.Blocks {
+		dependent := consumer.ID
+		if _, windowed := c.windows.groups[dependent]; !windowed {
+			continue
+		}
 		state := c.states.Of(dependent)
 		if state != reconciliation.BlockPending && state != reconciliation.BlockFailed || c.running[dependent] || c.worked[dependent] ||
 			!c.selection.Admits(consumer) || c.spanOpen(dependent) ||
@@ -179,21 +192,28 @@ func (r proofsRenewed) Error() string {
 }
 
 func renewableProofs(plan reconciliation.Plan, states func(string) reconciliation.BlockState, dependent string, objects []string) []string {
-	var proofs []string
+	var group []string
+	for _, block := range plan.Blocks {
+		if block.ProofWindow != nil && block.ProofWindow.Dependent == dependent {
+			group = append(group, block.ID)
+		}
+	}
 	for _, object := range objects {
-		var named []string
+		named := 0
 		for _, block := range plan.Blocks {
 			if block.ProofWindow != nil && block.ProofWindow.Dependent == dependent && block.Object == object {
-				named = append(named, block.ID)
+				named++
 			}
 		}
-		if len(named) != 1 || states(named[0]) != reconciliation.BlockDone {
+		if named != 1 {
 			return nil
 		}
-		proofs = append(proofs, named[0])
 	}
-	slices.Sort(proofs)
-	return slices.Compact(proofs)
+	if len(objects) == 0 || slices.ContainsFunc(group, func(id string) bool { return states(id) != reconciliation.BlockDone }) {
+		return nil
+	}
+	slices.Sort(group)
+	return group
 }
 
 func (s engine) renewal(ctx context.Context, run invocation, block reconciliation.Block, number int, log *operationstore.Log, runErr error) (bool, reconciliation.BlockState, error) {

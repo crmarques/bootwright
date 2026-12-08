@@ -956,6 +956,28 @@ def test_linux_preflight_reentry_requires_freshness_or_running_custody(powered, 
     assert all(templar.evaluate_conditional(condition) for condition in guard["ansible.builtin.assert"]["that"]) is allowed
 
 
+@pytest.mark.parametrize("seconds,marked,owned,expired", [
+    (900, False, False, False),
+    (599, False, False, True),
+    (-1, False, False, True),
+    (599, True, False, False),
+    (599, False, True, False),
+])
+def test_a_preflight_must_outlast_the_boot_budget_before_the_first_handoff(seconds, marked, owned, expired):
+    find = found(INSTALL, "prepare_boot.yml", lambda task: task.get("name", "").startswith("Find a Linux preflight that expires"))
+    publish = found(INSTALL, "prepare_boot.yml", lambda task: task.get("name") == "Publish the Linux preflight that expires before the handoff")
+    assert publish["bootwright.core.containercluster_install_protocol"]["reason"] == "preflight-expired"
+    names = [task.get("name") for task in trusted(INSTALL / "tasks" / "prepare_boot.yml")]
+    assert names.index("Stop before handing the media to any node") < names.index("Record durably that this attempt boots its nodes from the image")
+    templar = scope(INSTALL, item={"machine": "metal-01", "hardware": {"rootSelector": "linuxPreflight"}}, ansible_loop={"index0": 0},
+                    containercluster_install_agent_settled=False,
+                    containercluster_install_agent_prior_handoffs={"results": [{"stat": {"exists": marked}}, {"skipped": True}]},
+                    bootwright_cluster_install_request={"budgets": {"bootSeconds": 600}},
+                    bootwright_cluster_install_values={"linuxPreflightUntilNode0": str(now() + seconds)},
+                    containercluster_install_agent_state={"powered": ["metal-01"] if owned else [], "ownMedia": ["metal-01"] if owned else []})
+    assert all(templar.evaluate_conditional(condition) for condition in find["when"]) is expired
+
+
 def test_linux_preflight_marker_and_deadline_bracket_handoff():
     steps = bounded()["block"]
     names = [task["name"] for task in steps]

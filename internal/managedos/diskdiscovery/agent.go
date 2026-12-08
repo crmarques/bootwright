@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -17,9 +16,8 @@ import (
 )
 
 type AgentPreflight struct {
-	Cluster              string                     `json:"cluster"`
-	ProofLifetimeSeconds int                        `json:"proofLifetimeSeconds"`
-	Root                 diskselection.DiskIdentity `json:"root"`
+	Cluster string                     `json:"cluster"`
+	Root    diskselection.DiskIdentity `json:"root"`
 }
 
 const AgentProofLifetimeSeconds = 60 * 60
@@ -69,7 +67,7 @@ func agentRequest(catalog api.Catalog, m api.Object, input lifecycle.PlanInput, 
 	if err != nil {
 		return DiscoveryRequest{}, needs, err
 	}
-	r.Agent = &AgentPreflight{Cluster: cluster.Name(), ProofLifetimeSeconds: AgentProofLifetimeSeconds, Root: diskselection.DiskIdentity{WWN: hints.WWN, SerialNumber: hints.SerialNumber, SizeBytes: size}}
+	r.Agent = &AgentPreflight{Cluster: cluster.Name(), Root: diskselection.DiskIdentity{WWN: hints.WWN, SerialNumber: hints.SerialNumber, SizeBytes: size}}
 	return r, needs, nil
 }
 
@@ -152,7 +150,7 @@ func soleAgentRoot(report diskselection.Report, root diskselection.DiskIdentity)
 	return disk.Whole && disk.Fixed && disk.Writable && !disk.Hidden && (disk.Transport == "scsi" || disk.Transport == "nvme") && disk.DiskIdentity == root
 }
 
-func ProveAgentRoot(e lifecycle.Execution, cluster, machine, uuid string, macs []string, root diskselection.DiskIdentity, now time.Time) (int64, error) {
+func ProveAgentRoot(e lifecycle.Execution, cluster, machine, uuid string, macs []string, root diskselection.DiskIdentity) (int64, int64, error) {
 	records := e.ApplyProved
 	if len(records) == 0 {
 		records = e.Proved
@@ -161,36 +159,36 @@ func ProveAgentRoot(e lifecycle.Execution, cluster, machine, uuid string, macs [
 		return discoveryRootUnprovable.Fail("Machine/"+machine+" has no fresh, matching single-disk Linux preflight for this Agent installation",
 			"inspect the root identity and all attached storage; if the receipt expired, use scoped recovery to clear the interrupted installation before starting a fresh apply")
 	}
-	var deadline int64
+	var started, lifetime int64
 	slices.Sort(macs)
 	for _, record := range records {
 		if record.Object != machine || record.Implementation != DiscoveryImplementation || record.Block.ID == InventoryBlockID(machine) {
 			continue
 		}
-		if deadline != 0 || record.Operation != e.ApplyOperation || record.Verb != reconciliation.Apply ||
+		if started != 0 || record.Operation != e.ApplyOperation || record.Verb != reconciliation.Apply ||
 			record.State != reconciliation.BlockDone || record.Block.ID != DiscoveryBlockID(machine) || record.Block.ContentDigest != DiscoveryContentDigest() {
-			return 0, refuse()
+			return 0, 0, refuse()
 		}
+		window := record.Block.ProofWindow
 		request, err := DecodeDiscoveryRequest(record.Block.Request)
-		if err != nil || request.Agent == nil || request.Agent.Cluster != cluster || request.Agent.Root != root || request.Agent.ProofLifetimeSeconds < 1 ||
+		if err != nil || request.Agent == nil || request.Agent.Cluster != cluster || request.Agent.Root != root || window == nil || window.Dependent != e.Block.ID || window.LifetimeSeconds < 1 ||
 			request.Identity.Context != e.Context || request.Identity.Object != machine || request.Inventory != InventoryBoot {
-			return 0, refuse()
+			return 0, 0, refuse()
 		}
 		evidence, report, err := discoveryEvidence(record.Evidence, record.Block.RequestDigest)
-		if err != nil || !evidence.Completed || !evidence.Cleaned || !soleAgentRoot(report, root) ||
-			evidence.BootStartedAt <= 0 || evidence.BootStartedAt > now.Unix() {
-			return 0, refuse()
+		if err != nil || !evidence.Completed || !evidence.Cleaned || !soleAgentRoot(report, root) || evidence.BootStartedAt <= 0 {
+			return 0, 0, refuse()
 		}
 		b := report.Binding
 		if b.Context != e.Context || b.Incarnation != e.Incarnation || b.Machine != machine || b.Operation != e.ApplyOperation ||
 			b.RequestDigest != record.Block.RequestDigest || b.ToolDigest != record.Block.ContentDigest || b.MediaSHA256 != request.BootMedia.SHA256 ||
 			b.UUID != strings.ToLower(strings.TrimSpace(uuid)) || !slices.Equal(b.MACs, macs) || !slices.Equal(b.MACs, discoveryMACs(request)) {
-			return 0, refuse()
+			return 0, 0, refuse()
 		}
-		deadline = evidence.BootStartedAt + int64(request.Agent.ProofLifetimeSeconds)
+		started, lifetime = evidence.BootStartedAt, int64(window.LifetimeSeconds)
 	}
-	if deadline == 0 {
-		return 0, refuse()
+	if started == 0 {
+		return 0, 0, refuse()
 	}
-	return deadline, nil
+	return started, lifetime, nil
 }

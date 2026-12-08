@@ -291,7 +291,7 @@ func TestNoAttemptStartsWhileItsBlockWaitsOnAnObservation(t *testing.T) {
 		t.Fatalf("the held attempt left the block %+v, %v", record, err)
 	}
 	operation.Verb = reconciliation.Destroy
-	if retryUnobserved(ctx, store, operation, "install") {
+	if retryUnobserved(ctx, store, operation, reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: "install"}}) {
 		t.Fatal("a destroy's own block waits on an observation")
 	}
 }

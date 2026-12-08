@@ -399,7 +399,7 @@ func (c *scheduler) free(block reconciliation.Block) bool {
 func (c *scheduler) start(ctx context.Context, block reconciliation.Block, position int) {
 	c.running[block.ID] = true
 	prior := c.states.Of(block.ID)
-	declared := prior == reconciliation.BlockFailed && !c.observeOnly && !c.observed[block.ID] && retryUnobserved(ctx, c.store, c.operation, block.ID)
+	declared := prior == reconciliation.BlockFailed && !c.observeOnly && !c.observed[block.ID] && retryUnobserved(ctx, c.store, c.operation, block)
 	observing := unproved(prior) || declared
 	if observing {
 		c.observed[block.ID] = true
@@ -409,7 +409,9 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 	for _, key := range block.Exclusive {
 		c.held[key] = block.ID
 	}
-	c.takeSpan(block)
+	if !observing {
+		c.takeSpan(block)
+	}
 	if block.Throttle != "" {
 		c.throttled[block.Throttle]++
 	}
@@ -427,7 +429,7 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 			state, recorded, err = c.service.rollForward(ctx, c.invocation, block, position+1, len(c.plan.Blocks), retry)
 			// A cut that left a declared row behind its block rolls it forward
 			// to failed, which waits on an observation as the row does.
-			if err == nil && (!recorded || declared || retry && state == reconciliation.BlockFailed && retryUnobserved(ctx, c.store, c.operation, block.ID)) {
+			if err == nil && (!recorded || declared || retry && state == reconciliation.BlockFailed && retryUnobserved(ctx, c.store, c.operation, block)) {
 				if reconciliation.IsStopGate(block.BlockDefinition) {
 					state, recorded, err = c.service.resolveGate(ctx, c.invocation, block, position+1, len(c.plan.Blocks), retry)
 				} else {
@@ -437,7 +439,7 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 			if !recorded || err != nil {
 				state = c.reread(ctx, block.ID, prior, state, recorded)
 			}
-			unstarted = retry && state == reconciliation.BlockFailed && retryUnobserved(ctx, c.store, c.operation, block.ID)
+			unstarted = retry && state == reconciliation.BlockFailed && retryUnobserved(ctx, c.store, c.operation, block)
 			announced = retry && state == reconciliation.BlockFailed
 		} else {
 			// An attempt that never started performed no effect; its block

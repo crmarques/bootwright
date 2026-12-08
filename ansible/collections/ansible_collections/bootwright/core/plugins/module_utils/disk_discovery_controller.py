@@ -47,9 +47,7 @@ class Unanswered(ValueError):
 
 def validate_agent(request):
     agent = request["agent"]
-    if (not isinstance(agent, dict) or set(agent) != {"cluster", "proofLifetimeSeconds", "root"}
-            or not isinstance(agent["proofLifetimeSeconds"], int) or isinstance(agent["proofLifetimeSeconds"], bool)
-            or agent["proofLifetimeSeconds"] < 1
+    if (not isinstance(agent, dict) or set(agent) != {"cluster", "root"}
             or not isinstance(agent["root"], dict) or set(agent["root"]) != {"wwn", "serialNumber", "sizeBytes"}
             or request.get("inventory") != "boot"):
         raise ValueError("Agent preflight request shape")

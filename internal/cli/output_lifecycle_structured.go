@@ -40,6 +40,19 @@ type planStepPresentation struct {
 	LeavesWith      []string               `json:"leavesWith,omitempty"`
 	Nothing         string                 `json:"nothing,omitempty"`
 	Survivors       []survivorPresentation `json:"survivors,omitempty"`
+	ProofRenewal    *renewalPresentation   `json:"proofRenewal,omitempty"`
+}
+
+type renewalPresentation struct {
+	Before string `json:"before"`
+	Times  int    `json:"times"`
+}
+
+func displayRenewal(renewal *lifecycle.ProofRenewal) *renewalPresentation {
+	if renewal == nil {
+		return nil
+	}
+	return &renewalPresentation{Before: escapeDisplayLine(renewal.Before), Times: renewal.Times}
 }
 
 type survivorPresentation struct {
@@ -62,7 +75,7 @@ func displayPlanSteps(steps []lifecycle.PlanStep) []planStepPresentation {
 	shown := make([]planStepPresentation, 0, len(steps))
 	for _, s := range steps {
 		shown = append(shown, planStepPresentation{ID: escapeDisplayLine(s.ID), Description: escapeDisplayLine(s.Description), Kind: escapeDisplayLine(s.Kind), Object: escapeDisplayLine(s.Object), Stage: escapeDisplayLine(s.Stage), Phase: escapeDisplayLine(s.Phase), Impacts: displayLines(s.Impacts), State: escapeDisplayLine(s.State), Selection: escapeDisplayLine(s.Selection), WaitsOn: escapeDisplayLine(s.WaitsOn), After: append([]int{}, s.After...), Wave: s.Wave, PreviousFailure: displayFailure(s.PreviousFailure), Consumes: displayLines(s.Consumes),
-			Retains: displayLines(s.Retains), LeavesWith: displayLines(s.LeavesWith), Nothing: escapeDisplayLine(s.Nothing), Survivors: displaySurvivors(s.Survivors)})
+			Retains: displayLines(s.Retains), LeavesWith: displayLines(s.LeavesWith), Nothing: escapeDisplayLine(s.Nothing), Survivors: displaySurvivors(s.Survivors), ProofRenewal: displayRenewal(s.Renewal)})
 	}
 	return shown
 }

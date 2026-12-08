@@ -1,6 +1,8 @@
 package agentinstall
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,6 +35,22 @@ func TestRootVolumeRefusalNamesOnlyTheNodeAndTheApply(t *testing.T) {
 		!strings.Contains(got[0].Remediation, "rebuild the cluster boot media") || !strings.HasSuffix(got[0].Remediation, execution.Continuation) ||
 		strings.Contains(got[0].Message+got[0].Remediation, "private-volume-id") {
 		t.Fatalf("root volume refusal = %+v", got)
+	}
+}
+
+func TestAnExpiredPreflightRefusalAsksForRenewal(t *testing.T) {
+	catalog, _ := preflightCatalog()
+	_, request, _ := onlyRequests(t, catalog)
+	refusals := preflightRefusals(request)
+	expired := lifecycle.ProofExpired{}
+	if len(refusals) != 2 || !errors.As(refusals[nodeRefusal("preflight-expired", 1)], &expired) || !slices.Equal(expired.Objects, []string{request.Nodes[1].Machine}) {
+		t.Fatalf("preflight refusals = %v", refusals)
+	}
+	if got := diagnostics.Of(expired); len(got) != 1 || got[0].Object == nil || got[0].Object.Name != request.Nodes[1].Machine {
+		t.Fatalf("the expiry names %+v", got)
+	}
+	if _, refused := refusals[nodeRefusal("preflight-expired", 2)]; refused {
+		t.Fatal("a node without a Linux preflight has an expiry refusal")
 	}
 }
 

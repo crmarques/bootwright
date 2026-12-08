@@ -2413,12 +2413,21 @@ group start together when their own claims allow
 (`TestThreePreflightsOfOneClusterStartTogetherThenTheInstallWithNoStall`). On a
 continuation, a dependent whose group is done and whose dependencies are all
 done takes the spanned claims before any other ready block
-(`TestAContinuationGivesTheInstallTheSpannedClaimsFirst`). The span is
+(`TestAContinuationGivesTheInstallTheSpannedClaimsFirst`), considering the
+dependents in frozen plan order (`TestContinuationsReserveInFrozenOrder`), and
+only once no block is unproved. A span never holds back the observation of an
+unproved block, which neither takes nor waits for a span, so a later apply
+always resolves a block a scoped apply left unknown
+(`TestASpanNeverHoldsBackAnObservation`). Every span opens through group
+admission, the retry of a failed proof included
+(`TestARetriedProofOpensItsSpanOnlyThroughGroupAdmission`). The span is
 scheduling state only: it is never recorded, and a continuation rebuilds it.
 
 A dependent that finds the proofs of named objects expired and unused before
 its first effect returns `lifecycle.ProofExpired`. When each object names one
-done proof of its group, the engine *renews* them in one store transition
+done proof of its group, the engine *renews* every proof of the group, so
+they never expire one after another (`TestAnExpiryRenewsTheWholeGroup`), in
+one store transition
 (`operationstore.Store.RenewProofWindow`): it counts the renewal in the
 invocation's [ledger receipt](#invocation-ledger), then completes the
 dependent's attempt with outcome `failed`, effect `no-effect` and the renewed
@@ -2428,7 +2437,15 @@ proof and the dependent to `pending` (the `renew` rows of
 the next invocation's roll-forward of the dependent's running record. The
 renewal keeps the span, and the same invocation runs the group and the
 dependent again; a proof it re-runs counts under its dependent's reviewed
-effects (`TestExpiredUnusedProofsReturnToPendingInOneTransaction`). Only an
+effects (`TestExpiredUnusedProofsReturnToPendingInOneTransaction`). Only a
+proof whose window names the dependent and whose dependent's last attempt
+lists it in `.renewed` returns from done to pending without a new observation
+(`TestOnlyARenewedProofSkipsItsObservationHold`). An apply preview states,
+under each proof step, that it may run again up to
+`operationstore.MaxProofRenewals` times, repeating the effects it lists, as
+the step's `proofRenewal` `{before, times}`
+(`TestAnApplyPreviewNamesEachProofsRenewals`,
+`TestAnApplyPreviewStatesEachProofsRenewals`). Only an
 attempt finding a proof expired and unused renews it: a proof the dependent
 used stays done. An invocation renews at most `operationstore.MaxProofRenewals`
 times; a further expiry ends the dependent's attempt `failed` with no effect

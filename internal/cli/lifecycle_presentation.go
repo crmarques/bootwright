@@ -243,6 +243,9 @@ func (d *display) lifecycleSteps(result lifecycle.PlanResult) {
 			for _, impact := range planned.Impacts {
 				r.paragraph(impact, "      ", "muted")
 			}
+			if renewal := planned.Renewal; renewal != nil {
+				r.paragraph(lifecycle.RenewalLine(*renewal), "      ", "muted")
+			}
 			for _, retained := range planned.Retains {
 				r.paragraph("keeps "+retained, "      ", "muted")
 			}

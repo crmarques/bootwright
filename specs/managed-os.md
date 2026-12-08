@@ -2029,9 +2029,12 @@ for another block device or a multipath path it finds. The installation's root
 proof never reads the inventory step's record. The preflight step, never the
 inventory step, declares a one-hour
 [proof window](state-reconciliation.md#proof-windows) naming its cluster's
-installation; its request freezes the hour as
-`agent.proofLifetimeSeconds`, from `diskdiscovery.AgentProofLifetimeSeconds`,
-and the installation's root proof reads the lifetime from there.
+installation; the window's frozen `lifetimeSeconds`, from
+`diskdiscovery.AgentProofLifetimeSeconds`, is the lifetime's one owner, and
+the installation's root proof reads it from the preflight's recorded block,
+which must name that installation as its dependent. The root proof returns
+when the preflight booted and for how long it stays valid; whether that is
+still fresh is the installation's question.
 
 Code: [Agent requests](../internal/managedos/diskdiscovery/agent.go) and
 [preparation](../internal/managedos/diskdiscovery/preparation.go).
@@ -2041,7 +2044,6 @@ Held by: `TestAgentNodeInventoriesBeforeItsRootIdentityIsDeclared`,
 `TestAnAgentRootRefinementAcceptsOnlyTheRecordedSoleDisk`,
 `TestTheExplicitInventoryAnswersBeforeAnAgentPreflight`,
 `TestAgentDiscoveryPlansOnlyWithAPinnedImageAndNoProtectedDisks`,
-`TestAnAgentPreflightWithoutItsFrozenLifetimeProvesNoRoot` and
 `TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage`.
 
 ## Root-disk encryption

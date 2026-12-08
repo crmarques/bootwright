@@ -22,7 +22,6 @@ request-identity:
 request-schema:
   agent *struct diskdiscovery.AgentPreflight omitempty
   agent.cluster string
-  agent.proofLifetimeSeconds int
   agent.root struct diskselection.DiskIdentity
   agent.root.serialNumber string omitempty
   agent.root.sizeBytes int64
