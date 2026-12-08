@@ -5949,7 +5949,8 @@ release and again on the exclusively held disk before the first write. The root
 target of a root declared by `wwn` is its derived by-id `deviceName` and `wwn`
 pair, and that of a root declared by serial number is a target without
 `deviceName`. A root whose WWN is unknown keeps the serial number and size
-comparison.
+comparison, and the worker refuses `root-target-unrecognised`, at the same two
+points, for a target with `deviceName` that names the root's serial number.
 
 ## Opt-in physical logical overwrite
 

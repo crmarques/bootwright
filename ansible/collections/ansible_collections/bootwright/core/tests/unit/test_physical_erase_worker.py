@@ -251,6 +251,23 @@ class EraseBoundaryTests(unittest.TestCase):
                                release=released.append, sysfs=sysfs)
         self.assertEqual(released, [])
 
+    def test_a_root_with_no_wwn_refuses_a_target_that_repeats_its_serial_number_by_path(self):
+        root = {"wwn": "", "serialNumber": "ROOT01"}
+        by_path = {"deviceName": "/dev/disk/by-id/wwn-0x5000c500a1b2c3d4", "method": "logicalOverwrite", "wwn": "0x5000c500a1b2c3d4",
+                   "serialNumber": "ROOT01", "sizeBytes": 8192}
+        released = []
+        with self.assertRaisesRegex(worker.Refusal, "root-target-unrecognised"):
+            worker.execute(dict(self.request(), root=root, targets=[by_path]), "/nonexistent", opener=lambda target: self.fail("opened"),
+                           prove_hardware=lambda _: None, release=released.append, sysfs=Path("/nonexistent"))
+        self.assertEqual(released, [])
+
+        def unread():
+            self.fail("read sysfs")
+
+        self.assertFalse(worker.selects_root(unread, {"method": "logicalOverwrite", "serialNumber": "ROOT01", "sizeBytes": 8192}, root))
+        self.assertFalse(worker.selects_root(unread, dict(by_path, serialNumber="DATA01"), root))
+        self.assertFalse(worker.selects_root(unread, by_path, {"wwn": "", "serialNumber": ""}))
+
     def test_a_target_names_its_disk_by_path_and_wwn_or_by_serial_number_alone(self):
         request = self.request()
         serial = {key: request["targets"][0][key] for key in ("method", "serialNumber", "sizeBytes")}

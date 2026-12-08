@@ -329,9 +329,13 @@ def selects_root(node, target, root):
     Go identifies such a target as the root only by the root's declared serial
     number; the disk the worker resolves it to is the root when it reports the
     root's declared WWN or, for a root declared by serial number, the WWN that
-    disk reported at installation.
+    disk reported at installation. A root with no WWN known is identified as a
+    target only by its serial number alone, so a target named by path that
+    repeats the root's serial number selects the root unrecognised.
     """
-    if not root["wwn"] or "deviceName" in target or (root["serialNumber"] and target["serialNumber"] == root["serialNumber"]):
+    if not root["wwn"]:
+        return bool(root["serialNumber"]) and "deviceName" in target and target["serialNumber"] == root["serialNumber"]
+    if "deviceName" in target or (root["serialNumber"] and target["serialNumber"] == root["serialNumber"]):
         return False
     observed = reported_wwn(node())
     return observed is not None and matches_wwn(observed, root["wwn"])
