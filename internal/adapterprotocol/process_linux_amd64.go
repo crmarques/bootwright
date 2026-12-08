@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // parentDeath is the signal the kernel sends a lifecycle adapter when the
@@ -50,9 +52,13 @@ func Run(ctx context.Context, invocation Invocation, judge Judge) Ending {
 	}
 	defer childInput.Close()
 	defer input.Close()
+	tree, err := treeLock()
+	if err != nil {
+		return Ending{Kind: NotStarted}
+	}
+	defer tree.Close()
 	// A lock is inherited by every process the supervisor forks, so it is
-	// free only once none of them runs.
-	command.ExtraFiles = []*os.File{childOutput, childInput}
+	command.ExtraFiles = []*os.File{childOutput, childInput, tree}
 	for _, lock := range []*os.File{invocation.Lock, invocation.AutomationLock} {
 		if lock != nil {
 			command.ExtraFiles = append(command.ExtraFiles, lock)
@@ -72,13 +78,14 @@ func Run(ctx context.Context, invocation Invocation, judge Judge) Ending {
 			return Ending{Kind: Aborted, Failure: err}
 		}
 	}
-	started, waited := start(command)
+	started, gone, waited := start(command)
 	if err := <-started; err != nil {
 		return Ending{Kind: NotStarted}
 	}
 	childOutput.Close()
 	childInput.Close()
-	run := &session{invocation: invocation, judge: judge, command: command, input: input, output: output, waited: waited}
+	closeOutsideForks(tree)
+	run := &session{invocation: invocation, judge: judge, command: command, input: input, output: output, gone: gone, waited: waited}
 	return run.supervise(ctx)
 }
 
@@ -94,6 +101,8 @@ func compose(invocation Invocation) *exec.Cmd {
 	if invocation.Lifecycle {
 		arguments = append(arguments, "--lifecycle")
 	}
+	arguments = append(arguments, "--tree-lock", strconv.Itoa(treeLockDescriptor),
+		"--termination", seconds(TerminationCeiling))
 	if invocation.Forks > 1 {
 		arguments = append(arguments, "--forks", strconv.Itoa(invocation.Forks))
 	}
@@ -136,13 +145,35 @@ func pluginEnvironment(collection string) []string {
 	return environment
 }
 
+func seconds(bound time.Duration) string {
+	return strconv.FormatFloat(bound.Seconds(), 'f', -1, 64)
+}
+
+func treeLock() (*os.File, error) {
+	fd, err := unix.MemfdCreate("bootwright-tree", unix.MFD_CLOEXEC)
+	if err != nil {
+		return nil, err
+	}
+	file := os.NewFile(uintptr(fd), "bootwright-tree")
+	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		file.Close()
+		return nil, err
+	}
+	return file, nil
+}
+
+func closeOutsideForks(file *os.File) {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	_ = file.Close()
+}
+
 // start forks the adapter from a goroutine locked to its OS thread until the
 // adapter is reaped. The kernel sends Pdeathsig when the creating thread dies,
 // not the process (syscall.SysProcAttr, https://go.dev/issue/27505), and the
 // runtime ends a thread whose locked goroutine exits, so an adapter forked from
-// a shared thread could be signaled while its invocation still runs.
-func start(command *exec.Cmd) (<-chan error, <-chan error) {
-	started, waited := make(chan error, 1), make(chan error, 1)
+func start(command *exec.Cmd) (<-chan error, <-chan struct{}, <-chan error) {
+	started, exited, waited := make(chan error, 1), make(chan struct{}), make(chan error, 1)
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
@@ -151,9 +182,21 @@ func start(command *exec.Cmd) (<-chan error, <-chan error) {
 			return
 		}
 		started <- nil
+		go observeExit(command.Process.Pid, exited)
 		waited <- command.Wait()
 	}()
-	return started, waited
+	return started, exited, waited
+}
+
+func observeExit(pid int, exited chan<- struct{}) {
+	defer close(exited)
+	var info unix.Siginfo
+	for {
+		err := unix.Waitid(unix.P_PID, pid, &info, unix.WEXITED|unix.WNOWAIT, nil)
+		if !errors.Is(err, syscall.EINTR) {
+			return
+		}
+	}
 }
 
 // session is one run's progress through the protocol: what the adapter
@@ -164,10 +207,14 @@ type session struct {
 	command    *exec.Cmd
 	input      io.WriteCloser
 	output     *os.File
+	gone       <-chan struct{}
 	waited     <-chan error
 	cancelled  <-chan struct{}
 	drain      <-chan time.Time
 	timer      *time.Timer
+	backstop   <-chan time.Time
+	ceiling    *time.Timer
+	exitSeen   bool
 	ending     Ending
 	ended      bool
 	// exited marks an ending that is only the adapter's failed exit. A
@@ -203,6 +250,12 @@ func (s *session) supervise(ctx context.Context) Ending {
 			s.cancel(ctx)
 		case <-s.drain:
 			s.drained()
+		case <-s.gone:
+			s.gone, s.exitSeen = nil, true
+			s.killGroup()
+		case <-s.backstop:
+			s.backstop = nil
+			s.killGroup()
 		case waitErr := <-s.waited:
 			s.reaped(waitErr)
 		case record, open := <-records:
@@ -220,6 +273,9 @@ func (s *session) supervise(ctx context.Context) Ending {
 func (s *session) release() {
 	if s.timer != nil {
 		s.timer.Stop()
+	}
+	if s.ceiling != nil {
+		s.ceiling.Stop()
 	}
 }
 
@@ -268,18 +324,16 @@ func (s *session) breach() {
 // supervisor ends every descendant on that signal, including an Ansible
 // worker in a session of its own that a group kill never reaches, and a group
 // kill first would end the supervisor before it could. The group is killed
-// once the adapter is reaped or the drain passes, whichever comes first.
 func (s *session) stop() {
 	s.input.Close()
 	if s.stopping {
 		return
 	}
 	s.stopping = true
-	// A reaped adapter refuses the signal, so it never reaches a reused
-	// process ID.
 	_ = s.command.Process.Signal(parentDeath)
-	s.arm(s.judge.Drain(s.canceled))
-	if s.waited == nil {
+	s.ceiling = time.NewTimer(TerminationCeiling + terminationMargin)
+	s.backstop = s.ceiling.C
+	if s.exitSeen || s.waited == nil {
 		s.killGroup()
 	}
 }

@@ -3,6 +3,7 @@
 package adapterprotocol
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -177,5 +179,88 @@ func TestADeliveredAcknowledgementIsRecorded(t *testing.T) {
 	run.receive(context.Background(), Record{Phase: "loaded"})
 	if len(judge.acknowledged) != 1 || run.ended {
 		t.Fatalf("a delivered acknowledgement recorded %q and ended %v", judge.acknowledged, run.ended)
+	}
+}
+
+// stoppingJudge cancels the run once the adapter reports loaded and drains on
+// its own bound.
+type stoppingJudge struct {
+	cancel context.CancelFunc
+	drain  time.Duration
+}
+
+func (j stoppingJudge) Judge(_ context.Context, record Record, _ Moment) Verdict {
+	if record.Phase == "loaded" {
+		j.cancel()
+	}
+	return Verdict{Valid: true}
+}
+
+func (stoppingJudge) Spare() bool { return false }
+
+func (stoppingJudge) Acknowledged(Record) {}
+
+func (j stoppingJudge) Drain(bool) time.Duration { return j.drain }
+
+func stoppedRun(t *testing.T, script string, drain time.Duration, output *bytes.Buffer) (Ending, time.Duration) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	invocation := Invocation{
+		Program: "/bin/sh", Automation: t.TempDir(), StopOnBreach: true, Admission: Lifecycle,
+		Command: func(string, ...string) *exec.Cmd { return exec.Command("/bin/sh", "-c", script) },
+	}
+	if output != nil {
+		invocation.Output = output
+	}
+	began := time.Now()
+	ending := Run(ctx, invocation, stoppingJudge{cancel: cancel, drain: drain})
+	return ending, time.Since(began)
+}
+
+const loadedRecord = `printf '%s\n' '{"ack":"0123456789abcdef","phase":"loaded"}' >&3; `
+
+// A descendant holding the adapter's output delays Wait by the drain, never
+// the group kill: the group dies once the adapter exits.
+func TestAGroupKillIsNotDelayedByADescendantHoldingOutput(t *testing.T) {
+	script := `sleep 30 & trap 'exit 0' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
+	ending, took := stoppedRun(t, script, 10*time.Second, &bytes.Buffer{})
+	if ending.Kind != Canceled || took > 5*time.Second {
+		t.Fatalf("the stopped run ended %+v after %v, want canceled well before the 10s drain", ending, took)
+	}
+}
+
+// A supervisor still ending its tree past the drain is not killed with its
+// group: only its exit or the backstop past its own ceiling ends the group.
+func TestASupervisorStillSweepingIsNotKilledAtTheDrain(t *testing.T) {
+	mark := filepath.Join(t.TempDir(), "swept")
+	script := `trap 'sleep 1; : > ` + mark + `; exit 0' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
+	if ending, _ := stoppedRun(t, script, 200*time.Millisecond, nil); ending.Kind != Canceled {
+		t.Fatalf("the stopped run ended %+v, want canceled", ending)
+	}
+	if _, err := os.Stat(mark); err != nil {
+		t.Fatalf("the supervisor was killed before it ended its sweep: %v", err)
+	}
+}
+
+// A supervisor that never ends is killed with its group at the backstop.
+func TestTheBackstopKillsASupervisorThatNeverEnds(t *testing.T) {
+	script := `trap '' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
+	ending, took := stoppedRun(t, script, 200*time.Millisecond, nil)
+	backstop := TerminationCeiling + terminationMargin
+	if ending.Kind != Canceled || took < backstop || took > backstop+5*time.Second {
+		t.Fatalf("the stopped run ended %+v after %v, want canceled at the %v backstop", ending, took, backstop)
+	}
+}
+
+// Every adapter process inherits the execute's own tree lock at its declared
+// descriptor.
+func TestTheAdapterInheritsItsTreeLock(t *testing.T) {
+	output := &bytes.Buffer{}
+	invocation := shellAdapter(t, `readlink /proc/self/fd/`+strconv.Itoa(treeLockDescriptor))
+	invocation.Output = output
+	runAdapter(t, invocation, &ruleJudge{})
+	if !strings.Contains(output.String(), "memfd:bootwright-tree") {
+		t.Fatalf("descriptor %d is %q, want the tree lock", treeLockDescriptor, output.String())
 	}
 }

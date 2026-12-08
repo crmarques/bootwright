@@ -373,22 +373,27 @@ an orphan-reaping subreaper: before Ansible loads, it installs a dedicated
 parent-death handler, arms `SIGUSR2` and re-checks the supervisor's identity.
 When the supervisor is killed outright, the surviving child kills and reaps
 its own descendants, including session-isolated workers, then ends its group.
-The dedicated signal is separate from Ansible's `SIGTERM`/`SIGINT` handlers. Cancellation, a deadline and a protocol refusal end
-the tree the same way: the runner sends the adapter that signal, then kills its
-process group once the adapter is reaped or the 5-second drain passes,
-whichever comes first. A group kill alone never reaches a worker in a session
-of its own, and sent first it would end the supervisor before its handler ran.
-This ends every process of a lifecycle run on the controller. A worker a run started on a
+The dedicated signal is separate from Ansible's `SIGTERM`/`SIGINT` handlers.
+
+Every execute holds a tree lock of its own: an anonymous file the runner locks
+exclusively and passes to the supervisor at a declared descriptor, with the
+supervisor's termination bound, `adapterprotocol.TerminationCeiling`; the
+runner keeps no copy once the adapter starts, so every process holding it is
+one of that execute's tree. Cancellation, a deadline and a protocol refusal end
+the tree in one order, in both runners: the runner sends the supervisor that
+signal; the supervisor gives up its own copy of the tree lock, then kills its
+descendants pass after pass, a thread-group leader that reads as a zombie while
+its other threads run included, until none runs and the tree lock is free, or
+the bound passes; it then kills its process group and itself. The runner kills
+the process group once the adapter exits, without waiting for a descendant
+that holds its output, or at a backstop past the supervisor's bound, whichever
+comes first; the drain only bounds what it reads after the exit. A group kill
+alone never reaches a worker in a session of its own, and sent first it would
+end the supervisor before its handler ran. This ends every process of a
+lifecycle run on the controller. A worker a run started on a
 managed host over SSH is not in that tree: a Ceph native worker ends its
 process group on `SIGHUP`, `SIGTERM` or `SIGINT`, and a concurrent bootstrap is
 fenced by its attempt marker.
-
-Not yet met: the supervisor's own termination bound is as long as the
-runner's drain and starts later, so a supervisor still ending
-session-isolated workers can be killed with its process group, and its sweep
-reads a thread group whose leader is a zombie as gone while other threads of
-it still run; both are found by review and not proved live; tracked as
-[B1757](milestones/m2.md#b1757).
 
 Not yet met: a worker on a managed host survives a lost SSH channel that
 delivers no signal until its aggregate limit (640 seconds for a Ceph native
@@ -400,8 +405,13 @@ invocation; its supervisor carries the same termination handler, and its
 cancellation, deadline and drain follow the
 [adapter result protocol](architecture.md#the-adapter-result-protocol).
 
-Not yet met: a later setup or controller stage refuses while an earlier
-controller run's tree still runs; tracked as [B1772](milestones/m1.md#b1772).
+Each controller run owns a job directory `bootwright-controller-run-<n>`
+beneath `/run`, created with its lock held and passed to every process of its
+tree. A later controller run, the setup's and a context's controller stage
+alike, refuses with `controller.conflict` while an earlier job's lock is still
+held, and removes a job no process holds any more with its scratch; a run
+whose tree still holds the lock when it settles keeps its job for that refusal
+(`TestAControllerRunsSuccessorRefusesWhileItsTreeHoldsTheLock`).
 
 Each lifecycle adapter invocation owns a job directory `bootwright-run-<n>`
 beneath `/run`, which holds its lent material and never survives a reboot, and

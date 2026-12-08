@@ -30,9 +30,8 @@ type Invocation struct {
 	// Lifecycle passes the supervisor its lifecycle marker and arms the
 	// parent-death signal, so the adapter dies with this invocation.
 	Lifecycle bool
-	// Lock, when set, is inherited as descriptor 5 by every adapter process.
-	Lock   *os.File
-	Output io.Writer
+	Lock      *os.File
+	Output    io.Writer
 	// StopOnBreach stops the adapter's whole tree on a breach and on
 	// cancellation; without it a breach only closes the acknowledgement
 	// channel.
@@ -44,6 +43,12 @@ type Invocation struct {
 	// starts; its error ends the run before anything starts.
 	Starting func() error
 }
+
+const (
+	treeLockDescriptor = 5
+	TerminationCeiling = 5 * time.Second
+	terminationMargin  = 2 * time.Second
+)
 
 const (
 	RootRemoteTemp  = "/run/bootwright-remote-root"

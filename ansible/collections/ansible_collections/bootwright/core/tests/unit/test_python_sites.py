@@ -58,6 +58,7 @@ PROCESS_EXCEPTIONS = {
 LOCK_OWNER = "plugins/module_utils/host_lock.py"
 
 LOCK_EXCEPTIONS = {
+    "plugins/module_utils/controller_supervisor.py": "probes the per-execute tree lock the runner passes, never a /run lock of its own",
     "plugins/module_utils/ceph_packages.py": "a persistent journal lock under /var/lib/bootwright/ceph-packages, not a /run lock",
     "plugins/module_utils/managedos_firewall_worker.py": "the guest worker is one source run alone; its lock is the ssh ingress lock under /run",
     "plugins/module_utils/managedos_provided_update.py": "a lock on the receipts directory shared with DNF owners, exclusive to apply and shared to read",

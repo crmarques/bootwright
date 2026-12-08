@@ -708,7 +708,7 @@ func effectGrants() map[string][]string {
 		// alone; these are constants and the errno type, no effect.
 		"internal/reconciliation/lifecycle": {"syscall.Errno", "syscall.ENOSPC", "syscall.EDQUOT", "syscall.EFBIG",
 			"syscall.EROFS", "syscall.EACCES", "syscall.EPERM", "syscall.EIO"},
-		"internal/adapterprotocol":      {"io", "os", "os/exec", "syscall"},
+		"internal/adapterprotocol":      {"golang.org/x/sys/unix", "io", "os", "os/exec", "syscall"},
 		"internal/controller/privilege": {"io", "os", "os/exec", "os/signal", "syscall"},
 		"internal/controller/hostlinux": {"golang.org/x/sys/unix", "io", "os"},
 		"internal/storage/preflightlocal": {

@@ -533,8 +533,9 @@ func terminator(unterminated bool) string {
 // Cancellation and a refused record reach an Ansible worker in a session of
 // its own, which no group kill does. The runner signals the adapter first, so
 // the supervisor's handler ends that worker, and kills the group once the
-// adapter is reaped, or once the drain passes for an adapter that ignored the
-// signal. Nothing the adapter started runs on.
+// adapter exits, or at the backstop past the supervisor's own termination
+// bound for an adapter that ignored the signal. Nothing the adapter started
+// runs on.
 func TestStoppingAnAdapterEndsItsTreeBeyondItsGroup(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -597,7 +598,7 @@ func TestStoppingAnAdapterEndsItsTreeBeyondItsGroup(t *testing.T) {
 			var runErr error
 			select {
 			case runErr = <-ended:
-			case <-time.After(5 * time.Second):
+			case <-time.After(adapterprotocol.TerminationCeiling + 10*time.Second):
 				t.Fatal("the stopped adapter held its invocation")
 			}
 			if test.cancel && !errors.Is(runErr, context.Canceled) {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import fcntl
 import json
 import os
 import signal
@@ -54,8 +55,12 @@ def test_real_ansible_leaves_no_worker_or_command(tmp_path, killed):
                    "ANSIBLE_LOCAL_TEMP": str(tmp_path / "local"), "ANSIBLE_NOCOLOR": "1"}
     output = tmp_path / "output"
     with output.open("wb") as log:
-        process = subprocess.Popen([sys.executable, "-I", "-B", supervisor.__file__, "--lifecycle", "-i", str(inventory), str(playbook)],
-                                   env=environment, stdout=log, stderr=log, start_new_session=True)
+        lock = os.open(str(tmp_path / "tree"), os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        process = subprocess.Popen([sys.executable, "-I", "-B", supervisor.__file__, "--lifecycle", "--tree-lock", str(lock),
+                                    "--termination", "5", "-i", str(inventory), str(playbook)],
+                                   env=environment, stdout=log, stderr=log, start_new_session=True, pass_fds=(lock,))
+        os.close(lock)
         descendants = set()
         try:
             deadline = time.monotonic() + 15

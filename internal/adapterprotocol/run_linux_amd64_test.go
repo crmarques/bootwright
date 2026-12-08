@@ -74,6 +74,9 @@ func TestComposeNamesTheSupervisorLaunchOfALifecycleRun(t *testing.T) {
 			t.Errorf("the arguments %q omit %q", arguments, want)
 		}
 	}
+	if runner := strings.Join(arguments, " "); !strings.Contains(runner, "--lifecycle --tree-lock 5 --termination 5 ") {
+		t.Errorf("the arguments %q pass the supervisor no tree lock or termination bound", arguments)
+	}
 	if last := arguments[len(arguments)-1]; last != "/automation/collections/ansible_collections/bootwright/core/playbooks/apply.yml" {
 		t.Errorf("the playbook is %q", last)
 	}

@@ -23,7 +23,8 @@ with tempfile.TemporaryDirectory(prefix="bootwright-supervisor-") as directory:
     marker = str(Path(directory, "descendant-finished"))
     program = r"""
 import importlib.util, os, sys, time, types
-marker, source = sys.argv[1:]
+marker, source = sys.argv[1:3]
+del sys.argv[1:3]
 module = types.ModuleType('ansible.cli.playbook')
 def playbook():
     parent = os.fork()
@@ -46,7 +47,8 @@ spec.loader.exec_module(implementation)
 implementation.main()
 """
     result = subprocess.run(
-        [sys.executable, "-I", "-B", "-c", program, marker, str(supervisor)],
+        [sys.executable, "-I", "-B", "-c", program, marker, str(supervisor),
+         "--tree-lock", "9", "--termination", "5"],
         timeout=10,
         check=False,
     )

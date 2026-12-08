@@ -105,16 +105,22 @@ func runProcess(ctx context.Context, launch prerequisites.PythonLaunch, tree sta
 	if err := requireClientStageCeiling(request); err != nil {
 		return result, err
 	}
-	job, err := os.MkdirTemp(boundary.jobParent, "bootwright-controller-")
+	if err := sweepJobs(boundary.jobParent, boundary.scratchParent, boundary.owner); err != nil {
+		return result, err
+	}
+	claimed, err := claimJob(boundary.jobParent)
 	if err != nil {
 		return result, failure("controller.install", "private Ansible invocation storage is unavailable")
 	}
-	defer os.RemoveAll(job)
-	scratch, err := os.MkdirTemp(boundary.scratchParent, "bootwright-scratch-")
+	run := &protocolRun{request: request, publish: publish, report: report, result: result, completedDrain: boundary.completedDrain, authorizedDrain: boundary.authorizedDrain}
+	canceled := false
+	defer func() { claimed.settle(run.Drain(canceled)) }()
+	job := claimed.path
+	scratch, err := os.MkdirTemp(boundary.scratchParent, scratchPrefix+claimed.suffix()+"-")
 	if err != nil {
 		return result, failure("controller.install", "private Ansible staging storage is unavailable")
 	}
-	defer os.RemoveAll(scratch)
+	claimed.scratch = scratch
 	if err := requireScratchCapacity(scratch, request); err != nil {
 		return result, err
 	}
@@ -127,13 +133,12 @@ func runProcess(ctx context.Context, launch prerequisites.PythonLaunch, tree sta
 	if retain != nil {
 		output = retain
 	}
-	run := &protocolRun{request: request, publish: publish, report: report, result: result, completedDrain: boundary.completedDrain, authorizedDrain: boundary.authorizedDrain}
 	// Cancellation and the deadline signal the supervisor, which ends its whole
 	// tree; the adapter otherwise stops at its next acknowledgement, which fails
 	// once this process's ends of both channels have closed.
 	ending := adapterprotocol.Run(ctx, adapterprotocol.Invocation{
 		Program: launch.Program, Arguments: launch.Arguments, Environment: launch.Environment,
-		Automation: tree.Path, AutomationLock: tree.Lock, Playbook: "controller/setup.yml",
+		Automation: tree.Path, AutomationLock: tree.Lock, Lock: claimed.lock, Playbook: "controller/setup.yml",
 		Inventory: filepath.Join(job, "inventory.json"), Variables: filepath.Join(job, "request.json"),
 		LocalTemp: filepath.Join(job, "local"), RemoteTemp: adapterprotocol.RemoteTempFor(""), Scratch: scratch,
 		Output: output, Admission: adapterprotocol.Controller, Shape: preparationShape, Command: boundary.command,
@@ -145,6 +150,7 @@ func runProcess(ctx context.Context, launch prerequisites.PythonLaunch, tree sta
 			return nil
 		},
 	}, run)
+	canceled = ending.Kind == adapterprotocol.Canceled
 	return run.outcome(ctx, ending)
 }
 

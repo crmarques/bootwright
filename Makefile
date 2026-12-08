@@ -279,6 +279,7 @@ RACE_PACKAGES = ./internal/machine/account/... ./internal/reconciliation/... ./i
 	./internal/adapterprotocol \
 	./internal/cli \
 	./internal/controller \
+	./internal/controller/ansiblelocal \
 	./internal/controller/hostdnf \
 	./internal/controller/tooltable \
 	./internal/controller/hostowned \

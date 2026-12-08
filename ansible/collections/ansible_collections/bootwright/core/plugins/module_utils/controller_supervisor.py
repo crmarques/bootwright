@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import collections
 import ctypes
+import fcntl
 import os
 import signal
 import sys
@@ -18,23 +20,46 @@ PR_SET_CHILD_SUBREAPER = 36
 # controller runner sends only before a native transaction is authorized.
 LIFECYCLE = "--lifecycle"
 
+# Either runner passes the descriptor of the execute's tree lock and the bound
+# of this supervisor's termination sweep, ahead of the playbook arguments. The
+# runner kills the group only past that bound, so nothing here repeats it.
+TREE_LOCK = "--tree-lock"
+TERMINATION = "--termination"
+
 # The signal a lifecycle supervisor receives when its invocation dies, and the
 # one either runner sends to stop a supervisor's tree. The Go lifecycle runner
 # arms the same signal before exec, which covers this process's startup.
 PARENT_DEATH = signal.SIGTERM
 PLAYBOOK_PARENT_DEATH = signal.SIGUSR2
 
-# How long termination keeps finding descendants that a kill has not ended yet,
-# such as one in an uninterruptible wait, before it ends its own group.
-TERMINATION_BOUND = 5.0
+Supervision = collections.namedtuple("Supervision", "lifecycle tree_lock bound")
 
 
-def lifecycle_mode(argv):
-    """Report and consume the lifecycle marker; ansible-playbook never sees it."""
-    if argv[1:2] == [LIFECYCLE]:
-        del argv[1]
-        return True
-    return False
+def supervision(argv):
+    """Consume the runner's leading options; ansible-playbook never sees them.
+
+    The tree lock and the termination bound are required: a supervisor that
+    cannot prove its tree ended, or that would sweep for a bound of its own,
+    refuses to start.
+    """
+    lifecycle, tree_lock, bound = False, None, None
+    while argv[1:2]:
+        option = argv[1]
+        if option == LIFECYCLE:
+            lifecycle = True
+            del argv[1]
+        elif option in (TREE_LOCK, TERMINATION) and len(argv) > 2:
+            value = argv[2]
+            del argv[1:3]
+            if option == TREE_LOCK:
+                tree_lock = int(value)
+            else:
+                bound = float(value)
+        else:
+            break
+    if tree_lock is None or tree_lock < 3 or bound is None or bound <= 0:
+        raise ValueError("the runner passed no tree lock or termination bound")
+    return Supervision(lifecycle, tree_lock, bound)
 
 
 def parent_guarded(prctl, getppid, parent, signum):
@@ -63,7 +88,12 @@ def descendants(root, parents):
 
 
 def running_parents(proc="/proc"):
-    """{pid: parent} of every process still running; a zombie runs nothing."""
+    """{pid: parent} of every process still running.
+
+    A zombie runs nothing unless it is a thread-group leader whose other
+    threads still run: they hold the group's descriptors, its children name
+    the group as their parent, and a kill of the group ends them.
+    """
     parents = {}
     for name in os.listdir(proc):
         if not name.isdigit():
@@ -76,9 +106,49 @@ def running_parents(proc="/proc"):
         # The command name is parenthesized and may hold anything, so the state
         # and the parent are read after its last closing parenthesis.
         fields = stat[stat.rfind(b")") + 1 :].split()
-        if len(fields) > 1 and fields[0] not in (b"Z", b"X"):
-            parents[int(name)] = int(fields[1])
+        if len(fields) < 2 or fields[0] == b"X":
+            continue
+        if fields[0] == b"Z" and not live_threads(proc + "/" + name):
+            continue
+        parents[int(name)] = int(fields[1])
     return parents
+
+
+def live_threads(process):
+    """Whether a zombie leader's thread group still lists another thread."""
+    try:
+        threads = os.listdir(process + "/task")
+    except OSError:
+        return False
+    return any(thread != os.path.basename(process) for thread in threads)
+
+
+def release_tree(descriptor):
+    """Close this process's own copy of the tree lock, keeping a probe of it.
+
+    The probe is a separate open of the same file, so it holds nothing.
+    """
+    try:
+        probe = os.open("/proc/self/fd/%d" % descriptor, os.O_RDONLY | os.O_CLOEXEC)
+    except OSError:
+        probe = None
+    try:
+        os.close(descriptor)
+    except OSError:
+        pass
+    return probe
+
+
+def tree_free(probe):
+    """Whether no process holds the tree lock; an unreadable lock is held."""
+    if probe is None:
+        return False
+    try:
+        fcntl.flock(probe, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    fcntl.flock(probe, fcntl.LOCK_UN)
+    return True
 
 
 class System:
@@ -92,6 +162,8 @@ class System:
     monotonic = staticmethod(time.monotonic)
     sleep = staticmethod(time.sleep)
     end = staticmethod(os._exit)
+    release_tree = staticmethod(release_tree)
+    tree_free = staticmethod(tree_free)
 
     @staticmethod
     def kill(pid, signum):
@@ -112,50 +184,53 @@ class System:
                 return
 
 
-def terminate(system):
+def terminate(system, settings):
     """End the whole owned tree, then this supervisor with its process group.
 
     Ansible workers move into sessions of their own, beyond a group kill, but a
     child subreaper inherits every orphan, so each descendant stays in this
     process's tree until it is found and killed. Each pass kills what the last
-    one left, including a child forked meanwhile.
+    one left, including a child forked meanwhile. The tree has ended only once
+    no descendant runs and no process holds the tree lock, or the bound passes.
     """
     own = system.getpid()
-    deadline = system.monotonic() + TERMINATION_BOUND
-    remaining = descendants(own, system.parents())
-    while remaining and system.monotonic() < deadline:
+    probe = system.release_tree(settings.tree_lock)
+    deadline = system.monotonic() + settings.bound
+    while system.monotonic() < deadline:
+        remaining = descendants(own, system.parents())
+        if not remaining and system.tree_free(probe):
+            break
         for pid in sorted(remaining):
             system.kill(pid, signal.SIGKILL)
         system.reap()
         system.sleep(0.01)
-        remaining = descendants(own, system.parents())
     system.killpg(system.getpgrp(), signal.SIGKILL)
     system.end(128 + signal.SIGKILL)
 
 
-def guard_termination(system, install):
+def guard_termination(system, install, settings):
     """End the supervisor's whole tree when it receives PARENT_DEATH."""
-    install(PARENT_DEATH, lambda *_: terminate(system))
+    install(PARENT_DEATH, lambda *_: terminate(system, settings))
 
 
-def guard_parent(prctl, system, install):
+def guard_parent(prctl, system, install, settings):
     """Tie a lifecycle supervisor to the invocation that started it."""
     parent = system.getppid()
-    guard_termination(system, install)
+    guard_termination(system, install, settings)
     if not parent_guarded(prctl, system.getppid, parent, PARENT_DEATH):
-        terminate(system)
+        terminate(system, settings)
 
 
-def bind_child(prctl, getppid, supervisor, install):
+def bind_child(prctl, getppid, supervisor, install, settings):
     """A surviving playbook reaps its workers when its supervisor is killed."""
     install(PARENT_DEATH, signal.SIG_DFL)
     if prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
         return False
-    install(PLAYBOOK_PARENT_DEATH, lambda *_: terminate(System()))
+    install(PLAYBOOK_PARENT_DEATH, lambda *_: terminate(System(), settings))
     return parent_guarded(prctl, getppid, supervisor, PLAYBOOK_PARENT_DEATH)
 
 
-def enter_child(lifecycle, prctl, getppid, supervisor, install, end):
+def enter_child(settings, prctl, getppid, supervisor, install, end):
     """Prepare the forked ansible-playbook child before Ansible loads.
 
     A lifecycle child is bound to its supervisor and ends at once if the
@@ -164,9 +239,9 @@ def enter_child(lifecycle, prctl, getppid, supervisor, install, end):
     supervisor's termination handler, which would end the supervisor's tree
     from the child.
     """
-    if not lifecycle:
+    if not settings.lifecycle:
         install(PARENT_DEATH, signal.SIG_DFL)
-    elif not bind_child(prctl, getppid, supervisor, install):
+    elif not bind_child(prctl, getppid, supervisor, install, settings):
         end(125)
 
 
@@ -183,7 +258,7 @@ def controller_runtime(flags, prefix, base_prefix):
 def main():
     if not controller_runtime(sys.flags, sys.prefix, sys.base_prefix):
         raise RuntimeError("the isolated controller runtime is required")
-    lifecycle = lifecycle_mode(sys.argv)
+    settings = supervision(sys.argv)
     libc = ctypes.CDLL(None, use_errno=True)
     libc.prctl.argtypes = [
         ctypes.c_int,
@@ -195,15 +270,15 @@ def main():
     libc.prctl.restype = ctypes.c_int
     if libc.prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
         os._exit(125)
-    if lifecycle:
-        guard_parent(libc.prctl, System(), signal.signal)
+    if settings.lifecycle:
+        guard_parent(libc.prctl, System(), signal.signal, settings)
     else:
-        guard_termination(System(), signal.signal)
+        guard_termination(System(), signal.signal, settings)
     supervisor = os.getpid()
     child = os.fork()
     if child == 0:
         enter_child(
-            lifecycle, libc.prctl, os.getppid, supervisor, signal.signal, os._exit
+            settings, libc.prctl, os.getppid, supervisor, signal.signal, os._exit
         )
         try:
             # This controller-only supervisor deliberately invokes the pinned CLI.

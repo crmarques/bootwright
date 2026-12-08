@@ -60,7 +60,10 @@ class Tree:
     """A process table under a child subreaper: a killed process's children
     are reparented to the supervisor, as the kernel does."""
 
-    def __init__(self, parents, ancestry=(42,), spawn=None, unkillable=(), log=None):
+    def __init__(self, parents, ancestry=(42,), spawn=None, unkillable=(), log=None, holders=(), terminable=()):
+        self.holders = set(holders)
+        self.terminable, self.terminated = dict(terminable), []
+        self.released = []
         self.table = dict(parents)
         self.ancestry = list(ancestry)
         self.spawn = dict(spawn or {})
@@ -81,6 +84,12 @@ class Tree:
         return 100
 
     def parents(self):
+        for pid, end in list(getattr(self, "spawn_end", {}).items()):
+            if self.now >= end and pid in self.table:
+                del self.table[pid]
+                for child, parent in list(self.table.items()):
+                    if parent == pid:
+                        self.table[child] = 100
         return dict(self.table)
 
     def monotonic(self):
@@ -92,7 +101,22 @@ class Tree:
     def reap(self):
         pass
 
+    def release_tree(self, descriptor):
+        self.released.append(descriptor)
+        return "probe"
+
+    def tree_free(self, probe):
+        assert probe == "probe"
+        return not any(pid in self.table for pid in self.holders)
+
     def kill(self, pid, signum):
+        if signum == signal.SIGTERM:
+            # A terminable process ends that many seconds after its SIGTERM.
+            self.terminated.append((pid, self.now))
+            if pid in self.terminable:
+                self.spawn_end = getattr(self, "spawn_end", {})
+                self.spawn_end[pid] = self.now + self.terminable[pid]
+            return
         assert signum == signal.SIGKILL
         self.killed.append(pid)
         if pid in self.spawn:
@@ -115,6 +139,8 @@ class Tree:
 # The supervisor 100 runs ansible-playbook 101, whose worker 102 moved into a
 # session of its own and runs module 103. Process 200 belongs to someone else.
 TREE = {101: 100, 102: 101, 103: 102, 200: 1}
+
+SETTINGS = supervisor.Supervision(lifecycle=True, tree_lock=5, bound=5.0)
 
 
 class Flags:
@@ -142,16 +168,24 @@ def test_the_supervisor_pins_no_import_path():
 
 
 def test_only_the_lifecycle_runner_ties_the_supervisor_to_its_invocation():
-    argv = ["-c", "--lifecycle", "-i", "inventory.json", "apply.yml"]
-    assert supervisor.lifecycle_mode(argv)
+    argv = ["-c", "--lifecycle", "--tree-lock", "5", "--termination", "5", "-i", "inventory.json", "apply.yml"]
+    assert supervisor.supervision(argv) == supervisor.Supervision(True, 5, 5.0)
     assert argv == ["-c", "-i", "inventory.json", "apply.yml"]
-    for controller in (
-        ["-c", "-i", "inventory.json", "setup.yml"],
-        ["-c", "-i", "--lifecycle", "setup.yml"],
-    ):
-        unchanged = list(controller)
-        assert not supervisor.lifecycle_mode(controller)
-        assert controller == unchanged
+    argv = ["-c", "--tree-lock", "5", "--termination", "2.5", "-i", "--lifecycle", "setup.yml"]
+    assert supervisor.supervision(argv) == supervisor.Supervision(False, 5, 2.5)
+    assert argv == ["-c", "-i", "--lifecycle", "setup.yml"]
+
+
+@pytest.mark.parametrize("argv", [
+    ["-c", "--lifecycle", "-i", "inventory.json", "apply.yml"],
+    ["-c", "--tree-lock", "5", "-i", "inventory.json", "apply.yml"],
+    ["-c", "--termination", "5", "-i", "inventory.json", "apply.yml"],
+    ["-c", "--tree-lock", "1", "--termination", "5", "apply.yml"],
+    ["-c", "--tree-lock", "5", "--termination", "0", "apply.yml"],
+])
+def test_a_supervisor_without_its_tree_lock_or_bound_refuses_to_start(argv):
+    with pytest.raises(ValueError):
+        supervisor.supervision(argv)
 
 
 def test_the_parent_death_signal_is_armed_before_the_parent_is_rechecked():
@@ -163,11 +197,11 @@ def test_the_parent_death_signal_is_armed_before_the_parent_is_rechecked():
     )
     assert log == [("prctl", 1, int(signal.SIGTERM), 0, 0, 0), "getppid"]
     log = []
-    assert supervisor.bind_child(Prctl(log=log), parent(100, log), 100, Installer())
+    assert supervisor.bind_child(Prctl(log=log), parent(100, log), 100, Installer(), SETTINGS)
     assert log == [("prctl", 36, 1, 0, 0, 0), ("prctl", 1, int(signal.SIGUSR2), 0, 0, 0), "getppid"]
     # The supervisor records its parent before arming, then re-checks it.
     log = []
-    supervisor.guard_parent(Prctl(log=log), Tree(TREE, log=log), Installer())
+    supervisor.guard_parent(Prctl(log=log), Tree(TREE, log=log), Installer(), SETTINGS)
     assert log == ["getppid", ("prctl", 1, int(signal.SIGTERM), 0, 0, 0), "getppid"]
     # A parent that died before the signal was armed sends none: only the
     # re-check sees it, as a new parent.
@@ -177,7 +211,7 @@ def test_the_parent_death_signal_is_armed_before_the_parent_is_rechecked():
 
 def test_parent_death_kills_every_descendant_then_the_group():
     tree, installer = Tree(TREE), Installer()
-    supervisor.guard_parent(Prctl(), tree, installer)
+    supervisor.guard_parent(Prctl(), tree, installer, SETTINGS)
     assert tree.killed == [] and tree.groups == []
     installer.handlers[signal.SIGTERM](signal.SIGTERM, None)
     # The worker in its own session and its module are gone before the group
@@ -189,23 +223,42 @@ def test_parent_death_kills_every_descendant_then_the_group():
 
 def test_a_parent_that_died_before_arming_ends_the_tree_at_once():
     tree = Tree(TREE, ancestry=(42, 1))
-    supervisor.guard_parent(Prctl(), tree, Installer())
+    supervisor.guard_parent(Prctl(), tree, Installer(), SETTINGS)
     assert tree.groups == [(100, signal.SIGKILL, [101, 102, 103])]
     assert tree.ended == 128 + signal.SIGKILL
 
 
 def test_a_child_forked_during_termination_is_found_on_the_next_pass():
     tree = Tree(TREE, spawn={103: 104})
-    supervisor.terminate(tree)
+    supervisor.terminate(tree, SETTINGS)
     assert tree.groups == [(100, signal.SIGKILL, [101, 102, 103, 104])]
 
 
 def test_termination_is_bounded_when_a_descendant_cannot_die_yet():
     tree = Tree(TREE, unkillable={103})
-    supervisor.terminate(tree)
-    assert tree.now >= supervisor.TERMINATION_BOUND
+    supervisor.terminate(tree, SETTINGS._replace(bound=2.5))
+    assert 2.5 <= tree.now < 2.6
     assert tree.groups and tree.groups[0][:2] == (100, signal.SIGKILL)
     assert tree.ended == 128 + signal.SIGKILL
+
+
+def test_termination_releases_its_own_copy_of_the_tree_lock_first():
+    tree = Tree(TREE)
+    supervisor.terminate(tree, SETTINGS._replace(tree_lock=7))
+    assert tree.released == [7]
+
+
+def test_termination_sweeps_until_the_tree_lock_is_free():
+    # Process 300 outside the parent chains, such as a thread group whose
+    # leader read as gone, still holds the lock: the sweep keeps going, so
+    # the group kill waits for the bound rather than reading the tree ended.
+    tree = Tree(TREE, holders={300})
+    tree.table[300] = 1
+    supervisor.terminate(tree, SETTINGS)
+    assert tree.now >= SETTINGS.bound
+    tree = Tree(TREE, holders={103})
+    supervisor.terminate(tree, SETTINGS)
+    assert tree.now < 0.1 and tree.groups == [(100, signal.SIGKILL, [101, 102, 103])]
 
 
 def test_descendants_follow_parent_chains_from_the_root_only():
@@ -220,39 +273,44 @@ def test_running_parents_reads_proc_and_skips_what_runs_nothing(tmp_path):
         "11": b"11 (a) S (b)) R 10 10 10 0",
         "12": b"12 (python3) Z 10 10 10 0",
         "13": b"13 (python3) X 10 10 10 0",
+        "15": b"15 (python3) Z 10 10 10 0",
     }
     for name, stat in stats.items():
         (tmp_path / name).mkdir()
         (tmp_path / name / "stat").write_bytes(stat)
+    (tmp_path / "12" / "task" / "12").mkdir(parents=True)
+    (tmp_path / "15" / "task" / "15").mkdir(parents=True)
+    (tmp_path / "15" / "task" / "16").mkdir()
     (tmp_path / "14").mkdir()
     (tmp_path / "self").mkdir()
-    assert supervisor.running_parents(str(tmp_path)) == {10: 1, 11: 10}
+    # 15 is a zombie leader whose thread 16 still runs.
+    assert supervisor.running_parents(str(tmp_path)) == {10: 1, 11: 10, 15: 10}
 
 
 def test_the_playbook_child_dies_with_its_supervisor():
     prctl, installer = Prctl(), Installer()
-    assert supervisor.bind_child(prctl, lambda: 100, 100, installer)
+    assert supervisor.bind_child(prctl, lambda: 100, 100, installer, SETTINGS)
     # The inherited handler would end the supervisor's own tree from the child.
     assert installer.handlers[signal.SIGTERM] == signal.SIG_DFL
     assert callable(installer.handlers[signal.SIGUSR2])
     assert prctl.calls == [(36, 1, 0, 0, 0), (1, int(signal.SIGUSR2), 0, 0, 0)]
-    assert not supervisor.bind_child(Prctl(), lambda: 1, 100, Installer())
+    assert not supervisor.bind_child(Prctl(), lambda: 1, 100, Installer(), SETTINGS)
 
 
 def test_only_a_lifecycle_playbook_child_is_bound_and_an_orphan_never_loads_ansible():
     ended, prctl, installer = [], Prctl(), Installer()
-    supervisor.enter_child(True, prctl, lambda: 100, 100, installer, ended.append)
+    supervisor.enter_child(SETTINGS, prctl, lambda: 100, 100, installer, ended.append)
     assert prctl.calls == [(36, 1, 0, 0, 0), (1, int(signal.SIGUSR2), 0, 0, 0)]
     assert installer.handlers[signal.SIGTERM] == signal.SIG_DFL
     assert callable(installer.handlers[signal.SIGUSR2])
     assert ended == []
     # Its supervisor died before the binding: the child ends before Ansible.
-    supervisor.enter_child(True, Prctl(), lambda: 1, 100, Installer(), ended.append)
+    supervisor.enter_child(SETTINGS, Prctl(), lambda: 1, 100, Installer(), ended.append)
     assert ended == [125]
     # A controller child is never bound, whatever became of its supervisor,
     # but it drops the supervisor's termination handler.
     ended, prctl, installer = [], Prctl(), Installer()
-    supervisor.enter_child(False, prctl, lambda: 1, 100, installer, ended.append)
+    supervisor.enter_child(SETTINGS._replace(lifecycle=False), prctl, lambda: 1, 100, installer, ended.append)
     assert prctl.calls == []
     assert installer.handlers == {signal.SIGTERM: signal.SIG_DFL}
     assert ended == []
@@ -283,11 +341,20 @@ implementation.main()
 """
 
 INVOCATION = r"""
-import subprocess, sys, time
-child = subprocess.Popen(sys.argv[1:], start_new_session=True)
+import fcntl, os, subprocess, sys, tempfile, time
+lock = tempfile.TemporaryFile()
+fcntl.flock(lock, fcntl.LOCK_EX)
+os.dup2(lock.fileno(), 9)
+lock.close()
+child = subprocess.Popen(sys.argv[1:], start_new_session=True, pass_fds=(9,))
+os.close(9)
 print(child.pid, flush=True)
 time.sleep(600)
 """
+
+# The runner's own options: the tree lock the invocation holds at descriptor 9
+# and gives up once the supervisor starts, and the termination bound.
+RUNNER = ["--tree-lock", "9", "--termination", "5"]
 
 
 SETTLE = 30
@@ -321,7 +388,7 @@ def stopped_tree_runs(tmp_path, marker, stop, watched, settle):
     record = tmp_path / "record"
     record.touch()
     command = [sys.executable, "-I", "-B", "-c", PLAYBOOK]
-    command += [supervisor.__file__, str(record)] + marker
+    command += [supervisor.__file__, str(record)] + marker + RUNNER
     invocation = subprocess.Popen(
         [sys.executable, "-I", "-c", INVOCATION] + command, stdout=subprocess.PIPE
     )
@@ -398,7 +465,7 @@ def test_a_controller_playbook_outlives_its_killed_supervisor(tmp_path):
 
 def test_a_playbook_refuses_if_it_cannot_reap_orphaned_workers():
     prctl, installer = Prctl(result=-1), Installer()
-    assert not supervisor.bind_child(prctl, lambda: 100, 100, installer)
+    assert not supervisor.bind_child(prctl, lambda: 100, 100, installer, SETTINGS)
     assert prctl.calls == [(36, 1, 0, 0, 0)]
     assert signal.SIGUSR2 not in installer.handlers
 
@@ -409,7 +476,58 @@ def test_the_surviving_playbook_installs_its_handler_before_arming_parent_death(
     def installed(signum, callback):
         events.append(("handler", signum, callable(callback)))
 
-    assert supervisor.bind_child(Prctl(log=events), parent(100, events), 100, installed)
+    assert supervisor.bind_child(Prctl(log=events), parent(100, events), 100, installed, SETTINGS)
     handler = events.index(("handler", signal.SIGUSR2, True))
     armed = events.index(("prctl", 1, int(signal.SIGUSR2), 0, 0, 0))
     assert handler < armed < events.index("getppid")
+
+
+ZOMBIE_LEADER = r"""
+import ctypes, os, sys, threading, time
+record = sys.argv[1]
+def adopt():
+    child = os.fork()
+    if child == 0:
+        time.sleep(600)
+        os._exit(0)
+    with open(record + ".partial", "w") as stream:
+        stream.write("%d %d" % (os.getpid(), child))
+    os.rename(record + ".partial", record)
+    time.sleep(600)
+threading.Thread(target=adopt, daemon=False).start()
+while not os.path.exists(record):
+    time.sleep(0.01)
+ctypes.CDLL(None).syscall(60, 0)
+"""
+
+
+def state(pid):
+    with open("/proc/%d/stat" % pid, "rb") as stream:
+        stat = stream.read()
+    return stat[stat.rfind(b")") + 2 :][:1]
+
+
+@LINUX
+def test_a_zombie_leader_with_live_threads_and_their_children_are_swept(tmp_path):
+    # The leader's main thread exits alone: the leader reads Z while a thread
+    # it started still runs and holds the group's descriptors, and the child
+    # that thread forked names the group as its parent.
+    record = tmp_path / "record"
+    process = subprocess.Popen([sys.executable, "-I", "-c", ZOMBIE_LEADER, str(record)])
+    child = None
+    try:
+        deadline = time.monotonic() + SETTLE
+        while not record.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        leader, child = (int(value) for value in record.read_text().split())
+        while state(leader) != b"Z" and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert state(leader) == b"Z"
+        parents = supervisor.running_parents()
+        assert parents.get(leader) == os.getpid() and parents.get(child) == leader
+        assert {leader, child} <= supervisor.descendants(os.getpid(), parents)
+    finally:
+        process.kill()
+        process.wait()
+        if child is not None and running(child):
+            os.kill(child, signal.SIGKILL)
