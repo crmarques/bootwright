@@ -109,7 +109,11 @@ class Tree:
         assert probe == "probe"
         return not any(pid in self.table for pid in self.holders)
 
-    def kill(self, pid, signum):
+    def kill(self, pid, signum, parent):
+        # A process reparented since the snapshot is spared this pass, as the
+        # pidfd check spares it; the next pass reads its new parent.
+        if pid in self.table and self.table[pid] != parent:
+            return
         if signum == signal.SIGTERM:
             # A terminable process ends that many seconds after its SIGTERM.
             self.terminated.append((pid, self.now))
@@ -586,3 +590,32 @@ def test_parent_death_never_waits_for_a_grace():
     tree = Tree(TREE, ancestry=(42, 1))
     supervisor.guard_parent(Prctl(), tree, Installer(), graced)
     assert tree.terminated == []
+
+
+def test_a_second_stop_signal_never_reenters_termination():
+    # A re-entered sweep would release descriptor 5 again, which the first
+    # sweep's own /proc reads may by then have reused.
+    for guard in ("parent", "termination"):
+        tree, installer = Tree(TREE), Installer()
+        if guard == "parent":
+            supervisor.guard_parent(Prctl(), tree, installer, SETTINGS)
+        else:
+            supervisor.guard_termination(tree, installer, SETTINGS)
+        installer.handlers[signal.SIGTERM](signal.SIGTERM, None)
+        installer.handlers[signal.SIGTERM](signal.SIGTERM, None)
+        assert tree.released == [5]
+
+
+def test_a_kill_reaches_only_the_process_its_parent_still_names():
+    # The sweep signals through a pidfd and only while the process still
+    # names the parent its snapshot read, so a reused process ID is spared.
+    child = subprocess.Popen(["sleep", "30"])
+    try:
+        supervisor.System.kill(child.pid, signal.SIGKILL, os.getpid() + 1)
+        time.sleep(0.1)
+        assert child.poll() is None
+        supervisor.System.kill(child.pid, signal.SIGKILL, os.getpid())
+        assert child.wait(timeout=5) == -signal.SIGKILL
+    finally:
+        child.kill()
+        child.wait()

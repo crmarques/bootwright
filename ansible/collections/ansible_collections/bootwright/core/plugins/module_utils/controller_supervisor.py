@@ -125,6 +125,17 @@ def running_parents(proc="/proc"):
     return parents
 
 
+def parent_of(pid, proc="/proc"):
+    """The parent /proc names for pid now, or None once it is gone."""
+    try:
+        with open("%s/%d/stat" % (proc, pid), "rb") as stream:
+            stat = stream.read()
+    except OSError:
+        return None
+    fields = stat[stat.rfind(b")") + 1 :].split()
+    return int(fields[1]) if len(fields) > 1 else None
+
+
 def live_threads(process):
     """Whether a zombie leader's thread group still lists another thread."""
     try:
@@ -177,11 +188,20 @@ class System:
     tree_free = staticmethod(tree_free)
 
     @staticmethod
-    def kill(pid, signum):
+    def kill(pid, signum, parent):
+        """Signal pid through a pidfd, and only while it still names the parent
+        the sweep's snapshot read, so a reused process ID is never signaled."""
         try:
-            os.kill(pid, signum)
-        except ProcessLookupError:
+            descriptor = os.pidfd_open(pid)
+        except OSError:
+            return
+        try:
+            if parent_of(pid) == parent:
+                signal.pidfd_send_signal(descriptor, signum)
+        except OSError:
             pass
+        finally:
+            os.close(descriptor)
 
     @staticmethod
     def reap():
@@ -214,13 +234,14 @@ def terminate(system, settings):
         graced(system, own, probe, settings.grace)
     deadline = system.monotonic() + settings.bound
     while system.monotonic() < deadline:
-        remaining = descendants(own, system.parents())
+        parents = system.parents()
+        remaining = descendants(own, parents)
         if not remaining and system.tree_free(probe):
             system.killpg(system.getpgrp(), signal.SIGKILL)
             system.end(128 + signal.SIGKILL)
             return
         for pid in sorted(remaining):
-            system.kill(pid, signal.SIGKILL)
+            system.kill(pid, signal.SIGKILL, parents[pid])
         system.reap()
         system.sleep(0.01)
     system.end(UNPROVEN)
@@ -231,19 +252,33 @@ def graced(system, own, probe, grace):
     signaled = set()
     deadline = system.monotonic() + grace
     while system.monotonic() < deadline:
-        remaining = descendants(own, system.parents())
+        parents = system.parents()
+        remaining = descendants(own, parents)
         if not remaining and system.tree_free(probe):
             return
         for pid in sorted(remaining - signaled):
-            system.kill(pid, signal.SIGTERM)
+            system.kill(pid, signal.SIGTERM, parents[pid])
         signaled |= remaining
         system.reap()
         system.sleep(0.05)
 
 
+def once(action):
+    """A handler that runs action once; a signal during it is ignored, so the
+    sweep never releases a descriptor number its own reads have reused."""
+    started = []
+
+    def handler(*_):
+        if not started:
+            started.append(True)
+            action()
+
+    return handler
+
+
 def guard_termination(system, install, settings):
     """End the supervisor's whole tree when it receives PARENT_DEATH."""
-    install(PARENT_DEATH, lambda *_: terminate(system, settings))
+    install(PARENT_DEATH, once(lambda: terminate(system, settings)))
 
 
 def guard_parent(prctl, system, install, settings):
@@ -251,14 +286,12 @@ def guard_parent(prctl, system, install, settings):
     parent = system.getppid()
     ungraced = settings._replace(grace=0.0)
 
-    def stop(*_):
-        # The runner's stop and its death send the same signal; a dead
-        # parent leaves this supervisor another, and nothing waits for a grace.
-        terminate(system, settings if system.getppid() == parent else ungraced)
-
+    # The runner's stop and its death send the same signal; a dead parent
+    # leaves this supervisor another, and nothing waits for a grace.
+    stop = once(lambda: terminate(system, settings if system.getppid() == parent else ungraced))
     install(PARENT_DEATH, stop)
     if not parent_guarded(prctl, system.getppid, parent, PARENT_DEATH):
-        terminate(system, ungraced)
+        stop()
 
 
 def bind_child(prctl, getppid, supervisor, install, settings):
@@ -266,7 +299,7 @@ def bind_child(prctl, getppid, supervisor, install, settings):
     install(PARENT_DEATH, signal.SIG_DFL)
     if prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
         return False
-    install(PLAYBOOK_PARENT_DEATH, lambda *_: terminate(System(), settings._replace(grace=0.0)))
+    install(PLAYBOOK_PARENT_DEATH, once(lambda: terminate(System(), settings._replace(grace=0.0))))
     return parent_guarded(prctl, getppid, supervisor, PLAYBOOK_PARENT_DEATH)
 
 
