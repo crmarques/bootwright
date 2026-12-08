@@ -379,21 +379,26 @@ Every execute holds a tree lock of its own: an anonymous file the runner locks
 exclusively and passes to the supervisor at a declared descriptor, with the
 supervisor's termination bound, `adapterprotocol.TerminationCeiling`; the
 runner keeps no copy once the adapter starts, so every process holding it is
-one of that execute's tree. Cancellation, a deadline and a protocol refusal end
+one of that execute's tree. A process an Ansible module starts through
+`subprocess` closes inherited descriptors, so a free lock alone proves
+nothing: the supervisor, a child subreaper, also walks its descendants. Cancellation, a deadline and a protocol refusal end
 the tree in one order, in both runners: the runner sends the supervisor that
 signal; the supervisor gives up its own copy of the tree lock; when the run's
 request declares a stop grace, it sends every descendant `SIGTERM` and reaps
 for at most that grace, never on its parent's death; then it kills its
 descendants pass after pass, a thread-group leader that reads as a zombie while
 its other threads run included, until none runs and the tree lock is free, or
-the bound passes; it then kills its process group and itself. The runner kills
+the bound passes. Once it proved the tree ended it kills its process group and
+itself; past the bound it exits with status 124 instead, and the run ends
+`runner.stop-unproved`, of certainty `unproved`, never canceled
+(`TestAStopWhoseTreeEndIsUnprovenRecordsNoCancellation`). The runner kills
 the process group once the adapter exits, without waiting for a descendant
 that holds its output, or at a backstop past the supervisor's bound, whichever
-comes first, the backstop counting the declared grace; the drain only bounds
-what it reads after the exit. A group kill
+comes first, the backstop counting the declared grace; a backstop kill proves
+no end either. The drain only bounds what it reads after the exit. A group kill
 alone never reaches a worker in a session of its own, and sent first it would
 end the supervisor before its handler ran. This ends every process of a
-lifecycle run on the controller. A worker a run started on a
+lifecycle run on the controller, or the run says it did not. A worker a run started on a
 managed host over SSH is not in that tree: a Ceph native worker ends its
 process group on `SIGHUP`, `SIGTERM` or `SIGINT`, and a concurrent bootstrap is
 fenced by its attempt marker.
@@ -409,8 +414,8 @@ cancellation, deadline and drain follow the
 [adapter result protocol](architecture.md#the-adapter-result-protocol).
 
 Each controller run owns a job directory `bootwright-controller-run-<n>`
-beneath `/run`, created with its lock held and passed to every process of its
-tree. A later controller run, the setup's and a context's controller stage
+beneath `/run`, created with its lock held and passed to the supervisor and
+the processes it forks. A later controller run, the setup's and a context's controller stage
 alike, refuses with `controller.conflict` while an earlier job's lock is still
 held, and removes a job no process holds any more with its scratch; a run
 whose tree still holds the lock when it settles keeps its job for that refusal

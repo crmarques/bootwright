@@ -674,6 +674,8 @@ func (j *lifecycleJudge) result(ctx context.Context, ending adapterprotocol.Endi
 			return lifecycle.RunResult{}, j.expired()
 		}
 		return lifecycle.RunResult{}, ctx.Err()
+	case adapterprotocol.Unended:
+		return lifecycle.RunResult{}, runnerStopUnproved.Fail("the adapter run of block "+j.request.Block+" was stopped, but its supervisor did not prove that every process it started ended"+j.during()+", so an effect may still run", "")
 	case adapterprotocol.Named:
 		return lifecycle.RunResult{}, ending.Failure
 	case adapterprotocol.ResultChannel:

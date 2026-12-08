@@ -243,13 +243,39 @@ func TestASupervisorStillSweepingIsNotKilledAtTheDrain(t *testing.T) {
 	}
 }
 
-// A supervisor that never ends is killed with its group at the backstop.
+// A supervisor that never ends is killed with its group at the backstop, and
+// nothing proved its tree ended.
 func TestTheBackstopKillsASupervisorThatNeverEnds(t *testing.T) {
 	script := `trap '' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
 	ending, took := stoppedRun(t, script, 200*time.Millisecond, nil)
 	backstop := TerminationCeiling + terminationMargin
-	if ending.Kind != Canceled || took < backstop || took > backstop+5*time.Second {
-		t.Fatalf("the stopped run ended %+v after %v, want canceled at the %v backstop", ending, took, backstop)
+	if ending.Kind != Unended || took < backstop || took > backstop+5*time.Second {
+		t.Fatalf("the stopped run ended %+v after %v, want unended at the %v backstop", ending, took, backstop)
+	}
+}
+
+// A supervisor whose sweep passed its bound exits with its own status: the
+// stop ended the run, but nothing proved its tree ended.
+func TestASupervisorThatCannotProveItsTreeEndedEndsUnended(t *testing.T) {
+	script := `trap 'exit ` + strconv.Itoa(terminationUnproven) + `' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
+	if ending, _ := stoppedRun(t, script, 200*time.Millisecond, nil); ending.Kind != Unended {
+		t.Fatalf("the stopped run ended %+v, want unended", ending)
+	}
+	script = `trap 'exit 0' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
+	if ending, _ := stoppedRun(t, script, 200*time.Millisecond, nil); ending.Kind != Canceled {
+		t.Fatalf("a stop the supervisor proved ended %+v, want canceled", ending)
+	}
+}
+
+// The status the runner reads as an unproven end is the one the supervisor
+// exits with.
+func TestTheUnprovenStatusIsTheSupervisors(t *testing.T) {
+	source, err := os.ReadFile("../../ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/controller_supervisor.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "\nUNPROVEN = " + strconv.Itoa(terminationUnproven) + "\n"; !strings.Contains(string(source), want) {
+		t.Fatalf("the supervisor does not declare %q", strings.TrimSpace(want))
 	}
 }
 

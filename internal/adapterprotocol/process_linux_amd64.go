@@ -235,6 +235,7 @@ type session struct {
 	result      Record
 	stopping    bool
 	groupKilled bool
+	unended     bool
 }
 
 func (s *session) supervise(ctx context.Context) Ending {
@@ -257,6 +258,7 @@ func (s *session) supervise(ctx context.Context) Ending {
 			s.killGroup()
 		case <-s.backstop:
 			s.backstop = nil
+			s.unended = s.unended || !s.exitSeen
 			s.killGroup()
 		case waitErr := <-s.waited:
 			s.reaped(waitErr)
@@ -358,6 +360,10 @@ func (s *session) drained() {
 
 func (s *session) reaped(waitErr error) {
 	s.waited = nil
+	var exited *exec.ExitError
+	if s.stopping && errors.As(waitErr, &exited) && exited.ExitCode() == terminationUnproven {
+		s.unended = true
+	}
 	s.killGroup()
 	s.arm(s.judge.Drain(s.canceled))
 	switch {
@@ -488,6 +494,8 @@ func signalName(signal syscall.Signal) string {
 
 func (s *session) outcome() Ending {
 	switch {
+	case s.unended:
+		return Ending{Kind: Unended}
 	case s.canceled && !(s.refused && s.timedOut && s.ending.Kind == Named):
 		return Ending{Kind: Canceled}
 	case s.ended:

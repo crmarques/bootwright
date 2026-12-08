@@ -57,6 +57,7 @@ func TestAnUncertainEffectAcknowledgementStaysUnknown(t *testing.T) {
 	}{
 		{name: "tool uncertain", effect: "continue", want: "unknown", ending: adapterprotocol.Uncertain},
 		{name: "tool canceled", effect: "continue", want: "unknown", ending: adapterprotocol.Canceled},
+		{name: "tool stopped unended", effect: "continue", want: "unknown", ending: adapterprotocol.Unended},
 		{name: "preparation uncertain", want: "failed", ending: adapterprotocol.Uncertain},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -67,6 +68,9 @@ func TestAnUncertainEffectAcknowledgementStaysUnknown(t *testing.T) {
 			}
 			if test.ending == adapterprotocol.Canceled && !errors.Is(err, context.Canceled) {
 				t.Fatalf("the canceled run returned %v", err)
+			}
+			if test.ending == adapterprotocol.Unended && (errors.Is(err, context.Canceled) || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "controller.unknown") {
+				t.Fatalf("the stop whose tree end is unproven returned %v, want controller.unknown", err)
 			}
 			if test.ending == adapterprotocol.Uncertain && (len(diagnostics.Of(err)) != 1 || !strings.Contains(diagnostics.Of(err)[0].Message, "uncertain")) {
 				t.Fatalf("the uncertain run returned %v", err)

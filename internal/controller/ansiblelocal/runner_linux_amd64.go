@@ -150,7 +150,7 @@ func runProcess(ctx context.Context, launch prerequisites.PythonLaunch, tree sta
 			return nil
 		},
 	}, run)
-	canceled = ending.Kind == adapterprotocol.Canceled
+	canceled = ending.Kind == adapterprotocol.Canceled || ending.Kind == adapterprotocol.Unended
 	return run.outcome(ctx, ending)
 }
 
@@ -352,6 +352,8 @@ func (run *protocolRun) outcome(ctx context.Context, ending adapterprotocol.Endi
 		err = failure("controller.unknown", "the Ansible capability protocol was invalid")
 	case adapterprotocol.Uncertain:
 		err = failure("controller.unknown", "Ansible authorization delivery was uncertain")
+	case adapterprotocol.Unended:
+		err = failure("controller.unknown", "the stopped Ansible run did not prove that every process it started ended, so an effect may still run")
 	default:
 		err = failure("controller.unknown", "the Ansible operation has no complete result")
 	}
@@ -374,7 +376,7 @@ func (run *protocolRun) outcome(ctx context.Context, ending adapterprotocol.Endi
 // session Uncertain, which a cancellation reported first hides, so under
 // either ending a requested one may have reached the adapter.
 func (run *protocolRun) unauthorized(ending adapterprotocol.Kind) bool {
-	uncertain := run.effectRequested && (ending == adapterprotocol.Uncertain || ending == adapterprotocol.Canceled)
+	uncertain := run.effectRequested && (ending == adapterprotocol.Uncertain || ending == adapterprotocol.Canceled || ending == adapterprotocol.Unended)
 	return run.published && !run.effectAuthorized && !uncertain
 }
 

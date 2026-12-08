@@ -36,6 +36,11 @@ GRACE = "--grace"
 PARENT_DEATH = signal.SIGTERM
 PLAYBOOK_PARENT_DEATH = signal.SIGUSR2
 
+# The status of a supervisor whose sweep passed its bound before it proved the
+# tree ended. A process started through subprocess with close_fds holds no tree
+# lock, so the runner reads this as an effect not proven ended, never canceled.
+UNPROVEN = 124
+
 Supervision = collections.namedtuple("Supervision", "lifecycle tree_lock bound grace")
 
 
@@ -200,6 +205,8 @@ def terminate(system, settings):
     no descendant runs and no process holds the tree lock, or the bound passes.
     A declared grace first sends every descendant SIGTERM and waits for it, so
     a step's last safe effect, such as a firmware cycle's ForceOff, is sent.
+    A sweep that passes its bound proves nothing ended: the supervisor exits
+    UNPROVEN and leaves its group to the runner.
     """
     own = system.getpid()
     probe = system.release_tree(settings.tree_lock)
@@ -209,13 +216,14 @@ def terminate(system, settings):
     while system.monotonic() < deadline:
         remaining = descendants(own, system.parents())
         if not remaining and system.tree_free(probe):
-            break
+            system.killpg(system.getpgrp(), signal.SIGKILL)
+            system.end(128 + signal.SIGKILL)
+            return
         for pid in sorted(remaining):
             system.kill(pid, signal.SIGKILL)
         system.reap()
         system.sleep(0.01)
-    system.killpg(system.getpgrp(), signal.SIGKILL)
-    system.end(128 + signal.SIGKILL)
+    system.end(UNPROVEN)
 
 
 def graced(system, own, probe, grace):

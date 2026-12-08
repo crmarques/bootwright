@@ -55,6 +55,10 @@ var (
 	runnerDeadline = diagnostics.Stop{Code: "runner.deadline", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseDeadline, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the adapter run reached its deadline before it ended", Remedy: observeAndRepeat}
+	runnerStopUnproved = diagnostics.Stop{Code: "runner.stop-unproved", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
+		Cause: diagnostics.CauseEnvironment, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "the adapter run was stopped, but its supervisor did not prove that every process it started ended, so an effect may still run",
+		Remedy:  "make sure no process the block's run started still runs on the controller, then repeat the operation, which observes the effect before anything else starts"}
 	runnerNoResult = diagnostics.Stop{Code: "runner.no-result", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the adapter ended without a complete result", Remedy: observeAndRepeat}
@@ -110,7 +114,7 @@ var (
 
 var stops = []diagnostics.Stop{runnerResultChannel, runnerAuthorizationChannel, runnerNotStarted, runnerChannelRetained, runnerOutputRetained,
 	runnerExitedBeforeLoad, runnerTaskFailed, runnerHostUnreachable, runnerHostLost, runnerExited, runnerResultIncomplete, runnerProtocolInvalid,
-	runnerAuthorizationUncertain, runnerDeadline, runnerNoResult, runnerRequestInvalid, runnerHostKeyUnbound, runnerBoundaryUnavailable,
+	runnerAuthorizationUncertain, runnerDeadline, runnerStopUnproved, runnerNoResult, runnerRequestInvalid, runnerHostKeyUnbound, runnerBoundaryUnavailable,
 	runnerUnsupportedPlatform, runnerStorage, runnerScratchUnusable, runnerStaleRun, runnerAdapterRunning, runnerMaterialUnprepared,
 	runnerInvocationEnded, runnerOutputInvalid, runnerPreparationUnrecorded, runnerBindingUnavailable, runnerHostKeyInvalid, runnerAutomationMismatch,
 	runnerPrivilegeUnproved}

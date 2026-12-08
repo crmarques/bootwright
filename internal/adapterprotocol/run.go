@@ -46,9 +46,10 @@ type Invocation struct {
 }
 
 const (
-	treeLockDescriptor = 5
-	TerminationCeiling = 5 * time.Second
-	terminationMargin  = 2 * time.Second
+	treeLockDescriptor  = 5
+	TerminationCeiling  = 5 * time.Second
+	terminationMargin   = 2 * time.Second
+	terminationUnproven = 124
 )
 
 const (
@@ -99,6 +100,7 @@ type Kind uint8
 const (
 	Completed Kind = iota + 1
 	Canceled
+	Unended
 	// Invalid is a record the judge refused.
 	Invalid
 	// Incomplete is a record the decoder refused or a channel it could not

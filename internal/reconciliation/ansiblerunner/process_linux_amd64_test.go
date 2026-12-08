@@ -346,6 +346,21 @@ func TestAnAdapterFailureNamesTheOutputItsRequestNames(t *testing.T) {
 // run the effect its task started, so the attempt is unproved and the repeat
 // observes it before any retry; one that never answered before the load ran
 // nothing, which stays a definite failure.
+func TestAStopWhoseTreeEndIsUnprovenRecordsNoCancellation(t *testing.T) {
+	t.Parallel()
+	script := `trap 'exit 124' TERM; printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; while :; do sleep 0.05; done`
+	runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", script) })
+	var output bytes.Buffer
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	time.AfterFunc(time.Second, cancel)
+	_, err := runner.Run(ctx, adapterRequest(t, &output))
+	reported := diagnostics.Of(err)
+	if errors.Is(err, context.Canceled) || len(reported) != 1 || reported[0].Code != "runner.stop-unproved" || !diagnostics.Unproved(err) {
+		t.Fatalf("a stop whose tree end is unproven reported %+v (%v), want runner.stop-unproved", reported, err)
+	}
+}
+
 func TestAHostLostAfterTheLoadLeavesTheEffectUnproved(t *testing.T) {
 	t.Parallel()
 	const stop = `printf '%s\n' '{"host":"node-1","kind":"unreachable","phase":"stopped","task":"wipe"}' >&3; exit 4`
@@ -539,12 +554,12 @@ func terminator(unterminated bool) string {
 func TestStoppingAnAdapterEndsItsTreeBeyondItsGroup(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
-		name, mode string
-		cancel     bool
+		name, mode       string
+		cancel, unproven bool
 	}{
-		{"canceled", "supervising", true},
-		{"refused", "supervising-refused", false},
-		{"ignoring termination", "stubborn", true},
+		{"canceled", "supervising", true, false},
+		{"refused", "supervising-refused", false, false},
+		{"ignoring termination", "stubborn", true, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -601,7 +616,10 @@ func TestStoppingAnAdapterEndsItsTreeBeyondItsGroup(t *testing.T) {
 			case <-time.After(adapterprotocol.TerminationCeiling + 10*time.Second):
 				t.Fatal("the stopped adapter held its invocation")
 			}
-			if test.cancel && !errors.Is(runErr, context.Canceled) {
+			if test.unproven && (errors.Is(runErr, context.Canceled) || len(diagnostics.Of(runErr)) != 1 || diagnostics.Of(runErr)[0].Code != "runner.stop-unproved") {
+				t.Fatalf("a backstop kill ended the run with %v, want runner.stop-unproved", runErr)
+			}
+			if test.cancel && !test.unproven && !errors.Is(runErr, context.Canceled) {
 				t.Fatalf("a canceled run ended with %v", runErr)
 			}
 			if outcome := lifecycle.AttemptOutcome(runErr); !test.cancel && (outcome != reconciliation.OutcomeUnknown || runErr == nil) {

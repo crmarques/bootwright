@@ -1480,7 +1480,10 @@ suite holds every capability to the join: a stop a refused proof raises is
 (`TestEveryCapabilityHonoursTheCapabilityContract`).
 The adapter run's own endings are the stops of the catalog's
 [adapter run section](cli/stops.md#adapter-run-stops). A run its own deadline
-ended reports `runner.deadline`, naming its block and the deadline. A failed exit the runner did not cause
+ended reports `runner.deadline`, naming its block and the deadline. A stop
+whose supervisor did not prove its tree ended, past its termination bound or
+at the runner's backstop, reports `runner.stop-unproved` rather than a
+cancellation or that deadline, because an effect may still run. A failed exit the runner did not cause
 names how the adapter ended, `(exit status N)` or `(signal NAME)`, and, as a
 deadline does, the step it was in: `, during step <group>`, the last
 [group](architecture.md#adapter-warnings-and-group-progress) still running,

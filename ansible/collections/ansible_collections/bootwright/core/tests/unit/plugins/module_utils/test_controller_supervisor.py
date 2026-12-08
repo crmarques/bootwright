@@ -239,8 +239,21 @@ def test_termination_is_bounded_when_a_descendant_cannot_die_yet():
     tree = Tree(TREE, unkillable={103})
     supervisor.terminate(tree, SETTINGS._replace(bound=2.5))
     assert 2.5 <= tree.now < 2.6
-    assert tree.groups and tree.groups[0][:2] == (100, signal.SIGKILL)
-    assert tree.ended == 128 + signal.SIGKILL
+
+
+def test_a_sweep_past_its_bound_reports_its_tree_unproven():
+    # A process started through subprocess with close_fds holds no tree
+    # lock, so a sweep that passes its bound proves nothing ended: the
+    # supervisor exits with its own status and leaves the group kill to the
+    # runner, which reads the effect as not proven ended, never canceled.
+    for tree in (Tree(TREE, unkillable={103}), Tree(TREE, holders={300})):
+        tree.table.setdefault(300, 1)
+        supervisor.terminate(tree, SETTINGS)
+        assert tree.ended == supervisor.UNPROVEN == 124
+        assert tree.groups == []
+    tree = Tree(TREE)
+    supervisor.terminate(tree, SETTINGS)
+    assert tree.ended == 128 + signal.SIGKILL and tree.groups
 
 
 def test_termination_releases_its_own_copy_of_the_tree_lock_first():
