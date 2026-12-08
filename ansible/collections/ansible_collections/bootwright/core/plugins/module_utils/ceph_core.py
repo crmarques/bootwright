@@ -97,7 +97,7 @@ CLUSTER_REASONS = (
     "dashboard-manager", "hostname-mismatch", "time-unsynchronized",
     "request", "artifact", "ownership", "evidence", "material", "packages", "package-source-moved", "package-artifact", "package-drift",
     "package-journal", "package-license",
-    "package-limit", "package-timeout", "package-platform", "package-host", "call-home-drift", "config-drift", "partial-cluster", "not-ready",
+    "package-limit", "package-timeout", "package-platform", "package-host", "call-home-drift", "config-drift", "creation-busy", "partial-cluster", "not-ready",
     "readiness-timeout", "not-removed", "cluster-unavailable", "device", "foreign-cluster", "native-command", "native-timeout", "native-output", "unknown",
     "transport",
     "remote-refusal", "adapter-exception", "foreign-client", "foreign-pool", "foreign-profile", "foreign-rule", "crush-capacity", "pg-budget",

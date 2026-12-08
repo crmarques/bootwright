@@ -286,7 +286,7 @@ def test_a_second_pool_worker_refuses_before_effect_while_the_first_still_holds_
     retry = resource(world, "pool", pool_value())[0]
     retry.markers = marks
     with native.creation_claim("pool"):
-        with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        with pytest.raises(ceph_native.Refusal, match="^creation-busy$"):
             retry.pool()
         assert world.log == [] and marks.records == {}
     assert retry.pool() == {"changed": True}

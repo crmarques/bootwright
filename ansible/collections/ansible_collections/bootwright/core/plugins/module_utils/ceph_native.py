@@ -1335,7 +1335,10 @@ class Markers:
                 from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish
                 atomic_publish.publish(directory, name, canonical(value), 0o600)
             else:
-                os.fsync(directory)
+                try:
+                    os.fsync(directory)
+                except OSError:
+                    raise Refusal("ownership") from None
 
     @contextlib.contextmanager
     def bound_record(self, name, expected):

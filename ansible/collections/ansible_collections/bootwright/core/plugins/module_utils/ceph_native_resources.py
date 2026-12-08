@@ -353,7 +353,9 @@ class ResourceWorker(ceph_native.Worker):
         try:
             with host_lock.exclusive(lock_name, kind + " " + name):
                 yield
-        except (host_lock.Busy, host_lock.Unsafe):
+        except host_lock.Busy:
+            raise Refusal("creation-busy") from None
+        except host_lock.Unsafe:
             raise Refusal("ownership") from None
 
     def creation_record(self, name, pending, native_id_shape, reason):

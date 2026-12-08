@@ -702,6 +702,8 @@ def test_an_owned_marker_refresh_checks_the_old_record_and_publishes_atomically(
     monkeypatch.setattr(ceph_native.os, "fsync", interrupted_sync)
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):
         markers.confirm_durable(name, replacement)
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        markers.refresh(name, replacement, replacement)
     assert markers.read(name) == replacement and list(directory.iterdir()) == [directory / name]
 
 

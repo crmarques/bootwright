@@ -63,7 +63,8 @@ func (seen comparedMachineKeys) compare(pins []machineHostPin, read func(machine
 		fingerprint := pin.fingerprint(data)
 		clear(data)
 		if fingerprint == "" {
-			continue
+			return planHostKeyUnbound.Fail("Machine/"+pin.machine+" binds Secret "+pin.ref+", which holds no SSH host public key for its endpoint",
+				"store the host's public key or a known_hosts line for its SSH address and port in that Secret")
 		}
 		if prior, found := seen[fingerprint]; found && prior != pin.machine {
 			return apiHostKeyShared.Fail("Machine/"+prior+" and Machine/"+pin.machine+" bind the same SSH host key", "")

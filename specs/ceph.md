@@ -1848,7 +1848,8 @@ ID record and syncs its held read-only journal directory. A failed sync does
 not confirm completion and observation changes no directory entries.
 On the bootstrap host, a pool or filesystem apply holds an exclusive lock for
 the cluster, resource kind and native name through native writes and marker
-updates. A surviving worker retains the lock after the controller stops. That
+updates. A second worker finding it held refuses `creation-busy` before any
+effect. A surviving worker retains the lock after the controller stops. That
 lock does not cancel a proposal a monitor already accepted, so the next worker
 still reads a new map before resubmitting.
 Else: `foreign-rule` for a policy, `foreign-profile`, `foreign-rule` or
@@ -1858,7 +1859,11 @@ the one block of the cluster that creates it, which planning proves and
 [claims](#claims-and-throttle) serialize where several blocks write one
 cluster-wide state; a writer outside Bootwright on a managed
 cluster is outside that guarantee
-([mutation safety](state-reconciliation.md#mutation-safety)). Neither phase
+([mutation safety](state-reconciliation.md#mutation-safety)). The same trust
+covers an NFS export: the manager reuses the lowest free export ID and derives
+the CephFS user ID from it, so an export deleted and recreated outside
+Bootwright at the same pseudo path can carry the recorded identity, and apply
+then corrects it as drift. Neither phase
 ever removes a pool, profile or rule. A monitor's PG refusal of the create (`ERANGE`) refuses `pg-budget`. When fewer
 hosts under root `default` hold an OSD of the class than the replica count or
 the erasure-code row requires, the policy or erasure-coded pool refuses

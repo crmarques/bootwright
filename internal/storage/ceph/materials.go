@@ -491,6 +491,7 @@ func adapterRefusals() map[string]error {
 	out["pool-drift"] = cephDrifted.Fail("a setting this operation completed on the Ceph pool (size, min_size, a quota, a compression option, erasure-coded overwrites or its application) no longer has the value its CephPool or CephObjectGateway froze", "compare ceph osd pool ls detail with the CephPool and set that setting back to its frozen value outside Bootwright, then apply again; or take back what this context owns with bootwright destroy --context <context>, then apply; Bootwright never rewrites a completed pool setting")
 	maps.Copy(out, signOnReasons())
 	maps.Copy(out, boundaryRefusals("the Ceph adapter", "inspect the retained operation evidence before continuing", "packages", "package-artifact", "package-drift", "package-journal", "package-license", "package-limit", "package-timeout", "package-platform", "package-host", "call-home-drift", "config-drift", "not-removed", "cluster-unavailable", "device"))
+	out["creation-busy"] = cephCreationBusy.Fail("another Bootwright worker holds the creation lock of this Ceph resource on the bootstrap host", "")
 	out["readiness-timeout"] = cephReadinessTimeout.Fail("the Ceph cluster did not reach readiness within the bound of its wait", "")
 	out["not-ready"] = cephNotReady.Fail("a Ceph daemon or native resource the operation reads did not reach readiness, or a native Ceph command refused the operation as not ready", "")
 	return out
