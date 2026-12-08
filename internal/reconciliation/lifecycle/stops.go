@@ -164,6 +164,10 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "an SSH placement binds no host key, or reaches the controller where its pinned key does not apply", Remedy: "author access.ssh.knownHostsRef on the Machine the message names",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
+	apiHostKeyShared = diagnostics.Stop{Code: "api.host-key-shared", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
+		Meaning: "distinct Machines bind the same SSH host public key", Remedy: "use one Machine per host or give each cloned host its own SSH host key",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	planEnvironmentInvalid = diagnostics.Stop{Code: "plan.environment-invalid", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "the selected state holds no single Environment naming its controller Machine", Remedy: "repair the input with validate",
@@ -527,7 +531,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	applyUnresolved, destroyUnresolved, applyIncomplete, destroyIncomplete, startPowerRefused, destroyInUse, destroyAccessUnproved, destroyConsumerSurvives,
 	engineRecordsContradict, engineOtherVerbIncomplete, applyRecordsMissing, destroyRecordsMissing, applyInputChanged, applyEdgesKeptFrozen,
 	applyNotAnAddition, applyPrerequisiteLost, applyNothingDeclared, applyStageEmpty, applyControllerUnproved, applyTargetOwnershipMissing, applyTargetUnknown, applyStageExcludesRetry, applyUntilUnknown,
-	planInputUncompilable, planInputInvalid, planCapabilityMissing, planCapabilityDefect, planHostKeyUnbound, planEnvironmentInvalid,
+	planInputUncompilable, planInputInvalid, planCapabilityMissing, planCapabilityDefect, planHostKeyUnbound, apiHostKeyShared, planEnvironmentInvalid,
 	engineUnindexedRecords, engineRequestDefect, engineOtherBuild, engineEdgesMoved, destroyInverseMoved, destroyInverseUnstated, planPowerConflict, enginePlanMoved, engineInputMoved, engineBindingLost, authorizeUnneeded,
 	authorizeMissing, authorizeStale, authorizeRebindInvalid, destroyStageSelected,
 	destroyStageBelowFloor, destroyStageKeepsUnfinished, destroyStageKeepsHost, destroyKeptHostStopped, destroyStageOtherCluster, destroyStageChanged, applyKeptBlockChanged, applySettleReadsKeptOutput, applyRestoreAddsNew, applyUntilBeforePreparation, applyTargetBeforePreparation, applyInventoryPending,

@@ -278,7 +278,12 @@ the host-key form names the host by that fingerprint
 (`TestTwoSpellingsOfOneSSHHostConflictByItsPinnedHostKey`). A pinned host key
 names one host, so two hosts sharing one key, as a cloned image without
 regenerated keys gives, are one host and refuse each other's conflicting
-claims, and that refusal's remedy adds giving each host its own key. A key
+claims, and that refusal's remedy adds giving each host its own key. In one
+context, apply admission refuses two Machines whose bound host keys have the
+same public key bytes. Different SSH addresses, ports, comments or Secret
+names do not distinguish that host. Use one Machine per host so a service and
+its libvirt bridge provider agree on their Machine dependency
+(`TestEveryChangeInputExitIsAdmitted`, the `api.host-key-shared` case). A key
 conflicting under both forms is one conflict and one diagnostic. A claim
 placed through the installed arm binds no `knownHostsRef` and publishes the
 `ssh/<address>:<port>/` form alone

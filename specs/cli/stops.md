@@ -268,6 +268,7 @@ The lifecycle engine's refusals of a plan, a preparation or an authorization
 | `plan.capability-defect` | context | none | defect | - | none | a capability planned a block it may not plan | report the message as a defect |
 | `plan.power-conflict` | context | none | defect | - | none | one removal step needs a Machine on and another needs it off in no frozen order, so nothing was registered | report the message as a defect |
 | `plan.host-key-unbound` | context | none | input | - | change-input | an SSH placement binds no host key, or reaches the controller where its pinned key does not apply | author access.ssh.knownHostsRef on the Machine the message names |
+| `api.host-key-shared` | context | none | input | - | change-input | distinct Machines bind the same SSH host public key | use one Machine per host or give each cloned host its own SSH host key |
 | `plan.environment-invalid` | context | none | input | - | change-input | the selected state holds no single Environment naming its controller Machine | repair the input with validate |
 | `authorize.unneeded` | operation | none | input | - | fix-then-repeat | --authorize names a token the plan does not require or a relaxation that changes nothing, or an --unregistered that acknowledges nothing | repeat the command without that --authorize |
 | `authorize.missing` | operation | none | input | - | authorize | the plan has consequences no --authorize grants | review the plan, then repeat the command with the authorization it names |

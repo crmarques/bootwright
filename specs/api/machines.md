@@ -743,7 +743,10 @@ one of the host-key types `algorithms` names in that file; the session's
 [SSH crypto policy](../security.md#direct-ssh-sessions) then narrows the
 algorithms it offers. One declared target, port, and key is therefore bound
 before observation. `TestAHostKeyIsAcceptedOnlyAsTheTypeItsBlobProves` holds
-the type rules.
+the type rules. Before registering an apply with bound Machine host keys,
+Bootwright compares the SSH public key blobs in delivered keys and endpoint
+pins, including relevant retained bindings on an additive apply. The same
+key on two Machines refuses `api.host-key-shared`, naming only the Machines.
 
 A Bootwright-installed machine authors no `access` or `rootLogin`.
 Normalization derives its access only when the fleet
@@ -882,7 +885,7 @@ symbolic link where the grant belongs.
 | Owned home | The account's home is `/home/<user>-<last 16 hex digits of the mark>`. | `account` `home-differs`. |
 | Regular UID | The UID is at least `UID_MIN` from `/etc/login.defs`, the file's last `UID_MIN` line deciding, or 1000 where that file sets none (`TestTheEnrollmentProgramRemovesOnlyALoginItOwnsInOrder`). | `account` `system-uid`. |
 | Grant | `/etc/sudoers.d/90-bootwright-<user>` is a regular root-owned file with one link that group and others cannot write, within 32 KiB, and equals `Defaults:<user> !requiretty` and `<user> ALL=(root) NOPASSWD: ALL` as two lines. | `rule` `foreign` for other content; `rule` `unsafe` or `oversized` for another file; `rule` `orphan` for a grant with no account; `rule-publish` `foreign` or `unsafe` when apply finds one there. |
-| Home and keys | The home and its `.ssh` are directories the account owns that group and others cannot write, and `authorized_keys` is a regular file the account or root owns, with one link, that group and others cannot write, within 32 KiB, and holds the managed public keys, exactly in apply and destroy. A root-owned empty home or `.ssh` counts as absent in destroy and observe. | `home`, `ssh-directory` or `keys` `foreign`; `keys` `unsafe` or `oversized` for another file; `keys` `exists` for keys with no account; `home` `exists` when apply finds a home path with no account. |
+| Home and keys | The home and its `.ssh` are directories the account owns that group and others cannot write, and `authorized_keys` is a regular file the account or root owns, with one link, that group and others cannot write, within 32 KiB. Apply, observe and destroy refuse a present file whose bytes differ from the managed public keys (`TestTheEnrollmentProgramUsesOneExactKeyProof`). A root-owned empty home or `.ssh` counts as absent in destroy and observe. | `home`, `ssh-directory` or `keys` `foreign`; `keys` `unsafe` or `oversized` for another file; `keys` `exists` for keys with no account; `home` `exists` when apply finds a home path with no account. |
 | Host directories | `/home` and `/etc/sudoers.d` are root-owned directories that group and others cannot write, and `/home/.bootwright-retired` is a root-owned directory with no group or other permission. | `home-root`, `rule-root` or `archive` `unsafe`; `archive` `exposed`. |
 | Account creation | After `useradd` the host's name service returns the account. | `account` `unlisted`. |
 

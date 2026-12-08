@@ -177,3 +177,44 @@ func TestTheEnrollmentProgramRemovesOnlyALoginItOwnsInOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestTheEnrollmentProgramUsesOneExactKeyProof(t *testing.T) {
+	const harness = `
+import os, sys
+from pathlib import Path
+from types import SimpleNamespace
+
+ns = {"__name__": "worker"}
+exec(sys.argv[1], ns)
+home = Path(sys.argv[2])
+(home / ".ssh").mkdir(mode=0o700)
+keys = home / ".ssh" / "authorized_keys"
+account = SimpleNamespace(pw_uid=os.getuid())
+expected = b"ssh-ed25519 AAAA\nssh-ed25519 BBBB\n"
+
+def forbid_effect(*args, **kwargs):
+    raise AssertionError("unproved key file reached an effect")
+
+ns["publish"] = forbid_effect
+ns["execute"] = forbid_effect
+os.unlink = forbid_effect
+assert ns["grants"]("observe", account, expected, str(home)) is False
+keys.write_bytes(expected)
+assert ns["grants"]("observe", account, expected, str(home)) is True
+
+for actual in (expected + b"ssh-ed25519 CCCC\n", b"ssh-ed25519 BBBB\nssh-ed25519 AAAA\n"):
+    keys.write_bytes(actual)
+    for mode in ("observe", "apply", "destroy"):
+        try:
+            ns["grants"](mode, account, expected, str(home))
+        except ValueError as error:
+            assert ns["step"] == "keys" and ns["refusal"](error) == "foreign", (mode, error)
+        else:
+            raise AssertionError(f"{mode} accepted different authorized_keys bytes")
+        assert keys.read_bytes() == actual
+`
+	command := exec.CommandContext(t.Context(), "/usr/bin/python3", "-I", "-c", harness, worker, t.TempDir())
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("key ownership harness failed: %v\n%s", err, output)
+	}
+}

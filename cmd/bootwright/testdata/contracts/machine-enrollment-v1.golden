@@ -1,12 +1,12 @@
 implementation: machine-enrollment-v1
-content-digest: ea17627e291cadecedb86c4aa2a2959d2d7fc3b69e1aa3a2ede43d50d40d0de1
+content-digest: d2d05546a2cd3beed5bcef4f258d7d2663300763af60ad8fee7dddf5a7f3d362
 request-version: machine-enrollment-v1
 automation-formats: none
 mark-formats: none
 proof-ids: none
 fixed-places: none
 effect-pins:
-  6771d2ecdd01726c6d12c9ad2bfec9591e15f09e50f67cac920913d37d1e70dc
+  f9159e0bf029b020f917fa5e3e1fa4315cd58ecbef348356ca6828c75f6c9e84
 request-identity:
   placement.machine
   placement.user

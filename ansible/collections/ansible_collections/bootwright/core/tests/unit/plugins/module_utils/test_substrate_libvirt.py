@@ -21,6 +21,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt 
     listening,
     network_guests,
     network_state,
+    networks_guests,
     no_hypervisor_process,
     observe_host,
     observe_machine as read_machine,
@@ -421,8 +422,14 @@ def test_only_an_owned_active_network_running_another_definition_has_drifted():
 # network gave it (https://libvirt.org/formatdomain.html#virtual-network); one
 # bridged to the LAN names the bridge alone (#bridge-to-lan there). The
 # ownership metadata is what the machine role's domain template writes.
-RUNNING_MACHINE = """<domain type='kvm' id='3'>
+RUNNING_UUID = "aaaaaaaa-0000-0000-0000-000000000001"
+BRIDGED_UUID = "aaaaaaaa-0000-0000-0000-000000000002"
+ELSEWHERE_UUID = "aaaaaaaa-0000-0000-0000-000000000003"
+
+
+RUNNING_MACHINE = f"""<domain type='kvm' id='3'>
   <name>bootwright-lab-rhel-01</name>
+  <uuid>{RUNNING_UUID}</uuid>
   <uuid>1ab52b3c-0000-8000-8000-000000000000</uuid>
   <metadata>
     <bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
@@ -440,8 +447,9 @@ RUNNING_MACHINE = """<domain type='kvm' id='3'>
     </interface>
   </devices>
 </domain>"""
-BRIDGED_DOMAIN = """<domain type='kvm' id='4'>
+BRIDGED_DOMAIN = f"""<domain type='kvm' id='4'>
   <name>workstation</name>
+  <uuid>{BRIDGED_UUID}</uuid>
   <devices>
     <interface type='bridge'>
       <mac address='52:54:00:11:22:33'/>
@@ -450,8 +458,9 @@ BRIDGED_DOMAIN = """<domain type='kvm' id='4'>
     </interface>
   </devices>
 </domain>"""
-ELSEWHERE_DOMAIN = """<domain type='kvm' id='5'>
+ELSEWHERE_DOMAIN = f"""<domain type='kvm' id='5'>
   <name>bootwright-lab-rhel-02</name>
+  <uuid>{ELSEWHERE_UUID}</uuid>
   <metadata>
     <bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
       <bw:context>lab</bw:context>
@@ -464,15 +473,15 @@ ELSEWHERE_DOMAIN = """<domain type='kvm' id='5'>
     </interface>
   </devices>
 </domain>"""
-ACTIVE_DOMAINS = (0, "bootwright-lab-rhel-01\nworkstation\nbootwright-lab-rhel-02\n\n", "")
+ACTIVE_DOMAINS = (0, f"{RUNNING_UUID}\n{BRIDGED_UUID}\n{ELSEWHERE_UUID}\n\n", "")
 
 
 def guests_answers(**replaced):
     answers = {
-        "list --name": ACTIVE_DOMAINS,
-        "dumpxml bootwright-lab-rhel-01": (0, RUNNING_MACHINE, ""),
-        "dumpxml workstation": (0, BRIDGED_DOMAIN, ""),
-        "dumpxml bootwright-lab-rhel-02": (0, ELSEWHERE_DOMAIN, ""),
+        "list --uuid": ACTIVE_DOMAINS,
+        "dumpxml " + RUNNING_UUID: (0, RUNNING_MACHINE, ""),
+        "dumpxml " + BRIDGED_UUID: (0, BRIDGED_DOMAIN, ""),
+        "dumpxml " + ELSEWHERE_UUID: (0, ELSEWHERE_DOMAIN, ""),
     }
     answers.update(replaced)
     return answers
@@ -486,40 +495,56 @@ def test_every_running_domain_plugged_into_the_network_is_named():
     assert guests_of(guests_answers()) == ["Machine rhel-01", "domain workstation"]
     # Another context's Machine is not this context's to stop, so it is named by its domain.
     assert guests_of(guests_answers(), context="other") == ["domain bootwright-lab-rhel-01", "domain workstation"]
-    assert guests_of(guests_answers(**{"list --name": (0, "\n", "")})) == []
+    assert guests_of(guests_answers(**{"list --uuid": (0, "\n", "")})) == []
     # The bridge a restart removes is the one the network runs, whatever the
     # frozen entry names, so a domain bridged to another one is not cut off.
     assert guests_of(guests_answers(), bridge="virbr-new") == ["Machine rhel-01"]
 
 
+def test_a_numeric_guest_name_cannot_select_another_running_domain():
+    # Domain 4 is named '5' and plugs into virbr-lab. Domain ID 5 is elsewhere.
+    numeric = BRIDGED_DOMAIN.replace("<name>workstation</name>", "<name>5</name>")
+    answers = guests_answers(**{
+        "list --name": (0, "bootwright-lab-rhel-01\n5\nbootwright-lab-rhel-02\n", ""),
+        "dumpxml 5": (0, ELSEWHERE_DOMAIN, ""),
+        "dumpxml " + BRIDGED_UUID: (0, numeric, ""),
+    })
+    assert guests_of(answers) == ["Machine rhel-01", "domain 5"]
+    assert networks_guests(runner_for(answers), "qemu:///system", [("bootwright-lab-guests", "virbr-lab")], "lab") == [
+        {"name": "bootwright-lab-guests", "guests": ["Machine rhel-01", "domain 5"], "guestsAnswered": True},
+    ]
+
+
 def test_copied_machine_metadata_does_not_name_a_different_domain_as_owned():
-    copied = RUNNING_MACHINE.replace("bootwright-lab-rhel-01", "workstation")
-    answers = guests_answers(**{"dumpxml workstation": (0, copied, "")})
+    copied = RUNNING_MACHINE.replace("bootwright-lab-rhel-01", "workstation").replace(RUNNING_UUID, BRIDGED_UUID)
+    answers = guests_answers(**{"dumpxml " + BRIDGED_UUID: (0, copied, "")})
     assert guests_of(answers) == ["Machine rhel-01", "domain workstation"]
 
 
 def test_a_listing_or_definition_the_hypervisor_did_not_answer_proves_nothing_idle():
     for name, replaced in {
-        "listing refused": {"list --name": (1, "", "error: failed to connect to the hypervisor\n")},
-        "definition refused": {"dumpxml workstation": (1, "", "error: failed to get domain 'workstation'\n")},
-        "definition not XML": {"dumpxml workstation": (0, "not xml", "")},
+        "listing refused": {"list --uuid": (1, "", "error: failed to connect to the hypervisor\n")},
+        "unusable UUID": {"list --uuid": (0, "5\n", "")},
+        "definition refused": {"dumpxml " + BRIDGED_UUID: (1, "", "error: failed to get domain\n")},
+        "definition not XML": {"dumpxml " + BRIDGED_UUID: (0, "not xml", "")},
+        "other UUID": {"dumpxml " + BRIDGED_UUID: (0, ELSEWHERE_DOMAIN, "")},
         # Cut in its trailing blanks, a definition still parses: only its length tells.
-        "definition truncated": {"dumpxml workstation": (0, BRIDGED_DOMAIN.ljust(MAX_OUTPUT), "")},
+        "definition truncated": {"dumpxml " + BRIDGED_UUID: (0, BRIDGED_DOMAIN.ljust(MAX_OUTPUT), "")},
     }.items():
         assert guests_of(guests_answers(**replaced)) is None, name
 
 
 # The bound cuts a longer listing wherever it falls, here on a line boundary,
-# so every name it kept is complete and resolves to a domain elsewhere: only
+# so every UUID it kept is complete and resolves to a domain elsewhere: only
 # the listing's length tells that the active domains past the cut were never
-# read. One name fewer fits under the bound and is answered.
+# read. One UUID fewer fits under the bound and is answered.
 def test_a_listing_the_bound_cut_proves_nothing_idle():
-    line = "a" * 15 + "\n"
-    assert MAX_OUTPUT % len(line) == 0
+    line = ELSEWHERE_UUID + "\n"
     fitting = MAX_OUTPUT // len(line)
-    elsewhere = {"dumpxml " + line.strip(): (0, ELSEWHERE_DOMAIN, "")}
-    assert guests_of({"list --name": (0, line * (fitting - 1), ""), **elsewhere}) == []
-    assert guests_of({"list --name": (0, line * (fitting + 1), ""), **elsewhere}) is None
+    padded = (line * fitting).ljust(MAX_OUTPUT)
+    elsewhere = {"dumpxml " + ELSEWHERE_UUID: (0, ELSEWHERE_DOMAIN, "")}
+    assert guests_of({"list --uuid": (0, padded[:-1], ""), **elsewhere}) == []
+    assert guests_of({"list --uuid": (0, padded, ""), **elsewhere}) is None
 
 
 def drift_request(tmp_path):
@@ -561,7 +586,7 @@ def test_the_observation_names_what_runs_on_each_owned_active_network(tmp_path):
     assert observation["networkGuests"] == [
         {"name": "bootwright-lab-guests", "guests": ["Machine rhel-01", "domain workstation"], "guestsAnswered": True},
     ]
-    silent = dict(answers, **{"list --name": (1, "", "error: failed to connect to the hypervisor\n")})
+    silent = dict(answers, **{"list --uuid": (1, "", "error: failed to connect to the hypervisor\n")})
     assert observe_host(runner_for(silent), drift_request(tmp_path), creator=CREATOR)["networkGuests"] == [
         {"name": "bootwright-lab-guests", "guests": [], "guestsAnswered": False},
     ]
@@ -588,18 +613,18 @@ def test_the_observation_names_what_runs_on_each_drifted_network_alone(tmp_path)
     # A network still running the bridge an earlier entry named is read by that bridge.
     renamed = dict(answers, **{
         "net-dumpxml bootwright-lab-guests": (0, READDRESSED_NETWORK.replace("name='virbr-lab'", "name='virbr-old'"), ""),
-        "dumpxml workstation": (0, BRIDGED_DOMAIN.replace("virbr-lab", "virbr-old"), ""),
+        "dumpxml " + BRIDGED_UUID: (0, BRIDGED_DOMAIN.replace("virbr-lab", "virbr-old"), ""),
     })
     assert observe_host(runner_for(renamed), drift_request(tmp_path), creator=CREATOR)["drifted"][0]["guests"] == [
         "Machine rhel-01", "domain workstation",
     ]
-    silent = dict(answers, **{"list --name": (1, "", "error: failed to connect to the hypervisor\n")})
+    silent = dict(answers, **{"list --uuid": (1, "", "error: failed to connect to the hypervisor\n")})
     assert observe_host(runner_for(silent), drift_request(tmp_path), creator=CREATOR)["drifted"] == [
         {"name": "bootwright-lab-guests", "guests": [], "guestsAnswered": False},
     ]
     # A network that runs the frozen definition is never restarted, so what
     # runs on it is not read at all.
-    carried = dict(answers, **{"net-dumpxml bootwright-lab-guests": (0, CARRIED_NETWORK, ""), "list --name": (1, "", "")})
+    carried = dict(answers, **{"net-dumpxml bootwright-lab-guests": (0, CARRIED_NETWORK, ""), "list --uuid": (1, "", "")})
     assert observe_host(runner_for(carried), drift_request(tmp_path), creator=CREATOR)["drifted"] == []
 
 
@@ -1280,9 +1305,9 @@ LIBVIRT_DOMAIN = """<domain type="kvm"><name>other</name>
 
 def test_a_trunk_has_no_libvirt_network_so_only_its_bridge_is_matched():
     runner = runner_for({
-        "list --name": (0, "bootwright-lab-ceph-01\nother\n", ""),
-        "dumpxml bootwright-lab-ceph-01": (0, TRUNK_DOMAIN, ""),
-        "dumpxml other": (0, LIBVIRT_DOMAIN, ""),
+        "list --uuid": (0, f"{RUNNING_UUID}\n{ELSEWHERE_UUID}\n", ""),
+        "dumpxml " + RUNNING_UUID: (0, TRUNK_DOMAIN.replace("</name>", f"</name><uuid>{RUNNING_UUID}</uuid>"), ""),
+        "dumpxml " + ELSEWHERE_UUID: (0, LIBVIRT_DOMAIN.replace("</name>", f"</name><uuid>{ELSEWHERE_UUID}</uuid>"), ""),
     })
     assert network_guests(runner, "qemu:///system", "", "br-lab", "lab") == ["Machine ceph-01"]
     assert network_guests(runner, "qemu:///system", "", "br-other", "lab") == []

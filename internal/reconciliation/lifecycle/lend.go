@@ -104,7 +104,7 @@ func LentMaterial(capability Capability, block reconciliation.Block, consumer Ma
 	return lent, nil
 }
 
-// lendBound is the only reader of the reopened bindings; the caller clears its map on return.
+// lendBound lends just the block's declared material; the caller clears its map on return.
 func (m stepMaterial) lendBound(block reconciliation.Block, consumer MaterialConsumer) (map[string]secrets.Material, error) {
 	return m.lendFrom(m.presents(block.ID), block, consumer)
 }
@@ -124,6 +124,14 @@ func (m stepMaterial) lendHostKey(binding, knownHostsRef string) map[string]secr
 		lent[knownHostsRef] = material.Lend(secrets.ValuePart)
 	}
 	return lent
+}
+
+func (m stepMaterial) lendMachinePins(binding string, pins []machineHostPin, seen comparedMachineKeys) (bool, error) {
+	bound, opened := m.opened[binding]
+	if !opened {
+		return false, nil
+	}
+	return true, seen.compare(pins, func(pin machineHostPin) ([]byte, bool) { return bound[pin.ref].Part(pin.keyPart()) })
 }
 
 func (m stepMaterial) presents(block string) string {

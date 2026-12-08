@@ -384,32 +384,36 @@ def guest_name(root, name, context):
     return "domain " + name
 
 
-def network_guests(runner, uri, network, bridge, context):
-    """Every domain that is not shut off and is plugged into the network, or None when unanswered.
-
-    `bridge` is the one the network runs, which a restart removes whatever
-    the frozen entry names. `virsh list` without `--all` lists only the active
-    domains, one name per line with `--name` (cmdList in
-    tools/virsh-domain-monitor.c, https://gitlab.com/libvirt/libvirt), so a
-    paused or suspended domain is listed too: it still holds its interface. A
-    listing or a definition that did not answer, or that the bound truncated,
-    proves nothing idle.
-    """
-    code, output = virsh(runner, uri, "list", "--name")
+def active_domains(runner, uri):
+    """Read active definitions by UUID, never by a name virsh could resolve as an ID."""
+    code, output = virsh(runner, uri, "list", "--uuid")
     if code != 0 or len(output) >= MAX_OUTPUT:
         return None
-    guests = []
-    for name in [line.strip() for line in output.splitlines() if line.strip()]:
-        code, described = virsh(runner, uri, "dumpxml", name)
+    uuids = list(dict.fromkeys(line.strip() for line in output.splitlines() if line.strip()))
+    if any(NATIVE_UUID.fullmatch(uuid) is None for uuid in uuids):
+        return None
+    domains = []
+    for uuid in uuids:
+        code, described = virsh(runner, uri, "dumpxml", uuid)
         if code != 0 or len(described) >= MAX_OUTPUT:
             return None
         try:
             root = ElementTree.fromstring(described)
         except ElementTree.ParseError:
             return None
-        if attaches(root, network, bridge):
-            guests.append(guest_name(root, name, context))
-    return sorted(guests)
+        name = (root.findtext("name") or "").strip()
+        if root.tag != "domain" or root.findtext("uuid") != uuid or not name:
+            return None
+        domains.append((name, root))
+    return domains
+
+
+def network_guests(runner, uri, network, bridge, context):
+    """Every active domain plugged into this network or its running bridge, or None when unanswered."""
+    domains = active_domains(runner, uri)
+    if domains is None:
+        return None
+    return sorted(guest_name(root, name, context) for name, root in domains if attaches(root, network, bridge))
 
 
 def bridge_present(name):
@@ -1114,18 +1118,7 @@ def networks_guests(runner, uri, networks, context):
     """
     if not networks:
         return []
-    code, output = virsh(runner, uri, "list", "--name")
-    roots = None
-    if code == 0 and len(output) < MAX_OUTPUT:
-        roots = []
-        for name in [line.strip() for line in output.splitlines() if line.strip()]:
-            code, described = virsh(runner, uri, "dumpxml", name)
-            try:
-                roots.append((name, ElementTree.fromstring(described)) if code == 0 and len(described) < MAX_OUTPUT else None)
-            except ElementTree.ParseError:
-                roots.append(None)
-        if None in roots:
-            roots = None
+    roots = active_domains(runner, uri)
     found = []
     for network, bridge in networks:
         if roots is None:

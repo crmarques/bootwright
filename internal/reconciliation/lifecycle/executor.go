@@ -55,6 +55,11 @@ func (s engine) execute(ctx context.Context, name string, decided operationPlan,
 	if err := s.proveBindings(ctx, name, decided, opened.material); err != nil {
 		return nil, s.unregistered(ctx, name, decided, opened.created, record, err)
 	}
+	if decided.fresh && decided.verb == reconciliation.Apply {
+		if err := s.proveDistinctMachineKeys(ctx, name, decided, opened.material); err != nil {
+			return nil, s.unregistered(ctx, name, decided, opened.created, record, err)
+		}
+	}
 	var result *OperationResult
 	var completion removalCompletion
 	var unreleased error

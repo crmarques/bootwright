@@ -402,10 +402,11 @@ replay defines nothing; any other, a missing one included, is defined from the
 frozen request. Defining an active network changes only the definition it next
 starts from, so an owned active network that runs another definition is then
 stopped and started again, and runs the frozen one, which its completion
-proves. Stopping a network disconnects every domain plugged into it, through
-the network or the bridge it runs, so the apply restarts it only when the
-hypervisor answers for every domain that is not shut off and none is plugged
-into it. Before changing a network in use, `libvirt.guests-running` lists
+proves. Stopping a network disconnects every domain plugged into it or its
+bridge, so the apply restarts it only when the hypervisor answers, by UUID, for
+every domain that is not shut off and none is plugged into it
+(`test_a_numeric_guest_name_cannot_select_another_running_domain`). Before
+changing a network in use, `libvirt.guests-running` lists
 attached domains up to the refusal record's bound. It gives a context-bound
 `bootwright machine stop` command for each named Machine it proves is this
 context's. Stop or detach foreign domains on the host and verify any remaining

@@ -71,6 +71,7 @@ type changeInputWitness struct {
 }
 
 var changeInputWitnesses = map[string]changeInputWitness{
+	apiHostKeyShared.Code:           {prove: proveDistinctHostKeysAdmitted},
 	applyInputChanged.Code:          {prove: proveNarrowedChangesAdmitted},
 	applyNotAnAddition.Code:         {why: "the addition itself is refused; its exit is removing the refused addition, before any lineage block changes"},
 	applySettleReadsKeptOutput.Code: {why: "the remedy names the dropped step to declare again; that input is the restoring apply's own admission of what the staged destroy took back"},

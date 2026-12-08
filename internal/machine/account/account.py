@@ -138,8 +138,6 @@ def grants(mode, entry, expected, home):
         try:
             at("keys")
             actual = content("authorized_keys", ssh_fd, (0, entry.pw_uid))
-            if mode == "observe":
-                return actual is not None and set(expected.splitlines()) <= set(actual.splitlines())
             if actual is not None and actual != expected:
                 raise ValueError("foreign")
             if mode == "apply":

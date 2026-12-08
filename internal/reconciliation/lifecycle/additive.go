@@ -20,9 +20,11 @@ type additiveAdmission struct {
 	plan            reconciliation.Plan
 	merged          reconciliation.Plan
 	secrets         []string
+	machineKeys     []machineHostPin
 	controller      string
 	external        []string
 	warnings        []diagnostics.Diagnostic
+	presents        presenting
 }
 
 func onlyAdds(delta desiredstate.FieldDelta) bool {
@@ -142,6 +144,7 @@ func (d decider) addition(ctx context.Context, view View, store recordReader, op
 		return nil, err
 	}
 	admission.controller, admission.external, admission.warnings = planned.controller, planned.external, change.warnings()
+	admission.machineKeys = planned.machineKeys
 	if err := d.refuseUnnamedSecrets(view, chain, admission, addedSecrets(fields)); err != nil {
 		return nil, err
 	}
@@ -375,7 +378,7 @@ func (d decider) admission(ctx context.Context, view View, chain lineage, held, 
 	if err := d.planner.refuseUnfitRemoval(ctx, merged); err != nil {
 		return nil, err
 	}
-	return &additiveAdmission{plan: added, merged: merged, secrets: references}, nil
+	return &additiveAdmission{plan: added, merged: merged, secrets: references, presents: chain.presenting()}, nil
 }
 
 func (d decider) admitted(ctx context.Context, held reconciliation.Plan, block reconciliation.Block, view View) ([]string, error) {
@@ -447,7 +450,7 @@ func (d decider) additiveTransition(view View, operation operationstore.Operatio
 	if err := refuseStageBoundary(name, admission.plan, admission.plan, nil, selection); err != nil {
 		return operationPlan{}, err
 	}
-	binding := capabilityBinding{controller: admission.controller, secrets: admission.secrets, external: admission.external}
+	binding := capabilityBinding{controller: admission.controller, secrets: admission.secrets, external: admission.external, machineKeys: admission.machineKeys}
 	if admission.preparedBinding != nil {
 		binding = *admission.preparedBinding
 	}
@@ -456,8 +459,9 @@ func (d decider) additiveTransition(view View, operation operationstore.Operatio
 		fresh: true, verb: reconciliation.Apply, plan: admission.plan, selection: selection,
 		reserveAddition: admission.preparedBinding != nil,
 		predecessor:     operation.ID, lineagePlan: admission.merged,
-		binding: binding,
-		basis:   basis{revision: view.Identity().Revision, input: inputDigest(view)},
+		presents: admission.presents,
+		binding:  binding,
+		basis:    basis{revision: view.Identity().Revision, input: inputDigest(view)},
 	}, nil
 }
 

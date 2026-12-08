@@ -18,6 +18,7 @@ import (
 type capabilityBinding struct {
 	reservations []infrastructureservices.HostReservation
 	hostKeyed    []hostKeyedClaim
+	machineKeys  []machineHostPin
 	secrets      []string
 	external     []string
 	// controller is the Machine this Environment selects: on a first apply, the host it runs on.
@@ -196,6 +197,7 @@ func (s engine) planWith(ctx context.Context, identity ContextIdentity, state *c
 }
 
 func (s Service) bindPlannedClaims(catalog api.Catalog, plan reconciliation.Plan, binding capabilityBinding, placed []SSHReservation, contributed []contributedClaims, pruned, pending bool) (capabilityBinding, error) {
+	binding.machineKeys = machineHostPins(catalog)
 	if pruned {
 		touched := touchedMachines(plan)
 		placed = slices.DeleteFunc(placed, func(claim SSHReservation) bool { return !touched[claim.Machine] })

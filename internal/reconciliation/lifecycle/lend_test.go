@@ -255,10 +255,10 @@ func TestTheHostKeyQualifierReadsOnlyThePinnedKnownHostsValue(t *testing.T) {
 }
 
 // lendReaders are the only methods, by receiver and name, that read the reopened bindings.
-var lendReaders = map[string][]string{"stepMaterial": {"lendFrom", "lendHostKey", "clear"}, "Service": {"reopenEach"}}
+var lendReaders = map[string][]string{"stepMaterial": {"lendFrom", "lendHostKey", "lendMachinePins", "clear"}, "Service": {"reopenEach"}}
 
 // No engine code reads the reopened bindings but the lend methods: every
-// other consumer takes what lendBound declares, and no reflection but
+// other consumer takes what a narrow loan declares, and no reflection but
 // reflect.DeepEqual reaches around them.
 func TestOnlyTheLendFunctionsReadTheReopenedBindings(t *testing.T) {
 	t.Parallel()
@@ -271,7 +271,7 @@ func TestOnlyTheLendFunctionsReadTheReopenedBindings(t *testing.T) {
 			continue
 		}
 		for _, read := range openedReads(t, path) {
-			t.Errorf("%s reads the reopened bindings outside lendBound", read)
+			t.Errorf("%s reads the reopened bindings outside a lender", read)
 		}
 		for _, use := range reflection(t, path) {
 			t.Errorf("%s reflects beyond reflect.DeepEqual", use)

@@ -217,6 +217,97 @@ func sshSockets(first, second string) []SSHReservation {
 	}
 }
 
+func testPinnedMachine(name, ref string) api.Object {
+	endpoint := sshEndpoints[name]
+	return api.NewObject(api.Machine, name, api.Value{}, api.MapValue(
+		api.FieldValue{Name: "network", Value: api.MapValue(api.FieldValue{Name: "addresses", Value: api.ListValue(api.MapValue(
+			api.FieldValue{Name: "name", Value: api.StringValue("primary")}, api.FieldValue{Name: "address", Value: api.StringValue(endpoint.address)},
+		))})},
+		api.FieldValue{Name: "access", Value: api.MapValue(api.FieldValue{Name: "ssh", Value: api.MapValue(
+			api.FieldValue{Name: "addressRef", Value: api.StringValue("primary")}, api.FieldValue{Name: "knownHostsRef", Value: api.StringValue(ref)},
+		)})},
+	))
+}
+
+func proveDistinctHostKeysAdmitted(t *testing.T) {
+	h := newPlannedHarness(t, nestedDefinitions())
+	base := withControllerAddress().Effective().Objects()
+	h.binder.versions = map[string]string{}
+	h.binder.versionMaterial = map[string]secrets.Material{}
+	for _, name := range []string{"services", "storage"} {
+		endpoint := sshEndpoints[name]
+		ref := name + "-known-hosts"
+		h.binder.versions[ref] = name + "-initial"
+		h.binder.versionMaterial[name+"-initial"] = secrets.NewMaterial(map[secrets.Part][]byte{
+			secrets.ValuePart: []byte(trust.HostToken(endpoint.address, endpoint.port) + " ssh-ed25519 " + testHostKey(1) + " " + name + "\n"),
+		})
+		base = append(base, testPinnedMachine(name, ref))
+	}
+	catalog := api.NewCatalog(base)
+	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)} })
+	h.capability.sshClaims = sshSockets("services", "storage")
+	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != apiHostKeyShared.Code ||
+		reported[0].Message != "Machine/services and Machine/storage bind the same SSH host key" {
+		t.Fatalf("refusal = %+v (%v)", reported, err)
+	}
+	if len(h.workspace.reservations) != 0 || currentOperation(t, h) != "" {
+		t.Fatal("a conflicting key reached registration or reservation")
+	}
+	endpoint := sshEndpoints["storage"]
+	h.binder.versions["storage-known-hosts"] = "storage-distinct"
+	h.binder.versionMaterial["storage-distinct"] = secrets.NewMaterial(map[secrets.Part][]byte{
+		secrets.ValuePart: []byte(trust.HostToken(endpoint.address, endpoint.port) + " ssh-ed25519 " + testHostKey(2) + "\n"),
+	})
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil || currentOperation(t, h) == "" {
+		t.Fatalf("distinct host keys were not admitted: %+v (%v)", diagnostics.Of(err), err)
+	}
+}
+
+func TestAnAdditiveApplyComparesAPinHeldByARetainedSSHConsumer(t *testing.T) {
+	t.Parallel()
+	const retained = "services-known-hosts"
+	objects := []api.Object{
+		testPinnedMachine("services", retained), testPinnedMachine("storage", addonSecret), secretObject(retained, "file:retained"),
+		secretObject(addonSecret, "file:added"),
+	}
+	f := newAdditiveFixture(t, objects...)
+	f.harness.capability.definitions[0].Request = []byte(`{"knownHostsRef":"services-known-hosts"}`)
+	f.harness.capability.secrets = []string{retained}
+	f.binder.versions = map[string]string{retained: "kept-version", addonSecret: "new-version"}
+	f.binder.versionMaterial = map[string]secrets.Material{}
+	for host, version := range map[string]string{"services": "kept-version", "storage": "new-version"} {
+		endpoint := sshEndpoints[host]
+		line := trust.HostToken(endpoint.address, endpoint.port) + " ssh-ed25519 " + testHostKey(1) + " " + host + "\n"
+		f.binder.versionMaterial[version] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(line)})
+	}
+	root := f.root(t)
+	if len(root.Bindings) != 1 || f.binder.pins[root.Bindings[0]][retained] != "kept-version" || len(f.binder.pins[root.Bindings[0]]) != 1 {
+		t.Fatal("the first apply did not bind only the retained SSH consumer's host key")
+	}
+	// Saving a newer version of the retained Secret does not rebind the host.
+	endpoint := sshEndpoints["services"]
+	f.binder.versions[retained] = "not-bound"
+	f.binder.versionMaterial["not-bound"] = secrets.NewMaterial(map[secrets.Part][]byte{
+		secrets.ValuePart: []byte(trust.HostToken(endpoint.address, endpoint.port) + " ssh-ed25519 " + testHostKey(2) + "\n"),
+	})
+	before := len(f.harness.capability.applies)
+	f.publish("rev-two", append(objects, addonBinding("cluster", "nmstate"))...)
+	_, err := apply(f.harness)
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != apiHostKeyShared.Code || !strings.Contains(reported[0].Message, "Machine/services") ||
+		!strings.Contains(reported[0].Message, "Machine/storage") || strings.Contains(reported[0].Message, testHostKey(1)) {
+		t.Fatalf("refusal = %+v (%v)", reported, err)
+	}
+	if len(f.binder.binds) != 2 || !slices.Equal(f.binder.binds[1].Names, []string{addonSecret}) {
+		t.Fatal("the added block did not bind only its own host key")
+	}
+	if head, _ := durableOperation(t, f.harness); head.ID != root.ID || len(f.harness.capability.applies) != before || slices.Contains(f.binder.released, root.Bindings[0]) {
+		t.Fatal("the rejected addition changed the retained operation or ran an effect")
+	}
+}
+
 // withControllerAddress is the harness's Environment with its controller
 // Machine, which declares 192.0.2.1 among its addresses.
 func withControllerAddress() *compilation.State {
