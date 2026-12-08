@@ -248,13 +248,13 @@
         {
           "resource": "operationEntries",
           "unit": "count",
-          "used": 30,
-          "limit": 11256
+          "used": 31,
+          "limit": 11254
         },
         {
           "resource": "operationBytes",
           "unit": "bytes",
-          "used": 10509,
+          "used": 10611,
           "limit": 142606336
         }
       ],
