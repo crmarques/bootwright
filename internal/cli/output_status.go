@@ -245,6 +245,7 @@ type statusRegistration struct {
 type statusStage struct {
 	Floor     string   `json:"floor"`
 	Clusters  []string `json:"clusters"`
+	Objects   []string `json:"objects,omitempty"`
 	TakenBack []string `json:"takenBack"`
 }
 
@@ -386,8 +387,11 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 			AnotherBuild: summary.AnotherBuild, Blocks: blocks, Logs: displayLines(summary.Logs), Live: displayLive(summary.Live),
 			Finalization: escapeDisplayLine(summary.Finalization), Restore: displayRestore(summary.Restore),
 		}
-		if summary.Floor != "" {
+		if summary.Floor != "" || len(summary.Objects) != 0 {
 			out.Lifecycle.Stage = &statusStage{Floor: escapeDisplayLine(summary.Floor), Clusters: displayLines(summary.Clusters), TakenBack: displayLines(summary.TakenBack)}
+			if len(summary.Objects) != 0 {
+				out.Lifecycle.Stage.Objects = displayLines(summary.Objects)
+			}
 		}
 		for _, entry := range summary.Lineage {
 			out.Lifecycle.Lineage = append(out.Lifecycle.Lineage, statusLineage{
@@ -634,8 +638,11 @@ func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 	}
 	rows = append(rows, restoreRows(summary.Restore)...)
 	text.verbatimFields(rows...)
-	if summary.Floor != "" {
+	if summary.Floor != "" || len(summary.Objects) != 0 {
 		stage := displayValue(summary.Floor) + " and every stage built on it"
+		if len(summary.Objects) != 0 {
+			stage = "the objects " + displayValue(strings.Join(summary.Objects, ", ")) + " and everything built on them"
+		}
 		if len(summary.TakenBack) != 0 {
 			stage += ", taking back " + stepReferences(stepPositions(summary.Blocks), summary.TakenBack)
 		}

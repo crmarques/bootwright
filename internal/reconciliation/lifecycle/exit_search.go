@@ -67,8 +67,29 @@ func (s engine) exitRemedy(ctx context.Context, name string, refused stagedFloor
 			seeded = append(seeded, block.ID)
 		}
 	}
+	covering, before := s.takeBacksCovering(ctx, name, held, refused, seeded)
+	if len(covering) != 0 {
+		return "the least harmful take-back admitted over these records is " + covering[0].command(name), []diagnostics.Exit{covering[0].exit()}
+	}
+	if len(before) != 0 {
+		then := stagedDestroyExit(refused)
+		return "or take back in two steps: first " + before[0].command(name) + ", then " + renderExit(name, then), []diagnostics.Exit{before[0].exit(), then}
+	}
+	return "", nil
+}
+
+func (s engine) smallestTakeBack(ctx context.Context, name string, held liveState, targets []string) (takeBackExit, bool) {
+	covering, _ := s.takeBacksCovering(ctx, name, s.withPlacements(held), stagedFloor{}, targets)
+	if len(covering) == 0 {
+		return takeBackExit{}, false
+	}
+	return covering[0], true
+}
+
+func (s engine) takeBacksCovering(ctx context.Context, name string, held liveState, refused stagedFloor, targets []string) ([]takeBackExit, []takeBackExit) {
+	live := held.scope.owned
 	var covering, before []takeBackExit
-	for _, seed := range takeBackSeeds(live, refused, seeded) {
+	for _, seed := range slices.Concat(objectSeeds(live, refused, targets), takeBackSeeds(live, refused, targets)) {
 		scope, answer, err := s.takeBackScope(ctx, name, seed, held)
 		if err != nil || len(scope) == 0 {
 			continue
@@ -78,22 +99,15 @@ func (s engine) exitRemedy(ctx context.Context, name string, refused stagedFloor
 			continue
 		}
 		switch {
-		case !slices.ContainsFunc(seeded, func(id string) bool { return !slices.Contains(scope, id) }):
+		case !slices.ContainsFunc(targets, func(id string) bool { return !slices.Contains(scope, id) }):
 			covering = append(covering, exit)
-		case seed.stage != refused.stage && seed.stage.AtOrAbove(refused.stage) && slices.Equal(seed.clusters, refused.clusters):
+		case refused.staged() && !seed.seeded() && !refused.seeded() && seed.stage != refused.stage && seed.stage.AtOrAbove(refused.stage) && slices.Equal(seed.clusters, refused.clusters):
 			before = append(before, exit)
 		}
 	}
 	slices.SortStableFunc(covering, exitOrder)
 	slices.SortStableFunc(before, exitOrder)
-	if len(covering) != 0 {
-		return "the least harmful take-back admitted over these records is " + covering[0].command(name), []diagnostics.Exit{covering[0].exit()}
-	}
-	if len(before) != 0 {
-		then := stagedDestroyExit(refused)
-		return "or take back in two steps: first " + before[0].command(name) + ", then " + renderExit(name, then), []diagnostics.Exit{before[0].exit(), then}
-	}
-	return "", nil
+	return covering, before
 }
 
 func renderExit(name string, exit diagnostics.Exit) string {
@@ -163,6 +177,29 @@ func takeBackSeeds(live reconciliation.Plan, refused stagedFloor, seeded []strin
 	return seeds
 }
 
+func objectSeeds(live reconciliation.Plan, refused stagedFloor, targets []string) []stagedFloor {
+	var objects []string
+	for _, id := range targets {
+		if block, found := live.Block(id); found && block.Stage.AtOrAbove(reconciliation.StageInfrastructureServices) {
+			objects = append(objects, reconciliation.ObjectSeedOf(block.BlockDefinition))
+		}
+	}
+	objects = slices.Compact(slices.Sorted(slices.Values(objects)))
+	var seeds []stagedFloor
+	add := func(seed stagedFloor) {
+		if !seed.same(refused) && !slices.ContainsFunc(seeds, seed.same) {
+			seeds = append(seeds, seed)
+		}
+	}
+	if len(objects) > 1 {
+		add(stagedFloor{objects: objects})
+	}
+	for _, object := range objects {
+		add(stagedFloor{objects: []string{object}})
+	}
+	return seeds
+}
+
 func (s engine) impactOf(ctx context.Context, live reconciliation.Plan, seed stagedFloor, scope []string, answer keptAnswer, records func(context.Context, string) (RemovalRecords, error)) (takeBackExit, error) {
 	exit := takeBackExit{seed: seed, scope: scope}
 	owned, err := live.RetainClosed(scope)
@@ -198,6 +235,12 @@ func (s engine) impactOf(ctx context.Context, live reconciliation.Plan, seed sta
 func exitOrder(a, b takeBackExit) int {
 	if a.impact != b.impact {
 		return int(a.impact) - int(b.impact)
+	}
+	if a.seed.seeded() != b.seed.seeded() {
+		if a.seed.seeded() {
+			return -1
+		}
+		return 1
 	}
 	if len(a.scope) != len(b.scope) {
 		return len(a.scope) - len(b.scope)

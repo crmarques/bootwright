@@ -478,6 +478,7 @@ type LifecycleSummary struct {
 	AnotherBuild bool
 	Floor        string
 	Clusters     []string
+	Objects      []string
 	TakenBack    []string
 	Finalization string
 	Restore      *RestoreVerdict

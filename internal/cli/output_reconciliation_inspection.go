@@ -284,6 +284,7 @@ type historyOperation struct {
 type historyStage struct {
 	Floor    string   `json:"floor"`
 	Clusters []string `json:"clusters,omitempty"`
+	Objects  []string `json:"objects,omitempty"`
 }
 
 type historyBlock struct {
@@ -327,7 +328,7 @@ func displayHistory(identity lifecycle.ContextIdentity, history *lifecycle.Histo
 			Source: text.line(operation.Source), Replaces: text.line(operation.Replaces), Predecessor: text.line(operation.Predecessor),
 			Restores: text.line(operation.Restores), Build: text.line(operation.Build)}
 		if stage := operation.Stage; stage != nil {
-			row.Stage = &historyStage{Floor: text.line(string(stage.Floor)), Clusters: text.lines(stage.Clusters)}
+			row.Stage = &historyStage{Floor: text.line(string(stage.Floor)), Clusters: text.lines(stage.Clusters), Objects: text.lines(stage.Objects)}
 		}
 		for index, block := range operation.Blocks {
 			b := historyBlock{ID: text.line(block.ID), Position: stepPosition(block.Position, index), Description: text.line(block.Description), State: text.line(string(block.State)), Attempts: []historyAttempt{}, declared: block.Basis != ""}
@@ -425,6 +426,10 @@ func displayOperationLinks(text *display, operation historyOperation) {
 		if len(stage.Clusters) != 0 {
 			floor += " (clusters " + strings.Join(stage.Clusters, ", ") + ")"
 		}
-		text.fields(field{Label: "From stage", Value: floor})
+		if len(stage.Objects) != 0 {
+			text.fields(field{Label: "Objects", Value: strings.Join(stage.Objects, ", ")})
+		} else {
+			text.fields(field{Label: "From stage", Value: floor})
+		}
 	}
 }

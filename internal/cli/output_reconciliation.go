@@ -231,7 +231,11 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 		closing = append(closing, field{Label: "Starts and stops again", Value: line})
 	}
 	if scope := result.Scope; scope != nil {
-		closing = append(closing, field{Label: "Floor", Value: scope.Floor + " and every stage built on it"})
+		if len(scope.Objects) != 0 {
+			closing = append(closing, field{Label: "Objects", Value: strings.Join(scope.Objects, ", ") + " and everything built on them"})
+		} else {
+			closing = append(closing, field{Label: "Floor", Value: scope.Floor + " and every stage built on it"})
+		}
 		if len(scope.Clusters) != 0 {
 			closing = append(closing, field{Label: "Clusters", Value: strings.Join(scope.Clusters, ", ")})
 		}
@@ -540,6 +544,16 @@ func blockStatusToken(state string) string {
 	return "[FAIL]"
 }
 
+func seedName(floor string, clusters, objects []string) string {
+	switch len(objects) {
+	case 0:
+		return floorName(floor, clusters)
+	case 1:
+		return "the object " + objects[0]
+	}
+	return "the objects " + strings.Join(objects, ", ")
+}
+
 func floorName(floor string, clusters []string) string {
 	switch len(clusters) {
 	case 0:
@@ -561,7 +575,7 @@ func planOpening(result *lifecycle.PlanResult) string {
 	case result.Restores != "":
 		return "restores what operation " + result.Restores + " took back; runs none of the steps the context keeps"
 	case result.Widens != nil && result.Scope != nil:
-		return "this destroy widens the unfinished staged destroy " + result.Widens.Operation + " from " + floorName(result.Widens.From, result.Widens.FromClusters) + " to " + floorName(result.Scope.Floor, result.Scope.Clusters)
+		return "this destroy widens the unfinished staged destroy " + result.Widens.Operation + " from " + seedName(result.Widens.From, result.Widens.FromClusters, result.Widens.FromObjects) + " to " + seedName(result.Scope.Floor, result.Scope.Clusters, result.Scope.Objects)
 	}
 	return ""
 }

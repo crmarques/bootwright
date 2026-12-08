@@ -66,7 +66,7 @@ func TestADecisionLeavesTheCommandItServesAsItWas(t *testing.T) {
 			h := tc.harness(t)
 			completeApply(t, h)
 			asked := func() command {
-				floor, err := floorOfCommand(tc.floor, slices.Clone(tc.clusters), tc.methods, nil)
+				floor, err := floorOfCommand(tc.floor, slices.Clone(tc.clusters), nil, tc.methods, nil)
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -270,6 +270,10 @@ func floorClustersFlag() flagSpec {
 	return flag
 }
 
+func objectSeedFlag() flagSpec {
+	return stringFlag("object", "Take back the comma-separated objects, each Kind/name such as Machine/<name>, and what depends on them, keeping the rest; exclusive with --from-stage")
+}
+
 func loginFlag() flagSpec {
 	flag := stringFlag("login", "Select comma-separated administrator logins to update (default: all the cluster has)")
 	flag.enum, flag.enumList, flag.nameList = slices.Clone(lifecycle.AdminLoginNames), true, true

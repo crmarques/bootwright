@@ -562,8 +562,9 @@ func validateRebound(operation Operation) error {
 }
 
 type Stage struct {
-	Floor     reconciliation.Stage `json:"floor"`
+	Floor     reconciliation.Stage `json:"floor,omitempty"`
 	Clusters  []string             `json:"clusters,omitempty"`
+	Objects   []string             `json:"objects,omitempty"`
 	TakenBack []string             `json:"takenBack"`
 	KeptPower []KeptPower          `json:"keptPower,omitempty"`
 }
@@ -584,8 +585,11 @@ func validateStage(verb reconciliation.Verb, stage *Stage) error {
 	if stage == nil {
 		return nil
 	}
-	if verb != reconciliation.Destroy || !reconciliation.ValidFloor(stage.Floor) {
+	if verb != reconciliation.Destroy || stage.Floor != "" && !reconciliation.ValidFloor(stage.Floor) {
 		return recordError("lifecycle operation stage is invalid")
+	}
+	if err := validateSeed(stage); err != nil {
+		return err
 	}
 	if len(stage.TakenBack) == 0 || len(stage.TakenBack) > reconciliation.MaxBlocks || !slices.IsSorted(stage.TakenBack) ||
 		len(slices.Compact(slices.Clone(stage.TakenBack))) != len(stage.TakenBack) {
@@ -609,6 +613,20 @@ func validateStage(verb reconciliation.Verb, stage *Stage) error {
 			index != 0 && stage.KeptPower[index-1].Block == target.Block {
 			return recordError("a staged destroy's kept power target is invalid")
 		}
+	}
+	return nil
+}
+
+func validateSeed(stage *Stage) error {
+	if (stage.Floor != "") == (len(stage.Objects) != 0) {
+		return recordError("a staged destroy's seed must be exactly one of a floor or objects")
+	}
+	if len(stage.Objects) != 0 && len(stage.Clusters) != 0 {
+		return recordError("a staged destroy seeded by objects names no clusters")
+	}
+	if len(stage.Objects) > reconciliation.MaxBlocks || !slices.IsSorted(stage.Objects) || len(slices.Compact(slices.Clone(stage.Objects))) != len(stage.Objects) ||
+		slices.ContainsFunc(stage.Objects, func(object string) bool { return !reconciliation.ValidObjectSeed(object) }) {
+		return recordError("a staged destroy's objects must form a bounded ordered set of Kind/name")
 	}
 	return nil
 }

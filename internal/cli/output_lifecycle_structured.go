@@ -146,6 +146,9 @@ func displayPlan(result *lifecycle.PlanResult) planPresentation {
 	shown.Releases = displayLines(result.Releases)
 	if w := result.Widens; w != nil {
 		shown.Widens = &wideningPresentation{Operation: escapeDisplayLine(w.Operation), From: escapeDisplayLine(w.From), FromClusters: displayLines(w.FromClusters)}
+		if len(w.FromObjects) != 0 {
+			shown.Widens.FromObjects = displayLines(w.FromObjects)
+		}
 	}
 	if b := result.AnotherBuild; b != nil {
 		shown.AnotherBuild = &planBuildPresentation{RegisteredBy: escapeDisplayLine(b.RegisteredBy), Steps: append([]int{}, b.Steps...)}
@@ -180,6 +183,7 @@ type remainingStepsPresentation struct {
 type scopePresentation struct {
 	Floor            string   `json:"floor"`
 	Clusters         []string `json:"clusters"`
+	Objects          []string `json:"objects,omitempty"`
 	RemovedSteps     []string `json:"removedSteps"`
 	KeptSteps        []string `json:"keptSteps"`
 	KeptPowerTargets []string `json:"keptPowerTargets"`
@@ -216,13 +220,18 @@ type wideningPresentation struct {
 	Operation    string   `json:"operation"`
 	From         string   `json:"from"`
 	FromClusters []string `json:"fromClusters"`
+	FromObjects  []string `json:"fromObjects,omitempty"`
 }
 
 func displayScope(scope *lifecycle.StagedScope) *scopePresentation {
 	if scope == nil {
 		return nil
 	}
-	return &scopePresentation{Floor: escapeDisplayLine(scope.Floor), Clusters: displayLines(scope.Clusters), RemovedSteps: displayLines(scope.Removed), KeptSteps: displayLines(scope.Kept), KeptPowerTargets: displayLines(scope.KeptPowerTargets)}
+	shown := &scopePresentation{Floor: escapeDisplayLine(scope.Floor), Clusters: displayLines(scope.Clusters), RemovedSteps: displayLines(scope.Removed), KeptSteps: displayLines(scope.Kept), KeptPowerTargets: displayLines(scope.KeptPowerTargets)}
+	if len(scope.Objects) != 0 {
+		shown.Objects = displayLines(scope.Objects)
+	}
+	return shown
 }
 
 type operationBlockPresentation struct {

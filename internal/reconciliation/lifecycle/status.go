@@ -431,6 +431,7 @@ func (s engine) lifecycleSummary(ctx context.Context, view View, store Operation
 	}
 	if staged(operation) {
 		summary.Floor, summary.Clusters, summary.TakenBack = string(operation.Stage.Floor), slices.Clone(operation.Stage.Clusters), slices.Clone(operation.Stage.TakenBack)
+		summary.Objects = slices.Clone(operation.Stage.Objects)
 	}
 	summary.Lineage, err = lineageEntries(ctx, store, operation, plan, states)
 	return summary, err

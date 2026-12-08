@@ -79,6 +79,7 @@ type HistoryOperation struct {
 type HistoryStage struct {
 	Floor    reconciliation.Stage
 	Clusters []string
+	Objects  []string
 }
 
 type HistoryBlock struct {
@@ -213,7 +214,7 @@ func (r *historyReader) appendOperation(ctx context.Context, operation operation
 		Source: operation.Source, Replaces: operation.Replaces, Predecessor: operation.Predecessor, Restores: operation.Restores,
 		Build: operationstore.BuildIdentity(operation.Executable)}
 	if stage := operation.Stage; stage != nil {
-		entry.Stage = &HistoryStage{Floor: stage.Floor, Clusters: slices.Clone(stage.Clusters)}
+		entry.Stage = &HistoryStage{Floor: stage.Floor, Clusters: slices.Clone(stage.Clusters), Objects: slices.Clone(stage.Objects)}
 	}
 	for i := range r.result.Invocations {
 		invocation := &r.result.Invocations[i]

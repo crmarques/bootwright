@@ -85,7 +85,7 @@ func TestADecisionReadsTheCurrentRecordsOnce(t *testing.T) {
 		if _, err := apply(h); err == nil {
 			t.Fatal("the apply completed over a failing step")
 		}
-		floor, err := floorOfCommand(string(reconciliation.StageClusters), []string{"a"}, nil, nil)
+		floor, err := floorOfCommand(string(reconciliation.StageClusters), []string{"a"}, nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

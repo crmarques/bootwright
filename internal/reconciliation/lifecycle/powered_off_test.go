@@ -137,7 +137,7 @@ func TestPoweredOffParsesApartFromEraseAndRefusesRetainAbandonAndAStage(t *testi
 			t.Fatalf("%v parsed", tokens)
 		}
 	}
-	if _, err := floorOfCommand(string(reconciliation.StageClusters), nil, nil, []string{"m"}); firstCode(err) != engineInputInvalid.Code {
+	if _, err := floorOfCommand(string(reconciliation.StageClusters), nil, nil, nil, []string{"m"}); firstCode(err) != engineInputInvalid.Code {
 		t.Fatalf("a staged powered-off = %v", err)
 	}
 }

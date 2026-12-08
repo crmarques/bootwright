@@ -6,6 +6,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/managedos/media"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -94,7 +95,18 @@ func validateDestroyFlags(command *cobra.Command) string {
 			}
 		}
 	}
-	if command.Flags().Changed("from-stage") {
+	if command.Flags().Changed("object") {
+		if command.Flags().Changed("from-stage") || command.Flags().Changed("clusters") {
+			return "--object seeds a staged destroy by its objects, which --from-stage and --clusters seed by a floor; repeat with one of them"
+		}
+		objects := strings.Split(stringValue(command.Flags(), "object"), ",")
+		for _, object := range objects {
+			if !reconciliation.ValidObjectSeed(strings.TrimSpace(object)) {
+				return "--object names each object as Kind/name, such as Machine/<name>"
+			}
+		}
+	}
+	if command.Flags().Changed("from-stage") || command.Flags().Changed("object") {
 		tokens, _ := authorizationTokens(command)
 		for _, token := range tokens {
 			if strings.HasPrefix(token, "abandon=") {

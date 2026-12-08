@@ -65,6 +65,14 @@ var destroyModifierRows = map[string]struct {
 			return DestroyRequest{Command: Command{Floor: string(reconciliation.StageClusters), FloorClusters: []string{"a", "b"}}}
 		},
 	}},
+	"`--object <Kind/name>`": {probes: []modifierProbe{
+		func(stagedFloor, string) DestroyRequest {
+			return DestroyRequest{Command: Command{Objects: []string{"ArtifactServer/charlie"}}}
+		},
+		func(stagedFloor, string) DestroyRequest {
+			return DestroyRequest{Command: Command{Objects: []string{"ArtifactServer/bravo"}}}
+		},
+	}},
 	"`--keep-going`": {probes: []modifierProbe{
 		func(stagedFloor, string) DestroyRequest { return DestroyRequest{Command: Command{KeepGoing: true}} },
 	}},
@@ -224,7 +232,7 @@ func heldFloor(t *testing.T, h *harness) stagedFloor {
 // previewed sends request through the destroy's preview, `destroy --dry-run`.
 func previewed(h *harness, request DestroyRequest) (*PlanResult, string) {
 	result, err := h.service.Plan(context.Background(), PlanRequest{
-		ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{KeepGoing: request.Command.KeepGoing, Relaxations: request.Command.Relaxations, Unregistered: request.Command.Unregistered, PoweredOff: request.Command.PoweredOff, Floor: request.Command.Floor, FloorClusters: request.Command.FloorClusters},
+		ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{KeepGoing: request.Command.KeepGoing, Relaxations: request.Command.Relaxations, Unregistered: request.Command.Unregistered, PoweredOff: request.Command.PoweredOff, Floor: request.Command.Floor, FloorClusters: request.Command.FloorClusters, Objects: request.Command.Objects},
 	})
 	if err != nil {
 		return nil, "refuses `" + firstCode(err) + "`"
@@ -378,6 +386,8 @@ func TestAModifierBesideAStageDecidesAsTheStage(t *testing.T) {
 				expect("--clusters without it", DestroyRequest{Command: Command{FloorClusters: []string{"a"}}}, "refuses `"+engineInputInvalid.Code+"`")
 				expect("abandon=", DestroyRequest{Command: Command{Floor: floor, Relaxations: map[string]string{machine: Abandon}}}, "refuses `"+engineInputInvalid.Code+"`")
 				expect("powered-off=", DestroyRequest{Command: Command{Floor: floor, PoweredOff: []string{machine}}}, "refuses `"+engineInputInvalid.Code+"`")
+				expect("--object with it", DestroyRequest{Command: Command{Floor: floor, Objects: []string{"ArtifactServer/charlie"}}}, "refuses `"+engineInputInvalid.Code+"`")
+				expect("abandon= with --object", DestroyRequest{Command: Command{Objects: []string{"ArtifactServer/charlie"}, Relaxations: map[string]string{machine: Abandon}}}, "refuses `"+engineInputInvalid.Code+"`")
 				expect("--keep-going", DestroyRequest{Command: Command{Floor: floor, KeepGoing: true}}, outcome)
 				if !held {
 					continue

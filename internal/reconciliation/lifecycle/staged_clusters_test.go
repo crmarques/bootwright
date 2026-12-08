@@ -239,7 +239,7 @@ func TestAStagedFloorCoversOnlyAWiderScope(t *testing.T) {
 		{of(reconciliation.StageClusters, "a"), of(reconciliation.StageClusters), false},
 		{of(reconciliation.StageAddOns, "a", "b"), of(reconciliation.StageClusters, "a"), false},
 	} {
-		if got := test.wider.covers(test.held); got != test.covers {
+		if got := test.wider.covers(test.held, reconciliation.Plan{}, func(reconciliation.Block) bool { return false }); got != test.covers {
 			t.Errorf("%+v covers %+v = %v", test.wider, test.held, got)
 		}
 	}

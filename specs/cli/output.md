@@ -476,7 +476,7 @@ as `[{machine, place, lines: [{object, location, why}]}]`, `machine` set for a
 Machine's section and `place` (`controller`, `provider/<h>`, `external/<ref>`,
 `service/<kind>/<name>`, or `cluster/<c>` when no Machine step owns the
 cluster) otherwise, derived at read time and never stored. A staged destroy's
-`scope` names no residue; its kept effects are under `remains`. The human
+`scope` carries `objects`, beside an empty `floor`, when objects seed it, and names no residue; its kept effects are under `remains`. The human
 output prints them as the `Remains after this destroy` section, one field per
 Machine and place, each line `<object> (<why>)` with `on cluster <c>` after a
 cluster object's name.
@@ -523,7 +523,7 @@ and selection counts. `deferred` is the sum of the latter three categories;
 only completes its finalization; `addsTo` names the apply an
 [additive apply](../state-reconciliation.md#additive-apply) adds to,
 `restores` the staged destroy a [restoring apply](../state-reconciliation.md#restoring-apply)
-restores, `releases` the taken-back steps it drops for good, `widens` the `operation` and `from` floor of the unfinished staged destroy a
+restores, `releases` the taken-back steps it drops for good, `widens` the `operation` and `from` floor, or `fromObjects`, of the unfinished staged destroy a
 `destroy` [widens](../state-reconciliation.md#staged-destroy), and `takesBack` lists, oldest first, the applies a `destroy` takes back when that
 apply has predecessors, and `powersOn` the kept Machines an apply over a
 lineage, fresh or continued, starts and stops again for its unfinished steps, each omitted otherwise; `powerOff`,
@@ -1478,7 +1478,7 @@ The text result prints the cursor as the command to repeat.
 | `replaces` | string, the removal operation this one replaces | when recorded |
 | `predecessor` | string, the previous apply this one extends | when recorded |
 | `restores` | string, the staged destroy this apply restores | when recorded |
-| `stage` | `{floor, clusters}`, with `clusters` present for a cluster scope | on a staged destroy |
+| `stage` | `{floor, clusters, objects}`, with `clusters` present for a cluster scope and `objects`, beside an empty `floor`, for an object seed | on a staged destroy |
 | `build` | string, the build that registered the operation | when recorded |
 | `blocks` | array of [block history](#block-history) rows | always |
 

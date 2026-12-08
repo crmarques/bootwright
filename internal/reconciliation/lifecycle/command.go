@@ -13,6 +13,7 @@ type Command struct {
 	Parallelism   int
 	Floor         string
 	FloorClusters []string
+	Objects       []string
 	Relaxations   map[string]string
 	Unregistered  []string
 	PoweredOff    []string
@@ -51,13 +52,13 @@ func planCommandOf(verb reconciliation.Verb, asked Command) (command, error) {
 		return command{}, err
 	}
 	fixed.keepGoing = asked.KeepGoing
-	if asked.Floor != "" && verb != reconciliation.Destroy {
+	if (asked.Floor != "" || len(asked.Objects) != 0) && verb != reconciliation.Destroy {
 		return command{}, engineInputInvalid.Fail("only a destroy takes a floor", "repeat the preview with --stage selecting what an apply starts")
 	}
 	if verb != reconciliation.Destroy && (asked.KeepGoing || len(asked.FloorClusters) != 0 || len(asked.Relaxations) != 0 || len(asked.Unregistered) != 0 || len(asked.PoweredOff) != 0) {
 		return command{}, engineInputInvalid.Fail("only a destroy takes --keep-going, --clusters as a floor, --authorize or --unregistered", "repeat the apply without them")
 	}
-	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Relaxations, asked.PoweredOff); err != nil {
+	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Objects, asked.Relaxations, asked.PoweredOff); err != nil {
 		return command{}, err
 	}
 	if err := refusePoweredOffBeside(asked.Relaxations, asked.PoweredOff); err != nil {
@@ -73,7 +74,7 @@ func destroyCommandOf(asked Command) (command, error) {
 		return command{}, err
 	}
 	fixed.relaxing = relaxingOf(relaxingDestroy, asked.Relaxations, asked.Unregistered, asked.PoweredOff)
-	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Relaxations, asked.PoweredOff); err != nil {
+	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Objects, asked.Relaxations, asked.PoweredOff); err != nil {
 		return command{}, err
 	}
 	if err := refusePoweredOffBeside(asked.Relaxations, asked.PoweredOff); err != nil {
@@ -131,7 +132,7 @@ func (e engine) concurrency() int {
 }
 
 func (c command) askedFloor() stagedFloor {
-	return stagedFloor{stage: c.floor.stage, clusters: slices.Clone(c.floor.clusters)}
+	return stagedFloor{stage: c.floor.stage, clusters: slices.Clone(c.floor.clusters), objects: slices.Clone(c.floor.objects)}
 }
 
 func (r eraseRelaxing) machines() map[string]string { return maps.Clone(r.methods) }

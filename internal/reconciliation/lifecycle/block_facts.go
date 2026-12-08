@@ -130,6 +130,17 @@ func ContractStagedScopeOver(ctx context.Context, capabilities CapabilityResolve
 }
 
 func contractStagedScope(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, floor reconciliation.Stage, clusters []string, exits bool, records func(context.Context, string) (RemovalRecords, error)) StagedKept {
+	if len(clusters) != 0 && !reconciliation.NarrowsToClusters(floor) {
+		return StagedKept{Floor: floor, Refusal: engineInputInvalid.Fail("--clusters narrows no "+string(floor)+" stage", "name clusters only with the machines, clusters or add-ons stage")}
+	}
+	return contractSeedScope(ctx, capabilities, applied, stagedFloor{stage: floor, clusters: clusters}, exits, records)
+}
+
+func ContractObjectScope(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, objects []string, exits bool) StagedKept {
+	return contractSeedScope(ctx, capabilities, applied, stagedFloor{objects: slices.Sorted(slices.Values(objects))}, exits, nil)
+}
+
+func contractSeedScope(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, seed stagedFloor, exits bool, records func(context.Context, string) (RemovalRecords, error)) StagedKept {
 	s := Service{capabilities: capabilities}.serving(command{})
 	states := reconciliation.BlockStates{}
 	for _, block := range applied.Blocks {
@@ -137,15 +148,11 @@ func contractStagedScope(ctx context.Context, capabilities CapabilityResolver, a
 	}
 	member := lineageMember{operation: operationstore.Operation{ID: "corpus", Verb: reconciliation.Apply, State: reconciliation.OperationDone}, plan: applied, states: states}
 	held := liveState{chain: lineage{member}, scope: removalScope{owned: applied, records: records}, states: states, whole: applied}
-	seed := stagedFloor{stage: floor, clusters: clusters}
-	if len(clusters) != 0 && !reconciliation.NarrowsToClusters(floor) {
-		return StagedKept{Floor: floor, Refusal: engineInputInvalid.Fail("--clusters narrows no "+string(floor)+" stage", "name clusters only with the machines, clusters or add-ons stage")}
-	}
 	scope, answer, err := s.takeBackScope(ctx, "corpus", seed, held)
 	if err != nil && exits {
 		err = s.exitFrom(ctx, "corpus", seed, held, err)
 	}
-	return StagedKept{Floor: floor, Scope: scope, Hosts: answer.hosts, Blanks: answer.blanks, Online: answer.online, Power: answer.power, Refusal: err}
+	return StagedKept{Floor: seed.stage, Scope: scope, Hosts: answer.hosts, Blanks: answer.blanks, Online: answer.online, Power: answer.power, Refusal: err}
 }
 
 func ContractStagedRemoval(ctx context.Context, capabilities CapabilityResolver, applied reconciliation.Plan, kept StagedKept) (reconciliation.Plan, error) {

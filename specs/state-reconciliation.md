@@ -1188,8 +1188,9 @@ publishes it exclusively before the index can name it, and never replaces it.
 | `.source` | required; may be empty, a destroy names its source | the applied operation a destroy removes |
 | `.replaces` | optional: absent means it replaces no removal | the failed removal a fresh removal replaces or widens |
 | `.stage` | optional: absent means a whole destroy or an apply | the frozen scope of a [staged destroy](#staged-destroy) |
-| `.stage.floor` | required | the lowest stage it takes back |
+| `.stage.floor` | optional: absent means an object seed | the lowest stage it takes back; exactly one of `floor` and `objects` |
 | `.stage.clusters` | optional: absent means no cluster narrowing | the clusters a clusters, add-ons or machines floor narrows to |
+| `.stage.objects` | optional: absent means a floor seed | the ordered set of `Kind/name` objects it takes back, never with `clusters` |
 | `.stage.takenBack` | required | the ordered set of steps it takes back |
 | `.stage.keptPower` | optional: absent means no kept host | the power each kept Machine must prove |
 | `.stage.keptPower[].block` | required | the Machine step |
@@ -3940,13 +3941,17 @@ clusters.
 | --- | --- | --- | --- | --- | --- | --- |
 | `--from-stage <floor>` | admits | admits or refuses `destroy.stage-keeps-unfinished` | admits or refuses `destroy.stage-keeps-unfinished` | refuses `destroy.stage-changed` | admits or refuses `destroy.stage-changed` | admits |
 | `--from-stage <floor> --clusters <names>` | admits | admits or refuses `destroy.stage-keeps-unfinished` | admits or refuses `destroy.stage-keeps-unfinished` | refuses `destroy.stage-changed` | admits or refuses `destroy.stage-changed` | admits |
+| `--object <Kind/name>` | admits | admits or refuses `engine.input-invalid` | admits | refuses `destroy.stage-changed` | refuses `destroy.stage-changed` | admits or refuses `engine.input-invalid` |
 | `--keep-going` | admits | admits | admits | admits | admits | admits |
 | `--authorize erase=<machine>:<method>` | refuses `authorize.unneeded` | admits | admits | admits | admits | admits |
 | `--authorize abandon=<machine>` | refuses `authorize.unneeded` | admits | admits | admits | refuses `engine.input-invalid` | admits |
 | `--unregistered <machines>` | refuses `authorize.unneeded` | admits | admits | admits | admits | admits |
 | `--dry-run` | admits | admits | admits | admits | admits | admits |
 
-Beside `--from-stage`: `--clusters` without it and `abandon=` or `powered-off=` with it refuse
+An `--object` refusal follows from its [seeds](#staged-destroy): an object
+with no owned step, unstarted or taken back, refuses `engine.input-invalid`.
+Beside `--from-stage`: `--clusters` without it, `--object` with it or with
+`--clusters`, and `abandon=` or `powered-off=` with either refuse
 `engine.input-invalid` before any state is read, and `abandon=` or
 `powered-off=` over an unfinished staged destroy refuse it before its
 replacement is planned; `--keep-going` decides as the
@@ -4007,11 +4012,14 @@ set, its own scope with what every staged destroy it `replaces` took back.
   `TestOneClustersTakeBackRefusesARunningOrConvergedNode`).
 - **Exits.** A `destroy.stage-keeps-host` refusal also names the least harmful
   take-back the records admit: the engine plans each floor, alone and narrowed
-  to the clusters the refused seeds belong to, keeps those whose scope holds
-  every refused seed, and ranks them by impact (none, release, erase, read
+  to the clusters the refused seeds belong to, and the objects of the refused
+  seeds together and each alone, keeps those whose scope holds every refused
+  seed, and ranks them by impact (none, release, erase, read
   from the removal plan the destroy would freeze over the same records and
   relaxations; a candidate whose removal cannot be planned is dropped), then
-  by step count, printing the `--dry-run` command, the count and the first
+  an object seed before a floor
+  (`TestTheExitSearchOffersObjectSeedsFirstWithinOneImpact`), then by step
+  count, printing the `--dry-run` command, the count and the first
   three impacts. When none holds them all, a
   higher floor of the same clusters that is admitted is named first, then the
   refused command (B1895). The real destroy proves everything again
@@ -4037,6 +4045,31 @@ set, its own scope with what every staged destroy it `replaces` took back.
   record freezes them in
   `stage.clusters`, part of its floor
   (`TestAStagedDestroyNarrowedToAClusterKeepsTheOtherCluster`).
+- **Objects.** `destroy --object <Kind/name>[,<Kind/name>...]`, beside
+  neither `--from-stage` nor `--clusters`, seeds instead every step the
+  context owns whose frozen kind and object are named, at or above the
+  `infrastructure-services` stage, which only an object seed reaches; the
+  scope, the closure and every proof above hold unchanged, and the
+  below-floor rule reads the lowest stage among the seeded steps. The kind is
+  the API kind the plan names before each step's object, such as
+  `Machine/<name>` for a Machine's own steps, `OpenShiftCluster/<name>`,
+  `CephCluster/<name>`, `ClusterAddonBinding/<cluster>.<package>` or
+  `ArtifactServer/<name>`. An object refuses `engine.input-invalid`, naming
+  it, when no step of it this context owns is at or above that stage, or
+  when it names a `controller` step or a hardware claim or enrollment step,
+  which no staged destroy takes back. A Machine seed takes back its install
+  closure and keeps the cluster's other nodes as kept power targets
+  (`TestAnObjectSeedTakesBackOneMachinesInstallClosure`); a Ceph host seed
+  reaches its serving cluster and refuses `destroy.stage-keeps-host` with
+  its teardown's reason, and a service seed takes back every consumer built
+  on it, refusing `destroy.stage-below-floor` for a controller consumer
+  (`TestAnObjectSeedOfACephHostRefusesWithTheServingClusterReason`,
+  `TestAServiceSeedTakesBackEveryStepBuiltOnIt`). The record freezes them in
+  `stage.objects` in place of `stage.floor`
+  (`TestAnObjectSeedTakesBackItsStepsAndWhatDependsOnThem`,
+  `TestTheStageRecordValidatesExactlyOneSeedForm`), and a restore re-creates
+  the cumulative set
+  (`TestARestoreAfterObjectSeedsRecreatesTheCumulativeSet`).
 - **Kept power targets.** The record freezes in `stage.keptPower` each Machine
   a `keptHosts` names, by its managed Machine step, with the state its steps
   need: `off`, or `on` when a step's removal runs there while it runs
@@ -4104,7 +4137,13 @@ set, its own scope with what every staged destroy it `replaces` took back.
   and settles, as its preview shows
   (`TestADestroyWithoutAFloorFinalizesAStagedDestroyAtItsFrozenFloor`); a later floor, or clusters leaving one
   of its own out, refuses `destroy.stage-changed`, naming the floor covering
-  both. Either names it by `replaces` and resolves its
+  both. Over an object seed, a seed widens it only when it seeds every step
+  the frozen seed seeds over the frozen plan: more objects, or a floor
+  seeding them; any other seed, objects over a frozen floor included,
+  refuses `destroy.stage-changed`, naming the objects covering both when both
+  are objects, and a destroy without a seed continues it with its objects
+  (`TestObjectSeedsWidenOnlyToASupersetOfSeededBlocks`,
+  `TestAnInterruptedObjectSeedContinuesWithItsSeed`). Either names it by `replaces` and resolves its
   unproved blocks first, under a remedy that repeats the widening. The preview
   opens with `this destroy widens the unfinished staged destroy <id> from the
   <floor> stage to the <floor> stage`, each with
@@ -4116,16 +4155,17 @@ set, its own scope with what every staged destroy it `replaces` took back.
   (`TestAWideningIsNamedAndAuthorizedAgainstItsOwnPlan`,
   `TestUnattendedWideningWithoutAReviewDigestRefuses`).
 - Every `destroy` command a remedy, receipt or status names over a staged
-  destroy carries `--from-stage <floor>` and its `--clusters`, the floor of the
-  destroy it repeats. A done staged destroy's receipt names
+  destroy carries `--from-stage <floor>` and its `--clusters`, or its
+  `--object`, the seed of the destroy it repeats. A done staged destroy's receipt names
   next `apply`, as does a `destroy` that settles over one, carrying its
   `scope` and naming the whole destroy instead of nothing to remove, and `status` offers the restore beside the whole destroy,
   which the preview then chooses, while the restore's own admission would
   admit the selected input; otherwise `status` and the preview name `destroy`
   and only the whole destroy. The plan and operation results carry `scope` (floor, clusters,
-  removed and kept steps, kept power targets) and `remains` (the
-  [Remains](#remains-after-this-destroy)), `widens` its `from`
-  and `fromClusters`, and status carries `stage` with its clusters.
+  objects, removed and kept steps, kept power targets) and `remains` (the
+  [Remains](#remains-after-this-destroy)), `widens` its `from`,
+  `fromClusters` and `fromObjects`, and status carries `stage` with its
+  clusters and objects.
 
 ## Frozen requests and contract guards
 

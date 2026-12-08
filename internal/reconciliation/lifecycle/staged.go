@@ -37,7 +37,7 @@ func (d decider) stagedDecision(ctx context.Context, view View, store decisionRe
 		return operationPlan{}, false, nil
 	case staged(operation) && operation.State != reconciliation.OperationDone && (!d.command.askedFloor().staged() || d.command.askedFloor().same(frozenFloor(operation))):
 		return operationPlan{}, false, nil
-	case staged(operation) && operation.State != reconciliation.OperationDone && d.command.askedFloor().staged() && !d.command.askedFloor().covers(frozenFloor(operation)):
+	case staged(operation) && operation.State != reconciliation.OperationDone && d.command.askedFloor().staged() && !d.command.askedFloor().covers(frozenFloor(operation), frozen, Service{capabilities: d.capabilities}.isStep):
 		return operationPlan{}, true, stageChanged(name, operation, frozen, states, d.command.askedFloor())
 	case operation.Verb == reconciliation.Destroy && !staged(operation):
 		if operation.State == reconciliation.OperationDone {
@@ -197,6 +197,10 @@ func (s Service) takeBackScope(ctx context.Context, name string, floor stagedFlo
 	if err := refuseClusters(name, floor, held); err != nil {
 		return nil, keptAnswer{}, err
 	}
+	floor, err := s.objectFloor(name, floor, live)
+	if err != nil {
+		return nil, keptAnswer{}, err
+	}
 	scope := s.closure(live, floor)
 	if err := s.landsOnOwnedMachine(name, floor, live, scope); err != nil {
 		return nil, keptAnswer{}, err
@@ -251,7 +255,11 @@ func (s Service) landsOnOwnedMachine(name string, floor stagedFloor, live reconc
 				return err
 			}
 			if slices.Contains(placed, machine.Object) {
-				return destroyStageKeepsHost.Fail("the step "+block.ID+", which "+floor.named()+" keeps, lands on Machine/"+machine.Object+", which only the named clusters own and this staged destroy would release",
+				owned := "which only the named clusters own and this staged destroy would release"
+				if floor.seeded() {
+					owned = "which this staged destroy takes back"
+				}
+				return destroyStageKeepsHost.Fail("the step "+block.ID+", which "+floor.named()+" keeps, lands on Machine/"+machine.Object+", "+owned,
 					"take back the whole context with "+contextCommand(name, "destroy --dry-run"))
 			}
 		}
@@ -260,7 +268,7 @@ func (s Service) landsOnOwnedMachine(name string, floor stagedFloor, live reconc
 }
 
 func (s Service) unstartedWith(held liveState, floor stagedFloor, scope []string) []string {
-	if len(floor.clusters) == 0 {
+	if len(floor.clusters) == 0 && !floor.seeded() {
 		return held.unstarted
 	}
 	reached := s.closureFrom(held.whole, func(block reconciliation.Block) bool {
@@ -784,7 +792,11 @@ func stageChanged(name string, operation operationstore.Operation, frozen reconc
 	held := frozenFloor(operation)
 	message := "the unfinished staged destroy " + operation.ID + " froze " + held.named() + ", not " + floor.named()
 	widen := ""
-	if covering := held.joined(floor); !covering.same(held) {
+	covering := held.joined(floor)
+	if held.seeded() && floor.seeded() {
+		covering = stagedFloor{objects: slices.Compact(slices.Sorted(slices.Values(slices.Concat(held.objects, floor.objects))))}
+	}
+	if covering.staged() && !covering.same(held) && (held.seeded() == floor.seeded()) {
 		widen = ", widen it with " + contextCommand(name, "destroy --dry-run", covering.flags()...)
 	}
 	return destroyStageChanged.Fail(message+", which does not cover it, so it cannot narrow it",
@@ -796,7 +808,10 @@ func refuseTrimmed(name string, operation operationstore.Operation) error {
 	return prepareRefused.Fail(took+", and only an apply restores it", "restore it with "+contextCommand(name, string(reconciliation.Apply))+" first")
 }
 
-func floorOfCommand(floor string, clusters []string, relaxations map[string]string, poweredOff []string) (stagedFloor, error) {
+func floorOfCommand(floor string, clusters, objects []string, relaxations map[string]string, poweredOff []string) (stagedFloor, error) {
+	if len(objects) != 0 {
+		return objectsOfCommand(floor, clusters, objects, relaxations, poweredOff)
+	}
 	if floor == "" && len(clusters) != 0 {
 		return stagedFloor{}, engineInputInvalid.Fail("--clusters narrows only a staged destroy", "repeat with --from-stage machines, --from-stage clusters or --from-stage add-ons, or destroy without --clusters")
 	}
@@ -822,6 +837,21 @@ func floorOfCommand(floor string, clusters []string, relaxations map[string]stri
 		fixed.clusters = nil
 	}
 	return fixed, nil
+}
+
+func objectsOfCommand(floor string, clusters, objects []string, relaxations map[string]string, poweredOff []string) (stagedFloor, error) {
+	if floor != "" || len(clusters) != 0 {
+		return stagedFloor{}, engineInputInvalid.Fail("--object seeds a staged destroy by its objects, which --from-stage and --clusters seed by a floor", "repeat with --object alone, or with --from-stage and without --object")
+	}
+	for _, object := range objects {
+		if !reconciliation.ValidObjectSeed(object) {
+			return stagedFloor{}, engineInputInvalid.Fail("--object "+object+" names no object as Kind/name", "name each object by its kind and name, such as Machine/<name>")
+		}
+	}
+	if err := refuseStagedRelaxations(relaxations, poweredOff, "or destroy without --object"); err != nil {
+		return stagedFloor{}, err
+	}
+	return stagedFloor{objects: slices.Compact(slices.Sorted(slices.Values(objects)))}, nil
 }
 
 func keptSteps(ctx context.Context, store recordReader, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) ([]string, error) {
@@ -903,7 +933,7 @@ func (t operationPlan) scope() *StagedScope {
 	if t.verb != reconciliation.Destroy || !floor.staged() {
 		return nil
 	}
-	scope := &StagedScope{Floor: string(floor.stage), Clusters: append([]string{}, floor.clusters...), Removed: []string{}, Kept: append([]string{}, t.kept...), KeptPowerTargets: []string{}}
+	scope := &StagedScope{Floor: string(floor.stage), Clusters: append([]string{}, floor.clusters...), Objects: slices.Clone(floor.objects), Removed: []string{}, Kept: append([]string{}, t.kept...), KeptPowerTargets: []string{}}
 	stage := t.stage
 	if stage == nil && !t.fresh && staged(t.operation) {
 		stage = t.operation.Stage
@@ -923,18 +953,20 @@ type Widening struct {
 	Operation    string
 	From         string
 	FromClusters []string
+	FromObjects  []string
 }
 
 func (t operationPlan) widening() *Widening {
 	if t.widens == nil {
 		return nil
 	}
-	return &Widening{Operation: t.widens.operation, From: string(t.widens.from.stage), FromClusters: append([]string{}, t.widens.from.clusters...)}
+	return &Widening{Operation: t.widens.operation, From: string(t.widens.from.stage), FromClusters: append([]string{}, t.widens.from.clusters...), FromObjects: slices.Clone(t.widens.from.objects)}
 }
 
 type StagedScope struct {
 	Floor            string
 	Clusters         []string
+	Objects          []string
 	Removed          []string
 	Kept             []string
 	KeptPowerTargets []string

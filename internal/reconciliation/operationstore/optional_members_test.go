@@ -39,6 +39,8 @@ var optionalRecordMembers = map[string]string{
 	"Operation.replaces":             "No earlier removal replaced.",
 	"Operation.stage":                "Whole destroy or apply.",
 	"Operation.stage.clusters":       "The stage is not narrowed by cluster.",
+	"Operation.stage.floor":          "The stage is seeded by objects.",
+	"Operation.stage.objects":        "The stage is seeded by a floor.",
 	"Operation.stage.keptPower":      "No kept Machine has a frozen power requirement.",
 	"Operation.deferredSourceProofs": "No source step needs deferred proof.",
 	"Operation.predecessor":          "No completed apply is extended.",

@@ -52,6 +52,10 @@ func TestOperationRecordsOfTheOptionalMembersMatchTheirGoldens(t *testing.T) {
 		}
 	}
 	match("operation-destroy-staged", "status-destroy-staged", staged)
+	seeded := staged
+	seeded.ID = "op-" + strings.Repeat("ce", 16)
+	seeded.Stage = &Stage{Objects: []string{"Machine/node-01"}, TakenBack: slices.Clone(staged.Stage.TakenBack), KeptPower: slices.Clone(staged.Stage.KeptPower)}
+	match("operation-destroy-staged-objects", "status-destroy-staged-objects", seeded)
 	restoring := additiveOperation(t, root, applied.ID)
 	restoring.ID, restoring.PreviousPublished, restoring.Restores = "op-"+strings.Repeat("ee", 16), staged.ID, staged.ID
 	restoring.Bindings = []string{"bind-" + strings.Repeat("33", 16)}

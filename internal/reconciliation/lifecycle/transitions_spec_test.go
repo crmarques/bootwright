@@ -829,7 +829,7 @@ func requirePreviewShape(t *testing.T, h *harness, where string, test stateMachi
 	if test.shown.refused || got != test.shown || result.Verb != string(test.dryRun) {
 		t.Errorf("%s: %s shows %+v of the %s, want %+v", where, dryRunNamed(request), got, result.Verb, test.shown)
 	}
-	floor, err := floorOfCommand(request.Command.Floor, request.Command.FloorClusters, nil, nil)
+	floor, err := floorOfCommand(request.Command.Floor, request.Command.FloorClusters, request.Command.Objects, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
