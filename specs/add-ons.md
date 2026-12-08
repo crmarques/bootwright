@@ -332,8 +332,11 @@ basis `created` or `uid-matched` names, refusing before any delete when a
 receipt is `mark-recovered`; it reads the object's plural from the served
 discovery document, sends `oc delete --raw <path> -f -` whose body is a
 `DeleteOptions` with `preconditions.uid` set to the receipt's uid and
-`propagationPolicy: Foreground`, reads `NotFound` and a type the API no longer
-serves as absent, a transient status as a retry, and a `Conflict` by reading
+`propagationPolicy: Foreground`, reads `NotFound` as absent, a transient
+status as a retry, and a type whose receipt version the API no longer serves
+through another version its group still serves, read from the group's
+discovery document; only a type no version of its group serves, its definition
+gone, reads absent. It reads a `Conflict` by reading
 the object again: absent is removed, the receipt's uid waits for its absence
 (a `Terminating` namespace answers `Conflict` while its finalizers run), and
 any other uid refuses. It then proves absence by not-found, naming a

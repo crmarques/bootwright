@@ -245,7 +245,9 @@ def test_a_condition_older_than_the_newest_of_its_object_is_stale_and_still_deci
      {"answered": False, "reason": "ServiceUnavailable"}),
     ("Error from server (bad reason): text\n", {"answered": False})])
 def test_an_unserved_type_reads_as_absent_and_no_other_refusal_does(tmp_path, stderr, answer):
-    oc = ScriptedOC(tmp_path, [{"stderr": stderr, "code": 1}])
+    # An unserved type reads absent only once its group's discovery is gone too, so no version still holds it.
+    group_gone = {"stderr": "Error from server (NotFound): the server could not find the requested resource\n", "code": 1}
+    oc = ScriptedOC(tmp_path, [{"stderr": stderr, "code": 1}, group_gone])
     obj = {"apiVersion": "nmstate.io/v1", "kind": "NMState", "name": "nmstate", "namespace": "", "namespaced": False,
            "body": {"apiVersion": "nmstate.io/v1", "kind": "NMState", "metadata": {"name": "nmstate"}}}
     assert native.get(dict(oc.base, object=obj, fields=[])) == answer

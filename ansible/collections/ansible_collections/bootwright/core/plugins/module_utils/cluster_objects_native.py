@@ -145,8 +145,13 @@ def get(params):
         template = JSON_TEMPLATE + '{"items":[{{range $i,$v := .items}}{{if $i}},{{end}}{{with $v}}' + template[len(JSON_TEMPLATE):] + '{{end}}{{end}}]}'
     argv += ["-o", "go-template=" + template]
     code, output, error = run(params["oc"], params["kubeconfig"], argv, params["deadline"])
-    if code and not listing and UNSERVED_TYPE.fullmatch(error.strip()):
-        return {"answered": True, "object": None}
+    if code and not listing and UNSERVED_TYPE.fullmatch(error.strip()) and not params.get("resolved"):
+        other, refused = served_elsewhere(params, obj)
+        if refused is not None:
+            return {"answered": False}
+        if other is None:
+            return {"answered": True, "object": None}
+        return get(dict(params, object=dict(obj, apiVersion=other[0]), resolved=True))
     if code:
         return dict({"answered": False}, **status_reason(output, error))
     if not output.strip():
@@ -237,14 +242,12 @@ def approve(params):
     return {"accepted": code == 0}
 
 
-def api_path(params, obj):
-    """The raw path of one object, its plural read from the served discovery document, never guessed."""
-    resource(obj)
-    version = obj["apiVersion"]
+def discovered(params, version, obj):
+    """The plural serving the object's kind at version, read from the served discovery document, never guessed."""
     base = "/api/" + version if "/" not in version else "/apis/" + version
     code, output, error = run(params["oc"], params["kubeconfig"], ["get", "--raw", base], params["deadline"])
     if code and status_reason(output, error).get("reason") == "NotFound":
-        return None, {"accepted": True, "absent": True}
+        return None, None
     if code:
         return None, {"accepted": False, "retryable": transient_status(output, error)}
     try:
@@ -254,11 +257,54 @@ def api_path(params, obj):
     except (ValueError, TypeError, KeyError):
         return None, {"accepted": False, "retryable": False}
     if not names:
-        return None, {"accepted": True, "absent": True}
+        return None, None
     if len(names) != 1 or not re.fullmatch(r"[a-z][a-z0-9.-]*", names[0]):
         return None, {"accepted": False, "retryable": False}
+    return names[0], None
+
+
+def served_elsewhere(params, obj):
+    """Another version of the object's group that serves its kind; none only once no version does, its definition gone."""
+    if "/" not in obj["apiVersion"]:
+        return None, None
+    group = obj["apiVersion"].split("/")[0]
+    code, output, error = run(params["oc"], params["kubeconfig"], ["get", "--raw", "/apis/" + group], params["deadline"])
+    if code and status_reason(output, error).get("reason") == "NotFound":
+        return None, None
+    if code:
+        return None, {"accepted": False, "retryable": transient_status(output, error)}
+    try:
+        versions = [item["groupVersion"] for item in json.loads(output)["versions"]]
+    except (ValueError, TypeError, KeyError):
+        return None, {"accepted": False, "retryable": False}
+    if len(versions) > 8 or any(not isinstance(v, str) or not re.fullmatch(re.escape(group) + r"/[a-z][a-z0-9]*", v) for v in versions):
+        return None, {"accepted": False, "retryable": False}
+    for version in versions:
+        if version == obj["apiVersion"]:
+            continue
+        name, refused = discovered(params, version, obj)
+        if refused is not None or name is not None:
+            return (None if refused is not None else (version, name)), refused
+    return None, None
+
+
+def api_path(params, obj):
+    """The raw path of one object, through its receipt's version or, once that stops serving, another its group serves."""
+    resource(obj)
+    version = obj["apiVersion"]
+    name, refused = discovered(params, version, obj)
+    if refused is not None:
+        return None, refused
+    if name is None:
+        other, refused = served_elsewhere(params, obj)
+        if refused is not None:
+            return None, refused
+        if other is None:
+            return None, {"accepted": True, "absent": True}
+        version, name = other
+    base = "/api/" + version if "/" not in version else "/apis/" + version
     scope = "/namespaces/" + obj["namespace"] if obj.get("namespace") else ""
-    return base + scope + "/" + names[0] + "/" + obj["name"], None
+    return base + scope + "/" + name + "/" + obj["name"], None
 
 
 def delete(params):

@@ -143,13 +143,34 @@ def test_a_conflict_on_an_object_still_carrying_the_receipt_uid_waits_for_its_ab
     assert result["state"]["postcondition"] and result["state"]["removed"] == [model.ref(NAMESPACE)]
 
 
-def test_an_unserved_type_reads_absent_without_a_delete(tmp_path):
-    unserved = {"stderr": "Error from server (NotFound): the server could not find the requested resource\n", "code": 1}
-    gone = {"stderr": "error: the server doesn't have a resource type \"Subscription\"\n", "code": 1}
-    oc = ScriptedOC(tmp_path, [unserved, gone])
+UNSERVED = {"stderr": "Error from server (NotFound): the server could not find the requested resource\n", "code": 1}
+NO_TYPE = {"stderr": "error: the server doesn't have a resource type \"Subscription\"\n", "code": 1}
+OLM_V1 = {"versions": [{"groupVersion": "operators.coreos.com/v1", "version": "v1"}]}
+
+
+def test_a_type_no_version_of_its_group_serves_reads_absent_without_a_delete(tmp_path):
+    oc = ScriptedOC(tmp_path, [UNSERVED, UNSERVED, NO_TYPE, UNSERVED])
     result = remover(removal_request(receipt(SUBSCRIPTION, "uid-2")), oc).remove()
     assert result["state"]["postcondition"] and not result["changed"]
-    assert [call["argv"][3] for call in oc.calls()] == ["get", "get"]
+    assert [call["argv"][3:5] for call in oc.calls()] == [["get", "--raw"], ["get", "--raw"], ["get", "Subscription.v1alpha1.operators.coreos.com"], ["get", "--raw"]]
+    assert oc.calls()[1]["argv"][5] == "/apis/operators.coreos.com"
+
+
+def test_an_object_whose_receipt_version_stopped_serving_is_deleted_through_a_served_version(tmp_path):
+    oc = ScriptedOC(tmp_path, [UNSERVED, response(OLM_V1), response(OLM), response({"kind": "Status"}),
+                               NO_TYPE, response(OLM_V1), response(OLM), response()])
+    result = remover(removal_request(receipt(SUBSCRIPTION, "uid-2")), oc).remove()
+    calls = oc.calls()
+    assert result["state"]["postcondition"] and result["changed"]
+    assert calls[2]["argv"][5] == "/apis/operators.coreos.com/v1"
+    assert calls[3]["argv"][3:6] == ["delete", "--raw", "/apis/operators.coreos.com/v1/namespaces/example/subscriptions/example"]
+    assert calls[7]["argv"][4] == "Subscription.v1.operators.coreos.com"
+
+
+def test_a_removal_read_never_reports_removed_what_another_served_version_still_holds(tmp_path):
+    oc = ScriptedOC(tmp_path, [NO_TYPE, response(OLM_V1), response(OLM), response(live(SUBSCRIPTION, "uid-2"))])
+    result = Remover(removal_request(receipt(SUBSCRIPTION, "uid-2")), oc.read, None).observe()
+    assert not result["state"]["postcondition"] and result["state"]["removed"] == []
 
 
 def test_a_refused_removal_keeps_what_it_already_removed_in_its_state(tmp_path):
