@@ -63,8 +63,10 @@ def test_a_namespaced_object_reads_its_plural_from_discovery(tmp_path):
     assert calls[1]["argv"][5] == "/apis/operators.coreos.com/v1alpha1/namespaces/example/subscriptions/example"
 
 
-def test_an_unserved_or_ambiguous_kind_refuses_without_a_delete(tmp_path):
-    oc = ScriptedOC(tmp_path, [response({"resources": []})])
+def test_an_ambiguous_kind_refuses_without_a_delete(tmp_path):
+    twice = {"resources": [{"name": "namespaces", "kind": "Namespace", "namespaced": False},
+                           {"name": "spaces", "kind": "Namespace", "namespaced": False}]}
+    oc = ScriptedOC(tmp_path, [response(twice)])
     with pytest.raises(Refused):
         remover(removal_request(receipt(NAMESPACE, "uid-1")), oc).remove()
     assert [call["argv"][3] for call in oc.calls()] == ["get"]
@@ -130,3 +132,21 @@ def test_a_conflict_on_an_object_still_carrying_the_receipt_uid_waits_for_its_ab
     oc = ScriptedOC(tmp_path, [response(CORE), conflict, response(live(NAMESPACE, "uid-1")), response(live(NAMESPACE, "uid-1")), response()])
     result = remover(removal_request(receipt(NAMESPACE, "uid-1")), oc).remove()
     assert result["state"]["postcondition"] and result["state"]["removed"] == [model.ref(NAMESPACE)]
+
+
+def test_an_unserved_type_reads_absent_without_a_delete(tmp_path):
+    unserved = {"stderr": "Error from server (NotFound): the server could not find the requested resource\n", "code": 1}
+    gone = {"stderr": "error: the server doesn't have a resource type \"Subscription\"\n", "code": 1}
+    oc = ScriptedOC(tmp_path, [unserved, gone])
+    result = remover(removal_request(receipt(SUBSCRIPTION, "uid-2")), oc).remove()
+    assert result["state"]["postcondition"] and not result["changed"]
+    assert [call["argv"][3] for call in oc.calls()] == ["get", "get"]
+
+
+def test_a_refused_removal_keeps_what_it_already_removed_in_its_state(tmp_path):
+    foreign = {"stderr": "Error from server (Conflict): Precondition failed\n", "code": 1}
+    oc = ScriptedOC(tmp_path, [response(OLM), response({"kind": "Status"}), response(), response(CORE), foreign, response(live(NAMESPACE, "uid-9"))])
+    engine = remover(removal_request(receipt(NAMESPACE, "uid-1"), receipt(SUBSCRIPTION, "uid-2")), oc)
+    with pytest.raises(Refused, match="holds another uid"):
+        engine.remove()
+    assert engine.state["removed"] == [model.ref(SUBSCRIPTION)] and not engine.state["postcondition"]

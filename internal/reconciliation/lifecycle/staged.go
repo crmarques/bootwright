@@ -556,8 +556,12 @@ func (s Service) keptOnline(name string, floor stagedFloor, whole reconciliation
 			continue
 		}
 		if mode, err := s.liveKept(dependency); err == nil && mode.onKept == reconciliation.OnKeptOnline {
+			both := contextCommand(name, "destroy --dry-run", "--from-stage", string(floor.stage)) + ", which names no cluster"
+			if floor.seeded() {
+				both = contextCommand(name, "destroy --dry-run", "--object", strings.Join(append(slices.Clone(floor.objects), reconciliation.ObjectSeedOf(dependency.BlockDefinition)), ","))
+			}
 			return destroyStageKeepsHost.Fail("the step "+block.ID+" is taken back from its kept hosts with the teardown of the step "+id+" it depends on, which this staged destroy keeps",
-				"take back both with "+contextCommand(name, "destroy --dry-run", "--from-stage", string(floor.stage))+", which names no cluster, or take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
+				"take back both with "+both+", or take back the whole context with "+contextCommand(name, string(reconciliation.Destroy)))
 		}
 	}
 	return nil

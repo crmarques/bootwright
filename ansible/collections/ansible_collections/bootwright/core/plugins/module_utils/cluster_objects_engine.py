@@ -666,14 +666,14 @@ class Remover(Engine):
 
     def remove(self):
         receipts = [dict(receipt) for receipt in self.request["receipts"]]
+        self.state = {"removed": [], "unknown": False, "postcondition": False}
         for receipt in receipts:
             if receipt.get("basis") not in DELETABLE_BASES or not receipt.get("uid"):
                 raise Refused(model.label(receipt) + " has no recorded uid that proves ownership")
-        removed = []
         for receipt in removal_order(self.request["program"], self.request.get("removal"), receipts):
             self.delete_one(receipt)
-            removed.append(model.ref(receipt))
-        self.state = {"removed": removed, "unknown": False, "postcondition": True}
+            self.state["removed"].append(model.ref(receipt))
+        self.state["postcondition"] = True
         return {"changed": self.changed, "state": self.state}
 
     def delete_one(self, receipt):

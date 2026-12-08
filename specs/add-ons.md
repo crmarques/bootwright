@@ -287,7 +287,8 @@ installed for the cluster's exact release and the kubeconfig
 [custody](state-reconciliation.md#produced-material-custody) lends as a
 material file, and bounds every request at 30 seconds. Two Bootwright modules
 start only that `oc`, by argument list: a read module that only reads and a
-write module that only creates objects and approves an InstallPlan. Every read names the resource by kind, version and group, never by a bare
+write module that only creates objects, approves an InstallPlan and deletes
+an object a receipt names by its uid. Every read names the resource by kind, version and group, never by a bare
 kind, plural or short name. A create uses `--filename=-` with the explicit
 `apiVersion` and `kind` in its input body. For each owned object in program order it:
 
@@ -331,10 +332,13 @@ basis `created` or `uid-matched` names, refusing before any delete when a
 receipt is `mark-recovered`; it reads the object's plural from the served
 discovery document, sends `oc delete --raw <path> -f -` whose body is a
 `DeleteOptions` with `preconditions.uid` set to the receipt's uid and
-`propagationPolicy: Foreground`, reads `NotFound` as absent, a `Conflict` as a
-failed precondition after which a present object of another uid refuses, and
-a transient status as a retry, then proves absence by not-found, naming a
-`Terminating` namespace's true conditions when its budget ends. It deletes
+`propagationPolicy: Foreground`, reads `NotFound` and a type the API no longer
+serves as absent, a transient status as a retry, and a `Conflict` by reading
+the object again: absent is removed, the receipt's uid waits for its absence
+(a `Terminating` namespace answers `Conflict` while its finalizers run), and
+any other uid refuses. It then proves absence by not-found, naming a
+`Terminating` namespace's true conditions when its budget ends, and publishes
+what it removed before a refusal. It deletes
 declared pre-delete kinds first, then the rest in reverse program order.
 
 When execution refuses after partial progress, its receipts and observations

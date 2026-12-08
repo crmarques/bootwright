@@ -53,6 +53,13 @@ func TestAStepThatGoesWithAKeptTeardownRefusesWithoutIt(t *testing.T) {
 		t.Fatalf("destroy --from-stage add-ons over the mirror alone returned %v", reported)
 	}
 	before.require(t, h)
+	_, err = objectDestroy(h, "StorageMirror/mirror")
+	reported = diagnostics.Of(err)
+	if firstCode(err) != destroyStageKeepsHost.Code || !strings.Contains(reported[0].Remediation, "bootwright destroy --dry-run --context lab --object StorageMirror/mirror,StorageCluster/") ||
+		strings.Contains(reported[0].Remediation, "--from-stage") {
+		t.Fatalf("destroy --object over the mirror alone returned %v", reported)
+	}
+	before.require(t, h)
 	cluster.storage.refuse = ""
 	stagedDestroy(t, h, reconciliation.StageClusters)
 	_, plan := currentRecord(t, h)

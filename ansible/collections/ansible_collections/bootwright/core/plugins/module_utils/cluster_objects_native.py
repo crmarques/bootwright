@@ -243,6 +243,8 @@ def api_path(params, obj):
     version = obj["apiVersion"]
     base = "/api/" + version if "/" not in version else "/apis/" + version
     code, output, error = run(params["oc"], params["kubeconfig"], ["get", "--raw", base], params["deadline"])
+    if code and status_reason(output, error).get("reason") == "NotFound":
+        return None, {"accepted": True, "absent": True}
     if code:
         return None, {"accepted": False, "retryable": transient_status(output, error)}
     try:
@@ -251,6 +253,8 @@ def api_path(params, obj):
                  if item.get("kind") == obj["kind"] and "/" not in item["name"] and item.get("namespaced") is bool(obj.get("namespace"))]
     except (ValueError, TypeError, KeyError):
         return None, {"accepted": False, "retryable": False}
+    if not names:
+        return None, {"accepted": True, "absent": True}
     if len(names) != 1 or not re.fullmatch(r"[a-z][a-z0-9.-]*", names[0]):
         return None, {"accepted": False, "retryable": False}
     scope = "/namespaces/" + obj["namespace"] if obj.get("namespace") else ""
