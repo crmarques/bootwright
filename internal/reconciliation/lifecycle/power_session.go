@@ -22,6 +22,7 @@ type powerSessions struct {
 	pending  map[string]map[string]bool
 	intents  []operationstore.PowerIntent
 	foreign  map[string]bool
+	taken    []operationstore.PowerIntent
 	keptOn   map[string]bool
 	log      *operationstore.Log
 }
@@ -146,6 +147,48 @@ func (p *powerSessions) addIntent(ctx context.Context, run invocation, intent op
 	return p.publish(ctx, run, append(slices.Clone(p.intents), intent))
 }
 
+func (p *powerSessions) foreignIntent(machine string) (operationstore.PowerIntent, bool) {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	if !p.foreign[machine] {
+		return operationstore.PowerIntent{}, false
+	}
+	return p.intentOf(machine)
+}
+
+func (p *powerSessions) takeOver(ctx context.Context, run invocation, step, block, machine string) (bool, error) {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	foreign, open := p.intentOf(machine)
+	if !p.foreign[machine] || !open {
+		return false, nil
+	}
+	intents := slices.DeleteFunc(slices.Clone(p.intents), func(intent operationstore.PowerIntent) bool { return intent.Machine == machine })
+	if !p.keptOn[machine] {
+		intents = append(intents, operationstore.PowerIntent{Block: block, Found: operationstore.PowerFoundOff, Machine: machine, Operation: run.operation.ID, Step: step})
+	}
+	if err := p.publish(ctx, run, intents); err != nil {
+		return false, err
+	}
+	delete(p.foreign, machine)
+	p.taken = append(p.taken, foreign)
+	return true, nil
+}
+
+func (p *powerSessions) takenWarnings() []diagnostics.Diagnostic {
+	if p == nil {
+		return nil
+	}
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	warnings := make([]diagnostics.Diagnostic, 0, len(p.taken))
+	for _, foreign := range p.taken {
+		warnings = append(warnings, warned(powerIntentTakenOver, "operation "+foreign.Operation+" left the power intent of Machine/"+foreign.Machine+" open for the step "+foreign.Step+
+			"; this operation read it off, took the intent over to start it, and returns it off", ""))
+	}
+	return warnings
+}
+
 func (p *powerSessions) closeIntent(ctx context.Context, run invocation, machine string) error {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
@@ -192,6 +235,10 @@ func (s Service) acquire(ctx context.Context, run invocation, step reconciliatio
 	if err != nil {
 		return err
 	}
+	if foreign, held := run.power.foreignIntent(machine); held && state.State == Live {
+		return startPowerRefused.Fail("operation "+foreign.Operation+" started Machine/"+machine+" for the step "+foreign.Step+" and left its power intent open, and it reads on, so the step "+step.ID+" cannot take it over",
+			"stop it with "+contextCommand(run.tx.Identity().Name, "machine stop", "--name", machine)+", then repeat "+run.verbRepeat())
+	}
 	if state.State == Live {
 		session.active, session.holders[step.ID] = true, true
 		return nil
@@ -199,7 +246,11 @@ func (s Service) acquire(ctx context.Context, run invocation, step reconciliatio
 	if !state.Settled() {
 		return run.unprovedStop("cannot prove the identity and power of Machine/"+machine+", which "+step.ID+" needs on ("+state.Reason+")", machine)
 	}
-	if !run.power.keptOn[machine] {
+	took, err := run.power.takeOver(recordingContext(ctx), run, step.ID, session.block, machine)
+	if err != nil {
+		return err
+	}
+	if !took && !run.power.keptOn[machine] {
 		intent := operationstore.PowerIntent{Block: session.block, Found: operationstore.PowerFoundOff, Machine: machine, Operation: run.operation.ID, Step: step.ID}
 		if err := run.power.addIntent(recordingContext(ctx), run, intent); err != nil {
 			return err
@@ -359,9 +410,10 @@ func (s Service) putBack(ctx context.Context, run invocation, machine string, se
 	defer cancel()
 	run.power.mutex.Lock()
 	_, open := run.power.intentOf(machine)
+	foreign := run.power.foreign[machine]
 	run.power.mutex.Unlock()
 	session.active = false
-	if !open {
+	if !open || foreign {
 		session.failed = nil
 		return
 	}

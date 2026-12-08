@@ -495,6 +495,11 @@ var (
 		Meaning:  "Bootwright started a machine it found off and could not return it off",
 		Remedy:   "stop it with bootwright machine stop --context <context> --name <machine>, or restore its power access and repeat; a destroy may abandon it attended",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+	powerIntentTakenOver = diagnostics.Stop{Code: "lifecycle.power-intent-taken-over", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
+		Meaning: "a warning: a step needed on a machine another operation's open power intent names, read it off, and took the intent over, so this operation returns it off",
+		Remedy:  "nothing to do; a failed return names lifecycle.power-left-on",
+		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	cephUnhealthy = diagnostics.Stop{Code: "ceph.unhealthy", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning: a read-only Ceph observation reported a health check naming a pool or filesystem", Remedy: "resolve the health check through the Ceph cluster",
@@ -553,7 +558,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineCredentialPreparationInvalid, engineCredentialUpdateUnproved, engineControllerUnprepared, engineControllerUnbound, engineControllerOtherHost,
 	engineRuntimeUnprepared, engineClientNotInstalled, engineWiringMissing, engineLogUnmaintained, engineProducedNameInvalid,
 	planControllerOrder, planRemovalUnavailable, planReservationKeyTooLong, planHostKeyUnreadable, planSocketConflict, planTemplateValue, planObjectUnsupported,
-	planConsumerOutlivesDestroy, destroyAbandonUnsafe, destroyMachinesLeftRunning, enginePowerUndeclared, powerLeftOn, cephUnhealthy, cephUnready, libvirtNetworkShadowed, controllerOutdatedClient,
+	planConsumerOutlivesDestroy, destroyAbandonUnsafe, destroyMachinesLeftRunning, enginePowerUndeclared, powerLeftOn, powerIntentTakenOver, cephUnhealthy, cephUnready, libvirtNetworkShadowed, controllerOutdatedClient,
 	engineSignOnUnapplied, engineSignOnClusterUnknown, engineSignOnExternal, engineSignOnAbsent, engineSignOnSuspensionDamaged, engineSignOnMoved}
 
 var relayedWarnings = []string{cephUnhealthy.Code, cephUnready.Code, libvirtNetworkShadowed.Code, "kubevirt.access-unrevoked", OutputRedactedWarning}

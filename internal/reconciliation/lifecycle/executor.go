@@ -282,5 +282,5 @@ func (s engine) convergeHeld(ctx, work context.Context, run invocation, decided 
 	if left := s.closeSessions(ctx, run); left != nil {
 		cause = withCause(cause, left)
 	}
-	return boundary, append(warnings, s.startedRemovalWarnings(decided)...), cause
+	return boundary, slices.Concat(warnings, run.power.takenWarnings(), s.startedRemovalWarnings(decided)), cause
 }

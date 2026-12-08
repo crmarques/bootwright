@@ -3774,6 +3774,7 @@ terminal.
 | `libvirt.network-shadowed` | a warning: a libvirt host apply admitted a main-table route broader than a managed network's |
 | `libvirt.request-invalid` | a plan reached the libvirt capability without compiled state, or a request it composed breaks its shape or its bounds, so no adapter ran |
 | `libvirt.unconfigured` | a libvirt capability runs without its adapter |
+| `lifecycle.power-intent-taken-over` | a warning: a step needed on a machine another operation's open power intent names, read it off, and took the intent over, so this operation returns it off |
 | `logs.records-unreadable` | a warning: a record of the operation could not be read, so its logs are shown without the block order, verb or state the records give |
 | `logs.truncated` | a warning: an attempt's retained output was cut short at its bound, so it holds less than the adapter printed |
 | `mirror.planning-input-missing` | the mirror capability was built without an input its plan reads, so it planned nothing |
@@ -5277,9 +5278,18 @@ needs it on; a Machine is left as found on every exit (OD55, D306).
   that reads on refuses `lifecycle.start-power` before registration and one
   that reads off has its intent closed once the operation registers; an intent
   whose Machine the records no longer identify refuses the same stop, naming
-  the orphan-acknowledged context deletion. A destroy whose frozen relaxations
-  abandon a Machine closes its intent without reading or driving it, in a
-  fresh flow as in a continuation
+  the orphan-acknowledged context deletion. An intent the entry did not read
+  (one a scoped preparation leaves out) stays the other operation's, and the
+  session never powers that Machine under it. A step of the fresh flow that
+  needs it on reads it: read on refuses `lifecycle.start-power` naming that
+  operation and step
+  (`TestAForeignIntentOnAMachineReadOnRefusesAndIsNeverPutBack`); read off,
+  the intent is taken over, rewritten under this operation and step before
+  the start, named by the warning `lifecycle.power-intent-taken-over`, and
+  put back and reported like the flow's own
+  (`TestAForeignIntentOnAMachineReadOffIsTakenOverBeforeTheStart`). A
+  destroy whose frozen relaxations abandon a Machine closes its intent
+  without reading or driving it, in a fresh flow as in a continuation
   (`TestAFreshDestroyThatAbandonsAMachineClosesItsIntent`). Day-2
   `machine start` and `machine stop` never write intents.
 
