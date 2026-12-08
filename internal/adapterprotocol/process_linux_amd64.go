@@ -57,7 +57,6 @@ func Run(ctx context.Context, invocation Invocation, judge Judge) Ending {
 		return Ending{Kind: NotStarted}
 	}
 	defer tree.Close()
-	// A lock is inherited by every process the supervisor forks, so it is
 	command.ExtraFiles = []*os.File{childOutput, childInput, tree}
 	for _, lock := range []*os.File{invocation.Lock, invocation.AutomationLock} {
 		if lock != nil {
@@ -174,7 +173,7 @@ func closeOutsideForks(file *os.File) {
 // start forks the adapter from a goroutine locked to its OS thread until the
 // adapter is reaped. The kernel sends Pdeathsig when the creating thread dies,
 // not the process (syscall.SysProcAttr, https://go.dev/issue/27505), and the
-// runtime ends a thread whose locked goroutine exits, so an adapter forked from
+// runtime ends a thread whose locked goroutine exits.
 func start(command *exec.Cmd) (<-chan error, <-chan struct{}, <-chan error) {
 	started, exited, waited := make(chan error, 1), make(chan struct{}), make(chan error, 1)
 	go func() {
@@ -326,7 +325,7 @@ func (s *session) breach() {
 // stop ends the adapter's whole tree. The adapter is signaled first: its
 // supervisor ends every descendant on that signal, including an Ansible
 // worker in a session of its own that a group kill never reaches, and a group
-// kill first would end the supervisor before it could. The group is killed
+// kill first would end the supervisor before it could.
 func (s *session) stop() {
 	s.input.Close()
 	if s.stopping {

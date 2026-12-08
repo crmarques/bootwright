@@ -427,7 +427,7 @@ func signalDeadline(request lifecycle.RunRequest) time.Duration {
 }
 
 // runDeadline is how long one run may take: the deadline its request states,
-// which the capability derived from the waits that request froze; or the
+// which the capability derived from the waits that request froze.
 func runDeadline(requested time.Duration) time.Duration {
 	if requested <= 0 {
 		return invocationTimeout
