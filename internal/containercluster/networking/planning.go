@@ -58,10 +58,10 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		if err != nil {
 			return plan, err
 		}
-		requires := []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: cluster.Name()}}
+		requires := []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: cluster.Name(), Family: reconciliation.EveryBlock}}
 		for _, instance := range selected {
 			if instance.Instance.Cluster == cluster.Name() && slices.Contains(instance.Package.Provides, "nmstate") {
-				requires = append(requires, reconciliation.ObjectRef{Kind: "ClusterAddonBinding", Object: cluster.Name() + "." + instance.Package.Name})
+				requires = append(requires, reconciliation.ObjectRef{Kind: "ClusterAddonBinding", Object: cluster.Name() + "." + instance.Package.Name, Family: addons.InstanceFamily})
 			}
 		}
 		if len(requires) == 1 {

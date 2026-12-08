@@ -153,7 +153,7 @@ func TestProvidedTimeFollowsTheHostnameAndRegistrationAndPrecedesEveryMachineCon
 		{ID: "hostname", Stage: reconciliation.StageMachines, Kind: string(api.Machine), Object: "witness", Family: machine.ProvidedHostnameFamily, Requires: hardware},
 		{ID: "registration", Stage: reconciliation.StageMachines, Kind: string(api.Machine), Object: "witness", Family: machine.ProvidedRegistrationFamily, Requires: hardware},
 		{ID: "time", Stage: reconciliation.StageMachines, Kind: string(api.Machine), Object: "witness", Family: machine.ProvidedTimeFamily,
-			Requires: []reconciliation.ObjectRef{hardware[0], {Kind: string(api.NTPServer), Object: "clock"}}},
+			Requires: []reconciliation.ObjectRef{hardware[0], {Kind: string(api.NTPServer), Object: "clock", Family: reconciliation.EveryBlock}}},
 		{ID: "update", Stage: reconciliation.StageMachines, Kind: string(api.Machine), Object: "witness", Family: machine.ProvidedUpdateFamily, Requires: hardware},
 		{ID: "ceph", Stage: reconciliation.StageClusters, Requires: hardware},
 		{ID: "firewall", Stage: reconciliation.StageMachines, Kind: string(api.Machine), Object: "witness", Family: machine.FirewallFamily, Requires: hardware},

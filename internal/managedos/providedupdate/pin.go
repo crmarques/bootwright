@@ -80,7 +80,7 @@ func planText(request Request) (string, []string) {
 func requires(request Request) []reconciliation.ObjectRef {
 	refs := []reconciliation.ObjectRef{{Kind: string(api.Machine), Object: request.Identity.Object, Family: machine.HardwareFamily}}
 	if request.Pin != nil && request.Pin.PackageTree != nil {
-		refs = append(refs, reconciliation.ObjectRef{Kind: string(api.MachineInstallProfile), Object: request.Pin.PackageTree.Profile})
+		refs = append(refs, reconciliation.ObjectRef{Kind: string(api.MachineInstallProfile), Object: request.Pin.PackageTree.Profile, Family: machine.TreeFamily})
 	}
 	return refs
 }

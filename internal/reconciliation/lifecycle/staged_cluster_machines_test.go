@@ -49,7 +49,7 @@ func physicalClusterHarness(t *testing.T, converged bool) keptCluster {
 	consumer.Object, consumer.ClusterOwners = "edge-storage", []string{"ceph"}
 	cluster.bind("StorageConsumer", "consumer-v1", consumer)
 	cluster.addon.definitions[0].Dependencies = []string{"consumer", "install"}
-	cluster.addon.definitions[0].Requires = []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "edge"}}
+	cluster.addon.definitions[0].Requires = []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "edge", Family: reconciliation.EveryBlock}}
 	return cluster
 }
 

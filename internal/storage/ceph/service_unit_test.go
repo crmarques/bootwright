@@ -134,7 +134,7 @@ func TestUnitTypeRegistryCarriesHooksAndExtraDependencies(t *testing.T) {
 		if definition.ID != "ceph-service-example-synthetic" {
 			continue
 		}
-		if !slices.Equal(definition.Dependencies, []string{"ceph-cluster-example", "ceph-image-example", "ceph-pool-gateways"}) {
+		if !slices.Equal(definition.Dependencies, []string{"ceph-cluster-example", "ceph-pool-gateways"}) {
 			t.Fatalf("the synthetic unit depends on %v", definition.Dependencies)
 		}
 		return

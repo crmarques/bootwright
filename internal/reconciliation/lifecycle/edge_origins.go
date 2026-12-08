@@ -26,7 +26,7 @@ const (
 
 func requirementOrigin(requirement reconciliation.ObjectRef) string {
 	origin := "requires " + requirement.Kind + "/" + requirement.Object
-	if requirement.Family != "" {
+	if requirement.Family != "" && requirement.Family != reconciliation.EveryBlock {
 		origin += " from " + requirement.Family
 	}
 	return origin
@@ -84,22 +84,15 @@ func (t *graphTrace) resolved(definitions []reconciliation.BlockDefinition) {
 	if t == nil {
 		return
 	}
-	realized := map[reconciliation.ObjectRef][]string{}
-	for _, definition := range definitions {
-		reference := reconciliation.ObjectRef{Kind: definition.Kind, Object: definition.Object}
-		realized[reference] = append(realized[reference], definition.ID)
-		if definition.Family != "" {
-			reference.Family = definition.Family
-			realized[reference] = append(realized[reference], definition.ID)
-		}
-	}
+	realized := reconciliation.ProvisionsOf(definitions)
 	for _, definition := range definitions {
 		for index, requirement := range definition.Requires {
 			origin := t.requires[definition.ID][index]
 			if origin == OriginEnrollment || origin == OriginProvidedWait {
 				origin += " (" + requirementOrigin(requirement) + ")"
 			}
-			for _, id := range realized[reconciliation.ObjectRef{Kind: requirement.Kind, Object: requirement.Object, Family: requirement.Family}] {
+			ids, _ := realized.Providers(requirement)
+			for _, id := range ids {
 				t.add(definition.ID, id, origin)
 			}
 		}

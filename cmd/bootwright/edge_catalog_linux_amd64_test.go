@@ -186,18 +186,18 @@ func TestTheEdgeCatalogFailsOnAnUnlistedClassAndAnUnwitnessedRow(t *testing.T) {
 	if violations := catalogViolations(rows, corpus); len(violations) != 0 {
 		t.Fatalf("the catalog fails before any plant: %v", violations)
 	}
-	dropped := slices.DeleteFunc(slices.Clone(rows), func(row edgeRow) bool { return row.key() == "storage-core CephClient -> CephFilesystem " })
+	dropped := slices.DeleteFunc(slices.Clone(rows), func(row edgeRow) bool { return row.key() == "storage-core CephClient -> CephFilesystem storage-core" })
 	if len(dropped) != len(rows)-1 {
-		t.Fatal("the catalog lists no storage-core CephClient -> CephFilesystem row")
+		t.Fatal("the catalog lists no storage-core CephClient -> CephFilesystem storage-core row")
 	}
 	violations := catalogViolations(dropped, corpus)
 	if len(violations) == 0 || !slices.ContainsFunc(violations, func(violation string) bool {
-		return strings.Contains(violation, "which no edge catalog row names (storage-core CephClient -> CephFilesystem )")
+		return strings.Contains(violation, "which no edge catalog row names (storage-core CephClient -> CephFilesystem storage-core)")
 	}) {
 		t.Fatalf("an unlisted class fails %v", violations)
 	}
-	planted := append(slices.Clone(rows), edgeRow{family: "storage-core", kind: "CephClient", target: "CephNFSExport"})
-	if violations = catalogViolations(planted, corpus); !slices.Equal(violations, []string{"no planning corpus input plans the edge catalog row storage-core CephClient -> CephNFSExport ; drop it or add a focused input under testdata/planning that plans it"}) {
+	planted := append(slices.Clone(rows), edgeRow{family: "storage-core", kind: "CephClient", target: "CephNFSExport", targetFamily: "storage-core"})
+	if violations = catalogViolations(planted, corpus); !slices.Equal(violations, []string{"no planning corpus input plans the edge catalog row storage-core CephClient -> CephNFSExport storage-core; drop it or add a focused input under testdata/planning that plans it"}) {
 		t.Fatalf("an unwitnessed row fails %v", violations)
 	}
 }

@@ -37,6 +37,7 @@ func signOnFreePlan(t *testing.T, catalog api.Catalog) reconciliation.Plan {
 	seen := map[reconciliation.ObjectRef]bool{}
 	for _, definition := range slices.Clone(definitions) {
 		for _, ref := range definition.Requires {
+			ref := reconciliation.ObjectRef{Kind: ref.Kind, Object: ref.Object}
 			if (ref.Kind == string(api.Machine) || ref.Kind == string(api.MachineInstallProfile)) && !seen[ref] {
 				seen[ref] = true
 				definitions = append(definitions, reconciliation.BlockDefinition{ID: strings.ToLower(ref.Kind) + "-" + ref.Object, Description: "synthetic " + ref.Object, Stage: reconciliation.StageMachines,
@@ -44,7 +45,7 @@ func signOnFreePlan(t *testing.T, catalog api.Catalog) reconciliation.Plan {
 			}
 		}
 	}
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
+	plan, err := familyPlan(reconciliation.Apply, definitions)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}

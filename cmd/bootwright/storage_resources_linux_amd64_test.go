@@ -28,7 +28,7 @@ func TestClusterInfoResourcesRows(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v: %+v", binding, diagnostics.Of(err))
 		}
-		definitions = append(definitions, contribution.Definitions...)
+		definitions = append(definitions, familied(binding, contribution.Definitions)...)
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
 	if err != nil {

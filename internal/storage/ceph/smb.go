@@ -312,15 +312,15 @@ func smbRequires(spec api.Value, rt string) []reconciliation.ObjectRef {
 	requires := []reconciliation.ObjectRef{}
 	switch rt {
 	case api.SMBShare:
-		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephSMBResource), Object: spec.Get("smbClusterRef").Text()})
+		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephSMBResource), Object: spec.Get("smbClusterRef").Text(), Family: SMBFamily})
 		if ref := spec.Get("subvolumeRef").Text(); ref != "" {
-			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephSubvolume), Object: ref})
+			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephSubvolume), Object: ref, Family: CoreFamily})
 		} else {
-			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephFilesystem), Object: spec.Get("filesystemRef").Text()})
+			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephFilesystem), Object: spec.Get("filesystemRef").Text(), Family: CoreFamily})
 		}
 	case api.SMBCluster:
 		for _, member := range spec.Get("resourceRefs").Strings() {
-			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephSMBResource), Object: member})
+			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephSMBResource), Object: member, Family: SMBFamily})
 		}
 	}
 	slices.SortFunc(requires, func(a, b reconciliation.ObjectRef) int {
@@ -381,11 +381,10 @@ func smbDefinition(c api.Catalog, object api.Object, input lifecycle.PlanInput) 
 		return reconciliation.BlockDefinition{}, nil, err
 	}
 	removal := smbRemoval(input.Verb, r)
-	dependencies := []string{ClusterBlockID(r.Cluster), ImageBlockID(r.Cluster), SettingsBlockID(r.Cluster)}
-	slices.Sort(dependencies)
+	requires := append(smbRequires(object.Spec(), r.ResourceType), clusterNeed(r.Cluster, RootFacet), clusterNeed(r.Cluster, ImageFamily), clusterNeed(r.Cluster, SettingsFacet))
 	secrets := r.SecretReferences()
-	return reconciliation.BlockDefinition{ID: SMBBlockID(object.Name()), Description: removal.Description, Stage: reconciliation.StageClusters, Requires: smbRequires(object.Spec(), r.ResourceType),
-		Dependencies: dependencies, Exclusive: exclusiveFor("smb", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster), Impacts: removal.Impacts, Consumes: removal.Consumes, Kind: string(api.CephSMBResource), Object: object.Name(),
+	return reconciliation.BlockDefinition{ID: SMBBlockID(object.Name()), Description: removal.Description, Stage: reconciliation.StageClusters, Requires: requires,
+		Dependencies: []string{}, Exclusive: exclusiveFor("smb", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster), Impacts: removal.Impacts, Consumes: removal.Consumes, Kind: string(api.CephSMBResource), Object: object.Name(),
 		Implementation: SMBImplementation, ContentDigest: SMBContentDigest(), Request: canonical}, secrets, nil
 }
 

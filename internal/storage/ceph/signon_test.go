@@ -79,10 +79,9 @@ func signOnDefinition(t *testing.T, catalog api.Catalog) reconciliation.BlockDef
 
 func TestSignOnPlansItsOwnBlockAfterTheGateway(t *testing.T) {
 	definition := signOnDefinition(t, signOnCatalog(t, true))
-	wantDependencies := []string{ClusterBlockID("example"), ImageBlockID("example"), ServiceUnitBlockID("example", ServiceUnit{Type: "mgmt-gateway"}), SettingsBlockID("example")}
-	slices.Sort(wantDependencies)
+	wantRequires := []reconciliation.ObjectRef{clusterNeed("example", RootFacet), clusterNeed("example", ImageFamily), clusterNeed("example", UnitFacet(ServiceUnit{Type: "mgmt-gateway"})), clusterNeed("example", SettingsFacet)}
 	if definition.ID != "ceph-signon-example" || definition.Kind != string(api.CephSignOn) || definition.Object != "ceph-sso" || definition.Implementation != SignOnImplementation ||
-		definition.ContentDigest != SignOnContentDigest() || definition.Stage != reconciliation.StageClusters || !slices.Equal(definition.Dependencies, wantDependencies) || len(definition.Exclusive) != 0 {
+		definition.ContentDigest != SignOnContentDigest() || definition.Stage != reconciliation.StageClusters || !slices.Equal(definition.Requires, wantRequires) || len(definition.Dependencies) != 0 || len(definition.Exclusive) != 0 {
 		t.Fatalf("the sign-on block is %+v", definition)
 	}
 	want := []string{"realize Ceph sign-on ceph-sso of example",

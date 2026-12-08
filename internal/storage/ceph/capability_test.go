@@ -241,7 +241,7 @@ func TestPolicyBlockRequiresClusterAndPoolRequiresPolicy(t *testing.T) {
 	if policy.Kind != string(api.CephPlacementPolicy) || policy.Object != "fast" || len(policy.Requires) != 0 || !slices.Equal(policy.Dependencies, []string{ClusterBlockID("example")}) {
 		t.Fatalf("the policy block is %+v", policy)
 	}
-	if !slices.Equal(pool.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephPlacementPolicy), Object: "fast"}}) || !slices.Equal(pool.Dependencies, []string{ClusterBlockID("example"), ImageBlockID("example")}) {
+	if !slices.Equal(pool.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephPlacementPolicy), Object: "fast", Family: CoreFamily}, clusterNeed("example", ImageFamily)}) || !slices.Equal(pool.Dependencies, []string{ClusterBlockID("example")}) {
 		t.Fatalf("the pool block requires %+v and depends on %v", pool.Requires, pool.Dependencies)
 	}
 	for _, kind := range []string{"Machine", "MachineInstallProfile"} {
@@ -249,7 +249,7 @@ func TestPolicyBlockRequiresClusterAndPoolRequiresPolicy(t *testing.T) {
 			all = append(all, reconciliation.BlockDefinition{ID: strings.ToLower(kind) + "-" + name, Description: "synthetic " + name, Stage: reconciliation.StageMachines, Kind: kind, Object: name, Implementation: "synthetic", ContentDigest: strings.Repeat("f", 64), Request: json.RawMessage(`{}`)})
 		}
 	}
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, all)
+	plan, err := familyPlan(reconciliation.Apply, all)
 	if err != nil {
 		t.Fatal(err)
 	}

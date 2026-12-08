@@ -443,6 +443,7 @@ func kubevirtClusterPlan(t *testing.T) ([]lifecycle.BoundCapability, lifecycle.C
 		// definition names a family the engine would hold to that binding's.
 		for _, definition := range planned.Definitions {
 			definition.Family = ""
+			definition.Requires = journeyNeeds(definition.Requires)
 			plan.Definitions = append(plan.Definitions, definition)
 		}
 		plan.Secrets = append(plan.Secrets, planned.Secrets...)
@@ -673,4 +674,14 @@ func TestAStagedDestroyBlanksTheRootDisksOfKeptKubeVirtNodesAndTheRestoreInstall
 	if applies != len(kubevirtNodes) || !host.installed {
 		t.Fatalf("the restore realized VirtualMachines again (%d applies) or left the cluster uninstalled: %v", applies, host.calls)
 	}
+}
+
+// journeyNeeds waits for every block of each needed object, since a journey
+// contributes its whole plan through one binding and so under one family.
+func journeyNeeds(needs []reconciliation.ObjectRef) []reconciliation.ObjectRef {
+	needs = slices.Clone(needs)
+	for index := range needs {
+		needs[index].Family = reconciliation.EveryBlock
+	}
+	return needs
 }

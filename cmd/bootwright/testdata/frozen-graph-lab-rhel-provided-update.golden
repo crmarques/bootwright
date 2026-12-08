@@ -14,7 +14,7 @@ apply:
     waits for controller-prerequisites: engine:controller
   machine-rhel-01 (machines Machine/rhel-01, machine-libvirt-v1)
     waits for controller-prerequisites: engine:controller
-    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt from substrate-host
   os-hostname-witness (machines Machine/witness, os-provided-hostname-v1)
     exclusive provided-os/witness
     waits for controller-prerequisites: engine:controller
@@ -30,10 +30,10 @@ apply:
   os-install-rhel-01 (machines Machine/rhel-01, os-install-anaconda-v1)
     waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
     waits for controller-prerequisites: engine:controller
-    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
     waits for machine-rhel-01: requires Machine/rhel-01 from substrate-machine
-    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
-    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8 from os-package-tree
 removal:
   gate-managed
   os-hostname-witness

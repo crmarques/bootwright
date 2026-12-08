@@ -54,7 +54,7 @@ func plannedCephPlanWith(t *testing.T, change func(api.Value) api.Value, extra .
 			definitions = append(definitions, reconciliation.BlockDefinition{ID: strings.ToLower(kind) + "-" + name, Description: "synthetic " + name, Stage: reconciliation.StageMachines, Kind: kind, Object: name, Implementation: "synthetic", ContentDigest: strings.Repeat("f", 64), Request: json.RawMessage(`{}`)})
 		}
 	}
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
+	plan, err := familyPlan(reconciliation.Apply, definitions)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}

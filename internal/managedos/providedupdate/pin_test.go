@@ -38,7 +38,7 @@ func TestPackageTreePinFreezesTheLentDVDAndWaitsForItsPublication(t *testing.T) 
 	if request.Pin == nil || request.Pin.SubscriptionManager != nil || request.Pin.PackageTree == nil || *request.Pin.PackageTree != want {
 		t.Fatalf("frozen pin = %+v", request.Pin)
 	}
-	tree := reconciliation.ObjectRef{Kind: string(api.MachineInstallProfile), Object: treeProfile}
+	tree := reconciliation.ObjectRef{Kind: string(api.MachineInstallProfile), Object: treeProfile, Family: "os-package-tree"}
 	if !slices.Contains(definition.Requires, tree) {
 		t.Fatalf("requires = %v, want the hosted DVD publication", definition.Requires)
 	}

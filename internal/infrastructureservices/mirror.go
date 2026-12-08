@@ -9,6 +9,7 @@ import (
 const (
 	MirrorPath                   = "mirror"
 	MirrorFillFamily             = "mirror-fill"
+	ManagedServiceFamily         = "managed-service"
 	OpenShiftReleaseRepository   = "quay.io/openshift-release-dev/ocp-release"
 	OpenShiftComponentRepository = "quay.io/openshift-release-dev/ocp-v4.0-art-dev"
 )

@@ -25,7 +25,7 @@ import (
 // artifact server here selects. It owns nothing context-independent, and it
 // never uninstalls: what it installs is shared by every context on this host.
 type Capability struct {
-	hostPrerequisites func(api.Catalog) ([]string, error)
+	hostPrerequisites func(api.Catalog) ([]reconciliation.ObjectRef, error)
 	tools             ToolCatalog
 	packages          HostPackages
 	setup             SetupLock
@@ -37,7 +37,7 @@ func New(tools ToolCatalog, packages HostPackages, setup SetupLock, installer In
 }
 
 // WithHostPrerequisites binds host preparation which must precede client acquisition.
-func (c Capability) WithHostPrerequisites(requirements func(api.Catalog) ([]string, error)) Capability {
+func (c Capability) WithHostPrerequisites(requirements func(api.Catalog) ([]reconciliation.ObjectRef, error)) Capability {
 	c.hostPrerequisites = requirements
 	return c
 }
@@ -61,7 +61,7 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 	if err != nil {
 		return empty, err
 	}
-	var prerequisites []string
+	var prerequisites []reconciliation.ObjectRef
 	if c.hostPrerequisites != nil {
 		prerequisites, err = c.hostPrerequisites(catalog)
 		if err != nil {
@@ -74,11 +74,10 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 	request := NewRequest(selection, requests).WithMirrorTrust(catalog)
 	mirror, declared := infrastructureservices.ArtifactMirrorOf(catalog)
 	if !declared || !mirror.Managed || !request.MirrorReader() {
-		definition, err := stageBlock(input.Verb, selection.EnvironmentName(), BlockID, request, nil)
+		definition, err := stageBlock(input.Verb, selection.EnvironmentName(), BlockID, request, prerequisites)
 		if err != nil {
 			return empty, err
 		}
-		definition.Dependencies = prerequisites
 		return lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{definition}, Secrets: request.secretReferences()}, nil
 	}
 	packages, clients := request.Split()
@@ -90,11 +89,11 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		return lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{first}, Secrets: packages.secretReferences()}, nil
 	}
 	second, err := stageBlock(input.Verb, selection.EnvironmentName(), MirroredClientsBlockID, clients,
-		[]reconciliation.ObjectRef{{Kind: string(api.ArtifactServer), Object: mirror.Server.Name()}})
+		append([]reconciliation.ObjectRef{{Kind: string(api.ArtifactServer), Object: mirror.Server.Name(), Family: reconciliation.EveryBlock}}, prerequisites...))
 	if err != nil {
 		return empty, err
 	}
-	second.Dependencies = append([]string{BlockID}, prerequisites...)
+	second.Dependencies = []string{BlockID}
 	return lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{first, second}, Secrets: clients.secretReferences()}, nil
 }
 

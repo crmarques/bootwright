@@ -48,7 +48,7 @@ func baremetalPlan(t *testing.T, verb reconciliation.Verb) ([]reconciliation.Blo
 		if err != nil {
 			t.Fatalf("%s plan: %v", binding.Kind, err)
 		}
-		definitions = append(definitions, contribution.Definitions...)
+		definitions = append(definitions, familied(binding, contribution.Definitions)...)
 		claims = append(claims, contribution.Reservations...)
 	}
 	return definitions, claims

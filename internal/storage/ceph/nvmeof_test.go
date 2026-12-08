@@ -48,7 +48,7 @@ func TestNVMeOFRequestAndDependencies(t *testing.T) {
 		t.Fatalf("plan %+v %v", plan, err)
 	}
 	block := plan.Definitions[0]
-	if !slices.Contains(block.Dependencies, ServiceUnitBlockID("example", ServiceUnit{Type: "nvmeof", ID: "config.primary"})) || !slices.Equal(block.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephRBDImage), Object: "disk"}}) {
+	if !slices.Contains(block.Dependencies, ServiceUnitBlockID("example", ServiceUnit{Type: "nvmeof", ID: "config.primary"})) || !slices.Equal(block.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephRBDImage), Object: "disk", Family: CoreFamily}, clusterNeed("example", ImageFamily)}) {
 		t.Fatalf("dependencies %+v", block)
 	}
 	r.Owner = "attempt"
@@ -293,12 +293,12 @@ func TestNVMeOFNativePoolNamesKeepLogicalDependencies(t *testing.T) {
 				if request.NVMeOF.Pool != "native-config" || request.NVMeOF.Namespaces[0].Image.Pool != "native-volumes" {
 					t.Errorf("native subsystem pools %+v", request.NVMeOF)
 				}
-				if !slices.Equal(block.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephRBDImage), Object: "disk"}}) {
+				if !slices.Equal(block.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephRBDImage), Object: "disk", Family: CoreFamily}, clusterNeed("example", ImageFamily)}) {
 					t.Errorf("subsystem references %v", block.Requires)
 				}
 			case request.RBD != nil:
 				found["image"] = true
-				if request.RBD.Pool != "native-volumes" || !slices.Contains(block.Requires, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: "volumes"}) {
+				if request.RBD.Pool != "native-volumes" || !slices.Contains(block.Requires, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: "volumes", Family: CoreFamily}) {
 					t.Errorf("image pool/reference %+v %v", request.RBD, block.Requires)
 				}
 			}

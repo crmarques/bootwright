@@ -15,7 +15,7 @@ import (
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 )
 
-func controllerHostFirewalls(catalog api.Catalog) ([]string, error) {
+func controllerHostFirewalls(catalog api.Catalog) ([]reconciliation.ObjectRef, error) {
 	controller, err := lifecycle.ControllerMachine(catalog)
 	if err != nil {
 		return nil, err
@@ -28,18 +28,17 @@ func controllerHostFirewalls(catalog api.Catalog) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var prerequisites []string
-	for _, request := range requests {
-		if request.Identity.Object == controller && request.Direct && (request.Preparation || len(hostfirewall.FirewallProviderRequirements(catalog, request)) == 0) {
-			prerequisites = append(prerequisites, request.Identity.Block)
-		}
+	if slices.ContainsFunc(requests, func(request hostfirewall.FirewallRequest) bool {
+		return request.Identity.Object == controller && request.Direct
+	}) {
+		return []reconciliation.ObjectRef{{Kind: string(api.Machine), Object: controller, Family: machine.FirewallDirect}}, nil
 	}
-	return prerequisites, nil
+	return nil, nil
 }
 
-func providerHostFirewall(catalog api.Catalog, placement machine.Placement) []string {
+func providerHostFirewall(catalog api.Catalog, placement machine.Placement) []reconciliation.ObjectRef {
 	if host, found := catalog.Find(api.Machine, placement.Machine); found && api.MachineProvided(host) && machine.ManagesFirewall(catalog, host.Name()) {
-		return []string{hostfirewall.FirewallPreparationBlockID(host.Name())}
+		return []reconciliation.ObjectRef{{Kind: string(api.Machine), Object: host.Name(), Family: machine.FirewallPrepared}}
 	}
 	return nil
 }

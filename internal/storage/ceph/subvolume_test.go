@@ -110,10 +110,10 @@ func TestSubvolumeBlockIDAndRequires(t *testing.T) {
 	}
 	block := plan.Definitions[0]
 	if block.ID != "ceph-subvolume-docs" || block.Kind != string(api.CephSubvolume) || block.Object != "docs" ||
-		!slices.Equal(block.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephFilesystem), Object: "files"}}) {
+		!slices.Equal(block.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephFilesystem), Object: "files", Family: CoreFamily}, clusterNeed("example", ImageFamily)}) {
 		t.Fatalf("the subvolume block is %+v", block)
 	}
-	if !slices.Equal(block.Dependencies, []string{ClusterBlockID("example"), ImageBlockID("example")}) || len(block.Exclusive) != 0 || block.Throttle != "ceph/example" {
+	if !slices.Equal(block.Dependencies, []string{ClusterBlockID("example")}) || len(block.Exclusive) != 0 || block.Throttle != "ceph/example" {
 		t.Fatalf("the subvolume block depends on %v, exclusive %v", block.Dependencies, block.Exclusive)
 	}
 }

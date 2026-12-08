@@ -102,7 +102,7 @@ func networkJourney(t *testing.T) (*lifecycle.CapabilityJourney, *networkAdapter
 	if err != nil {
 		t.Fatal(err)
 	}
-	definition := reconciliation.BlockDefinition{ID: networking.BlockID(installedCluster), Description: "configure secondary networks", Stage: reconciliation.StageAddOns, Kind: networking.Kind, Object: installedCluster, Implementation: networking.Implementation, ContentDigest: networking.ContentDigest(), Request: data, Requires: []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: installedCluster}}}
+	definition := reconciliation.BlockDefinition{ID: networking.BlockID(installedCluster), Description: "configure secondary networks", Stage: reconciliation.StageAddOns, Kind: networking.Kind, Object: installedCluster, Implementation: networking.Implementation, ContentDigest: networking.ContentDigest(), Request: data, Requires: []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: installedCluster, Family: reconciliation.EveryBlock}}}
 	adapter := &networkAdapter{}
 	journey := lifecycle.NewBoundJourney(t, []lifecycle.BoundCapability{
 		{Binding: lifecycle.CapabilityBinding{Kind: agentinstall.Kind, Implementation: agentinstall.InstallImplementation}, Capability: retainedInstaller{agentinstall.NewInstall(&installer{completed: true})}},

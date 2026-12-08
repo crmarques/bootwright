@@ -28,59 +28,59 @@ apply:
     waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
     waits for ceph-erase-ceph-lab: requires CephCluster/ceph-lab from storage-physical-retirement
     waits for controller-prerequisites: engine:controller
-    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
     waits for machine-metal-01: requires Machine/metal-01 from substrate-machine
-    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
   physical-erase-metal-02 (machines Machine/metal-02, physical-erase-v1)
     exclusive bmc-media:bmc-02.metal.example.test:443
     waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
     waits for ceph-erase-ceph-lab: requires CephCluster/ceph-lab from storage-physical-retirement
     waits for controller-prerequisites: engine:controller
-    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
     waits for machine-metal-02: requires Machine/metal-02 from substrate-machine
-    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
   physical-erase-metal-03 (machines Machine/metal-03, physical-erase-v1)
     exclusive bmc-media:bmc-03.metal.example.test:443
     waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
     waits for ceph-erase-ceph-lab: requires CephCluster/ceph-lab from storage-physical-retirement
     waits for controller-prerequisites: engine:controller
-    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
     waits for machine-metal-03: requires Machine/metal-03 from substrate-machine
-    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
   os-install-metal-01 (machines Machine/metal-01, os-install-anaconda-v1)
     exclusive bmc-media:bmc-01.metal.example.test:443
     waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
     waits for ceph-erase-ceph-lab: requires CephCluster/ceph-lab from storage-physical-retirement
     waits for controller-prerequisites: engine:controller
-    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
     waits for machine-metal-01: requires Machine/metal-01 from substrate-machine
-    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
-    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8 from os-package-tree
     waits for physical-erase-metal-01: requires Machine/metal-01 from physical-erase
   os-install-metal-02 (machines Machine/metal-02, os-install-anaconda-v1)
     exclusive bmc-media:bmc-02.metal.example.test:443
     waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
     waits for ceph-erase-ceph-lab: requires CephCluster/ceph-lab from storage-physical-retirement
     waits for controller-prerequisites: engine:controller
-    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
     waits for machine-metal-02: requires Machine/metal-02 from substrate-machine
-    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
-    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8 from os-package-tree
     waits for physical-erase-metal-02: requires Machine/metal-02 from physical-erase
   os-install-metal-03 (machines Machine/metal-03, os-install-anaconda-v1)
     exclusive bmc-media:bmc-03.metal.example.test:443
     waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
     waits for ceph-erase-ceph-lab: requires CephCluster/ceph-lab from storage-physical-retirement
     waits for controller-prerequisites: engine:controller
-    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
     waits for machine-metal-03: requires Machine/metal-03 from substrate-machine
-    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
-    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8 from os-package-tree
     waits for physical-erase-metal-03: requires Machine/metal-03 from physical-erase
   ceph-host-ceph-lab-metal-01 (clusters CephCluster/ceph-lab, storage-ceph-host-v1)
     exclusive ceph-host/metal-01
-    waits for ceph-erase-ceph-lab: declared
-    waits for ceph-image-ceph-lab: declared
+    waits for ceph-erase-ceph-lab: requires CephCluster/ceph-lab from storage-physical-retirement
+    waits for ceph-image-ceph-lab: requires CephCluster/ceph-lab from storage-image
     waits for controller-prerequisites: engine:controller
     waits for machine-metal-01: requires Machine/metal-01
     waits for machine-metal-02: requires Machine/metal-02
@@ -88,14 +88,14 @@ apply:
     waits for os-install-metal-01: requires Machine/metal-01
     waits for os-install-metal-02: requires Machine/metal-02
     waits for os-install-metal-03: requires Machine/metal-03
-    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8 from os-package-tree
     waits for physical-erase-metal-01: requires Machine/metal-01
     waits for physical-erase-metal-02: requires Machine/metal-02
     waits for physical-erase-metal-03: requires Machine/metal-03
   ceph-host-ceph-lab-metal-02 (clusters CephCluster/ceph-lab, storage-ceph-host-v1)
     exclusive ceph-host/metal-02
-    waits for ceph-erase-ceph-lab: declared
-    waits for ceph-image-ceph-lab: declared
+    waits for ceph-erase-ceph-lab: requires CephCluster/ceph-lab from storage-physical-retirement
+    waits for ceph-image-ceph-lab: requires CephCluster/ceph-lab from storage-image
     waits for controller-prerequisites: engine:controller
     waits for machine-metal-01: requires Machine/metal-01
     waits for machine-metal-02: requires Machine/metal-02
@@ -103,14 +103,14 @@ apply:
     waits for os-install-metal-01: requires Machine/metal-01
     waits for os-install-metal-02: requires Machine/metal-02
     waits for os-install-metal-03: requires Machine/metal-03
-    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8 from os-package-tree
     waits for physical-erase-metal-01: requires Machine/metal-01
     waits for physical-erase-metal-02: requires Machine/metal-02
     waits for physical-erase-metal-03: requires Machine/metal-03
   ceph-host-ceph-lab-metal-03 (clusters CephCluster/ceph-lab, storage-ceph-host-v1)
     exclusive ceph-host/metal-03
-    waits for ceph-erase-ceph-lab: declared
-    waits for ceph-image-ceph-lab: declared
+    waits for ceph-erase-ceph-lab: requires CephCluster/ceph-lab from storage-physical-retirement
+    waits for ceph-image-ceph-lab: requires CephCluster/ceph-lab from storage-image
     waits for controller-prerequisites: engine:controller
     waits for machine-metal-01: requires Machine/metal-01
     waits for machine-metal-02: requires Machine/metal-02
@@ -118,17 +118,17 @@ apply:
     waits for os-install-metal-01: requires Machine/metal-01
     waits for os-install-metal-02: requires Machine/metal-02
     waits for os-install-metal-03: requires Machine/metal-03
-    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8 from os-package-tree
     waits for physical-erase-metal-01: requires Machine/metal-01
     waits for physical-erase-metal-02: requires Machine/metal-02
     waits for physical-erase-metal-03: requires Machine/metal-03
   ceph-cluster-ceph-lab (clusters CephCluster/ceph-lab, storage-ceph-core-v1)
     exclusive ceph-mgr/ceph-lab
     exclusive ceph/ceph-lab
-    waits for ceph-host-ceph-lab-metal-01: declared
-    waits for ceph-host-ceph-lab-metal-02: declared
-    waits for ceph-host-ceph-lab-metal-03: declared
-    waits for ceph-image-ceph-lab: declared
+    waits for ceph-host-ceph-lab-metal-01: requires CephCluster/ceph-lab from storage-host
+    waits for ceph-host-ceph-lab-metal-02: requires CephCluster/ceph-lab from storage-host
+    waits for ceph-host-ceph-lab-metal-03: requires CephCluster/ceph-lab from storage-host
+    waits for ceph-image-ceph-lab: requires CephCluster/ceph-lab from storage-image
     waits for controller-prerequisites: engine:controller
     waits for machine-metal-01: requires Machine/metal-01
     waits for machine-metal-02: requires Machine/metal-02
@@ -144,40 +144,40 @@ apply:
     waits for controller-prerequisites: engine:controller
   ceph-pool-cephfs-data (clusters CephPool/cephfs-data, storage-ceph-core-v1)
     waits for ceph-cluster-ceph-lab: declared
-    waits for ceph-image-ceph-lab: declared
+    waits for ceph-image-ceph-lab: requires CephCluster/ceph-lab from storage-image
     waits for controller-prerequisites: engine:controller
   ceph-pool-cephfs-metadata (clusters CephPool/cephfs-metadata, storage-ceph-core-v1)
     waits for ceph-cluster-ceph-lab: declared
-    waits for ceph-image-ceph-lab: declared
+    waits for ceph-image-ceph-lab: requires CephCluster/ceph-lab from storage-image
     waits for controller-prerequisites: engine:controller
   ceph-pool-rbd-data (clusters CephPool/rbd-data, storage-ceph-core-v1)
     waits for ceph-cluster-ceph-lab: declared
-    waits for ceph-image-ceph-lab: declared
+    waits for ceph-image-ceph-lab: requires CephCluster/ceph-lab from storage-image
     waits for controller-prerequisites: engine:controller
   ceph-service-ceph-lab-crash (clusters CephCluster/ceph-lab, storage-ceph-core-v1)
     waits for ceph-cluster-ceph-lab: declared
-    waits for ceph-image-ceph-lab: declared
+    waits for ceph-image-ceph-lab: requires CephCluster/ceph-lab from storage-image
     waits for controller-prerequisites: engine:controller
   ceph-client-rbd-canary (clusters CephClient/rbd-canary, storage-ceph-core-v1)
     waits for ceph-cluster-ceph-lab: declared
-    waits for ceph-image-ceph-lab: declared
-    waits for ceph-pool-rbd-data: requires CephPool/rbd-data
+    waits for ceph-image-ceph-lab: requires CephCluster/ceph-lab from storage-image
+    waits for ceph-pool-rbd-data: requires CephPool/rbd-data from storage-core
     waits for controller-prerequisites: engine:controller
   ceph-filesystem-files (clusters CephFilesystem/files, storage-ceph-core-v1)
     waits for ceph-cluster-ceph-lab: declared
-    waits for ceph-image-ceph-lab: declared
-    waits for ceph-pool-cephfs-data: requires CephPool/cephfs-data
-    waits for ceph-pool-cephfs-metadata: requires CephPool/cephfs-metadata
+    waits for ceph-image-ceph-lab: requires CephCluster/ceph-lab from storage-image
+    waits for ceph-pool-cephfs-data: requires CephPool/cephfs-data from storage-core
+    waits for ceph-pool-cephfs-metadata: requires CephPool/cephfs-metadata from storage-core
     waits for controller-prerequisites: engine:controller
   ceph-rbd-rbd-disk (clusters CephRBDImage/rbd-disk, storage-ceph-core-v1)
     waits for ceph-cluster-ceph-lab: declared
-    waits for ceph-image-ceph-lab: declared
-    waits for ceph-pool-rbd-data: requires CephPool/rbd-data
+    waits for ceph-image-ceph-lab: requires CephCluster/ceph-lab from storage-image
+    waits for ceph-pool-rbd-data: requires CephPool/rbd-data from storage-core
     waits for controller-prerequisites: engine:controller
   ceph-subvolume-docs (clusters CephSubvolume/docs, storage-ceph-core-v1)
     waits for ceph-cluster-ceph-lab: declared
-    waits for ceph-filesystem-files: requires CephFilesystem/files
-    waits for ceph-image-ceph-lab: declared
+    waits for ceph-filesystem-files: requires CephFilesystem/files from storage-core
+    waits for ceph-image-ceph-lab: requires CephCluster/ceph-lab from storage-image
     waits for controller-prerequisites: engine:controller
 removal:
   gate-managed

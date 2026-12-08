@@ -61,7 +61,7 @@ func TestBuiltinPackageRequestGoldens(t *testing.T) {
 				return
 			}
 			for _, use := range p.Consumes(selected.Instance.Config) {
-				if !containsRef(requires, reconciliation.ObjectRef{Kind: string(api.CephConsumer), Object: use.Name}) {
+				if !containsRef(requires, reconciliation.ObjectRef{Kind: string(api.CephConsumer), Object: use.Name, Family: "storage-consumer"}) {
 					t.Fatalf("requires %v omit the consumed CephConsumer/%s", requires, use.Name)
 				}
 			}

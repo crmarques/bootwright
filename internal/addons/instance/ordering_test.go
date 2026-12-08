@@ -36,7 +36,7 @@ func TestAuthoredAfterRefsBecomeInstanceRequirements(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		edge := slices.Contains(requires, reconciliation.ObjectRef{Kind: instance.Kind, Object: instance.Object("cluster", "nmstate")})
+		edge := slices.Contains(requires, reconciliation.ObjectRef{Kind: instance.Kind, Object: instance.Object("cluster", "nmstate"), Family: instance.Family})
 		if edge != authored || authored && at != 1 {
 			t.Fatalf("authored %v: metallb at %d requires %v", authored, at, requires)
 		}

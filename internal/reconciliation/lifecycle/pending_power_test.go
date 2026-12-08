@@ -118,7 +118,7 @@ func (c installAfterFleet) Plan(ctx context.Context, input PlanInput) (Capabilit
 	p.Definitions = slices.Clone(p.Definitions)
 	for index, definition := range p.Definitions {
 		if c.cut && definition.Object == "node-c" {
-			p.Definitions[index].Dependencies = append(slices.Clone(definition.Dependencies), "machine-first-v1-node-a")
+			p.Definitions[index].Requires = append(slices.Clone(definition.Requires), reconciliation.ObjectRef{Kind: "Machine", Object: "node-a", Family: "substrate-machine"})
 		}
 	}
 	return p, err
@@ -173,7 +173,7 @@ func TestAScopedInstallNamesOnlyAClusterThatKeepsAStep(t *testing.T) {
 	bindings := claimResolver{}.Bindings()
 	fleet := &fleetPower{testCapability: claimingCapability("machine-first-v1", "ceph-1")}
 	steps := claimingCapability("os-install-v1", "east-1", "west-1")
-	steps.definitions[0].ClusterOwners, steps.definitions[0].Dependencies = []string{"east"}, []string{"machine-first-v1-ceph-1"}
+	steps.definitions[0].ClusterOwners, steps.definitions[0].Requires = []string{"east"}, []reconciliation.ObjectRef{{Kind: "Machine", Object: "ceph-1", Family: "substrate-machine"}}
 	steps.definitions[1].ClusterOwners = []string{"west"}
 	steps.definitions[0].Stage, steps.definitions[1].Stage = reconciliation.StageClusters, reconciliation.StageClusters
 	h.reconfigure(func(c *TestConfig) {

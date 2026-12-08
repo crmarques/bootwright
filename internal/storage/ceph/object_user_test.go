@@ -59,8 +59,8 @@ func TestObjectUserBlockRequiresItsGateway(t *testing.T) {
 		block.Stage != reconciliation.StageClusters || len(block.Exclusive) != 0 || block.Throttle != "ceph/example" || block.Description != "realize Ceph object user app-writer" {
 		t.Fatalf("the object user block is %+v", block)
 	}
-	if !slices.Equal(block.Dependencies, []string{"ceph-cluster-example", "ceph-image-example"}) ||
-		!slices.Equal(block.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephObjectGateway), Object: "objects"}}) {
+	if !slices.Equal(block.Dependencies, []string{"ceph-cluster-example"}) ||
+		!slices.Equal(block.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephObjectGateway), Object: "objects", Family: CoreFamily}, clusterNeed("example", ImageFamily)}) {
 		t.Fatalf("the object user block depends on %v and requires %v", block.Dependencies, block.Requires)
 	}
 	removal, err := New(api.CephObjectUser, nil).Removal(context.Background(), reconciliation.Block{BlockDefinition: block})

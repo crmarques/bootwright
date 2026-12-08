@@ -24,7 +24,7 @@ func precursorService(precedes ...string) Service {
 
 func mirrorDefinitions() []reconciliation.BlockDefinition {
 	controller := stagedDefinition("controller-prerequisites", reconciliation.StageController)
-	controller.Requires = []reconciliation.ObjectRef{{Kind: "ArtifactServer", Object: "mirror"}}
+	controller.Requires = []reconciliation.ObjectRef{{Kind: "ArtifactServer", Object: "mirror", Family: reconciliation.EveryBlock}}
 	server := stagedDefinition("artifact-server-mirror", reconciliation.StageInfrastructureServices)
 	server.Object, server.Family = "mirror", "managed-service"
 	fill := stagedDefinition("mirror-files-lab", reconciliation.StageInfrastructureServices)

@@ -11,6 +11,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
@@ -91,16 +92,18 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		stage := reconciliation.StageMachines
 		requires := []reconciliation.ObjectRef{{Kind: installation.Kind, Object: request.Identity.Object, Family: installation.InstallFamily}}
 		var dependencies []string
+		var provides []reconciliation.Provision
 		if request.Direct {
 			stage, requires = reconciliation.StageInfrastructureServices, nil
 			if !request.Preparation {
 				dependencies = []string{FirewallPreparationBlockID(request.Identity.Object)}
 				requires = FirewallProviderRequirements(catalog, request)
 			}
+			provides = firewallProvisions(request, len(requires) == 0)
 		}
 		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{
 			ID: request.Identity.Block, Description: firewallDescription(input.Verb, request), Stage: stage,
-			Requires: requires, Dependencies: dependencies,
+			Requires: requires, Dependencies: dependencies, Provides: provides,
 			Family: FirewallFamily, Kind: installation.Kind, Object: request.Identity.Object, Implementation: FirewallImplementation, ContentDigest: FirewallContentDigest(),
 			Request: canonical, Impacts: firewallImpacts(input.Verb, request),
 		})
@@ -621,6 +624,17 @@ func (Capability) PrecedesController(reconciliation.BlockDefinition) bool { retu
 
 // FirewallProviderRequirements names the providers which create a listener's
 // addressed bridge. Daemon preparation intentionally has no such dependency.
+func firewallProvisions(request FirewallRequest, unbridged bool) []reconciliation.Provision {
+	var provides []reconciliation.Provision
+	if request.Preparation {
+		provides = append(provides, reconciliation.Provision{Kind: installation.Kind, Object: request.Identity.Object, Name: machineref.FirewallPrepared})
+	}
+	if request.Preparation || unbridged {
+		provides = append(provides, reconciliation.Provision{Kind: installation.Kind, Object: request.Identity.Object, Name: machineref.FirewallDirect})
+	}
+	return provides
+}
+
 func FirewallProviderRequirements(catalog api.Catalog, request FirewallRequest) []reconciliation.ObjectRef {
 	var providers []string
 	for _, service := range request.Services {
@@ -631,7 +645,7 @@ func FirewallProviderRequirements(catalog api.Catalog, request FirewallRequest) 
 	slices.Sort(providers)
 	var requires []reconciliation.ObjectRef
 	for _, provider := range slices.Compact(providers) {
-		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.InfraProvider), Object: provider})
+		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.InfraProvider), Object: provider, Family: substrate.HostFamily})
 	}
 	return requires
 }

@@ -70,7 +70,7 @@ func (Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycl
 		}
 		requires := []reconciliation.ObjectRef{{Kind: string(api.Machine), Object: id.Object, Family: machine.HardwareFamily}}
 		for _, service := range services {
-			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.NTPServer), Object: service})
+			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.NTPServer), Object: service, Family: infrastructureservices.ManagedServiceFamily})
 		}
 		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{
 			ID: id.Block, Description: description, Stage: reconciliation.StageMachines,

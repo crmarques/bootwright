@@ -119,8 +119,8 @@ func (c ReplicationCapability) Plan(ctx context.Context, input lifecycle.PlanInp
 			} else {
 				r.Secondary = endpoint
 			}
-			requirements = append(requirements, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: pool.Name()})
-			dependencies = append(dependencies, ClusterBlockID(base.Cluster), ImageBlockID(base.Cluster))
+			requirements = append(requirements, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: pool.Name(), Family: CoreFamily})
+			requirements = append(requirements, clusterNeed(base.Cluster, RootFacet), clusterNeed(base.Cluster, ImageFamily))
 			exclusive = append(exclusive, exclusiveFor("replication", Request{Cluster: base.Cluster})...)
 			plan.Secrets = append(plan.Secrets, endpoint.HostSecretRefs...)
 		}
@@ -130,10 +130,9 @@ func (c ReplicationCapability) Plan(ctx context.Context, input lifecycle.PlanInp
 				return plan, err
 			}
 			r.Images = append(r.Images, *request.RBD)
-			requirements = append(requirements, reconciliation.ObjectRef{Kind: string(api.CephRBDImage), Object: image.Name()})
+			requirements = append(requirements, reconciliation.ObjectRef{Kind: string(api.CephRBDImage), Object: image.Name(), Family: CoreFamily})
 		}
-		dependencies = append(dependencies, ServiceUnitBlockID(r.Secondary.Cluster, ServiceUnit{Type: "rbd-mirror"}))
-		slices.Sort(dependencies)
+		requirements = append(requirements, clusterNeed(r.Secondary.Cluster, UnitFacet(ServiceUnit{Type: "rbd-mirror"})))
 		slices.Sort(exclusive)
 		canonical, err := r.Canonical()
 		if err != nil {

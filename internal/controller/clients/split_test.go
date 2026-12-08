@@ -48,7 +48,7 @@ func TestAManagedArtifactMirrorSplitsTheStageAroundIt(t *testing.T) {
 	if first.ID != BlockID || second.ID != MirroredClientsBlockID || first.Stage != reconciliation.StageController || second.Stage != reconciliation.StageController {
 		t.Fatalf("the stage is %s (%s) then %s (%s)", first.ID, first.Stage, second.ID, second.Stage)
 	}
-	if len(first.Requires) != 0 || !slices.Equal(second.Requires, []reconciliation.ObjectRef{{Kind: string(api.ArtifactServer), Object: "mirror"}}) {
+	if len(first.Requires) != 0 || !slices.Equal(second.Requires, []reconciliation.ObjectRef{{Kind: string(api.ArtifactServer), Object: "mirror", Family: reconciliation.EveryBlock}}) {
 		t.Fatalf("the packages require %v and the clients %v", first.Requires, second.Requires)
 	}
 	if len(first.Dependencies) != 0 || !slices.Equal(second.Dependencies, []string{BlockID}) {

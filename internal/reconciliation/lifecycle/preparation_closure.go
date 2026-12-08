@@ -33,14 +33,10 @@ func (s Service) preparationClosure(definitions []reconciliation.BlockDefinition
 		return nil, err
 	}
 	byID := map[string]reconciliation.BlockDefinition{}
-	realized := map[reconciliation.ObjectRef][]string{}
+	realized := reconciliation.ProvisionsOf(graph)
 	var controllers []string
 	for _, definition := range graph {
 		byID[definition.ID] = definition
-		realized[reconciliation.ObjectRef{Kind: definition.Kind, Object: definition.Object}] = append(realized[reconciliation.ObjectRef{Kind: definition.Kind, Object: definition.Object}], definition.ID)
-		if definition.Family != "" {
-			realized[reconciliation.ObjectRef{Kind: definition.Kind, Object: definition.Object, Family: definition.Family}] = append(realized[reconciliation.ObjectRef{Kind: definition.Kind, Object: definition.Object, Family: definition.Family}], definition.ID)
-		}
 		if definition.Stage == reconciliation.StageController {
 			controllers = append(controllers, definition.ID)
 		}
@@ -69,7 +65,7 @@ func (s Service) preparationClosure(definitions []reconciliation.BlockDefinition
 		}
 		follow(definition.Dependencies...)
 		for _, requirement := range definition.Requires {
-			ids, found := realized[reconciliation.ObjectRef{Kind: requirement.Kind, Object: requirement.Object, Family: requirement.Family}]
+			ids, found := realized.Providers(requirement)
 			if !found && !external(reconciliation.ObjectRef{Kind: requirement.Kind, Object: requirement.Object}) {
 				if failed := unplannedFor(unplanned, requirement); failed != nil {
 					return nil, unpreparableNeed(scope, definition, requirementOrigin(requirement)+", which cannot be planned before the preparation completes ("+firstMessage(failed.err)+")", retry)
@@ -100,7 +96,7 @@ func pendingFailure(refusal Refusal) error {
 
 func unplannedFor(unplanned []unplannedBinding, requirement reconciliation.ObjectRef) *unplannedBinding {
 	for index, candidate := range unplanned {
-		if candidate.bound.Kind == requirement.Kind && (requirement.Family == "" || requirement.Family == candidate.bound.family()) {
+		if candidate.bound.Kind == requirement.Kind && (requirement.Family == "" || requirement.Family == reconciliation.EveryBlock || requirement.Family == candidate.bound.family()) {
 			return &unplanned[index]
 		}
 	}

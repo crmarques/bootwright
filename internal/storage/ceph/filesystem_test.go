@@ -105,12 +105,12 @@ func TestFilesystemRequiresAllPools(t *testing.T) {
 	}
 	block := plan.Definitions[0]
 	pool := func(name string) reconciliation.ObjectRef {
-		return reconciliation.ObjectRef{Kind: string(api.CephPool), Object: name}
+		return reconciliation.ObjectRef{Kind: string(api.CephPool), Object: name, Family: CoreFamily}
 	}
-	if block.ID != "ceph-filesystem-files" || block.Kind != string(api.CephFilesystem) || block.Object != "files" || !slices.Equal(block.Requires, []reconciliation.ObjectRef{pool("fs-meta"), pool("fs-data"), pool("fs-extra")}) {
+	if block.ID != "ceph-filesystem-files" || block.Kind != string(api.CephFilesystem) || block.Object != "files" || !slices.Equal(block.Requires, []reconciliation.ObjectRef{pool("fs-meta"), pool("fs-data"), pool("fs-extra"), clusterNeed("example", ImageFamily)}) {
 		t.Fatalf("the filesystem block is %+v", block)
 	}
-	if !slices.Equal(block.Dependencies, []string{ClusterBlockID("example"), ImageBlockID("example")}) {
+	if !slices.Equal(block.Dependencies, []string{ClusterBlockID("example")}) {
 		t.Fatalf("the filesystem block depends on %v", block.Dependencies)
 	}
 }

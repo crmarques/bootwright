@@ -55,7 +55,7 @@ func TestLabBaremetalExamplePlansItsInstallation(t *testing.T) {
 		if verb != reconciliation.Apply {
 			continue
 		}
-		for _, required := range []reconciliation.ObjectRef{{Kind: "Machine", Object: "metal-01", Family: substrate.MachineFamily}, {Kind: "ArtifactServer", Object: "lab-artifacts"}} {
+		for _, required := range []reconciliation.ObjectRef{{Kind: "Machine", Object: "metal-01", Family: substrate.MachineFamily}, {Kind: "ArtifactServer", Object: "lab-artifacts", Family: reconciliation.EveryBlock}} {
 			if !slices.Contains(blocks[0].Requires, required) {
 				t.Fatalf("the installation requires %+v, not %+v", blocks[0].Requires, required)
 			}

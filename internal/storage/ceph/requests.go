@@ -23,6 +23,16 @@ import (
 const Version = "ceph-core-v1"
 const Implementation = "storage-ceph-core-v1"
 
+const (
+	CoreFamily        = "storage-core"
+	ImageFamily       = "storage-image"
+	HostFamily        = "storage-host"
+	ConsumerFamily    = cephcluster.ConsumerFamily
+	SMBFamily         = "storage-smb"
+	SignOnFamily      = "storage-signon"
+	ReplicationFamily = "storage-replication"
+)
+
 type Device struct {
 	Path       string `json:"path"`
 	Rotational bool   `json:"rotational,omitempty"`
@@ -723,7 +733,7 @@ func hostRequirements(controller string, hosts ...Host) []reconciliation.ObjectR
 	for _, host := range hosts {
 		switch {
 		case !host.Provided:
-			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.Machine), Object: host.Machine})
+			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.Machine), Object: host.Machine, Family: reconciliation.EveryBlock})
 		case host.Machine != controller:
 			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.Machine), Object: host.Machine, Family: machine.HardwareFamily})
 		}

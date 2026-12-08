@@ -347,7 +347,7 @@ func (h *hostDomains) left() []string {
 }
 
 func nestedHostRequirements(api.Catalog, string) ([]reconciliation.ObjectRef, bool) {
-	return []reconciliation.ObjectRef{{Kind: "ClusterAddonBinding", Object: nestedHost + ".kubevirt"}, {Kind: "OpenShiftClusterNetwork", Object: nestedHost}}, true
+	return []reconciliation.ObjectRef{{Kind: "ClusterAddonBinding", Object: nestedHost + ".kubevirt", Family: reconciliation.EveryBlock}, {Kind: "OpenShiftClusterNetwork", Object: nestedHost, Family: reconciliation.EveryBlock}}, true
 }
 
 func nestedClusterJourney(t *testing.T, physical bool, extra ...reconciliation.BlockDefinition) (*lifecycle.CapabilityJourney, *kubevirtHost, *hostDomains) {
@@ -397,16 +397,16 @@ func nestedClusterJourney(t *testing.T, physical bool, extra ...reconciliation.B
 		})
 		plan.Reservations = append(plan.Reservations, infrastructureservices.HostReservation{Context: lifecycle.JourneyContext, Kind: "substrate-machine", Service: machine, Keys: keys})
 		plan.Secrets = append(plan.Secrets, references...)
-		hostNodes = append(hostNodes, reconciliation.ObjectRef{Kind: libvirt.MachineKind, Object: machine})
+		hostNodes = append(hostNodes, reconciliation.ObjectRef{Kind: libvirt.MachineKind, Object: machine, Family: reconciliation.EveryBlock})
 	}
 	plan.Definitions = append(plan.Definitions, []reconciliation.BlockDefinition{
 		{ID: "cluster-install-" + nestedHost, Description: "install the host", Stage: reconciliation.StageClusters, Kind: "OpenShiftCluster", Object: nestedHost,
 			Requires: hostNodes, Implementation: nestedHostInstall, ContentDigest: strings.Repeat("1", 64), Request: json.RawMessage(`{"cluster":"host"}`)},
 		{ID: "addon-kubevirt-" + nestedHost, Description: "install kubevirt on the host", Stage: reconciliation.StageAddOns, Kind: "ClusterAddonBinding", Object: nestedHost + ".kubevirt",
-			Requires:       []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: nestedHost}},
+			Requires:       []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: nestedHost, Family: reconciliation.EveryBlock}},
 			Implementation: nestedHostAddon, ContentDigest: strings.Repeat("2", 64), Request: json.RawMessage(`{"package":"kubevirt"}`)},
 		{ID: "cluster-network-" + nestedHost, Description: "configure the host's networks", Stage: reconciliation.StageAddOns, Kind: "OpenShiftClusterNetwork", Object: nestedHost,
-			Requires:       []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: nestedHost}},
+			Requires:       []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: nestedHost, Family: reconciliation.EveryBlock}},
 			Implementation: nestedHostNetwork, ContentDigest: strings.Repeat("3", 64), Request: json.RawMessage(`{"cluster":"host"}`)},
 	}...)
 	plan.Definitions = append(plan.Definitions, extra...)
@@ -417,6 +417,7 @@ func nestedClusterJourney(t *testing.T, physical bool, extra ...reconciliation.B
 		}
 		for _, definition := range planned.Definitions {
 			definition.Family = ""
+			definition.Requires = journeyNeeds(definition.Requires)
 			plan.Definitions = append(plan.Definitions, definition)
 		}
 		plan.Secrets = append(plan.Secrets, planned.Secrets...)
@@ -785,7 +786,7 @@ const childAddon = "kubevirt.extra"
 func TestANestedVirtualMachineIsReadAgainBeforeEachInverseThatFollowsIt(t *testing.T) {
 	t.Parallel()
 	addon := reconciliation.BlockDefinition{ID: "addon-child", Description: "install an add-on on the child", Stage: reconciliation.StageAddOns,
-		Kind: "ClusterAddonBinding", Object: childAddon, Requires: []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "kubevirt"}},
+		Kind: "ClusterAddonBinding", Object: childAddon, Requires: []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "kubevirt", Family: reconciliation.EveryBlock}},
 		Implementation: nestedHostAddon, ContentDigest: strings.Repeat("4", 64), Request: json.RawMessage(`{"package":"extra"}`)}
 	journey, host, domains := nestedClusterJourney(t, false, addon)
 	appliedNestedWithRunning(t, journey, host, domains, "")
@@ -806,7 +807,7 @@ var nestedDestroy = lifecycle.DestroyRequest{ContextName: lifecycle.JourneyConte
 func TestAFailedHostedStopNamesItsMachineAndTheAttemptThatLoggedIt(t *testing.T) {
 	t.Parallel()
 	addon := reconciliation.BlockDefinition{ID: "addon-child", Description: "install an add-on on the child", Stage: reconciliation.StageAddOns,
-		Kind: "ClusterAddonBinding", Object: childAddon, Requires: []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "kubevirt"}},
+		Kind: "ClusterAddonBinding", Object: childAddon, Requires: []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "kubevirt", Family: reconciliation.EveryBlock}},
 		Implementation: nestedHostAddon, ContentDigest: strings.Repeat("4", 64), Request: json.RawMessage(`{"package":"extra"}`)}
 	journey, host, domains := nestedClusterJourney(t, false, addon)
 	machine := kubevirtNodes[0]
@@ -836,7 +837,7 @@ func TestAFailedHostedStopNamesItsMachineAndTheAttemptThatLoggedIt(t *testing.T)
 func TestAHostedStopWhoseKeyringReadIsRefusedRecordsFailure(t *testing.T) {
 	t.Parallel()
 	addon := reconciliation.BlockDefinition{ID: "addon-child", Description: "install an add-on on the child", Stage: reconciliation.StageAddOns,
-		Kind: "ClusterAddonBinding", Object: childAddon, Requires: []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "kubevirt"}},
+		Kind: "ClusterAddonBinding", Object: childAddon, Requires: []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "kubevirt", Family: reconciliation.EveryBlock}},
 		Implementation: nestedHostAddon, ContentDigest: strings.Repeat("4", 64), Request: json.RawMessage(`{"package":"extra"}`)}
 	journey, host, domains := nestedClusterJourney(t, false, addon)
 	machine := kubevirtNodes[0]

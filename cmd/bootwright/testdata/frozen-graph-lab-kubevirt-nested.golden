@@ -17,21 +17,21 @@ apply:
     waits for controller-prerequisites: engine:controller
   machine-host-01 (machines Machine/host-01, machine-libvirt-v1)
     waits for controller-prerequisites: engine:controller
-    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt from substrate-host
   machine-host-02 (machines Machine/host-02, machine-libvirt-v1)
     waits for controller-prerequisites: engine:controller
-    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt from substrate-host
   machine-host-03 (machines Machine/host-03, machine-libvirt-v1)
     waits for controller-prerequisites: engine:controller
-    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt from substrate-host
   cluster-install-host (clusters OpenShiftCluster/host, cluster-install-agent-v1)
-    waits for cluster-media-host: declared
+    waits for cluster-media-host: requires OpenShiftCluster/host from cluster-media
     waits for controller-prerequisites: engine:controller
-    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
     waits for machine-host-01: requires Machine/host-01
     waits for machine-host-02: requires Machine/host-02
     waits for machine-host-03: requires Machine/host-03
-    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
   addon-kubevirt-host (add-ons ClusterAddonBinding/host.kubevirt, addon-instance-v1)
     waits for cluster-install-host: engine:produced-input; requires OpenShiftCluster/host
     waits for cluster-media-host: requires OpenShiftCluster/host
@@ -41,38 +41,38 @@ apply:
     waits for cluster-media-host: requires OpenShiftCluster/host
     waits for controller-prerequisites: engine:controller
   cluster-network-host (add-ons OpenShiftClusterNetwork/host, cluster-network-v1)
-    waits for addon-nmstate-host: requires ClusterAddonBinding/host.nmstate
+    waits for addon-nmstate-host: requires ClusterAddonBinding/host.nmstate from addon-instance
     waits for cluster-install-host: engine:produced-input; requires OpenShiftCluster/host
     waits for cluster-media-host: requires OpenShiftCluster/host
     waits for controller-prerequisites: engine:controller
   substrate-host-lab-kubevirt-nested (substrates InfraProvider/lab-kubevirt-nested, substrate-host-kubevirt-v1)
-    waits for addon-kubevirt-host: requires ClusterAddonBinding/host.kubevirt
-    waits for addon-nmstate-host: requires ClusterAddonBinding/host.nmstate
+    waits for addon-kubevirt-host: requires ClusterAddonBinding/host.kubevirt from addon-instance
+    waits for addon-nmstate-host: requires ClusterAddonBinding/host.nmstate from addon-instance
     waits for cluster-install-host: engine:produced-input; requires OpenShiftCluster/host
     waits for cluster-media-host: requires OpenShiftCluster/host
-    waits for cluster-network-host: requires OpenShiftClusterNetwork/host
+    waits for cluster-network-host: requires OpenShiftClusterNetwork/host from cluster-network
     waits for controller-prerequisites: engine:controller
   machine-child-01 (machines Machine/child-01, machine-kubevirt-v1)
     waits for cluster-install-host: engine:produced-input
     waits for controller-prerequisites: engine:controller
-    waits for substrate-host-lab-kubevirt-nested: requires InfraProvider/lab-kubevirt-nested
+    waits for substrate-host-lab-kubevirt-nested: requires InfraProvider/lab-kubevirt-nested from substrate-host
   machine-child-02 (machines Machine/child-02, machine-kubevirt-v1)
     waits for cluster-install-host: engine:produced-input
     waits for controller-prerequisites: engine:controller
-    waits for substrate-host-lab-kubevirt-nested: requires InfraProvider/lab-kubevirt-nested
+    waits for substrate-host-lab-kubevirt-nested: requires InfraProvider/lab-kubevirt-nested from substrate-host
   machine-child-03 (machines Machine/child-03, machine-kubevirt-v1)
     waits for cluster-install-host: engine:produced-input
     waits for controller-prerequisites: engine:controller
-    waits for substrate-host-lab-kubevirt-nested: requires InfraProvider/lab-kubevirt-nested
+    waits for substrate-host-lab-kubevirt-nested: requires InfraProvider/lab-kubevirt-nested from substrate-host
   cluster-install-child (clusters OpenShiftCluster/child, cluster-install-agent-v1)
     waits for cluster-install-host: engine:produced-input
-    waits for cluster-media-child: declared
+    waits for cluster-media-child: requires OpenShiftCluster/child from cluster-media
     waits for controller-prerequisites: engine:controller
-    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
     waits for machine-child-01: requires Machine/child-01
     waits for machine-child-02: requires Machine/child-02
     waits for machine-child-03: requires Machine/child-03
-    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
 removal:
   cluster-install-child
   proxy-lab-proxy

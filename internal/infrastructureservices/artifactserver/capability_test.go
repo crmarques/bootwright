@@ -113,7 +113,7 @@ func TestAServerBoundToAManagedBridgeRequiresItsProvider(t *testing.T) {
 			api.MapValue(text("name", "ip-http"), text("listenerRef", "http"), text("addressRef", "ip")),
 		))
 	}
-	requires := []reconciliation.ObjectRef{{Kind: "InfraProvider", Object: "lab-libvirt"}}
+	requires := []reconciliation.ObjectRef{{Kind: "InfraProvider", Object: "lab-libvirt", Family: "substrate-host"}}
 	capability := New(&fakeRunner{}, fixedClock{})
 	for name, test := range map[string]struct {
 		server api.Object
@@ -155,7 +155,7 @@ func TestAServerOnAProviderHostMachineRequiresTheHostBlock(t *testing.T) {
 		server, provider api.Object
 		want             []reconciliation.ObjectRef
 	}{
-		"an SSH Machine that hosts the provider": {artifactServer(text("machineRef", "services")), hosted("services"), []reconciliation.ObjectRef{{Kind: "InfraProvider", Object: "lab-libvirt"},
+		"an SSH Machine that hosts the provider": {artifactServer(text("machineRef", "services")), hosted("services"), []reconciliation.ObjectRef{{Kind: "InfraProvider", Object: "lab-libvirt", Family: "substrate-host"},
 			{Kind: "Machine", Object: "services", Family: "machine-hardware"}}},
 		"an SSH Machine that hosts no provider":       {artifactServer(text("machineRef", "services")), hosted("controller"), []reconciliation.ObjectRef{{Kind: "Machine", Object: "services", Family: "machine-hardware"}}},
 		"the controller Machine hosting the provider": {artifactServer(), hosted("controller"), nil},

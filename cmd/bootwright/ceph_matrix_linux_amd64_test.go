@@ -572,7 +572,7 @@ func TestCephProfilesPlanWithoutRefusal(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: %v: %+v", profile.id, binding, diagnostics.Of(err))
 				}
-				definitions = append(definitions, contribution.Definitions...)
+				definitions = append(definitions, familied(binding, contribution.Definitions)...)
 			}
 			if _, err := reconciliation.NewPlan(reconciliation.Apply, definitions); err != nil {
 				t.Fatalf("%s: %v", profile.id, err)

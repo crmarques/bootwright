@@ -69,15 +69,15 @@ func TestNFSExportBlockDependsOnUnitAndBacking(t *testing.T) {
 		export  api.Object
 		backing reconciliation.ObjectRef
 	}{
-		{subvolumeExport(exportNative()), reconciliation.ObjectRef{Kind: string(api.CephSubvolume), Object: "docs"}},
-		{filesystemExport(exportNative("path", "/")), reconciliation.ObjectRef{Kind: string(api.CephFilesystem), Object: "files"}},
+		{subvolumeExport(exportNative()), reconciliation.ObjectRef{Kind: string(api.CephSubvolume), Object: "docs", Family: CoreFamily}},
+		{filesystemExport(exportNative("path", "/")), reconciliation.ObjectRef{Kind: string(api.CephFilesystem), Object: "files", Family: CoreFamily}},
 	} {
 		block := exportPlan(t, exportCatalog(3, withShares, tt.export))
 		if block.ID != "ceph-nfs-export-docs" || block.ID != NFSExportBlockID("docs") || block.Kind != string(api.CephNFSExport) || block.Object != "docs" || block.Stage != reconciliation.StageClusters ||
 			len(block.Exclusive) != 0 || block.Description != "realize Ceph NFS export docs" {
 			t.Fatalf("the export block is %+v", block)
 		}
-		if !slices.Equal(block.Dependencies, []string{"ceph-cluster-example", "ceph-image-example", "ceph-service-example-nfs-shares"}) || !slices.Equal(block.Requires, []reconciliation.ObjectRef{tt.backing}) {
+		if !slices.Equal(block.Dependencies, []string{"ceph-cluster-example", "ceph-service-example-nfs-shares"}) || !slices.Equal(block.Requires, []reconciliation.ObjectRef{tt.backing, clusterNeed("example", ImageFamily)}) {
 			t.Fatalf("the export block depends on %v and requires %v", block.Dependencies, block.Requires)
 		}
 		removal, err := New(api.CephNFSExport, nil).Removal(context.Background(), reconciliation.Block{BlockDefinition: block})
@@ -98,8 +98,8 @@ func objectExportCatalog(native api.Value) api.Catalog {
 
 func TestNFSExportOfAnObjectUserRequiresTheUserAndFreezesItsGatewayZone(t *testing.T) {
 	block := exportPlan(t, objectExportCatalog(rgwExportNative()))
-	if !slices.Equal(block.Dependencies, []string{"ceph-cluster-example", "ceph-image-example", "ceph-service-example-nfs-shares"}) ||
-		!slices.Equal(block.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephObjectUser), Object: "app-writer"}}) {
+	if !slices.Equal(block.Dependencies, []string{"ceph-cluster-example", "ceph-service-example-nfs-shares"}) ||
+		!slices.Equal(block.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephObjectUser), Object: "app-writer", Family: CoreFamily}, clusterNeed("example", ImageFamily)}) {
 		t.Fatalf("the object export block depends on %v and requires %v", block.Dependencies, block.Requires)
 	}
 	matchesGolden(t, "request-nfs-export-object", block.Request, false)

@@ -15,27 +15,27 @@ apply:
     waits for controller-prerequisites: engine:controller
   machine-compact-01 (machines Machine/compact-01, machine-libvirt-v1)
     waits for controller-prerequisites: engine:controller
-    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt from substrate-host
   machine-compact-02 (machines Machine/compact-02, machine-libvirt-v1)
     waits for controller-prerequisites: engine:controller
-    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt from substrate-host
   machine-compact-03 (machines Machine/compact-03, machine-libvirt-v1)
     waits for controller-prerequisites: engine:controller
-    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt from substrate-host
   cluster-install-compact (clusters OpenShiftCluster/compact, cluster-install-agent-v1)
-    waits for cluster-media-compact: declared
+    waits for cluster-media-compact: requires OpenShiftCluster/compact from cluster-media
     waits for controller-prerequisites: engine:controller
-    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
     waits for machine-compact-01: requires Machine/compact-01
     waits for machine-compact-02: requires Machine/compact-02
     waits for machine-compact-03: requires Machine/compact-03
-    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
   addon-acm-compact (add-ons ClusterAddonBinding/compact.acm, addon-instance-v1)
     waits for cluster-install-compact: engine:produced-input; requires OpenShiftCluster/compact
     waits for cluster-media-compact: requires OpenShiftCluster/compact
     waits for controller-prerequisites: engine:controller
   addon-gitops-compact (add-ons ClusterAddonBinding/compact.gitops, addon-instance-v1)
-    waits for addon-acm-compact: engine:stage-tail; requires ClusterAddonBinding/compact.acm
+    waits for addon-acm-compact: engine:stage-tail; requires ClusterAddonBinding/compact.acm from addon-instance
     waits for cluster-install-compact: engine:produced-input; requires OpenShiftCluster/compact
     waits for cluster-media-compact: requires OpenShiftCluster/compact
     waits for controller-prerequisites: engine:controller

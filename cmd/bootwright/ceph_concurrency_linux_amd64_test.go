@@ -30,7 +30,7 @@ func cephExamplePlan(t *testing.T, directory string) (reconciliation.Plan, api.C
 		if err != nil {
 			t.Fatalf("%s: %v: %+v", directory, binding, diagnostics.Of(err))
 		}
-		definitions = append(definitions, contribution.Definitions...)
+		definitions = append(definitions, familied(binding, contribution.Definitions)...)
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
 	if err != nil {

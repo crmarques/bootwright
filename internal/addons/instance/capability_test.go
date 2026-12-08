@@ -226,7 +226,7 @@ func TestPlanIdentityDependenciesBudgetAndDeterminism(t *testing.T) {
 		t.Fatal("unstable planning")
 	}
 	block := first.Definitions[0]
-	if block.ID != "addon-fixture-cluster" || block.Object != "cluster.fixture" || block.Stage != reconciliation.StageAddOns || len(block.Requires) != 1 || block.Requires[0] != (reconciliation.ObjectRef{Kind: "OpenShiftCluster", Object: "cluster"}) {
+	if block.ID != "addon-fixture-cluster" || block.Object != "cluster.fixture" || block.Stage != reconciliation.StageAddOns || len(block.Requires) != 1 || block.Requires[0] != (reconciliation.ObjectRef{Kind: "OpenShiftCluster", Object: "cluster", Family: reconciliation.EveryBlock}) {
 		t.Fatalf("%+v", block)
 	}
 	request, err := DecodeRequest(block.Request)

@@ -56,9 +56,9 @@ func TestRBDClientCapsIncludeImageDataPools(t *testing.T) {
 		t.Fatalf("the client caps are %v", caps)
 	}
 	pool := func(name string) reconciliation.ObjectRef {
-		return reconciliation.ObjectRef{Kind: string(api.CephPool), Object: name}
+		return reconciliation.ObjectRef{Kind: string(api.CephPool), Object: name, Family: CoreFamily}
 	}
-	if want := []reconciliation.ObjectRef{pool("volumes"), pool("archive"), pool("ec-data")}; !slices.Equal(definition.Requires, want) {
+	if want := []reconciliation.ObjectRef{pool("volumes"), pool("archive"), pool("ec-data"), clusterNeed("example", ImageFamily)}; !slices.Equal(definition.Requires, want) {
 		t.Fatalf("the client requires %v, want %v", definition.Requires, want)
 	}
 }

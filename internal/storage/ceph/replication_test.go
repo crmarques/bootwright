@@ -77,12 +77,12 @@ func TestReplicationPlansBothClustersAndNativeNames(t *testing.T) {
 			if block.Throttle != ThrottleKey("example") {
 				t.Fatalf("throttle %q, want the primary cluster's %q", block.Throttle, ThrottleKey("example"))
 			}
-			for _, name := range []string{ClusterBlockID("example"), ClusterBlockID("secondary"), ImageBlockID("example"), ImageBlockID("secondary"), ServiceUnitBlockID("secondary", ServiceUnit{Type: "rbd-mirror"})} {
-				if !slices.Contains(block.Dependencies, name) {
-					t.Errorf("missing dependency %s", name)
+			for _, need := range []reconciliation.ObjectRef{clusterNeed("example", RootFacet), clusterNeed("secondary", RootFacet), clusterNeed("example", ImageFamily), clusterNeed("secondary", ImageFamily), clusterNeed("secondary", UnitFacet(ServiceUnit{Type: "rbd-mirror"}))} {
+				if !slices.Contains(block.Requires, need) {
+					t.Errorf("missing need %+v", need)
 				}
 			}
-			for _, ref := range []reconciliation.ObjectRef{{Kind: string(api.CephPool), Object: "primary-volumes"}, {Kind: string(api.CephPool), Object: "secondary-volumes"}, {Kind: string(api.CephRBDImage), Object: "disk"}} {
+			for _, ref := range []reconciliation.ObjectRef{{Kind: string(api.CephPool), Object: "primary-volumes", Family: CoreFamily}, {Kind: string(api.CephPool), Object: "secondary-volumes", Family: CoreFamily}, {Kind: string(api.CephRBDImage), Object: "disk", Family: CoreFamily}} {
 				if !slices.Contains(block.Requires, ref) {
 					t.Errorf("missing requirement %+v", ref)
 				}

@@ -333,13 +333,12 @@ func (c SignOnCapability) removal() cephRemoval {
 	}, identity: identityOf(c.identity), retire: retire, observe: observe}
 }
 
-func signOnDependencies(r SignOnRequest, base Request, cluster api.Object) []string {
-	dependencies := []string{ClusterBlockID(r.Cluster), ImageBlockID(r.Cluster), ServiceUnitBlockID(r.Cluster, ServiceUnit{Type: "mgmt-gateway"})}
+func signOnRequires(r SignOnRequest, base Request, cluster api.Object) []reconciliation.ObjectRef {
+	requires := []reconciliation.ObjectRef{clusterNeed(r.Cluster, RootFacet), clusterNeed(r.Cluster, ImageFamily), clusterNeed(r.Cluster, UnitFacet(ServiceUnit{Type: "mgmt-gateway"}))}
 	if _, needed := settingsRequest(api.Catalog{}, base, cluster); needed {
-		dependencies = append(dependencies, SettingsBlockID(r.Cluster))
+		requires = append(requires, clusterNeed(r.Cluster, SettingsFacet))
 	}
-	slices.Sort(dependencies)
-	return dependencies
+	return requires
 }
 
 type SignOnCapability struct {
@@ -389,7 +388,7 @@ func (c SignOnCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (
 		}
 		removal := signOnRemoval(input.Verb, r)
 		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: SignOnBlockID(r.Cluster), Description: removal.Description, Stage: reconciliation.StageClusters,
-			Requires: []reconciliation.ObjectRef{}, Dependencies: signOnDependencies(r, base, cluster), Exclusive: exclusiveFor("signon", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster),
+			Requires: signOnRequires(r, base, cluster), Dependencies: []string{}, Exclusive: exclusiveFor("signon", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster),
 			Impacts: removal.Impacts, Consumes: removal.Consumes, Kind: string(api.CephSignOn), Object: object.Name(), Implementation: SignOnImplementation, ContentDigest: SignOnContentDigest(), Request: canonical})
 		plan.Secrets = append(plan.Secrets, r.SecretReferences()...)
 	}

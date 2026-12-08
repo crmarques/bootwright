@@ -205,7 +205,7 @@ func planIngressFixture(t *testing.T, state *compilation.State, name string) rec
 			}
 			continue
 		}
-		definitions = append(definitions, contribution.Definitions...)
+		definitions = append(definitions, familied(binding, contribution.Definitions)...)
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
 	if err != nil {

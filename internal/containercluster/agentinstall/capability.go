@@ -92,13 +92,13 @@ func (c MediaCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (l
 func mediaRequires(needs Requirements) []reconciliation.ObjectRef {
 	references := make([]reconciliation.ObjectRef, 0, len(needs.ArtifactServers))
 	for _, name := range needs.ArtifactServers {
-		references = append(references, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: name})
+		references = append(references, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: name, Family: reconciliation.EveryBlock})
 	}
 	for _, name := range needs.VolumeMachines {
 		references = append(references, reconciliation.ObjectRef{Kind: "Machine", Object: name, Family: substrate.MachineFamily})
 	}
 	for _, name := range needs.Proxies {
-		references = append(references, reconciliation.ObjectRef{Kind: "Proxy", Object: name})
+		references = append(references, reconciliation.ObjectRef{Kind: "Proxy", Object: name, Family: infrastructureservices.ManagedServiceFamily})
 	}
 	return append(references, releaseRequires(needs)...)
 }

@@ -115,7 +115,7 @@ func TestAHostedProofWaitsForItsHostsInstallationAddOnsAndNetworks(t *testing.T)
 	if err != nil || len(plan.Definitions) != 1 || len(plan.Secrets) != 0 {
 		t.Fatal(plan, err)
 	}
-	want := []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "host"}, {Kind: "ClusterAddonBinding", Object: "host.kubevirt"}, {Kind: "OpenShiftClusterNetwork", Object: "host"}}
+	want := []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "host", Family: reconciliation.EveryBlock}, {Kind: "ClusterAddonBinding", Object: "host.kubevirt"}, {Kind: "OpenShiftClusterNetwork", Object: "host"}}
 	if !slices.Equal(plan.Definitions[0].Requires, want) {
 		t.Fatalf("requires %v", plan.Definitions[0].Requires)
 	}

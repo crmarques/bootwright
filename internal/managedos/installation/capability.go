@@ -161,7 +161,7 @@ func installationRequires(needs Requirements, request Request) []reconciliation.
 		references = append(references, reconciliation.ObjectRef{Kind: "Machine", Object: needs.Machine, Family: EraseFamily})
 	}
 	if request.Tree != nil {
-		references = append(references, reconciliation.ObjectRef{Kind: TreeKind, Object: request.Identity.Profile})
+		references = append(references, reconciliation.ObjectRef{Kind: TreeKind, Object: request.Identity.Profile, Family: TreeFamily})
 	}
 	return references
 }
@@ -169,15 +169,15 @@ func installationRequires(needs Requirements, request Request) []reconciliation.
 // requires names the API objects this block waits for, never their block
 // identities, so no capability learns another's naming.
 func RequiredObjects(needs Requirements) []reconciliation.ObjectRef {
-	references := []reconciliation.ObjectRef{{Kind: "Machine", Object: needs.Machine}}
+	references := []reconciliation.ObjectRef{{Kind: "Machine", Object: needs.Machine, Family: reconciliation.EveryBlock}}
 	for _, name := range needs.ArtifactServers {
-		references = append(references, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: name})
+		references = append(references, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: name, Family: reconciliation.EveryBlock})
 	}
 	for _, name := range needs.DNSServers {
-		references = append(references, reconciliation.ObjectRef{Kind: "DNSServer", Object: name})
+		references = append(references, reconciliation.ObjectRef{Kind: "DNSServer", Object: name, Family: infrastructureservices.ManagedServiceFamily})
 	}
 	for _, name := range needs.NTPServers {
-		references = append(references, reconciliation.ObjectRef{Kind: "NTPServer", Object: name})
+		references = append(references, reconciliation.ObjectRef{Kind: "NTPServer", Object: name, Family: infrastructureservices.ManagedServiceFamily})
 	}
 	return references
 }

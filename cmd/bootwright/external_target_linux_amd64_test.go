@@ -35,7 +35,7 @@ func TestAnObjectGatewayConsumerBesideAnExternalDNSServerPlans(t *testing.T) {
 	consumer := ceph.ConsumerBlockID("compact-storage")
 	_, err = reconciliation.ResolveRequirements(definitions)
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "records.plan-invalid" ||
-		reported[0].Message != "lifecycle block "+consumer+" of CephConsumer/compact-storage requires DNSServer/site-dns through spec.dataFoundation.objectGatewayRef, which no block in this plan realizes" {
+		reported[0].Message != "lifecycle block "+consumer+" of CephConsumer/compact-storage requires DNSServer/site-dns from its managed-service family through spec.dataFoundation.objectGatewayRef, which no block in this plan realizes" {
 		t.Fatalf("a missing target refuses %+v", reported)
 	}
 	resolved, outside, err := reconciliation.ResolveRequirementsBeside(definitions, lifecycle.ExternalTargets(state.Effective()))

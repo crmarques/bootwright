@@ -11,6 +11,7 @@ import (
 const (
 	Kind            = "OpenShiftClusterNetwork"
 	Implementation  = "cluster-network-v1"
+	Family          = "cluster-network"
 	RequestVersion  = "cluster-network-request-v1"
 	EvidenceVersion = "cluster-network-evidence-v1"
 )

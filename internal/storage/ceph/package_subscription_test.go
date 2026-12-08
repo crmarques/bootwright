@@ -12,6 +12,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -351,13 +352,13 @@ func hostBlockRequirements(t *testing.T, catalog api.Catalog, realized ...string
 		kind, name, _ := strings.Cut(block, "/")
 		definitions = append(definitions, reconciliation.BlockDefinition{ID: strings.ToLower(kind) + "-" + name, Description: "synthetic " + name, Stage: reconciliation.StageMachines, Kind: kind, Object: name, Implementation: "synthetic", ContentDigest: strings.Repeat("f", 64), Request: json.RawMessage(`{}`)})
 	}
-	_, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
+	_, err := familyPlan(reconciliation.Apply, definitions)
 	return requires, err
 }
 
 func TestAHostBlockWaitsOnlyForTheProfilesThatPublishATree(t *testing.T) {
-	tree := reconciliation.ObjectRef{Kind: string(api.MachineInstallProfile), Object: "rhel"}
-	subscribed := reconciliation.ObjectRef{Kind: string(api.MachineInstallProfile), Object: "subscribed"}
+	tree := reconciliation.ObjectRef{Kind: string(api.MachineInstallProfile), Object: "rhel", Family: machine.TreeFamily}
+	subscribed := reconciliation.ObjectRef{Kind: string(api.MachineInstallProfile), Object: "subscribed", Family: machine.TreeFamily}
 	for name, test := range map[string]struct {
 		catalog  api.Catalog
 		realized []string

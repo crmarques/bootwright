@@ -68,12 +68,12 @@ func TestExportRequestGolden(t *testing.T) {
 		if block.ID != "ceph-consumer-consumer" || block.Implementation != ConsumerImplementation || !slices.Equal(block.Exclusive, []string{"ceph-mgr/example", "ceph/example"}) {
 			t.Fatalf("wrong block: %+v", block)
 		}
-		for _, ref := range []reconciliation.ObjectRef{{Kind: string(api.CephCluster), Object: r.Cluster}, {Kind: string(api.CephPool), Object: "block"}, {Kind: string(api.CephFilesystem), Object: "files"}} {
+		for _, ref := range []reconciliation.ObjectRef{{Kind: string(api.CephCluster), Object: r.Cluster, Family: reconciliation.EveryBlock}, {Kind: string(api.CephPool), Object: "block", Family: CoreFamily}, {Kind: string(api.CephFilesystem), Object: "files", Family: CoreFamily}} {
 			if !slices.Contains(block.Requires, ref) {
 				t.Fatalf("missing prerequisite %+v", ref)
 			}
 		}
-		if !slices.Contains(block.Dependencies, "ceph-service-example-monitoring") {
+		if !slices.Contains(block.Requires, clusterNeed("example", UnitFacet(ServiceUnit{Type: "monitoring"}))) {
 			t.Fatal("monitoring not required")
 		}
 	}

@@ -182,7 +182,7 @@ func TestPlanGoldenAtSevenHostsAndTheBound(t *testing.T) {
 			definitions = append(definitions, synthetic("Machine", fmt.Sprintf("node-%d", node)))
 		}
 		definitions = append(definitions, synthetic("MachineInstallProfile", "rhel"))
-		plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
+		plan, err := familyPlan(reconciliation.Apply, definitions)
 		if err != nil {
 			t.Fatal(diagnostics.Of(err))
 		}

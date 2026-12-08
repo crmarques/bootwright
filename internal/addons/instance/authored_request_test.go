@@ -85,7 +85,7 @@ func TestAnExecutableAuthoredAddOnPlansAsAnInstance(t *testing.T) {
 		t.Fatalf("%+v", plan)
 	}
 	definition := plan.Definitions[0]
-	if definition.ID != "addon-widget-cluster" || definition.Object != "cluster.widget" || definition.Implementation != Implementation || definition.ContentDigest != ContentDigest() || !reflect.DeepEqual(definition.Requires, []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "cluster"}}) {
+	if definition.ID != "addon-widget-cluster" || definition.Object != "cluster.widget" || definition.Implementation != Implementation || definition.ContentDigest != ContentDigest() || !reflect.DeepEqual(definition.Requires, []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "cluster", Family: reconciliation.EveryBlock}}) {
 		t.Fatalf("%+v", definition)
 	}
 	matchesGolden(t, "request-authored", definition.Request, false)

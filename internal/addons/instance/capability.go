@@ -111,7 +111,7 @@ func (c Capability) StageTail(block reconciliation.BlockDefinition) (reconciliat
 	if err != nil {
 		return reconciliation.ObjectRef{}, false, err
 	}
-	cluster := reconciliation.ObjectRef{Kind: "OpenShiftCluster", Object: request.Cluster}
+	cluster := reconciliation.ObjectRef{Kind: "OpenShiftCluster", Object: request.Cluster, Family: reconciliation.EveryBlock}
 	if request.Descriptor != "" {
 		return cluster, false, nil
 	}

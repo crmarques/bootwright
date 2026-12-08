@@ -372,19 +372,19 @@ func (c HostCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 			}
 			for _, lent := range cluster.Packages.Sources {
 				if profile, _ := catalog.Find(api.MachineInstallProfile, lent.Profile); profile.Spec().Has("installer", "anaconda", "packageSource", "hostedTree") {
-					requires = append(requires, reconciliation.ObjectRef{Kind: string(api.MachineInstallProfile), Object: lent.Profile})
+					requires = append(requires, reconciliation.ObjectRef{Kind: string(api.MachineInstallProfile), Object: lent.Profile, Family: machine.TreeFamily})
 				}
 			}
 			slices.SortFunc(requires, func(a, b reconciliation.ObjectRef) int {
 				return strings.Compare(a.Kind+"/"+a.Object, b.Kind+"/"+b.Object)
 			})
 			requires = slices.Compact(requires)
-			dependencies := []string{ImageBlockID(cluster.Cluster)}
+			requires = append(requires, clusterNeed(cluster.Cluster, ImageFamily))
 			if physicalHosts(cluster.Hosts) {
-				dependencies = append(dependencies, PhysicalRetirementBlockID(cluster.Cluster))
+				requires = append(requires, clusterNeed(cluster.Cluster, PhysicalRetirementFamily))
 			}
 			plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: HostBlockID(cluster.Cluster, host.Machine), Description: description, Stage: reconciliation.StageClusters,
-				Requires: requires, Dependencies: dependencies, Exclusive: []string{"ceph-host/" + host.Machine}, Impacts: impacts, Consumes: []string{},
+				Requires: requires, Dependencies: []string{}, Exclusive: []string{"ceph-host/" + host.Machine}, Impacts: impacts, Consumes: []string{},
 				Groups: hostGroups(input.Verb, host.Machine, request.Pulls), Kind: string(api.CephCluster), Object: cluster.Cluster, Implementation: HostImplementation, ContentDigest: HostContentDigest(), Request: canonical})
 			if cluster.Security != nil && cluster.Security.FIPS {
 				plan.Secrets = append(plan.Secrets, cluster.ClusterKeyRef)

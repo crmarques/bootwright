@@ -28,7 +28,7 @@ apply:
     waits for controller-prerequisites: engine:controller
     waits for mirror-images-lab-rhel-mirror-host: requires Registry/mirror-registry
     waits for registry-mirror-registry: requires Registry/mirror-registry
-    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt
+    waits for substrate-host-lab-libvirt: requires InfraProvider/lab-libvirt from substrate-host
   ntp-lab-ntp (infrastructure-services NTPServer/lab-ntp, ntp-server-chrony-v1)
     waits for controller-prerequisites: engine:controller
     waits for mirror-images-lab-rhel-mirror-host: requires Registry/mirror-registry
@@ -40,15 +40,15 @@ apply:
   os-install-rhel-01 (machines Machine/rhel-01, os-install-anaconda-v1)
     waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
     waits for controller-prerequisites: engine:controller
-    waits for dns-lab-dns: requires DNSServer/lab-dns
+    waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
     waits for machine-rhel-01: requires Machine/rhel-01 from substrate-machine
-    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
-    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
+    waits for os-package-tree-rhel-9-8: requires MachineInstallProfile/rhel-9-8 from os-package-tree
   os-time-mirror (machines Machine/mirror, os-provided-time-v1)
     exclusive provided-os/mirror
     waits for controller-prerequisites: engine:controller
     waits for machine-hardware-mirror: requires Machine/mirror from machine-hardware
-    waits for ntp-lab-ntp: requires NTPServer/lab-ntp
+    waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
     waits for os-hostname-mirror: engine:provided-wait (requires Machine/mirror from os-provided-hostname)
 removal:
   gate-managed

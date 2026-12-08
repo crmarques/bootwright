@@ -118,11 +118,11 @@ func TestRBDImageBlockIDAndRequires(t *testing.T) {
 		t.Fatalf("the image planned %+v (%v)", plan.Definitions, diagnostics.Of(err))
 	}
 	block := plan.Definitions[0]
-	requires := []reconciliation.ObjectRef{{Kind: string(api.CephPool), Object: "volumes"}, {Kind: string(api.CephPool), Object: "ec-data"}}
+	requires := []reconciliation.ObjectRef{{Kind: string(api.CephPool), Object: "volumes", Family: CoreFamily}, {Kind: string(api.CephPool), Object: "ec-data", Family: CoreFamily}, clusterNeed("example", ImageFamily)}
 	if block.ID != "ceph-rbd-disk" || block.Kind != string(api.CephRBDImage) || block.Object != "disk" || !slices.Equal(block.Requires, requires) {
 		t.Fatalf("the image block is %+v", block)
 	}
-	if !slices.Equal(block.Dependencies, []string{ClusterBlockID("example"), ImageBlockID("example")}) {
+	if !slices.Equal(block.Dependencies, []string{ClusterBlockID("example")}) {
 		t.Fatalf("the image block depends on %v", block.Dependencies)
 	}
 	blocks := map[string]reconciliation.Block{}

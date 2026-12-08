@@ -46,13 +46,14 @@ func cephPlan(t *testing.T, catalog api.Catalog) reconciliation.Plan {
 	seen := map[reconciliation.ObjectRef]bool{}
 	for _, definition := range slices.Clone(definitions) {
 		for _, ref := range definition.Requires {
+			ref := reconciliation.ObjectRef{Kind: ref.Kind, Object: ref.Object}
 			if (ref.Kind == string(api.Machine) || ref.Kind == "MachineInstallProfile") && !seen[ref] {
 				seen[ref] = true
 				definitions = append(definitions, reconciliation.BlockDefinition{ID: strings.ToLower(ref.Kind) + "-" + ref.Object, Description: "synthetic " + ref.Object, Stage: reconciliation.StageMachines, Kind: ref.Kind, Object: ref.Object, Implementation: "synthetic", ContentDigest: strings.Repeat("f", 64), Request: json.RawMessage(`{}`)})
 			}
 		}
 	}
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
+	plan, err := familyPlan(reconciliation.Apply, definitions)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
@@ -114,8 +115,8 @@ func TestSettingsBlockEmittedOnlyWhenNeeded(t *testing.T) {
 	}
 	settings := found[0]
 	if settings.ID != "ceph-settings-example" || settings.Kind != string(api.CephCluster) || settings.Object != "example" || settings.Implementation != Implementation ||
-		settings.Stage != reconciliation.StageClusters || !slices.Equal(settings.Exclusive, []string{"ceph-mgr/example"}) || len(settings.Requires) != 0 ||
-		!slices.Equal(settings.Dependencies, []string{"ceph-cluster-example", "ceph-image-example"}) || settings.ContentDigest != ContentDigest() ||
+		settings.Stage != reconciliation.StageClusters || !slices.Equal(settings.Exclusive, []string{"ceph-mgr/example"}) || !slices.Equal(settings.Requires, []reconciliation.ObjectRef{clusterNeed("example", ImageFamily)}) ||
+		!slices.Equal(settings.Dependencies, []string{"ceph-cluster-example"}) || settings.ContentDigest != ContentDigest() ||
 		!slices.Equal(settings.Impacts, []string{"realize Ceph settings example"}) {
 		t.Fatalf("the settings block is %+v", settings)
 	}
@@ -236,7 +237,7 @@ func TestClusterChildrenDependOnCoreBlockByID(t *testing.T) {
 			t.Errorf("%s depends on %v, not on its cluster block", definition.ID, definition.Dependencies)
 		}
 		for _, ref := range definition.Requires {
-			if ref.Kind == string(api.CephCluster) {
+			if ref.Kind == string(api.CephCluster) && ref.Family != ImageFamily {
 				t.Errorf("%s requires the CephCluster %s", definition.ID, ref.Object)
 			}
 		}

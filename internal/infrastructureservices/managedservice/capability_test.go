@@ -295,7 +295,7 @@ func TestAServiceBoundToAManagedBridgeRequiresItsProvider(t *testing.T) {
 			}
 			want := []reconciliation.ObjectRef(nil)
 			if test.requires {
-				want = []reconciliation.ObjectRef{{Kind: "InfraProvider", Object: "lab-libvirt"}}
+				want = []reconciliation.ObjectRef{{Kind: "InfraProvider", Object: "lab-libvirt", Family: "substrate-host"}}
 			}
 			if !slices.Equal(plan.Definitions[0].Requires, want) {
 				t.Fatalf("requires = %+v, want %+v", plan.Definitions[0].Requires, want)
@@ -306,7 +306,7 @@ func TestAServiceBoundToAManagedBridgeRequiresItsProvider(t *testing.T) {
 			host := reconciliation.BlockDefinition{
 				ID: "substrate-host-lab-libvirt", Description: "realize the libvirt host", Stage: reconciliation.StageSubstrates,
 				Impacts: []string{}, Groups: []reconciliation.Group{{ID: "define-networks", Description: "define", Machines: []string{"controller"}}},
-				Kind: "InfraProvider", Object: "lab-libvirt", Implementation: "substrate-host-libvirt-v2",
+				Kind: "InfraProvider", Object: "lab-libvirt", Family: "substrate-host", Implementation: "substrate-host-libvirt-v2",
 				ContentDigest: strings.Repeat("c", 64), Request: json.RawMessage(`{}`),
 			}
 			apply, err := reconciliation.NewPlan(reconciliation.Apply, append(plan.Definitions, host))
@@ -1030,7 +1030,7 @@ func TestAServiceOnAProviderHostMachineReachedOverSSHRequiresTheHostBlock(t *tes
 		machine, host string
 		want          []reconciliation.ObjectRef
 	}{
-		"an SSH Machine that hosts the provider": {"services", "services", []reconciliation.ObjectRef{{Kind: "InfraProvider", Object: "lab-libvirt"},
+		"an SSH Machine that hosts the provider": {"services", "services", []reconciliation.ObjectRef{{Kind: "InfraProvider", Object: "lab-libvirt", Family: "substrate-host"},
 			{Kind: "Machine", Object: "services", Family: "machine-hardware"}}},
 		"an SSH Machine that hosts no provider":       {"services", "controller", []reconciliation.ObjectRef{{Kind: "Machine", Object: "services", Family: "machine-hardware"}}},
 		"the controller Machine hosting the provider": {"controller", "controller", nil},

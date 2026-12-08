@@ -8,6 +8,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 // A managed Network has no block of its own, so the host block of the provider
@@ -59,6 +60,9 @@ func TestAMachineIsRemovedBeforeTheManagedNetworkItPlugsInto(t *testing.T) {
 	machine, err := NewMachine(nil).Plan(context.Background(), input)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for index := range host.Definitions {
+		host.Definitions[index].Family = substrate.HostFamily
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, append(host.Definitions, machine.Definitions...))
 	if err != nil {

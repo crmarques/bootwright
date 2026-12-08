@@ -24,6 +24,8 @@ const (
 
 const MachineFamily = reconciliation.ManagedMachineFamily
 
+const HostFamily = "substrate-host"
+
 // Arms lists every arm an InfraProvider may declare, in the order admission
 // reads them. Declaring more than one selects none.
 func Arms() []Arm { return []Arm{ArmBaremetal, ArmLibvirt, ArmVSphere, ArmKubeVirt} }

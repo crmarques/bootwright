@@ -81,7 +81,7 @@ var keptReaches = map[string]func(keptCluster) keptReach{
 		provider := c.bind("InfraProvider", "kubevirt-v1", keptBlock("kubevirt", "InfraProvider", "kubevirt-v1", reconciliation.StageSubstrates, "hub"))
 		c.nodesOn("kubevirt")
 		c.media.definitions[0].ClusterOwners = []string{"edge"}
-		c.addon.definitions[0].Dependencies, c.addon.definitions[0].Requires = nil, []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "edge"}}
+		c.addon.definitions[0].Dependencies, c.addon.definitions[0].Requires = nil, []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "edge", Family: reconciliation.EveryBlock}}
 		return keptReach{machines: []string{"hub-1", "hub-2"}, clusters: []string{"edge"}, services: []*testCapability{installed, provider}}
 	},
 	"a nested libvirt guest's host Machine": func(c keptCluster) keptReach {
@@ -158,7 +158,7 @@ func TestAnAddonOfAKeptInstallationRunsOnItsNodes(t *testing.T) {
 	consumer.Object, consumer.ClusterOwners = "edge-storage", []string{"ceph"}
 	cluster.bind("StorageConsumer", "consumer-v1", consumer)
 	cluster.addon.definitions[0].Dependencies = []string{"consumer", "install"}
-	cluster.addon.definitions[0].Requires = []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "edge"}}
+	cluster.addon.definitions[0].Requires = []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: "edge", Family: reconciliation.EveryBlock}}
 	completeApply(t, cluster.h)
 	before := untouchedOf(cluster.h)
 	_, err := cluster.h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageAddOns)}, SkipConfirmation: true})

@@ -230,7 +230,7 @@ func TestDifferingBlockIgnoresOnlyPresentationWords(t *testing.T) {
 			d.Requires = requires
 			return d
 		}
-		block, differs := differingBlock(plan(t, nil, later()), plan(t, nil, later(reconciliation.ObjectRef{Kind: "ArtifactServer", Object: "a"})))
+		block, differs := differingBlock(plan(t, nil, later()), plan(t, nil, later(reconciliation.ObjectRef{Kind: "ArtifactServer", Object: "a", Family: reconciliation.EveryBlock})))
 		if !differs || block != "b" {
 			t.Fatalf("differing block = %q, %t, want b", block, differs)
 		}

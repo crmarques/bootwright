@@ -98,6 +98,7 @@ func contractNetworkExample(t *testing.T, resolver capabilityResolver) contractE
 		if err != nil {
 			continue
 		}
+		contribution.Definitions = familied(binding, contribution.Definitions)
 		example.plans[contractIdentity(binding)] = contribution
 		definitions = append(definitions, contribution.Definitions...)
 	}

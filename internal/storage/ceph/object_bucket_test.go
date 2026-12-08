@@ -65,8 +65,8 @@ func TestObjectBucketBlockRequiresItsOwner(t *testing.T) {
 		block.Stage != reconciliation.StageClusters || len(block.Exclusive) != 0 || block.Throttle != "ceph/example" || block.Description != "realize Ceph object bucket app-data" {
 		t.Fatalf("the object bucket block is %+v", block)
 	}
-	if !slices.Equal(block.Dependencies, []string{"ceph-cluster-example", "ceph-image-example"}) ||
-		!slices.Equal(block.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephObjectUser), Object: "app-writer"}}) {
+	if !slices.Equal(block.Dependencies, []string{"ceph-cluster-example"}) ||
+		!slices.Equal(block.Requires, []reconciliation.ObjectRef{{Kind: string(api.CephObjectUser), Object: "app-writer", Family: CoreFamily}, clusterNeed("example", ImageFamily)}) {
 		t.Fatalf("the object bucket block depends on %v and requires %v", block.Dependencies, block.Requires)
 	}
 	removal, err := New(api.CephObjectBucket, nil).Removal(context.Background(), reconciliation.Block{BlockDefinition: block})

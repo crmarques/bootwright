@@ -17,7 +17,7 @@ import (
 // storage cluster's step waits on the Machine's installation.
 func pendingHarness(t *testing.T, waits bool) *harness {
 	t.Helper()
-	h := automaticHarnessFor(t, reconciliation.ObjectRef{Kind: string(api.Machine), Object: "example-node"})
+	h := automaticHarnessFor(t, reconciliation.ObjectRef{Kind: string(api.Machine), Object: "example-node", Family: reconciliation.EveryBlock})
 	controller := api.MapValue(api.FieldValue{Name: "machineRef", Value: api.StringValue("controller")})
 	catalog := api.NewCatalog([]api.Object{
 		api.NewObject(api.Environment, "lab", api.Value{}, api.MapValue(api.FieldValue{Name: "controller", Value: controller})),

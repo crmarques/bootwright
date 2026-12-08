@@ -157,8 +157,8 @@ func TestPhysicalAgentPlanWaitsForEveryOptedInNodeAfterBuildingMedia(t *testing.
 		{"Machine", "metal-02", substrate.MachineFamily, reconciliation.StageMachines},
 		{"Machine", "metal-03", substrate.MachineFamily, reconciliation.StageMachines},
 		{"ArtifactServer", "lab-artifacts", "", reconciliation.StageInfrastructureServices},
-		{"DNSServer", "lab-dns", "", reconciliation.StageInfrastructureServices},
-		{"NTPServer", "lab-ntp", "", reconciliation.StageInfrastructureServices},
+		{"DNSServer", "lab-dns", "managed-service", reconciliation.StageInfrastructureServices},
+		{"NTPServer", "lab-ntp", "managed-service", reconciliation.StageInfrastructureServices},
 	} {
 		definitions = append(definitions, reconciliation.BlockDefinition{ID: stub.name, Kind: stub.kind, Object: stub.name, Family: stub.family,
 			Stage: stub.stage, Description: "test prerequisite", Implementation: "test", ContentDigest: strings.Repeat("b", 64), Request: []byte("{}")})

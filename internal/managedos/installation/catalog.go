@@ -21,6 +21,7 @@ const InstallFamily = machineref.InstallFamily
 const (
 	EraseFamily     = "physical-erase"
 	DiscoveryFamily = "os-disk-discovery"
+	TreeFamily      = machineref.TreeFamily
 )
 
 const RequestVersion = "os-install-anaconda-v1"

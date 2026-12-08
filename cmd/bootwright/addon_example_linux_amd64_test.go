@@ -33,7 +33,7 @@ func TestBuiltinAddonExamplePlansGolden(t *testing.T) {
 				if err != nil {
 					t.Fatal(binding, err)
 				}
-				definitions = append(definitions, contribution.Definitions...)
+				definitions = append(definitions, familied(binding, contribution.Definitions)...)
 			}
 			plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
 			if err != nil {

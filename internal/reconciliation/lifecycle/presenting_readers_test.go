@@ -25,7 +25,7 @@ func TestAnAdditiveApplysStartPowerPresentsAStagedRebindOfAKeptMachine(t *testin
 	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound staged destroy: %+v", diagnostics.Of(err))
 	}
-	h.capability.definitions[1].Dependencies = []string{"base", "node-a"}
+	h.capability.definitions[1].Dependencies, h.capability.definitions[1].Requires = []string{"base"}, []reconciliation.ObjectRef{{Kind: "Machine", Object: "node-a", Family: "substrate-machine"}}
 	restoreWith(t, h)
 	restoring, _ := currentRecord(t, h)
 	machine.read()

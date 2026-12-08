@@ -218,7 +218,7 @@ func PlacementRequirements(catalog api.Catalog, placement machineref.Placement, 
 	slices.Sort(providers)
 	var references []reconciliation.ObjectRef
 	for _, provider := range slices.Compact(providers) {
-		references = append(references, reconciliation.ObjectRef{Kind: string(api.InfraProvider), Object: provider})
+		references = append(references, reconciliation.ObjectRef{Kind: string(api.InfraProvider), Object: provider, Family: substrate.HostFamily})
 	}
 	if machineref.ManagesFirewall(catalog, machine) && slices.ContainsFunc(addresses, func(address string) bool {
 		parsed, err := netip.ParseAddr(address)

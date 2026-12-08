@@ -128,14 +128,14 @@ func TestInstallPlanWaitsForItsMediaAndItsNodes(t *testing.T) {
 	if definition.ID != "cluster-install-sno" || definition.Stage != reconciliation.StageClusters {
 		t.Fatalf("definition = %+v", definition)
 	}
-	if !slices.Equal(definition.Dependencies, []string{"cluster-media-sno"}) {
-		t.Fatalf("dependencies = %v", definition.Dependencies)
+	if len(definition.Dependencies) != 0 || !slices.Contains(definition.Requires, reconciliation.ObjectRef{Kind: Kind, Object: "sno", Family: MediaFamily}) {
+		t.Fatalf("dependencies = %v, requires = %+v", definition.Dependencies, definition.Requires)
 	}
-	if !slices.Contains(definition.Requires, (reconciliation.ObjectRef{Kind: "Machine", Object: "sno-01"})) {
+	if !slices.Contains(definition.Requires, (reconciliation.ObjectRef{Kind: "Machine", Object: "sno-01", Family: reconciliation.EveryBlock})) {
 		t.Fatalf("requires = %+v", definition.Requires)
 	}
 	for _, needed := range []reconciliation.ObjectRef{
-		{Kind: "DNSServer", Object: "lab-dns"}, {Kind: "NTPServer", Object: "lab-ntp"},
+		{Kind: "DNSServer", Object: "lab-dns", Family: "managed-service"}, {Kind: "NTPServer", Object: "lab-ntp", Family: "managed-service"},
 	} {
 		if !slices.Contains(definition.Requires, needed) {
 			t.Fatalf("requires = %+v, missing %+v", definition.Requires, needed)

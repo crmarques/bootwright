@@ -7,6 +7,8 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 )
 
+const InstanceFamily = "addon-instance"
+
 // ExpandBinding returns definitions in authored depth-first selection order,
 // retaining the first occurrence of each add-on.
 func ExpandBinding(binding api.Object, c api.Catalog) ([]api.Object, []api.Issue) {

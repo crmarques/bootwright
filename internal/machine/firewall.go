@@ -10,7 +10,11 @@ import (
 
 const (
 	FirewallFamily = "os-host-firewall"
-	MaxSSHSources  = 64
+	// FirewallPrepared is offered by a Machine's firewall preparation, and
+	// FirewallDirect also by each direct grant that waits for no bridge provider.
+	FirewallPrepared = "host-firewall-prepared"
+	FirewallDirect   = "host-firewall-direct"
+	MaxSSHSources    = 64
 )
 
 // ManagesFirewall selects the Machine's host-owned policy.

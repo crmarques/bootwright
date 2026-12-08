@@ -21,7 +21,7 @@ import (
 // networks their segments declare and their virtual-media pool.
 type HostCapability struct {
 	runner            Runner
-	hostPrerequisites func(api.Catalog, machineref.Placement) []string
+	hostPrerequisites func(api.Catalog, machineref.Placement) []reconciliation.ObjectRef
 }
 
 // MachineCapability realizes one virtual machine together with its own
@@ -33,7 +33,7 @@ func NewHost(runner Runner) HostCapability { return HostCapability{runner: runne
 
 func NewMachine(runner Runner) MachineCapability { return MachineCapability{runner: runner} }
 
-func (c HostCapability) WithHostPrerequisites(requirements func(api.Catalog, machineref.Placement) []string) HostCapability {
+func (c HostCapability) WithHostPrerequisites(requirements func(api.Catalog, machineref.Placement) []reconciliation.ObjectRef) HostCapability {
 	c.hostPrerequisites = requirements
 	return c
 }
@@ -68,8 +68,7 @@ func (c HostCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 			ID:             request.Identity.Block,
 			Description:    hostDescription(input.Verb, request),
 			Stage:          reconciliation.StageSubstrates,
-			Requires:       hardwareRequirements(input.State.Effective(), request.Placement),
-			Dependencies:   c.hostRequirements(input.State.Effective(), request.Placement),
+			Requires:       append(hardwareRequirements(input.State.Effective(), request.Placement), c.hostRequirements(input.State.Effective(), request.Placement)...),
 			Impacts:        hostImpacts(input.Verb, request),
 			Groups:         hostGroups(input.Verb, request),
 			Kind:           HostKind,
@@ -103,7 +102,7 @@ func (c HostCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 	return plan, nil
 }
 
-func (c HostCapability) hostRequirements(catalog api.Catalog, placement machineref.Placement) []string {
+func (c HostCapability) hostRequirements(catalog api.Catalog, placement machineref.Placement) []reconciliation.ObjectRef {
 	if c.hostPrerequisites == nil {
 		return nil
 	}
@@ -243,10 +242,10 @@ func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 // the same host whose managed bridge carries the emulated BMC's bind address,
 // because that listener cannot open before the bridge exists.
 func machineRequires(catalog api.Catalog, provider string, request MachineRequest) []reconciliation.ObjectRef {
-	requires := append([]reconciliation.ObjectRef{{Kind: HostKind, Object: provider}}, managedservice.MirrorRequirements(catalog, request.Controller.ImageSource)...)
+	requires := append([]reconciliation.ObjectRef{{Kind: HostKind, Object: provider, Family: substrate.HostFamily}}, managedservice.MirrorRequirements(catalog, request.Controller.ImageSource)...)
 	for _, bridged := range substrate.BridgeProviders(catalog, request.Placement.Machine, request.Controller.Address) {
 		if bridged != provider {
-			requires = append(requires, reconciliation.ObjectRef{Kind: HostKind, Object: bridged})
+			requires = append(requires, reconciliation.ObjectRef{Kind: HostKind, Object: bridged, Family: substrate.HostFamily})
 		}
 	}
 	return requires

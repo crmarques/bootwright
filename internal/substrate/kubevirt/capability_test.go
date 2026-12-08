@@ -97,7 +97,7 @@ func TestPlansAProofBlockAndAMachineBlockThatRequiresIt(t *testing.T) {
 			t.Fatalf("machine plan = %+v, %v", plan, err)
 		}
 		definition := plan.Definitions[0]
-		if definition.Stage != reconciliation.StageMachines || !slices.Equal(definition.Requires, []reconciliation.ObjectRef{{Kind: HostKind, Object: "lab-kubevirt"}}) ||
+		if definition.Stage != reconciliation.StageMachines || !slices.Equal(definition.Requires, []reconciliation.ObjectRef{{Kind: HostKind, Object: "lab-kubevirt", Family: "substrate-host"}}) ||
 			!slices.Equal(definition.Consumes, consumes) || len(plan.Reservations) != 0 || !slices.Equal(plan.Secrets, []string{"host-kubeconfig"}) {
 			t.Fatalf("%s definition = %+v", verb, definition)
 		}

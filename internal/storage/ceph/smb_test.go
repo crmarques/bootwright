@@ -106,13 +106,14 @@ func smbPlan(t *testing.T, catalog api.Catalog) reconciliation.Plan {
 	seen := map[reconciliation.ObjectRef]bool{}
 	for _, definition := range slices.Clone(definitions) {
 		for _, ref := range definition.Requires {
+			ref := reconciliation.ObjectRef{Kind: ref.Kind, Object: ref.Object}
 			if (ref.Kind == string(api.Machine) || ref.Kind == "MachineInstallProfile") && !seen[ref] {
 				seen[ref] = true
 				definitions = append(definitions, reconciliation.BlockDefinition{ID: strings.ToLower(ref.Kind) + "-" + ref.Object, Description: "synthetic " + ref.Object, Stage: reconciliation.StageMachines, Kind: ref.Kind, Object: ref.Object, Implementation: "synthetic", ContentDigest: strings.Repeat("f", 64), Request: json.RawMessage(`{}`)})
 			}
 		}
 	}
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
+	plan, err := familyPlan(reconciliation.Apply, definitions)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
@@ -318,13 +319,13 @@ func TestSMBBlocksOrderAuthThenClusterThenShare(t *testing.T) {
 }
 
 func TestSMBShareRequiresItsSubvolumeOrFilesystemBlock(t *testing.T) {
-	smbCluster := reconciliation.ObjectRef{Kind: string(api.CephSMBResource), Object: "smb-files"}
+	smbCluster := reconciliation.ObjectRef{Kind: string(api.CephSMBResource), Object: "smb-files", Family: SMBFamily}
 	for name, test := range map[string]struct {
 		share api.Object
 		want  reconciliation.ObjectRef
 	}{
-		"subvolume":  {smbDocs(), reconciliation.ObjectRef{Kind: string(api.CephSubvolume), Object: "docs"}},
-		"filesystem": {smbDocs("filesystemRef", "files"), reconciliation.ObjectRef{Kind: string(api.CephFilesystem), Object: "files"}},
+		"subvolume":  {smbDocs(), reconciliation.ObjectRef{Kind: string(api.CephSubvolume), Object: "docs", Family: CoreFamily}},
+		"filesystem": {smbDocs("filesystemRef", "files"), reconciliation.ObjectRef{Kind: string(api.CephFilesystem), Object: "files", Family: CoreFamily}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			catalog := smbCatalog(t, subvolumeOf(), smbUsers(), smbFiles(requestMap("label", "mon", "count", 2)), test.share)
@@ -333,6 +334,7 @@ func TestSMBShareRequiresItsSubvolumeOrFilesystemBlock(t *testing.T) {
 			slices.SortFunc(want, func(a, b reconciliation.ObjectRef) int {
 				return strings.Compare(a.Kind+"/"+a.Object, b.Kind+"/"+b.Object)
 			})
+			want = append(want, clusterNeed("example", RootFacet), clusterNeed("example", ImageFamily), clusterNeed("example", SettingsFacet))
 			if !slices.Equal(share.Requires, want) {
 				t.Fatalf("the share requires %v, want %v", share.Requires, want)
 			}
@@ -347,12 +349,12 @@ func TestSMBBlocksDependOnSettingsBlockByID(t *testing.T) {
 		t.Fatalf("planned %d SMB blocks", len(definitions))
 	}
 	for id, d := range definitions {
-		if !slices.Equal(d.Dependencies, []string{"ceph-cluster-example", "ceph-image-example", "ceph-settings-example"}) {
+		if len(d.Dependencies) != 0 {
 			t.Errorf("%s depends on %v", id, d.Dependencies)
 		}
-		for _, ref := range d.Requires {
-			if ref.Kind == string(api.CephCluster) {
-				t.Errorf("%s requires CephCluster %s", id, ref.Object)
+		for _, need := range []reconciliation.ObjectRef{clusterNeed("example", RootFacet), clusterNeed("example", ImageFamily), clusterNeed("example", SettingsFacet)} {
+			if !slices.Contains(d.Requires, need) {
+				t.Errorf("%s does not need %+v", id, need)
 			}
 		}
 		if d.Stage != reconciliation.StageClusters || len(d.Exclusive) != 0 || d.Kind != string(api.CephSMBResource) || d.Implementation != SMBImplementation || d.ContentDigest != SMBContentDigest() {

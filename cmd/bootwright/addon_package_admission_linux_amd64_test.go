@@ -44,7 +44,7 @@ func planAddOns(t *testing.T, state *compilation.State, name string) []reconcili
 		if err != nil {
 			t.Fatalf("a configuration that validated does not plan: %+v", diagnostics.Of(err))
 		}
-		definitions = append(definitions, contribution.Definitions...)
+		definitions = append(definitions, familied(binding, contribution.Definitions)...)
 	}
 	return definitions
 }

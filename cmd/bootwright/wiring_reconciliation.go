@@ -295,11 +295,11 @@ func kubevirtHostRequirements(registry addons.Registry) kubevirt.HostRequirement
 			}
 			provided = provided || (slices.Contains(member.Package.Provides, "kubevirt") && member.Package.Descriptor == "")
 			if !member.Package.Last {
-				requires = append(requires, reconciliation.ObjectRef{Kind: instance.Kind, Object: cluster + "." + member.Package.Name})
+				requires = append(requires, reconciliation.ObjectRef{Kind: instance.Kind, Object: cluster + "." + member.Package.Name, Family: instance.Family})
 			}
 		}
 		if host, found := catalog.Find(api.OpenShiftCluster, cluster); found && host.Spec().Get("networking", "secondaryNetworks").Len() != 0 {
-			requires = append(requires, reconciliation.ObjectRef{Kind: networking.Kind, Object: cluster})
+			requires = append(requires, reconciliation.ObjectRef{Kind: networking.Kind, Object: cluster, Family: networking.Family})
 		}
 		return requires, provided
 	}
@@ -334,9 +334,9 @@ func buildCapabilitiesWith(clock systemClock, controller controllerDependencies,
 		remote = enrollment[0]
 	}
 	resolver := capabilityResolver{{
-		kind: networking.Kind, implementation: networking.Implementation, family: "cluster-network", capability: networking.New(runner, packages.Builtin()),
+		kind: networking.Kind, implementation: networking.Implementation, family: networking.Family, capability: networking.New(runner, packages.Builtin()),
 	}, {
-		kind: instance.Kind, implementation: instance.Implementation, family: "addon-instance", capability: instance.New(runner, packages.Builtin(), addonFacts),
+		kind: instance.Kind, implementation: instance.Implementation, family: instance.Family, capability: instance.New(runner, packages.Builtin(), addonFacts),
 	}, {
 		kind: clients.Kind, implementation: clients.Implementation, family: "controller-prerequisites",
 		capability: clients.New(controller.Tools, controller.StagePackages, controller.Setup, controller.ClientInstaller).WithHostPrerequisites(controllerHostFirewalls),
@@ -352,10 +352,10 @@ func buildCapabilitiesWith(clock systemClock, controller controllerDependencies,
 		kind: kubevirt.MachineKind, implementation: kubevirt.MachineImplementation, family: substrate.MachineFamily,
 		capability: kubevirt.NewMachine(runner),
 	}, {
-		kind: kubevirt.HostKind, implementation: kubevirt.HostImplementation, family: "substrate-host",
+		kind: kubevirt.HostKind, implementation: kubevirt.HostImplementation, family: substrate.HostFamily,
 		capability: kubevirt.NewHost(runner, kubevirtHostRequirements(packages.Builtin())).WithAuthoredProviders(kubevirtAuthoredProviders(packages.Builtin())),
 	}, {
-		kind: installation.TreeKind, implementation: installation.TreeImplementation, family: "os-package-tree",
+		kind: installation.TreeKind, implementation: installation.TreeImplementation, family: installation.TreeFamily,
 		capability: installation.NewTree(runner).WithMedia(records),
 	}, {
 		kind: installation.Kind, implementation: physicalerase.EraseImplementation, family: installation.EraseFamily,
@@ -377,26 +377,26 @@ func buildCapabilitiesWith(clock systemClock, controller controllerDependencies,
 		kind: installation.Kind, implementation: hostfirewall.FirewallImplementation, family: hostfirewall.FirewallFamily,
 		capability: hostfirewall.New(runner).WithHostPorts(hostPortRequirements),
 	}, {
-		kind: libvirt.HostKind, implementation: libvirt.HostImplementation, family: "substrate-host",
+		kind: libvirt.HostKind, implementation: libvirt.HostImplementation, family: substrate.HostFamily,
 		capability: libvirt.NewHost(runner).WithHostPrerequisites(providerHostFirewall),
 	}, {
-		kind: agentinstall.Kind, implementation: agentinstall.MediaImplementation, family: "cluster-media",
+		kind: agentinstall.Kind, implementation: agentinstall.MediaImplementation, family: agentinstall.MediaFamily,
 		capability: agentinstall.NewMedia(runner, material.AuthorizedKey).WithIdentities(provedIdentities{}),
 	}, {
-		kind: agentinstall.Kind, implementation: agentinstall.InstallImplementation, family: "cluster-install",
+		kind: agentinstall.Kind, implementation: agentinstall.InstallImplementation, family: agentinstall.InstallFamily,
 		capability: agentinstall.NewInstall(runner).WithPasswordHash(material.BcryptPassword).WithIdentities(provedIdentities{}).WithHostAccess(kubevirt.NewLender(runner)).WithLinuxPreflight(diskdiscovery.ProveAgentRoot),
 	}}
 	for _, kind := range []api.Kind{api.CephCluster, api.CephPlacementPolicy, api.CephPool, api.CephRBDImage, api.CephFilesystem, api.CephSubvolume, api.CephClient, api.CephObjectGateway, api.CephObjectUser, api.CephObjectBucket, api.CephNFSExport, api.CephNVMeoFSubsystem} {
-		resolver = append(resolver, boundCapability{kind: string(kind), implementation: ceph.Implementation, family: "storage-core", capability: ceph.New(kind, runner).WithProofs(cephDependencyProofs{})})
+		resolver = append(resolver, boundCapability{kind: string(kind), implementation: ceph.Implementation, family: ceph.CoreFamily, capability: ceph.New(kind, runner).WithProofs(cephDependencyProofs{})})
 	}
-	resolver = append(resolver, boundCapability{kind: string(api.CephCluster), implementation: ceph.ImageImplementation, family: "storage-image", capability: ceph.NewImage(runner).WithRoute(clients.ProvedEgress)})
-	resolver = append(resolver, boundCapability{kind: string(api.CephConsumer), implementation: ceph.ConsumerImplementation, family: "storage-consumer", capability: ceph.NewConsumer(runner).WithProofs(cephDependencyProofs{})})
-	resolver = append(resolver, boundCapability{kind: string(api.CephCluster), implementation: ceph.HostImplementation, family: "storage-host", capability: ceph.NewHost(runner).WithProofs(cephDependencyProofs{})})
+	resolver = append(resolver, boundCapability{kind: string(api.CephCluster), implementation: ceph.ImageImplementation, family: ceph.ImageFamily, capability: ceph.NewImage(runner).WithRoute(clients.ProvedEgress)})
+	resolver = append(resolver, boundCapability{kind: string(api.CephConsumer), implementation: ceph.ConsumerImplementation, family: ceph.ConsumerFamily, capability: ceph.NewConsumer(runner).WithProofs(cephDependencyProofs{})})
+	resolver = append(resolver, boundCapability{kind: string(api.CephCluster), implementation: ceph.HostImplementation, family: ceph.HostFamily, capability: ceph.NewHost(runner).WithProofs(cephDependencyProofs{})})
 	resolver = append(resolver, boundCapability{kind: string(api.CephCluster), implementation: ceph.PhysicalRetirementImplementation, family: ceph.PhysicalRetirementFamily,
 		capability: ceph.NewPhysicalRetirement().WithProofs(cephDependencyProofs{}).WithErasureProofs(physicalCephEraseProof).WithUninstalledProofs(physicalerase.PhysicalEraseUnstarted)})
-	resolver = append(resolver, boundCapability{kind: string(api.CephSMBResource), implementation: ceph.SMBImplementation, family: "storage-smb", capability: ceph.NewSMB(runner).WithProofs(cephDependencyProofs{})})
-	resolver = append(resolver, boundCapability{kind: string(api.CephSignOn), implementation: ceph.SignOnImplementation, family: "storage-signon", capability: ceph.NewSignOn(runner).WithProofs(cephDependencyProofs{})})
-	resolver = append(resolver, boundCapability{kind: string(api.CephReplication), implementation: ceph.ReplicationImplementation, family: "storage-replication", capability: ceph.NewReplication(runner).WithProofs(cephDependencyProofs{})})
+	resolver = append(resolver, boundCapability{kind: string(api.CephSMBResource), implementation: ceph.SMBImplementation, family: ceph.SMBFamily, capability: ceph.NewSMB(runner).WithProofs(cephDependencyProofs{})})
+	resolver = append(resolver, boundCapability{kind: string(api.CephSignOn), implementation: ceph.SignOnImplementation, family: ceph.SignOnFamily, capability: ceph.NewSignOn(runner).WithProofs(cephDependencyProofs{})})
+	resolver = append(resolver, boundCapability{kind: string(api.CephReplication), implementation: ceph.ReplicationImplementation, family: ceph.ReplicationFamily, capability: ceph.NewReplication(runner).WithProofs(cephDependencyProofs{})})
 	for _, definition := range managedServiceDefinitions() {
 		resolver = append(resolver, boundCapability{
 			kind: string(definition.Kind), implementation: definition.Implementation, family: managedservice.Family,

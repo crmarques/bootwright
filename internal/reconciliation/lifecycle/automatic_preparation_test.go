@@ -57,7 +57,7 @@ func (c automaticCapability) Plan(ctx context.Context, input PlanInput) (Capabil
 	return p, nil
 }
 func automaticHarness(t *testing.T) *harness {
-	return automaticHarnessFor(t, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: "inventory"})
+	return automaticHarnessFor(t, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: "inventory", Family: reconciliation.EveryBlock})
 }
 
 func automaticHarnessFor(t *testing.T, inventory reconciliation.ObjectRef) *harness {
@@ -186,7 +186,7 @@ func TestAutomaticPreparationRequiresConfirmationAndResumesFrozenScope(t *testin
 
 func TestScopedPreparationPreservesClusterMachineOwnershipAcrossPhases(t *testing.T) {
 	t.Parallel()
-	h := automaticHarnessFor(t, reconciliation.ObjectRef{Kind: string(api.Machine), Object: "example-node"})
+	h := automaticHarnessFor(t, reconciliation.ObjectRef{Kind: string(api.Machine), Object: "example-node", Family: reconciliation.EveryBlock})
 	controller := api.MapValue(api.FieldValue{Name: "machineRef", Value: api.StringValue("controller")})
 	spec := api.MapValue(api.FieldValue{Name: "topology", Value: api.MapValue(api.FieldValue{
 		Name: "nodes", Value: api.ListValue(api.MapValue(api.FieldValue{Name: "machineRef", Value: api.StringValue("example-node")})),

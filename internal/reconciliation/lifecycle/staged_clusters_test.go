@@ -20,7 +20,7 @@ func ownedClusterBlock(id string, kind api.Kind, object string, dependencies ...
 func clusterAddOn(id, cluster string, dependencies ...string) reconciliation.BlockDefinition {
 	block := stagedDefinition(id, reconciliation.StageAddOns, dependencies...)
 	block.Object = cluster + "." + id
-	block.Requires = []reconciliation.ObjectRef{{Kind: string(api.OpenShiftCluster), Object: cluster}}
+	block.Requires = []reconciliation.ObjectRef{{Kind: string(api.OpenShiftCluster), Object: cluster, Family: reconciliation.EveryBlock}}
 	return block
 }
 

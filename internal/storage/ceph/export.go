@@ -8,6 +8,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -172,14 +173,13 @@ func (c ConsumerCapability) Plan(ctx context.Context, input lifecycle.PlanInput)
 		if err := exportMonitoring(catalog, cluster, &r); err != nil {
 			return plan, err
 		}
-		requires := []reconciliation.ObjectRef{{Kind: string(api.CephCluster), Object: r.Cluster}, {Kind: string(api.CephPool), Object: refs.Get("rbdPoolRef").Text()}, {Kind: string(api.CephFilesystem), Object: r.Filesystem}}
+		requires := []reconciliation.ObjectRef{{Kind: string(api.CephCluster), Object: r.Cluster, Family: reconciliation.EveryBlock}, {Kind: string(api.CephPool), Object: refs.Get("rbdPoolRef").Text(), Family: CoreFamily}, {Kind: string(api.CephFilesystem), Object: r.Filesystem, Family: CoreFamily}}
 		units, err := monitoringUnits(cluster)
 		if err != nil {
 			return plan, err
 		}
-		dependencies := []string{}
 		for _, unit := range units {
-			dependencies = append(dependencies, ServiceUnitBlockID(r.Cluster, unit))
+			requires = append(requires, clusterNeed(r.Cluster, UnitFacet(unit)))
 		}
 		if name := refs.Get("objectGatewayRef").Text(); name != "" {
 			gateway, _ := catalog.Find(api.CephObjectGateway, name)
@@ -187,9 +187,9 @@ func (c ConsumerCapability) Plan(ctx context.Context, input lifecycle.PlanInput)
 			if err != nil {
 				return plan, err
 			}
-			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephObjectGateway), Object: name, Field: "spec.dataFoundation.objectGatewayRef"})
+			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephObjectGateway), Object: name, Family: CoreFamily, Field: "spec.dataFoundation.objectGatewayRef"})
 			for _, dns := range catalog.OfKind(api.DNSServer) {
-				requires = append(requires, reconciliation.ObjectRef{Kind: string(api.DNSServer), Object: dns.Name(), Field: "spec.dataFoundation.objectGatewayRef"})
+				requires = append(requires, reconciliation.ObjectRef{Kind: string(api.DNSServer), Object: dns.Name(), Family: infrastructureservices.ManagedServiceFamily, Field: "spec.dataFoundation.objectGatewayRef"})
 			}
 			if r.Gateway.CertificateRef != "" {
 				plan.Secrets = append(plan.Secrets, r.Gateway.CertificateRef)
@@ -209,7 +209,7 @@ func (c ConsumerCapability) Plan(ctx context.Context, input lifecycle.PlanInput)
 			removal := retiringRemoval(consumerRetiring(r))
 			impacts, consumes = removal.Impacts, removal.Consumes
 		}
-		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: ConsumerBlockID(obj.Name()), Description: impacts[0], Stage: reconciliation.StageClusters, Kind: string(api.CephConsumer), Object: obj.Name(), Implementation: ConsumerImplementation, ContentDigest: ConsumerContentDigest(), Request: canonical, Requires: requires, Dependencies: dependencies, Exclusive: exclusiveFor("consumer", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster), Impacts: impacts, Consumes: consumes})
+		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: ConsumerBlockID(obj.Name()), Description: impacts[0], Stage: reconciliation.StageClusters, Kind: string(api.CephConsumer), Object: obj.Name(), Implementation: ConsumerImplementation, ContentDigest: ConsumerContentDigest(), Request: canonical, Requires: requires, Dependencies: []string{}, Exclusive: exclusiveFor("consumer", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster), Impacts: impacts, Consumes: consumes})
 		plan.Secrets = append(plan.Secrets, r.HostSecretRefs...)
 	}
 	slices.Sort(plan.Secrets)

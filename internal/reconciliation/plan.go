@@ -45,12 +45,66 @@ type Group struct {
 	Machines    []string `json:"machines"`
 }
 
-// ObjectRef is one required realization on a declared API object.
+// ObjectRef is one need: the provision Family names on a declared API object.
 type ObjectRef struct {
 	Kind   string
 	Object string
 	Family string
 	Field  string
+}
+
+const EveryBlock = "every-block"
+
+type Provision struct {
+	Kind   string
+	Object string
+	Name   string
+	Unique bool
+}
+
+type Provisions map[ObjectRef][]string
+
+func ProvisionsOf(definitions []BlockDefinition) Provisions {
+	provisions := Provisions{}
+	for _, definition := range definitions {
+		provisions.add(ObjectRef{Kind: definition.Kind, Object: definition.Object}, definition.ID)
+		provisions.add(ObjectRef{Kind: definition.Kind, Object: definition.Object, Family: EveryBlock}, definition.ID)
+		if definition.Family != "" {
+			provisions.add(ObjectRef{Kind: definition.Kind, Object: definition.Object, Family: definition.Family}, definition.ID)
+		}
+		for _, provision := range definition.Provides {
+			provisions.add(ObjectRef{Kind: provision.Kind, Object: provision.Object, Family: provision.Name}, definition.ID)
+		}
+	}
+	return provisions
+}
+
+func (p Provisions) add(reference ObjectRef, id string) {
+	if !slices.Contains(p[reference], id) {
+		p[reference] = append(p[reference], id)
+	}
+}
+
+func uniqueProvisions(definitions []BlockDefinition) error {
+	providers, unique := map[ObjectRef][]string{}, map[ObjectRef]bool{}
+	for _, definition := range definitions {
+		for _, provision := range definition.Provides {
+			reference := ObjectRef{Kind: provision.Kind, Object: provision.Object, Family: provision.Name}
+			if !slices.Contains(providers[reference], definition.ID) {
+				providers[reference] = append(providers[reference], definition.ID)
+			}
+			unique[reference] = unique[reference] || provision.Unique
+			if ids := providers[reference]; unique[reference] && len(ids) > 1 {
+				return planError("lifecycle blocks " + ids[0] + " and " + ids[1] + " both provide " + provision.Name + " of " + provision.Kind + "/" + provision.Object + ", which only one block may provide")
+			}
+		}
+	}
+	return nil
+}
+
+func (p Provisions) Providers(need ObjectRef) ([]string, bool) {
+	ids, found := p[ObjectRef{Kind: need.Kind, Object: need.Object, Family: need.Family}]
+	return ids, found
 }
 
 func (r ObjectRef) Names(other ObjectRef) bool {
@@ -71,6 +125,7 @@ type BlockDefinition struct {
 	Prerequisites []string    `json:"prerequisites,omitempty"`
 	ClusterOwners []string    `json:"clusterOwners,omitempty"`
 	Family        string      `json:"-"`
+	Provides      []Provision `json:"-"`
 	// Exclusive names host resources this block does not share while it runs.
 	// Two blocks that name one key never run at the same time, even when the
 	// graph would allow it, because the graph orders what one block needs from
@@ -456,23 +511,17 @@ func ResolveRequirements(definitions []BlockDefinition) ([]BlockDefinition, erro
 }
 
 func ResolveRequirementsBeside(definitions []BlockDefinition, external func(ObjectRef) bool) ([]BlockDefinition, []ObjectRef, error) {
-	realized := map[ObjectRef][]string{}
-	for _, definition := range definitions {
-		reference := ObjectRef{Kind: definition.Kind, Object: definition.Object}
-		realized[reference] = append(realized[reference], definition.ID)
-		if definition.Family != "" {
-			reference.Family = definition.Family
-			realized[reference] = append(realized[reference], definition.ID)
-		}
+	if err := uniqueProvisions(definitions); err != nil {
+		return nil, nil, err
 	}
+	realized := ProvisionsOf(definitions)
 	resolved := make([]BlockDefinition, 0, len(definitions))
 	var outside []ObjectRef
 	for _, definition := range definitions {
 		dependencies := slices.Clone(definition.Dependencies)
 		for _, requirement := range definition.Requires {
-			target := ObjectRef{Kind: requirement.Kind, Object: requirement.Object, Family: requirement.Family}
-			blocks, found := realized[target]
-			if reference := (ObjectRef{Kind: target.Kind, Object: target.Object}); !found && external != nil && external(reference) {
+			blocks, found := realized.Providers(requirement)
+			if reference := (ObjectRef{Kind: requirement.Kind, Object: requirement.Object}); !found && external != nil && external(reference) {
 				if !slices.Contains(outside, reference) {
 					outside = append(outside, reference)
 				}
@@ -480,7 +529,7 @@ func ResolveRequirementsBeside(definitions []BlockDefinition, external func(Obje
 			}
 			if !found {
 				subject := requirement.Kind + "/" + requirement.Object
-				if requirement.Family != "" {
+				if requirement.Family != "" && requirement.Family != EveryBlock {
 					subject += " from its " + requirement.Family + " family"
 				}
 				if requirement.Field != "" {
@@ -496,7 +545,7 @@ func ResolveRequirementsBeside(definitions []BlockDefinition, external func(Obje
 		}
 		slices.Sort(dependencies)
 		definition.Dependencies = slices.Compact(dependencies)
-		definition.Requires, definition.Family = nil, ""
+		definition.Requires, definition.Family, definition.Provides = nil, "", nil
 		resolved = append(resolved, definition)
 	}
 	slices.SortFunc(outside, func(a, b ObjectRef) int {
@@ -964,7 +1013,7 @@ func uniqueSorted(values []string) bool {
 }
 
 func clone(definition BlockDefinition) BlockDefinition {
-	definition.Requires, definition.Family = nil, ""
+	definition.Requires, definition.Family, definition.Provides = nil, "", nil
 	definition.Dependencies = slices.Clone(definition.Dependencies)
 	definition.Prerequisites = slices.Clone(definition.Prerequisites)
 	definition.Exclusive = slices.Clone(definition.Exclusive)

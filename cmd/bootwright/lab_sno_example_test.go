@@ -246,7 +246,7 @@ func TestLabSNOExamplePlansTheWholeGraph(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s plan: %v", binding.Kind, err)
 		}
-		definitions = append(definitions, contribution.Definitions...)
+		definitions = append(definitions, familied(binding, contribution.Definitions)...)
 		claims = append(claims, contribution.Reservations...)
 	}
 	requireCanonicalReservations(t, claims)

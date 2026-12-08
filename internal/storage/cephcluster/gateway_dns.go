@@ -10,6 +10,8 @@ import (
 	"github.com/crmarques/bootwright/internal/machine"
 )
 
+const ConsumerFamily = "storage-consumer"
+
 type GatewayRecord struct {
 	Name      string
 	Addresses []string

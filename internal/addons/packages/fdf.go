@@ -74,7 +74,7 @@ func renderFDF(i addons.Instance) (addons.Rendered, error) {
 	storage := object("ocs.openshift.io/v1", "StorageCluster", namespace, name, spec)
 	r := addons.Rendered{After: []co.Phase{{Gate: []co.Check{crd("storageclusters.ocs.openshift.io")}, Secrets: []co.SecretPlacement{{Produced: &co.ProducedRef{Kind: "CephConsumer", Object: c.CephConsumerRef, Output: "external-details"}, ProducedKey: "external_cluster_details", Namespace: namespace, Name: "rook-ceph-external-cluster-details", Type: "Opaque"}}, Objects: []co.Object{storage}}}, Checks: []co.Check{{StatusPhase: &co.PhaseCheck{Ref: storage.Ref, Values: []string{"Ready"}}}, condition("ocs.openshift.io/v1", "StorageCluster", namespace, name, "ReconcileComplete"), {StatusPhase: &co.PhaseCheck{Ref: co.Ref{APIVersion: "noobaa.io/v1alpha1", Kind: "NooBaa", Namespace: namespace, Name: "noobaa", Namespaced: true}, Values: []string{"Ready"}}}}}
 	for _, use := range consumesFDF(i.Config) {
-		r.Requires = append(r.Requires, reconciliation.ObjectRef{Kind: string(api.CephConsumer), Object: use.Name})
+		r.Requires = append(r.Requires, reconciliation.ObjectRef{Kind: string(api.CephConsumer), Object: use.Name, Family: "storage-consumer"})
 	}
 	if !c.MultiCloudGateway {
 		r.Checks = r.Checks[:2]

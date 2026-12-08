@@ -18,6 +18,8 @@ const Kind = "OpenShiftCluster"
 const (
 	MediaImplementation   = "cluster-media-agent-v1"
 	InstallImplementation = "cluster-install-agent-v1"
+	MediaFamily           = "cluster-media"
+	InstallFamily         = "cluster-install"
 )
 
 const (

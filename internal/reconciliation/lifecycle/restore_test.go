@@ -570,7 +570,7 @@ func TestARestoreRefusesAStepNoStagedDestroyTookBack(t *testing.T) {
 	removal, _ := currentRecord(t, h)
 	install := definition("os-install-v1-kept")
 	install.Kind, install.Object, install.Implementation, install.Stage = "Machine", "kept", "os-install-v1", reconciliation.StageMachines
-	install.Dependencies = []string{"machine-first-v1-kept"}
+	install.Requires = []reconciliation.ObjectRef{{Kind: "Machine", Object: "kept", Family: "substrate-machine"}}
 	installs.definitions = []reconciliation.BlockDefinition{install}
 	if preview, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName}); err != nil || preview.Verb != "destroy" || preview.Restores != "" {
 		t.Fatalf("the preview over a new step reads %+v (%v)", preview, err)

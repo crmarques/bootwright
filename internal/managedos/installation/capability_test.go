@@ -112,10 +112,10 @@ func TestPlanRequiresTheMachineAndEveryServiceItUses(t *testing.T) {
 	plan, _ := New(nil).WithMedia(labMedia()).Plan(context.Background(), planInput(reconciliation.Apply))
 	want := []reconciliation.ObjectRef{
 		{Kind: "Machine", Object: "rhel-01", Family: substrate.MachineFamily},
-		{Kind: "ArtifactServer", Object: "lab-artifacts"},
-		{Kind: "DNSServer", Object: "lab-dns"},
-		{Kind: "NTPServer", Object: "lab-ntp"},
-		{Kind: TreeKind, Object: "rhel-9-8"},
+		{Kind: "ArtifactServer", Object: "lab-artifacts", Family: reconciliation.EveryBlock},
+		{Kind: "DNSServer", Object: "lab-dns", Family: "managed-service"},
+		{Kind: "NTPServer", Object: "lab-ntp", Family: "managed-service"},
+		{Kind: TreeKind, Object: "rhel-9-8", Family: TreeFamily},
 	}
 	if !slices.Equal(plan.Definitions[0].Requires, want) {
 		t.Fatalf("requires = %v", plan.Definitions[0].Requires)
@@ -181,7 +181,7 @@ func TestTwoInstallationsShareOneMediaClaim(t *testing.T) {
 		if len(definition.Exclusive) != 0 {
 			t.Fatalf("machine held shared tree: %v", definition.Exclusive)
 		}
-		if !slices.Contains(definition.Requires, reconciliation.ObjectRef{Kind: TreeKind, Object: "rhel-9-8"}) {
+		if !slices.Contains(definition.Requires, reconciliation.ObjectRef{Kind: TreeKind, Object: "rhel-9-8", Family: TreeFamily}) {
 			t.Fatalf("missing tree dependency: %v", definition.Requires)
 		}
 	}

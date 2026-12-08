@@ -658,6 +658,7 @@ func contractExampleOf(t *testing.T, resolver capabilityResolver, runner *contra
 		if err != nil {
 			t.Fatalf("%s: %s/%s refuses to plan it: %+v", name, binding.Kind, binding.Implementation, diagnostics.Of(err))
 		}
+		contribution.Definitions = familied(binding, contribution.Definitions)
 		example.plans[contractIdentity(binding)] = contribution
 		definitions = append(definitions, contribution.Definitions...)
 	}
@@ -2674,4 +2675,14 @@ func contractApplies(row contractRow, property string) bool {
 		return row.synthetic == ""
 	}
 	return true
+}
+
+// familied stamps each definition with its binding's family, as the engine
+// does before it resolves needs.
+func familied(binding lifecycle.CapabilityBinding, definitions []reconciliation.BlockDefinition) []reconciliation.BlockDefinition {
+	definitions = slices.Clone(definitions)
+	for index := range definitions {
+		definitions[index].Family = binding.Family
+	}
+	return definitions
 }

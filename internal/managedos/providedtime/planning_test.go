@@ -65,7 +65,7 @@ func TestProvidedTimePlansTheFrozenAddressesInOrderForAnExternalAndAManagedServe
 	definition := plan.Definitions[0]
 	requires := []reconciliation.ObjectRef{
 		{Kind: string(api.Machine), Object: "witness", Family: machine.HardwareFamily},
-		{Kind: string(api.NTPServer), Object: "clock"},
+		{Kind: string(api.NTPServer), Object: "clock", Family: "managed-service"},
 	}
 	if definition.ID != "os-time-witness" || definition.Stage != reconciliation.StageMachines ||
 		definition.Family != machine.ProvidedTimeFamily || !slices.Equal(definition.Requires, requires) {

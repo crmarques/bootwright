@@ -90,7 +90,7 @@ func (c HostCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 			Groups:         hostGroups(input.Verb, request),
 			Kind:           HostKind,
 			Object:         request.Identity.Object,
-			Family:         "substrate-host",
+			Family:         substrate.HostFamily,
 			Implementation: HostImplementation,
 			ContentDigest:  digest,
 			Request:        canonical,
@@ -106,7 +106,7 @@ func (c HostCapability) hostRequires(catalog api.Catalog, request HostRequest) [
 	if request.HostCluster == "" {
 		return nil
 	}
-	requires := []reconciliation.ObjectRef{{Kind: clusterKind, Object: request.HostCluster}}
+	requires := []reconciliation.ObjectRef{{Kind: clusterKind, Object: request.HostCluster, Family: reconciliation.EveryBlock}}
 	if c.requirements != nil {
 		blocks, _ := c.requirements(catalog, request.HostCluster)
 		requires = append(requires, blocks...)
@@ -395,7 +395,7 @@ func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 			ID:             request.Identity.Block,
 			Description:    machineDescription(input.Verb, request),
 			Stage:          reconciliation.StageMachines,
-			Requires:       []reconciliation.ObjectRef{{Kind: HostKind, Object: request.Provider}},
+			Requires:       []reconciliation.ObjectRef{{Kind: HostKind, Object: request.Provider, Family: substrate.HostFamily}},
 			Impacts:        machineImpacts(input.Verb, request),
 			Groups:         machineGroups(input.Verb, request),
 			Kind:           MachineKind,

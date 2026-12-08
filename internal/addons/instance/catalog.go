@@ -1,6 +1,7 @@
 package instance
 
 import (
+	"github.com/crmarques/bootwright/internal/addons"
 	"github.com/crmarques/bootwright/internal/addons/clusterobjects"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -8,6 +9,7 @@ import (
 const (
 	Kind            = "ClusterAddonBinding"
 	Implementation  = "addon-instance-v1"
+	Family          = addons.InstanceFamily
 	RequestVersion  = "addon-instance-request-v1"
 	EvidenceVersion = "addon-instance-evidence-v1"
 )

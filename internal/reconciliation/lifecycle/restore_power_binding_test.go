@@ -218,7 +218,7 @@ func TestAStagedDestroysRebindReachesTheKeptMachinesPowerThroughTheRestoreAndThe
 	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound staged destroy: %+v", diagnostics.Of(err))
 	}
-	h.capability.definitions[1].Dependencies = []string{"base", "node-a"}
+	h.capability.definitions[1].Dependencies, h.capability.definitions[1].Requires = []string{"base"}, []reconciliation.ObjectRef{{Kind: "Machine", Object: "node-a", Family: "substrate-machine"}}
 	machine.read()
 	restoreWith(t, h)
 	if got := machine.read(); !allOf(got, "second") {
@@ -246,7 +246,7 @@ func TestARestoreRebindsTheAccessCredentialOfAKeptMachineItProvesOff(t *testing.
 	applied, _ := durableOperation(t, h)
 	stagedDestroy(t, h, reconciliation.StageClusters)
 	h.binder.versions["bmc"] = "ver-2"
-	h.capability.definitions[1].Dependencies = []string{"base", "node-a"}
+	h.capability.definitions[1].Dependencies, h.capability.definitions[1].Requires = []string{"base"}, []reconciliation.ObjectRef{{Kind: "Machine", Object: "node-a", Family: "substrate-machine"}}
 	machine.read()
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound restore: %+v", diagnostics.Of(err))
@@ -408,7 +408,7 @@ func TestAnAdditiveApplyStartsAPredecessorNodeWithTheLineagesRebind(t *testing.T
 	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound staged destroy: %+v", diagnostics.Of(err))
 	}
-	h.capability.definitions[1].Dependencies = []string{"base", "node-a"}
+	h.capability.definitions[1].Dependencies, h.capability.definitions[1].Requires = []string{"base"}, []reconciliation.ObjectRef{{Kind: "Machine", Object: "node-a", Family: "substrate-machine"}}
 	restoreWith(t, h)
 	restoring, _ := currentRecord(t, h)
 	driven()
@@ -433,7 +433,7 @@ func TestAContinuedRestoreRebindsTheAccessCredentialOfAKeptMachine(t *testing.T)
 	completeApply(t, h)
 	applied, _ := durableOperation(t, h)
 	stagedDestroy(t, h, reconciliation.StageClusters)
-	h.capability.definitions[1].Dependencies = []string{"base", "node-a"}
+	h.capability.definitions[1].Dependencies, h.capability.definitions[1].Requires = []string{"base"}, []reconciliation.ObjectRef{{Kind: "Machine", Object: "node-a", Family: "substrate-machine"}}
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeFailed}}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 		t.Fatal("a restore whose added step failed reported success")

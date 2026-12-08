@@ -41,7 +41,7 @@ func TestThreeInstallationsHaveOneSharedPublication(t *testing.T) {
 	if block.Kind != TreeKind || block.Stage != reconciliation.StageMachines || len(block.Exclusive) != 1 {
 		t.Fatalf("publication: %+v", block)
 	}
-	if !slices.Contains(block.Requires, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: "lab-artifacts"}) {
+	if !slices.Contains(block.Requires, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: "lab-artifacts", Family: reconciliation.EveryBlock}) {
 		t.Fatal(block.Requires)
 	}
 	for _, reference := range block.Requires {
@@ -54,7 +54,7 @@ func TestThreeInstallationsHaveOneSharedPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, machine := range machines.Definitions {
-		if len(machine.Exclusive) != 0 || !slices.Contains(machine.Requires, reconciliation.ObjectRef{Kind: TreeKind, Object: block.Object}) {
+		if len(machine.Exclusive) != 0 || !slices.Contains(machine.Requires, reconciliation.ObjectRef{Kind: TreeKind, Object: block.Object, Family: TreeFamily}) {
 			t.Fatalf("consumer: %+v", machine)
 		}
 	}

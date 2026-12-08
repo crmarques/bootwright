@@ -3,6 +3,7 @@ package managedservice
 import (
 	"context"
 
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -13,7 +14,7 @@ type Runner interface {
 	Run(context.Context, lifecycle.RunRequest) (lifecycle.RunResult, error)
 }
 
-const Family = "managed-service"
+const Family = infrastructureservices.ManagedServiceFamily
 
 // Frozen is one kind's frozen request, and Frame what the shared lifecycle
 // reads of it: a kind keeps its own wire shape only where it truly differs.

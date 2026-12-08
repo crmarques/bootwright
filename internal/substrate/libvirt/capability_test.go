@@ -15,6 +15,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 type fakeRunner struct {
@@ -70,7 +71,7 @@ func TestMachinePlanRequiresItsProviderByObject(t *testing.T) {
 	if definition.ID != "machine-rhel-01" || definition.Stage != reconciliation.StageMachines {
 		t.Fatalf("definition = %+v", definition)
 	}
-	want := []reconciliation.ObjectRef{{Kind: "InfraProvider", Object: "lab-libvirt"}}
+	want := []reconciliation.ObjectRef{{Kind: "InfraProvider", Object: "lab-libvirt", Family: "substrate-host"}}
 	if !slices.Equal(definition.Requires, want) {
 		t.Fatalf("requires = %v", definition.Requires)
 	}
@@ -216,8 +217,8 @@ func TestAnEmulatedBMCBoundToABridgeRequiresTheProviderThatCreatesIt(t *testing.
 		}
 		return objects
 	}
-	own := reconciliation.ObjectRef{Kind: "InfraProvider", Object: "lab-libvirt"}
-	storage := reconciliation.ObjectRef{Kind: "InfraProvider", Object: "lab-storage"}
+	own := reconciliation.ObjectRef{Kind: "InfraProvider", Object: "lab-libvirt", Family: "substrate-host"}
+	storage := reconciliation.ObjectRef{Kind: "InfraProvider", Object: "lab-storage", Family: "substrate-host"}
 	for name, test := range map[string]struct {
 		bind  string
 		other []api.Object
@@ -250,6 +251,9 @@ func TestAnEmulatedBMCBoundToABridgeRequiresTheProviderThatCreatesIt(t *testing.
 			claimed, err := hardware.New(nil).Plan(context.Background(), input)
 			if err != nil {
 				t.Fatal(err)
+			}
+			for index := range hosts.Definitions {
+				hosts.Definitions[index].Family = substrate.HostFamily
 			}
 			apply, err := reconciliation.NewPlan(reconciliation.Apply, append(append(hosts.Definitions, machines.Definitions...), claimed.Definitions...))
 			if err != nil {

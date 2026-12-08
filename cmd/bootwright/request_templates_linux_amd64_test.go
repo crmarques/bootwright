@@ -73,7 +73,7 @@ func templatedRefusals(t *testing.T, example string, edits []exampleEdit, added 
 		if err != nil {
 			t.Fatalf("%s plan: %v", binding.Kind, diagnostics.Of(err))
 		}
-		definitions = append(definitions, contribution.Definitions...)
+		definitions = append(definitions, familied(binding, contribution.Definitions)...)
 	}
 	refused := map[string]string{}
 	for _, reported := range diagnostics.Of(lifecycle.RefuseTemplateDelimiters(example, definitions)) {

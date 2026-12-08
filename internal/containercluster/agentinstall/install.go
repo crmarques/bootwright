@@ -75,15 +75,11 @@ func (c InstallCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 			return lifecycle.CapabilityPlan{}, err
 		}
 		definition := reconciliation.BlockDefinition{
-			ID:          request.Identity.Block,
-			Description: installDescription(input.Verb, request),
-			Stage:       reconciliation.StageClusters,
-			// The image this block boots from is its own capability's, so the
-			// dependency is named rather than resolved from an API object:
-			// both blocks realize the same cluster.
-			Dependencies:   []string{MediaBlockID(request.Identity.Cluster)},
+			ID:             request.Identity.Block,
+			Description:    installDescription(input.Verb, request),
+			Stage:          reconciliation.StageClusters,
 			Exclusive:      controllerMediaKeys(request),
-			Requires:       installRequires(requirements[index]),
+			Requires:       append(installRequires(requirements[index]), reconciliation.ObjectRef{Kind: Kind, Object: request.Identity.Cluster, Family: MediaFamily}),
 			Impacts:        installImpacts(input.Verb, request),
 			Groups:         installGroups(input.Verb, request),
 			Kind:           Kind,
@@ -118,16 +114,16 @@ func (c InstallCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 func installRequires(needs Requirements) []reconciliation.ObjectRef {
 	var references []reconciliation.ObjectRef
 	for _, name := range needs.Machines {
-		references = append(references, reconciliation.ObjectRef{Kind: "Machine", Object: name})
+		references = append(references, reconciliation.ObjectRef{Kind: "Machine", Object: name, Family: reconciliation.EveryBlock})
 	}
 	for _, name := range needs.DNSServers {
-		references = append(references, reconciliation.ObjectRef{Kind: "DNSServer", Object: name})
+		references = append(references, reconciliation.ObjectRef{Kind: "DNSServer", Object: name, Family: infrastructureservices.ManagedServiceFamily})
 	}
 	for _, name := range needs.NTPServers {
-		references = append(references, reconciliation.ObjectRef{Kind: "NTPServer", Object: name})
+		references = append(references, reconciliation.ObjectRef{Kind: "NTPServer", Object: name, Family: infrastructureservices.ManagedServiceFamily})
 	}
 	for _, name := range needs.Proxies {
-		references = append(references, reconciliation.ObjectRef{Kind: "Proxy", Object: name})
+		references = append(references, reconciliation.ObjectRef{Kind: "Proxy", Object: name, Family: infrastructureservices.ManagedServiceFamily})
 	}
 	return references
 }

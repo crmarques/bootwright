@@ -188,7 +188,7 @@ func (c Capability) definition(verb reconciliation.Verb, object api.Object, requ
 		suffix, _ := zonePoolSuffix(request.Pool.Name)
 		id = GatewayPoolBlockID(object.Name(), suffix)
 	}
-	return reconciliation.BlockDefinition{ID: id, Description: description, Stage: reconciliation.StageClusters, Requires: requires, Dependencies: dependencies, Exclusive: exclusiveFor(request.Action, request), Throttle: ThrottleKey(request.Cluster), Impacts: impacts, Consumes: consumes, Kind: string(c.kind), Object: object.Name(), Implementation: Implementation, ContentDigest: ContentDigest(), Request: canonical}, nil
+	return reconciliation.BlockDefinition{ID: id, Description: description, Stage: reconciliation.StageClusters, Requires: requires, Dependencies: dependencies, Provides: coreProvisions(request), Exclusive: exclusiveFor(request.Action, request), Throttle: ThrottleKey(request.Cluster), Impacts: impacts, Consumes: consumes, Kind: string(c.kind), Object: object.Name(), Implementation: Implementation, ContentDigest: ContentDigest(), Request: canonical}, nil
 }
 
 var serializedFamilies = []string{"cluster", "consumer", "nvmeof", "replication"}
@@ -235,13 +235,13 @@ func placement(object api.Object, request Request) ([]reconciliation.ObjectRef, 
 	case "cluster":
 		dependencies = []string{ImageBlockID(request.Cluster)}
 		requires = append(requires, hostRequirements(request.Controller, request.Hosts...)...)
-		for _, host := range request.Hosts {
-			dependencies = append(dependencies, HostBlockID(request.Cluster, host.Machine))
-		}
 		slices.SortFunc(requires, func(a, b reconciliation.ObjectRef) int {
 			return strings.Compare(a.Kind+"/"+a.Object, b.Kind+"/"+b.Object)
 		})
 		requires = slices.Compact(requires)
+		if len(request.Hosts) != 0 {
+			requires = append(requires, clusterNeed(request.Cluster, HostFamily))
+		}
 	case "policy":
 		dependencies = []string{ClusterBlockID(request.Cluster)}
 	case "service":
@@ -254,51 +254,52 @@ func placement(object api.Object, request Request) ([]reconciliation.ObjectRef, 
 		}
 	case "pool":
 		if ref := object.Spec().Get("placementPolicyRef").Text(); ref != "" && object.Kind() == api.CephPool {
-			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephPlacementPolicy), Object: ref})
+			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephPlacementPolicy), Object: ref, Family: CoreFamily})
 		}
 	case "client":
 		requires = append(requires, clientRequires(*request.Client)...)
 	case "rbd":
-		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: request.RBD.Pool})
+		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: request.RBD.Pool, Family: CoreFamily})
 		if request.RBD.DataPool != "" {
-			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: request.RBD.DataPool})
+			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: request.RBD.DataPool, Family: CoreFamily})
 		}
 	case "filesystem":
 		for _, pool := range append([]string{request.Filesystem.MetadataPool}, request.Filesystem.DataPools...) {
-			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: pool})
+			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: pool, Family: CoreFamily})
 		}
 	case "subvolume":
-		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephFilesystem), Object: request.Subvolume.Filesystem})
+		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephFilesystem), Object: request.Subvolume.Filesystem, Family: CoreFamily})
 	case "nvmeof":
 		dependencies = append(dependencies, ServiceUnitBlockID(request.Cluster, ServiceUnit{Type: "nvmeof", ID: request.NVMeOF.Service}))
 		for _, namespace := range request.NVMeOF.Namespaces {
-			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephRBDImage), Object: namespace.Image.Name})
+			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephRBDImage), Object: namespace.Image.Name, Family: CoreFamily})
 		}
 	case "nfs-export":
 		dependencies = append(dependencies, ServiceUnitBlockID(request.Cluster, ServiceUnit{Type: "nfs", ID: request.NFSExport.Service}))
-		backing := reconciliation.ObjectRef{Kind: string(api.CephFilesystem), Object: request.NFSExport.Filesystem}
+		backing := reconciliation.ObjectRef{Kind: string(api.CephFilesystem), Object: request.NFSExport.Filesystem, Family: CoreFamily}
 		if request.NFSExport.Subvolume != "" {
-			backing = reconciliation.ObjectRef{Kind: string(api.CephSubvolume), Object: request.NFSExport.Subvolume}
+			backing = reconciliation.ObjectRef{Kind: string(api.CephSubvolume), Object: request.NFSExport.Subvolume, Family: CoreFamily}
 		}
 		if request.NFSExport.ObjectUser != nil {
-			backing = reconciliation.ObjectRef{Kind: string(api.CephObjectUser), Object: request.NFSExport.ObjectUser.Name}
+			backing = reconciliation.ObjectRef{Kind: string(api.CephObjectUser), Object: request.NFSExport.ObjectUser.Name, Family: CoreFamily}
 		}
 		requires = append(requires, backing)
 	case "object-user":
-		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephObjectGateway), Object: request.ObjectUser.Gateway})
+		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephObjectGateway), Object: request.ObjectUser.Gateway, Family: CoreFamily})
 	case "object-bucket":
-		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephObjectUser), Object: request.ObjectBucket.Owner})
+		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephObjectUser), Object: request.ObjectBucket.Owner, Family: CoreFamily})
 	case "gateway":
 		for _, suffix := range derivedZonePools(object) {
 			dependencies = append(dependencies, GatewayPoolBlockID(object.Name(), suffix))
 		}
 		for _, pool := range declaredPlacementPools(object) {
-			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: pool})
+			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: pool, Family: CoreFamily})
 		}
 		if request.Gateway != nil && len(request.Gateway.Documents) > 1 && len(request.Auxiliary) != 0 {
 			dependencies = append(dependencies, SettingsBlockID(request.Cluster))
 		}
 	}
+	requires, dependencies = imageNeedOf(request.Cluster, requires, dependencies)
 	slices.Sort(dependencies)
 	return requires, dependencies, nil
 }
@@ -633,13 +634,13 @@ func (c Capability) prepare(ctx context.Context, e lifecycle.Execution) (Request
 func clientRequires(c Client) []reconciliation.ObjectRef {
 	switch {
 	case c.Subvolume != "":
-		return []reconciliation.ObjectRef{{Kind: string(api.CephSubvolume), Object: c.Subvolume}}
+		return []reconciliation.ObjectRef{{Kind: string(api.CephSubvolume), Object: c.Subvolume, Family: CoreFamily}}
 	case c.Filesystem != "":
-		return []reconciliation.ObjectRef{{Kind: string(api.CephFilesystem), Object: c.Filesystem}}
+		return []reconciliation.ObjectRef{{Kind: string(api.CephFilesystem), Object: c.Filesystem, Family: CoreFamily}}
 	}
-	requires := []reconciliation.ObjectRef{{Kind: string(api.CephPool), Object: c.Pool}}
+	requires := []reconciliation.ObjectRef{{Kind: string(api.CephPool), Object: c.Pool, Family: CoreFamily}}
 	for _, pool := range c.DataPools {
-		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: pool})
+		requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephPool), Object: pool, Family: CoreFamily})
 	}
 	return requires
 }

@@ -85,7 +85,7 @@ func tiebreakerPlan(t *testing.T, sources desiredstate.Sources) ([]reconciliatio
 		if err != nil {
 			return nil, err
 		}
-		definitions = append(definitions, contribution.Definitions...)
+		definitions = append(definitions, familied(binding, contribution.Definitions)...)
 	}
 	return definitions, nil
 }

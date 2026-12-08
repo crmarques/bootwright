@@ -132,11 +132,11 @@ func TestClientPlanStatesScope(t *testing.T) {
 		frozen   Client
 		scope    string
 	}{
-		{filesystemClientCatalog(), "reader", reconciliation.ObjectRef{Kind: string(api.CephFilesystem), Object: "files"},
+		{filesystemClientCatalog(), "reader", reconciliation.ObjectRef{Kind: string(api.CephFilesystem), Object: "files", Family: CoreFamily},
 			Client{Access: "readOnly", Filesystem: "files", Name: "reader"}, "client.reader read-only on filesystem files"},
-		{subvolumeClientCatalog(withMDS), "writer", reconciliation.ObjectRef{Kind: string(api.CephSubvolume), Object: "docs"},
+		{subvolumeClientCatalog(withMDS), "writer", reconciliation.ObjectRef{Kind: string(api.CephSubvolume), Object: "docs", Family: CoreFamily},
 			Client{Access: "readWrite", Filesystem: "files", Group: "csi", Name: "writer", Subvolume: "docs"}, "client.writer read-write on subvolume docs in group csi of filesystem files"},
-		{noGroupClientCatalog(), "writer", reconciliation.ObjectRef{Kind: string(api.CephSubvolume), Object: "docs"},
+		{noGroupClientCatalog(), "writer", reconciliation.ObjectRef{Kind: string(api.CephSubvolume), Object: "docs", Family: CoreFamily},
 			Client{Access: "readWrite", Filesystem: "files", Name: "writer", Subvolume: "docs"}, "client.writer read-write on subvolume docs of filesystem files"},
 	} {
 		definition := clientPlan(t, tt.catalog)
@@ -144,10 +144,10 @@ func TestClientPlanStatesScope(t *testing.T) {
 		if err != nil || r.Client == nil || r.Pool != nil || r.Filesystem != nil || r.Subvolume != nil || r.Action != "client" {
 			t.Fatalf("the %s request decoded as %+v (%v)", tt.name, r, err)
 		}
-		if !slices.Equal(definition.Requires, []reconciliation.ObjectRef{tt.requires}) {
+		if !slices.Equal(definition.Requires, []reconciliation.ObjectRef{tt.requires, clusterNeed("example", ImageFamily)}) {
 			t.Fatalf("the %s client requires %v", tt.name, definition.Requires)
 		}
-		if want := []string{ClusterBlockID("example"), ImageBlockID("example")}; !slices.Equal(definition.Dependencies, want) {
+		if want := []string{ClusterBlockID("example")}; !slices.Equal(definition.Dependencies, want) {
 			t.Fatalf("the %s client depends on %v, want %v", tt.name, definition.Dependencies, want)
 		}
 		got := *r.Client

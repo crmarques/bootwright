@@ -181,7 +181,7 @@ func TestAnAuthoredKubeVirtProviderOrdersTheHostClusterButDoesNotOwnItsAccess(t 
 		t.Fatal(diagnostics.Of(err))
 	}
 	requires, provided := kubevirtHostRequirements(addonpackages.Builtin())(state.Effective(), "sno")
-	if provided || len(requires) != 1 || requires[0] != (reconciliation.ObjectRef{Kind: instance.Kind, Object: "sno.widgets"}) {
+	if provided || len(requires) != 1 || requires[0] != (reconciliation.ObjectRef{Kind: instance.Kind, Object: "sno.widgets", Family: "addon-instance"}) {
 		t.Fatalf("%v %v", requires, provided)
 	}
 	if authored := kubevirtAuthoredProviders(addonpackages.Builtin())(state.Effective(), "sno"); !slices.Equal(authored, []string{"widgets"}) {

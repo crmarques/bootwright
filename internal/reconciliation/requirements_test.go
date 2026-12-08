@@ -164,3 +164,30 @@ func TestAFamilyRequirementResolvesOnlyThatFamilysBlocks(t *testing.T) {
 		t.Fatalf("an unrealized family requirement = %#v", reported)
 	}
 }
+
+func TestAFacetNeedWaitsOnlyForTheBlocksThatProvideIt(t *testing.T) {
+	root := realizing("ceph-root", "CephCluster", "c")
+	root.Family, root.Provides = "storage-core", []Provision{{Kind: "CephCluster", Object: "c", Name: "ceph-root"}}
+	unit := realizing("ceph-unit", "CephCluster", "c")
+	unit.Family = "storage-core"
+	plan, err := NewPlan(Apply, []BlockDefinition{root, unit, realizing("consumer", "CephConsumer", "n", ObjectRef{Kind: "CephCluster", Object: "c", Family: "ceph-root"})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if block, _ := plan.Block("consumer"); !slices.Equal(block.Dependencies, []string{"ceph-root"}) {
+		t.Fatalf("dependencies = %v", block.Dependencies)
+	}
+}
+
+func TestNewPlanRefusesASecondProviderOfAUniqueProvision(t *testing.T) {
+	first, second := realizing("owner-a", "OpenShiftCluster", "a"), realizing("owner-b", "OpenShiftCluster", "b")
+	first.Provides = []Provision{{Kind: "OpenShiftCluster", Object: "hub", Name: "catalog-source/redhat", Unique: true}}
+	second.Provides = []Provision{{Kind: "OpenShiftCluster", Object: "hub", Name: "catalog-source/redhat"}}
+	_, err := NewPlan(Apply, []BlockDefinition{second, first})
+	if reported := diagnostics.Of(err); len(reported) != 1 || !strings.Contains(reported[0].Message, "only one block may provide") {
+		t.Fatalf("refusal = %#v", reported)
+	}
+	if _, err := NewPlan(Apply, []BlockDefinition{first, realizing("other", "OpenShiftCluster", "b")}); err != nil {
+		t.Fatal(err)
+	}
+}

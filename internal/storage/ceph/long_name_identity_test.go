@@ -64,13 +64,14 @@ func TestSixtyThreeByteNamesPlanUnderTheIdentitiesEveryBuilderNames(t *testing.T
 	}
 	for _, definition := range slices.Clone(definitions) {
 		for _, ref := range definition.Requires {
+			ref := reconciliation.ObjectRef{Kind: ref.Kind, Object: ref.Object}
 			if !present[ref] {
 				present[ref] = true
 				definitions = append(definitions, reconciliation.BlockDefinition{ID: reconciliation.BlockIdentity("synthetic-", strings.ToLower(ref.Kind)+"-"+ref.Object), Description: "synthetic " + ref.Object, Stage: reconciliation.StageMachines, Kind: ref.Kind, Object: ref.Object, Implementation: "synthetic", ContentDigest: strings.Repeat("f", 64), Request: []byte(`{}`)})
 			}
 		}
 	}
-	if _, err := reconciliation.NewPlan(reconciliation.Apply, definitions); err != nil {
+	if _, err := familyPlan(reconciliation.Apply, definitions); err != nil {
 		t.Fatalf("a 63-byte Ceph name leaves a dependency unresolved: %v", diagnostics.Of(err))
 	}
 }

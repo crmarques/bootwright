@@ -113,7 +113,7 @@ func failApply(t *testing.T, h *harness, block string) string {
 func completeApply(t *testing.T, h *harness) string {
 	t.Helper()
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
-		t.Fatal(err)
+		t.Fatal(diagnostics.Of(err))
 	}
 	return currentOperation(t, h)
 }

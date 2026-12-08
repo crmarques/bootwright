@@ -349,7 +349,7 @@ func TestAResolutionStopOverAnApplyNamesTheDestroysOwnTokens(t *testing.T) {
 	bindings := claimResolver{}.Bindings()
 	machine := &flippingMachine{powerMachine: &powerMachine{testCapability: claimingCapability("machine-first-v1", "node-a"), state: Quiescent}}
 	install := claimingCapability("os-install-v1", "node-a")
-	install.definitions[0].Dependencies = []string{"machine-first-v1-node-a"}
+	install.definitions[0].Requires = []reconciliation.ObjectRef{{Kind: "Machine", Object: "node-a", Family: "substrate-machine"}}
 	install.consumes = map[string][]string{"os-install-v1-node-a": {reconciliation.AuthorizationDataLoss}}
 	install.outcomeFor = map[string]Result{"os-install-v1-node-a": {Outcome: reconciliation.OutcomeUnknown}}
 	h.reconfigure(func(c *TestConfig) {

@@ -159,7 +159,7 @@ func TestMediaPlanContributesOneBlockPerCluster(t *testing.T) {
 	if definition.Kind != Kind || definition.Object != "sno" || definition.Implementation != MediaImplementation {
 		t.Fatalf("identity = %+v", definition)
 	}
-	if !slices.Equal(definition.Requires, []reconciliation.ObjectRef{{Kind: "ArtifactServer", Object: "lab-artifacts"}}) {
+	if !slices.Equal(definition.Requires, []reconciliation.ObjectRef{{Kind: "ArtifactServer", Object: "lab-artifacts", Family: reconciliation.EveryBlock}}) {
 		t.Fatalf("requires = %+v", definition.Requires)
 	}
 	if len(definition.Consumes) != 0 {

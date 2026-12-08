@@ -158,15 +158,12 @@ func (s engine) planWith(ctx context.Context, identity ContextIdentity, state *c
 			}
 		}
 	}
-	owned := map[string]bool{}
-	if retain != nil {
-		var ids []string
-		if definitions, ids, err = retain(definitions); err != nil {
-			return OfflinePlan{}, capabilityBinding{}, err
-		}
-		for _, id := range ids {
-			roots[id], owned[id] = true, true
-		}
+	if err := ownFamilyDependencies(bindings, append(slices.Clone(definitions), shapes...)); err != nil {
+		return OfflinePlan{}, capabilityBinding{}, err
+	}
+	var owned map[string]bool
+	if definitions, owned, err = retainOwned(retain, definitions, roots); err != nil {
+		return OfflinePlan{}, capabilityBinding{}, err
 	}
 	if closure {
 		retry := s.preparationRetry(identity.Name, contextCommand(identity.Name, string(reconciliation.Apply)))
@@ -244,6 +241,9 @@ func admitDefinitions(definitions []reconciliation.BlockDefinition, state *compi
 			return nil, planCapabilityDefect.Fail("the "+bound.Implementation+" capability planned a block of another family", "")
 		}
 		definition.Family = bound.family()
+		if err := namedNeeds(bound, definition); err != nil {
+			return nil, err
+		}
 		definition.ClusterOwners = clusterOwners(state.Effective(), definition)
 		if owners := members[definition.Object]; definition.Kind == string(api.Machine) && len(owners) != 0 {
 			if len(owners) > 2 {
@@ -257,6 +257,49 @@ func admitDefinitions(definitions []reconciliation.BlockDefinition, state *compi
 		}
 	}
 	return definitions, nil
+}
+
+func retainOwned(retain func([]reconciliation.BlockDefinition) ([]reconciliation.BlockDefinition, []string, error), definitions []reconciliation.BlockDefinition, roots map[string]bool) ([]reconciliation.BlockDefinition, map[string]bool, error) {
+	owned := map[string]bool{}
+	if retain == nil {
+		return definitions, owned, nil
+	}
+	definitions, ids, err := retain(definitions)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, id := range ids {
+		roots[id], owned[id] = true, true
+	}
+	return definitions, owned, nil
+}
+
+func namedNeeds(bound CapabilityBinding, definition reconciliation.BlockDefinition) error {
+	for _, need := range definition.Requires {
+		if need.Family == "" {
+			return planCapabilityDefect.Fail("the "+bound.Implementation+" capability planned block "+definition.ID+" of "+definition.Kind+"/"+definition.Object+" with a need on "+need.Kind+"/"+need.Object+" that names no provision", "")
+		}
+	}
+	return nil
+}
+
+func ownFamilyDependencies(bindings []CapabilityBinding, definitions []reconciliation.BlockDefinition) error {
+	named := map[string]bool{}
+	for _, bound := range bindings {
+		named[bound.Family] = bound.Family != ""
+	}
+	families := make(map[string]string, len(definitions))
+	for _, definition := range definitions {
+		families[definition.ID] = definition.Family
+	}
+	for _, definition := range definitions {
+		for _, id := range definition.Dependencies {
+			if family, found := families[id]; found && family != definition.Family && named[family] && named[definition.Family] {
+				return planCapabilityDefect.Fail("the "+definition.Implementation+" capability planned block "+definition.ID+" of the "+definition.Family+" family waiting for block "+id+" of the "+family+" family by its identity", "")
+			}
+		}
+	}
+	return nil
 }
 
 type contributedClaims struct {
