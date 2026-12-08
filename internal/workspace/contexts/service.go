@@ -231,7 +231,7 @@ func (s Service) Init(ctx context.Context, request InitRequest) (*AdmissionResul
 }
 
 func admissionResult(record Record, selected Selection, sources desiredstate.Sources, report *compilation.Report) *AdmissionResult {
-	result := &AdmissionResult{Context: summary(record, selected), FilesCopied: len(sources.Files) + len(sources.Markers), InputChanged: report != nil}
+	result := &AdmissionResult{Context: summary(record, selected), FilesCopied: len(sources.Files), InputChanged: report != nil}
 	if report != nil {
 		result.Counts = report.Counts
 		result.Diagnostics = slices.Clone(report.Diagnostics)
@@ -355,7 +355,7 @@ func (s Service) decideUnder(ctx context.Context, tx Transaction, request Update
 	if !decided.unchanged {
 		decided.plan = UpdatePlan{
 			Context: record.Name, InputDirectory: admitted.sources.Roots[0], InputFile: admitted.file,
-			FilesCopied: len(admitted.sources.Files) + len(admitted.sources.Markers),
+			FilesCopied: len(admitted.sources.Files),
 			Counts:      admitted.report.Counts, Diagnostics: slices.Clone(decided.warnings),
 		}
 	}

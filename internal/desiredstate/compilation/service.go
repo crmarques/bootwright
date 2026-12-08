@@ -72,7 +72,6 @@ func (s Service) compile(ctx context.Context, contextName string, files []string
 	// SourceFile already owns its bytes. Copy the surrounding collections so
 	// compiler calls cannot change the reader's frozen input view.
 	sources.Files = slices.Clone(sources.Files)
-	sources.Markers = slices.Clone(sources.Markers)
 	sources.Roots = slices.Clone(sources.Roots)
 	state, report, err := s.compiler.Compile(ctx, sources)
 	if canceled := ctx.Err(); canceled != nil {

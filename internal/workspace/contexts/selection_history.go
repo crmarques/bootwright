@@ -39,7 +39,7 @@ func (s Service) summarizeSelection(ctx context.Context, tx Transaction, prior R
 	if err != nil {
 		return SelectionSummary{}
 	}
-	before, _, err := s.compiler.Compile(ctx, desiredstate.Sources{Roots: sources.Roots, Files: sources.Files, Markers: sources.Markers})
+	before, _, err := s.compiler.Compile(ctx, desiredstate.Sources{Roots: sources.Roots, Files: sources.Files})
 	if err != nil || before == nil {
 		return SelectionSummary{}
 	}

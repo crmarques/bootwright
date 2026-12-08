@@ -18,7 +18,7 @@ import (
 // of a source file is shared likewise, being immutable.
 var killCloneSharedFields = []string{"failPublish"}
 
-var killCloneSharedContent = []string{".Files[].data", ".Markers[].data"}
+var killCloneSharedContent = []string{".Files[].data"}
 
 // killCloneOmittedFields are the workspace fields a snapshot never carries:
 // the hooks and the one-shot fault a rig arms for one run, and the flag of a
@@ -84,7 +84,6 @@ func TestKillCloneCopiesEveryWorkspaceField(t *testing.T) {
 	w.input = &InputCapacity{Selections: 1}
 	w.runs = 1
 	w.reservations = []infrastructureservices.HostReservation{{Keys: []string{"owned"}}}
-	w.inputs.Markers = []desiredstate.SourceFile{desiredstate.NewSourceFile("/synthetic/marker", []byte("marker"))}
 	w.inputs.SkippedSecrets = []string{"secret"}
 	w.controller.Sources = w.inputs
 	w.clientFiles = map[string][]byte{"area/file": []byte("kept")}

@@ -1,13 +1,11 @@
 package lifecycle
 
 import (
-	"context"
 	"encoding/json"
 	"slices"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -278,37 +276,5 @@ func TestADiscoveredObjectIsUnmanagedBesideARemovedOne(t *testing.T) {
 	}
 	if bravo.Desired != nil || bravo.Real.State != "present" || bravo.Real.Discovered || bravo.Real.Path != "servers/bravo.yaml" {
 		t.Fatalf("bravo reads %+v", bravo.Real)
-	}
-}
-
-func TestDiffCarriesTheMarkersOfBothRevisions(t *testing.T) {
-	t.Parallel()
-	f := newDiffHarness(t, "alpha")
-	marked := func(text, marker string) desiredstate.Sources {
-		sources := diffSources(text)
-		sources.Markers = []desiredstate.SourceFile{desiredstate.NewSourceFile("/synthetic/addons/"+marker, []byte(marker))}
-		return sources
-	}
-	applied := marked("kind: Environment\n", "applied.marker")
-	f.compiler.states[digestOf(applied)] = diffState(servers("v1", "alpha")...)
-	f.workspace.inputs = applied
-	f.apply(t)
-	selected := marked("kind: Environment\nrevised: true\n", "selected.marker")
-	f.compiler.states[digestOf(selected)] = diffState(servers("v1", "alpha")...)
-	f.update("rev-33333333333333333333333333333333", selected)
-	files := func(markers []desiredstate.SourceFile) []string {
-		var named []string
-		for _, marker := range markers {
-			named = append(named, marker.Path()+"="+string(marker.Bytes()))
-		}
-		return named
-	}
-	result := f.diff(t)
-	if !slices.Equal(files(result.Markers.Desired), []string{"addons/selected.marker=selected.marker"}) || !slices.Equal(files(result.Markers.Applied), []string{"addons/applied.marker=applied.marker"}) {
-		t.Fatalf("markers = %v beside %v", files(result.Markers.Desired), files(result.Markers.Applied))
-	}
-	delete(f.workspace.revisions, testRevision)
-	if result, err := f.service.Diff(context.Background(), DiffRequest{ContextName: "lab"}); err != nil || len(result.Markers.Applied) != 0 || len(result.Markers.Desired) != 1 {
-		t.Fatalf("an unreadable revision's markers = %+v (%v)", result, err)
 	}
 }

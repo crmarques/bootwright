@@ -158,9 +158,6 @@ func TestReaderIgnoresAddonMarkers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(result.Markers) != 0 {
-			t.Fatalf("markers = %v", sourcePaths(result.Markers))
-		}
 		if got := sourcePaths(result.Files); !reflect.DeepEqual(got, []string{descriptor}) {
 			t.Fatalf("files = %v", got)
 		}
@@ -186,12 +183,12 @@ func TestUnsafeMarkerShapesAreNeverOpened(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "oversized":
-				writeFixture(t, root, "add-ons/_store/example/.bootwright-addon", strings.Repeat("x", desiredstate.MaxMarkerBytes+1))
+				writeFixture(t, root, "add-ons/_store/example/.bootwright-addon", strings.Repeat("x", 4096))
 			}
 			for _, source := range []string{root, descriptor} {
 				opened := []string{}
 				result, err := (Reader{Files: recordingFiles{opened: &opened}}).Read(context.Background(), []string{source})
-				if err != nil || len(result.Markers) != 0 || !reflect.DeepEqual(sourcePaths(result.Files), []string{descriptor}) {
+				if err != nil || !reflect.DeepEqual(sourcePaths(result.Files), []string{descriptor}) {
 					t.Fatalf("marker shape %s from %s = %v, %v", kind, source, result, err)
 				}
 				if slices.Contains(opened, ".bootwright-addon") {
@@ -334,7 +331,7 @@ func TestReadCancellationAndEmptyUniverse(t *testing.T) {
 	}
 	for _, sources := range [][]string{nil, {t.TempDir()}} {
 		result, err := (Reader{}).Read(context.Background(), sources)
-		if err != nil || len(result.Files) != 0 || len(result.Markers) != 0 {
+		if err != nil || len(result.Files) != 0 {
 			t.Fatalf("empty universe = %v, %v", result, err)
 		}
 	}
@@ -440,7 +437,7 @@ func assertFailure(t *testing.T, result desiredstate.Sources, err error, code st
 	if len(diagnostics) != 1 || diagnostics[0].Code != code {
 		t.Fatalf("diagnostics = %#v, error = %v; want %s", diagnostics, err, code)
 	}
-	if len(result.Files) != 0 || len(result.Markers) != 0 || len(result.Roots) != 0 {
+	if len(result.Files) != 0 || len(result.Roots) != 0 {
 		t.Fatal("failed admission returned partial sources")
 	}
 }

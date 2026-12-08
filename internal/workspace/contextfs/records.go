@@ -320,14 +320,11 @@ func validFrozenPath(path, category string) bool {
 	if slices.ContainsFunc(parts[:len(parts)-1], desiredstate.SkippedDirectory) {
 		return false
 	}
-	if category == "yaml" {
-		return strings.HasSuffix(path, ".yaml") || strings.HasSuffix(path, ".yml")
-	}
-	return category == "marker" && parts[len(parts)-1] == ".bootwright-addon"
+	return category == "yaml" && (strings.HasSuffix(path, ".yaml") || strings.HasSuffix(path, ".yml"))
 }
 
 const (
-	maxFrozenEntries    = desiredstate.MaxFiles + desiredstate.MaxMarkers
+	maxFrozenEntries    = desiredstate.MaxFiles
 	manifestName        = "manifest.json"
 	manifestSealName    = "manifest.sha256"
 	manifestSealSize    = 65
@@ -343,7 +340,7 @@ func validateManifest(m manifest, name, revision, environment string) error {
 	if len(m.Files) > maxFrozenEntries {
 		return state("input manifest has too many files")
 	}
-	yamlCount, markerCount, yamlBytes, markerBytes := 0, 0, 0, 0
+	yamlCount, yamlBytes := 0, 0
 	previous := ""
 	for _, file := range m.Files {
 		if !validFrozenPath(file.Path, file.Category) || len(filepath.Join(m.InputDirectory, file.Path)) > maxPath || file.Path <= previous || file.Size < 0 || len(file.SHA256) != 64 {
@@ -354,24 +351,12 @@ func validateManifest(m manifest, name, revision, environment string) error {
 			return state("input manifest digest is invalid")
 		}
 		previous = file.Path
-		if file.Category == "marker" {
-			parts := strings.Split(filepath.Join(m.InputDirectory, file.Path), "/")
-			if len(parts) < 4 || parts[len(parts)-4] != "add-ons" || parts[len(parts)-3] != "_store" {
-				return state("input manifest marker is outside its permitted position")
-			}
-			markerCount++
-			markerBytes += file.Size
-			if file.Size > desiredstate.MaxMarkerBytes {
-				return state("frozen marker exceeds its byte limit")
-			}
-		} else {
-			yamlCount++
-			yamlBytes += file.Size
-			if file.Size > desiredstate.MaxFileBytes {
-				return state("frozen YAML exceeds its byte limit")
-			}
+		yamlCount++
+		if file.Size > desiredstate.MaxFileBytes {
+			return state("frozen YAML exceeds its byte limit")
 		}
-		if yamlCount > desiredstate.MaxFiles || markerCount > desiredstate.MaxMarkers || yamlBytes > desiredstate.MaxAllFileBytes || markerBytes > desiredstate.MaxAllMarkerBytes {
+		yamlBytes += file.Size
+		if yamlCount > desiredstate.MaxFiles || yamlBytes > desiredstate.MaxAllFileBytes {
 			return state("frozen input exceeds its acquisition limits")
 		}
 	}

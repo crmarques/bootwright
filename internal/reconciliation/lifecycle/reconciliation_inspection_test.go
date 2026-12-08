@@ -209,9 +209,6 @@ func TestDescriptionUpdatePolicyClassifiesBothCatalogs(t *testing.T) {
 		{name: "moved", baseline: before, candidate: after, changeSources: func(s *desiredstate.Sources) {
 			s.Files[0] = desiredstate.NewSourceFile("/synthetic/moved.yaml", s.Files[0].Bytes())
 		}},
-		{name: "marker", baseline: before, candidate: after, changeSources: func(s *desiredstate.Sources) {
-			s.Markers = []desiredstate.SourceFile{desiredstate.NewSourceFile("/synthetic/.keep", nil)}
-		}},
 		{name: "another object", baseline: before + strings.ReplaceAll(before, "lab-network", "second-network"),
 			candidate: after + strings.ReplaceAll(after, "lab-network", "second-network")},
 	} {

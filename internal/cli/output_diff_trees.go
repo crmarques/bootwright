@@ -28,12 +28,6 @@ func diffTree(result *lifecycle.DiffResult, rows []diffRow, files []diffFile, so
 			tree = append(tree, artifactrendering.TreeFile{Path: source + "/" + file.path, Data: file.other})
 		}
 	}
-	for _, marker := range result.Markers.Desired {
-		tree = append(tree, artifactrendering.TreeFile{Path: "desired/" + marker.Path(), Data: marker.Bytes()})
-	}
-	for _, marker := range result.Markers.Applied {
-		tree = append(tree, artifactrendering.TreeFile{Path: source + "/" + marker.Path(), Data: marker.Bytes()})
-	}
 	if unread := diffUnread(rows); unread != nil {
 		tree = append(tree, artifactrendering.TreeFile{Path: source + "/" + diffUnreadFile, Data: unread})
 	}

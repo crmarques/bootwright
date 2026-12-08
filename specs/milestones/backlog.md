@@ -325,7 +325,7 @@ Alias cell.
 ### B2274
 
 **Owner:** Workspace and Add-ons. **Kind:** enabling. **Requires:** a format landing. **Definition:** Specified.
-The reader half of [B771](#b771) is delivered by [X976](delivered.md#x976--one-binding-ledger-and-the-small-corrections-of-five-parked-items): the input reader never opens or returns a marker. What stays is the stored half: the manifest marker category, `Sources.Markers`, the `Max*Marker*` constants, the marker collection in the input digest, `diff.go` and the planner. **Outcome:** none of them remains and a revision an earlier build stored with a marker still reads. **Why it waits:** each moves stored bytes or digests (window B, audit 010 WP8.20). **Exit evidence:** the contextfs, lifecycle and architecture suites pass with the constants and the collection gone.
+The reader half of [B771](#b771) is delivered by [X976](delivered.md#x976--one-binding-ledger-and-the-small-corrections-of-five-parked-items): the input reader never opens or returns a marker. What stays is the stored half: the manifest marker category, `Sources.Markers`, the `Max*Marker*` constants, the marker collection in the input digest, `diff.go` and the planner. **Outcome:** none of them remains. The owner's greenfield decision (2026-12-08: no backward compatibility, every context is deleted before the new build lands) removes the earlier requirement that a revision an earlier build stored with a marker still reads; no older reader is kept, as the [development policy](../project.md#design-priorities-and-non-goals) requires. **Why it waits:** each moves stored bytes or digests (window B, audit 010 WP8.20). **Exit evidence:** the contextfs, lifecycle and architecture suites pass with the constants and the collection gone.
 
 ### B2221
 
@@ -1890,7 +1890,7 @@ left with it; the context-manifest rule stays until WP8.20. Touches the input re
 package needs the input-reader rules removed. **Revive when** an input-reader
 change is already open, or the exception causes a defect.
 
-[X976](delivered.md#x976--one-binding-ledger-and-the-small-corrections-of-five-parked-items) delivered the reader half (OD88): the input reader never opens or returns a marker. The stored half is [B2274](#b2274).
+[X976](delivered.md#x976--one-binding-ledger-and-the-small-corrections-of-five-parked-items) delivered the reader half (OD88): the input reader never opens or returns a marker. The stored half is [B2274](#b2274). Under the owner's greenfield decision of 2026-12-08 the stored half keeps no reader for revisions an earlier build stored with a marker.
 
 ### B772
 

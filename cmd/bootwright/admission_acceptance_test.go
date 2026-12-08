@@ -243,7 +243,6 @@ func acceptanceKey(sources desiredstate.Sources) [sha256.Size]byte {
 		}
 	}
 	files("files", sources.Files)
-	files("markers", sources.Markers)
 	section("roots", sources.Roots...)
 	section("skipped", sources.SkippedSecrets...)
 	var key [sha256.Size]byte

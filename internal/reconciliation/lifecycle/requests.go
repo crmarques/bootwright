@@ -5,7 +5,6 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -50,15 +49,9 @@ type DiffResult struct {
 	Blocks          DiffBlocks
 	Objects         []ObjectDiff
 	Summary         DiffSummary
-	Markers         DiffMarkers
 	OutdatedClients []OutdatedClient
 	Warnings        []diagnostics.Diagnostic
 	UpdatePolicy    *UpdatePolicy
-}
-
-type DiffMarkers struct {
-	Desired []desiredstate.SourceFile
-	Applied []desiredstate.SourceFile
 }
 
 type DiffOperation struct{ ID, Verb, State, Apply, ApplyState, Revision, Applied string }

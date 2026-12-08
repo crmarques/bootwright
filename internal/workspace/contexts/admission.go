@@ -113,7 +113,7 @@ func (s Service) compileInput(ctx context.Context, admitted admittedInput) (admi
 		return admittedInput{}, StateError("context admission is not configured")
 	}
 	sources := admitted.sources
-	state, report, err := s.compiler.Compile(ctx, desiredstate.Sources{Files: slices.Clone(sources.Files), Markers: slices.Clone(sources.Markers), Roots: slices.Clone(sources.Roots)})
+	state, report, err := s.compiler.Compile(ctx, desiredstate.Sources{Files: slices.Clone(sources.Files), Roots: slices.Clone(sources.Roots)})
 	if err != nil {
 		return admittedInput{}, err
 	}

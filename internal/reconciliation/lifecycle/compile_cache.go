@@ -3,7 +3,6 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"sync"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
@@ -46,8 +45,8 @@ func (c *compilations) cached(sources desiredstate.Sources) *compilation.State {
 }
 
 func compiledKey(sources desiredstate.Sources) (string, bool) {
-	order := make([]string, 0, len(sources.Files)+len(sources.Markers))
-	for _, file := range slices.Concat(sources.Files, sources.Markers) {
+	order := make([]string, 0, len(sources.Files))
+	for _, file := range sources.Files {
 		order = append(order, file.Path())
 	}
 	key, err := json.Marshal([]any{digestOf(sources), len(sources.Files), order, sources.Roots, sources.SkippedSecrets})

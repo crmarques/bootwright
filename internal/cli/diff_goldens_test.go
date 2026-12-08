@@ -225,10 +225,6 @@ func diffFiled() *lifecycle.DiffResult {
 		Path: "",
 	}
 	result.Objects = []lifecycle.ObjectDiff{result.Objects[0], moved, result.Objects[2], unmanaged, result.Objects[3]}
-	result.Markers = lifecycle.DiffMarkers{
-		Desired: []desiredstate.SourceFile{desiredstate.NewSourceFile("storage/.keep", []byte("desired\n"))},
-		Applied: []desiredstate.SourceFile{desiredstate.NewSourceFile("storage/.keep", []byte("applied\n"))},
-	}
 	return result
 }
 

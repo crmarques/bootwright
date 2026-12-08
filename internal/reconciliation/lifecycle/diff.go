@@ -45,7 +45,6 @@ type diffRead struct {
 	owningStates  reconciliation.BlockStates
 	desired       diffSide
 	applied       diffSide
-	markers       DiffMarkers
 	appliedReason string
 	input         string
 	adds          bool
@@ -94,14 +93,6 @@ func relativePath(roots []string, path string) string {
 		}
 	}
 	return path
-}
-
-func relativeFiles(sources desiredstate.Sources, files []desiredstate.SourceFile) []desiredstate.SourceFile {
-	relative := make([]desiredstate.SourceFile, 0, len(files))
-	for _, file := range files {
-		relative = append(relative, desiredstate.NewSourceFile(relativePath(sources.Roots, file.Path()), file.Bytes()))
-	}
-	return relative
 }
 
 func (s Service) Diff(ctx context.Context, request DiffRequest) (*DiffResult, error) {
@@ -171,15 +162,11 @@ func (s engine) readDiff(ctx context.Context, view View, observed, updatePolicy 
 	}
 	selected := view.Inputs()
 	read.desired = sideOf(desired, selected)
-	read.markers.Desired = relativeFiles(selected, selected.Markers)
 	applied, frozen, reason := s.appliedState(ctx, view, read.owning, desired)
 	if err := ctx.Err(); err != nil {
 		return diffRead{}, err
 	}
 	read.applied, read.appliedReason = sideOf(applied, frozen), reason
-	if applied != nil {
-		read.markers.Applied = relativeFiles(frozen, frozen.Markers)
-	}
 	read.carriers = s.carriers(read.applied.effective, read.desired.effective)
 	read.realized = carriedRealizations(read.realized, read.carriers)
 	read.fresh, read.planReason = s.freshPlan(ctx, view, desired)
@@ -377,7 +364,7 @@ func (r diffRead) result() *DiffResult {
 	if r.owning.ID == r.operation.ID {
 		operation.ApplyState = operation.State
 	}
-	result := &DiffResult{Context: r.context, Operation: operation, Input: r.input, Adds: r.adds, Inert: r.inert, Plan: plan, Observed: r.observed, Blocks: r.blocks, Objects: joinObjects(r), Markers: r.markers,
+	result := &DiffResult{Context: r.context, Operation: operation, Input: r.input, Adds: r.adds, Inert: r.inert, Plan: plan, Observed: r.observed, Blocks: r.blocks, Objects: joinObjects(r),
 		OutdatedClients: r.outdated, Warnings: r.warnings}
 	Judge(result)
 	return result

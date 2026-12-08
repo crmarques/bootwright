@@ -669,7 +669,6 @@ func killCloneReservations(reservations []infrastructureservices.HostReservation
 func killCloneSources(sources desiredstate.Sources) desiredstate.Sources {
 	sources.Roots = slices.Clone(sources.Roots)
 	sources.Files = slices.Clone(sources.Files)
-	sources.Markers = slices.Clone(sources.Markers)
 	sources.SkippedSecrets = slices.Clone(sources.SkippedSecrets)
 	return sources
 }

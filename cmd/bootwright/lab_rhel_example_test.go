@@ -40,19 +40,17 @@ func labExampleSources(t *testing.T) desiredstate.Sources {
 
 func copySources(t *testing.T, sources desiredstate.Sources, destination string) {
 	t.Helper()
-	for _, collection := range [][]desiredstate.SourceFile{sources.Files, sources.Markers} {
-		for _, file := range collection {
-			relative, err := filepath.Rel(sources.Roots[0], file.Path())
-			if err != nil {
-				t.Fatal(err)
-			}
-			target := filepath.Join(destination, relative)
-			if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(target, file.Bytes(), 0600); err != nil {
-				t.Fatal(err)
-			}
+	for _, file := range sources.Files {
+		relative, err := filepath.Rel(sources.Roots[0], file.Path())
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(destination, relative)
+		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, file.Bytes(), 0600); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
@@ -207,7 +205,7 @@ func TestAnUnknownFieldInOneLabRHELObjectIsItsOnlyRefusal(t *testing.T) {
 		probed++
 		files := slices.Clone(sources.Files)
 		files[i] = desiredstate.NewSourceFile(file.Path(), []byte(text[:at]+"\nspec:\n  extra: x\n"+text[at+len("\nspec:\n"):]))
-		_, _, err := wireCompiler().Compile(context.Background(), desiredstate.Sources{Files: files, Markers: sources.Markers, Roots: sources.Roots})
+		_, _, err := wireCompiler().Compile(context.Background(), desiredstate.Sources{Files: files, Roots: sources.Roots})
 		found := diagnostics.Of(err)
 		if len(found) != 1 || found[0].Field != "$.spec.extra" || found[0].Source == nil || found[0].Source.Path != file.Path() {
 			t.Errorf("an unknown field in %s gave %d diagnostics: %+v", filepath.Base(file.Path()), len(found), found)
@@ -232,7 +230,7 @@ func TestAnUndeclaredInstallAddressIsRefusedOnlyWhereItIsAuthored(t *testing.T) 
 	if replaced != 1 {
 		t.Fatalf("rewrote %d rhel-01 install addresses", replaced)
 	}
-	_, _, err := wireCompiler().Compile(context.Background(), desiredstate.Sources{Files: files, Markers: sources.Markers, Roots: sources.Roots})
+	_, _, err := wireCompiler().Compile(context.Background(), desiredstate.Sources{Files: files, Roots: sources.Roots})
 	found := diagnostics.Of(err)
 	if !slices.ContainsFunc(found, func(d diagnostics.Diagnostic) bool { return d.Field == "$.spec.network.installAddressRef" }) {
 		t.Fatalf("the undeclared install address was not refused: %+v", found)

@@ -863,12 +863,10 @@ func inputDigest(view View) string {
 }
 
 func digestOf(sources desiredstate.Sources) string {
-	parts := make([]string, 0, len(sources.Files)+len(sources.Markers))
-	for _, collection := range [][]desiredstate.SourceFile{sources.Files, sources.Markers} {
-		for _, file := range collection {
-			content := sha256.Sum256(file.Bytes())
-			parts = append(parts, file.Path()+"\x00"+hex.EncodeToString(content[:]))
-		}
+	parts := make([]string, 0, len(sources.Files))
+	for _, file := range sources.Files {
+		content := sha256.Sum256(file.Bytes())
+		parts = append(parts, file.Path()+"\x00"+hex.EncodeToString(content[:]))
 	}
 	slices.Sort(parts)
 	digest := sha256.Sum256([]byte("bootwright.reconciliation.input-v1\x00" + strings.Join(parts, "\x00")))

@@ -151,9 +151,8 @@ func TestServiceExplicitFilesNeverResolveContext(t *testing.T) {
 
 func TestServiceContextInputsStayImmutableAcrossCompilerCalls(t *testing.T) {
 	input := desiredstate.Sources{
-		Roots:   []string{"/synthetic/original"},
-		Files:   []desiredstate.SourceFile{desiredstate.NewSourceFile("/synthetic/original/environment.yaml", []byte("authored"))},
-		Markers: []desiredstate.SourceFile{desiredstate.NewSourceFile("/synthetic/original/add-ons/_store/demo/.bootwright-addon", []byte("demo\n"))},
+		Roots: []string{"/synthetic/original"},
+		Files: []desiredstate.SourceFile{desiredstate.NewSourceFile("/synthetic/original/environment.yaml", []byte("authored"))},
 	}
 	var names []string
 	view := contextInputsFunc(func(_ context.Context, name string) (desiredstate.Sources, error) {
@@ -161,14 +160,12 @@ func TestServiceContextInputsStayImmutableAcrossCompilerCalls(t *testing.T) {
 		return input, nil
 	})
 	compiler := inputCompilerFunc(func(_ context.Context, got desiredstate.Sources) (*State, *Report, error) {
-		if got.Roots[0] != input.Roots[0] || string(got.Files[0].Bytes()) != "authored" || string(got.Markers[0].Bytes()) != "demo\n" {
+		if got.Roots[0] != input.Roots[0] || string(got.Files[0].Bytes()) != "authored" {
 			t.Fatal("a prior call changed the context input view")
 		}
 		got.Files[0].Bytes()[0] = '!'
-		got.Markers[0].Bytes()[0] = '!'
 		got.Roots[0] = "changed-root"
 		got.Files[0] = desiredstate.NewSourceFile("changed-file", nil)
-		got.Markers[0] = desiredstate.NewSourceFile("changed-marker", nil)
 		return &State{}, &Report{Counts: Counts{FilesSeen: 1, ObjectsDecoded: 1}}, nil
 	})
 	service := New(nil, compiler, view)
@@ -181,7 +178,7 @@ func TestServiceContextInputsStayImmutableAcrossCompilerCalls(t *testing.T) {
 	if _, err := service.RenderEffective(context.Background(), EffectiveRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(names, []string{"named", ""}) || input.Roots[0] != "/synthetic/original" || input.Files[0].Path() != "/synthetic/original/environment.yaml" || input.Markers[0].Path() != "/synthetic/original/add-ons/_store/demo/.bootwright-addon" {
+	if !reflect.DeepEqual(names, []string{"named", ""}) || input.Roots[0] != "/synthetic/original" || input.Files[0].Path() != "/synthetic/original/environment.yaml" {
 		t.Fatal("lookup selection or frozen collections changed")
 	}
 }

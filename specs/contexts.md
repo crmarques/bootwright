@@ -235,7 +235,7 @@ plan the input.
 Before directory discovery or file compilation, resolve the
 state-root location read-only and reject a root within the input directory;
 revalidate containment through held handles at publication. Freeze every
-acquired YAML candidate and permitted marker, including streams excluded by
+acquired YAML candidate, including streams excluded by
 Environment selection. Copy exact bytes, never payloads or an effective-state serialization.
 All ordinary acquisition, parser and semantic limits still apply.
 
@@ -245,11 +245,11 @@ length and SHA-256 digest. A manifest lists every frozen file exactly once.
 Replay opens only those listed files through held revision handles. Extra
 unlisted files never enter compilation. Paths must remain beneath the original
 input root, satisfy acquisition path/exclusion rules, and use their correct
-YAML or marker category. Lengths and digests are verified before compilation.
+YAML category. Lengths and digests are verified before compilation.
 Manifest integrity failures never fall back to the original source directory.
 
 A revision's identity is its content address: `rev-` followed by the SHA-256
-of the input-relative Environment directory and the sorted input-relative frozen
+of the input-relative Environment directory and the sorted input-relative YAML
 paths with each file's SHA-256. Checkout locations and the context name do not
 enter it, so the same files from any checkout give the same revision, and a
 reader refuses a manifest whose files do not reproduce its address.
@@ -345,7 +345,7 @@ confirmed setup:
 | `contexts/<name>/context.yaml` | Canonical immutable Context configuration; keeps the authored configuration contract separate from runtime metadata. |
 | `desired-state/revisions/<revision-id>/` | Immutable input snapshot, so publication and protected recovery can retain a complete selected revision. Collect unselected revisions only with disposal proof. |
 | `manifest.json` | Original input provenance, blob mapping, sizes and hashes needed to verify and replay the snapshot. |
-| `file-NNNN` | Exact acquired descriptor or marker bytes; authored filenames never become storage paths. |
+| `file-NNNN` | Exact acquired YAML descriptor bytes; authored filenames never become storage paths. |
 | `manifest.sha256` | The SHA-256 of `manifest.json` and a newline: the private seal of the complete manifest, provenance included. |
 | `desired-state/selection-history/selection-NNNN.json` | One [selection receipt](#desired-revision-selection-history) per changed selection. |
 | `state/reservation.json` | Durable name-ownership evidence for interrupted creation and guarded deletion. |
@@ -722,7 +722,7 @@ One entry of `files`.
 | Member | Presence | Meaning |
 | --- | --- | --- |
 | `path` | required | The path relative to `inputDirectory`. |
-| `category` | required | `yaml` or `marker`. |
+| `category` | required | `yaml`. |
 | `size` | required | The frozen size in bytes. |
 | `sha256` | required | The SHA-256 of the frozen bytes, 64 lowercase hexadecimal digits. |
 

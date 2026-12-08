@@ -245,7 +245,7 @@ func TestDiffColorStylesEachLineKindOnce(t *testing.T) {
 	}
 }
 
-func TestDiffOutputDirWritesEveryFileOfBothSidesWithMarkersAndNotes(t *testing.T) {
+func TestDiffOutputDirWritesEveryYAMLFileOfBothSidesWithNotes(t *testing.T) {
 	spy := &comparisonSpy{}
 	run := runDiff(diffFiled(), PresentationOptions{}, spy, "--output-dir", "cmp")
 	if run.code != 0 || spy.directory != "cmp" || !strings.HasSuffix(run.out, "\nWrote /resolved/cmp\n") {
@@ -258,18 +258,12 @@ func TestDiffOutputDirWritesEveryFileOfBothSidesWithMarkersAndNotes(t *testing.T
 	want := []string{
 		"applied/storage/archive.yaml", "applied/storage/clients.yaml",
 		"desired/storage/clients.yaml", "desired/storage/pools.yaml",
-		"desired/storage/.keep", "applied/storage/.keep", "notes.txt",
+		"notes.txt",
 	}
 	slices.Sort(paths)
 	slices.Sort(want)
 	if !slices.Equal(paths, want) {
 		t.Fatalf("tree files %q, want %q", paths, want)
-	}
-	if kept, _ := spy.file("desired/storage/.keep"); kept != "desired\n" {
-		t.Fatalf("the desired marker is %q", kept)
-	}
-	if kept, _ := spy.file("applied/storage/.keep"); kept != "applied\n" {
-		t.Fatalf("the applied marker is %q", kept)
 	}
 	notes, _ := spy.file("notes.txt")
 	if !strings.HasPrefix(notes, "Context:  lab at input revision ") || !strings.Contains(notes, "# CephClient/rbd-stray: plan: none\n") || strings.Contains(notes, "\n\n") || strings.Contains(notes, "--- ") {

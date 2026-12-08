@@ -26,7 +26,7 @@ func TestAnUndecodableExampleDocumentIsItsOnlyRefusal(t *testing.T) {
 			changed[index] = strings.Replace(document, "\nspec:\n", "\nspec:\n  zzUnknownField: x\n", 1)
 			files := slices.Clone(sources.Files)
 			files[fileIndex] = desiredstate.NewSourceFile(file.Path(), []byte(strings.Join(changed, "\n---\n")))
-			input := desiredstate.Sources{Files: files, Markers: sources.Markers, Roots: sources.Roots}
+			input := desiredstate.Sources{Files: files, Roots: sources.Roots}
 			_, _, err := compiler.Compile(context.Background(), input)
 			found := diagnostics.Of(err)
 			if err == nil {

@@ -195,7 +195,7 @@ func grownTemplate(t *testing.T, clusters []int) desiredstate.Sources {
 	t.Helper()
 	base := corpusSources(t, "env-ha-shape")
 	root := base.Roots[len(base.Roots)-1]
-	grown := desiredstate.Sources{Files: slices.Clone(base.Files), Markers: base.Markers, Roots: base.Roots, SkippedSecrets: base.SkippedSecrets}
+	grown := desiredstate.Sources{Files: slices.Clone(base.Files), Roots: base.Roots, SkippedSecrets: base.SkippedSecrets}
 	address, selected := 100, []string{}
 	for cluster, hosts := range clusters {
 		number := cluster + 1

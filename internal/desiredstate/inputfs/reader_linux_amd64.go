@@ -116,7 +116,7 @@ func (r Reader) read(ctx context.Context, paths []string, directoryOnly bool) (d
 	slices.Sort(roots)
 	roots = slices.Compact(roots)
 	if len(roots) == 0 {
-		return desiredstate.Sources{Roots: roots, Files: []desiredstate.SourceFile{}, Markers: []desiredstate.SourceFile{}}, nil
+		return desiredstate.Sources{Roots: roots, Files: []desiredstate.SourceFile{}}, nil
 	}
 	named := ""
 	if len(roots) == 1 {
@@ -145,7 +145,7 @@ func (r Reader) read(ctx context.Context, paths []string, directoryOnly bool) (d
 		return desiredstate.Sources{}, err
 	}
 	slices.Sort(scan.secrets)
-	return desiredstate.Sources{Roots: roots, Files: files, Markers: []desiredstate.SourceFile{}, SkippedSecrets: slices.Compact(scan.secrets)}, nil
+	return desiredstate.Sources{Roots: roots, Files: files, SkippedSecrets: slices.Compact(scan.secrets)}, nil
 }
 
 // begin starts the one session every open of an acquisition goes through;

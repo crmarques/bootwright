@@ -19,35 +19,29 @@ import (
 )
 
 func prepareManifest(name, environment string, sources desiredstate.Sources) (manifest, map[string]desiredstate.SourceFile, error) {
-	if len(sources.Roots) != 1 || !canonicalPath(sources.Roots[0]) || len(sources.Files) > desiredstate.MaxFiles || len(sources.Markers) > desiredstate.MaxMarkers {
+	if len(sources.Roots) != 1 || !canonicalPath(sources.Roots[0]) || len(sources.Files) > desiredstate.MaxFiles {
 		return manifest{}, nil, state("frozen input requires one bounded original directory")
 	}
 	m := manifest{Version: ManifestVersion, Context: name, InputDirectory: sources.Roots[0], EnvironmentDirectory: environment, Files: []frozenFile{}}
-	files := make(map[string]desiredstate.SourceFile, len(sources.Files)+len(sources.Markers))
+	files := make(map[string]desiredstate.SourceFile, len(sources.Files))
 	minimumMetadataBytes := 0
-	for index, collection := range [][]desiredstate.SourceFile{sources.Files, sources.Markers} {
-		category := "yaml"
-		if index == 1 {
-			category = "marker"
+	for _, file := range sources.Files {
+		if !canonicalPath(file.Path()) || !beneath(m.InputDirectory, file.Path()) {
+			return manifest{}, nil, state("frozen file path is outside its input directory")
 		}
-		for _, file := range collection {
-			if !canonicalPath(file.Path()) || !beneath(m.InputDirectory, file.Path()) {
-				return manifest{}, nil, state("frozen file path is outside its input directory")
-			}
-			relative, err := filepath.Rel(m.InputDirectory, file.Path())
-			if err != nil {
-				return manifest{}, nil, state("frozen file path cannot be represented")
-			}
-			minimumMetadataBytes += len(relative) + 64
-			if minimumMetadataBytes > maxManifest {
-				return manifest{}, nil, state("input manifest exceeds its encoding limit")
-			}
-			if _, duplicate := files[relative]; duplicate {
-				return manifest{}, nil, state("frozen file is duplicated")
-			}
-			files[relative] = file
-			m.Files = append(m.Files, frozenFile{Path: relative, Category: category, Size: file.Size()})
+		relative, err := filepath.Rel(m.InputDirectory, file.Path())
+		if err != nil {
+			return manifest{}, nil, state("frozen file path cannot be represented")
 		}
+		minimumMetadataBytes += len(relative) + 64
+		if minimumMetadataBytes > maxManifest {
+			return manifest{}, nil, state("input manifest exceeds its encoding limit")
+		}
+		if _, duplicate := files[relative]; duplicate {
+			return manifest{}, nil, state("frozen file is duplicated")
+		}
+		files[relative] = file
+		m.Files = append(m.Files, frozenFile{Path: relative, Category: "yaml", Size: file.Size()})
 	}
 	slices.SortFunc(m.Files, func(a, b frozenFile) int {
 		if a.Path < b.Path {
@@ -270,7 +264,7 @@ func (s *Store) freezeRevision(ctx context.Context, revisions *directory, m mani
 
 func (s *Store) discardRevision(ctx context.Context, revisions, fresh *directory, revision string) {
 	ctx = context.WithoutCancel(ctx)
-	remaining := maxFrozenEntries + 2
+	remaining := desiredstate.MaxFiles + 2
 	if s.walkContextTree(ctx, fresh, "desired-state/revisions/"+revision, removeContextTree, &remaining) != nil {
 		return
 	}
@@ -428,14 +422,9 @@ func heldContext(revision *directory, record contexts.Record) bool {
 }
 
 func readFrozen(ctx context.Context, m manifest, dir *directory) (desiredstate.Sources, error) {
-	result := desiredstate.Sources{Roots: []string{m.InputDirectory}, Files: []desiredstate.SourceFile{}, Markers: []desiredstate.SourceFile{}}
+	result := desiredstate.Sources{Roots: []string{m.InputDirectory}, Files: []desiredstate.SourceFile{}}
 	err := verifyFrozen(ctx, m, dir, func(file frozenFile, data []byte) {
-		source := desiredstate.NewSourceFile(filepath.Join(m.InputDirectory, file.Path), data)
-		if file.Category == "yaml" {
-			result.Files = append(result.Files, source)
-		} else {
-			result.Markers = append(result.Markers, source)
-		}
+		result.Files = append(result.Files, desiredstate.NewSourceFile(filepath.Join(m.InputDirectory, file.Path), data))
 	})
 	if err != nil {
 		return desiredstate.Sources{}, err
@@ -443,7 +432,7 @@ func readFrozen(ctx context.Context, m manifest, dir *directory) (desiredstate.S
 	return result, nil
 }
 
-func verifyFrozen(ctx context.Context, m manifest, dir *directory, each func(frozenFile, []byte)) error {
+func verifyFrozen(ctx context.Context, m manifest, dir *directory, yaml func(frozenFile, []byte)) error {
 	for index, file := range m.Files {
 		data, err := readBounded(ctx, dir, blobName(index), file.Size, true)
 		if err != nil {
@@ -452,8 +441,8 @@ func verifyFrozen(ctx context.Context, m manifest, dir *directory, each func(fro
 		if len(data) != file.Size || digest(data) != file.SHA256 {
 			return state("frozen input length, digest or encoding is inconsistent")
 		}
-		if each != nil {
-			each(file, data)
+		if yaml != nil && file.Category == "yaml" {
+			yaml(file, data)
 		}
 	}
 	return dir.Verify()
