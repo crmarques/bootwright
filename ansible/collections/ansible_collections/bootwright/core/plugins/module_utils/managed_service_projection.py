@@ -121,6 +121,8 @@ def acl_values(acls, name, *prefix):
     return values[0][len(start):] if len(values) == 1 and values[0][:len(start)] == start else None
 
 
+PUBLICATION_HOUSEKEEPING = "location ~ (^|/)([.]service-[^/]+|[.]bootwright-service-owner|[.]stage(-[^/]+)?|tree[.]staging)(/|$) {"
+
 NGINX_DIRECTIVES = {
     "user", "worker_processes", "error_log", "pid", "worker_connections", "include", "default_type", "log_format",
     "access_log", "server_tokens", "sendfile", "keepalive_timeout", "listen", "ssl_certificate", "ssl_certificate_key",
@@ -128,50 +130,112 @@ NGINX_DIRECTIVES = {
 }
 
 
-def artifact_settings(configuration):
-    blocks, minimum = [], set()
-    mime_included = http_seen = False
-    listen, protocol = "", ""
-    for line in lines(configuration):
+class ArtifactConfiguration:
+    """One pass over an nginx configuration in the artifact server's closed shape."""
+
+    def __init__(self, mirror):
+        self.mirror = mirror
+        self.location, self.alias = mirror or ("", "")
+        self.blocks, self.minimum = [], set()
+        self.mapped = self.applied = self.protected = self.refused = False
+        self.mime_included = self.http_seen = False
+        self.listen, self.protocol = "", ""
+
+    def accept(self, line):
+        owned = self.owned_location(line)
+        if owned is not None:
+            return owned
         if line.endswith(" {"):
-            if line not in ("http {", "events {", "server {", "location / {"):
-                return None
-            kind = line.split()[0]
-            if kind == "http" and not blocks and not http_seen:
-                http_seen = True
-            elif (kind, blocks) not in (("events", []), ("server", ["http"]), ("location", ["http", "server"])):
-                return None
-            blocks.append(kind)
-        elif line == "}":
-            if not blocks:
-                return None
-            if blocks.pop() == "server":
-                if not listen or (listen == "tls") != bool(protocol):
-                    return None
-                if protocol:
-                    minimum.add(protocol)
-                listen, protocol = "", ""
-        elif "{" in line or "}" in line or not line.endswith(";") or line.count(";") != 1 or line.split()[0] not in NGINX_DIRECTIVES:
-            return None
-        elif line.split()[0] == "include":
-            if blocks != ["http"] or line != "include /etc/nginx/mime.types;" or mime_included:
-                return None
-            mime_included = True
-        elif line.split()[0] == "listen":
+            return self.open(line)
+        if line == "}":
+            return self.close()
+        return self.directive(line)
+
+    def owned_location(self, line):
+        """Read the housekeeping and mirror locations; None when the line belongs to neither."""
+        server = self.blocks == ["http", "server"]
+        top = self.blocks[-1] if self.blocks else ""
+        if line == PUBLICATION_HOUSEKEEPING and server and not self.protected:
+            self.blocks.append("publication-housekeeping")
+            self.protected, self.refused = True, False
+            return True
+        if top == "publication-housekeeping" and line != "}":
+            if self.refused or line != "return 404;":
+                return False
+            self.refused = True
+            return True
+        if line == self.location and server and not self.mapped:
+            self.blocks.append("mirror")
+            self.mapped, self.applied = True, False
+            return True
+        if top == "mirror" and line != "}":
+            if self.applied or line != self.alias:
+                return False
+            self.applied = True
+            return True
+        return None
+
+    def open(self, line):
+        if line not in ("http {", "events {", "server {", "location / {"):
+            return False
+        kind = line.split()[0]
+        if kind == "http" and not self.blocks and not self.http_seen:
+            self.http_seen = True
+        elif (kind, self.blocks) not in (("events", []), ("server", ["http"]), ("location", ["http", "server"])):
+            return False
+        self.blocks.append(kind)
+        return True
+
+    def close(self):
+        if not self.blocks:
+            return False
+        closed = self.blocks.pop()
+        if (closed == "mirror" and not self.applied) or (closed == "publication-housekeeping" and not self.refused):
+            return False
+        if closed != "server":
+            return True
+        if not self.listen or (self.listen == "tls") != bool(self.protocol) or self.mapped != bool(self.mirror) or not self.protected:
+            return False
+        if self.protocol:
+            self.minimum.add(self.protocol)
+        self.listen, self.protocol = "", ""
+        self.mapped = self.protected = False
+        return True
+
+    def directive(self, line):
+        if "{" in line or "}" in line or not line.endswith(";") or line.count(";") != 1 or line.split()[0] not in NGINX_DIRECTIVES:
+            return False
+        name = line.split()[0]
+        if name == "include":
+            if self.blocks != ["http"] or line != "include /etc/nginx/mime.types;" or self.mime_included:
+                return False
+            self.mime_included = True
+        elif name == "listen":
             options = line.removesuffix(";").split()
-            if blocks != ["http", "server"] or listen or not line.endswith(";") or len(options) not in (2, 3):
-                return None
+            if self.blocks != ["http", "server"] or self.listen or len(options) not in (2, 3):
+                return False
             if len(options) == 3 and options[2] != "ssl":
-                return None
-            listen = "tls" if len(options) == 3 else "plain"
-        elif line.split()[0] == "ssl_protocols":
+                return False
+            self.listen = "tls" if len(options) == 3 else "plain"
+        elif name == "ssl_protocols":
             protocols = line.removesuffix(";").split()[1:]
-            if blocks != ["http", "server"] or protocol or not line.endswith(";"):
-                return None
+            if self.blocks != ["http", "server"] or self.protocol:
+                return False
             if protocols not in (["TLSv1.3"], ["TLSv1.2", "TLSv1.3"]):
-                return None
-            protocol = protocols[0]
-    return {"minVersion": minimum.pop()} if not blocks and http_seen and len(minimum) == 1 else None
+                return False
+            self.protocol = protocols[0]
+        return True
+
+    def settings(self):
+        return {"minVersion": self.minimum.pop()} if not self.blocks and self.http_seen and len(self.minimum) == 1 else None
+
+
+def artifact_settings(configuration, mirror=None):
+    parsed = ArtifactConfiguration(mirror)
+    for line in lines(configuration):
+        if not parsed.accept(line):
+            return None
+    return parsed.settings()
 
 
 def registry_settings(configuration):
@@ -222,7 +286,7 @@ UNIT_FIELDS = {
 }
 
 
-def runs_configuration(unit, root, source, destination, executable, arguments):
+def runs_configuration(unit, root, source, destination, executable, arguments, owner=""):
     section, sections, fields = "", set(), {}
     for line in lines(unit):
         if line in UNIT_FIELDS:
@@ -243,8 +307,12 @@ def runs_configuration(unit, root, source, destination, executable, arguments):
     if destination == "/etc/nginx/nginx.conf":
         allowed.update(root + "/" + name + ":" + root + "/" + name + ":ro,Z" for name in ("tls", "public"))
     if destination == "/etc/distribution/config.yml":
-        allowed.update({root + "/tls:/etc/distribution/tls:ro,Z", root + "/auth:/etc/distribution/auth:ro,Z",
-                        root + "/data:/var/lib/registry"})
+        if not isinstance(owner, str) or re.fullmatch(r"ctx-[0-9a-f]{32}", owner) is None:
+            return False
+        registry_data = root + "/data/" + owner + ":/var/lib/registry"
+        if registry_data not in volumes:
+            return False
+        allowed.update({root + "/tls:/etc/distribution/tls:ro,Z", root + "/auth:/etc/distribution/auth:ro,Z", registry_data})
     return (entry == [executable] and len(execution) == 1 and re.fullmatch(arguments, execution[0]) is not None
             and config in volumes and len(set(volumes)) == len(volumes) and set(volumes) <= allowed
             and all(value == "OTEL_TRACES_EXPORTER=none" for value in fields.get("Environment", []))
@@ -284,10 +352,16 @@ def observe_projection(runner, request, observation, paths):
     matched, definition, contents = infra_service.startup_snapshot(unit, paths, digest, source)
     if running_container(runner, request["unit"]) != instance:
         return None
-    if not matched or contents is None or not runs_configuration(definition, root, source, destination, executable, arguments):
+    owner = request.get("identity", {}).get("ownershipId", "")
+    if not matched or contents is None or not runs_configuration(definition, root, source, destination, executable, arguments, owner):
         return result
     try:
-        fields = settings(contents.decode("ascii"))
+        if implementation == "artifact-server-nginx-v1" and request.get("mirrorEnvironment"):
+            environment, owner = request["mirrorEnvironment"], request["identity"]["ownershipId"]
+            path = "/mirror/" + environment + "/"
+            fields = settings(contents.decode("ascii"), ("location " + path + " {", "alias " + root + "/public" + path + owner + "/;"))
+        else:
+            fields = settings(contents.decode("ascii"))
     except ValueError:
         return result
     if fields is not None:

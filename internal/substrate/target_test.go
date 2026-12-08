@@ -370,7 +370,8 @@ func vsphereTargetFixture() (provider, guest, controller api.Object) {
 func TestVSphereTargetPinsTheSelectedControllerIdentityAndMedia(t *testing.T) {
 	provider, guest, controller := vsphereTargetFixture()
 	catalog := api.NewCatalog([]api.Object{provider, guest, controller})
-	target, err := TargetFor(catalog, guest, "lab", controller.Name())
+	const ownerID = "ctx-cccccccccccccccccccccccccccccccc"
+	target, err := TargetForContext(catalog, guest, LibvirtIdentity{Context: "lab", OwnershipID: ownerID}, controller.Name())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,12 +410,16 @@ func TestVSphereTargetPinsTheSelectedControllerIdentityAndMedia(t *testing.T) {
 		t.Fatalf("unresolved vSphere destination: %+v", inventory)
 	}
 	staged := provider.WithSpec(provider.Spec().WithPath(m("datastore", "/dc/datastore/private", "folder", "staging"), "vsphere", "isoStaging"))
-	overridden := VSphereMediaFor(staged, inventory, "lab", guest.Name())
+	overridden := VSphereMediaFor(staged, inventory, "lab", guest.Name(), ownerID)
 	if overridden.Folder != "staging" || overridden.Datastore != "/dc/datastore/private" || overridden.Name != media.Name || overridden.Owner != media.Owner {
 		t.Fatalf("staging override changed machine ownership: %+v", overridden)
 	}
-	if VSphereMediaFor(provider, inventory, "other", guest.Name()).Owner == media.Owner || VSphereMediaFor(provider, inventory, "lab", "peer").Name == media.Name {
+	if VSphereMediaFor(provider, inventory, "other", guest.Name(), ownerID).Owner == media.Owner || VSphereMediaFor(provider, inventory, "lab", "peer", ownerID).Name == media.Name {
 		t.Fatal("two different machines can retrieve the same media reservation")
+	}
+	other := VSphereMediaFor(provider, inventory, "lab", guest.Name(), "ctx-dddddddddddddddddddddddddddddddd")
+	if other.Name != media.Name || other.Owner == media.Owner {
+		t.Fatalf("a new incarnation did not keep the inventory address and replace its owner: %+v, %+v", media, other)
 	}
 }
 

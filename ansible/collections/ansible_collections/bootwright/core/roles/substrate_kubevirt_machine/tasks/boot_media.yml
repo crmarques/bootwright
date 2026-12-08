@@ -23,6 +23,7 @@
     kubeconfig: '{{ bootwright_machine_port.user }}'
     scratch: '{{ bootwright_run_scratch }}'
     endpoint: '{{ bootwright_machine_port.endpoint }}'
+    media_volume: '{{ bootwright_machine_port.media_volume }}'
     pinned_uuid_base64: "{{ bootwright_machine_port.pinned_uuid_base64 | default('') }}"
     pinned_serial_base64: "{{ bootwright_machine_port.pinned_serial_base64 | default('') }}"
   register: substrate_kubevirt_machine_port_result

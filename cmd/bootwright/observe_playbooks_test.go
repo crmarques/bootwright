@@ -289,6 +289,12 @@ func addObserveReads(add, addRealRun func(string, string, string, string, func(m
 		return params["state"] == "proved"
 	})
 	add("infrastructureservices_mirror_fill", "observe.yml", "ansible.builtin.stat", "reads the mirror root and each file's type, size and SHA-256 without following links", read)
+	for _, role := range []string{"infrastructureservices_mirror_fill", "infrastructureservices_mirror_images", "infrastructureservices_mirror_release", "managedos_package_tree"} {
+		add(role, "observe.yml", observeCollection+"hosted_publication_owner", "reads the exact publication proof without changing it", observeIs("state", "proved"))
+	}
+	add("managedos_install_anaconda", "publication_proofs.yml", "ansible.builtin.assert", "validates the frozen publication scope in memory", read)
+	add("managedos_install_anaconda", "publication_proofs.yml", observeCollection+"hosted_publication_owner",
+		"reads the exact publication proof without changing it", observeIs("state", "proved"))
 	add("infrastructureservices_mirror_fill", "prove_server.yml", "ansible.builtin.assert", "refuses an unsafe server directory without changing it", read)
 	add("infrastructureservices_mirror_fill", "prove_server.yml", "ansible.builtin.stat", "reads only server directory metadata and does not follow links", func(params, _ map[string]any) bool {
 		return params["follow"] == false && params["get_checksum"] == false
@@ -704,6 +710,8 @@ func TestObserveCheckModeExceptionsAreClosed(t *testing.T) {
 			"ansible.builtin.copy (\"Offer the kept administrator access for custody, unproved\") outside its constraint"},
 		{"assert bypasses check mode", observeRoleRoot + "containercluster_media_agent/tasks/observe.yml", "  ansible.builtin.assert:",
 			"  check_mode: false\n  ansible.builtin.assert:", "ansible.builtin.assert with an unapproved check_mode override"},
+		{"ownership proof cannot retire the publication", observeRoleRoot + "managedos_install_anaconda/tasks/publication_proofs.yml",
+			"    state: proved", "    state: absent", "outside its constraint: reads the exact publication proof without changing it"},
 		{"shared guest call loses its read wrapper", observeRoleRoot + "managedos_install_anaconda/tasks/network_observe.yml", "guest_read.yml", "guest.yml",
 			"bootwright.core.managedos_guest_command without its required check_mode: false"},
 	} {

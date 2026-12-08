@@ -87,7 +87,14 @@ func shapedRemoval(request Request, answer string, wait int, absent []string, re
 		}
 	}
 	if recorded {
-		removal.Impacts = append(removal.Impacts, lifecycle.UndoneImpacts(mediaUndoings(request), absent)...)
+		media := mediaUndoings(request)
+		removal.Impacts = append(removal.Impacts, lifecycle.UndoneImpacts(media, absent)...)
+		for _, effect := range media {
+			if effect.Effect.Disposition.Reason == reconciliation.RetainedNotRead &&
+				effect.Impact != "" && !slices.Contains(absent, effect.Effect.Key()) {
+				removal.Impacts = append(removal.Impacts, effect.Impact)
+			}
+		}
 		slices.Sort(removal.Impacts)
 	}
 	return removal

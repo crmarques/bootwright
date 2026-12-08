@@ -3,6 +3,7 @@
   ansible.builtin.assert:
     that:
       - bootwright_os_install_request.version == 'os-install-anaconda-v1'
+      - bootwright_os_install_request.identity.ownershipId is match('^ctx-[0-9a-f]{32}$(?!\n)')
       - bootwright_os_install_request.identity.context is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
       - bootwright_os_install_request.identity.object is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
       - managedos_install_anaconda_work == '/var/lib/bootwright-hosted/'
@@ -78,6 +79,9 @@
     - name: Refuse installation before publication or boot
       ansible.builtin.fail:
         msg: The placement host SSH policy did not admit this installation's bound keys
+
+- name: Prove this installation's existing publication directories
+  ansible.builtin.include_tasks: publication_proofs.yml
 
 - name: Prove and create each private hosted ancestor of this Machine's work area top-down
   bootwright.core.hosted_area:
@@ -162,19 +166,12 @@
 
         # An attempt killed part way leaves its work area, and mkksiso refuses to write
         # an image over one already there, so this attempt starts from none.
-        - name: Clear the work area an interrupted attempt left
-          ansible.builtin.file:
-            path: '{{ managedos_install_anaconda_work }}'
-            state: absent
-          changed_when: false
-
-        - name: Create the work directory this attempt owns
-          ansible.builtin.file:
-            path: '{{ managedos_install_anaconda_work }}'
-            state: directory
-            owner: root
-            group: root
-            mode: '0700'
+        - name: Rebuild only this installation's marked work area
+          bootwright.core.hosted_publication_owner:
+            request: '{{ bootwright_os_install_request }}'
+            creator: '{{ bootwright_os_install_values.creator }}'
+            kind: installer-work
+            state: rebuilt
           changed_when: false
 
         - name: Prove the shared package tree dependency before building or booting
@@ -202,10 +199,12 @@
         # An earlier attempt that failed leaves its private image and material beneath
         # a directory whose token this attempt does not know, so the whole subtree is
         # cleared before a new one is minted; private.yml creates it again.
-        - name: Clear whatever an earlier attempt published privately
-          ansible.builtin.file:
-            path: '{{ managedos_install_anaconda_private_root }}'
-            state: absent
+        - name: Rebuild only this installation's marked private publication
+          bootwright.core.hosted_publication_owner:
+            request: '{{ bootwright_os_install_request }}'
+            creator: '{{ bootwright_os_install_values.creator }}'
+            kind: installer-private
+            state: rebuilt
           when: managedos_install_anaconda_delivers_private | bool
 
         # The unguessable segment is minted here, by the attempt, so it exists in no
@@ -247,12 +246,11 @@
           diff: false
 
         - name: Create the published image directory
-          ansible.builtin.file:
-            path: '{{ managedos_install_anaconda_image_dir }}'
-            state: directory
-            owner: root
-            group: root
-            mode: '0755'
+          bootwright.core.hosted_publication_owner:
+            request: '{{ bootwright_os_install_request }}'
+            creator: '{{ bootwright_os_install_values.creator }}'
+            kind: installer-public
+            state: present
           when: not (managedos_install_anaconda_delivers_private | bool)
           register: managedos_install_anaconda_image_directory
 
@@ -592,14 +590,18 @@
     # exist for one boot does not outlive it, and a completion inspected before
     # the withdrawal would report it still published.
     - name: Remove the work directory and the rendered kickstart with it
-      ansible.builtin.file:
-        path: '{{ managedos_install_anaconda_work }}'
+      bootwright.core.hosted_publication_owner:
+        request: '{{ bootwright_os_install_request }}'
+        creator: '{{ bootwright_os_install_values.creator }}'
+        kind: installer-work
         state: absent
       changed_when: false
 
     - name: Withdraw the private material now that the machine has it
-      ansible.builtin.file:
-        path: '{{ managedos_install_anaconda_private_root }}'
+      bootwright.core.hosted_publication_owner:
+        request: '{{ bootwright_os_install_request }}'
+        creator: '{{ bootwright_os_install_values.creator }}'
+        kind: installer-private
         state: absent
       when: managedos_install_anaconda_delivers_private | bool
       changed_when: managedos_install_anaconda_delivers_private | bool

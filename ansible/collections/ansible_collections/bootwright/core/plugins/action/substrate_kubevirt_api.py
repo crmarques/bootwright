@@ -100,7 +100,13 @@ def port(operation, client, arguments, upload, clock=time.time, sleep=time.sleep
         return arm.state_read(host, vm, arguments.get("media_identity") or "", bool(arguments.get("media", True)))
     if operation == "power":
         return arm.change_power(host, vm, arguments["power"], bool(arguments.get("force")))
-    if operation == "boot_media" or operation == "boot_disk" and arguments.get("power_on"):
+    if operation == "boot_media":
+        live = arm.port_vm(host, vm)
+        volume = arm.media_volume(arguments.get("media_volume"), vm)
+        if arm.presented(live) != volume or arm.media_of(host, live, volume) is None:
+            raise Refused("the VirtualMachine does not present its owned media DataVolume, so it was not started")
+        return arm.change_power(host, vm, "on")
+    if operation == "boot_disk" and arguments.get("power_on"):
         return arm.change_power(host, vm, "on")
     if operation == "boot_disk":
         return {}

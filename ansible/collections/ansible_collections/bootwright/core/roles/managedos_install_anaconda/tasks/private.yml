@@ -9,14 +9,6 @@
 # unguessable segment is the only way to name what it contains, and only root
 # and the serving worker, whose group is root
 # (infra_managed_service/templates/nginx.conf.j2), can read it.
-- name: Create the private subtree this block owns
-  ansible.builtin.file:
-    path: '{{ managedos_install_anaconda_private_root }}'
-    state: directory
-    owner: root
-    group: root
-    mode: '0711'
-
 - name: Create the unguessable directory this attempt publishes into
   ansible.builtin.file:
     path: '{{ managedos_install_anaconda_private_dir }}'

@@ -379,6 +379,7 @@ type testWorkspace struct {
 	logArea      *memoryArea
 	runArea      *memoryArea
 	evidence     []byte
+	ownershipID  string
 	reservations []infrastructureservices.HostReservation
 	// foreign are the reservations other contexts hold, which a claim conflicts with.
 	foreign     []infrastructureservices.HostReservation
@@ -598,7 +599,7 @@ type testView struct {
 }
 
 func (v *testView) Identity() ContextIdentity {
-	return ContextIdentity{Name: testContextName, Revision: v.workspace.revision, Mode: "ready"}
+	return ContextIdentity{Name: testContextName, OwnershipID: v.workspace.ownershipID, Revision: v.workspace.revision, Mode: "ready"}
 }
 func (v *testView) MutationLease(context.Context) (bool, []contexts.Holder, error) {
 	return v.workspace.transacting, nil, nil

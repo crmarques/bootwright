@@ -103,7 +103,6 @@ EXECUTABLES = frozenset({
     "/usr/bin/mv",
     "/usr/bin/openssl",
     "/usr/bin/podman",
-    "/usr/bin/rmdir",
     "/usr/bin/skopeo",
     "/usr/bin/sync",
     "/usr/bin/systemctl",

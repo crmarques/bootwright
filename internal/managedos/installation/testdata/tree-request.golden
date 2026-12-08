@@ -5,6 +5,7 @@
   ],
   "identity": {
     "context": "lab",
+    "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
     "profile": "rhel-9-8"
   },
   "media": {
@@ -17,8 +18,8 @@
     "machine": "controller"
   },
   "publication": {
-    "path": "/var/lib/bootwright-hosted/lab/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree",
-    "url": "http://192.0.2.1:8080/os/rhel-9-8/tree"
+    "path": "/var/lib/bootwright-hosted/lab/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree",
+    "url": "http://192.0.2.1:8080/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree"
   },
   "servedRoot": "/var/lib/bootwright-hosted/lab/services/artifact-server/lab-artifacts/public",
   "server": "/var/lib/bootwright-hosted/lab/services/artifact-server/lab-artifacts",

@@ -6,6 +6,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -26,11 +27,11 @@ func clonePermitted(catalog api.Catalog, m, profile api.Object) bool {
 	return ok && substrate.SupportsTemplateClone(arm) && hardware.Has(substrate.TemplateSourceField(arm)) && profile.Spec().Has("installer", "templateClone", "seed", "cloudInit")
 }
 
-func cloneRequest(catalog api.Catalog, m, profile api.Object, controller, contextName string) (Request, Requirements, error) {
+func cloneRequest(catalog api.Catalog, m, profile api.Object, controller string, context lifecycle.ContextIdentity) (Request, Requirements, error) {
 	if !clonePermitted(catalog, m, profile) {
 		return Request{}, Requirements{}, installUnsupported.Fail("the clone requires a Machine profile with a source template and cloud-init seed support", "select a machine profile that supports template cloning on "+m.Identity())
 	}
-	target, err := targetFor(catalog, m, substrate.LibvirtIdentity{Context: contextName}, controller)
+	target, err := targetFor(catalog, m, context, controller)
 	if err != nil {
 		return Request{}, Requirements{}, err
 	}
@@ -42,7 +43,7 @@ func cloneRequest(catalog api.Catalog, m, profile api.Object, controller, contex
 	if err != nil {
 		return Request{}, Requirements{}, err
 	}
-	request := Request{Identity: Identity{Block: BlockID(m.Name()), Context: contextName, Object: m.Name(), Profile: profile.Name()},
+	request := Request{Identity: Identity{Block: BlockID(m.Name()), Context: context.Name, Object: m.Name(), OwnershipID: context.OwnershipID, Profile: profile.Name()},
 		Target: target, Placement: placement, FleetKeyRef: fleetKeyRef(catalog), HostKeyPath: HostKeyPath, MarkerPath: MarkerPath, User: installUser,
 		Budgets: installationBudgets, Version: RequestVersion, InstallerArguments: []string{}}
 	if request.FleetKeyRef == "" {

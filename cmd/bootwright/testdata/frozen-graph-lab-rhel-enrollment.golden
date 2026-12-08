@@ -22,7 +22,7 @@ apply:
     waits for machine-enrollment-enrolled: engine:enrollment (requires Machine/enrolled from machine-enrollment)
     waits for machine-hardware-enrolled: requires Machine/enrolled from machine-hardware
   os-package-tree-rhel-9-8 (machines MachineInstallProfile/rhel-9-8, os-package-tree-v1)
-    exclusive path:/var/lib/bootwright-hosted/lab-rhel-enrollment/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+    exclusive path:/var/lib/bootwright-hosted/lab-rhel-enrollment/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
     waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
     waits for controller-prerequisites: engine:controller
   os-install-rhel-01 (machines Machine/rhel-01, os-install-anaconda-v1)

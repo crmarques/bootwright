@@ -229,15 +229,16 @@ def test_first_byte_fetch_covers_every_private_file(shape):
 def test_private_subtree_is_withdrawn_before_completion_inspection():
     applied = flattened("apply.yml")
     work = only(applied, named("Remove the work directory and the rendered kickstart with it"), "remove the work area")
-    withdrawn = only(applied, lambda task: (task.get(FILE) or {}).get("path") == "{{ managedos_install_anaconda_private_root }}"
+    withdrawn = only(applied, lambda task: task.get("bootwright.core.hosted_publication_owner", {}).get("kind") == "installer-private"
                      and task.get("name", "").startswith("Withdraw"), "withdraw the private material")
     inspected = only(applied, lambda task: INSPECT in task and task.get("register") == "managedos_install_anaconda_after",
                      "inspect the completion")
     completed = only(applied, lambda task: (task.get(PROTOCOL) or {}).get("phase") == "completed", "publish the completion")
     assert work < withdrawn < inspected < completed
-    assert applied[withdrawn][FILE]["state"] == "absent"
+    ownership = applied[withdrawn]["bootwright.core.hosted_publication_owner"]
+    assert ownership["state"] == "absent"
     assert holds(applied[withdrawn]["when"]) and not holds(applied[withdrawn]["when"], "public")
-    assert render(applied[withdrawn][FILE]["path"]) == PRIVATE["path"]
+    assert render(ownership["request"])["private"]["path"] == PRIVATE["path"]
 
 
 def test_recovery_material_tasks_are_no_log():

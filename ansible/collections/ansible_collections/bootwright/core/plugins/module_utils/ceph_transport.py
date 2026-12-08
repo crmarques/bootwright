@@ -23,7 +23,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import (
     ceph_native_registry, ceph_native_resources, ceph_native_stretch, ceph_native_units, ceph_native_validate, ceph_native_worker,
     ceph_package_sources, ceph_package_worker, ceph_packages, ceph_pull_broker, ceph_registry_discovery, ceph_replication_native,
     ceph_signon_native, ceph_smb_native, ceph_ssh_policy, ceph_tunnel, ceph_tunnel_custody, ceph_tunnel_staging, held_directory,
-    managedos_guest_ssh, native_apply, native_diagnostics, native_resolution, native_signatures, native_specializations, physical_erase_worker,
+    managedos_guest_ssh, native_apply, native_diagnostics, native_resolution, native_signatures, native_specializations, package_tree, physical_erase_worker,
     physical_machine_identity, private_files, registry_auth, remote_command, tls_trust,
     transport_faults,
 )
@@ -371,7 +371,7 @@ class Transport:
         modules = (native_diagnostics, canonical_json, bounded_process, tls_trust, ceph_native_worker,
                    private_files, registry_auth, held_directory, ceph_tunnel, ceph_tunnel_staging, ceph_native_observe, ceph_native, ceph_tunnel_custody,
                    ceph_native_stretch, ceph_native_validate, native_resolution, native_signatures, native_apply, transport_faults,
-                   ceph_package_sources,
+                   package_tree, ceph_package_sources,
                    ceph_crypto_policy, ceph_packages)
         sources = {module.__name__.rsplit(".", 1)[-1]: inspect.getsource(module) for module in modules}
         result = self._call(host, inspect.getsource(ceph_package_worker),

@@ -102,14 +102,14 @@ func TestAProvidedTiebreakerBindsAsAMONOnlyHostWithItsPinnedKeyAndTheBootstrapDV
 	if len(hostRequirements("tie", r.Hosts...)) != 4 {
 		t.Fatal("a provided tiebreaker on the controller requires a claim of its server")
 	}
-	packages, err := packageSources(catalog, r, "synthetic")
+	packages, err := packageSources(catalog, r, "synthetic", "ctx-cccccccccccccccccccccccccccccccc")
 	if err != nil {
 		t.Fatalf("%s %+v", r.Bootstrap, diagnostics.Of(err))
 	}
 	found := false
 	for _, source := range packages.Sources {
 		if source.Host == tie.Name {
-			found = source.Profile == "rhel" && source.Media == "rhel-dvd.iso" && source.URL == "https://192.0.2.10:8443/os/rhel/tree"
+			found = source.Profile == "rhel" && source.Media == "rhel-dvd.iso" && source.URL == "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree"
 		}
 	}
 	if !found || len(packages.Sources) != 5 {
@@ -130,7 +130,7 @@ func TestAProvidedTiebreakerWithItsOwnRegistrationTakesThatEntitlementsSatellite
 	if err != nil {
 		t.Fatal(err)
 	}
-	packages, err := packageSources(catalog, r, "synthetic")
+	packages, err := packageSources(catalog, r, "synthetic", "ctx-cccccccccccccccccccccccccccccccc")
 	if err != nil {
 		t.Fatalf("%+v", diagnostics.Of(err))
 	}
@@ -152,7 +152,7 @@ func TestAProvidedTiebreakerWithItsOwnRegistrationTakesThatEntitlementsSatellite
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := packageSources(catalog, r, "synthetic"); diagnostics.Of(err)[0].Code != cephPackageSourceUnsupported.Code ||
+	if _, err := packageSources(catalog, r, "synthetic", "ctx-cccccccccccccccccccccccccccccccc"); diagnostics.Of(err)[0].Code != cephPackageSourceUnsupported.Code ||
 		!strings.Contains(diagnostics.Of(err)[0].Remediation, "spec.os.provided.subscription with a managed Satellite") {
 		t.Fatalf("a registration naming no Entitlement was admitted: %+v", diagnostics.Of(err))
 	}
@@ -271,7 +271,7 @@ func TestAProvidedHostsRefusedSatellitePackagesNameItsRegistration(t *testing.T)
 	generic := func(d []diagnostics.Diagnostic) bool {
 		return len(d) == 1 && d[0].Code == want.Code && d[0].Message == want.Message && d[0].Remediation == want.Remediation
 	}
-	r.Cluster.Packages.Sources[0] = PackageSource{Host: "tie", Profile: "rhel", CertificateRef: "serving-tls", Media: "rhel-dvd.iso", URL: "https://192.0.2.10:8443/os/rhel/tree"}
+	r.Cluster.Packages.Sources[0] = PackageSource{Host: "tie", Profile: "rhel", CertificateRef: "serving-tls", Media: "rhel-dvd.iso", URL: "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree"}
 	if _, err := NewHost(runner).run(context.Background(), lifecycle.Execution{}, "destroy", r); !generic(diagnostics.Of(err)) {
 		t.Fatalf("a provided hosted-DVD host's packages refusal = %+v", diagnostics.Of(err))
 	}

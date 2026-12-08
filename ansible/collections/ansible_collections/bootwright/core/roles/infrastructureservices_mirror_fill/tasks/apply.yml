@@ -3,6 +3,7 @@
   ansible.builtin.assert:
     that:
       - bootwright_mirror_files_request.version == 'mirror-files-v1'
+      - bootwright_mirror_files_request.identity.ownershipId is match('^ctx-[0-9a-f]{32}$(?!\n)')
       - bootwright_mirror_files_request.identity.context is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
       - bootwright_mirror_files_request.identity.environment is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
       - bootwright_mirror_files_request.identity.server is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
@@ -32,6 +33,13 @@
   ansible.builtin.assert:
     that: infrastructureservices_mirror_fill_served.stat.exists
     quiet: true
+
+- name: Claim only the mirror directory for this context and original apply
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_mirror_files_request }}'
+    creator: '{{ bootwright_mirror_files_values.creator }}'
+    kind: mirror-files
+    state: present
 
 - name: Create each mirror directory beneath the served root
   ansible.builtin.file:

@@ -410,7 +410,17 @@ func (c Capability) mutation(operation string) lifecycle.Mutation[prepared] {
 			return prepared{request, marker}, err
 		},
 		Run: func(ctx context.Context, execution lifecycle.Execution, _ string, call prepared) (lifecycle.RunResult, error) {
-			return c.run(ctx, execution, operation, call.request, call.marker, "")
+			result, err := c.run(ctx, execution, operation, call.request, call.marker, "")
+			if err == nil && result.Outcome.Settled() && operation == "destroy" && readsInstallerMedia(execution, call.request) {
+				if evidence, invalid := decodeEvidence(result.Evidence, execution.Block.RequestDigest); invalid == nil && evidence.Postcondition && evidence.RetiredMedia == "foreign" {
+					message := "left foreign installer media and its BMC trust unchanged"
+					if evidence.MediaOrigin != "" {
+						message += " (" + evidence.MediaOrigin + ")"
+					}
+					lifecycle.ReportObjectWarning(context.WithoutCancel(ctx), execution, "install.foreign-media", message, string(api.Machine), call.request.Identity.Object)
+				}
+			}
+			return result, err
 		},
 		Reading: func(call prepared, digest string) lifecycle.EffectReading {
 			return lifecycle.EffectReading{
@@ -428,7 +438,19 @@ func (c Capability) mutation(operation string) lifecycle.Mutation[prepared] {
 			if err != nil {
 				return err
 			}
-			return ValidateReleased(result.Evidence, call.request, execution.Block.RequestDigest, shape)
+			if err := ValidateReleased(result.Evidence, call.request, execution.Block.RequestDigest, shape); err != nil {
+				return err
+			}
+			if readsInstallerMedia(execution, call.request) {
+				evidence, err := decodeEvidence(result.Evidence, execution.Block.RequestDigest)
+				if err != nil {
+					return err
+				}
+				if evidence.RetiredMedia != "none" && evidence.RetiredMedia != "foreign" {
+					return installPostconditionUnmet.Fail("the installation's BMC media removal was not proved", "")
+				}
+			}
+			return nil
 		}
 	}
 	return mutation
@@ -547,7 +569,7 @@ func (c Capability) observe(ctx context.Context, execution lifecycle.Execution, 
 		if err != nil {
 			return unknown, err
 		}
-		if receipt != nil {
+		if receipt != nil && !readsInstallerMedia(execution, request) {
 			if execution.MachineStopped != nil {
 				stopped, err := execution.MachineStopped(ctx, request.Identity.Object)
 				if err != nil {
@@ -573,7 +595,7 @@ func (c Capability) observe(ctx context.Context, execution lifecycle.Execution, 
 			effect = reconciliation.EffectPartial
 		}
 	}
-	if verb == reconciliation.Destroy && powersGuest(shape) && effect == reconciliation.EffectCompleted {
+	if verb == reconciliation.Destroy && (powersGuest(shape) || readsInstallerMedia(execution, request)) && effect == reconciliation.EffectCompleted {
 		// The guest may have been released just before a crash prevented
 		// publication of its cleanup receipt. Shutdown is still owed.
 		effect = reconciliation.EffectPartial
@@ -638,7 +660,7 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
-	values := map[string]string{"marker": string(marker)}
+	values := map[string]string{"marker": string(marker), "creator": execution.ApplyOperation}
 	if err := guardedRootValues(execution, request, operation, observes, marker, values); err != nil {
 		return lifecycle.RunResult{}, err
 	}
@@ -660,6 +682,9 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	}
 	if operation == "destroy" {
 		refusals = unregistrationRefusals(execution.Context, request)
+		if readsInstallerMedia(execution, request) {
+			values["settleInstallerMedia"] = "true"
+		}
 	}
 	if request.Registration != nil && (operation == "destroy" || observes == observesRemoval) {
 		shape, wait, err := removalShape(execution, request)

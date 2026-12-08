@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -16,15 +17,16 @@ import (
 )
 
 const (
-	MaxBlocks           = 654
-	MaxGroups           = 32
-	MaxMachines         = 512
-	MaxImpacts          = MaxBlocks
-	MaxExclusive        = 64
-	MaxRequestBytes     = 256 << 10
-	MaxPlanRequestBytes = 8 << 20
-	maxDescription      = 200
-	maxIdentifier       = 63
+	MaxBlocks            = 654
+	MaxGroups            = 32
+	MaxMachines          = 512
+	MaxImpacts           = MaxBlocks
+	MaxExclusive         = 64
+	MaxRequestBytes      = 256 << 10
+	MaxPlanRequestBytes  = 8 << 20
+	maxDescription       = 200
+	maxPublicationImpact = 512
+	maxIdentifier        = 63
 )
 
 type Verb string
@@ -764,7 +766,7 @@ func validateDefinition(definition BlockDefinition) error {
 		}
 	}
 	for _, impact := range definition.Impacts {
-		if !safeDescription(impact) {
+		if !safeImpact(impact) {
 			return planError("lifecycle block impacts must be safe single-line text")
 		}
 	}
@@ -915,7 +917,22 @@ func validRelaxation(value string) bool {
 }
 
 func safeDescription(value string) bool {
-	if value == "" || len(value) > maxDescription || !utf8.ValidString(value) {
+	return safeDescriptionWithin(value, maxDescription)
+}
+
+func safeImpact(value string) bool {
+	if safeDescription(value) {
+		return true
+	}
+	// An owned publication path carries its context, Machine and incarnation; only it may exceed maxDescription.
+	verb, target, ok := strings.Cut(value, " ")
+	return ok && (verb == "publish-content" || verb == "remove-content") &&
+		strings.HasPrefix(target, "/var/lib/bootwright-hosted/") && path.Clean(target) == target &&
+		safeDescriptionWithin(value, maxPublicationImpact)
+}
+
+func safeDescriptionWithin(value string, limit int) bool {
+	if value == "" || len(value) > limit || !utf8.ValidString(value) {
 		return false
 	}
 	return !strings.ContainsFunc(value, func(c rune) bool {

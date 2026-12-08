@@ -164,3 +164,45 @@ def test_a_member_without_a_host_interface_link_is_a_port(links):
     if links is not None:
         member["Links"] = links
     assert redfish_discovery.reported_macs([member]) == (["aa:bb:cc:dd:ee:77"], [])
+
+
+def test_retirement_requires_the_frozen_publication_and_effective_port():
+    owner = "ctx-" + "c" * 32
+    prefix = "https://artifacts.example.test:8443/boot/os/machines/node/" + owner
+    exact = prefix + "/install.iso"
+    assert redfish_discovery.owns_installer_image(exact, exact, "node", owner)
+    for foreign in (
+        exact.replace(":8443", ""),
+        exact.replace("8443", "9443"),
+        exact.replace("https:", "http:"),
+        exact.replace("artifacts", "mirror"),
+        exact.replace("/machines/", "/trees/"),
+        exact.replace("/node/", "/peer/"),
+        exact.replace(owner, "ctx-" + "d" * 32),
+        exact.replace("/install.iso", "/%69nstall.iso"),
+        exact + "?token=value",
+        exact + "#fragment",
+        exact.replace("https://", "https://user@"),
+    ):
+        assert not redfish_discovery.owns_installer_image(foreign, exact, "node", owner)
+    default = exact.replace(":8443", ":443")
+    assert redfish_discovery.owns_installer_image(default, default.replace(":443", ""), "node", owner)
+
+
+def test_private_retirement_accepts_only_one_minted_child_and_never_another_incarnation():
+    owner = "ctx-" + "c" * 32
+    private = "https://artifacts.example.test/boot/private/os/machines/node/" + owner
+    child = "a" * 64
+    exact = private + "/" + child + "/install.iso"
+    assert redfish_discovery.owns_installer_image(exact, private, "node", owner, private=True)
+    for foreign in (
+        private + "/install.iso",
+        exact.replace(child, "a" * 63),
+        exact.replace(child, "A" * 64),
+        exact.replace(child, child + "/sub"),
+        exact.replace("/install.iso", "/identity"),
+        exact.replace(owner, "ctx-" + "e" * 32),
+    ):
+        assert not redfish_discovery.owns_installer_image(foreign, private, "node", owner, private=True)
+    for foreign in (private + "/unrelated-child", private.replace("/private/", "/")):
+        assert not redfish_discovery.owns_installer_image(exact, foreign, "node", owner, private=True)

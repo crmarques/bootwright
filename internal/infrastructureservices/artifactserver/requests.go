@@ -15,18 +15,19 @@ const RequestVersion = "artifact-server-nginx-v1"
 // it carries no secret value: TLS names a declaration and its non-secret
 // fingerprint, never material or a material digest.
 type Request struct {
-	BindAddress string                      `json:"bindAddress"`
-	ContentRoot string                      `json:"contentRoot"`
-	Egress      Egress                      `json:"egress"`
-	Endpoints   []Endpoint                  `json:"endpoints"`
-	Identity    Identity                    `json:"identity"`
-	Image       string                      `json:"image"`
-	ImageSource *managedservice.ImageSource `json:"imageSource,omitempty"`
-	Listeners   []Listener                  `json:"listeners"`
-	Placement   Placement                   `json:"placement"`
-	TLS         *TLS                        `json:"tls,omitempty"`
-	Unit        string                      `json:"unit"`
-	Version     string                      `json:"version"`
+	BindAddress       string                      `json:"bindAddress"`
+	ContentRoot       string                      `json:"contentRoot"`
+	Egress            Egress                      `json:"egress"`
+	Endpoints         []Endpoint                  `json:"endpoints"`
+	Identity          Identity                    `json:"identity"`
+	Image             string                      `json:"image"`
+	ImageSource       *managedservice.ImageSource `json:"imageSource,omitempty"`
+	Listeners         []Listener                  `json:"listeners"`
+	MirrorEnvironment string                      `json:"mirrorEnvironment,omitempty"`
+	Placement         Placement                   `json:"placement"`
+	TLS               *TLS                        `json:"tls,omitempty"`
+	Unit              string                      `json:"unit"`
+	Version           string                      `json:"version"`
 }
 
 // Identity and Egress are the shared managed-service values and Placement is
@@ -71,6 +72,9 @@ func DecodeRequest(data []byte) (Request, error) {
 	request, err := reconciliation.ThawVersion[Request](data, noun, RequestVersion)
 	if err != nil {
 		return request, err
+	}
+	if request.MirrorEnvironment != "" && !managedservice.SafeSegment(request.MirrorEnvironment) {
+		return Request{}, artifactNameUnsafe.Fail("the frozen mirror Environment is not a safe path segment", "")
 	}
 	return request, managedservice.VerifyDerived(request.Frame(), serviceSlug, unitSlug, noun)
 }

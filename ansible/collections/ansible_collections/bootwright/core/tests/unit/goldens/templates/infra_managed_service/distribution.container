@@ -17,7 +17,7 @@ SecurityLabelLevel=s0:c130,c165
 Volume=/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/config/config.yml:/etc/distribution/config.yml:ro,Z
 Volume=/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/tls:/etc/distribution/tls:ro,Z
 Volume=/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/auth:/etc/distribution/auth:ro,Z
-Volume=/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data:/var/lib/registry
+Volume=/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data/ctx-cccccccccccccccccccccccccccccccc:/var/lib/registry
 
 [Service]
 Restart=always

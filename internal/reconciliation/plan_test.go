@@ -28,6 +28,29 @@ func definition(id string, dependencies ...string) BlockDefinition {
 	}
 }
 
+func TestLongOwnedPublicationImpactsKeepTheirExactPath(t *testing.T) {
+	target := "/var/lib/bootwright-hosted/" + strings.Repeat("c", 63) + "/services/artifact-server/" +
+		strings.Repeat("a", 63) + "/public/private/os/machines/" + strings.Repeat("m", 63) +
+		"/ctx-" + strings.Repeat("1", 32) + "/install.iso"
+	block := definition("artifacts")
+	block.Impacts = []string{"publish-content " + target}
+	plan, err := NewPlan(Apply, []BlockDefinition{block})
+	if len(block.Impacts[0]) <= maxDescription || err != nil || !slices.Equal(plan.Blocks[0].Impacts, block.Impacts) {
+		t.Fatalf("long publication impact was lost: %+v, %v", plan, err)
+	}
+	for _, impact := range []string{
+		"publish-content " + target + "\n",
+		"publish-content " + target + "/../other",
+		"publish-content " + target + strings.Repeat("a", maxPublicationImpact),
+		"unclassified-action " + target,
+	} {
+		block.Impacts = []string{impact}
+		if _, err := NewPlan(Apply, []BlockDefinition{block}); err == nil {
+			t.Fatalf("the plan accepted a disallowed long impact %q", impact)
+		}
+	}
+}
+
 func TestPlanOrderAndDigestIgnoreInputOrder(t *testing.T) {
 	forward := []BlockDefinition{definition("alpha"), definition("bravo", "alpha"), definition("charlie", "alpha")}
 	reversed := []BlockDefinition{definition("charlie", "alpha"), definition("bravo", "alpha"), definition("alpha")}

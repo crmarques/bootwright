@@ -9,9 +9,10 @@ import (
 )
 
 type Identity struct {
-	Block   string `json:"block"`
-	Context string `json:"context"`
-	Object  string `json:"object"`
+	Block       string `json:"block"`
+	Context     string `json:"context"`
+	Object      string `json:"object"`
+	OwnershipID string `json:"ownershipId"`
 }
 
 type Interface struct {

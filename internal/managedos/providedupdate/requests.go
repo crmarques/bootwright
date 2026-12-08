@@ -1,10 +1,12 @@
 package providedupdate
 
 import (
+	"path"
 	"slices"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactserver"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -71,9 +73,12 @@ func validPin(pin *ReleasePin) bool {
 	if tree == nil {
 		return pin.SubscriptionManager != nil
 	}
+	ownershipID := path.Base(path.Dir(tree.PublicationPath))
+	consumer, object, err := artifactserver.TreePublication(tree.Profile, ownershipID)
+	tail := "/" + consumer + "/" + object + "/tree"
 	return pin.SubscriptionManager == nil && tree.CertificateRef != "" && managedos.ValidMediaName(tree.Media) &&
-		api.ValidLexical(api.LexicalName, tree.Profile) && strings.HasSuffix(tree.PublicationPath, "/os/"+tree.Profile+"/tree") &&
-		strings.HasPrefix(tree.URL, "https://") && strings.HasSuffix(tree.URL, "/os/"+tree.Profile+"/tree") && len(tree.URL) <= 2048
+		err == nil && strings.HasSuffix(tree.PublicationPath, "/public"+tail) &&
+		strings.HasPrefix(tree.URL, "https://") && strings.HasSuffix(tree.URL, tail) && len(tree.URL) <= 2048
 }
 
 func blockID(name string) string {
@@ -81,7 +86,7 @@ func blockID(name string) string {
 }
 
 func ContentDigest() string {
-	return reconciliation.ContentDigestOf(Implementation, Version, EvidenceVersion, WorkerRule)
+	return reconciliation.ContentDigestOf(Implementation, Version, EvidenceVersion, WorkerRule, "owned-tree-publication")
 }
 
 func decodeRequest(data []byte) (Request, error) {

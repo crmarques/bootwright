@@ -15,7 +15,8 @@
   "identity": {
     "block": "machine-node",
     "context": "sample",
-    "object": "node"
+    "object": "node",
+    "ownershipId": "ctx-cccccccccccccccccccccccccccccccc"
   },
   "interfaces": [
     {
@@ -36,7 +37,7 @@
   ],
   "memoryMiB": 8192,
   "name": "bw-node-04d8b62eb8afb4f8",
-  "owner": "04d8b62eb8afb4f824687ad957995ffbf12ab2d8b11184ec7257c5cd32f4f262",
+  "owner": "740f2dc10e7f9b845dda49bcb8b131eff120b0f511b8ca52a9cd887d08323962",
   "placement": {
     "connection": "local",
     "machine": "control"

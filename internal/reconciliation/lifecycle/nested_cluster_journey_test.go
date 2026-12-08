@@ -354,7 +354,7 @@ func nestedClusterJourney(t *testing.T, physical bool, extra ...reconciliation.B
 	t.Helper()
 	catalog := nestedClusterCatalog()
 	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: compilation.NewState(catalog, catalog, nil),
-		Controller: "controller", Context: lifecycle.ContextIdentity{Name: lifecycle.JourneyContext}}
+		Controller: "controller", Context: lifecycle.ContextIdentity{Name: lifecycle.JourneyContext, OwnershipID: lifecycle.JourneyOwnershipID}}
 	host := newKubevirtHost()
 	host.nested = true
 	stub := nestedHostBlocks{host: host}
@@ -423,7 +423,7 @@ func nestedClusterJourney(t *testing.T, physical bool, extra ...reconciliation.B
 	}
 	slices.Sort(plan.Secrets)
 	plan.Secrets = slices.Compact(plan.Secrets)
-	journey := lifecycle.NewBoundJourney(t, bound, plan)
+	journey := lifecycle.NewBoundJourney(t, bound, plan).WithContextOwnership()
 	journey.WithMachineDriver(func(_ context.Context, execution lifecycle.Execution, proof lifecycle.BlockEvidence, on bool) error {
 		if slices.Contains(kubevirtNodes, proof.Object) {
 			return domains.stopHosted(execution, proof.Object, on)

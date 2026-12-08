@@ -302,3 +302,48 @@ def test_an_unverified_certificate_survives_the_kept_system_read(monkeypatch):
         with pytest.raises(redfish_control.UnverifiedCertificate):
             client(monkeypatch, Scripted(*answers)).hardware_addresses()
         assert where
+
+
+@pytest.mark.parametrize("answer", ("own", "empty", "foreign", "unnamed", "substituted"))
+def test_a_baremetal_retirement_never_ejects_or_changes_trust_for_foreign_media(monkeypatch, answer):
+    owner = "ctx-" + "c" * 32
+    publication = "https://media.example.test/private/os/machines/node/" + owner
+    ours = publication + "/" + "e" * 64 + "/install.iso"
+    other = "https://name:private@other.example.test:8443/internal-token"
+    reads = {
+        "own": [(True, ours), (False, "")],
+        "empty": [(False, ""), (False, "")],
+        "foreign": [(True, other)],
+        "unnamed": [(True, "")],
+        "substituted": [(True, ours), (True, other)],
+    }
+    observed = iter(reads[answer])
+    instance = redfish_control.Client.__new__(redfish_control.Client)
+    writes = []
+    monkeypatch.setattr(instance, "media_member", lambda: "/device")
+    monkeypatch.setattr(instance, "media_state", lambda: next(observed))
+    monkeypatch.setattr(instance, "_release", lambda member: (writes.append(("eject", member)) is None, ""))
+    monkeypatch.setattr(instance, "_settle", lambda *args: writes.append(("trust", *args)) is None)
+    result = instance.eject_installation(publication, "node", owner, private=True, restore_verification=True)
+    if answer == "own":
+        assert result == (True, "none", "") and writes == [("eject", "/device"), ("trust", "/device", True, False, "")]
+    elif answer == "empty":
+        assert result == (True, "none", "") and writes == [("trust", "/device", True, False, "")]
+    elif answer == "substituted":
+        assert result == (True, "foreign", "https://other.example.test:8443") and writes == [("eject", "/device")]
+    else:
+        expected = (False, "foreign", "https://other.example.test:8443") if answer == "foreign" else (False, "unknown", "")
+        assert result == expected and not writes
+
+
+@pytest.mark.parametrize("image, method", (("https://media.example.test/a.iso", "POST"), (None, "DELETE")))
+def test_installation_media_is_reproved_after_the_physical_proof_before_a_write(monkeypatch, image, method):
+    recorder = Recorder()
+    device = client(monkeypatch, recorder)
+    device.write_proof = ("fixture",)
+    observed = [image]
+    monkeypatch.setattr(device, "prove_write", lambda *args, **kwargs: observed.__setitem__(0, "https://foreign.example.test/b.iso"))
+    monkeypatch.setattr(device, "media_state", lambda: (observed[0] is not None, observed[0] or ""))
+    with pytest.raises(redfish_control.ControllerError, match="no further write"):
+        device._checked_media_write(image, lambda: device.fetch(device.endpoint, method))
+    assert not recorder.requests

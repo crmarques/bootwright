@@ -143,7 +143,7 @@ func (r HostRequest) source() (int, bool) {
 
 func HostContentDigest() string {
 	return reconciliation.ContentDigestOf(HostImplementation, HostVersion, HostEvidenceVersion, "selected-packages-repository-proxy-runtime-placement-pulls-profile-route-devices-v1",
-		"pull-registration-and-joined-cancellation-v1", "exclusive-podman-proxy-default", "registered-retained-root-removal", "disjoint-ceph-journal-keys-v1")
+		"pull-registration-and-joined-cancellation-v1", "exclusive-podman-proxy-default", "registered-retained-root-removal", "disjoint-ceph-journal-keys-v1", "owned-tree-publication")
 }
 
 func HostBlockID(cluster, machineName string) string {
@@ -343,7 +343,7 @@ func (c HostCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 			return plan, err
 		}
 		cluster.Controller = input.Controller
-		cluster.Packages, err = packageSources(catalog, cluster, input.Context.Name)
+		cluster.Packages, err = packageSources(catalog, cluster, input.Context.Name, input.Context.OwnershipID)
 		if err != nil {
 			return plan, err
 		}

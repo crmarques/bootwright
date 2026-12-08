@@ -12,6 +12,7 @@ import (
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/managedos"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -179,15 +180,15 @@ type Requirements struct {
 // Requests derives one frozen request per Bootwright-installed Machine, in
 // canonical object order. It reads no host, endpoint or Secret material.
 func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Request, []Requirements, error) {
-	return requestsFor(catalog, controllerMachine, substrate.LibvirtIdentity{Context: contextName}, nil, nil, true)
+	return requestsFor(catalog, controllerMachine, lifecycle.ContextIdentity{Name: contextName}, nil, nil, true)
 }
 
 func IntentRequests(catalog api.Catalog, controllerMachine, contextName string) ([]Request, []Requirements, error) {
-	return requestsFor(catalog, controllerMachine, substrate.LibvirtIdentity{Context: contextName}, nil, nil, false)
+	return requestsFor(catalog, controllerMachine, lifecycle.ContextIdentity{Name: contextName}, nil, nil, false)
 }
 
-func requestsFor(catalog api.Catalog, controllerMachine string, identity substrate.LibvirtIdentity, proofs map[string]diskselection.Proof, pending []string, complete bool) ([]Request, []Requirements, error) {
-	if !api.ValidLexical(api.LexicalName, identity.Context) {
+func requestsFor(catalog api.Catalog, controllerMachine string, context lifecycle.ContextIdentity, proofs map[string]diskselection.Proof, pending []string, complete bool) ([]Request, []Requirements, error) {
+	if !api.ValidLexical(api.LexicalName, context.Name) {
 		return nil, nil, installRequestInvalid.Fail("the lifecycle context identity is invalid", "")
 	}
 	var requests []Request
@@ -198,7 +199,7 @@ func requestsFor(catalog api.Catalog, controllerMachine string, identity substra
 			proof = &found
 		}
 		waits := slices.Contains(pending, machine.Name())
-		request, needs, err := deriveRequest(catalog, machine, controllerMachine, identity, proof, complete && !waits)
+		request, needs, err := DeriveRequestForContext(catalog, machine, controllerMachine, context, proof, complete && !waits)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -212,10 +213,10 @@ func requestsFor(catalog api.Catalog, controllerMachine string, identity substra
 }
 
 func DeriveRequest(catalog api.Catalog, machine api.Object, controllerMachine, contextName string, proof *diskselection.Proof, complete bool) (Request, Requirements, error) {
-	return deriveRequest(catalog, machine, controllerMachine, substrate.LibvirtIdentity{Context: contextName}, proof, complete)
+	return DeriveRequestForContext(catalog, machine, controllerMachine, lifecycle.ContextIdentity{Name: contextName}, proof, complete)
 }
 
-func deriveRequest(catalog api.Catalog, machine api.Object, controllerMachine string, identity substrate.LibvirtIdentity, proof *diskselection.Proof, complete bool) (Request, Requirements, error) {
+func DeriveRequestForContext(catalog api.Catalog, machine api.Object, controllerMachine string, context lifecycle.ContextIdentity, proof *diskselection.Proof, complete bool) (Request, Requirements, error) {
 	if !substrate.SafeSegment(machine.Name()) {
 		return Request{}, Requirements{}, installInputInvalid.Fail("the Machine name is not a safe host identifier", "rename "+machine.Identity())
 	}
@@ -227,20 +228,19 @@ func deriveRequest(catalog api.Catalog, machine api.Object, controllerMachine st
 		return Request{}, Requirements{}, installInputInvalid.Fail("the install profile name is not a safe host identifier", "rename "+profile.Identity())
 	}
 	if profile.Spec().Has("installer", "templateClone") {
-		return cloneRequest(catalog, machine, profile, controllerMachine, identity.Context)
+		return cloneRequest(catalog, machine, profile, controllerMachine, context)
 	}
-	return anacondaRequest(catalog, machine, profile, controllerMachine, identity, proof, complete)
+	return anacondaRequest(catalog, machine, profile, controllerMachine, context, proof, complete)
 }
 
-func anacondaRequest(catalog api.Catalog, machine, profile api.Object, controllerMachine string, identity substrate.LibvirtIdentity, proof *diskselection.Proof, complete bool) (Request, Requirements, error) {
-	contextName := identity.Context
-	name := machine.Name()
+func anacondaRequest(catalog api.Catalog, machine, profile api.Object, controllerMachine string, context lifecycle.ContextIdentity, proof *diskselection.Proof, complete bool) (Request, Requirements, error) {
+	name, contextName := machine.Name(), context.Name
 	anaconda := profile.Spec().Get("installer", "anaconda")
 	boot, err := mediaFor(catalog, anaconda.Get("imageRef").Text(), profile.Identity())
 	if err != nil {
 		return Request{}, Requirements{}, err
 	}
-	target, err := targetFor(catalog, machine, identity, controllerMachine)
+	target, err := targetFor(catalog, machine, context, controllerMachine)
 	if err != nil {
 		return Request{}, Requirements{}, err
 	}
@@ -250,7 +250,7 @@ func anacondaRequest(catalog api.Catalog, machine, profile api.Object, controlle
 		}
 	}
 	imageServer, image, private, certificate, err := installerPublication(catalog,
-		anaconda.Get("redfishVirtualMedia", "artifactServerEndpoint"), privateInstallation(catalog, machine, target.Channel), contextName, name, profile.Identity())
+		anaconda.Get("redfishVirtualMedia", "artifactServerEndpoint"), privateInstallation(catalog, machine, target.Channel), contextName, context.OwnershipID, name, profile.Identity())
 	if err != nil {
 		return Request{}, Requirements{}, err
 	}
@@ -271,7 +271,7 @@ func anacondaRequest(catalog api.Catalog, machine, profile api.Object, controlle
 		EraseOnRemoval:    len(substrate.EraseTargets(machine)) > 0,
 		FleetKeyRef:       fleetKeyRef(catalog),
 		HostKeyPath:       HostKeyPath,
-		Identity:          Identity{Block: BlockID(name), Context: contextName, Object: name, Profile: profile.Name()},
+		Identity:          Identity{Block: BlockID(name), Context: contextName, Object: name, OwnershipID: context.OwnershipID, Profile: profile.Name()},
 		Image:             image,
 		MarkerPath:        MarkerPath,
 		Placement:         placement,
@@ -299,7 +299,7 @@ func anacondaRequest(catalog api.Catalog, machine, profile api.Object, controlle
 	}
 	source := anaconda.Get("packageSource")
 	if source.Has("hostedTree") {
-		tree, err := treeFor(catalog, source.Get("hostedTree"), contextName, profile, &needs)
+		tree, err := treeFor(catalog, source.Get("hostedTree"), contextName, context.OwnershipID, profile, &needs)
 		if err != nil {
 			return Request{}, Requirements{}, err
 		}
@@ -470,8 +470,12 @@ func PinInventoryImage(catalog api.Catalog, reference, owner string, records map
 }
 
 // InventoryPublication resolves the private listener used by the RAM boot.
-func InventoryPublication(catalog api.Catalog, selection api.Value, controller, contextName, machine, owner string) (Publication, machineref.Placement, string, error) {
-	server, _, private, certificate, err := installerPublication(catalog, selection, true, contextName, machine, owner)
+func InventoryPublication(catalog api.Catalog, selection api.Value, controller, contextName, ownershipID, machine, owner string) (Publication, machineref.Placement, string, error) {
+	consumer, object, err := publicationSubtree(consumerPrefix+"/discovery", machine, ownershipID)
+	if err != nil {
+		return Publication{}, machineref.Placement{}, "", err
+	}
+	server, private, certificate, err := privatePublication(catalog, selection, contextName, consumer, object, owner)
 	if err != nil {
 		return Publication{}, machineref.Placement{}, "", err
 	}
@@ -630,12 +634,16 @@ type hostedTree struct {
 	publication *Publication
 }
 
-func treeFor(catalog api.Catalog, source api.Value, contextName string, profile api.Object, needs *Requirements) (hostedTree, error) {
+func treeFor(catalog api.Catalog, source api.Value, contextName, ownershipID string, profile api.Object, needs *Requirements) (hostedTree, error) {
 	media, err := storeMedia(source.Get("fromMedia").Text(), "", "spec.installer.anaconda.packageSource.hostedTree.fromMedia", profile.Identity())
 	if err != nil {
 		return hostedTree{}, err
 	}
-	server, publication, err := publicationFor(catalog, source.Get("artifactServerEndpoint"), contextName, profile.Name(), "tree", profile.Identity())
+	consumer, object, err := artifactserver.TreePublication(profile.Name(), ownershipID)
+	if err != nil {
+		return hostedTree{}, err
+	}
+	server, publication, err := publicationFor(catalog, source.Get("artifactServerEndpoint"), contextName, consumer, object, "tree", profile.Identity())
 	if err != nil {
 		return hostedTree{}, err
 	}
@@ -651,31 +659,54 @@ func treeFor(catalog api.Catalog, source api.Value, contextName string, profile 
 // installation boots an image whose Kickstart names the private URL of its
 // material, so the image itself is published only beneath the private subtree
 // and never publicly.
-func installerPublication(catalog api.Catalog, selection api.Value, private bool, contextName, name, identity string) (api.Object, *Publication, *Publication, string, error) {
+func installerPublication(catalog api.Catalog, selection api.Value, private bool, contextName, ownershipID, name, identity string) (api.Object, *Publication, *Publication, string, error) {
+	consumer, object, err := publicationSubtree(machinePublications, name, ownershipID)
+	if err != nil {
+		return api.Object{}, nil, nil, "", err
+	}
 	if !private {
-		server, public, err := publicationFor(catalog, selection, contextName, name, "install.iso", identity)
+		server, public, err := publicationFor(catalog, selection, contextName, consumer, object, "install.iso", identity)
 		if err != nil {
 			return api.Object{}, nil, nil, "", err
 		}
 		return server, &public, nil, public.CertificateRef, nil
 	}
-	server, err := artifactserver.Selected(catalog, selection, identity)
-	if err != nil {
-		return api.Object{}, nil, nil, "", err
-	}
-	published, certificate, err := artifactserver.PrivatePath(catalog, server, selection, contextName, consumerPrefix, name, identity)
-	if err != nil {
-		return api.Object{}, nil, nil, "", err
-	}
-	return server, nil, &Publication{Path: published.Path, URL: published.URL}, certificate, nil
+	server, publication, certificate, err := privatePublication(catalog, selection, contextName, consumer, object, identity)
+	return server, nil, publication, certificate, err
 }
 
-func publicationFor(catalog api.Catalog, selection api.Value, contextName, object, leaf, identity string) (api.Object, Publication, error) {
+func privatePublication(catalog api.Catalog, selection api.Value, contextName, consumer, object, identity string) (api.Object, *Publication, string, error) {
+	server, err := artifactserver.Selected(catalog, selection, identity)
+	if err != nil {
+		return api.Object{}, nil, "", err
+	}
+	published, certificate, err := artifactserver.PrivatePath(catalog, server, selection, contextName, consumer, object, identity)
+	if err != nil {
+		return api.Object{}, nil, "", err
+	}
+	return server, &Publication{Path: published.Path, URL: published.URL}, certificate, nil
+}
+
+const (
+	machinePublications = consumerPrefix + "/machines"
+)
+
+func publicationSubtree(consumer, name, ownershipID string) (string, string, error) {
+	if !substrate.SafeSegment(name) || ownershipID != "" && !reconciliation.ValidContextOwnershipID(ownershipID) {
+		return "", "", installRequestInvalid.Fail("the publication has no safe object or context incarnation", "")
+	}
+	if ownershipID == "" {
+		return consumer, name, nil
+	}
+	return consumer + "/" + name, ownershipID, nil
+}
+
+func publicationFor(catalog api.Catalog, selection api.Value, contextName, consumer, object, leaf, identity string) (api.Object, Publication, error) {
 	server, err := artifactserver.Selected(catalog, selection, identity)
 	if err != nil {
 		return api.Object{}, Publication{}, err
 	}
-	published, err := artifactserver.PublicPath(catalog, server, selection, contextName, consumerPrefix, object, leaf, identity)
+	published, err := artifactserver.PublicPath(catalog, server, selection, contextName, consumer, object, leaf, identity)
 	if err != nil {
 		return api.Object{}, Publication{}, err
 	}
@@ -695,8 +726,8 @@ func publicationFor(catalog api.Catalog, selection api.Value, contextName, objec
 // targetFor reads the realized machine this installation acts on. Everything
 // substrate-specific about the installation follows from the answer, so this
 // is the one place the installation asks and it never asks which substrate.
-func targetFor(catalog api.Catalog, machine api.Object, identity substrate.LibvirtIdentity, controllerMachine string) (Target, error) {
-	derived, err := substrate.TargetForContext(catalog, machine, identity, controllerMachine)
+func targetFor(catalog api.Catalog, machine api.Object, context lifecycle.ContextIdentity, controllerMachine string) (Target, error) {
+	derived, err := substrate.TargetForContext(catalog, machine, substrate.LibvirtIdentity{Context: context.Name, OwnershipID: context.OwnershipID}, controllerMachine)
 	if err != nil {
 		return Target{}, err
 	}

@@ -37,11 +37,11 @@ func TestInventoryBootInputsShareQualifiedMediaAndStaticNetwork(t *testing.T) {
 
 	profile, _ := catalog.Find(api.MachineInstallProfile, api.MachineInstallProfileRef(machine))
 	selection := profile.Spec().Get("installer", "anaconda", "redfishVirtualMedia", "artifactServerEndpoint")
-	publication, placement, server, err := InventoryPublication(catalog, selection, "controller", testContext, machine.Name(), machine.Identity())
+	publication, placement, server, err := InventoryPublication(catalog, selection, "controller", testContext, testOwnershipID, machine.Name(), machine.Identity())
 	if err != nil || !placement.Local() || publication.CertificateRef == "" || server == "" {
 		t.Fatalf("private inventory publication = %+v (%v)", publication, err)
 	}
-	if _, _, _, err := InventoryPublication(catalog, api.MapValue(), "controller", testContext, machine.Name(), machine.Identity()); err == nil {
+	if _, _, _, err := InventoryPublication(catalog, api.MapValue(), "controller", testContext, testOwnershipID, machine.Name(), machine.Identity()); err == nil {
 		t.Fatal("inventory publication accepted an unresolved listener")
 	}
 	target, err := substrate.TargetFor(catalog, machine, testContext, "controller")

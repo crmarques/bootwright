@@ -19,7 +19,7 @@ import (
 const (
 	treeProfile = "rhel-9-8-dvd"
 	treeMedia   = "rhel-9.8-x86_64-dvd.iso"
-	treePath    = "/var/lib/bootwright-hosted/example/services/artifact-server/artifacts/public/os/rhel-9-8-dvd/tree"
+	treePath    = "/var/lib/bootwright-hosted/example/services/artifact-server/artifacts/public/os/trees/rhel-9-8-dvd/ctx-cccccccccccccccccccccccccccccccc/tree"
 )
 
 func TestPackageTreePinFreezesTheLentDVDAndWaitsForItsPublication(t *testing.T) {
@@ -34,7 +34,7 @@ func TestPackageTreePinFreezesTheLentDVDAndWaitsForItsPublication(t *testing.T) 
 		t.Fatal(err)
 	}
 	want := PackageTreePin{CertificateRef: "artifacts-tls", Media: treeMedia, Profile: treeProfile,
-		PublicationPath: treePath, URL: "https://192.0.2.1:8443/os/rhel-9-8-dvd/tree"}
+		PublicationPath: treePath, URL: "https://192.0.2.1:8443/os/trees/rhel-9-8-dvd/ctx-cccccccccccccccccccccccccccccccc/tree"}
 	if request.Pin == nil || request.Pin.SubscriptionManager != nil || request.Pin.PackageTree == nil || *request.Pin.PackageTree != want {
 		t.Fatalf("frozen pin = %+v", request.Pin)
 	}
@@ -87,8 +87,10 @@ func TestPackageTreePinFrozenRequestRequiresTheWholeLentSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, edit := range map[string]func(*Request){
-		"both arms":       func(r *Request) { r.Pin.SubscriptionManager = &struct{}{} },
-		"http":            func(r *Request) { r.Pin.PackageTree.URL = "http://192.0.2.1:8080/os/rhel-9-8-dvd/tree" },
+		"both arms": func(r *Request) { r.Pin.SubscriptionManager = &struct{}{} },
+		"http": func(r *Request) {
+			r.Pin.PackageTree.URL = "http://192.0.2.1:8080/os/trees/rhel-9-8-dvd/ctx-cccccccccccccccccccccccccccccccc/tree"
+		},
 		"another path":    func(r *Request) { r.Pin.PackageTree.URL = "https://192.0.2.1:8443/os/other/tree" },
 		"no certificate":  func(r *Request) { r.Pin.PackageTree.CertificateRef = "" },
 		"invalid media":   func(r *Request) { r.Pin.PackageTree.Media = "../dvd" },

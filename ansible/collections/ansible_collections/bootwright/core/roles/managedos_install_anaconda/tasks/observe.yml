@@ -3,6 +3,7 @@
   ansible.builtin.assert:
     that:
       - bootwright_os_install_request.version == 'os-install-anaconda-v1'
+      - bootwright_os_install_request.identity.ownershipId is match('^ctx-[0-9a-f]{32}$(?!\n)')
       - bootwright_os_install_request.identity.context is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
       - bootwright_os_install_request.identity.object is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
       - managedos_install_anaconda_work == '/var/lib/bootwright-hosted/'
@@ -22,6 +23,11 @@
   bootwright.core.managedos_install_protocol:
     phase: loaded
   no_log: true
+
+- name: Prove this installation's existing publication directories
+  ansible.builtin.include_tasks: publication_proofs.yml
+  vars:
+    managedos_install_anaconda_publication_observation: true
 
 - name: Prove each existing hosted ancestor of this Machine's work area
   bootwright.core.hosted_area:

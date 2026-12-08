@@ -15,6 +15,7 @@ import (
 )
 
 const TestContext = "lab"
+const TestOwnershipID = "ctx-cccccccccccccccccccccccccccccccc"
 
 func Field(name string, value api.Value) api.FieldValue {
 	return api.FieldValue{Name: name, Value: value}
@@ -313,7 +314,7 @@ func PlanInput(verb reconciliation.Verb) lifecycle.PlanInput {
 	catalog := LabCatalog()
 	return lifecycle.PlanInput{
 		Verb: verb, State: compilation.NewState(catalog, catalog, nil),
-		Controller: "controller", Context: lifecycle.ContextIdentity{Name: TestContext},
+		Controller: "controller", Context: lifecycle.ContextIdentity{Name: TestContext, OwnershipID: TestOwnershipID},
 	}
 }
 

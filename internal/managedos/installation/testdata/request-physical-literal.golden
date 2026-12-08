@@ -44,6 +44,7 @@
     "block": "os-install-metal-01",
     "context": "lab",
     "object": "metal-01",
+    "ownershipId": "",
     "profile": "rhel-9-8"
   },
   "installerArguments": [

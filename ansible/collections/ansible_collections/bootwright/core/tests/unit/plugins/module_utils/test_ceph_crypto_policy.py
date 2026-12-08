@@ -72,7 +72,8 @@ def signed_plan():
     for index, name in enumerate(sorted(policy.PACKAGES), 1):
         packages.append({"name": name, "epoch": 0, "version": "1", "release": "1", "architecture": "noarch",
                          "signer": native_signatures.RHEL_SIGNER,
-                         "source": {"id": "native-" + str(index) * 32, "url": "https://192.0.2.10:8443/os/rhel/tree/BaseOS/" + name + ".rpm"}})
+                         "source": {"id": "native-" + str(index) * 32,
+                                    "url": "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree/BaseOS/" + name + ".rpm"}})
     return {"digest": "b" * 64, "packages": packages}
 
 
@@ -80,7 +81,7 @@ def test_signed_capture_admits_packaged_hardlinks_only_at_their_signed_link_coun
     plan = signed_plan()
     headers = {p["source"]["id"]: str(index) * 64 for index, p in enumerate(plan["packages"], 1)}
     payloads = {p["source"]["id"]: "/private/" + p["name"] + ".rpm" for p in plan["packages"]}
-    scope = {"host": "node-1", "source": {"url": "https://192.0.2.10:8443/os/rhel/tree"}}
+    scope = {"host": "node-1", "source": {"url": "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree"}}
     seen = []
 
     def query(argv):
@@ -124,7 +125,7 @@ def test_capture_refuses_unsigned_missing_or_foreign_policy_roots(damage):
         plan["packages"].append(copy.deepcopy(plan["packages"][0]))
     headers = {p["source"]["id"]: "c" * 64 for p in plan["packages"]}
     with pytest.raises(ceph_native.Refusal):
-        policy.capture(plan, {}, headers, {"source": {"url": "https://192.0.2.10:8443/os/rhel/tree"}}, "a" * 64,
+        policy.capture(plan, {}, headers, {"source": {"url": "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree"}}, "a" * 64,
                        lambda *args: pytest.fail("unproved payload header read"))
 
 

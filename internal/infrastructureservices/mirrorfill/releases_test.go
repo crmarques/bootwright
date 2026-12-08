@@ -38,7 +38,7 @@ func clusterReleases(digest string) Releases {
 
 func plannedReleases(t *testing.T, catalog api.Catalog, releases Releases) lifecycle.CapabilityPlan {
 	t.Helper()
-	plan, err := NewReleases(nil, releases, secretmaterial.RegistryAuth).Plan(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "lab"},
+	plan, err := NewReleases(nil, releases, secretmaterial.RegistryAuth).Plan(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "lab", OwnershipID: "ctx-cccccccccccccccccccccccccccccccc"},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller"})
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
@@ -342,7 +342,7 @@ func TestAReleaseWithNoPullSecretOrClientRefusesNamingItsCluster(t *testing.T) {
 			change(&listed[0])
 			return listed, nil
 		}
-		_, err := NewReleases(nil, releases, secretmaterial.RegistryAuth).Requests(registryCatalog(), "controller", "lab")
+		_, err := NewReleases(nil, releases, secretmaterial.RegistryAuth).Requests(registryCatalog(), "controller", "lab", "ctx-cccccccccccccccccccccccccccccccc")
 		reported := diagnostics.Of(err)
 		if len(reported) != 1 || reported[0].Code != code || !strings.Contains(reported[0].Message, "OpenShiftCluster/sno") || reported[0].Remediation == "" {
 			t.Errorf("%s: %+v", code, reported)

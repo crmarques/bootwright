@@ -149,7 +149,7 @@ func deriveExampleNICs(t *testing.T, state *compilation.State, contextName strin
 			found.KubeVirtMachines[machine.Identity.Object] = machine.Interfaces
 		}
 	}
-	if machines, err := vsphere.Requests(catalog, controller, contextName); !refused("vsphere", err) {
+	if machines, err := vsphere.Requests(catalog, controller, contextName, fixtureOwnershipID); !refused("vsphere", err) {
 		for _, machine := range machines {
 			if found.VSphereMachines == nil {
 				found.VSphereMachines = map[string][]vsphere.Interface{}

@@ -19,9 +19,9 @@ REQUEST = {
         {"bytes": 5, "path": "helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz", "sha256": DIGEST, "source": "https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz"},
         {"bytes": 7, "path": "kubectl/v1.37.2/kubectl", "sha256": DIGEST, "source": "https://dl.k8s.io/release/v1.37.2/bin/linux/amd64/kubectl"},
     ],
-    "identity": {"context": "lab", "environment": "lab", "server": "mirror"},
+    "identity": {"context": "lab", "environment": "lab", "ownershipId": "ctx-" + "c" * 32, "server": "mirror"},
     "placement": {"connection": "ssh", "machine": "mirror"},
-    "root": "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab",
+    "root": "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab/ctx-" + "c" * 32,
     "servedRoot": "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public",
     "version": "mirror-files-v1",
 }
@@ -33,7 +33,8 @@ def tasks(name):
 
 def templar(request):
     variables = dict(LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True))
-    variables.update(bootwright_mirror_files_request=request, bootwright_mirror_files_digest=DIGEST)
+    variables.update(bootwright_mirror_files_request=request, bootwright_mirror_files_digest=DIGEST,
+                     bootwright_mirror_files_values={"creator": "op-" + "b" * 32})
     return Templar(loader=LOADER, variables=variables)
 
 
@@ -47,7 +48,7 @@ def test_the_request_names_its_root_beneath_the_servers_served_root_and_every_pa
     assert values.template(trust_as_template("{{ infrastructureservices_mirror_fill_root }}")) == REQUEST["root"]
     assert values.template(trust_as_template("{{ infrastructureservices_mirror_fill_served_root }}")) == REQUEST["servedRoot"]
     assert values.template(trust_as_template("{{ infrastructureservices_mirror_fill_directories }}")) == [
-        REQUEST["servedRoot"] + "/mirror", REQUEST["root"], REQUEST["root"] + "/helm/v4.3.1", REQUEST["root"] + "/kubectl/v1.37.2"]
+        REQUEST["root"] + "/helm/v4.3.1", REQUEST["root"] + "/kubectl/v1.37.2"]
     for valid in ("paths", "digests", "sources", "sizes"):
         assert len(values.template(trust_as_template("{{ infrastructureservices_mirror_fill_valid_%s }}" % valid))) == 2
 
@@ -206,7 +207,9 @@ def test_a_download_that_returned_a_closed_code_is_named_and_fails_the_run():
 
 
 def test_a_removal_deletes_the_environments_mirror_subtree_and_nothing_beside_it():
-    removals = [task for task in tasks("destroy") if task.get("ansible.builtin.file", {}).get("state") == "absent"]
-    assert [task["ansible.builtin.file"]["path"] for task in removals] == ["{{ infrastructureservices_mirror_fill_root }}"]
-    emptied = [task for task in tasks("destroy") if "ansible.builtin.command" in task]
-    assert [task["ansible.builtin.command"]["argv"][:2] for task in emptied] == [["/usr/bin/rmdir", "--ignore-fail-on-non-empty"]]
+    guard = "bootwright.core.hosted_publication_owner"
+    removals = [task[guard] for task in tasks("destroy") if task.get(guard, {}).get("state") == "absent"]
+    assert removals == [{"kind": "mirror-files", "state": "absent",
+                         "request": "{{ bootwright_mirror_files_request }}",
+                         "creator": "{{ bootwright_mirror_files_values.creator }}"}]
+    assert not [task for task in tasks("destroy") if "ansible.builtin.file" in task or "ansible.builtin.command" in task]

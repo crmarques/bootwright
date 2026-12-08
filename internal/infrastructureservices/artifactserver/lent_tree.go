@@ -6,6 +6,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 type LentTree struct {
@@ -24,7 +25,19 @@ const (
 	TreeNoCertificate
 )
 
-func LendTree(catalog api.Catalog, profile api.Object, contextName string) (LentTree, TreeGap, error) {
+const treePublications = "os/trees"
+
+func TreePublication(profile, ownershipID string) (consumer, object string, err error) {
+	if !api.ValidLexical(api.LexicalName, profile) || len(profile) > 63 || ownershipID != "" && !reconciliation.ValidContextOwnershipID(ownershipID) {
+		return "", "", refusal("api.value", "the package tree has no safe profile or context incarnation", "bind the tree to its selected profile and context")
+	}
+	if ownershipID == "" {
+		return treePublications, profile, nil
+	}
+	return treePublications + "/" + profile, ownershipID, nil
+}
+
+func LendTree(catalog api.Catalog, profile api.Object, contextName, ownershipID string) (LentTree, TreeGap, error) {
 	tree := profile.Spec().Get("installer", "anaconda", "packageSource", "hostedTree")
 	media, local := strings.CutPrefix(tree.Get("fromMedia").Text(), "local-media:")
 	if !local || media == "" {
@@ -35,7 +48,11 @@ func LendTree(catalog api.Catalog, profile api.Object, contextName string) (Lent
 	if err != nil {
 		return LentTree{}, TreeLendable, err
 	}
-	publication, err := PublicPath(catalog, server, selection, contextName, "os", profile.Name(), "tree", profile.Identity())
+	consumer, object, err := TreePublication(profile.Name(), ownershipID)
+	if err != nil {
+		return LentTree{}, TreeLendable, err
+	}
+	publication, err := PublicPath(catalog, server, selection, contextName, consumer, object, "tree", profile.Identity())
 	if err != nil {
 		return LentTree{}, TreeLendable, err
 	}
@@ -47,7 +64,7 @@ func LendTree(catalog api.Catalog, profile api.Object, contextName string) (Lent
 	if certificate == "" {
 		return LentTree{}, TreeNoCertificate, nil
 	}
-	return LentTree{Media: media, PublicationPath: publication.Path, URL: endpoint + "/os/" + profile.Name() + "/tree", CertificateRef: certificate}, TreeLendable, nil
+	return LentTree{Media: media, PublicationPath: publication.Path, URL: endpoint + "/" + consumer + "/" + object + "/tree", CertificateRef: certificate}, TreeLendable, nil
 }
 
 func uniqueHTTPSEndpoint(catalog api.Catalog, server api.Object, selection api.Value, identity string) (string, bool, error) {

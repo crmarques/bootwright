@@ -1,5 +1,5 @@
 implementation: artifact-server-nginx-v1
-content-digest: c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
+content-digest: e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 request-version: artifact-server-nginx-v1
 automation-formats: hosted-service-owner-v1
 mark-formats: .bootwright-service-owner, io.bootwright.service-owner
@@ -11,6 +11,7 @@ effect-pins:
   services
   bootwright
   hosted-service-owner-v1
+  incarnation-mirror-route
 request-identity:
   identity.context
   identity.ownershipId
@@ -47,6 +48,7 @@ request-schema:
   listeners[].name string
   listeners[].port int
   listeners[].protocol string
+  mirrorEnvironment string omitempty
   placement struct machine.Placement
   placement.address string omitempty
   placement.connection string

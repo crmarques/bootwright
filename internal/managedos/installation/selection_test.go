@@ -7,13 +7,14 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactserver"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 func onlyRequest(t *testing.T, catalog api.Catalog) (Request, Requirements) {
 	t.Helper()
-	requests, requirements, err := Requests(catalog, "controller", testContext)
+	requests, requirements, err := requestsFor(catalog, "controller", lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwnershipID}, nil, nil, true)
 	if err != nil || len(requests) != 1 {
 		t.Fatalf("requests = %d (%v)", len(requests), err)
 	}
@@ -26,16 +27,16 @@ func TestRequestFreezesThePublishedContentAndItsURLs(t *testing.T) {
 		t.Fatalf("identity = %+v", request.Identity)
 	}
 	root := "/var/lib/bootwright-hosted/lab/services/artifact-server/lab-artifacts/public"
-	if request.Image.Path != root+"/os/rhel-01/install.iso" {
+	if request.Image.Path != root+"/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso" {
 		t.Fatalf("image path = %q", request.Image.Path)
 	}
-	if request.Image.URL != "https://192.0.2.1:8443/os/rhel-01/install.iso" {
+	if request.Image.URL != "https://192.0.2.1:8443/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso" {
 		t.Fatalf("image url = %q", request.Image.URL)
 	}
-	if request.Tree == nil || request.Tree.Path != root+"/os/rhel-9-8/tree" {
+	if request.Tree == nil || request.Tree.Path != root+"/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree" {
 		t.Fatalf("tree = %+v", request.Tree)
 	}
-	if request.Tree.URL != "http://192.0.2.1:8080/os/rhel-9-8/tree" {
+	if request.Tree.URL != "http://192.0.2.1:8080/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree" {
 		t.Fatalf("tree url = %q", request.Tree.URL)
 	}
 	if request.BootMedia.Name != "rhel-9.8-x86_64-boot.iso" || request.TreeMedia.Name != "rhel-9.8-x86_64-dvd.iso" {
@@ -375,7 +376,7 @@ func TestAVerifiedPhysicalInstallationDerivesAPrivateRequest(t *testing.T) {
 	if refusals := Refusals(catalog); len(refusals) != 0 {
 		t.Fatalf("refusals = %v", refusals)
 	}
-	requests, requirements, err := Requests(catalog, "controller", testContext)
+	requests, requirements, err := requestsFor(catalog, "controller", lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwnershipID}, nil, nil, true)
 	if err != nil {
 		t.Fatalf("requests: %v", diagnostics.Of(err))
 	}
@@ -390,7 +391,7 @@ func TestAVerifiedPhysicalInstallationDerivesAPrivateRequest(t *testing.T) {
 	if request.Image != nil {
 		t.Fatalf("a delivered-key installation froze a public image: %+v", request.Image)
 	}
-	if request.Private == nil || request.Private.Path != root+"/private/os/metal-01" || request.Private.URL != "https://192.0.2.1:8443/private/os/metal-01" {
+	if request.Private == nil || request.Private.Path != root+"/private/os/machines/metal-01/ctx-cccccccccccccccccccccccccccccccc" || request.Private.URL != "https://192.0.2.1:8443/private/os/machines/metal-01/ctx-cccccccccccccccccccccccccccccccc" {
 		t.Fatalf("private = %+v", request.Private)
 	}
 	if request.TLSCertificateRef != "lab-artifacts-tls" || request.Target.HostKeyType != "rsa" || !request.Target.Physical {
@@ -399,7 +400,7 @@ func TestAVerifiedPhysicalInstallationDerivesAPrivateRequest(t *testing.T) {
 	if !slices.Contains(needs.ArtifactServers, "lab-artifacts") || needs.Machine != "metal-01" {
 		t.Fatalf("requirements = %+v", needs)
 	}
-	if keys := request.ReservationKeys(); !slices.Contains(keys, "path:"+root+"/private/os/metal-01") || slices.Contains(keys, "path:") {
+	if keys := request.ReservationKeys(); !slices.Contains(keys, "path:"+root+"/private/os/machines/metal-01/ctx-cccccccccccccccccccccccccccccccc") || slices.Contains(keys, "path:") {
 		t.Fatalf("reservation keys = %v", keys)
 	}
 	if !strings.Contains(request.Kickstart, PrivateURLToken) {
@@ -620,17 +621,38 @@ func TestFrozenRequestsRoundTripExactly(t *testing.T) {
 // and it is what completion compares byte for byte.
 func TestTheMarkerNamesTheRequestItProves(t *testing.T) {
 	request, _ := onlyRequest(t, labCatalog())
+	request.Identity.OwnershipID = "ctx-cccccccccccccccccccccccccccccccc"
 	marker, err := MarkerFor(request, "digest")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"context":"lab","image":"rhel-9.8-x86_64-boot.iso","machine":"rhel-01","profile":"rhel-9-8","request":"digest"}`
+	want := `{"context":"lab","image":"rhel-9.8-x86_64-boot.iso","machine":"rhel-01","ownershipId":"ctx-cccccccccccccccccccccccccccccccc","profile":"rhel-9-8","request":"digest"}`
 	if string(marker) != want {
 		t.Fatalf("marker = %s", marker)
 	}
 	other, _ := MarkerFor(request, "another")
 	if string(other) == string(marker) {
 		t.Fatal("two requests produced one marker")
+	}
+	request.Identity.OwnershipID = "ctx-dddddddddddddddddddddddddddddddd"
+	recreated, err := MarkerFor(request, "digest")
+	if err != nil || string(recreated) == string(marker) {
+		t.Fatalf("recreating the context did not change its marker: %q, %v", recreated, err)
+	}
+}
+
+func TestMachineAndTreePublicationsCannotOwnEachOthersPaths(t *testing.T) {
+	owner := "ctx-cccccccccccccccccccccccccccccccc"
+	machine, machineID, err := publicationSubtree(machinePublications, "same-name", owner)
+	if err != nil || machine != "os/machines/same-name" || machineID != owner {
+		t.Fatalf("the Machine publication did not bind the context: %q, %q, %v", machine, machineID, err)
+	}
+	tree, treeID, err := artifactserver.TreePublication("same-name", owner)
+	if err != nil || tree != "os/trees/same-name" || treeID != owner {
+		t.Fatalf("the profile publication did not bind the context: %q, %q, %v", tree, treeID, err)
+	}
+	if _, _, err := publicationSubtree(machinePublications, "same-name", "../other"); err == nil {
+		t.Fatal("an invalid incarnation was accepted as a publication path")
 	}
 }
 

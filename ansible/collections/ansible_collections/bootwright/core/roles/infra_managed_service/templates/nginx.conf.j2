@@ -36,6 +36,16 @@ http {
         root {{ infra_managed_service_served_dir }};
         autoindex off;
 
+{% if bootwright_managed_service_request.mirrorEnvironment is defined %}
+        location /mirror/{{ bootwright_managed_service_request.mirrorEnvironment }}/ {
+            alias {{ infra_managed_service_served_dir }}/mirror/{{ bootwright_managed_service_request.mirrorEnvironment }}/{{ bootwright_managed_service_request.identity.ownershipId }}/;
+        }
+{% endif %}
+
+        location ~ (^|/)([.]service-[^/]+|[.]bootwright-service-owner|[.]stage(-[^/]+)?|tree[.]staging)(/|$) {
+            return 404;
+        }
+
         location / {
             try_files $uri =404;
         }

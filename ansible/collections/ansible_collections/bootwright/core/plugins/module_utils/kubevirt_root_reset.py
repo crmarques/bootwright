@@ -52,6 +52,8 @@ def template_of(live, request):
         return None
     if len(volumes) != 1 or (volumes[0].get("dataVolume") or {}).get("name") != request["rootVolume"]:
         return None
+    if not arm.carries_incarnation(templates[0], arm.context_incarnation(request["identity"])):
+        return None
     return templates[0].get("spec") or {}
 
 
@@ -89,19 +91,24 @@ def read(host, request, context, mark):
     return observation
 
 
+def owned_root(volume, vm_uid, owner):
+    return volume is not None and arm.controlled_by(volume, vm_uid) and arm.carries_incarnation(volume, owner)
+
+
 def observe(host, request, context, observation):
+    owner = arm.context_incarnation(request["identity"])
     root, vm = observation["root"], request["name"]
     observation["kubeSystemUID"] = host.cluster_uid()
     live = host.client.get(host.vm(vm))
     expected = recorded(context, "VirtualMachine", vm)
-    owned = (live is not None and arm.derives(live, vm) and bool(expected) and arm.uid(live) == expected
+    owned = (live is not None and arm.derives(live, vm) and arm.carries_incarnation(live, owner) and bool(expected) and arm.uid(live) == expected
              and observation["kubeSystemUID"] == context["pinned"]["kubeSystemUID"])
     observation["instance"] = arm.phase_of(host.client.get(host.vmi(vm)))[:32]
     if owned:
         observation["owned"], observation["virtualMachine"] = True, expected
         volume = host.client.get(host.dv(request["rootVolume"]))
         template = template_of(live, request)
-        if volume is not None and arm.controlled_by(volume, expected) and not (volume.get("metadata") or {}).get("deletionTimestamp"):
+        if owned_root(volume, expected, owner) and not (volume.get("metadata") or {}).get("deletionTimestamp"):
             storage = (volume.get("spec") or {}).get("storage") or {}
             root.update(present=True, uid=arm.uid(volume)[:128], phase=str((volume.get("status") or {}).get("phase") or "")[:32],
                         storage=str(((storage.get("resources") or {}).get("requests") or {}).get("storage") or "")[:32],
@@ -125,13 +132,14 @@ def completed(observation, request, context, mark):
 
 def admitted(host, request, context):
     """The VirtualMachine a reset starts from, once it is this context's own, stopped, its root the one its template names."""
+    owner = arm.context_incarnation(request["identity"])
     vm, namespace = request["name"], request["namespace"]
     arm.pinned(host, context)
     expected = recorded(context, "VirtualMachine", vm)
     if not expected:
         raise Refused("VirtualMachine %s/%s has no UID its Machine block recorded, so its root disk was not reset" % (namespace, vm))
     live = host.client.get(host.vm(vm))
-    if live is None or not arm.derives(live, vm) or arm.uid(live) != expected:
+    if live is None or not arm.derives(live, vm) or not arm.carries_incarnation(live, owner) or arm.uid(live) != expected:
         raise Refused("VirtualMachine %s/%s is not the one this context's Machine block recorded, so its root disk was not reset" % (namespace, vm))
     arm.prove_frozen(request, context, live)
     if template_of(live, request) is None:
@@ -195,6 +203,7 @@ def reset(host, request, context, removal, step):
     mark, naming the recreated DataVolume's UID, is written last, once that
     DataVolume reads blank under a VirtualMachine still stopped.
     """
+    owner = arm.context_incarnation(request["identity"])
     mark = mark_of(removal, step)
     live = admitted(host, request, context)
     before = read(host, request, context, mark)
@@ -207,8 +216,9 @@ def reset(host, request, context, removal, step):
         refuse_orphaned(host, request, live, volume, claim)
         claimed.add(arm.uid(claim))
         retired.add(bound_volume(claim))
-    if volume is not None and not arm.controlled_by(volume, arm.uid(live)):
-        raise Refused("DataVolume %s/%s is not controlled by its VirtualMachine, so it was not deleted" % (host.namespace, request["rootVolume"]))
+    if volume is not None and not owned_root(volume, arm.uid(live), owner):
+        raise Refused("DataVolume %s/%s is not controlled by its VirtualMachine under this context, so it was not deleted"
+                      % (host.namespace, request["rootVolume"]))
     held = ((live.get("metadata") or {}).get("annotations") or {}).get(MARK_KEY)
     if held is not None:
         arm.patch_vm(host, live, [{"op": "test", "path": POINTER, "value": held}, {"op": "remove", "path": POINTER}])
@@ -217,11 +227,12 @@ def reset(host, request, context, removal, step):
         delete_root(host, request, volume)
     fresh = recreated(host, request, deleted, claimed, retired - {""})
     after = host.client.get(host.vm(request["name"]))
-    if after is None or arm.uid(after) != arm.uid(live) or arm.running(arm.instance_phase(host, request["name"])):
+    if (after is None or arm.uid(after) != arm.uid(live) or not arm.carries_incarnation(after, owner)
+            or arm.running(arm.instance_phase(host, request["name"]))):
         raise Refused("VirtualMachine %s/%s did not stay stopped while its root disk was blanked, so the reset was not marked"
                       % (host.namespace, request["name"]))
     claim = host.client.get(host.pvc(request["rootVolume"]))
-    if (not arm.controlled_by(fresh, arm.uid(live)) or not blank(fresh, claim, template_of(after, request) or {})
+    if (not owned_root(fresh, arm.uid(live), owner) or not blank(fresh, claim, template_of(after, request) or {})
             or not new_claim(claim, fresh, claimed, retired - {""})):
         raise Refused("the recreated DataVolume %s/%s is not the blank one its template states, so the reset was not marked"
                       % (host.namespace, request["rootVolume"]))

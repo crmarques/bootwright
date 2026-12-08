@@ -96,6 +96,7 @@ func TestKillCloneCopiesEveryWorkspaceField(t *testing.T) {
 	w.kill = func(string) error { return nil }
 	w.transacting = true
 	w.retained = []prerequisites.DependencySource{{}}
+	w.ownershipID = JourneyOwnershipID
 	copied := killCloneWorkspace(w, w.area, w.area.files)
 	fields := reflect.TypeFor[testWorkspace]()
 	held, kept := reflect.ValueOf(w).Elem(), reflect.ValueOf(copied).Elem()

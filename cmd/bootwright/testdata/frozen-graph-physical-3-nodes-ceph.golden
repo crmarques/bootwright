@@ -20,7 +20,7 @@ apply:
     waits for machine-metal-02: requires Machine/metal-02 from substrate-machine
     waits for machine-metal-03: requires Machine/metal-03 from substrate-machine
   os-package-tree-rhel-9-8 (machines MachineInstallProfile/rhel-9-8, os-package-tree-v1)
-    exclusive path:/var/lib/bootwright-hosted/physical-3-nodes-ceph/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+    exclusive path:/var/lib/bootwright-hosted/physical-3-nodes-ceph/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
     waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
     waits for controller-prerequisites: engine:controller
   physical-erase-metal-01 (machines Machine/metal-01, physical-erase-v1)

@@ -220,23 +220,25 @@ def test_every_task_naming_the_private_url_or_token_is_hidden_and_stays_private(
 def test_the_inspection_follows_the_withdrawal():
     tasks = flattened("apply.yml")
     work = index_of(tasks, named("Remove the work directory and the rendered kickstart with it"), "remove the work area")
-    withdrawn = index_of(tasks, lambda task: (task.get(FILE) or {}).get("path") == "{{ managedos_install_anaconda_private_root }}"
+    withdrawn = index_of(tasks, lambda task: task.get("bootwright.core.hosted_publication_owner", {}).get("kind") == "installer-private"
                          and task.get("name", "").startswith("Withdraw"), "withdraw the private material")
     inspected = index_of(tasks, lambda task: INSPECT in task and task.get("register") == "managedos_install_anaconda_after",
                          "inspect the completion")
     completed = index_of(tasks, lambda task: (task.get(PROTOCOL) or {}).get("phase") == "completed", "publish the completion")
     assert work < withdrawn < inspected < completed
-    assert tasks[withdrawn][FILE]["state"] == "absent" and holds(tasks[withdrawn]["when"])
+    ownership = tasks[withdrawn]["bootwright.core.hosted_publication_owner"]
+    assert ownership["state"] == "absent" and holds(tasks[withdrawn]["when"])
 
 
 def test_an_attempt_clears_an_earlier_private_publication_before_minting():
     tasks = flattened("apply.yml")
-    cleared = index_of(tasks, named("Clear whatever an earlier attempt published privately"), "clear the private subtree")
+    cleared = index_of(tasks, lambda task: task.get("bootwright.core.hosted_publication_owner", {}).get("kind") == "installer-private"
+                       and task["bootwright.core.hosted_publication_owner"]["state"] == "rebuilt", "rebuild the private subtree")
     minted = index_of(tasks, lambda task: argv(task)[:2] == ["/usr/bin/openssl", "rand"], "mint the token")
     published = index_of(tasks, lambda task: (task.get("ansible.builtin.include_tasks") == "private.yml"), "publish privately")
     assert cleared < minted < published
     clear = tasks[cleared]
-    assert clear[FILE]["state"] == "absent" and render(clear[FILE]["path"]) == PRIVATE["path"]
+    assert render(clear["bootwright.core.hosted_publication_owner"]["request"])["private"]["path"] == PRIVATE["path"]
     assert holds(clear["when"]) and not holds(clear["when"], private=False)
 
 

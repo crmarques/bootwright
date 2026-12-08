@@ -116,6 +116,7 @@
     "block": "os-install-rhel-01",
     "context": "lab",
     "object": "rhel-01",
+    "ownershipId": "",
     "profile": "rhel-9-8"
   },
   "installerArguments": [],
@@ -194,7 +195,7 @@
     "hostKeyType": "ed25519",
     "machinePort": {
       "endpoint": "https://vc.example.test:443",
-      "mediaVolume": "{\"datacenter\":\"/dc\",\"datastore\":\"/dc/datastore/store\",\"folder\":\"bootwright-vmedia\",\"name\":\"bw-rhel-01-f9314a334b075281\",\"owner\":\"f9314a334b075281cd72272619f027f62e7777383c6d52aa412be30776b19ac2\"}",
+      "mediaVolume": "{\"datacenter\":\"/dc\",\"datastore\":\"/dc/datastore/store\",\"folder\":\"bootwright-vmedia\",\"name\":\"bw-rhel-01-f9314a334b075281\",\"owner\":\"4bbe05af4d7042719e10e29589db6437f62264b6b4961cb4ea1f67e107675791\"}",
       "passwordVariable": "controllerPassword",
       "pinnedSerialVariable": "pinnedSerialBase64",
       "pinnedUUIDVariable": "pinnedUUIDBase64",

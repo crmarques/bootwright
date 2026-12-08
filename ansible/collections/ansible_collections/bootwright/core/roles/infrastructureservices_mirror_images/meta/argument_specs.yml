@@ -34,6 +34,13 @@ argument_specs:
       bootwright_mirror_images_material:
         type: dict
         required: true
+      bootwright_mirror_images_values:
+        type: dict
+        required: true
+        options:
+          creator:
+            type: str
+            required: true
   observe:
     short_description: Observe which pinned images one managed image mirror holds.
     options: *request

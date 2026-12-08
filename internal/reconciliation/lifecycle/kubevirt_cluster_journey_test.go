@@ -417,14 +417,14 @@ func (c locatedMedia) Observe(ctx context.Context, execution lifecycle.Execution
 func kubevirtClusterJourney(t *testing.T) (*lifecycle.CapabilityJourney, *kubevirtHost) {
 	t.Helper()
 	bound, plan, host := kubevirtClusterPlan(t)
-	return lifecycle.NewBoundJourney(t, bound, plan), host
+	return lifecycle.NewBoundJourney(t, bound, plan).WithContextOwnership(), host
 }
 
 func kubevirtClusterPlan(t *testing.T) ([]lifecycle.BoundCapability, lifecycle.CapabilityPlan, *kubevirtHost) {
 	t.Helper()
 	catalog := kubevirtClusterCatalog()
 	input := lifecycle.PlanInput{Verb: reconciliation.Apply, State: compilation.NewState(catalog, catalog, nil),
-		Controller: "controller", Context: lifecycle.ContextIdentity{Name: lifecycle.JourneyContext}}
+		Controller: "controller", Context: lifecycle.ContextIdentity{Name: lifecycle.JourneyContext, OwnershipID: lifecycle.JourneyOwnershipID}}
 	host := newKubevirtHost()
 	bound := []lifecycle.BoundCapability{
 		{Binding: lifecycle.CapabilityBinding{Kind: kubevirt.HostKind, Implementation: kubevirt.HostImplementation}, Capability: kubevirt.NewHost(host, nil)},
@@ -511,7 +511,7 @@ func keptKubevirtClusterJourney(t *testing.T) (*lifecycle.CapabilityJourney, *ku
 	}
 	peers := slices.Clone(bound)
 	bound[0].Capability = plannedHost{HostCapability: bound[0].Capability.(plannedHost).HostCapability, plan: plan, peers: peers}
-	return lifecycle.NewPortedJourney(t, bound, plan, kubevirt.RootResetImplementation), host
+	return lifecycle.NewPortedJourney(t, bound, plan, kubevirt.RootResetImplementation).WithContextOwnership(), host
 }
 
 // holdKubevirtSecrets gives the cluster's Secrets fresh material before each

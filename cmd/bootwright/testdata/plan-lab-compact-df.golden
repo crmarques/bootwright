@@ -191,7 +191,7 @@
       "artifact-server-lab-artifacts"
     ],
     "impacts": [
-      "publish-content /var/lib/bootwright-hosted/lab-compact-df/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree"
+      "publish-content /var/lib/bootwright-hosted/lab-compact-df/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree"
     ]
   },
   {
@@ -232,7 +232,7 @@
       "enable-bmc-media-verification rhel-01 (BMC-wide; retained)",
       "install-operating-system rhel-01",
       "power-on rhel-01",
-      "publish-content /var/lib/bootwright-hosted/lab-compact-df/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso",
+      "publish-content /var/lib/bootwright-hosted/lab-compact-df/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso",
       "restart rhel-01"
     ]
   },
@@ -251,7 +251,7 @@
       "enable-bmc-media-verification rhel-02 (BMC-wide; retained)",
       "install-operating-system rhel-02",
       "power-on rhel-02",
-      "publish-content /var/lib/bootwright-hosted/lab-compact-df/services/artifact-server/lab-artifacts/public/os/rhel-02/install.iso",
+      "publish-content /var/lib/bootwright-hosted/lab-compact-df/services/artifact-server/lab-artifacts/public/os/machines/rhel-02/ctx-cccccccccccccccccccccccccccccccc/install.iso",
       "restart rhel-02"
     ]
   },
@@ -270,7 +270,7 @@
       "enable-bmc-media-verification rhel-03 (BMC-wide; retained)",
       "install-operating-system rhel-03",
       "power-on rhel-03",
-      "publish-content /var/lib/bootwright-hosted/lab-compact-df/services/artifact-server/lab-artifacts/public/os/rhel-03/install.iso",
+      "publish-content /var/lib/bootwright-hosted/lab-compact-df/services/artifact-server/lab-artifacts/public/os/machines/rhel-03/ctx-cccccccccccccccccccccccccccccccc/install.iso",
       "restart rhel-03"
     ]
   },

@@ -39,6 +39,13 @@ argument_specs:
       bootwright_mirror_release_material:
         type: dict
         required: true
+      bootwright_mirror_release_values:
+        type: dict
+        required: true
+        options:
+          creator:
+            type: str
+            required: true
       bootwright_run_scratch:
         type: path
         required: true

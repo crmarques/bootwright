@@ -666,7 +666,7 @@ func killCloneWorkspace(w *testWorkspace, live *memoryArea, files map[string][]b
 		controller: w.controller, inputs: killCloneSources(w.inputs),
 		mutations: w.mutations, runs: w.runs, binds: w.binds,
 		areas: maps.Clone(w.areas), retained: slices.Clone(w.retained),
-		failPublish: w.failPublish, revision: w.revision,
+		failPublish: w.failPublish, revision: w.revision, ownershipID: w.ownershipID,
 		foreign: killCloneReservations(w.foreign), input: killCloneInput(w.input),
 		revisions: killCloneRevisions(w.revisions), clientFiles: killCloneFiles(w.clientFiles),
 	}

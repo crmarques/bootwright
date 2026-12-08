@@ -110,7 +110,9 @@
 - name: Refuse to remove a same-named pool that targets another directory
   ansible.builtin.assert:
     that:
-      - substrate_libvirt_host_before.observation.pool | length == 0 or (substrate_libvirt_host_before.observation.poolOwned and substrate_libvirt_host_pool_owner.published)
+      - >-
+        substrate_libvirt_host_before.observation.pool | length == 0
+        or (substrate_libvirt_host_before.observation.poolOwned and substrate_libvirt_host_pool_owner.published)
     fail_msg: >-
       a libvirt storage pool named {{ bootwright_substrate_host_request.poolName }}
       exists and does not target {{ bootwright_substrate_host_request.poolPath }},
@@ -283,7 +285,8 @@
     that:
       - substrate_libvirt_host_pool_before_effect.observation.poolAnswered
       - >-
-        (substrate_libvirt_host_pool_before_effect.observation.pool | length == 0) or (substrate_libvirt_host_pool_before_effect.observation.poolOwned and substrate_libvirt_host_pool_before_effect_path.published)
+        (substrate_libvirt_host_pool_before_effect.observation.pool | length == 0)
+        or (substrate_libvirt_host_pool_before_effect.observation.poolOwned and substrate_libvirt_host_pool_before_effect_path.published)
     quiet: true
     fail_msg: the native pool name, UUID and owned directory could not be proved
 

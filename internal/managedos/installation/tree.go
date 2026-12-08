@@ -2,9 +2,8 @@ package installation
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
+	"net/url"
 	"path"
 	"slices"
 	"strings"
@@ -26,8 +25,9 @@ const TreeImplementation = "os-package-tree-v1"
 const TreeEvidenceVersion = "os-package-tree-evidence-v1"
 
 type TreeIdentity struct {
-	Context string `json:"context"`
-	Profile string `json:"profile"`
+	Context     string `json:"context"`
+	OwnershipID string `json:"ownershipId"`
+	Profile     string `json:"profile"`
 }
 
 type TreeRequest struct {
@@ -52,15 +52,20 @@ func DecodeTreeRequest(data []byte) (TreeRequest, error) {
 		return TreeRequest{}, err
 	}
 	server := path.Base(r.Server)
+	consumer, owner, claimErr := artifactserver.TreePublication(r.Identity.Profile, r.Identity.OwnershipID)
+	tail := "/" + consumer + "/" + owner + "/tree"
+	endpoint, parseErr := url.Parse(r.Publication.URL)
 	if !slices.Equal(r.Area, artifactserver.HostedArea()) || r.Server != artifactserver.ContentRoot(r.Identity.Context, server) ||
-		r.ServedRoot != artifactserver.ServedRoot(r.Identity.Context, server) || !strings.HasPrefix(r.Publication.Path, r.ServedRoot+"/") {
-		return TreeRequest{}, installRequestInvalid.Fail("the frozen package tree request's hosted roots are not its artifact server's", "")
+		r.ServedRoot != artifactserver.ServedRoot(r.Identity.Context, server) || claimErr != nil || r.Identity.OwnershipID == "" ||
+		r.Publication.Path != r.ServedRoot+tail || parseErr != nil || endpoint.Hostname() == "" || endpoint.User != nil ||
+		(endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.RawQuery != "" || endpoint.ForceQuery || endpoint.Fragment != "" ||
+		!strings.HasSuffix(endpoint.EscapedPath(), tail) {
+		return TreeRequest{}, installRequestInvalid.Fail("the frozen package tree does not match its artifact server and context ownership", "")
 	}
 	return r, nil
 }
 func TreeContentDigest() string {
-	digest := sha256.Sum256([]byte(TreeImplementation + "\x00" + TreeEvidenceVersion))
-	return hex.EncodeToString(digest[:])
+	return reconciliation.ContentDigestOf(TreeImplementation, TreeEvidenceVersion, "owned-tree-publication")
 }
 
 type TreeCapability struct {
@@ -140,7 +145,7 @@ func plannedTrees(input lifecycle.PlanInput, catalog api.Catalog) ([]plannedTree
 			continue
 		}
 		source := profile.Spec().Get("installer", "anaconda", "packageSource", "hostedTree")
-		tree, err := treeFor(catalog, source, input.Context.Name, profile, &Requirements{})
+		tree, err := treeFor(catalog, source, input.Context.Name, input.Context.OwnershipID, profile, &Requirements{})
 		if err != nil {
 			return nil, err
 		}
@@ -172,7 +177,7 @@ func treeRequest(catalog api.Catalog, input lifecycle.PlanInput, tree plannedTre
 		return TreeRequest{}, "", err
 	}
 	return TreeRequest{
-		Area: artifactserver.HostedArea(), Identity: TreeIdentity{Context: input.Context.Name, Profile: profile.Name()}, Media: media, Placement: placement, Publication: tree.publication,
+		Area: artifactserver.HostedArea(), Identity: TreeIdentity{Context: input.Context.Name, OwnershipID: input.Context.OwnershipID, Profile: profile.Name()}, Media: media, Placement: placement, Publication: tree.publication,
 		ServedRoot: artifactserver.ServedRoot(input.Context.Name, server.Name()), Server: artifactserver.ContentRoot(input.Context.Name, server.Name()), Version: TreeImplementation,
 	}, server.Name(), nil
 }
@@ -259,6 +264,7 @@ func (c TreeCapability) run(ctx context.Context, execution lifecycle.Execution, 
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: TreeImplementation,
 		Operation: operation, Variable: "bootwright_os_tree", Canonical: canonical, Placement: request.Placement,
 		Materials: materials, Refusals: refusals, Deadline: time.Hour,
+		Values: map[string]string{"creator": execution.ApplyOperation},
 	}))
 	return result, request, err
 }

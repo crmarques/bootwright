@@ -1,12 +1,12 @@
 # content digests
-content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
+content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-hardware-v1 c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1
 content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
-content mirror-files-v1 3dac3ac33068752fddf0d022458fa7ec0a0c3eb1e62f5f288985d68d8538efe4
+content mirror-files-v1 c5245a2614387ecdfa96c95df2fc10f1c5ebf4ff60ff37656a5d9f263bab2e36
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content os-provided-hostname-v1 030299f00c5d2d4bc7b7f83c4c04ff2d8987c2122061c1c84c6f8bb4d5c28175
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
@@ -34,7 +34,7 @@ block machine-hardware-mirror
   impact claim-machine 203.0.113.20:22
   group read-hardware machines mirror
 block artifact-server-mirror-artifacts
-  managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request b738f9aeac79bacd
+  managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 50eb4203e78e31fb
   depends controller-prerequisites machine-hardware-mirror
   impact create-container-unit bootwright-services-over-ssh-artifacts-mirror-artifacts
   impact create-path /var/lib/bootwright-hosted/services-over-ssh/services/artifact-server/mirror-artifacts
@@ -44,10 +44,10 @@ block artifact-server-mirror-artifacts
   group start-service machines mirror
   group verify-readiness machines mirror
 block mirror-files-lab-sno-mirror-host
-  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request be10b39414ba56ad
-  exclusive path:/var/lib/bootwright-hosted/services-over-ssh/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host
+  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request b3f741439c4d9bf5
+  exclusive path:/var/lib/bootwright-hosted/services-over-ssh/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   depends artifact-server-mirror-artifacts controller-prerequisites
-  impact publish-content /var/lib/bootwright-hosted/services-over-ssh/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host
+  impact publish-content /var/lib/bootwright-hosted/services-over-ssh/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host/ctx-cccccccccccccccccccccccccccccccc
 block controller-mirrored-clients
   controller-prerequisites Environment/lab-sno-mirror-host controller-prerequisites stage controller request e36c7d66c817ff5d
   depends artifact-server-mirror-artifacts controller-prerequisites mirror-files-lab-sno-mirror-host
@@ -371,16 +371,16 @@ block controller-mirrored-clients
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-files-lab-sno-mirror-host
-  ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request be10b39414ba56ad
-  exclusive path:/var/lib/bootwright-hosted/services-over-ssh/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host
+  ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request b3f741439c4d9bf5
+  exclusive path:/var/lib/bootwright-hosted/services-over-ssh/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   depends controller-mirrored-clients
-  impact remove-content /var/lib/bootwright-hosted/services-over-ssh/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host
+  impact remove-content /var/lib/bootwright-hosted/services-over-ssh/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   survives mirror (removed by mirror-files-lab-sno-mirror-host)
   on-kept refuses
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-mirror-artifacts
-  ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request b738f9aeac79bacd
+  ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 50eb4203e78e31fb
   depends controller-mirrored-clients mirror-files-lab-sno-mirror-host
   impact close-listener 203.0.113.20:443
   impact remove-container-unit bootwright-services-over-ssh-artifacts-mirror-artifacts

@@ -56,7 +56,7 @@ type PackageTree struct {
 	MediaSize                         int64
 }
 
-func packageSources(c api.Catalog, r Request, contextName string) (*PackageRequest, error) {
+func packageSources(c api.Catalog, r Request, contextName, ownershipID string) (*PackageRequest, error) {
 	cluster, _ := c.Find(api.CephCluster, r.Cluster)
 	entitlement, _ := c.Find(api.Entitlement, cluster.Spec().Get("entitlementRef").Text())
 	accepted := entitlement.Spec().Get("license", "accept").Bool()
@@ -83,7 +83,7 @@ func packageSources(c api.Catalog, r Request, contextName string) (*PackageReque
 		var source PackageSource
 		switch origin {
 		case managedos.OriginDVD:
-			source, err = treePackageSource(c, profile, contextName)
+			source, err = treePackageSource(c, profile, contextName, ownershipID)
 		case managedos.OriginSatellite:
 			if own := machine.ProvidedSubscription(hostMachine); host.Provided && own != "" {
 				source, err = subscriptionPackageSource(c, own, hostMachine.Identity(), "spec.os.provided.subscription.entitlementRef", "")
@@ -103,8 +103,8 @@ func packageSources(c api.Catalog, r Request, contextName string) (*PackageReque
 	return result, nil
 }
 
-func treePackageSource(c api.Catalog, profile api.Object, contextName string) (PackageSource, error) {
-	lent, gap, err := artifactserver.LendTree(c, profile, contextName)
+func treePackageSource(c api.Catalog, profile api.Object, contextName, ownershipID string) (PackageSource, error) {
+	lent, gap, err := artifactserver.LendTree(c, profile, contextName, ownershipID)
 	switch {
 	case err != nil:
 		return PackageSource{}, err

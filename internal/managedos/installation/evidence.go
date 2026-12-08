@@ -1,6 +1,7 @@
 package installation
 
 import (
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -65,6 +66,8 @@ type Evidence struct {
 	Image              bool       `json:"image"`
 	Marker             string     `json:"marker"`
 	Media              string     `json:"media"`
+	RetiredMedia       string     `json:"retiredMedia,omitempty"`
+	MediaOrigin        string     `json:"mediaOrigin,omitempty"`
 	Network            bool       `json:"network"`
 	NetworkDifferences []string   `json:"networkDifferences"`
 	NetworkReboot      bool       `json:"networkReboot"`
@@ -156,7 +159,7 @@ func ValidatePresence(data []byte, request Request, digest, marker string) error
 	if err := updatePresence(evidence.Update, request); err != nil {
 		return err
 	}
-	if evidence.Media != "" {
+	if evidence.Media != "" || evidence.RetiredMedia != "" {
 		return installPostconditionUnmet.Fail("the installation left its virtual media inserted", "")
 	}
 	if evidence.Private {
@@ -389,6 +392,17 @@ func decodeEvidence(data []byte, digest string) (Evidence, error) {
 	}
 	if !wellFormedRootWWN(evidence.RootWWN) {
 		return Evidence{}, installEvidenceInvalid.Fail("the installation evidence reports a malformed root disk WWN", "")
+	}
+	if evidence.RetiredMedia != "" && evidence.RetiredMedia != "none" && evidence.RetiredMedia != "foreign" {
+		return Evidence{}, installEvidenceInvalid.Fail("the installation evidence carries an unknown media retirement outcome", "")
+	}
+	if evidence.MediaOrigin != "" {
+		u, err := url.Parse(evidence.MediaOrigin)
+		if err != nil || len(evidence.MediaOrigin) > 300 || evidence.RetiredMedia != "foreign" ||
+			(u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil ||
+			u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.String() != evidence.MediaOrigin {
+			return Evidence{}, installEvidenceInvalid.Fail("the installation evidence reports an invalid foreign media origin", "")
+		}
 	}
 	if evidence.Request != digest {
 		return Evidence{}, installEvidenceInvalid.Fail("the installation evidence names another request", "")

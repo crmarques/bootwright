@@ -54,7 +54,7 @@ def owned(path, mode=0o644, uid=0):
 
 def test_source_for_admits_the_tree_and_the_subscription_shapes_and_mixed_clusters(package_request):
     tree = sources.source_for(copy.deepcopy(package_request), "node-1")
-    assert tree["url"] == "https://192.0.2.10:8443/os/rhel/tree"
+    assert tree["url"] == "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree"
     mixed = subscribed(copy.deepcopy(package_request), {"node-2"})
     assert "url" in sources.source_for(mixed, "node-1")
     frozen = {"host": "node-2", "profile": "rhel", "certificateRef": "satellite-ca",
@@ -199,7 +199,8 @@ def test_an_unreadable_repository_file_or_entitlement_refuses_without_host_text(
 
 
 @pytest.mark.parametrize("url", [SATELLITE + "x/dist/baseos/os/repodata/repomd.xml", "https://other.example.test/pulp/content/x.rpm",
-                                 "https://192.0.2.10:8443/os/rhel/tree/BaseOS/repodata/repomd.xml", MIRROR + "x/repodata/repomd.xml",
+                                 "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree/BaseOS/repodata/repomd.xml",
+                                 MIRROR + "x/repodata/repomd.xml",
                                  sources.IBM_BASE + "/repodata/repomd.xml"])
 def test_stream_refuses_a_url_outside_the_content_root_and_the_ibm_repository_before_reading_the_host(package_request, monkeypatch, url):
     calls = []

@@ -1,18 +1,18 @@
 # content digests
-content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
+content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 content ceph-export-v1 779a3fd693839b85bcc6923373b06badd2d0a3562e91968f5a8a61d48caa95a6
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content machine-baremetal-v1 6e57381a45700b2ebe2c119278761057eea0347af980ff6f84c5b759b3e43ed8
 content machine-hardware-v1 c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1
 content os-host-firewall-v1 8550f82a2e2370513d4e35e0e14d2f2cc4965d910599abd0243df00126361efd
-content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
+content os-install-anaconda-v1 93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c
 content os-provided-hostname-v1 030299f00c5d2d4bc7b7f83c4c04ff2d8987c2122061c1c84c6f8bb4d5c28175
 content os-provided-registration-v1 0fb5f78ccca444bb834fcbd3c07325852fc5b6ae4c5368134f8e7efd403936ce
 content os-provided-time-v1 4819cd4506a2a6d5428fc494fce756c4e69e3e7b20851101de6e2d6e5fe1b5e8
-content os-provided-update-v1 aacda3935edd8685a0320cefa63644c4700680a6730d64534546ecf25ff28e5d
+content os-provided-update-v1 654a3b72b7795159ca7f77a9a6d7e303f0c7be08b98b4cc1b27a3050fa8e234f
 content physical-erase-v1 6c1c49685138b533ada39706c004909f33a27c52b3694793cb4e121e09f6643e
 content storage-ceph-core-v1 09af30089de7b53b872f7ffc61ab9d977f5a7b78def4e52eb3b04995d0da0c33
-content storage-ceph-host-v1 2d0ad7b93839e55115fa215a0910337bdf37a1861069bfbeaf37e1ceebb27f2f
+content storage-ceph-host-v1 3ab7d435f2a9c3dbc87435104f92c999b67237cb5f093e03dbb8469ae63275ce
 content storage-ceph-image-v1 f0822b3d0eb59977829abbed7248c391a51d33a21602d3cbba5e3035d50b62d8
 content storage-ceph-physical-retirement-v1 ae17123d1a8ca9d6479c714b8bc88b4393f7392033ef0ed24a1cc0655a54d93c
 content storage-ceph-signon-v1 c0fca87d147262ff047a6762a604dab3ce3bd9ebb65550bc935bda5705f6f64b
@@ -112,27 +112,27 @@ block os-registration-ceph-dc3-arbiter
   impact point the subscription configuration of ceph-dc3-arbiter at satellite.example.test and regenerate its repositories
   cluster-owner ceph-shape
 block physical-erase-ceph-dc1-01
-  physical-erase Machine/ceph-dc1-01 physical-erase-v1 stage machines request a6ecb7f9e4ddd760
+  physical-erase Machine/ceph-dc1-01 physical-erase-v1 stage machines request e403fd6a1421a82e
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc1-01
   cluster-owner ceph-shape
 block physical-erase-ceph-dc1-02
-  physical-erase Machine/ceph-dc1-02 physical-erase-v1 stage machines request 5e4f96b91063cc43
+  physical-erase Machine/ceph-dc1-02 physical-erase-v1 stage machines request dabcad7d19a4cddf
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc1-02
   cluster-owner ceph-shape
 block physical-erase-ceph-dc2-01
-  physical-erase Machine/ceph-dc2-01 physical-erase-v1 stage machines request c1ea3561a89fc0c7
+  physical-erase Machine/ceph-dc2-01 physical-erase-v1 stage machines request 8d57149488c6a209
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc2-01
   cluster-owner ceph-shape
 block physical-erase-ceph-dc2-02
-  physical-erase Machine/ceph-dc2-02 physical-erase-v1 stage machines request 724d076aebcbc5db
+  physical-erase Machine/ceph-dc2-02 physical-erase-v1 stage machines request 974c479b2bb98c3f
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc2-02
   cluster-owner ceph-shape
 block os-install-ceph-dc1-01
-  os-install Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request be8df8fd6e343a97
+  os-install Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request 6a971629043e0280
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc1-01 physical-erase-ceph-dc1-01
@@ -140,7 +140,7 @@ block os-install-ceph-dc1-01
   impact enable-bmc-media-verification ceph-dc1-01 (BMC-wide; retained)
   impact install-operating-system ceph-dc1-01
   impact power-on ceph-dc1-01
-  impact publish-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc1-01
+  impact publish-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc1-01/ctx-cccccccccccccccccccccccccccccccc
   impact register-subscription ceph-dc1-01
   impact restart ceph-dc1-01
   group check-tree machines ceph-dc1-01
@@ -156,7 +156,7 @@ block os-install-ceph-dc1-01
   group verify-completion machines ceph-dc1-01
   cluster-owner ceph-shape
 block os-install-ceph-dc1-02
-  os-install Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request 83c8aa8bf1c42e77
+  os-install Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request a541f06ab3b6277e
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc1-02 physical-erase-ceph-dc1-02
@@ -164,7 +164,7 @@ block os-install-ceph-dc1-02
   impact enable-bmc-media-verification ceph-dc1-02 (BMC-wide; retained)
   impact install-operating-system ceph-dc1-02
   impact power-on ceph-dc1-02
-  impact publish-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc1-02
+  impact publish-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc1-02/ctx-cccccccccccccccccccccccccccccccc
   impact register-subscription ceph-dc1-02
   impact restart ceph-dc1-02
   group check-tree machines ceph-dc1-02
@@ -180,7 +180,7 @@ block os-install-ceph-dc1-02
   group verify-completion machines ceph-dc1-02
   cluster-owner ceph-shape
 block os-install-ceph-dc2-01
-  os-install Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request cdfb8a2f34a0ec25
+  os-install Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request 5ed6187bbc4d93cd
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc2-01 physical-erase-ceph-dc2-01
@@ -188,7 +188,7 @@ block os-install-ceph-dc2-01
   impact enable-bmc-media-verification ceph-dc2-01 (BMC-wide; retained)
   impact install-operating-system ceph-dc2-01
   impact power-on ceph-dc2-01
-  impact publish-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc2-01
+  impact publish-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc2-01/ctx-cccccccccccccccccccccccccccccccc
   impact register-subscription ceph-dc2-01
   impact restart ceph-dc2-01
   group check-tree machines ceph-dc2-01
@@ -204,7 +204,7 @@ block os-install-ceph-dc2-01
   group verify-completion machines ceph-dc2-01
   cluster-owner ceph-shape
 block os-install-ceph-dc2-02
-  os-install Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 3991cc12928e3af5
+  os-install Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 58293599ef004e09
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc2-02 physical-erase-ceph-dc2-02
@@ -212,7 +212,7 @@ block os-install-ceph-dc2-02
   impact enable-bmc-media-verification ceph-dc2-02 (BMC-wide; retained)
   impact install-operating-system ceph-dc2-02
   impact power-on ceph-dc2-02
-  impact publish-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc2-02
+  impact publish-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc2-02/ctx-cccccccccccccccccccccccccccccccc
   impact register-subscription ceph-dc2-02
   impact restart ceph-dc2-02
   group check-tree machines ceph-dc2-02
@@ -407,11 +407,11 @@ block ceph-signon-ceph-shape
   cluster-owner ceph-shape
 # removal
 block os-install-ceph-dc1-01
-  Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request be8df8fd6e343a97
+  Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request 6a971629043e0280
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   impact power-off ceph-dc1-01
   impact power-on ceph-dc1-01
-  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc1-01
+  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc1-01/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc1-01
   group power-on machines ceph-dc1-01
   group unregister-subscription machines ceph-dc1-01
@@ -433,11 +433,11 @@ block os-install-ceph-dc1-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-ceph-dc1-02
-  Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request 83c8aa8bf1c42e77
+  Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request a541f06ab3b6277e
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   impact power-off ceph-dc1-02
   impact power-on ceph-dc1-02
-  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc1-02
+  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc1-02/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc1-02
   group power-on machines ceph-dc1-02
   group unregister-subscription machines ceph-dc1-02
@@ -459,11 +459,11 @@ block os-install-ceph-dc1-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-ceph-dc2-01
-  Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request cdfb8a2f34a0ec25
+  Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request 5ed6187bbc4d93cd
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   impact power-off ceph-dc2-01
   impact power-on ceph-dc2-01
-  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc2-01
+  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc2-01/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc2-01
   group power-on machines ceph-dc2-01
   group unregister-subscription machines ceph-dc2-01
@@ -485,11 +485,11 @@ block os-install-ceph-dc2-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-ceph-dc2-02
-  Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 3991cc12928e3af5
+  Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 58293599ef004e09
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   impact power-off ceph-dc2-02
   impact power-on ceph-dc2-02
-  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/ceph-dc2-02
+  impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc2-02/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc2-02
   group power-on machines ceph-dc2-02
   group unregister-subscription machines ceph-dc2-02
@@ -880,7 +880,7 @@ block os-time-ceph-dc3-arbiter
   on-kept untouched
   on-released leaves
 block physical-erase-ceph-dc1-01
-  Machine/ceph-dc1-01 physical-erase-v1 stage machines request a6ecb7f9e4ddd760
+  Machine/ceph-dc1-01 physical-erase-v1 stage machines request e403fd6a1421a82e
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-install-ceph-dc1-01
@@ -903,7 +903,7 @@ block physical-erase-ceph-dc1-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-ceph-dc1-02
-  Machine/ceph-dc1-02 physical-erase-v1 stage machines request 5e4f96b91063cc43
+  Machine/ceph-dc1-02 physical-erase-v1 stage machines request dabcad7d19a4cddf
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-02 os-install-ceph-dc1-02
@@ -926,7 +926,7 @@ block physical-erase-ceph-dc1-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-ceph-dc2-01
-  Machine/ceph-dc2-01 physical-erase-v1 stage machines request c1ea3561a89fc0c7
+  Machine/ceph-dc2-01 physical-erase-v1 stage machines request 8d57149488c6a209
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-01 os-install-ceph-dc2-01
@@ -949,7 +949,7 @@ block physical-erase-ceph-dc2-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-ceph-dc2-02
-  Machine/ceph-dc2-02 physical-erase-v1 stage machines request 724d076aebcbc5db
+  Machine/ceph-dc2-02 physical-erase-v1 stage machines request 974c479b2bb98c3f
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-02 os-install-ceph-dc2-02

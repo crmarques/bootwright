@@ -45,7 +45,7 @@ func TestProvidedUpdateRequestAdmitsAMajorOnlyUnderToLatest(t *testing.T) {
 		"a major under withinRelease": func(r *Request) { r.Policy = PolicyWithinRelease },
 		"a hosted DVD under toLatest": func(r *Request) {
 			r.Pin = &ReleasePin{PackageTree: &PackageTreePin{CertificateRef: "ca", Media: "rhel.iso", Profile: "dvd",
-				PublicationPath: "/os/dvd/tree", URL: "https://artifacts.example.test/os/dvd/tree"}}
+				PublicationPath: "/os/trees/dvd/ctx-cccccccccccccccccccccccccccccccc/tree", URL: "https://artifacts.example.test/os/trees/dvd/ctx-cccccccccccccccccccccccccccccccc/tree"}}
 		},
 	} {
 		request := latest

@@ -120,7 +120,7 @@ def task_files():
 
 def test_register_runs_after_network_and_before_the_completion_inspection():
     applied = flattened("apply.yml")
-    withdrawn = only(applied, lambda task: (task.get(FILE) or {}).get("path") == "{{ managedos_install_anaconda_private_root }}"
+    withdrawn = only(applied, lambda task: task.get("bootwright.core.hosted_publication_owner", {}).get("kind") == "installer-private"
                      and task.get("name", "").startswith("Withdraw"), "withdraw the private material")
     network = only(applied, included("network.yml"), "converge the network")
     converged = only(applied, lambda task: (task.get(PROTOCOL) or {}).get("group") == "converge-network"
@@ -369,7 +369,8 @@ def test_destroy_unregisters_before_withdrawing_content():
     identity = only(tasks, lambda task: included("identity.yml")(task) and UNREGISTERS in task["when"], "read the machine's identity")
     unregistered = only(tasks, included("unregister.yml"), "unregister the machine")
     reported = only(tasks, lambda task: task.get("name") == "Report published content removal", "report the content removal")
-    removals = [index for index, task in enumerate(tasks) if FILE in task]
+    removals = [index for index, task in enumerate(tasks)
+                if task.get("bootwright.core.hosted_publication_owner", {}).get("state") == "absent"]
     assert removals and identity < unregistered < reported < min(removals)
     assert tasks[identity]["when"] == [REGISTERING, UNREGISTERS]
     assert tasks[unregistered]["when"] == [REGISTERING, UNREGISTERS, "managedos_install_anaconda_ours | bool"]

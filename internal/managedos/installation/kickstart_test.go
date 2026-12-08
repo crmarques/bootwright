@@ -33,7 +33,7 @@ func TestTheDerivedKickstartInstallsUnattended(t *testing.T) {
 		"text",
 		"eula --agreed",
 		"poweroff",
-		"url --url=http://192.0.2.1:8080/os/rhel-9-8/tree",
+		"url --url=http://192.0.2.1:8080/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree",
 		"lang en_US.UTF-8",
 		"keyboard --vckeymap=us",
 		"timezone Etc/UTC --utc",

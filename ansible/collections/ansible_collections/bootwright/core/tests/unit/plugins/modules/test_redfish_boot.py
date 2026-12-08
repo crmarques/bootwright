@@ -2465,6 +2465,38 @@ def test_security_service_module_returns_the_proved_slot(monkeypatch):
     assert ending.ended[0] == "exit" and ending.ended[1]["certificate_slot"] == 5
 
 
+@pytest.mark.parametrize("proved", (False, True))
+def test_owned_eject_dispatch_carries_a_physical_proof_and_no_raw_url(monkeypatch, proved):
+    from types import SimpleNamespace
+
+    calls = []
+
+    def prove(*args):
+        calls.append(("proof", args))
+
+    def eject(**args):
+        calls.append(("guarded-eject", args))
+        return False, "foreign", "https://foreign.example.test:8443"
+
+    client = SimpleNamespace(prove_write=prove, eject_installation=eject, last_power="Off", last_trust_slot=None)
+    monkeypatch.setattr(redfish_control, "Client", lambda *args, **kwargs: client)
+    installation = dict(publication="https://media.example.test/private/os/machines/node/ctx-" + "c" * 32,
+                        machine="node", owner="ctx-" + "c" * 32, private=True)
+    ending = Module({"endpoint": "https://bmc.example.test/redfish/v1/Systems/1", "user": "operator", "password": PASSWORD,
+                     "verify": True, "ca_data": "", "operation": "eject-installation", "attempts": 3,
+                     "expected_macs": ["52:54:00:00:00:01"] if proved else [], "installation": installation,
+                     "certificate": "", "restore_verification": True, "remove_certificate": False})
+    monkeypatch.setattr(redfish_boot, "AnsibleModule", ending.build)
+    redfish_boot.main()
+    if proved:
+        assert [call[0] for call in calls] == ["proof", "guarded-eject"]
+        assert calls[1][1] == dict(installation, certificate="", restore_verification=True, remove_certificate=False)
+        expected = dict(changed=False, power="Off", media="", media_state="foreign", media_origin="https://foreign.example.test:8443")
+        assert ending.ended == ("exit", expected)
+    else:
+        assert ending.ended[0] == "fail" and not calls
+
+
 def test_restore_preserves_a_privilege_message_after_a_generic_first_message(monkeypatch):
     firmware = conditional_device(emulator())
     firmware.image = IMAGE

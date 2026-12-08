@@ -17,7 +17,7 @@ ROLE = pathlib.Path(__file__).resolve().parents[2] / "roles" / "infrastructurese
 DIGEST = "sha256:" + "0123456789abcdef" * 4
 REQUEST = {
     "egress": {"noProxy": []},
-    "identity": {"context": "lab", "environment": "lab", "registry": "mirror-registry"},
+    "identity": {"context": "lab", "environment": "lab", "registry": "mirror-registry", "ownershipId": "ctx-" + "1" * 32},
     "images": [
         {"digest": DIGEST, "repository": "docker.io/library/registry", "source": "docker.io/library/registry@" + DIGEST},
         {"digest": DIGEST, "repository": "quay.io/metal3-io/sushy-tools", "source": "quay.io/metal3-io/sushy-tools@" + DIGEST},

@@ -1,8 +1,8 @@
 implementation: os-install-anaconda-v1
-content-digest: dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
+content-digest: 93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c
 request-version: os-install-anaconda-v1
 automation-formats: none
-mark-formats: /.bootwright-boot-handoff, bootwright.bootISO, bootwright.owner
+mark-formats: /.bootwright-boot-handoff, bootwright.bootISO, bootwright.io/owner, bootwright.io/ownership-id, bootwright.owner, bootwright.substrate.kubevirt.owner-v1
 proof-ids: .bootwright-tree-identity, /etc/bootwright/cloud-init-instance, /etc/bootwright/registration.json, /etc/bootwright/root-wwn, /etc/bootwright/update.json, bootwright.media, bootwright.seed
 fixed-places: .bootwright-satellite.pem.tmp, /etc/bootwright, /etc/rhsm/ca/bootwright-satellite.pem, /run/bootwright, /var/lib/bootwright-hosted, bootwright-network-apply.service
 effect-pins:
@@ -25,8 +25,13 @@ effect-pins:
   power-cycled-guest-removal
   linux-discovered-root-installer-guard
   @@BOOTWRIGHT_INSTALLER_UUID@@
+  kubevirt-seed-context-mark
+  install-context-incarnation
+  owned-baremetal-media
+  marked-publication-directories
 request-identity:
   identity.context
+  identity.ownershipId
   identity.object
   identity.block
   identity.profile
@@ -100,6 +105,7 @@ request-schema:
   identity.block string
   identity.context string
   identity.object string
+  identity.ownershipId string
   identity.profile string
   image *struct installation.Publication omitempty
   image.certificateRef string omitempty
@@ -232,6 +238,8 @@ evidence-schema:
   image bool
   marker string
   media string
+  retiredMedia string omitempty
+  mediaOrigin string omitempty
   network bool
   networkDifferences []string
   networkReboot bool

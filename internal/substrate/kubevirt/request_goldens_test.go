@@ -41,6 +41,7 @@ func TestTheCollectionDrivesTheArmFromTheRequestsGoFreezes(t *testing.T) {
 	if err != nil || len(crossing) != 1 {
 		t.Fatalf("requests = %v, %v", crossing, err)
 	}
+	crossing[0].Identity.OwnershipID = testOwner
 	machine, err := crossing[0].Canonical()
 	if err != nil {
 		t.Fatal(err)

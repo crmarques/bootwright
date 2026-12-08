@@ -77,7 +77,7 @@ func releaseDefinition(verb reconciliation.Verb, request ReleaseRequest, canonic
 	}
 }
 
-func (c ReleaseFill) Requests(catalog api.Catalog, controllerMachine, contextName string) ([]ReleaseRequest, error) {
+func (c ReleaseFill) Requests(catalog api.Catalog, controllerMachine, contextName, ownershipID string) ([]ReleaseRequest, error) {
 	mirror, declared := infrastructureservices.ImageMirrorOf(catalog)
 	if !declared || !mirror.Managed || mirror.Location == "" {
 		return nil, nil
@@ -101,7 +101,7 @@ func (c ReleaseFill) Requests(catalog api.Catalog, controllerMachine, contextNam
 		}
 		request := ReleaseRequest{
 			Client: release.Client, Egress: host.egress, Mirror: host.source, Placement: host.placement, PullSecretRef: release.PullSecretRef, Version: ReleaseImplementation,
-			Identity: ReleaseIdentity{Cluster: release.Cluster, Context: contextName, Environment: environment, Registry: host.registry.Name()},
+			Identity: ReleaseIdentity{Cluster: release.Cluster, Context: contextName, OwnershipID: ownershipID, Environment: environment, Registry: host.registry.Name()},
 			Release: ReleaseImage{Components: infrastructureservices.OpenShiftComponentRepository, Digest: release.Digest,
 				Repository: infrastructureservices.OpenShiftReleaseRepository, Tag: ReleaseTag(release.Version), Version: release.Version},
 		}

@@ -5,6 +5,7 @@
   "identity": {
     "context": "lab",
     "environment": "lab",
+    "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
     "registry": "mirror-registry"
   },
   "images": [

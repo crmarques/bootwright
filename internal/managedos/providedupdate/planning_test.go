@@ -226,5 +226,5 @@ func providedUpdateInput(policy string, repositories ...string) lifecycle.PlanIn
 	}
 	catalog := api.NewCatalog([]api.Object{plain, api.NewObject(api.Machine, "witness", api.Value{}, spec)})
 	return lifecycle.PlanInput{Verb: reconciliation.Apply, State: compilation.NewState(catalog, catalog, nil),
-		Controller: "controller", Context: lifecycle.ContextIdentity{Name: "example"}}
+		Controller: "controller", Context: lifecycle.ContextIdentity{Name: "example", OwnershipID: "ctx-cccccccccccccccccccccccccccccccc"}}
 }

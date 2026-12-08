@@ -1,14 +1,14 @@
 # content digests
-content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
+content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
-content mirror-files-v1 3dac3ac33068752fddf0d022458fa7ec0a0c3eb1e62f5f288985d68d8538efe4
+content mirror-files-v1 c5245a2614387ecdfa96c95df2fc10f1c5ebf4ff60ff37656a5d9f263bab2e36
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
-content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
-content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
+content os-install-anaconda-v1 93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c
+content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
 content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
@@ -87,18 +87,18 @@ block machine-mirror
   group start-controller machines mirror
   group verify-controller machines mirror
 block os-package-tree-rhel-9-8-mirror
-  os-package-tree MachineInstallProfile/rhel-9-8-mirror os-package-tree-v1 stage machines request 4aa30c0a47d07a80
-  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8-mirror/tree
+  os-package-tree MachineInstallProfile/rhel-9-8-mirror os-package-tree-v1 stage machines request 7d916e05f91de483
+  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8-mirror/ctx-cccccccccccccccccccccccccccccccc/tree
   depends artifact-server-lab-artifacts controller-prerequisites
-  impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8-mirror/tree
+  impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8-mirror/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-mirror
-  os-install Machine/mirror os-install-anaconda-v1 stage machines request 64b824541ca2d8c1
+  os-install Machine/mirror os-install-anaconda-v1 stage machines request b30327e01bc5f868
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-mirror ntp-lab-ntp os-package-tree-rhel-9-8-mirror
   impact configure-network mirror
   impact enable-bmc-media-verification mirror (BMC-wide; retained)
   impact install-operating-system mirror
   impact power-on mirror
-  impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/mirror/install.iso
+  impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/machines/mirror/ctx-cccccccccccccccccccccccccccccccc/install.iso
   impact restart mirror
   group check-tree machines mirror
   group build-image machines mirror
@@ -109,7 +109,7 @@ block os-install-mirror
   group converge-network machines mirror
   group verify-completion machines mirror
 block artifact-server-mirror-artifacts
-  managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request b979534972304385
+  managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 8fa979ac3566d9de
   depends controller-prerequisites os-install-mirror
   impact create-container-unit bootwright-lab-sno-installed-mirror-host-artifacts-mirror-artifacts
   impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts
@@ -119,10 +119,10 @@ block artifact-server-mirror-artifacts
   group start-service machines mirror
   group verify-readiness machines mirror
 block mirror-files-lab-sno-installed-mirror-host
-  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request da1e878de9626100
-  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host
+  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request ebe798f6b1f4d6e0
+  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   depends artifact-server-mirror-artifacts controller-prerequisites os-install-mirror
-  impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host
+  impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
 block controller-mirrored-clients
   controller-prerequisites Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 6baba043885906f5
   depends artifact-server-mirror-artifacts controller-prerequisites mirror-files-lab-sno-installed-mirror-host
@@ -249,15 +249,15 @@ block controller-mirrored-clients
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-files-lab-sno-installed-mirror-host
-  ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request da1e878de9626100
-  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host
+  ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request ebe798f6b1f4d6e0
+  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   depends controller-mirrored-clients
-  impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host
+  impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   on-kept refuses
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-mirror-artifacts
-  ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request b979534972304385
+  ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 8fa979ac3566d9de
   depends controller-mirrored-clients mirror-files-lab-sno-installed-mirror-host
   impact close-listener 198.51.100.20:443
   impact remove-container-unit bootwright-lab-sno-installed-mirror-host-artifacts-mirror-artifacts
@@ -272,9 +272,9 @@ block artifact-server-mirror-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-mirror
-  Machine/mirror os-install-anaconda-v1 stage machines request 64b824541ca2d8c1
+  Machine/mirror os-install-anaconda-v1 stage machines request b30327e01bc5f868
   depends artifact-server-mirror-artifacts mirror-files-lab-sno-installed-mirror-host
-  impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/mirror/install.iso
+  impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/machines/mirror/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines mirror
   group verify-absence machines mirror
   effect regenerable-content controller "the published installer image of mirror" removed
@@ -336,10 +336,10 @@ block ntp-lab-ntp
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-package-tree-rhel-9-8-mirror
-  MachineInstallProfile/rhel-9-8-mirror os-package-tree-v1 stage machines request 4aa30c0a47d07a80
-  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8-mirror/tree
+  MachineInstallProfile/rhel-9-8-mirror os-package-tree-v1 stage machines request 7d916e05f91de483
+  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8-mirror/ctx-cccccccccccccccccccccccccccccccc/tree
   depends os-install-mirror
-  impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8-mirror/tree
+  impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8-mirror/ctx-cccccccccccccccccccccccccccccccc/tree
   effect regenerable-content controller "the published package tree of rhel-9-8-mirror" removed
   on-kept refuses
   on-released leaves

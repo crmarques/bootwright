@@ -236,7 +236,9 @@
 - name: Refuse a same-named pool that targets another directory
   ansible.builtin.assert:
     that:
-      - substrate_libvirt_host_running.observation.pool | length == 0 or (substrate_libvirt_host_running.observation.poolOwned and substrate_libvirt_host_pool_owner.published)
+      - >-
+        substrate_libvirt_host_running.observation.pool | length == 0
+        or (substrate_libvirt_host_running.observation.poolOwned and substrate_libvirt_host_pool_owner.published)
     fail_msg: >-
       a libvirt storage pool named {{ bootwright_substrate_host_request.poolName }}
       exists and does not target {{ bootwright_substrate_host_request.poolPath }},

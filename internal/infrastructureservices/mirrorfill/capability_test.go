@@ -55,7 +55,7 @@ func clientArtifacts(api.Catalog) ([]Artifact, error) {
 
 func planned(t *testing.T, catalog api.Catalog, artifacts Artifacts) lifecycle.CapabilityPlan {
 	t.Helper()
-	plan, err := NewFiles(nil, artifacts).Plan(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "lab"},
+	plan, err := NewFiles(nil, artifacts).Plan(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "lab", OwnershipID: "ctx-cccccccccccccccccccccccccccccccc"},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller"})
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
@@ -84,7 +84,7 @@ func TestTheFillPlacesEachMirroredClientBeneathTheServersMirrorRoot(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if request.Root != "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab" || request.Placement.Machine != "mirror" || request.Placement.Address != "203.0.113.20" {
+	if request.Root != "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab/ctx-cccccccccccccccccccccccccccccccc" || request.Placement.Machine != "mirror" || request.Placement.Address != "203.0.113.20" {
 		t.Fatalf("request = %+v", request)
 	}
 	var paths []string
@@ -262,7 +262,7 @@ func TestTheFillPrecedesTheControllerStageAndItsRemovalReadsItsRequest(t *testin
 	}
 	removal, err := NewFiles(nil, nil).Removal(context.Background(), block)
 	if err != nil || removal.Description != "remove the artifact mirror files of lab from mirror" ||
-		!slices.Equal(removal.Impacts, []string{"remove-content /var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab"}) {
+		!slices.Equal(removal.Impacts, []string{"remove-content /var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab/ctx-cccccccccccccccccccccccccccccccc"}) {
 		t.Fatalf("removal = %+v, %v", removal, err)
 	}
 }

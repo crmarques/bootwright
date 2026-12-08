@@ -265,6 +265,47 @@ def image_matches(observed, expected):
     return ports[0] == (DEFAULT_PORTS.get(right.scheme) if ports[1] is None else ports[1])
 
 
+def installer_image_origin(image):
+    """Report only the origin of foreign media, never its private path or credential."""
+    try:
+        reported = urlsplit(image)
+        port = reported.port
+    except ValueError:
+        return ""
+    name = reported.hostname or ""
+    if reported.scheme not in DEFAULT_PORTS or re.fullmatch(r"[A-Za-z0-9.:-]{1,253}", name) is None:
+        return ""
+    host = "[" + name + "]" if ":" in name else name
+    return reported.scheme + "://" + host + (":" + str(port) if port is not None else "")
+
+
+def owns_installer_image(observed, expected, machine, owner, *, private=False):
+    """Check the frozen publication, without the relaxed insert-echo rules."""
+    if (not isinstance(owner, str) or re.fullmatch(r"ctx-[0-9a-f]{32}", owner) is None
+            or not isinstance(machine, str) or re.fullmatch(r"[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?", machine) is None):
+        return False
+    if any(not isinstance(value, str) or not value or any(ord(ch) < 33 or ord(ch) == 127 for ch in value)
+           or any(ch in value for ch in "?#\\") for value in (observed, expected)):
+        return False
+    try:
+        live, publication = urlsplit(observed), urlsplit(expected)
+        live_port, publication_port = live.port, publication.port
+    except ValueError:
+        return False
+    if (publication.scheme not in DEFAULT_PORTS or live.scheme != publication.scheme or not publication.hostname
+            or live.hostname != publication.hostname or live.username is not None or publication.username is not None
+            or (DEFAULT_PORTS[live.scheme] if live_port is None else live_port)
+            != (DEFAULT_PORTS[publication.scheme] if publication_port is None else publication_port)):
+        return False
+    suffix = "/os/machines/" + machine + "/" + owner
+    if private:
+        if publication.scheme != "https" or not publication.path.endswith("/private" + suffix):
+            return False
+        stem = publication.path + "/"
+        return live.path.startswith(stem) and re.fullmatch(r"[0-9a-f]{64}/install\.iso", live.path[len(stem):]) is not None
+    return publication.path.endswith(suffix + "/install.iso") and live.path == publication.path
+
+
 def transfer_protocol(image):
     """The protocol a controller is told to fetch with, from the URL itself.
 

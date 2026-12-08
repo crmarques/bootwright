@@ -931,13 +931,16 @@ listener. No configuration of any Machine names it an insecure registry.
 
 **Owned host state.** Beside the configuration and unit, the content root holds
 three `0700` directories: `tls`, with the serving certificate and private key;
-`auth`, with the password file; and `data`, the registry's storage, mounted at
-`/var/lib/registry`. Each file is `0600` and is written as the
+`auth`, with the password file; and `data`, the registry's storage parent.
+The container mounts only `data/<ownershipId>` at `/var/lib/registry`. Mirror
+publishers prove the running mount has the same device and inode as that
+owned directory before reading or copying images. The client repository
+names remain stable across incarnations. Each file is `0600` and is written as the
 [artifact server's](#managed-artifact-serving) private files are, atomically
 from a private sibling, never through a link. On a host that enforces SELinux
 the unit pins the container's level, `s0:c<a>,c<b>` with two categories
 derived from the unit name, which the request freezes as `labelLevel`
-(`TestARegistryFreezesTheSELinuxLevelItsUnitDerives`), the apply labels `data` `container_file_t` at that
+(`TestARegistryFreezesTheSELinuxLevelItsUnitDerives`), the apply labels `data/<ownershipId>` `container_file_t` at that
 level, and `data` is mounted
 without relabeling, so a start never walks a store that may be large and what
 one start wrote the next reads. When any entry of `data` carries another label,
@@ -1045,8 +1048,10 @@ installs through the image mirror. It is never a pass-through to a publisher
 `mirrorfill.FilesImplementation`, named `mirror-files-<environment>`, runs on
 the mirror host in the `infrastructure-services` stage after the server's own
 block, and publishes beneath the server's served root at
-`mirror/<environment>/<kind>/<release>/<file>`, the path the controller stage
-reads. Each file is read from its publisher over verified HTTPS through the
+`mirror/<environment>/<ownershipId>/<kind>/<release>/<file>`. The server maps
+the stable client URL prefix `mirror/<environment>/` only to that incarnation's
+directory, so it cannot serve files left at the same relative destination by a
+different incarnation. Each file is read from its publisher over verified HTTPS through the
 mirror host's frozen egress route, direct or an external Proxy and never an
 ambient proxy, into a temporary file whose size and SHA-256 must equal the build's pin
 before it is renamed into place, owned by root, mode `0644` and labeled like
@@ -1064,7 +1069,8 @@ the copy of a catalog file into scratch names no refusal and ends the attempt
 names, in request order, each file the mirror holds and whether its size and
 SHA-256 match the pin; a held file the request does not name in that place is
 unknown (`TestTheFillReadsItsEffectFromTheFilesTheMirrorHolds`). The fill's
-removal deletes `mirror/<environment>` alone, before the server's own removal.
+removal deletes only `mirror/<environment>/<ownershipId>` after proving its
+inode, context incarnation and original apply, before the server's own removal.
 The publisher downloader uses urllib3 on the mirror host and evaluates the
 bypass list again for every permitted HTTPS redirect. The controller runtime
 ships urllib3. On a remote mirror host its Ansible Python must provide it.

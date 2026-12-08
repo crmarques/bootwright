@@ -37,7 +37,7 @@ def proved(parent, name, claim, owner=0):
         return None
     try:
         info = os.fstat(directory)
-        return info.st_uid == owner and stat.S_IMODE(info.st_mode) == claim.root_mode and service_claims.owns_root(directory, claim)
+        return info.st_uid == owner and stat.S_IMODE(info.st_mode) == claim.mode and service_claims.owns_root(directory, claim)
     finally:
         os.close(directory)
 
@@ -69,7 +69,7 @@ def publish(parent, name, claim, owner=0):
     try:
         mark = service_claims.root_mark(descriptor, claim)
         atomic_publish.publish_at(descriptor, service_claims.ROOT_MARK, mark, 0o600, ".service-mark-")
-        os.fchmod(descriptor, claim.root_mode)
+        os.fchmod(descriptor, claim.mode)
         os.fsync(descriptor)
         rename_exclusive(parent, stage, name)
         staged = False
@@ -148,7 +148,8 @@ def retire(parent, name, claim, owner=0):
             return True
         try:
             mark = service_claims.root_mark(held, claim)
-            if (os.fstat(held).st_uid != owner or not service_claims.owns_root(held, claim)
+            info = os.fstat(held)
+            if (info.st_uid != owner or stat.S_IMODE(info.st_mode) != claim.mode or not service_claims.owns_root(held, claim)
                     or intent is not None and intent != mark or mount_id(held) != mount_id(parent)):
                 raise service_claims.Refused("the hosted-service directory cannot be proved for removal")
             if intent is None:
@@ -161,8 +162,9 @@ def retire(parent, name, claim, owner=0):
             raise
     try:
         mount = mount_id(parent)
-        if (intent != service_claims.root_mark(held, claim) or os.fstat(held).st_uid != owner
-                or mount_id(held) != mount):
+        info = os.fstat(held)
+        if (intent != service_claims.root_mark(held, claim) or info.st_uid != owner
+                or stat.S_IMODE(info.st_mode) != claim.mode or mount_id(held) != mount):
             raise service_claims.Refused("the staged service directory differs from the recorded removal")
         os.fsync(parent)
         if service_claims.owns_root(held, claim):

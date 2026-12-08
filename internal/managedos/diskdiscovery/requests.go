@@ -62,7 +62,7 @@ func DiscoveryBlockID(name string) string {
 	return reconciliation.BlockIdentity("os-disk-discovery-", name)
 }
 func DiscoveryContentDigest() string {
-	h := sha256.Sum256([]byte(DiscoveryImplementation + ":" + DiscoveryVersion + ":bmc-drive-inventory-or-minimal-ram-boot-pinned-ssh-bmc-poweroff-agent-root-v1" + ":" + substrate.RedfishMediaPolicy + ":agent-preflight-per-machine-media-trust"))
+	h := sha256.Sum256([]byte(DiscoveryImplementation + ":" + DiscoveryVersion + ":bmc-drive-inventory-or-minimal-ram-boot-pinned-ssh-bmc-poweroff-agent-root-v1" + ":" + substrate.RedfishMediaPolicy + ":agent-preflight-per-machine-media-trust:owned-installer-publication"))
 	return hex.EncodeToString(h[:])
 }
 func (r DiscoveryRequest) Canonical() ([]byte, error) {
@@ -79,7 +79,7 @@ func (r DiscoveryRequest) SecretReferences() []string {
 }
 
 func discoveryRequest(catalog api.Catalog, m api.Object, input lifecycle.PlanInput, records map[string]installation.MediaRecord) (DiscoveryRequest, installation.Requirements, error) {
-	boot, needs, err := installation.DeriveRequest(catalog, m, input.Controller, input.Context.Name, nil, false)
+	boot, needs, err := installation.DeriveRequestForContext(catalog, m, input.Controller, input.Context, nil, false)
 	if err != nil {
 		return DiscoveryRequest{}, needs, err
 	}
@@ -103,8 +103,12 @@ func discoveryRequest(catalog api.Catalog, m api.Object, input lifecycle.PlanInp
 	if _, err := installation.NetworkLine(install); err != nil {
 		return DiscoveryRequest{}, needs, err
 	}
-	r.Private.Path += "/discovery"
-	r.Private.URL += "/discovery"
+	endpoint := profile.Spec().Get("installer", "anaconda", "redfishVirtualMedia", "artifactServerEndpoint")
+	publication, _, _, err := installation.InventoryPublication(catalog, endpoint, input.Controller, input.Context.Name, input.Context.OwnershipID, m.Name(), profile.Identity())
+	if err != nil {
+		return DiscoveryRequest{}, needs, err
+	}
+	r.Private = publication
 	if !strings.HasPrefix(r.Private.URL, "https://") {
 		return DiscoveryRequest{}, needs, discoveryUnsupported.Fail("disk discovery publishes its private inventory media only over HTTPS", "select a controller-local HTTPS artifact server")
 	}

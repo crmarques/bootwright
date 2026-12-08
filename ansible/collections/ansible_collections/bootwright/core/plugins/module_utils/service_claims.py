@@ -69,7 +69,7 @@ class Claim:
         return self.root.rsplit("/", 3)[-3:]
 
     @property
-    def root_mode(self):
+    def mode(self):
         return 0o700 if self.area[0] == "machines" else 0o755
 
     def conflicts(self, held):
@@ -79,6 +79,49 @@ class Claim:
         first = getattr(first, "ipv4_mapped", None) or first
         second = getattr(second, "ipv4_mapped", None) or second
         return (first == second or first.is_unspecified or second.is_unspecified) and bool(set(self.ports).intersection(held.ports))
+
+
+@dataclass(frozen=True)
+class PublicationClaim:
+    owner: str
+    creator: str
+    context: str
+    root: str
+    subject: str
+    kind: str
+
+    def __post_init__(self):
+        if (not isinstance(self.owner, str) or OWNER.fullmatch(self.owner) is None
+                or not isinstance(self.creator, str) or CREATOR.fullmatch(self.creator) is None
+                or not isinstance(self.root, str)
+                or any(not isinstance(name, str) or hosted_area.NAME.fullmatch(name) is None
+                       for name in (self.context, self.subject))):
+            raise Refused("invalid hosted publication ownership")
+        base = hosted_area.ROOT + "/" + self.context
+        if self.kind == "installer-work":
+            if self.root != base + "/machines/" + self.subject + "/install":
+                raise Refused("the installer work directory escapes its owned Machine")
+            return
+        if self.kind == "registry-mirror":
+            if self.root != base + "/services/registry/" + self.subject + "/data/" + self.owner:
+                raise Refused("the registry store escapes its declared incarnation")
+            return
+        child = {
+            "package-tree": "/public/os/trees/",
+            "installer-public": "/public/os/machines/",
+            "installer-private": "/public/private/os/machines/",
+            "mirror-files": "/public/mirror/",
+        }.get(self.kind)
+        prefix = base + "/services/artifact-server/"
+        if child is None or not self.root.startswith(prefix):
+            raise Refused("the publication root escapes its artifact server")
+        server, separator, ignored = self.root[len(prefix):].partition("/")
+        if not separator or hosted_area.NAME.fullmatch(server) is None or self.root != prefix + server + child + self.subject + "/" + self.owner:
+            raise Refused("the publication path differs from its context, subject or kind")
+
+    @property
+    def mode(self):
+        return {"installer-work": 0o700, "installer-private": 0o711}.get(self.kind, 0o755)
 
 
 def for_request(request, creator):

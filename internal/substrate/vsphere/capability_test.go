@@ -64,9 +64,11 @@ func declarationCatalog(installer string) api.Catalog {
 	})
 }
 
+const ownership = "ctx-cccccccccccccccccccccccccccccccc"
+
 func declaration(t *testing.T, installer string) Request {
 	t.Helper()
-	requests, err := Requests(declarationCatalog(installer), "control", "sample")
+	requests, err := Requests(declarationCatalog(installer), "control", "sample", ownership)
 	if err != nil || len(requests) != 1 {
 		t.Fatalf("requests: %v, %v", requests, err)
 	}
@@ -136,6 +138,20 @@ func TestEveryCapabilityDeadlineCoversItsFrozenBudgets(t *testing.T) {
 	// A full clone, device customization, disk receipt and boot order each wait for a native task.
 	if deadline := f.calls[0].Deadline; deadline < 4*25*time.Minute {
 		t.Fatalf("VM deadline %s", deadline)
+	}
+}
+
+func TestAFrozenOwnerFromAnotherIncarnationCannotReachTheAdapter(t *testing.T) {
+	r, e, observed := fixture(t)
+	r.Identity.OwnershipID = "ctx-dddddddddddddddddddddddddddddddd"
+	canonical, err := r.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Block.Request = canonical
+	runner := &fakeRunner{e: observed}
+	if _, err := NewMachine(runner).Apply(t.Context(), e); err == nil || len(runner.calls) != 0 {
+		t.Fatalf("the request's inconsistent incarnation reached %d runs, error %v", len(runner.calls), err)
 	}
 }
 
@@ -332,7 +348,7 @@ func TestRefusedNetworkOrTemplateDoesNotProduceAPartialMachineBatch(t *testing.T
 					objects[i] = tc.replace
 				}
 			}
-			requests, err := Requests(api.NewCatalog(objects), "control", "sample")
+			requests, err := Requests(api.NewCatalog(objects), "control", "sample", ownership)
 			issues := diagnostics.Of(err)
 			if len(requests) != 0 || len(issues) != 1 || issues[0].Code != "api.invariant" || !strings.Contains(issues[0].Message, tc.reason) {
 				t.Fatalf("expected %q without any requests, got %d requests and %+v", tc.reason, len(requests), issues)
@@ -349,7 +365,7 @@ func TestSharedDerivedMACDoesNotProduceAPartialMachineBatch(t *testing.T) {
 	nics := guest.Spec().Get("hardware", "nics").Items()
 	nics[0] = nics[0].With("macAddress", api.StringValue(mac))
 	peer := api.NewObject(api.Machine, "peer", api.Value{}, guest.Spec().WithPath(api.ListValue(nics...), "hardware", "nics"))
-	requests, err := Requests(api.NewCatalog(append(base.Objects(), peer)), "control", context)
+	requests, err := Requests(api.NewCatalog(append(base.Objects(), peer)), "control", context, ownership)
 	issues := diagnostics.Of(err)
 	if len(requests) != 0 || len(issues) != 1 || issues[0].Code != "substrate.nic-mac-shared" {
 		t.Fatalf("colliding Machines produced %d requests and %+v", len(requests), issues)

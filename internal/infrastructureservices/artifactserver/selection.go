@@ -99,6 +99,13 @@ func requestFor(catalog api.Catalog, server api.Object, controllerMachine string
 		Unit:        managedservice.UnitName(contextName, unitSlug, name),
 		Version:     RequestVersion,
 	}
+	if mirror, ok := infrastructureservices.ArtifactMirrorOf(catalog); ok && mirror.Managed && mirror.Server.Name() == name {
+		environment := catalog.OfKind(api.Environment)[0].Name()
+		if !managedservice.SafeSegment(environment) {
+			return Request{}, artifactNameUnsafe.Fail("the mirror Environment is not a safe path segment", "rename Environment/"+environment)
+		}
+		request.MirrorEnvironment = environment
+	}
 	if request.BindAddress == "" {
 		return Request{}, refusal("api.required", "the managed artifact server has no effective bind address", "set spec.bindAddress on "+server.Identity())
 	}

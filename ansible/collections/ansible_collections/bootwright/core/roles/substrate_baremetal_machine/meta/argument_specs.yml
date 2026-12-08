@@ -445,6 +445,20 @@ argument_specs:
           verify:
             type: bool
             required: true
+          installation:
+            type: dict
+            options:
+              publication:
+                type: str
+                required: true
+              machine:
+                type: str
+                required: true
+              owner:
+                type: str
+                required: true
+              private:
+                type: bool
           media_identity:
             type: str
           restore_verification:

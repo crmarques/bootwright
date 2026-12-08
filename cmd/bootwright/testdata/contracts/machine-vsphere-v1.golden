@@ -1,14 +1,16 @@
 implementation: machine-vsphere-v1
-content-digest: 76b9bbce5229bfe1a439d8a2a70ec427e42126f273bbb7fbab4d8aa78dc300ca
+content-digest: b37034713406b77af922c3f6b11bf76a298e1b0225db6dccf5ecc0a9d6afec4d
 request-version: machine-vsphere-v1
 automation-formats: none
-mark-formats: bootwright.bootISO, bootwright.operation, bootwright.owner
+mark-formats: bootwright.bootISO, bootwright.operation, bootwright.owner, bootwright.substrate.vsphere.incarnation-v1
 proof-ids: bootwright.cloneRoot, bootwright.disks, bootwright.media, bootwright.removed, bootwright.seed, bootwright.templateRoot
 fixed-places: none
 effect-pins:
   verified-session+atomic-operation-owner+full-clone+efi+stable-disk-uuid+vmxnet3+vtpm+owned-vmdk-set
+  context-incarnation-mark
 request-identity:
   identity.context
+  identity.ownershipId
   identity.object
   identity.block
   server
@@ -32,6 +34,7 @@ request-schema:
   identity.block string
   identity.context string
   identity.object string
+  identity.ownershipId string
   interfaces []struct vsphere.Interface
   interfaces[].macAddress string
   interfaces[].mtu int64

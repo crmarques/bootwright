@@ -370,7 +370,7 @@
             "group": "root",
             "mode": "0700",
             "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data",
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data/ctx-cccccccccccccccccccccccccccccccc",
             "state": "directory"
           },
           "module": "ansible.builtin.file"
@@ -386,7 +386,7 @@
           "arguments": {
             "argv": [
               "/usr/bin/find",
-              "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data",
+              "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data/ctx-cccccccccccccccccccccccccccccccc",
               "!",
               "-context",
               "*:container_file_t:s0:c130,c165",
@@ -512,7 +512,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "560edb22f1bab849a492a1fc28270e6f401bdc58a38cf8bfa07a9e5a6ffe2882"
+            "sha256": "2b7d58b600b64adb445e621593f1b07380fa6ae236570b2fb58aceb860b085f8"
           },
           "module": "ansible.builtin.template"
         },
@@ -1116,7 +1116,7 @@
             "group": "root",
             "mode": "0700",
             "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data",
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data/ctx-cccccccccccccccccccccccccccccccc",
             "state": "directory"
           },
           "module": "ansible.builtin.file"
@@ -1132,7 +1132,7 @@
           "arguments": {
             "argv": [
               "/usr/bin/find",
-              "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data",
+              "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data/ctx-cccccccccccccccccccccccccccccccc",
               "!",
               "-context",
               "*:container_file_t:s0:c130,c165",
@@ -1251,7 +1251,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "560edb22f1bab849a492a1fc28270e6f401bdc58a38cf8bfa07a9e5a6ffe2882"
+            "sha256": "2b7d58b600b64adb445e621593f1b07380fa6ae236570b2fb58aceb860b085f8"
           },
           "module": "ansible.builtin.template"
         },
@@ -1908,7 +1908,7 @@
             "group": "root",
             "mode": "0700",
             "owner": "root",
-            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data",
+            "path": "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data/ctx-cccccccccccccccccccccccccccccccc",
             "state": "directory"
           },
           "module": "ansible.builtin.file"
@@ -1924,7 +1924,7 @@
           "arguments": {
             "argv": [
               "/usr/bin/find",
-              "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data",
+              "/var/lib/bootwright-hosted/lab-rhel/services/registry/mirror/data/ctx-cccccccccccccccccccccccccccccccc",
               "!",
               "-context",
               "*:container_file_t:s0:c130,c165",
@@ -2050,7 +2050,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "560edb22f1bab849a492a1fc28270e6f401bdc58a38cf8bfa07a9e5a6ffe2882"
+            "sha256": "2b7d58b600b64adb445e621593f1b07380fa6ae236570b2fb58aceb860b085f8"
           },
           "module": "ansible.builtin.template"
         },

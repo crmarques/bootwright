@@ -1,5 +1,5 @@
 implementation: substrate-host-kubevirt-v1
-content-digest: 955661297223c45dd890e46953f5bc4cf4a872150e2f65e839b0cdfc4f5c4ee9
+content-digest: 5d7f46edc8c92e966ba020609300d771fab58af9940daaaed931f41b7d11330e
 request-version: substrate-host-kubevirt-v1
 automation-formats: none
 mark-formats: bootwright.io/lend
@@ -19,8 +19,10 @@ effect-pins:
   cdi-and-kube-system-present
   one-default-class
   published-template-snapshot-binding
+  context-incarnation
 request-identity:
   identity.context
+  identity.ownershipId
   identity.object
   identity.block
   namespace
@@ -38,6 +40,7 @@ request-schema:
   identity.block string
   identity.context string
   identity.object string
+  identity.ownershipId string
   kubeconfigRef string omitempty
   macAddresses []string
   namespace string

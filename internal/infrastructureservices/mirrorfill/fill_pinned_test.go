@@ -188,7 +188,7 @@ func pinnedTranscript(t *testing.T, kind pinnedKind) []byte {
 	ctx := context.Background()
 	state := compilation.NewState(kind.catalog, kind.catalog, nil)
 	input := func(verb reconciliation.Verb) lifecycle.PlanInput {
-		return lifecycle.PlanInput{Verb: verb, Context: lifecycle.ContextIdentity{Name: "lab"}, State: state, Controller: "controller"}
+		return lifecycle.PlanInput{Verb: verb, Context: lifecycle.ContextIdentity{Name: "lab", OwnershipID: "ctx-cccccccccccccccccccccccccccccccc"}, State: state, Controller: "controller"}
 	}
 	surface := kind.build(nil)
 	var block reconciliation.Block
@@ -357,7 +357,7 @@ func TestTheFillCapabilitiesKeepTheirPinnedBehaviour(t *testing.T) {
 
 func TestTheFillCapabilitiesRefuseACancelledContextBeforeAnyRun(t *testing.T) {
 	for _, kind := range pinnedKinds() {
-		plan, err := kind.build(nil).Plan(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "lab"},
+		plan, err := kind.build(nil).Plan(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "lab", OwnershipID: "ctx-cccccccccccccccccccccccccccccccc"},
 			State: compilation.NewState(kind.catalog, kind.catalog, nil), Controller: "controller"})
 		if err != nil {
 			t.Fatal(err)

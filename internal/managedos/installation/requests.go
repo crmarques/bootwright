@@ -15,10 +15,11 @@ import (
 
 // Identity names the block, context and Machine one request belongs to.
 type Identity struct {
-	Block   string `json:"block"`
-	Context string `json:"context"`
-	Object  string `json:"object"`
-	Profile string `json:"profile"`
+	Block       string `json:"block"`
+	Context     string `json:"context"`
+	Object      string `json:"object"`
+	OwnershipID string `json:"ownershipId"`
+	Profile     string `json:"profile"`
 }
 
 // Media names one entry of the host-wide media store. SHA256 and Size are the
@@ -369,11 +370,12 @@ func DecodeRequest(data []byte) (Request, error) {
 // the exact bytes at execution, because the request digest it names is the
 // digest of the request that carries everything else.
 type Marker struct {
-	Context string `json:"context"`
-	Image   string `json:"image"`
-	Machine string `json:"machine"`
-	Profile string `json:"profile"`
-	Request string `json:"request"`
+	Context     string `json:"context"`
+	Image       string `json:"image"`
+	Machine     string `json:"machine"`
+	OwnershipID string `json:"ownershipId"`
+	Profile     string `json:"profile"`
+	Request     string `json:"request"`
 }
 
 // MarkerFor builds the exact bytes the guest must hold, so completion compares
@@ -381,7 +383,7 @@ type Marker struct {
 func MarkerFor(request Request, digest string) ([]byte, error) {
 	data, err := json.Marshal(Marker{
 		Context: request.Identity.Context, Image: request.BootMedia.Name,
-		Machine: request.Identity.Object, Profile: request.Identity.Profile, Request: digest,
+		Machine: request.Identity.Object, OwnershipID: request.Identity.OwnershipID, Profile: request.Identity.Profile, Request: digest,
 	})
 	if err != nil {
 		return nil, installRequestInvalid.Fail("the install marker cannot be encoded", "")

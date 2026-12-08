@@ -42,13 +42,10 @@ func erasing(plan reconciliation.Plan, machine string) string {
 	return ""
 }
 
-// The window's exit for an interrupted install, over the real frozen plans: the
-// destroy plan of a bare-metal installation whose apply was cut short, failed
-// or unknown, names its installer media retained on the Machine's BMC, with
-// the Machine in its line and the next apply as its exit, unless the same
-// plan erases the Machine, whose erase releases and ejects it; the removal of
-// a pushing arm ejects it, and a libvirt Machine takes it along.
-func TestTheDestroyPlanOfAnInterruptedBareMetalInstallNamesItsMediaRetainedOnTheBMC(t *testing.T) {
+// An interrupted bare-metal installation plans to eject only its own media.
+// A pushing arm ejects its dedicated volume, and a libvirt Machine takes its
+// media along.
+func TestTheDestroyPlanOfAnInterruptedInstallNamesOnlyItsOwnMedia(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
 	seen := map[string]bool{}
@@ -74,15 +71,9 @@ func TestTheDestroyPlanOfAnInterruptedBareMetalInstallNamesItsMediaRetainedOnThe
 				}
 				first, ejects := media[0], slices.Contains(block.Impacts, "eject-media "+block.Object)
 				switch {
-				case request.Target.Physical && erasing(removal.Plan, block.Object) != "":
-					seen["bare metal"] = true
-					if !slices.Equal(first.Disposition.Blocks, []string{erasing(removal.Plan, block.Object)}) || ejects {
-						t.Errorf("%s: a %s erased bare-metal %s names its media as %s", planned.name, state, block.ID, first.Line())
-					}
 				case request.Target.Physical:
 					seen["bare metal"] = true
-					if first.Disposition.Kind != reconciliation.DispositionRetained || first.Disposition.Reason != reconciliation.RetainedNotRead ||
-						!strings.Contains(first.Disposition.Exit, "a later apply of Machine/"+block.Object+" ejects it") || ejects {
+					if first.Disposition.Kind != reconciliation.DispositionRemoved || !ejects {
 						t.Errorf("%s: a %s bare-metal %s names its media as %s", planned.name, state, block.ID, first.Line())
 					}
 				case request.Target.MachinePort.MediaVolume != "":
@@ -234,14 +225,12 @@ func TestAnUnregisteredInstallationNeedsNoPowerOnItsMachine(t *testing.T) {
 	}
 }
 
-// The erase boots its own image through the Machine's virtual media: it
-// releases any other media first and ejects with the trust it set after, so
-// an interrupted bare-metal install's media and trust leave with an erase the
-// plan runs, and stay retained, waived, under erase=<m>:retain.
-func TestAnErasedBareMetalInstallsMediaLeavesWithItsErase(t *testing.T) {
+// The install's separately scoped eject remains in the plan whether the
+// Machine's own disk erase is executed or waived.
+func TestBareMetalInstallerMediaRemovalIsIndependentOfDiskErase(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	folded, waived := 0, 0
+	erased, waived := 0, 0
 	for _, planned := range plannedCorpus(t) {
 		for arm, relaxations := range removalArms(resolver, planned.plan.Plan) {
 			if arm != "plain" && arm != lifecycle.EraseRetain {
@@ -261,21 +250,23 @@ func TestAnErasedBareMetalInstallsMediaLeavesWithItsErase(t *testing.T) {
 					continue
 				}
 				for _, effect := range installerMedia(install) {
-					want := reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: []string{erase.ID}}
+					if effect.Class != reconciliation.EffectConfiguration {
+						continue
+					}
 					if erasing(removal.Plan, erase.Object) == "" {
-						want = reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorWaiver}
 						waived++
 					} else {
-						folded++
+						erased++
 					}
-					if !effect.Disposition.Equal(want) || !slices.Contains(install.Inverse.Leaving(), erase.ID) && want.Kind == reconciliation.DispositionLeavesWith {
-						t.Errorf("%s %s: %s names %s while %s %s runs, want %+v", planned.name, arm, install.ID, effect.Line(), erase.ID, erase.Relaxation, want)
+					if effect.Disposition.Kind != reconciliation.DispositionRemoved ||
+						!slices.Contains(install.Impacts, "eject-media "+install.Object) {
+						t.Errorf("%s %s: %s names %s, want its own eject independent of %s", planned.name, arm, install.ID, effect.Line(), erase.ID)
 					}
 				}
 			}
 		}
 	}
-	if folded == 0 || waived == 0 {
-		t.Fatalf("the corpus folds %d and waives %d installer media effects into an erase, want both", folded, waived)
+	if erased == 0 || waived == 0 {
+		t.Fatalf("the corpus has %d scoped ejects beside an erase and %d beside a waiver, want both", erased, waived)
 	}
 }

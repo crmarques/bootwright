@@ -74,7 +74,7 @@ func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 	if input.State == nil {
 		return lifecycle.CapabilityPlan{}, invalid("no compiled state for vSphere Machine planning", "compile the selected environment")
 	}
-	requests, err := Requests(input.State.Effective(), input.Controller, input.Context.Name)
+	requests, err := Requests(input.State.Effective(), input.Controller, input.Context.Name, input.Context.OwnershipID)
 	if err != nil {
 		return lifecycle.CapabilityPlan{}, err
 	}
@@ -124,7 +124,9 @@ func (c MachineCapability) prepare(ctx context.Context, e lifecycle.Execution) (
 	if err != nil {
 		return Request{}, err
 	}
-	if r.Identity.Context != e.Context || r.Identity.Block != e.Block.ID || r.Identity.Object != e.Block.Object || !r.TLSVerify || r.Owner == "" {
+	if r.Identity.Context != e.Context || r.Identity.Block != e.Block.ID || r.Identity.Object != e.Block.Object || !r.TLSVerify ||
+		!reconciliation.ValidContextOwnershipID(r.Identity.OwnershipID) ||
+		r.Owner != substrate.VSphereOwner(r.Identity.Context, r.Identity.Object, r.Identity.OwnershipID) {
 		return Request{}, invalid("the frozen VM request does not belong to this context and block", "report the message as a defect")
 	}
 	return r, nil

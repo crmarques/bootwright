@@ -17,7 +17,8 @@
     expected_macs: '{{ bootwright_machine_port.prove_macs | default(omit) }}'
     pinned_uuid_base64: '{{ bootwright_machine_port.pinned_uuid_base64 | default("") }}'
     pinned_serial_base64: '{{ bootwright_machine_port.pinned_serial_base64 | default("") }}'
-    operation: eject
+    operation: "{{ 'eject-installation' if bootwright_machine_port.installation is defined else 'eject' }}"
+    installation: '{{ bootwright_machine_port.installation | default(omit) }}'
     restore_verification: '{{ bootwright_machine_port.restore_verification | default(false) }}'
     remove_certificate: '{{ bootwright_machine_port.remove_certificate | default(false) }}'
     certificate: >-

@@ -1201,7 +1201,7 @@ Machine access and power read the engine's decision state through
 | `.blocks[].clusterOwners` | optional: absent means no cluster owns it | at most two owning clusters |
 | `.blocks[].exclusive` | optional: absent means it shares every host resource | host resources it does not share while it runs |
 | `.blocks[].throttle` | optional: absent means unthrottled | the key that bounds concurrent blocks |
-| `.blocks[].impacts` | required; `[]` when empty | the effects it performs |
+| `.blocks[].impacts` | required; `[]` when empty | the effects it performs, in bounded single-line text |
 | `.blocks[].consumes` | required; `[]` when empty | the authorizations it consumes |
 | `.blocks[].groups` | required; `[]` when empty | its [presentation groups](#presentation-groups-and-implementation-identity) |
 | `.blocks[].groups[].id` | required | the group identity |

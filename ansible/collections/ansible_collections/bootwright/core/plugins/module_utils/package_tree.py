@@ -2,7 +2,15 @@
 from __future__ import annotations
 
 import os
+import re
 import stat
+
+
+def owned_suffix(profile, path):
+    if not isinstance(profile, str) or re.fullmatch(r"[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?", profile) is None or not isinstance(path, str):
+        return ""
+    tail = re.search("/os/trees/" + re.escape(profile) + r"/ctx-[0-9a-f]{32}/tree\Z", path)
+    return tail.group() if tail else ""
 
 
 def identity(path):

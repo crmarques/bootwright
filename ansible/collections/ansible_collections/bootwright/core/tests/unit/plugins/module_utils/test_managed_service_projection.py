@@ -31,6 +31,9 @@ NGINX = """http {
     include /etc/nginx/mime.types;
     server {
         listen 192.0.2.1:8443 ssl;
+        location ~ (^|/)([.]service-[^/]+|[.]bootwright-service-owner|[.]stage(-[^/]+)?|tree[.]staging)(/|$) {
+            return 404;
+        }
         ssl_protocols TLSv1.3;
         location / {
             try_files $uri =404;
@@ -38,6 +41,9 @@ NGINX = """http {
     }
     server {
         listen 192.0.2.1:8080;
+        location ~ (^|/)([.]service-[^/]+|[.]bootwright-service-owner|[.]stage(-[^/]+)?|tree[.]staging)(/|$) {
+            return 404;
+        }
     }
 }
 """
@@ -143,3 +149,17 @@ def test_a_replaced_container_cannot_supply_the_first_instances_settings(dns_con
         return (0, " ".join(next(snapshots)), "")
 
     assert projection.observe_projection(runner, request, observed, [str(configuration)]) is None
+
+
+def test_route_projection_requires_only_the_frozen_incarnations_mirror():
+    location = "location /mirror/example/ {"
+    alias = "alias /var/lib/bootwright-hosted/sample/services/artifact-server/artifacts/public/mirror/example/ctx-" + "c" * 32 + "/;"
+    configured = NGINX.replace("server {", "server {\n" + location + "\n" + alias + "\n}")
+    assert projection.artifact_settings(configured, (location, alias)) == {"minVersion": "TLSv1.3"}
+    assert projection.artifact_settings(configured) is None
+    assert projection.artifact_settings(configured.replace("ctx-" + "c" * 32, "ctx-" + "d" * 32), (location, alias)) is None
+    assert projection.artifact_settings(configured.replace(alias, alias + "\n" + alias), (location, alias)) is None
+
+
+def test_projection_refuses_a_served_housekeeping_directory():
+    assert projection.artifact_settings(NGINX.replace("return 404;", "return 200;", 1)) is None

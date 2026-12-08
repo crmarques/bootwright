@@ -5,6 +5,7 @@ import (
 )
 
 const testContext = installfixtures.TestContext
+const testOwnershipID = installfixtures.TestOwnershipID
 
 var (
 	field             = installfixtures.Field

@@ -1,5 +1,5 @@
 implementation: registry-distribution-v1
-content-digest: 0ab5e5f9e8beccdea4a890002dc79bdd07dc2a3173e2b8daea0ac230c64f277b
+content-digest: 6b3a5bf4e47e0d1e10cac3e3cc5ea1cee7bb54daa40046488b4cfbadaec8f6e8
 request-version: managed-service-v1
 automation-formats: hosted-service-owner-v1
 mark-formats: .bootwright-service-owner, io.bootwright.service-owner
@@ -11,6 +11,7 @@ effect-pins:
   services
   bootwright
   hosted-service-owner-v1
+  registry-incarnation-data
 request-identity:
   identity.context
   identity.ownershipId

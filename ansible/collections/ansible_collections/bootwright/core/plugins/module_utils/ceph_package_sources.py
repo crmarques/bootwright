@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, native_signatures, private_files, tls_trust, transport_faults
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, native_signatures, package_tree, private_files, tls_trust, transport_faults
 
 IBM_BASE = "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/9/rhel9/x86_64"
 IBM_KEY = "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/RPM-GPG-KEY-IBM-CEPH"
@@ -155,11 +155,12 @@ def tree_source(source):
     ceph_native.require(isinstance(source["media"], str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,254}\.iso", source["media"]) is not None,
                         "packages")
     ceph_native.require(ceph_native.digest(source["mediaSHA256"]) and type(source["mediaSize"]) is int and 0 < source["mediaSize"] <= 64 << 30, "packages")
-    ceph_native.require(isinstance(source["publicationPath"], str) and source["publicationPath"].startswith("/var/lib/bootwright-hosted/")
-                        and source["publicationPath"].endswith("/public/os/" + source["profile"] + "/tree") and len(source["publicationPath"]) <= 1024,
-                        "packages")
     safe_url(source["url"])
-    ceph_native.require(urllib.parse.urlsplit(source["url"]).path.endswith("/os/" + source["profile"] + "/tree"), "packages")
+    suffix = package_tree.owned_suffix(source["profile"], urllib.parse.urlsplit(source["url"]).path)
+    ceph_native.require(bool(suffix) and isinstance(source["publicationPath"], str)
+                        and source["publicationPath"].startswith("/var/lib/bootwright-hosted/")
+                        and source["publicationPath"].endswith("/public" + suffix) and len(source["publicationPath"]) <= 1024,
+                        "packages")
 
 
 def subscription_source(satellite):

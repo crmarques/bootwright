@@ -67,8 +67,9 @@ func TestLabBaremetalExamplePlansItsInstallation(t *testing.T) {
 		if request.Image != nil {
 			t.Fatalf("a delivered-key installation froze a public image: %+v", request.Image)
 		}
-		if request.Private == nil || !strings.HasSuffix(request.Private.Path, "/public/private/os/metal-01") ||
-			request.Private.URL != "https://192.0.2.1:8443/private/os/metal-01" {
+		ownedPublication := "/private/os/machines/metal-01/ctx-" + strings.Repeat("c", 32)
+		if request.Private == nil || !strings.HasSuffix(request.Private.Path, "/public"+ownedPublication) ||
+			request.Private.URL != "https://192.0.2.1:8443"+ownedPublication {
 			t.Fatalf("private = %+v", request.Private)
 		}
 		controller := request.Target.Controller

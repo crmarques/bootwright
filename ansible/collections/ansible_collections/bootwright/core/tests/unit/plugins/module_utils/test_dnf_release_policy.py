@@ -15,7 +15,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import managedos_r
 from ansible_collections.bootwright.core.plugins.module_utils.managedos_update_worker import Refused
 
 SHA256, SHA1 = 2, 1
-URL = "https://192.0.2.1:8443/os/rhel-9-8-dvd/tree"
+URL = "https://192.0.2.1:8443/os/trees/rhel-9-8-dvd/ctx-cccccccccccccccccccccccccccccccc/tree"
 
 
 class DNFError(Exception):
@@ -321,8 +321,10 @@ def test_a_disabled_or_shadowed_plugin_refuses_publication(tmp_path):
 
 def test_the_frozen_tree_selection_is_closed():
     tree = {"certificateRef": "artifacts-tls", "media": "rhel-9.8-x86_64-dvd.iso", "profile": "rhel-9-8-dvd",
-            "publicationPath": "/var/lib/bootwright-hosted/c/services/artifact-server/a/public/os/rhel-9-8-dvd/tree", "url": URL}
+            "publicationPath": "/var/lib/bootwright-hosted/c/services/artifact-server/a/public/os/trees/rhel-9-8-dvd/ctx-cccccccccccccccccccccccccccccccc/tree",
+            "url": URL}
     assert native.valid_tree(tree)
     for change in ({"url": URL.replace("https", "http")}, {"url": URL + "\n"}, {"url": URL.replace("rhel-9-8-dvd", "x")},
-                   {"profile": "other"}, {"extra": "x"}, {"url": "https://h/a b/os/rhel-9-8-dvd/tree"}):
+                   {"profile": "other"}, {"publicationPath": tree["publicationPath"].replace("ctx-" + "c" * 32, "ctx-" + "e" * 32)},
+                   {"extra": "x"}, {"url": "https://h/a b/os/trees/rhel-9-8-dvd/ctx-cccccccccccccccccccccccccccccccc/tree"}):
         assert not native.valid_tree(dict(tree, **change))

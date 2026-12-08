@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import datetime
+import hashlib
 import json
 import re
 import time
@@ -14,6 +15,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import vsphere_ses
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 
 DISKS = "bootwright.disks"
+OWNER_DOMAIN = "bootwright.substrate.vsphere.incarnation-v1"
 CREATION_TASKS = ("VirtualMachine.clone", "Folder.createVm")
 CREATION_PAGES = 10
 
@@ -38,9 +40,17 @@ def creation_candidate(session, req):
 def validate_request(req, material):
     api.require(req["version"] == "machine-vsphere-v1" and req["tlsVerify"] is True and req["identity"]["block"] == material["block"],
                 "invalid frozen vSphere request or operation attribution")
+    identity = req["identity"]
+    owner_id = identity.get("ownershipId")
+    names = (identity.get("context"), identity.get("object"))
+    api.require(isinstance(owner_id, str) and re.fullmatch(r"ctx-[0-9a-f]{32}", owner_id)
+                and all(isinstance(value, str) and value and "\0" not in value for value in names),
+                "invalid context ownership identity")
+    owner = hashlib.sha256("\0".join((OWNER_DOMAIN, *names, owner_id)).encode()).hexdigest()
+    api.require(req["owner"] == owner, "the VM owner does not match the frozen context incarnation", "identity-mismatch")
     for name, limit in (("cpu", 1024), ("memoryMiB", 16777216), ("diskGiB", 65536)):
         api.require(api.integer(req[name]) and 0 < req[name] <= limit, "invalid vSphere resource capacity")
-    api.require(re.fullmatch(r"[A-Za-z0-9_.-]+", req["name"]) and re.fullmatch(r"[0-9a-f]{64}", req["owner"])
+    api.require(re.fullmatch(r"[A-Za-z0-9_.-]+", req["name"])
                 and isinstance(material["operation"], str) and 0 < len(material["operation"]) <= 128,
                 "invalid Machine name or creation identity")
     api.require(req["interfaces"] and all(api.integer(d["sizeGiB"]) and 0 < d["sizeGiB"] <= 65536
@@ -49,7 +59,7 @@ def validate_request(req, material):
         tags = interface.get("taggedVLANs", [])
         api.require(api.integer(interface["mtu"]) and 576 <= interface["mtu"] <= 65536
                     and all(api.integer(t) and 1 <= t <= 4094 for t in tags), "invalid portgroup MTU or VLAN declaration")
-    return req["owner"] + ":" + material["operation"]
+    return owner + ":" + material["operation"]
 
 
 def recovery(session, vm, registered, customized=False):

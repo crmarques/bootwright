@@ -15,20 +15,23 @@ from types import SimpleNamespace
 from ansible_collections.bootwright.core.plugins.module_utils import dnf_release_policy as plugin
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 from ansible_collections.bootwright.core.plugins.module_utils.managedos_update_worker import Refused
+from ansible_collections.bootwright.core.plugins.module_utils.package_tree import owned_suffix
 
 PLUGIN = plugin.NAME + ".py"
 DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 TREE_IDS = ("bootwright-tree-baseos", "bootwright-tree-appstream")
 TREE_REPOSITORIES = tuple(zip(TREE_IDS, ("BaseOS", "AppStream")))
 RELEASE_KEY = "/etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release"
-TREE_URL = re.compile(r"https://[A-Za-z0-9.:\[\]-]{1,262}(?:/[A-Za-z0-9._~%-]{1,255}){0,16}/os/[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?/tree")
+TREE_URL = re.compile(r"https://[A-Za-z0-9.:\[\]-]{1,262}(?:/[A-Za-z0-9._~%-]{1,255}){0,16}/os/trees/[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?/ctx-[0-9a-f]{32}/tree")
 
 
 def valid_tree(value):
     keys = {"certificateRef", "media", "profile", "publicationPath", "url"}
-    return (isinstance(value, dict) and set(value) == keys and all(isinstance(value[key], str) and value[key] for key in keys)
-            and len(value["url"]) <= 2048 and TREE_URL.fullmatch(value["url"]) is not None
-            and value["url"].endswith("/os/" + value["profile"] + "/tree"))
+    if not (isinstance(value, dict) and set(value) == keys and all(isinstance(value[key], str) and value[key] for key in keys)
+            and len(value["url"]) <= 2048 and TREE_URL.fullmatch(value["url"]) is not None):
+        return False
+    suffix = owned_suffix(value["profile"], value["url"])
+    return bool(suffix) and value["publicationPath"].endswith("/public" + suffix)
 
 
 @contextlib.contextmanager

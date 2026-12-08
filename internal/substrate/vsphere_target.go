@@ -41,7 +41,13 @@ func VSpherePlacement(provider, machine api.Object, catalog api.Catalog) (VSpher
 	return VSphereInventory{Datacenter: p.Get("datacenter").Text(), ComputeCluster: p.Get("computeCluster").Text(), Datastore: p.Get("datastore").Text(), ResourcePool: p.Get("resourcePool").Text(), Folder: p.Get("folder").Text()}, server, ok && found && connected
 }
 
-func VSphereMediaFor(provider api.Object, inventory VSphereInventory, contextName, machine string) VSphereMedia {
+const VSphereOwnerDomain = "bootwright.substrate.vsphere.incarnation-v1"
+
+func VSphereOwner(contextName, machine, ownershipID string) string {
+	return reconciliation.ContentDigestOf(VSphereOwnerDomain, contextName, machine, ownershipID)
+}
+
+func VSphereMediaFor(provider api.Object, inventory VSphereInventory, contextName, machine, ownershipID string) VSphereMedia {
 	staging := provider.Spec().Get("vsphere", "isoStaging")
 	datastore, folder := staging.Get("datastore").Text(), staging.Get("folder").Text()
 	if datastore == "" {
@@ -50,8 +56,9 @@ func VSphereMediaFor(provider api.Object, inventory VSphereInventory, contextNam
 	if folder == "" {
 		folder = "bootwright-vmedia"
 	}
-	owner := reconciliation.ContentDigestOf("bootwright.substrate.vsphere.owner-v1", contextName, machine)
-	return VSphereMedia{Datacenter: inventory.Datacenter, Datastore: datastore, Folder: folder, Name: "bw-" + machine + "-" + owner[:16], Owner: owner}
+	nameKey := reconciliation.ContentDigestOf("bootwright.substrate.vsphere.owner-v1", contextName, machine)
+	return VSphereMedia{Datacenter: inventory.Datacenter, Datastore: datastore, Folder: folder,
+		Name: "bw-" + machine + "-" + nameKey[:16], Owner: VSphereOwner(contextName, machine, ownershipID)}
 }
 
 func NICAddress(arm Arm, contextName string, machine api.Object, nic string) string {
@@ -65,7 +72,7 @@ func NICAddress(arm Arm, contextName string, machine api.Object, nic string) str
 	return fmt.Sprintf("00:50:56:%02x:%02x:%02x", digest[0]&0x3f, digest[1], digest[2])
 }
 
-func vsphereTarget(catalog api.Catalog, provider, machine api.Object, contextName, controllerMachine string, target Target) (Target, error) {
+func vsphereTarget(catalog api.Catalog, provider, machine api.Object, contextName, ownershipID, controllerMachine string, target Target) (Target, error) {
 	inventory, server, found := VSpherePlacement(provider, machine, catalog)
 	if !found {
 		return Target{}, refusal("api.reference", "the Machine profile has no resolved placement and vCenter", "correct the placementRef and server on "+provider.Identity())
@@ -81,7 +88,7 @@ func vsphereTarget(catalog api.Catalog, provider, machine api.Object, contextNam
 	if port == "" {
 		port = "443"
 	}
-	target.Controller = Controller{Endpoint: "https://" + bracketed(server.Get("server").Text()) + ":" + port, TLSVerify: true, CredentialsRef: server.Get("credentialsRef").Text(), TrustBundleRef: server.Get("trustBundleRef").Text(), MediaVolume: VSphereMediaFor(provider, inventory, contextName, machine.Name()).Volume()}
+	target.Controller = Controller{Endpoint: "https://" + bracketed(server.Get("server").Text()) + ":" + port, TLSVerify: true, CredentialsRef: server.Get("credentialsRef").Text(), TrustBundleRef: server.Get("trustBundleRef").Text(), MediaVolume: VSphereMediaFor(provider, inventory, contextName, machine.Name(), ownershipID).Volume()}
 	target.Identity = Identity{Channel: ChannelDeliveredKey, HostKeyRef: machine.Spec().Get("os", "install", "hostKeyRef").Text()}
 	target.RootDeviceHints = rootDeviceHints(machine)
 	for _, nic := range MachineNICs(machine) {

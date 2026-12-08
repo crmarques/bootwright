@@ -39,6 +39,13 @@ argument_specs:
       bootwright_os_tree_material:
         type: dict
         required: true
+      bootwright_os_tree_values:
+        type: dict
+        required: true
+        options:
+          creator:
+            type: str
+            required: true
   observe:
     short_description: Observe a shared package tree.
     options: *request

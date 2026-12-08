@@ -286,8 +286,12 @@ def test_a_managed_service_implementation_selects_the_templates_its_daemon_write
                                        kind["configuration"])
     unit = render(MANAGED_SERVICE, kind["unit_template"], variables)
     volumes = [line[len("Volume="):].split(":", 1)[0] for line in unit.splitlines() if line.startswith("Volume=")]
-    root = variables["bootwright_managed_service_request"]["contentRoot"]
-    private = [root + "/" + name for name in templar.template(variables["infra_managed_service_private_directories"])]
+    request = variables["bootwright_managed_service_request"]
+    root = request["contentRoot"]
+    private = [root + "/" + name for name in templar.template(variables["infra_managed_service_private_directories"])
+               if name != "data" or request.get("implementation") != "registry-distribution-v1"]
+    if request.get("implementation") == "registry-distribution-v1":
+        private.append(root + "/data/" + request["identity"]["ownershipId"])
     served = ([templar.template(variables["infra_managed_service_served_dir"])]
               if templar.template(variables["infra_managed_service_artifact_server"]) else [])
     assert volumes == [configuration] + private + served, (

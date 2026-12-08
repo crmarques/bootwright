@@ -1,12 +1,9 @@
-"""The values the managed OS roles once derived are the ones Go now freezes.
+"""Check frozen managed OS inputs across the Go and Ansible boundary.
 
-Which proofs a completion requires, how long each worker session runs and
-where the artifact server's roots are were computed in Jinja from other fields
-of the request. Go now derives and freezes them (internal/managedos/
-installation) and the roles read them as frozen. Each expression below is the
-role's former derivation, kept verbatim, and every request golden Go freezes
-must carry exactly what that derivation gave for it, so moving the rule
-changed no installation. The goldens travel from Go's testdata as one document
+Proof requirements and worker session budgets preserve the old role's Jinja
+derivations. Hosted artifact paths now include the context incarnation, so
+the frozen served root is the server's public directory, independent of the
+publication's depth. The goldens travel from Go's testdata as one document
 (collection_requests_test.go).
 
 Rendering needs Ansible's controller (DataLoader and Templar), which
@@ -17,6 +14,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import urllib.parse
 
 import pytest
 from ansible.template import Templar, trust_as_template
@@ -42,14 +40,20 @@ FORMER_INSTALL = {
 FORMER_REGISTRATION = """{{ (750 if 'update' in %(r)s else 630)
          + (60 if 'satellite' in %(r)s.registration else 0)
          + (60 if %(r)s.registration.satellite.contentView | default('') else 0) }}""" % {"r": R}
-FORMER_SERVED_ROOT = """{{ (%(r)s.image.path | dirname | dirname | dirname)
-     if %(r)s.image is defined
-     else (%(r)s.private.path | dirname | dirname | dirname) }}""" % {"r": R}
-FORMER_TREE = {
-    "area": "{{ bootwright_os_tree_request.publication.path.split('/')[5:7] }}",
-    "server": "{{ bootwright_os_tree_request.publication.path.split('/')[:8] | join('/') }}",
-    "servedRoot": "{{ bootwright_os_tree_request.publication.path | dirname | dirname | dirname }}",
-}
+
+
+def hosted_public_root(request):
+    root = pathlib.PurePosixPath(request["servedRoot"])
+    assert request["servedRoot"] == str(root)
+    scope = pathlib.PurePosixPath("/var/lib/bootwright-hosted") / request["identity"]["context"] / "services/artifact-server"
+    server, leaf = root.relative_to(scope).parts
+    assert server not in ("", ".", "..") and leaf == "public"
+    return root
+
+
+def assert_publication(publication, root, relative):
+    assert publication["path"] == str(root / relative)
+    assert urllib.parse.urlsplit(publication["url"]).path == "/" + str(relative)
 
 
 def render(expression, **variables):
@@ -93,16 +97,37 @@ def test_the_frozen_sessions_are_what_the_role_chose(name):
 
 
 @pytest.mark.parametrize("name", sorted(INSTALLS))
-def test_the_frozen_served_root_is_what_the_role_recovered(name):
+def test_the_frozen_install_publication_is_relative_to_the_served_root(name):
     request = INSTALLS[name]
     if "cloudInit" in request:
         assert not request["servedRoot"] and "image" not in request and "private" not in request
+        return
+
+    identity = request["identity"]
+    publication = request.get("image") or request["private"]
+    if name == "request-physical-literal":
+        assert request["servedRoot"] == "/srv"
+        assert_publication(publication, pathlib.PurePosixPath("/srv"), pathlib.PurePosixPath("private/os") / identity["object"])
+        return
+
+    relative = pathlib.PurePosixPath("os/machines") / identity["object"]
+    owner = identity["ownershipId"]
+    if owner:
+        relative /= owner + ("-erase" if name == "erase-request-physical.install" else "")
+    if "image" in request:
+        relative /= "install.iso"
     else:
-        assert request["servedRoot"] == render(FORMER_SERVED_ROOT, **{R: request})
+        relative = pathlib.PurePosixPath("private") / relative
+    assert_publication(publication, hosted_public_root(request), relative)
 
 
 @pytest.mark.parametrize("name", sorted(TREES))
-def test_the_frozen_tree_roots_are_what_the_role_recovered(name):
+def test_the_frozen_tree_publication_uses_its_exact_service_scope(name):
     request = TREES[name]
-    for key, expression in FORMER_TREE.items():
-        assert request[key] == render(expression, bootwright_os_tree_request=request), key
+    root = hosted_public_root(request)
+    assert request["server"] == str(root.parent)
+    assert request["area"] == ["services", "artifact-server"]
+    identity = request["identity"]
+    assert identity["ownershipId"]
+    relative = pathlib.PurePosixPath("os/trees") / identity["profile"] / identity["ownershipId"] / "tree"
+    assert_publication(request["publication"], root, relative)

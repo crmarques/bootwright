@@ -396,3 +396,32 @@ def test_recursive_removal_leaves_a_nested_mount_untouched(monkeypatch, journal,
         owned_service_directory.retire(parent, "test", ORIGINAL, os.geteuid())
     stage, _record = owned_service_directory.removal_names(ORIGINAL)
     assert (tmp_path / stage / "mounted" / "kept").read_text(encoding="utf-8") == "held"
+
+
+def test_an_installer_work_directory_refuses_a_leftover_from_a_recreated_context(journal, tmp_path):
+    parent, ignored = journal
+    path = "/var/lib/bootwright-hosted/alpha/machines/test/install"
+    ours = service_claims.PublicationClaim(ORIGINAL.owner, ORIGINAL.creator, "alpha", path, "test", "installer-work")
+    recreated = replace(ours, owner=REPLACEMENT.owner, creator=REPLACEMENT.creator)
+    assert owned_service_directory.publish(parent, "install", ours, os.geteuid())
+    assert (tmp_path / "install").stat().st_mode & 0o777 == 0o700
+    data = tmp_path / "install" / "image.iso"
+    data.write_bytes(b"synthetic")
+    assert owned_service_directory.proved(parent, "install", ours, os.geteuid())
+    assert not owned_service_directory.proved(parent, "install", recreated, os.geteuid())
+    with pytest.raises(service_claims.Refused):
+        owned_service_directory.publish(parent, "install", recreated, os.geteuid())
+    with pytest.raises(service_claims.Refused):
+        owned_service_directory.retire(parent, "install", recreated, os.geteuid())
+    assert data.read_bytes() == b"synthetic"
+    assert owned_service_directory.retire(parent, "install", ours, os.geteuid())
+
+
+def test_a_tree_claim_cannot_be_retargeted_to_a_machine_or_other_incarnation():
+    path = "/var/lib/bootwright-hosted/alpha/services/artifact-server/artifacts/public/os/trees/test/" + ORIGINAL.owner
+    original = service_claims.PublicationClaim(ORIGINAL.owner, ORIGINAL.creator, "alpha", path, "test", "package-tree")
+    for change in (dict(owner=REPLACEMENT.owner), dict(context="other"), dict(subject="other"),
+                   dict(kind="installer-public"), dict(root=path.replace("/trees/", "/machines/")),
+                   dict(root=path + "/../" + REPLACEMENT.owner)):
+        with pytest.raises(service_claims.Refused):
+            replace(original, **change)

@@ -18,7 +18,9 @@
       - bootwright_os_tree_request.servedRoot | basename is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
       - >-
         bootwright_os_tree_request.publication.path
-        == bootwright_os_tree_request.servedRoot ~ '/os/' ~ bootwright_os_tree_request.identity.profile ~ '/tree'
+        == bootwright_os_tree_request.servedRoot ~ '/os/trees/' ~ bootwright_os_tree_request.identity.profile
+        ~ '/' ~ bootwright_os_tree_request.identity.ownershipId ~ '/tree'
+      - bootwright_os_tree_request.identity.ownershipId is match('^ctx-[0-9a-f]{32}$(?!\n)')
       - >-
         bootwright_os_tree_request.publication.path.split('/')[1:]
         | select('in', ['', '.', '..']) | list | length == 0
@@ -63,6 +65,13 @@
       artifact server: apply the artifact server (the infrastructure-services
       stage) first, then this tree
     quiet: true
+
+- name: Prove ownership before reading the tree and its staging area
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_os_tree_request }}'
+    creator: '{{ bootwright_os_tree_values.creator }}'
+    kind: package-tree
+    state: proved
 
 - name: Read the shared tree before publication
   bootwright.core.managedos_tree_inspect:
@@ -112,22 +121,12 @@
 - name: Publish the frozen tree when incomplete
   when: not (managedos_package_tree_observed.observation.tree | bool)
   block:
-    - name: Create the package tree parent
-      ansible.builtin.file:
-        path: '{{ bootwright_os_tree_request.publication.path | dirname }}'
-        state: directory
-        owner: root
-        group: root
-        mode: '0755'
-
-    - name: Clear incomplete publication and staging content
-      ansible.builtin.file:
-        path: '{{ item }}'
-        state: absent
-      loop:
-        - '{{ bootwright_os_tree_request.publication.path }}/.treeinfo'
-        - '{{ bootwright_os_tree_request.publication.path }}'
-        - '{{ managedos_package_tree_staging }}'
+    - name: Rebuild only the directory this package tree owns
+      bootwright.core.hosted_publication_owner:
+        request: '{{ bootwright_os_tree_request }}'
+        creator: '{{ bootwright_os_tree_values.creator }}'
+        kind: package-tree
+        state: rebuilt
 
     - name: Extract the frozen media into staging
       ansible.builtin.command:
@@ -198,14 +197,18 @@
       changed_when: true
   always:
     - name: Remove this publication's staging area
-      ansible.builtin.file:
-        path: '{{ managedos_package_tree_staging }}'
-        state: absent
+      bootwright.core.hosted_publication_owner:
+        request: '{{ bootwright_os_tree_request }}'
+        creator: '{{ bootwright_os_tree_values.creator }}'
+        kind: package-tree
+        state: clean-staging
 
 - name: Clear stale staging beside an already complete tree
-  ansible.builtin.file:
-    path: '{{ managedos_package_tree_staging }}'
-    state: absent
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_os_tree_request }}'
+    creator: '{{ bootwright_os_tree_values.creator }}'
+    kind: package-tree
+    state: clean-staging
   register: managedos_package_tree_staging_removed
 
 - name: Prove the published tree answers through its trusted listener

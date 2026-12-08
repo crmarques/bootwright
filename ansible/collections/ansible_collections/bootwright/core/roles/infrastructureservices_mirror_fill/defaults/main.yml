@@ -7,13 +7,13 @@ infrastructureservices_mirror_fill_served_root: >-
   {{ '/var/lib/bootwright-hosted/' ~ bootwright_mirror_files_request.identity.context
      ~ '/services/artifact-server/' ~ bootwright_mirror_files_request.identity.server ~ '/public' }}
 infrastructureservices_mirror_fill_root: >-
-  {{ infrastructureservices_mirror_fill_served_root ~ '/mirror/' ~ bootwright_mirror_files_request.identity.environment }}
+  {{ infrastructureservices_mirror_fill_served_root ~ '/mirror/' ~ bootwright_mirror_files_request.identity.environment
+     ~ '/' ~ bootwright_mirror_files_request.identity.ownershipId }}
 # The seconds one file's whole acquisition may take before the fill names it
 # unreachable: the per-file budget the fill's block deadline reserves.
 infrastructureservices_mirror_fill_download_timeout: 600
 infrastructureservices_mirror_fill_directories: >-
-  {{ [infrastructureservices_mirror_fill_served_root ~ '/mirror', infrastructureservices_mirror_fill_root]
-     + bootwright_mirror_files_request.files | map(attribute='path') | map('dirname') | unique
+  {{ bootwright_mirror_files_request.files | map(attribute='path') | map('dirname') | unique
      | map('regex_replace', '^', infrastructureservices_mirror_fill_root ~ '/') | list }}
 # The closed refusal codes the downloads named, one for each file refused.
 infrastructureservices_mirror_fill_refused: >-

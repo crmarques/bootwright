@@ -30,7 +30,7 @@ func TestCatalogSourcePinsTheHelmArchiveWithoutChangingItsServedPath(t *testing.
 		entry.OriginURL = origin
 		catalog := catalogFixture{entry: entry, path: "/private/store/payload"}
 		capability := NewFiles(nil, selectArtifact, catalog)
-		request, found, err := capability.Request(mirrorCatalog("mirror"), "controller", "lab")
+		request, found, err := capability.Request(mirrorCatalog("mirror"), "controller", "lab", "ctx-cccccccccccccccccccccccccccccccc")
 		if err != nil || !found || len(request.Files) != 1 {
 			t.Fatalf("request = %v, found %v, error %v", request, found, err)
 		}
@@ -48,7 +48,7 @@ func TestCatalogSourcePinsTheHelmArchiveWithoutChangingItsServedPath(t *testing.
 		}
 
 		catalog.entry.Size++
-		if _, _, err := NewFiles(nil, selectArtifact, catalog).Request(mirrorCatalog("mirror"), "controller", "lab"); err == nil {
+		if _, _, err := NewFiles(nil, selectArtifact, catalog).Request(mirrorCatalog("mirror"), "controller", "lab", "ctx-cccccccccccccccccccccccccccccccc"); err == nil {
 			t.Fatal("accepted size other than the tool pin")
 		}
 	}
@@ -63,7 +63,7 @@ func TestLocalCatalogInputIsLentOnlyForTheUnchangedFrozenRegistration(t *testing
 	}
 	runner := &scriptedRunner{}
 	capability := NewFiles(runner, selectArtifact, catalog)
-	request, found, err := capability.Request(mirrorCatalog("mirror"), "controller", "lab")
+	request, found, err := capability.Request(mirrorCatalog("mirror"), "controller", "lab", "ctx-cccccccccccccccccccccccccccccccc")
 	if err != nil || !found {
 		t.Fatalf("request = %v, found %v, error %v", request, found, err)
 	}
@@ -93,12 +93,12 @@ func TestLocalCatalogInputIsLentOnlyForTheUnchangedFrozenRegistration(t *testing
 		t.Fatal(err)
 	}
 	runner.result = lifecycle.RunResult{Outcome: reconciliation.OutcomeUnchanged, Evidence: evidence}
-	execution := lifecycle.Execution{Attempt: 1, Context: "lab", Block: block}
+	execution := lifecycle.Execution{Attempt: 1, ApplyOperation: "op-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Context: "lab", Block: block}
 	if _, err := capability.Apply(t.Context(), execution); err != nil {
 		t.Fatal(err)
 	}
-	if runner.request.PublicFiles["local_"+helmDigest] != catalog.path || len(runner.request.MaterialValues) != 0 {
-		t.Fatal("the runner did not receive only the public payload")
+	if runner.request.PublicFiles["local_"+helmDigest] != catalog.path || len(runner.request.MaterialValues) != 1 || runner.request.MaterialValues["creator"] != execution.ApplyOperation {
+		t.Fatal("the runner did not receive just the public payload and original creator")
 	}
 	catalog.path = ""
 	if _, err := capability.Apply(t.Context(), execution); err == nil {

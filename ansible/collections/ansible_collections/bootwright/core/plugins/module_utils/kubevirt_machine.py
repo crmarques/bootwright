@@ -23,6 +23,7 @@ MEDIA = "bootwright.io/media-identity"
 DOMAIN = "bootwright.substrate.kubevirt.owner-v1"
 MANAGED = ("app.kubernetes.io/managed-by", "bootwright")
 CONTEXT, MACHINE = "bootwright.io/context", "bootwright.io/machine"
+INCARNATION = "bootwright.io/ownership-id"
 SPREAD = "bootwright.io/spread"
 BIND = "cdi.kubevirt.io/storage.bind.immediate.requested"
 DEFAULT_VIRT = "storageclass.kubevirt.io/is-default-virt-class"
@@ -53,8 +54,27 @@ def name(context, machine):
     return machine[:MAX_VM_NAME - len(suffix)].rstrip("-") + suffix
 
 
-def mark(operation, block, kind, namespace, object_name):
-    return hashlib.sha256("\0".join((DOMAIN, operation, block, kind, namespace, object_name)).encode()).hexdigest()
+def machine_labels(identity):
+    return dict(labels(identity["context"], identity["object"]), **{INCARNATION: context_incarnation(identity)})
+
+
+def context_incarnation(identity):
+    value = identity.get("ownershipId", "") if isinstance(identity, dict) else ""
+    if not isinstance(value, str) or re.fullmatch(r"ctx-[0-9a-f]{32}", value) is None:
+        raise Refused("the frozen Machine has no valid context ownership identity")
+    return value
+
+
+def incarnation_label(live):
+    return (((live or {}).get("metadata") or {}).get("labels") or {}).get(INCARNATION)
+
+
+def carries_incarnation(live, owner):
+    return bool(owner) and incarnation_label(live) == owner
+
+
+def machine_mark(operation, block, kind, namespace, object_name, owner):
+    return hashlib.sha256("\0".join((DOMAIN, owner, operation, block, kind, namespace, object_name)).encode()).hexdigest()
 
 
 def labels(context, machine):
@@ -78,10 +98,13 @@ def ownership(kind, live, receipts, context):
     if live is None:
         return "absent"
     metadata = live.get("metadata") or {}
+    if not carries_incarnation(live, context["ownershipId"]):
+        return "foreign"
     held = next((r for r in receipts if r["kind"] == kind and r["name"] == metadata.get("name")), None)
     if held is not None:
         return "own" if held["uid"] and metadata.get("uid") == held["uid"] else "foreign"
-    expected = mark(context["operation"], context["block"], kind, metadata.get("namespace", ""), metadata.get("name", ""))
+    expected = machine_mark(context["operation"], context["block"], kind, metadata.get("namespace", ""),
+                            metadata.get("name", ""), context["ownershipId"])
     if (metadata.get("annotations") or {}).get(OWNER) != expected or not metadata.get("uid"):
         return "foreign"
     try:
@@ -480,10 +503,10 @@ def binary_quantity(amount, unit):
 def vm_body(request, context):
     """The one VirtualMachine this block creates, with its root DataVolume template."""
     vm, namespace = request["name"], request["namespace"]
-    held = labels(request["identity"]["context"], request["identity"]["object"])
+    held = machine_labels(request["identity"])
 
     def owner(kind, object_name):
-        return mark(context["operation"], context["block"], kind, namespace, object_name)
+        return machine_mark(context["operation"], context["block"], kind, namespace, object_name, held[INCARNATION])
 
     devices = {
         "disks": [{"name": "root", "bootOrder": 1, "disk": {"bus": "virtio"}}],
@@ -543,7 +566,8 @@ def frozen_difference(request, context, live):
     if request.get("tpm") is None and "tpm" in devices:
         return "spec.template.spec.domain.devices.tpm"
     for template_entry in wanted["dataVolumeTemplates"]:
-        template_entry.pop("metadata")
+        metadata = template_entry["metadata"]
+        template_entry["metadata"] = {"name": metadata["name"], "labels": {INCARNATION: metadata["labels"][INCARNATION]}}
     return difference(wanted, spec)
 
 
@@ -571,6 +595,7 @@ def pinned(host, context):
 
 def read_machine(host, request, context, receipts, *, prove_shape=False):
     """One observation of the VirtualMachine and everything it owns; Unanswered leaves answered false."""
+    context = dict(context, ownershipId=context_incarnation(request["identity"]))
     evidence = base_evidence(host.client.server)
     vm = request["name"]
     try:
@@ -591,7 +616,8 @@ def read_machine(host, request, context, receipts, *, prove_shape=False):
             evidence["instance"] = str((instance.get("status") or {}).get("phase") or "Pending")[:32]
         for volume in (request["rootVolume"], request["mediaVolume"]):
             held = host.client.get(host.dv(volume))
-            mine = held is not None and (owned_by(held, owners) or ownership("DataVolume", held, receipts, context) == "own")
+            mine = (held is not None and carries_incarnation(held, context["ownershipId"])
+                    and (owned_by(held, owners) or ownership("DataVolume", held, receipts, context) == "own"))
             if held is not None and not mine:
                 evidence["foreign"] = True
             if mine:
@@ -682,6 +708,7 @@ def power_object(host, resource, vm, kind):
 
 def observe_power(host, request):
     """Admission reads exact objects without acquiring access, checking storage or changing the cluster."""
+    owner = context_incarnation(request["identity"])
     vm = request["name"]
     result = base_evidence(host.client.server)
     result["kubeSystemUID"] = host.cluster_uid()
@@ -695,7 +722,8 @@ def observe_power(host, request):
     result["virtualMachine"] = vm
     # Under any other run strategy KubeVirt may start an absent or final instance on its own.
     held_off = (live.get("spec") or {}).get("runStrategy") in ("Manual", "Halted")
-    result["foreign"] = not held_off or not derives(live, vm) or (instance is not None and not controlled_by(instance, uid(live)))
+    result["foreign"] = (not held_off or not derives(live, vm) or not carries_incarnation(live, owner)
+                         or (instance is not None and not controlled_by(instance, uid(live))))
     result["instance"] = phase_of(instance)
     result["receipts"] = [{"kind": "VirtualMachine", "name": vm, "uid": uid(live), "basis": "observed"}]
     return result
@@ -752,8 +780,18 @@ def prove_clone_root(host, request, context, evidence):
     evidence["receipts"].sort(key=lambda entry: (entry["kind"], entry["name"]))
 
 
+def prove_new_slots_empty(host, request):
+    """Refuse before creation if a native instance or either data slot is still occupied."""
+    root, media = request["rootVolume"], request["mediaVolume"]
+    resources = (host.vmi(request["name"]), host.dv(root), host.pvc(root), host.dv(media), host.pvc(media))
+    if any(host.client.get(resource) is not None for resource in resources):
+        purpose = "this template clone" if request.get("templateSnapshot") else "this VirtualMachine"
+        raise Refused("a target instance, DataVolume or root claim exists before creating " + purpose)
+
+
 def apply(host, request, context):
     """Create the VirtualMachine once, adopt it after a lost reply, and wait for its root disk; (changed, evidence)."""
+    context = dict(context, ownershipId=context_incarnation(request["identity"]))
     receipts = [dict(r) for r in context["pinned"]["receipts"]]
     vm, changed = request["name"], False
     pinned(host, context)
@@ -766,11 +804,8 @@ def apply(host, request, context):
         prove_clone_storage(host, request, context)
         if live is not None and running(instance_phase(host, vm)):
             raise Refused("the template clone must remain stopped during creation")
-        if state == "absent" and any(host.client.get(resource) is not None for resource in (
-            host.vmi(vm), host.dv(request["rootVolume"]), host.pvc(request["rootVolume"]),
-        )):
-            raise Refused("a target instance, DataVolume or root claim exists before creating this template clone")
     if state == "absent":
+        prove_new_slots_empty(host, request)
         try:
             status, created = host.client.request("POST", host.vm(), vm_body(request, context))
             if status in (200, 201) and uid(created):
@@ -832,6 +867,7 @@ def unproved(evidence, request, root):
 def destroy(host, request, context):
     """Delete the stopped VirtualMachine and its upload media by UID, or each owned DataVolume an absent one left behind, then prove all
     it owned absent; (changed, evidence)."""
+    context = dict(context, ownershipId=context_incarnation(request["identity"]))
     receipts = [dict(r) for r in context["pinned"]["receipts"]]
     vm, changed = request["name"], False
     pinned(host, context)
@@ -843,10 +879,14 @@ def destroy(host, request, context):
         raise Refused("VirtualMachine %s/%s is running; stop it before its removal" % (request["namespace"], vm))
     # Record every DataVolume's UID before anything is deleted, so the claims
     # each one owns are still found by their owner reference once it is gone.
-    if read_machine(host, request, dict(context, pinned=dict(context["pinned"], receipts=receipts)), receipts)["foreign"]:
+    observed = read_machine(host, request, context, receipts)
+    if not observed["answered"]:
+        raise Refused("the host did not prove every object of VirtualMachine %s/%s, so nothing was deleted"
+                      % (request["namespace"], vm))
+    if observed["foreign"]:
         raise Refused("an object of VirtualMachine %s/%s's names is not this context's, so nothing was deleted" % (request["namespace"], vm))
     media = host.client.get(host.dv(request["mediaVolume"]))
-    if media is not None and state == "own" and owned_by(media, {uid(live)}):
+    if media is not None and state == "own" and carries_incarnation(media, context["ownershipId"]) and owned_by(media, {uid(live)}):
         changed = delete(host, host.dv(request["mediaVolume"]), uid(media)) or changed
     if state == "own":
         keep(receipts, "VirtualMachine", vm, live, "mark-recovered")
@@ -934,10 +974,19 @@ def port_vm(host, vm):
     return live
 
 
+def owns_media(live, held):
+    if held is None:
+        return False
+    metadata = live.get("metadata") or {}
+    owner = (metadata.get("labels") or {}).get(INCARNATION)
+    return (carries_incarnation(held, owner) and derives(held, metadata.get("name"))
+            and owned_by(held, {uid(live)}))
+
+
 def media_of(host, live, volume):
-    """The upload DataVolume, own only when an owner reference names the pinned VirtualMachine."""
+    """The upload DataVolume proved against the pinned VM and its incarnation."""
     held = host.client.get(host.dv(volume))
-    if held is not None and not (derives(held, live["metadata"]["name"]) and owned_by(held, {uid(live)})):
+    if held is not None and not owns_media(live, held):
         raise Refused("DataVolume %s/%s is not this context's, so it was not touched" % (host.namespace, volume))
     return held
 
@@ -979,7 +1028,7 @@ def state_read(host, vm, media_identity="", media=True):
         return result
     held = host.client.get(host.dv(volume))
     identity = ((held or {}).get("metadata") or {}).get("annotations", {}).get(MEDIA, "")
-    mine = held is not None and derives(held, vm) and owned_by(held, {uid(live)})
+    mine = owns_media(live, held)
     result["media_state"] = "own" if mine and media_identity and identity == media_identity else "foreign"
     return result
 
@@ -1161,7 +1210,8 @@ def upload_volume(host, vm, volume, media_identity, size_bytes):
     metadata = (live.get("metadata") or {}).get("labels") or {}
     body = {"apiVersion": "cdi.kubevirt.io/v1beta1", "kind": "DataVolume",
             "metadata": {"name": volume, "namespace": host.namespace,
-                         "labels": labels(metadata[CONTEXT], metadata[MACHINE]),
+                         "labels": machine_labels({"context": metadata[CONTEXT], "object": metadata[MACHINE],
+                                                   "ownershipId": metadata.get(INCARNATION)}),
                          "annotations": {MEDIA: media_identity, BIND: "true"},
                          "ownerReferences": [{"apiVersion": "kubevirt.io/v1", "kind": "VirtualMachine", "name": vm, "uid": uid(live)}]},
             "spec": {"source": {"upload": {}},

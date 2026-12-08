@@ -68,12 +68,13 @@ func PinnedRequest(t *testing.T, catalog api.Catalog) installation.Request {
 
 func RequestOf(t *testing.T, catalog api.Catalog, object string) installation.Request {
 	t.Helper()
-	requests, _, err := installation.Requests(catalog, "controller", installfixtures.TestContext)
-	if err != nil {
-		t.Fatalf("requests: %v", diagnostics.Of(err))
-	}
-	for _, request := range requests {
-		if request.Identity.Object == object {
+	identity := lifecycle.ContextIdentity{Name: installfixtures.TestContext, OwnershipID: installfixtures.TestOwnershipID}
+	for _, machine := range installation.InstalledMachines(catalog) {
+		if machine.Name() == object {
+			request, _, err := installation.DeriveRequestForContext(catalog, machine, "controller", identity, nil, true)
+			if err != nil {
+				t.Fatalf("request for %s: %v", object, diagnostics.Of(err))
+			}
 			return request
 		}
 	}

@@ -1,5 +1,5 @@
 implementation: mirror-files-v1
-content-digest: 3dac3ac33068752fddf0d022458fa7ec0a0c3eb1e62f5f288985d68d8538efe4
+content-digest: c5245a2614387ecdfa96c95df2fc10f1c5ebf4ff60ff37656a5d9f263bab2e36
 request-version: mirror-files-v1
 automation-formats: none
 mark-formats: none
@@ -8,9 +8,11 @@ fixed-places: none
 effect-pins:
   explicit-https-route-for-each-publisher-hop
   pinned-catalog-sources
+  owned-mirror-directory
 request-identity:
   identity.context
   identity.environment
+  identity.ownershipId
   identity.server
   root
   files[].path
@@ -31,6 +33,7 @@ request-schema:
   identity struct mirrorfill.Identity
   identity.context string
   identity.environment string
+  identity.ownershipId string
   identity.server string
   placement struct machine.Placement
   placement.address string omitempty

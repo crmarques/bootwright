@@ -13,6 +13,8 @@ import (
 
 const testContext = "lab"
 
+const testOwner = "ctx-cccccccccccccccccccccccccccccccc"
+
 func field(name string, value api.Value) api.FieldValue {
 	return api.FieldValue{Name: name, Value: value}
 }
@@ -78,7 +80,7 @@ func labCatalog(objects ...api.Object) api.Catalog {
 func planInput(catalog api.Catalog, verb reconciliation.Verb) lifecycle.PlanInput {
 	return lifecycle.PlanInput{
 		State: compilation.NewState(catalog, catalog, nil), Verb: verb,
-		Context: lifecycle.ContextIdentity{Name: testContext}, Controller: "controller",
+		Context: lifecycle.ContextIdentity{Name: testContext, OwnershipID: testOwner}, Controller: "controller",
 	}
 }
 
@@ -88,6 +90,7 @@ func machineRequest(t *testing.T) MachineRequest {
 	if err != nil || len(requests) != 1 {
 		t.Fatalf("requests = %v, %v", requests, err)
 	}
+	requests[0].Identity.OwnershipID = testOwner
 	return requests[0]
 }
 
@@ -97,6 +100,7 @@ func hostRequest(t *testing.T) HostRequest {
 	if err != nil || len(requests) != 1 {
 		t.Fatalf("requests = %v, %v", requests, err)
 	}
+	requests[0].Identity.OwnershipID = testOwner
 	return requests[0]
 }
 

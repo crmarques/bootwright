@@ -1597,6 +1597,7 @@ the test can follow, or the test fails.
 | `secret.store.limit` | A secret material, input, metadata or recovery bound was exceeded. |
 | `artifact.catalog` | An artifact registration, its source, its pin or a reservation prevents the requested action. |
 | `media.store` | Media identity, integrity, import, publication, or deletion failed. |
+| `install.foreign-media` | Warning: installer removal left foreign media and its BMC trust unchanged. It names only the media origin when known. |
 | `preflight.failed` | One or more required readiness checks definitely failed. |
 | `preflight.unknown` | Readiness includes unknown or pending checks and no definite failure. |
 | `controller.unsupported` | The setup host, dependency combination or acquisition route is not qualified. |

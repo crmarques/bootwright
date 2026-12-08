@@ -56,8 +56,10 @@ def package_request():
                          {"service_type": "osd", "service_id": "data", "placement": {"hosts": names}, "spec": {"data_devices": {"paths": ["/dev/vdb"]}}}],
             "packages": {"version": "ceph-packages-v1", "repositoryProxy": "", "licenseAccepted": True,
                          "sources": [{"host": name, "profile": "rhel", "media": "rhel-dvd.iso", "mediaSHA256": "c" * 64, "mediaSize": 1000000,
-                                      "publicationPath": "/var/lib/bootwright-hosted/example/services/artifact-server/artifacts/public/os/rhel/tree",
-                                      "url": "https://192.0.2.10:8443/os/rhel/tree", "certificateRef": "serving-tls"} for name in names]}}
+                                      "publicationPath": ("/var/lib/bootwright-hosted/example/services/artifact-server/artifacts"
+                                                          "/public/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree"),
+                                      "url": "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree",
+                                      "certificateRef": "serving-tls"} for name in names]}}
 
 
 def plan_fixture(actions=True, grant=None):
@@ -69,7 +71,7 @@ def plan_fixture(actions=True, grant=None):
         version, release = rest.split("-", 1)
         identity = {"name": name, "epoch": int(epoch), "version": version, "release": release, "architecture": "noarch" if name != "ceph-common" else "x86_64"}
         inherited = key == "inherited-policy"
-        base = "https://192.0.2.10:8443/os/rhel/tree/BaseOS" if inherited else sources.IBM_BASE
+        base = "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree/BaseOS" if inherited else sources.IBM_BASE
         source = {"id": "native-" + hashlib.sha256(name.encode()).hexdigest()[:32], "url": base + "/" + name + ".rpm",
                   "sha256": "f" * 64, "bytes": 64}
         values.append(dict(identity, signer=native_signatures.RHEL_SIGNER if inherited else native_signatures.IBM_CEPH_SIGNER, source=source))

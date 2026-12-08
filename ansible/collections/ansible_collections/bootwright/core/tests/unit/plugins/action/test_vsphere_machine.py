@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import hashlib
 import io
 import json
 import ssl
@@ -21,6 +22,15 @@ from ansible_collections.bootwright.core.plugins.module_utils.canonical_json imp
 DEVICE = vim.vm.device
 STORE = vim.Datastore("datastore-1")
 DISK_ID = "6000c290-0000-0000-0000-000000000001"
+
+
+def identity(block, owner_id="ctx-" + "c" * 32):
+    return {"block": block, "context": "sample", "object": "node", "ownershipId": owner_id}
+
+
+def owner_of(frozen):
+    fields = (frozen["context"], frozen["object"], frozen["ownershipId"])
+    return hashlib.sha256("\0".join(("bootwright.substrate.vsphere.incarnation-v1", *fields)).encode()).hexdigest()
 
 
 def disk(key=2000, unit=0, disk_id=DISK_ID):
@@ -91,6 +101,27 @@ def test_duplicate_names_and_unproved_creation_refuse_without_adopting():
     session.content.eventManager.QueryEvents.return_value = []
     with pytest.raises(api.Refused, match="creation"):
         machine.recovery(session, vm, "2026-01-01T00:00:00Z")
+    session.wait.assert_not_called()
+
+
+def test_another_incarnations_same_named_vm_is_not_adopted(monkeypatch):
+    vm = guest()
+    vm.name, vm.config.template = "node", False
+    session = make_session(vm)
+    session.content.viewManager.CreateContainerView.return_value.view = [vm]
+    current = identity("machine-node")
+    old = identity("machine-node", "ctx-" + "d" * 32)
+    set_options(vm, {api.OWNER: owner_of(old) + ":op-42", api.OPERATION: current["block"]})
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity=current, owner=owner_of(current), name=vm.name,
+               cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[], interfaces=[{"mtu": 1500}])
+    provision = Mock()
+    monkeypatch.setattr(hw, "provision", provision)
+    material = dict(operation="op-42", block="machine-node")
+    with pytest.raises(api.Refused, match="creation mark or identity differs"):
+        machine.block(session, "apply", req, material)
+    with pytest.raises(api.Refused, match="does not match the frozen context incarnation"):
+        machine.block(session, "apply", dict(req, owner=owner_of(old)), material)
+    provision.assert_not_called()
     session.wait.assert_not_called()
 
 
@@ -404,7 +435,7 @@ def test_block_observes_an_interrupted_full_clone_without_writing_or_requiring_f
     vm.config.template = False
     vm.config.hardware.device[1].backing.uuid = "new-disk"
     store = NS(name="ds", _moId="datastore-1")
-    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity={"block": "machine-node"}, owner="a" * 64, name="node",
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity=identity("machine-node"), owner=owner_of(identity("machine-node")), name="node",
                template="/dc/vm/source", cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[{"name": "data", "sizeGiB": 8}],
                interfaces=[{"name": "ens1", "mtu": 1500}], datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
     op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}")
@@ -477,7 +508,7 @@ def test_action_dispatch_preserves_check_mode_and_refuses_unverified_origin_befo
     monkeypatch.setattr(action, "connect", connect)
     block = Mock(return_value=(False, machine.evidence()))
     monkeypatch.setattr(machine, "block", block)
-    req = dict(version="machine-vsphere-v1", server=endpoint, tlsVerify=True, identity={"block": "node"}, owner="a" * 64, name="node",
+    req = dict(version="machine-vsphere-v1", server=endpoint, tlsVerify=True, identity=identity("node"), owner=owner_of(identity("node")), name="node",
                cpu=2, memoryMiB=4096, diskGiB=2, dataDisks=[], interfaces=[{"mtu": 1500}])
     materials = dict(operation="op", block="node", controllerUser="u", controllerPassword="p", controllerCA="c")
     observe = dict(operation="observe", request=req, material=materials)
@@ -647,7 +678,7 @@ def test_empty_disk_creation_seals_original_receipt_and_replay_refuses_a_substit
     monkeypatch.setattr(media, "resolve", lambda *_: (dc, store))
     creation_proof = Mock()
     monkeypatch.setattr(machine, "recovery", creation_proof)
-    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity={"block": "node"}, owner="a" * 64, name="node", template="", tpm=False,
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity=identity("node"), owner=owner_of(identity("node")), name="node", template="", tpm=False,
                cpu=2, memoryMiB=4096, diskGiB=2, dataDisks=[], interfaces=[{"mtu": 1500, "macAddress": "00:50:56:00:00:01", "portgroup": "/dc/network/guests"}],
                datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
     material = dict(operation="allocate", block="node", registered="2026-01-01T00:00:00Z", pinned="{}")
@@ -709,7 +740,7 @@ def history(session, *tasks, fails=False):
 def test_an_apply_killed_during_its_clone_waits_for_the_task_then_its_destroy_takes_the_vm_back(monkeypatch):
     """C03-F01: the killed apply left no receipt and its clone task kept running in vCenter."""
     template = vim.VirtualMachine("vm-10")
-    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity={"block": "machine-node"}, owner="a" * 64, name="node",
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity=identity("machine-node"), owner=owner_of(identity("machine-node")), name="node",
                template="/dc/vm/source", cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[{"name": "data", "sizeGiB": 8}],
                interfaces=[{"name": "ens1", "mtu": 1500}], datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
     op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}")
@@ -794,7 +825,7 @@ def test_a_creating_vm_whose_disks_differ_from_its_recorded_keys_is_not_sealed(m
 
 def test_a_deleted_template_proves_no_clone_from_it_runs_and_an_unread_one_waits(monkeypatch):
     """vCenter deletes no template a running clone uses, so its positive absence ends the wait."""
-    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity={"block": "machine-node"}, owner="a" * 64, name="node",
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity=identity("machine-node"), owner=owner_of(identity("machine-node")), name="node",
                template="/dc/vm/source", cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[{"name": "data", "sizeGiB": 8}],
                interfaces=[{"name": "ens1", "mtu": 1500}], datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
     op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}")
@@ -822,7 +853,7 @@ class Killed(BaseException):
 def test_a_destroy_killed_at_each_write_of_a_creating_vm_is_converged_by_the_next(monkeypatch, point, when):
     """Audit 009 P1.4: a kill before or after vCenter applies the disk receipt seal, the guarded removal or the
     unregistration leaves a VM the next destroy takes back, its owned disk destroyed once and nothing else."""
-    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity={"block": "machine-node"}, owner="a" * 64, name="node",
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity=identity("machine-node"), owner=owner_of(identity("machine-node")), name="node",
                template="/dc/vm/source", cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[],
                interfaces=[{"name": "ens1", "mtu": 1500}], datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
     template = vim.VirtualMachine("vm-10")

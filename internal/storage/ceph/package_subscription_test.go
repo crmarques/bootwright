@@ -58,7 +58,7 @@ func subscribedRequest(t *testing.T, catalog api.Catalog, edit func(*Request)) (
 		}
 		catalog = api.NewCatalog(objects)
 	}
-	r.Packages, err = packageSources(catalog, r, "synthetic")
+	r.Packages, err = packageSources(catalog, r, "synthetic", "ctx-cccccccccccccccccccccccccccccccc")
 	return r, err
 }
 
@@ -392,7 +392,7 @@ func TestAProvidedHostUpdatedToTheNewestReleaseRefusesTheBootstrapHostedDVD(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = packageSources(catalog, r, "synthetic")
+	_, err = packageSources(catalog, r, "synthetic", "ctx-cccccccccccccccccccccccccccccccc")
 	var failure *diagnostics.Failure
 	if !errors.As(err, &failure) || len(failure.Diagnostics) != 1 || failure.Diagnostics[0].Code != cephPackageSourceUnsupported.Code ||
 		!strings.Contains(failure.Diagnostics[0].Message, "Machine/tie uses MachineInstallProfile/rhel for Ceph package selection and its RHEL package origin is "+string(managedos.OriginNone)) ||
@@ -408,7 +408,7 @@ func TestAProvidedHostUpdatedToTheNewestReleaseRefusesTheBootstrapHostedDVD(t *t
 	if r, err = boundTiebreaker(catalog, cluster); err != nil {
 		t.Fatal(err)
 	}
-	packages, err := packageSources(catalog, r, "synthetic")
+	packages, err := packageSources(catalog, r, "synthetic", "ctx-cccccccccccccccccccccccccccccccc")
 	if err != nil {
 		t.Fatalf("a toLatest provided host with its own Satellite refused: %+v", diagnostics.Of(err))
 	}

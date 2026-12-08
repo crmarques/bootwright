@@ -8,6 +8,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactcatalog"
+	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactserver"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -34,6 +35,7 @@ type Artifacts func(api.Catalog) ([]Artifact, error)
 type Identity struct {
 	Context     string `json:"context"`
 	Environment string `json:"environment"`
+	OwnershipID string `json:"ownershipId"`
 	Server      string `json:"server"`
 }
 
@@ -76,7 +78,11 @@ func DecodeFilesRequest(data []byte) (FilesRequest, error) {
 
 func (r FilesRequest) validate() error {
 	invalid := mirrorRequestInvalid.Fail("the frozen mirror files request names a file it could not publish beneath its root", "destroy it with the build that applied it")
-	if len(r.Files) == 0 || len(r.Files) > MaxFiles || !strings.HasPrefix(r.Root, r.ServedRoot+"/") || r.Identity.Environment == "" || r.Identity.Server == "" {
+	if len(r.Files) == 0 || len(r.Files) > MaxFiles || !managedservice.SafeSegment(r.Identity.Context) ||
+		!managedservice.SafeSegment(r.Identity.Server) || !managedservice.SafeSegment(r.Identity.Environment) ||
+		!reconciliation.ValidContextOwnershipID(r.Identity.OwnershipID) ||
+		r.ServedRoot != artifactserver.ServedRoot(r.Identity.Context, r.Identity.Server) ||
+		r.Root != infrastructureservices.OwnedMirrorRoot(r.ServedRoot, r.Identity.Environment, r.Identity.OwnershipID) {
 		return invalid
 	}
 	seen := map[string]bool{}
@@ -110,7 +116,7 @@ func safePath(path string) bool {
 func (r FilesRequest) SecretReferences() []string { return r.Placement.SecretReferences() }
 
 func FilesContentDigest() string {
-	return reconciliation.ContentDigestOf("bootwright.infrastructureservices.mirror-fill-v1", FilesImplementation, FilesEvidenceVersion, "explicit-https-route-for-each-publisher-hop", "pinned-catalog-sources")
+	return reconciliation.ContentDigestOf("bootwright.infrastructureservices.mirror-fill-v1", FilesImplementation, FilesEvidenceVersion, "explicit-https-route-for-each-publisher-hop", "pinned-catalog-sources", "owned-mirror-directory")
 }
 
 func FilesBlockID(environment string) string {

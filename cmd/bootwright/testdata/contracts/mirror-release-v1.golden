@@ -1,5 +1,5 @@
 implementation: mirror-release-v1
-content-digest: 27d9509c78b99d6a48e06a4fd4c323842671c278518708bbb62770041b532a71
+content-digest: 0a7a0d06175c1ef9b6b76414cd6308f98605cb01e1791c10f2f29334c4fd9ade
 request-version: mirror-release-v1
 automation-formats: none
 mark-formats: none
@@ -7,9 +7,11 @@ proof-ids: none
 fixed-places: none
 effect-pins:
   explicit-https-route-for-client-downloads
+  registry-incarnation-data
 request-identity:
   identity.context
   identity.cluster
+  identity.ownershipId
   identity.registry
   mirror.host
   release.repository
@@ -29,6 +31,7 @@ request-schema:
   identity.cluster string
   identity.context string
   identity.environment string
+  identity.ownershipId string
   identity.registry string
   mirror struct managedservice.ImageSource
   mirror.credentialsRef string omitempty

@@ -266,7 +266,7 @@ func TestDisabledCallHomePlansAndChangesOnlyItsOwnField(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sources, err := packageSources(catalog, cluster, "synthetic")
+		sources, err := packageSources(catalog, cluster, "synthetic", "ctx-cccccccccccccccccccccccccccccccc")
 		if err != nil {
 			t.Fatal(err)
 		}

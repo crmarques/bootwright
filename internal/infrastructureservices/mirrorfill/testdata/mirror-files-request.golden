@@ -23,6 +23,7 @@
   "identity": {
     "context": "lab",
     "environment": "lab",
+    "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
     "server": "mirror"
   },
   "placement": {
@@ -34,7 +35,7 @@
     "privateKeyRef": "mirror-access-key",
     "user": "root"
   },
-  "root": "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab",
+  "root": "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab/ctx-cccccccccccccccccccccccccccccccc",
   "servedRoot": "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public",
   "version": "mirror-files-v1"
 }

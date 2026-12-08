@@ -518,8 +518,8 @@ def test_foreign_receipts_are_never_replaced(tmp_path, monkeypatch):
 
 
 TREE = {"certificateRef": "artifacts-tls", "media": "rhel-9.8-x86_64-dvd.iso", "profile": "rhel-9-8-dvd",
-        "publicationPath": "/var/lib/bootwright-hosted/c/services/artifact-server/a/public/os/rhel-9-8-dvd/tree",
-        "url": "https://192.0.2.1:8443/os/rhel-9-8-dvd/tree"}
+        "publicationPath": "/var/lib/bootwright-hosted/c/services/artifact-server/a/public/os/trees/rhel-9-8-dvd/ctx-cccccccccccccccccccccccccccccccc/tree",
+        "url": "https://192.0.2.1:8443/os/trees/rhel-9-8-dvd/ctx-cccccccccccccccccccccccccccccccc/tree"}
 LIST = "3" * 64
 CA = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
 

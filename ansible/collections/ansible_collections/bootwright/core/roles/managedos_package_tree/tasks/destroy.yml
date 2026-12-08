@@ -18,7 +18,9 @@
       - bootwright_os_tree_request.servedRoot | basename is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
       - >-
         bootwright_os_tree_request.publication.path
-        == bootwright_os_tree_request.servedRoot ~ '/os/' ~ bootwright_os_tree_request.identity.profile ~ '/tree'
+        == bootwright_os_tree_request.servedRoot ~ '/os/trees/' ~ bootwright_os_tree_request.identity.profile
+        ~ '/' ~ bootwright_os_tree_request.identity.ownershipId ~ '/tree'
+      - bootwright_os_tree_request.identity.ownershipId is match('^ctx-[0-9a-f]{32}$(?!\n)')
       - >-
         bootwright_os_tree_request.publication.path.split('/')[1:]
         | select('in', ['', '.', '..']) | list | length == 0
@@ -40,46 +42,13 @@
     path: '{{ managedos_package_tree_area }}'
     state: proved
 
-- name: Prove the publication paths before removal
-  bootwright.core.managedos_tree_inspect:
+- name: Withdraw the marked package tree and its staging area
+  bootwright.core.hosted_publication_owner:
     request: '{{ bootwright_os_tree_request }}'
-
-- name: Withdraw the complete marker before removing tree content
-  ansible.builtin.file:
-    path: '{{ bootwright_os_tree_request.publication.path }}/.treeinfo'
+    creator: '{{ bootwright_os_tree_values.creator }}'
+    kind: package-tree
     state: absent
-  register: managedos_package_tree_marker_removed
-
-- name: Remove the shared package tree and its staging area
-  ansible.builtin.file:
-    path: '{{ item }}'
-    state: absent
-  loop:
-    - '{{ bootwright_os_tree_request.publication.path }}'
-    - '{{ managedos_package_tree_staging }}'
   register: managedos_package_tree_removed
-
-- name: Read the profile directory before empty directory removal
-  ansible.builtin.stat:
-    path: '{{ bootwright_os_tree_request.publication.path | dirname }}'
-    follow: false
-  register: managedos_package_tree_parent_before
-
-- name: Remove the profile directory only when empty
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/rmdir
-      - --ignore-fail-on-non-empty
-      - '{{ bootwright_os_tree_request.publication.path | dirname }}'
-    expand_argument_vars: false
-  when: managedos_package_tree_parent_before.stat.exists
-  changed_when: false
-
-- name: Read whether the profile directory remains
-  ansible.builtin.stat:
-    path: '{{ bootwright_os_tree_request.publication.path | dirname }}'
-    follow: false
-  register: managedos_package_tree_parent_after
 
 - name: Read the shared tree after removal
   bootwright.core.managedos_tree_inspect:
@@ -90,9 +59,7 @@
   bootwright.core.managedos_tree_protocol:
     phase: completed
     outcome: >-
-      {{ 'changed' if managedos_package_tree_removed.changed or managedos_package_tree_marker_removed.changed
-         or (managedos_package_tree_parent_before.stat.exists and not managedos_package_tree_parent_after.stat.exists)
-         else 'unchanged' }}
+      {{ 'changed' if managedos_package_tree_removed.changed else 'unchanged' }}
     digest: '{{ bootwright_os_tree_digest }}'
     observation: '{{ managedos_package_tree_observed.observation }}'
     removed: true

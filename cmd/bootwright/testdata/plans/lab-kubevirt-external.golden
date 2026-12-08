@@ -3,9 +3,9 @@ content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d0240
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
-content machine-kubevirt-v1 30dc161ec4deb9d15ecd17091d357d4571a2a740c2b85e193836f8dc66c0d4e5
+content machine-kubevirt-v1 18df0153a185d1aee0621eee7dd20afa4af7b0cd99dfcc6a1ea9a80de380b0b0
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
-content substrate-host-kubevirt-v1 955661297223c45dd890e46953f5bc4cf4a872150e2f65e839b0cdfc4f5c4ee9
+content substrate-host-kubevirt-v1 5d7f46edc8c92e966ba020609300d771fab58af9940daaaed931f41b7d11330e
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-kubevirt-external controller-prerequisites stage controller request 588dbd5d05b88a10
@@ -44,13 +44,13 @@ block ntp-lab-ntp
   group start-service machines controller
   group verify-readiness machines controller
 block substrate-host-lab-kubevirt
-  substrate-host InfraProvider/lab-kubevirt substrate-host-kubevirt-v1 stage substrates request 401a73fdfd9a5351
+  substrate-host InfraProvider/lab-kubevirt substrate-host-kubevirt-v1 stage substrates request 0e299a393980a2f5
   depends controller-prerequisites
   impact read-namespace bootwright-guests
   group reach-host machines controller
   group prove-host machines controller
 block machine-kubevirt-01
-  substrate-machine Machine/kubevirt-01 machine-kubevirt-v1 stage machines request def59a475c6fde49
+  substrate-machine Machine/kubevirt-01 machine-kubevirt-v1 stage machines request e1d3939b6c7f920e
   depends controller-prerequisites substrate-host-lab-kubevirt
   impact create-data-volume bootwright-guests/kubevirt-01-2b915503-root
   impact create-virtual-machine bootwright-guests/kubevirt-01-2b915503
@@ -58,7 +58,7 @@ block machine-kubevirt-01
   group verify-machine machines kubevirt-01
   cluster-owner kubevirt
 block machine-kubevirt-02
-  substrate-machine Machine/kubevirt-02 machine-kubevirt-v1 stage machines request dd744310de6f7933
+  substrate-machine Machine/kubevirt-02 machine-kubevirt-v1 stage machines request ebed04282bc1aee3
   depends controller-prerequisites substrate-host-lab-kubevirt
   impact create-data-volume bootwright-guests/kubevirt-02-b1c8e262-root
   impact create-virtual-machine bootwright-guests/kubevirt-02-b1c8e262
@@ -66,7 +66,7 @@ block machine-kubevirt-02
   group verify-machine machines kubevirt-02
   cluster-owner kubevirt
 block machine-kubevirt-03
-  substrate-machine Machine/kubevirt-03 machine-kubevirt-v1 stage machines request 322b4aa4a58122e2
+  substrate-machine Machine/kubevirt-03 machine-kubevirt-v1 stage machines request 17202d37ab7548cb
   depends controller-prerequisites substrate-host-lab-kubevirt
   impact create-data-volume bootwright-guests/kubevirt-03-c1982f7f-root
   impact create-virtual-machine bootwright-guests/kubevirt-03-c1982f7f
@@ -134,7 +134,7 @@ block dns-lab-dns
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-kubevirt-01
-  Machine/kubevirt-01 machine-kubevirt-v1 stage machines request def59a475c6fde49
+  Machine/kubevirt-01 machine-kubevirt-v1 stage machines request e1d3939b6c7f920e
   consumes data-loss
   depends cluster-install-kubevirt
   impact remove-data-volume bootwright-guests/kubevirt-01-2b915503-media
@@ -151,7 +151,7 @@ block machine-kubevirt-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-kubevirt-02
-  Machine/kubevirt-02 machine-kubevirt-v1 stage machines request dd744310de6f7933
+  Machine/kubevirt-02 machine-kubevirt-v1 stage machines request ebed04282bc1aee3
   consumes data-loss
   depends cluster-install-kubevirt
   impact remove-data-volume bootwright-guests/kubevirt-02-b1c8e262-media
@@ -168,7 +168,7 @@ block machine-kubevirt-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-kubevirt-03
-  Machine/kubevirt-03 machine-kubevirt-v1 stage machines request 322b4aa4a58122e2
+  Machine/kubevirt-03 machine-kubevirt-v1 stage machines request 17202d37ab7548cb
   consumes data-loss
   depends cluster-install-kubevirt
   impact remove-data-volume bootwright-guests/kubevirt-03-c1982f7f-media
@@ -200,7 +200,7 @@ block ntp-lab-ntp
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-kubevirt
-  InfraProvider/lab-kubevirt substrate-host-kubevirt-v1 stage substrates request 401a73fdfd9a5351
+  InfraProvider/lab-kubevirt substrate-host-kubevirt-v1 stage substrates request 0e299a393980a2f5
   depends machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03
   group release-proof machines controller
   check reads nothing

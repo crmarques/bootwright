@@ -1,0 +1,36 @@
+---
+- name: Prove this installation's work directory
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_os_install_request }}'
+    creator: '{{ bootwright_os_install_values.creator }}'
+    kind: installer-work
+    state: proved
+  register: managedos_install_anaconda_publication_work
+
+- name: Prove this installation's public image directory
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_os_install_request }}'
+    creator: '{{ bootwright_os_install_values.creator }}'
+    kind: installer-public
+    state: proved
+  register: managedos_install_anaconda_publication_public
+  when: bootwright_os_install_request.image is defined
+
+- name: Prove this installation's private publication directory
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_os_install_request }}'
+    creator: '{{ bootwright_os_install_values.creator }}'
+    kind: installer-private
+    state: proved
+  register: managedos_install_anaconda_publication_private
+  when: bootwright_os_install_request.private is defined
+
+
+- name: Refuse to prove an outcome while publication removal is interrupted
+  ansible.builtin.assert:
+    that:
+      - not (managedos_install_anaconda_publication_work.retiring | default(false) | bool)
+      - not (managedos_install_anaconda_publication_public.retiring | default(false) | bool)
+      - not (managedos_install_anaconda_publication_private.retiring | default(false) | bool)
+    quiet: true
+  when: managedos_install_anaconda_publication_observation | default(false) | bool

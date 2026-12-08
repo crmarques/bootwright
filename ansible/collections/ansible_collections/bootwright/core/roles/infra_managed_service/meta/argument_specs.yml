@@ -176,6 +176,9 @@ argument_specs:
             type: list
             elements: dict
             required: true
+          mirrorEnvironment:
+            type: str
+            required: false
           placement:
             type: dict
             required: true

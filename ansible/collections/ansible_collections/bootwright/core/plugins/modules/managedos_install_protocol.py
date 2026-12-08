@@ -108,6 +108,12 @@ options:
     description: The address the installed guest answered on.
     type: str
     required: false
+  retiredMedia:
+    description: Bounded bare metal retirement answer when removal reads the BMC.
+    type: str
+  mediaOrigin:
+    description: Origin of foreign media, never its path or credentials.
+    type: str
   media:
     description: The image the management controller still presents, if any.
     type: str

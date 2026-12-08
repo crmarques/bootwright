@@ -3,6 +3,7 @@
   ansible.builtin.assert:
     that:
       - bootwright_mirror_images_request.version == 'mirror-images-v1'
+      - bootwright_mirror_images_request.identity.ownershipId is match('^ctx-[0-9a-f]{32}$(?!\n)')
       - bootwright_mirror_images_request.identity.context is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
       - bootwright_mirror_images_request.identity.environment is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
       - bootwright_mirror_images_request.identity.registry is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')

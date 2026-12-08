@@ -1,8 +1,8 @@
 implementation: machine-kubevirt-v1
-content-digest: 30dc161ec4deb9d15ecd17091d357d4571a2a740c2b85e193836f8dc66c0d4e5
+content-digest: 18df0153a185d1aee0621eee7dd20afa4af7b0cd99dfcc6a1ea9a80de380b0b0
 request-version: machine-kubevirt-v1
 automation-formats: none
-mark-formats: bootwright.io/context, bootwright.io/lend, bootwright.io/machine, bootwright.io/owner, bootwright.substrate.kubevirt.owner-v1
+mark-formats: bootwright.io/context, bootwright.io/lend, bootwright.io/machine, bootwright.io/owner, bootwright.io/ownership-id, bootwright.substrate.kubevirt.owner-v1
 proof-ids: /var/lib/bootwright/template-bootstrap, bootwright.io/media-identity
 fixed-places: /var/lib/bootwright, bootwright.io/spread, bootwright.substrate.kubevirt.name-v1
 effect-pins:
@@ -12,6 +12,7 @@ effect-pins:
   bridge-binding
   root-template-blank
   owner-annotation-mark
+  context-incarnation-mark
   substrate-access-kubevirt-v1
   substrate-access-kubevirt-evidence-v1
   spread-preferred-anti-affinity
@@ -20,6 +21,7 @@ effect-pins:
   virtual-machine-name-limit=47
 request-identity:
   identity.context
+  identity.ownershipId
   identity.object
   identity.block
   provider
@@ -37,6 +39,7 @@ request-schema:
   identity.block string
   identity.context string
   identity.object string
+  identity.ownershipId string
   interfaces []struct kubevirt.Interface
   interfaces[].macAddress string
   interfaces[].name string

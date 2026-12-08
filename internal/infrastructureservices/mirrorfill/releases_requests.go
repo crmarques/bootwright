@@ -55,6 +55,7 @@ type ReleaseIdentity struct {
 	Cluster     string `json:"cluster"`
 	Context     string `json:"context"`
 	Environment string `json:"environment"`
+	OwnershipID string `json:"ownershipId"`
 	Registry    string `json:"registry"`
 }
 
@@ -104,7 +105,8 @@ func ReleaseClientFor(version, location string) ReleaseClient {
 func (r ReleaseRequest) validate() error {
 	invalid := mirrorRequestInvalid.Fail("the frozen mirror release request names a release or client it could not copy into its mirror", "destroy it with the build that applied it")
 	release, client, mirror := r.Release, r.Client, r.Mirror
-	if r.Identity.Cluster == "" || r.Identity.Environment == "" || r.Identity.Registry == "" || r.PullSecretRef == "" ||
+	if r.Identity.Cluster == "" || !managedservice.SafeSegment(r.Identity.Context) || !managedservice.SafeSegment(r.Identity.Environment) ||
+		!managedservice.SafeSegment(r.Identity.Registry) || !reconciliation.ValidContextOwnershipID(r.Identity.OwnershipID) || r.PullSecretRef == "" ||
 		!releaseVersionPattern.MatchString(release.Version) || len(release.Version) > 64 || release.Tag != ReleaseTag(release.Version) ||
 		release.Repository != infrastructureservices.OpenShiftReleaseRepository || release.Components != infrastructureservices.OpenShiftComponentRepository ||
 		release.Digest != "" && !imageDigestPattern.MatchString(release.Digest) {
@@ -136,7 +138,7 @@ func (r ReleaseRequest) SecretClasses() secrets.Classes {
 }
 
 func ReleaseContentDigest() string {
-	return reconciliation.ContentDigestOf("bootwright.infrastructureservices.mirror-fill-v1", ReleaseImplementation, ReleaseEvidenceVersion, "explicit-https-route-for-client-downloads")
+	return reconciliation.ContentDigestOf("bootwright.infrastructureservices.mirror-fill-v1", ReleaseImplementation, ReleaseEvidenceVersion, "explicit-https-route-for-client-downloads", "registry-incarnation-data")
 }
 
 func ReleaseBlockID(cluster string) string {

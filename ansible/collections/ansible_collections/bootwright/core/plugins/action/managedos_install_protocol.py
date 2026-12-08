@@ -341,6 +341,11 @@ def absence(arguments, request_digest):
         "update": dict(EMPTY_UPDATE),
         "work": False,
     }
+    state = arguments.get("retiredMedia")
+    if state in ("none", "foreign"):
+        evidence["retiredMedia"] = state
+        if state == "foreign" and arguments.get("mediaOrigin"):
+            evidence["mediaOrigin"] = bounded(arguments["mediaOrigin"], 300)
     evidence["postcondition"] = bool(gone and released(evidence, arguments))
     return evidence
 

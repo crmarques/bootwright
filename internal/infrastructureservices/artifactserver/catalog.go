@@ -32,6 +32,7 @@ func ContentDigest() string {
 		managedservice.ServicesArea,
 		managedservice.UnitPrefix,
 		managedservice.OwnershipContract,
+		"incarnation-mirror-route",
 	)
 }
 

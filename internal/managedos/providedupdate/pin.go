@@ -30,7 +30,7 @@ func releasePin(input lifecycle.PlanInput, object api.Object) (*ReleasePin, erro
 	}
 	catalog := input.State.Effective()
 	profile, _ := catalog.Find(api.MachineInstallProfile, name)
-	lent, gap, err := artifactserver.LendTree(catalog, profile, input.Context.Name)
+	lent, gap, err := artifactserver.LendTree(catalog, profile, input.Context.Name, input.Context.OwnershipID)
 	switch {
 	case err != nil:
 		return nil, err

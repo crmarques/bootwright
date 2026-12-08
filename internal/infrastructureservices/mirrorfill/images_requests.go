@@ -28,6 +28,7 @@ type Images func(api.Catalog) ([]Image, error)
 type ImagesIdentity struct {
 	Context     string `json:"context"`
 	Environment string `json:"environment"`
+	OwnershipID string `json:"ownershipId"`
 	Registry    string `json:"registry"`
 }
 
@@ -62,7 +63,8 @@ func DecodeImagesRequest(data []byte) (ImagesRequest, error) {
 func (r ImagesRequest) validate() error {
 	invalid := mirrorRequestInvalid.Fail("the frozen mirror images request names an image it could not copy by digest into its mirror", "destroy it with the build that applied it")
 	mirror := r.Mirror
-	if len(r.Images) == 0 || len(r.Images) > MaxImages || r.Identity.Environment == "" || r.Identity.Registry == "" || !mirrorHostPattern.MatchString(mirror.Host) ||
+	if len(r.Images) == 0 || len(r.Images) > MaxImages || !managedservice.SafeSegment(r.Identity.Context) || !managedservice.SafeSegment(r.Identity.Environment) ||
+		!managedservice.SafeSegment(r.Identity.Registry) || !reconciliation.ValidContextOwnershipID(r.Identity.OwnershipID) || !mirrorHostPattern.MatchString(mirror.Host) ||
 		mirror.CredentialsRef == "" || mirror.CredentialsType != "usernamePassword" || mirror.TrustBundleRef == "" {
 		return invalid
 	}
@@ -86,7 +88,7 @@ func (r ImagesRequest) SecretClasses() secrets.Classes {
 }
 
 func ImagesContentDigest() string {
-	return reconciliation.ContentDigestOf("bootwright.infrastructureservices.mirror-fill-v1", ImagesImplementation, ImagesEvidenceVersion)
+	return reconciliation.ContentDigestOf("bootwright.infrastructureservices.mirror-fill-v1", ImagesImplementation, ImagesEvidenceVersion, "registry-incarnation-data")
 }
 
 func ImagesBlockID(environment string) string {

@@ -144,6 +144,31 @@ def test_seed_refuses_live_vm_and_foreign_secret():
     assert all(item[0] == "GET" for item in api.requests)
 
 
+@pytest.mark.parametrize("part", ("vm", "template", "root", "secret"))
+@pytest.mark.parametrize("label", (None, "ctx-" + "e" * 32))
+def test_seed_does_not_reuse_another_incarnations_objects(part, label):
+    api, target, vm = realized_clone()
+    live = api.objects[VM_PATH]
+    if part == "secret":
+        seed.attach(target, vm, OPERATION, BLOCK, payload(), INTENT["mac"])
+        location, ignored = seed.identity(target, vm, live, OPERATION, BLOCK)
+        obj = api.objects[location]
+    elif part == "template":
+        obj = live["spec"]["dataVolumeTemplates"][0]
+    elif part == "root":
+        obj = api.objects[target.dv(live["spec"]["dataVolumeTemplates"][0]["metadata"]["name"])]
+    else:
+        obj = live
+    if label is None:
+        obj["metadata"]["labels"].pop(arm.INCARNATION)
+    else:
+        obj["metadata"]["labels"][arm.INCARNATION] = label
+    api.requests.clear()
+    with pytest.raises(Refused):
+        seed.attach(target, vm, OPERATION, BLOCK, payload(), INTENT["mac"])
+    assert all(item[0] == "GET" for item in api.requests)
+
+
 def test_check_mode_refuses_seed_mutation_without_reading_material(monkeypatch):
     def never_connect(*ignored):
         raise Unanswered()

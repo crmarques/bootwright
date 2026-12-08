@@ -40,7 +40,7 @@ func packageRequest(t *testing.T) Request {
 		t.Fatal(err)
 	}
 	r.Controller = "controller"
-	r.Packages, err = packageSources(catalog, r, "synthetic")
+	r.Packages, err = packageSources(catalog, r, "synthetic", "ctx-cccccccccccccccccccccccccccccccc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func packageRequest(t *testing.T) Request {
 func TestPackageSourcesUseOwnedDVDAndDeclaredVerifiedListener(t *testing.T) {
 	r := packageRequest(t)
 	for _, source := range r.Packages.Sources {
-		if source.URL != "https://192.0.2.10:8443/os/rhel/tree" || source.Media != "rhel-dvd.iso" || source.Profile != "rhel" || source.CertificateRef != "serving-tls" || source.MediaSHA256 != "" {
+		if source.URL != "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree" || source.Media != "rhel-dvd.iso" || source.Profile != "rhel" || source.CertificateRef != "serving-tls" || source.MediaSHA256 != "" {
 			t.Fatalf("wrong frozen source: %+v", source)
 		}
 	}
@@ -70,7 +70,7 @@ func TestPackageSourcesUseOwnedDVDAndDeclaredVerifiedListener(t *testing.T) {
 				objects[i] = replacement
 			}
 		}
-		if _, err := packageSources(api.NewCatalog(objects), r, "synthetic"); err == nil {
+		if _, err := packageSources(api.NewCatalog(objects), r, "synthetic", "ctx-cccccccccccccccccccccccccccccccc"); err == nil {
 			t.Fatalf("accepted incompatible/unauthenticated source %s", replacement.Identity())
 		}
 	}
@@ -184,7 +184,7 @@ func TestPackageRequestFreezesTheRepositoryTrustBundle(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Controller = "controller"
-	if r.Packages, err = packageSources(catalog, r, "synthetic"); err != nil || r.Packages.PackageRepositoryTrustBundleRef != "repository-ca" {
+	if r.Packages, err = packageSources(catalog, r, "synthetic", "ctx-cccccccccccccccccccccccccccccccc"); err != nil || r.Packages.PackageRepositoryTrustBundleRef != "repository-ca" {
 		t.Fatalf("package request %+v %v", r.Packages, err)
 	}
 	for i := range r.Packages.Sources {

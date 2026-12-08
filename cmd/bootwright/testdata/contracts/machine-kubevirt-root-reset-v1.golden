@@ -1,8 +1,8 @@
 implementation: machine-kubevirt-root-reset-v1
-content-digest: c10e9fa6592515169e16fb2185cfc0d7d27d0a48f96e4680975b81765f3320b4
+content-digest: b869502b1bab82e7cb43a06653737842a846ee187f94d754d119eac8bef8cd7c
 request-version: machine-kubevirt-v1
 automation-formats: none
-mark-formats: bootwright.io/context, bootwright.io/machine, bootwright.io/root-reset
+mark-formats: bootwright.io/context, bootwright.io/machine, bootwright.io/ownership-id, bootwright.io/root-reset
 proof-ids: none
 fixed-places: bootwright.substrate.kubevirt.name-v1
 effect-pins:
@@ -12,8 +12,10 @@ effect-pins:
   bootwright.io/root-reset
   bound-new-volume
   kubeconfig-ref-only
+  context-incarnation-mark
 request-identity:
   identity.context
+  identity.ownershipId
   identity.object
   provider
   namespace
@@ -29,6 +31,7 @@ request-schema:
   identity.block string
   identity.context string
   identity.object string
+  identity.ownershipId string
   interfaces []struct kubevirt.Interface
   interfaces[].macAddress string
   interfaces[].name string

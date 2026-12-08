@@ -330,6 +330,9 @@ class Client:
             if self.write_proof is not None:
                 self.require_system_reference(url)
                 self.prove_write(*self.write_proof, complete=doing == "attaching")
+            guard = getattr(self, "_installer_media_guard", None)
+            if guard is not None:
+                guard()
             self._system = self._member = None
         elif self._proof_deadline is not None:
             timeout = min(timeout, self._proof_deadline - self.clock())
@@ -966,6 +969,50 @@ class Client:
         if reason:
             raise ControllerError(reason)
         return self._settle(member, restore_verification, remove_certificate, certificate) or changed
+
+    def eject_installation(self, publication, machine, owner, *, private=False,
+                           restore_verification=False, remove_certificate=False, certificate=""):
+        """Eject only the frozen installation's media and settle its declared trust."""
+        sample = publication + "/" + "0" * 64 + "/install.iso" if private and isinstance(publication, str) else publication
+        if not redfish_discovery.owns_installer_image(sample, publication, machine, owner, private=private):
+            raise ControllerError("the frozen installer media publication has no context ownership proof")
+        if remove_certificate and _leaf(certificate) is None:
+            raise ControllerError("an installation eject removing a certificate needs that certificate")
+        member = self.media_member()
+        self._member = None
+        present, image = self.media_state()
+        if present and not redfish_discovery.owns_installer_image(image, publication, machine, owner, private=private):
+            self.last_image = ""
+            return False, ("foreign" if image else "unknown"), redfish_discovery.installer_image_origin(image)
+        changed = False
+        if present:
+            changed, reason = self._checked_media_write(image, lambda: self._release(member))
+            if reason:
+                raise ControllerError(reason)
+        if not (restore_verification or remove_certificate):
+            return changed, "none", ""
+        self._member = None
+        occupied, current = self.media_state()
+        self.last_image = ""
+        if occupied:
+            return changed, ("foreign" if current else "unknown"), redfish_discovery.installer_image_origin(current)
+        settled = self._checked_media_write(None, lambda: self._settle(member, restore_verification, remove_certificate, certificate))
+        return changed or settled, "none", ""
+
+    def _checked_media_write(self, image, action):
+        def prove():
+            self._member = None
+            present, current = self.media_state()
+            self.last_image = ""
+            if (image is None and present) or (image is not None and (not present or current != image)):
+                raise ControllerError("virtual media changed after its ownership was proved, so no further write was sent")
+
+        previous = getattr(self, "_installer_media_guard", None)
+        self._installer_media_guard = prove
+        try:
+            return action()
+        finally:
+            self._installer_media_guard = previous
 
     def _trust_media(self, member, trust, certificate="", manager_verified=False):
         """Make the device trust the server it fetches media from as the frozen

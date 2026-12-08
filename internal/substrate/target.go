@@ -175,7 +175,7 @@ func TargetForContext(catalog api.Catalog, machine api.Object, identity LibvirtI
 	case ArmBaremetal:
 		return physicalTarget(catalog, provider, machine, controllerMachine, target)
 	case ArmVSphere:
-		return vsphereTarget(catalog, provider, machine, identity.Context, controllerMachine, target)
+		return vsphereTarget(catalog, provider, machine, identity.Context, identity.OwnershipID, controllerMachine, target)
 	case ArmKubeVirt:
 		return kubevirtTarget(catalog, provider, machine, identity.Context, controllerMachine, target)
 	}

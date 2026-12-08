@@ -62,8 +62,8 @@ func (c ImageFill) WithInstalledHostKeys(hostKeys lifecycle.InstalledHostKey) Im
 	return c
 }
 
-func (c ImageFill) requestList(catalog api.Catalog, controllerMachine, contextName string) ([]ImagesRequest, error) {
-	request, found, err := c.Request(catalog, controllerMachine, contextName)
+func (c ImageFill) requestList(catalog api.Catalog, controllerMachine, contextName, ownershipID string) ([]ImagesRequest, error) {
+	request, found, err := c.Request(catalog, controllerMachine, contextName, ownershipID)
 	if err != nil || !found {
 		return nil, err
 	}
@@ -87,7 +87,7 @@ func placedRequires(registry string, placement machineref.Placement) []reconcili
 	return requires
 }
 
-func (c ImageFill) Request(catalog api.Catalog, controllerMachine, contextName string) (ImagesRequest, bool, error) {
+func (c ImageFill) Request(catalog api.Catalog, controllerMachine, contextName, ownershipID string) (ImagesRequest, bool, error) {
 	mirror, declared := infrastructureservices.ImageMirrorOf(catalog)
 	if !declared || !mirror.Managed || mirror.Location == "" {
 		return ImagesRequest{}, false, nil
@@ -104,7 +104,7 @@ func (c ImageFill) Request(catalog api.Catalog, controllerMachine, contextName s
 		return ImagesRequest{}, false, err
 	}
 	request := ImagesRequest{
-		Egress: host.egress, Identity: ImagesIdentity{Context: contextName, Environment: catalog.OfKind(api.Environment)[0].Name(), Registry: host.registry.Name()},
+		Egress: host.egress, Identity: ImagesIdentity{Context: contextName, OwnershipID: ownershipID, Environment: catalog.OfKind(api.Environment)[0].Name(), Registry: host.registry.Name()},
 		Images: slices.Clone(images), Mirror: host.source, Placement: host.placement, Version: ImagesImplementation,
 	}
 	slices.SortFunc(request.Images, func(x, y Image) int { return strings.Compare(x.Source, y.Source) })

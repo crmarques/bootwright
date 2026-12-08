@@ -97,7 +97,7 @@ func agentBoot(catalog api.Catalog, m, cluster api.Object, input lifecycle.PlanI
 	if err != nil {
 		return DiscoveryRequest{}, needs, err
 	}
-	publication, placement, server, err := installation.InventoryPublication(catalog, cluster.Spec().Get("install", "agent", "redfishVirtualMedia", "artifactServerEndpoint"), input.Controller, input.Context.Name, m.Name(), cluster.Identity())
+	publication, placement, server, err := installation.InventoryPublication(catalog, cluster.Spec().Get("install", "agent", "redfishVirtualMedia", "artifactServerEndpoint"), input.Controller, input.Context.Name, input.Context.OwnershipID, m.Name(), cluster.Identity())
 	if err != nil {
 		return DiscoveryRequest{}, needs, err
 	}
@@ -105,8 +105,6 @@ func agentBoot(catalog api.Catalog, m, cluster api.Object, input lifecycle.PlanI
 		return DiscoveryRequest{}, needs, discoveryUnsupported.Fail("Linux Agent preflight requires a controller-local private HTTPS artifact server", "choose a controller-local HTTPS server for the cluster's virtual media")
 	}
 	needs.ArtifactServers = []string{server}
-	publication.Path += "/discovery"
-	publication.URL += "/discovery"
 	network, err := installation.InventoryNetworkFor(catalog, m, target, &needs)
 	if err != nil {
 		return DiscoveryRequest{}, needs, err
@@ -119,7 +117,7 @@ func agentBoot(catalog api.Catalog, m, cluster api.Object, input lifecycle.PlanI
 		port = specified
 	}
 	r := DiscoveryRequest{
-		BootMedia: boot, DeadlineSeconds: 1800, Identity: installation.Identity{Block: DiscoveryBlockID(m.Name()), Context: input.Context.Name, Object: m.Name(), Profile: policy.Get("imageRef").Text()},
+		BootMedia: boot, DeadlineSeconds: 1800, Identity: installation.Identity{Block: DiscoveryBlockID(m.Name()), Context: input.Context.Name, Object: m.Name(), OwnershipID: input.Context.OwnershipID, Profile: policy.Get("imageRef").Text()},
 		Inventory: InventoryBoot, MachinePort: target.MachinePort(""), Placement: placement, Private: publication, SSH: DiscoverySSH{Port: int(port)}, Version: DiscoveryVersion,
 		Controller: installation.Controller{Endpoint: controller.Endpoint, CredentialsRef: controller.CredentialsRef, TrustBundleRef: controller.TrustBundleRef,
 			TLSVerification: controller.TLSVerification, TLSVerify: controller.TLSVerify, VirtualMedia: installation.VirtualMedia{

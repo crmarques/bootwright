@@ -7,9 +7,10 @@ import (
 
 // Identity names the block, context and object one request belongs to.
 type Identity struct {
-	Block   string `json:"block"`
-	Context string `json:"context"`
-	Object  string `json:"object"`
+	Block       string `json:"block"`
+	Context     string `json:"context"`
+	Object      string `json:"object"`
+	OwnershipID string `json:"ownershipId"`
 }
 
 // Access is one permission the arm uses, proved by a SelfSubjectAccessReview

@@ -13,7 +13,7 @@ import pytest
 from ansible_collections.bootwright.core.plugins.action import managedos_install_protocol as protocol
 from ansible_collections.bootwright.core.plugins.modules.managedos_install_inspect import observe
 from ansible_collections.bootwright.core.plugins.modules.lifecycle_scratch import manage
-from ansible_collections.bootwright.core.plugins.module_utils import hosted_area
+from ansible_collections.bootwright.core.plugins.module_utils import hosted_area, owned_service_directory, service_claims
 from ansible_collections.bootwright.core.tests.unit import role_tasks
 from ansible_collections.bootwright.core.tests.unit.role_tasks import Interpreter
 
@@ -28,7 +28,10 @@ STAT = "ansible.builtin.stat"
 COPY = "ansible.builtin.copy"
 SCRATCH = "bootwright.core.lifecycle_scratch"
 HOSTED = "bootwright.core.hosted_area"
-MODELLED = (INSPECT, PROTOCOL, FILE, COMMAND, INCLUDE, STAT, COPY, SCRATCH, HOSTED)
+PUBLICATION = "bootwright.core.hosted_publication_owner"
+MODELLED = (INSPECT, PROTOCOL, FILE, COMMAND, INCLUDE, STAT, COPY, SCRATCH, HOSTED, PUBLICATION)
+OWNER = "ctx-" + "1" * 32
+CREATOR = "op-" + "2" * 32
 BOOT = {"name": "rhel-9.8-x86_64-boot.iso", "sha256": "b" * 64, "size": 1105199104}
 DVD = {"name": "rhel-9.8-x86_64-dvd.iso", "sha256": "d" * 64, "size": 13107200000}
 BUILD = "Build this machine's own installer image"
@@ -67,9 +70,9 @@ class Host:
 
     def __init__(self, root, monkeypatch, machine="rhel-01", job=1):
         self.root = root
-        self.tree = root / "public" / "os" / "rhel-9-8" / "tree"
+        self.tree = root / "public" / "os" / "trees" / "rhel-9-8" / OWNER / "tree"
         self.staging = self.tree.parent / "tree.staging"
-        self.image = root / "public" / "os" / machine / "install.iso"
+        self.image = root / "public" / "os" / "machines" / machine / OWNER / "install.iso"
         self.parent = root / "var" / "lib" / "bootwright-hosted"
         self.machine = machine
         self.work = self.parent / "lab" / "machines" / machine / "install"
@@ -82,8 +85,9 @@ class Host:
             "bootwright_run_scratch": str(self.scratch_root),
             "bootwright_os_install_digest": DIGEST,
             "bootwright_os_install_material": {},
+            "bootwright_os_install_values": {"creator": CREATOR},
             "bootwright_os_install_request": {
-                "identity": {"context": "lab", "object": machine},
+                "identity": {"context": "lab", "object": machine, "ownershipId": OWNER},
                 "placement": {"connection": "local"},
                 "address": "198.51.100.11",
                 "bootMedia": dict(BOOT),
@@ -199,6 +203,39 @@ class Host:
         self.parent.parent.mkdir(parents=True, exist_ok=True)
         hosted_area.ensure("lab", ["machines", self.machine], str(self.parent), os.getuid())
 
+    def hosted_publication_owner(self, arguments):
+        kind, state = arguments["kind"], arguments["state"]
+        identity = arguments["request"]["identity"]
+        assert arguments["creator"] == CREATOR
+        assert identity == {"context": "lab", "object": self.machine, "ownershipId": OWNER}
+        if kind == "installer-work":
+            root = self.work
+            logical = "/var/lib/bootwright-hosted/lab/machines/" + self.machine + "/install"
+            if state in ("present", "rebuilt"):
+                self.hosted()
+        else:
+            assert kind == "installer-public", kind
+            root = self.image.parent
+            logical = "/var/lib/bootwright-hosted/lab/services/artifact-server/media/public/os/machines/" + self.machine + "/" + OWNER
+            if state in ("present", "rebuilt"):
+                root.parent.mkdir(parents=True, exist_ok=True)
+        claim = service_claims.PublicationClaim(OWNER, CREATOR, "lab", logical, self.machine, kind)
+        try:
+            parent = os.open(root.parent, hosted_area.FLAGS)
+        except FileNotFoundError:
+            assert state in ("proved", "absent"), state
+            return {"changed": False, "exists": False}
+        try:
+            leaf = pathlib.Path(logical).name
+            if state == "proved":
+                return {"changed": False, "exists": owned_service_directory.proved(parent, leaf, claim, os.getuid())}
+            changed = state in ("rebuilt", "absent") and owned_service_directory.retire(parent, leaf, claim, os.getuid())
+            if state in ("present", "rebuilt"):
+                changed = owned_service_directory.publish(parent, leaf, claim, os.getuid()) or changed
+            return {"changed": changed, "exists": state != "absent"}
+        finally:
+            os.close(parent)
+
     def command(self, arguments):
         argv = [str(argument) for argument in arguments["argv"]]
         if argv[0] == "/usr/bin/mv":
@@ -223,8 +260,8 @@ class Host:
 
 
 def killed_build(host):
-    host.hosted()
-    host.work.mkdir(mode=0o700)
+    host.hosted_publication_owner({"kind": "installer-work", "state": "present", "creator": CREATOR,
+                                   "request": host.variables["bootwright_os_install_request"]})
     (host.work / "install.iso").write_bytes(b"stale")
 
 
@@ -286,8 +323,8 @@ def test_an_install_never_changes_the_shared_tree(tmp_path, monkeypatch):
 def test_an_apply_completion_reads_after_its_work_area_is_gone():
     applied = [task for task in role_tasks.flatten(tasks("apply.yml")) if "block" not in task]
     removals = [index for index, task in enumerate(applied)
-                if (task.get(FILE) or {}).get("state") == "absent"
-                and task[FILE].get("path") == "{{ managedos_install_anaconda_work }}"]
+                if task.get(PUBLICATION, {}).get("kind") == "installer-work"
+                and task[PUBLICATION]["state"] in ("rebuilt", "absent")]
     readings = [index for index, task in enumerate(applied) if INSPECT in task]
     assert len(removals) == 2 and len(readings) == 2
     assert readings[0] < removals[0] < removals[1] < readings[1]
@@ -358,7 +395,7 @@ def test_a_removal_refuses_an_ancestor_not_private_to_root(tmp_path, monkeypatch
     (host.parent / "lab" / "machines").chmod(0o755)
     with pytest.raises(hosted_area.Refusal, match="only root may enter"):
         host.run("destroy.yml")
-    assert names(host.work) == {"install.iso"}
+    assert names(host.work) == {"install.iso", service_claims.ROOT_MARK}
 
 
 # Observation leaves durable work as found and cleans its own connection files.
@@ -390,5 +427,5 @@ def test_an_observation_leaves_the_work_area_it_found_as_it_was(tmp_path, monkey
     host = Host(tmp_path, monkeypatch)
     killed_build(host)
     host.run("observe.yml")
-    assert names(host.work) == {"install.iso"}
+    assert names(host.work) == {"install.iso", service_claims.ROOT_MARK}
     assert host.completion()["evidence"]["work"] is True

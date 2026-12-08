@@ -1,9 +1,9 @@
 # content digests
-content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
+content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
-content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
-content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
+content os-install-anaconda-v1 93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c
+content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
 content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
 block controller-prerequisites
@@ -60,18 +60,18 @@ block machine-rhel-01
   group start-controller machines rhel-01
   group verify-controller machines rhel-01
 block os-package-tree-rhel-9-8
-  os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 2308a36474052cd3
-  exclusive path:/var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 6a6812863a1d1fef
+  exclusive path:/var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
   depends artifact-server-lab-artifacts controller-prerequisites
-  impact publish-content /var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  impact publish-content /var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 011c063616a8f026
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request be4e18218e84748e
   depends artifact-server-lab-artifacts controller-prerequisites machine-rhel-01 os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
   impact install-operating-system rhel-01
   impact power-on rhel-01
-  impact publish-content /var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
+  impact publish-content /var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   impact restart rhel-01
   group check-tree machines rhel-01
   group build-image machines rhel-01
@@ -86,9 +86,9 @@ block gate-managed
   StopGate/managed engine-stop-gate stage machines request a5bd370a99921870
   impact stop Machine/rhel-01 and prove it powered off
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request 011c063616a8f026
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request be4e18218e84748e
   depends gate-managed
-  impact remove-content /var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
+  impact remove-content /var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-01
   group verify-absence machines rhel-01
   effect regenerable-content controller "the published installer image of rhel-01" removed
@@ -121,10 +121,10 @@ block machine-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-package-tree-rhel-9-8
-  MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 2308a36474052cd3
-  exclusive path:/var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 6a6812863a1d1fef
+  exclusive path:/var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
   depends os-install-rhel-01
-  impact remove-content /var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  impact remove-content /var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
   effect regenerable-content controller "the published package tree of rhel-9-8" removed
   on-kept refuses
   on-released leaves

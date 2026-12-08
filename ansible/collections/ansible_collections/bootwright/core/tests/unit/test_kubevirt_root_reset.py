@@ -388,3 +388,32 @@ def test_the_observation_reads_the_root_disk_without_writing_it_and_ends_there()
     machine = next(index for index, task in enumerate(tasks) if task.get("bootwright.core.substrate_kubevirt_api", {}).get("operation") == "observe")
     assert tasks[ending]["ansible.builtin.meta"] == "end_host" and ending < machine
     assert tasks[ending]["when"] == "bootwright_substrate_kubevirt_machine_values.rootReset is defined"
+
+
+@pytest.mark.parametrize("owner", (None, "ctx-" + "e" * 32))
+def test_root_reset_preserves_a_volume_without_the_exact_incarnation(kept, owner):
+    api, recorded = kept
+    labels = api.objects[ROOT]["metadata"]["labels"]
+    if owner is None:
+        labels.pop(arm.INCARNATION)
+    else:
+        labels[arm.INCARNATION] = owner
+    api.objects[VM_PATH]["metadata"]["annotations"][MARK_KEY] = MARK + "/" + uid(api, ROOT)
+    assert not read(host(api), request(tpm={"persistent": True}), recorded, MARK)["root"]["present"]
+    with pytest.raises(kapi.Refused, match="under this context"):
+        reset(host(api), request(tpm={"persistent": True}), recorded, REMOVAL, STEP)
+    assert api.writes() == []
+
+
+@pytest.mark.parametrize("owner", (None, "ctx-" + "e" * 32))
+def test_root_reset_does_not_delete_the_disk_when_its_template_lacks_the_incarnation(kept, owner):
+    api, recorded = kept
+    labels = api.objects[VM_PATH]["spec"]["dataVolumeTemplates"][0]["metadata"]["labels"]
+    if owner is None:
+        labels.pop(arm.INCARNATION)
+    else:
+        labels[arm.INCARNATION] = owner
+    with pytest.raises(arm.MachineDrifted) as err:
+        reset(host(api), request(tpm={"persistent": True}), recorded, REMOVAL, STEP)
+    assert "ownership-id" in err.value.field
+    assert api.writes() == []

@@ -48,7 +48,7 @@ func pinnedImages(api.Catalog) ([]Image, error) {
 
 func plannedImages(t *testing.T, catalog api.Catalog, images Images) lifecycle.CapabilityPlan {
 	t.Helper()
-	plan, err := NewImages(nil, images).Plan(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "lab"},
+	plan, err := NewImages(nil, images).Plan(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "lab", OwnershipID: "ctx-cccccccccccccccccccccccccccccccc"},
 		State: compilation.NewState(catalog, catalog, nil), Controller: "controller"})
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))

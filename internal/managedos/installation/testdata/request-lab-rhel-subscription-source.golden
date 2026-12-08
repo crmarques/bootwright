@@ -45,6 +45,7 @@
     "block": "os-install-rhel-01",
     "context": "lab",
     "object": "rhel-01",
+    "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
     "profile": "rhel-9-8"
   },
   "installerArguments": [
@@ -99,8 +100,8 @@
     "machine": "controller"
   },
   "private": {
-    "path": "/var/lib/bootwright-hosted/lab/services/artifact-server/lab-artifacts/public/private/os/rhel-01",
-    "url": "https://192.0.2.1:8443/private/os/rhel-01"
+    "path": "/var/lib/bootwright-hosted/lab/services/artifact-server/lab-artifacts/public/private/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc",
+    "url": "https://192.0.2.1:8443/private/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc"
   },
   "registration": {
     "activationKeyRef": "rhel-key",
@@ -134,7 +135,7 @@
     "channel": "guest-agent",
     "controller": {
       "credentialsRef": "lab-bmc-credentials",
-      "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/4b4caa6e-c06f-8234-b938-c27ba93ac9a2",
+      "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/f3b9a296-a456-83f1-9b9f-a48227e38ffb",
       "tlsVerify": true,
       "trustBundleRef": "lab-bmc-tls",
       "virtualMedia": {
@@ -148,7 +149,7 @@
     "hostKeyType": "ed25519",
     "machinePort": {
       "caVariable": "controllerCA",
-      "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/4b4caa6e-c06f-8234-b938-c27ba93ac9a2",
+      "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/f3b9a296-a456-83f1-9b9f-a48227e38ffb",
       "passwordVariable": "controllerPassword",
       "pinnedSerialVariable": "pinnedSerialBase64",
       "pinnedUUIDVariable": "pinnedUUIDBase64",

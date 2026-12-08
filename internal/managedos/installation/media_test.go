@@ -48,16 +48,13 @@ func shapedOf(t *testing.T, request Request, absent []string) lifecycle.Removal 
 
 // The installer media an interrupted apply may have left follows its arm: a
 // pushing arm's removal ejects it, a libvirt Machine takes its emulated BMC
-// with it, and a bare-metal removal never reads the BMC, so it keeps the media
-// named with the exit the operator takes.
+// with it, and bare metal names only the removal of its own media.
 func TestInterruptedMediaFollowsItsArm(t *testing.T) {
-	retained := reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedNotRead,
-		Exit: "a later apply of Machine/rhel-01 ejects it and settles its trust; or eject it with the BMC's own tools"}
 	for arm, test := range map[string]struct {
 		want   reconciliation.Disposition
 		ejects bool
 	}{
-		"bare metal": {want: retained},
+		"bare metal": {want: reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}, ejects: true},
 		"libvirt":    {want: reconciliation.Disposition{}},
 		"vSphere":    {want: reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}, ejects: true},
 		"KubeVirt":   {want: reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}, ejects: true},
@@ -95,7 +92,7 @@ func TestMediaTrustIsNamedOnlyWhenTheRequestSettlesIt(t *testing.T) {
 				return effect.Class != reconciliation.EffectHostSetting
 			})
 			if test.trust == "" && len(trusts) != 0 || test.trust != "" && (len(trusts) != 1 || !strings.Contains(trusts[0].Object, test.trust) || trusts[0].Disposition.Reason != reconciliation.RetainedNotRead ||
-				!strings.Contains(trusts[0].Disposition.Exit, "Machine/rhel-01")) {
+				!strings.Contains(trusts[0].Disposition.Exit, "only when")) {
 				t.Fatalf("the trust effects %+v, want %q", trusts, test.trust)
 			}
 		})
@@ -149,6 +146,24 @@ func TestACompletedInstallNamesNoLeftoverMedia(t *testing.T) {
 	gone := shapedOf(t, pushing, []string{mediaEffects(pushing)[0].Key(), mediaEffects(pushing)[1].Key()})
 	if slices.Contains(gone.Impacts, "eject-media rhel-01") || slices.Contains(gone.Impacts, "settle-bmc-media-trust rhel-01") {
 		t.Errorf("a completed apply on a pushing arm names impacts %v", gone.Impacts)
+	}
+}
+
+func TestBareMetalMediaReadFollowsTheFrozenInverse(t *testing.T) {
+	request := armRequest(t, "bare metal")
+	execution := lifecycle.Execution{Block: registeringBlock(t, request)}
+	if readsInstallerMedia(execution, request) {
+		t.Fatal("the bare metal adapter would read media with no frozen inverse")
+	}
+	execution.Block.Inverse = &reconciliation.Inverse{Recorded: &reconciliation.Recorded{Answer: reconciliation.RecordedSkip}}
+	if !readsInstallerMedia(execution, request) {
+		t.Fatal("an interrupted install would skip its planned media read")
+	}
+	for _, effect := range mediaEffects(request) {
+		execution.Block.Inverse.Recorded.Absent = append(execution.Block.Inverse.Recorded.Absent, effect.Key())
+	}
+	if readsInstallerMedia(execution, request) {
+		t.Fatal("a completed install would read the BMC again")
 	}
 }
 

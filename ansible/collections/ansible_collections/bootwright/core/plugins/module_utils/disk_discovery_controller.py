@@ -80,12 +80,7 @@ def validate(request, digest, binding):
     if (request["controller"]["virtualMedia"]["trust"] not in ("established", "importCertificate", "disableVerification")
             or not request["private"]["url"].startswith("https://")):
         raise ValueError("discovery private media TLS")
-    parts = Path(request["private"]["path"]).parts
-    if (len(parts) != 13 or parts[:7] != ("/", "var", "lib", "bootwright-hosted", binding["context"], "services", "artifact-server")
-            or re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", parts[7]) is None
-            or parts[8:] != ("public", "private", "os", binding["machine"], "discovery")
-            or request["placement"]["connection"] != "local"):
-        raise ValueError("discovery publication path")
+    validate_publication(request, binding)
     if request["deadlineSeconds"] != 1800 or binding.get("requestDigest") != digest:
         raise ValueError("discovery binding")
     for key in ("context", "machine"):
@@ -102,6 +97,19 @@ def validate(request, digest, binding):
         or request["bootMedia"]["sha256"] != binding["mediaSHA256"]
     ):
         raise ValueError("discovery request identity")
+
+
+def validate_publication(request, binding):
+    owner = request["identity"].get("ownershipId", "")
+    parts = Path(request["private"]["path"]).parts
+    suffix = ("private", "os", "discovery", binding["machine"], owner)
+    if (not isinstance(owner, str) or re.fullmatch(r"ctx-[0-9a-f]{32}", owner) is None or len(parts) != 14
+            or parts[:7] != ("/", "var", "lib", "bootwright-hosted", binding["context"], "services", "artifact-server")
+            or re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", parts[7]) is None
+            or parts[8:] != ("public",) + suffix
+            or not request["private"]["url"].endswith("/" + "/".join(suffix))
+            or request["placement"]["connection"] != "local"):
+        raise ValueError("discovery publication path")
 
 
 class Controller:
@@ -312,20 +320,20 @@ class Controller:
                         with self.progress("publish-media"):
                             self.phase = "publication"
                             publish_image(image, destination / "discovery.iso", media.publication_bound(self.request["bootMedia"]["size"]))
-                            media.native(["/usr/bin/chcon", "--reference", str(destination.parents[4]), "--recursive", str(destination)])
+                            media.native(["/usr/bin/chcon", "--reference", str(destination.parents[5]), "--recursive", str(destination)])
                             os.fsync(self.lock)
                     finally:
                         (self.root / "discovery.iso").unlink(missing_ok=True)
 
     def publication_directories(self, destination):
         private = Path(self.request["private"]["path"])
-        suffix = ("private", "os", self.binding["machine"], "discovery")
+        suffix = ("private", "os", "discovery", self.binding["machine"], self.request["identity"]["ownershipId"])
         if (
-            not private.is_absolute() or ".." in private.parts or private.parts[-4:] != suffix
+            not private.is_absolute() or ".." in private.parts or private.parts[-len(suffix):] != suffix
             or destination.parent != private or re.fullmatch(r"[0-9a-f]{64}", destination.name) is None
         ):
             raise ValueError("discovery publication path")
-        serving = private.parents[3]
+        serving = private.parents[len(suffix) - 1]
         # Never create or chmod the serving root or its unrelated ancestors.
         records.directory(serving, False, None)
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC

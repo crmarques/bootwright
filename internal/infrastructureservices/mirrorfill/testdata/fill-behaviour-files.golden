@@ -1,22 +1,22 @@
 plan apply: err=nil definitions=1 secrets=[mirror-access-key mirror-known-hosts]
-  definition mirror-files-lab digest=ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff
+  definition mirror-files-lab digest=8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3
 {
     "id": "mirror-files-lab",
     "description": "fill the artifact mirror of lab on mirror",
     "stage": "infrastructure-services",
     "dependencies": null,
     "exclusive": [
-      "path:/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab"
+      "path:/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab/ctx-cccccccccccccccccccccccccccccccc"
     ],
     "impacts": [
-      "publish-content /var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab"
+      "publish-content /var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab/ctx-cccccccccccccccccccccccccccccccc"
     ],
     "consumes": [],
     "groups": null,
     "kind": "ArtifactServer",
     "object": "mirror",
     "implementation": "mirror-files-v1",
-    "contentDigest": "3dac3ac33068752fddf0d022458fa7ec0a0c3eb1e62f5f288985d68d8538efe4",
+    "contentDigest": "c5245a2614387ecdfa96c95df2fc10f1c5ebf4ff60ff37656a5d9f263bab2e36",
     "request": {
       "egress": {
         "noProxy": []
@@ -38,6 +38,7 @@ plan apply: err=nil definitions=1 secrets=[mirror-access-key mirror-known-hosts]
       "identity": {
         "context": "lab",
         "environment": "lab",
+        "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
         "server": "mirror"
       },
       "placement": {
@@ -49,30 +50,30 @@ plan apply: err=nil definitions=1 secrets=[mirror-access-key mirror-known-hosts]
         "privateKeyRef": "mirror-access-key",
         "user": "root"
       },
-      "root": "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab",
+      "root": "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab/ctx-cccccccccccccccccccccccccccccccc",
       "servedRoot": "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public",
       "version": "mirror-files-v1"
     }
   }
 plan destroy: err=nil definitions=1 secrets=[mirror-access-key mirror-known-hosts]
-  definition mirror-files-lab digest=ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff
+  definition mirror-files-lab digest=8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3
 {
     "id": "mirror-files-lab",
     "description": "remove the artifact mirror files of lab from mirror",
     "stage": "infrastructure-services",
     "dependencies": null,
     "exclusive": [
-      "path:/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab"
+      "path:/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab/ctx-cccccccccccccccccccccccccccccccc"
     ],
     "impacts": [
-      "remove-content /var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab"
+      "remove-content /var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab/ctx-cccccccccccccccccccccccccccccccc"
     ],
     "consumes": [],
     "groups": null,
     "kind": "ArtifactServer",
     "object": "mirror",
     "implementation": "mirror-files-v1",
-    "contentDigest": "3dac3ac33068752fddf0d022458fa7ec0a0c3eb1e62f5f288985d68d8538efe4",
+    "contentDigest": "c5245a2614387ecdfa96c95df2fc10f1c5ebf4ff60ff37656a5d9f263bab2e36",
     "request": {
       "egress": {
         "noProxy": []
@@ -94,6 +95,7 @@ plan destroy: err=nil definitions=1 secrets=[mirror-access-key mirror-known-host
       "identity": {
         "context": "lab",
         "environment": "lab",
+        "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
         "server": "mirror"
       },
       "placement": {
@@ -105,14 +107,14 @@ plan destroy: err=nil definitions=1 secrets=[mirror-access-key mirror-known-host
         "privateKeyRef": "mirror-access-key",
         "user": "root"
       },
-      "root": "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab",
+      "root": "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab/ctx-cccccccccccccccccccccccccccccccc",
       "servedRoot": "/var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public",
       "version": "mirror-files-v1"
     }
   }
 plan without state: err=mirror.planning-input-missing|mirror planning requires compiled desired state|report the message as a defect|- definitions=0 secrets=[]
 plan cancelled: err=context canceled definitions=0
-removal: "remove the artifact mirror files of lab from mirror" impacts=["remove-content /var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab"] consumes=[] err=nil
+removal: "remove the artifact mirror files of lab from mirror" impacts=["remove-content /var/lib/bootwright-hosted/lab/services/artifact-server/mirror/public/mirror/lab/ctx-cccccccccccccccccccccccccccccccc"] consumes=[] err=nil
 removal cancelled: context canceled
 removal of a broken request: records.request-unreadable|the frozen mirror files request is malformed|destroy it with the build that applied it|-
 references: [mirror-access-key mirror-known-hosts] err=nil
@@ -139,9 +141,9 @@ unresolved destroy absent beside held: true {Reason:the artifact mirror files of
 unresolved destroy other request: false {Reason: Remedy:}
 unresolved destroy garbage: false
 unresolved destroy broken request: false
-apply complete changed: outcome=changed evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-  run mirror-files-v1 apply var=bootwright_mirror_files deadline=35m0s canonical=69d80d1ee52e machine=mirror materials=[id/identity/private-key/mirror-access-key known_hosts/knownHosts/value/mirror-known-hosts] material=[] refusals=file-digest-mismatch=mirror.digest-mismatch|a publisher served a client file for the artifact mirror on mirror whose SHA-256 is not the one this build pins, so it was not published|verify the publisher and the route from mirror to it, then run bootwright apply --context lab|ArtifactServer/mirror // file-unreachable=mirror.origin-unreachable|Machine/mirror could not fetch a client file for the artifact mirror from its publisher or write it on its own storage, so it was not published|check that mirror reaches the publishers bootwright render acquisitions --context lab names and that the storage under the mirror's served root has room, then run bootwright apply --context lab|ArtifactServer/mirror
-apply complete unchanged: outcome=unchanged evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
+apply complete changed: outcome=changed evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+  run mirror-files-v1 apply var=bootwright_mirror_files deadline=35m0s canonical=0cba92a53d9c machine=mirror materials=[id/identity/private-key/mirror-access-key known_hosts/knownHosts/value/mirror-known-hosts] material=[] refusals=file-digest-mismatch=mirror.digest-mismatch|a publisher served a client file for the artifact mirror on mirror whose SHA-256 is not the one this build pins, so it was not published|verify the publisher and the route from mirror to it, then run bootwright apply --context lab|ArtifactServer/mirror // file-unreachable=mirror.origin-unreachable|Machine/mirror could not fetch a client file for the artifact mirror from its publisher or write it on its own storage, so it was not published|check that mirror reaches the publishers bootwright render acquisitions --context lab names and that the storage under the mirror's served root has room, then run bootwright apply --context lab|ArtifactServer/mirror
+apply complete unchanged: outcome=unchanged evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
 apply complete failed: outcome=unknown evidence= err=mirror.adapter-unproved|the mirror files adapter did not prove its postcondition|repeat the operation, which observes the mirror again|-
 apply empty changed: outcome=unknown evidence= err=mirror.adapter-unproved|the mirror files adapter did not prove its postcondition|repeat the operation, which observes the mirror again|-
 apply empty unchanged: outcome=unknown evidence= err=mirror.adapter-unproved|the mirror files adapter did not prove its postcondition|repeat the operation, which observes the mirror again|-
@@ -171,7 +173,7 @@ apply foreign block kind: outcome=failed evidence= err=mirror.request-invalid|th
 apply undecodable request: outcome=failed evidence= err=records.request-unreadable|the frozen mirror files request is malformed|destroy it with the build that applied it|-
 apply empty execution: outcome=failed evidence= err=records.request-unreadable|the frozen mirror files request is malformed|destroy it with the build that applied it|-
 destroy complete changed: outcome=unknown evidence= err=mirror.adapter-unproved|the mirror files adapter did not prove its postcondition|repeat the operation, which observes the mirror again|-
-  run mirror-files-v1 destroy var=bootwright_mirror_files deadline=35m0s canonical=69d80d1ee52e machine=mirror materials=[id/identity/private-key/mirror-access-key known_hosts/knownHosts/value/mirror-known-hosts] material=[] refusals=
+  run mirror-files-v1 destroy var=bootwright_mirror_files deadline=35m0s canonical=0cba92a53d9c machine=mirror materials=[id/identity/private-key/mirror-access-key known_hosts/knownHosts/value/mirror-known-hosts] material=[] refusals=
 destroy complete unchanged: outcome=unknown evidence= err=mirror.adapter-unproved|the mirror files adapter did not prove its postcondition|repeat the operation, which observes the mirror again|-
 destroy complete failed: outcome=unknown evidence= err=mirror.adapter-unproved|the mirror files adapter did not prove its postcondition|repeat the operation, which observes the mirror again|-
 destroy empty changed: outcome=unknown evidence= err=mirror.adapter-unproved|the mirror files adapter did not prove its postcondition|repeat the operation, which observes the mirror again|-
@@ -201,25 +203,25 @@ destroy foreign block object: outcome=failed evidence= err=mirror.request-invali
 destroy foreign block kind: outcome=failed evidence= err=mirror.request-invalid|the mirror files request does not match its frozen block identity|destroy it with the build that applied it|-
 destroy undecodable request: outcome=failed evidence= err=records.request-unreadable|the frozen mirror files request is malformed|destroy it with the build that applied it|-
 destroy empty execution: outcome=failed evidence= err=records.request-unreadable|the frozen mirror files request is malformed|destroy it with the build that applied it|-
-observe complete changed: effect=completed evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-  run mirror-files-v1 observe var=bootwright_mirror_files deadline=35m0s canonical=69d80d1ee52e machine=mirror materials=[id/identity/private-key/mirror-access-key known_hosts/knownHosts/value/mirror-known-hosts] material=[] refusals=
-observe complete unchanged: effect=completed evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe complete failed: effect=completed evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe empty changed: effect=no-effect evidence={"absent":true,"files":[],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe empty unchanged: effect=no-effect evidence={"absent":true,"files":[],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe empty failed: effect=no-effect evidence={"absent":true,"files":[],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe released changed: effect=no-effect evidence={"absent":true,"files":[],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe released unchanged: effect=no-effect evidence={"absent":true,"files":[],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe released failed: effect=no-effect evidence={"absent":true,"files":[],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe partial changed: effect=partial evidence={"absent":false,"files":[{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe partial unchanged: effect=partial evidence={"absent":false,"files":[{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe partial failed: effect=partial evidence={"absent":false,"files":[{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe foreign changed: effect=unknown evidence={"absent":false,"files":[{"path":"foreign/v1/file","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe foreign unchanged: effect=unknown evidence={"absent":false,"files":[{"path":"foreign/v1/file","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe foreign failed: effect=unknown evidence={"absent":false,"files":[{"path":"foreign/v1/file","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe absent beside held changed: effect=unknown evidence={"absent":true,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe absent beside held unchanged: effect=unknown evidence={"absent":true,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe absent beside held failed: effect=unknown evidence={"absent":true,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
+observe complete changed: effect=completed evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+  run mirror-files-v1 observe var=bootwright_mirror_files deadline=35m0s canonical=0cba92a53d9c machine=mirror materials=[id/identity/private-key/mirror-access-key known_hosts/knownHosts/value/mirror-known-hosts] material=[] refusals=
+observe complete unchanged: effect=completed evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe complete failed: effect=completed evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe empty changed: effect=no-effect evidence={"absent":true,"files":[],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe empty unchanged: effect=no-effect evidence={"absent":true,"files":[],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe empty failed: effect=no-effect evidence={"absent":true,"files":[],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe released changed: effect=no-effect evidence={"absent":true,"files":[],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe released unchanged: effect=no-effect evidence={"absent":true,"files":[],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe released failed: effect=no-effect evidence={"absent":true,"files":[],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe partial changed: effect=partial evidence={"absent":false,"files":[{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe partial unchanged: effect=partial evidence={"absent":false,"files":[{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe partial failed: effect=partial evidence={"absent":false,"files":[{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe foreign changed: effect=unknown evidence={"absent":false,"files":[{"path":"foreign/v1/file","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe foreign unchanged: effect=unknown evidence={"absent":false,"files":[{"path":"foreign/v1/file","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe foreign failed: effect=unknown evidence={"absent":false,"files":[{"path":"foreign/v1/file","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe absent beside held changed: effect=unknown evidence={"absent":true,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe absent beside held unchanged: effect=unknown evidence={"absent":true,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe absent beside held failed: effect=unknown evidence={"absent":true,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
 observe other request changed: effect=unknown evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"other","version":"mirror-files-evidence-v1"} err=nil
 observe other request unchanged: effect=unknown evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"other","version":"mirror-files-evidence-v1"} err=nil
 observe other request failed: effect=unknown evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"other","version":"mirror-files-evidence-v1"} err=nil
@@ -232,25 +234,25 @@ observe foreign block object: effect=unknown evidence= err=mirror.request-invali
 observe foreign block kind: effect=unknown evidence= err=mirror.request-invalid|the mirror files request does not match its frozen block identity|destroy it with the build that applied it|-
 observe undecodable request: effect=unknown evidence= err=records.request-unreadable|the frozen mirror files request is malformed|destroy it with the build that applied it|-
 observe empty execution: effect=unknown evidence= err=records.request-unreadable|the frozen mirror files request is malformed|destroy it with the build that applied it|-
-observe removal complete changed: effect=no-effect evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-  run mirror-files-v1 observe var=bootwright_mirror_files deadline=35m0s canonical=69d80d1ee52e machine=mirror materials=[id/identity/private-key/mirror-access-key known_hosts/knownHosts/value/mirror-known-hosts] material=[] refusals=
-observe removal complete unchanged: effect=no-effect evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal complete failed: effect=no-effect evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal empty changed: effect=completed evidence={"absent":true,"files":[],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal empty unchanged: effect=completed evidence={"absent":true,"files":[],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal empty failed: effect=completed evidence={"absent":true,"files":[],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal released changed: effect=completed evidence={"absent":true,"files":[],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal released unchanged: effect=completed evidence={"absent":true,"files":[],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal released failed: effect=completed evidence={"absent":true,"files":[],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal partial changed: effect=partial evidence={"absent":false,"files":[{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal partial unchanged: effect=partial evidence={"absent":false,"files":[{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal partial failed: effect=partial evidence={"absent":false,"files":[{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal foreign changed: effect=unknown evidence={"absent":false,"files":[{"path":"foreign/v1/file","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal foreign unchanged: effect=unknown evidence={"absent":false,"files":[{"path":"foreign/v1/file","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal foreign failed: effect=unknown evidence={"absent":false,"files":[{"path":"foreign/v1/file","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal absent beside held changed: effect=unknown evidence={"absent":true,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal absent beside held unchanged: effect=unknown evidence={"absent":true,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
-observe removal absent beside held failed: effect=unknown evidence={"absent":true,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true}],"postcondition":false,"request":"ab2813f08027f71e6a73ed3cc2ea304f81cce3656f6b9cda1778e97f935ff3ff","version":"mirror-files-evidence-v1"} err=nil
+observe removal complete changed: effect=no-effect evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+  run mirror-files-v1 observe var=bootwright_mirror_files deadline=35m0s canonical=0cba92a53d9c machine=mirror materials=[id/identity/private-key/mirror-access-key known_hosts/knownHosts/value/mirror-known-hosts] material=[] refusals=
+observe removal complete unchanged: effect=no-effect evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal complete failed: effect=no-effect evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal empty changed: effect=completed evidence={"absent":true,"files":[],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal empty unchanged: effect=completed evidence={"absent":true,"files":[],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal empty failed: effect=completed evidence={"absent":true,"files":[],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal released changed: effect=completed evidence={"absent":true,"files":[],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal released unchanged: effect=completed evidence={"absent":true,"files":[],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal released failed: effect=completed evidence={"absent":true,"files":[],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal partial changed: effect=partial evidence={"absent":false,"files":[{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal partial unchanged: effect=partial evidence={"absent":false,"files":[{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal partial failed: effect=partial evidence={"absent":false,"files":[{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal foreign changed: effect=unknown evidence={"absent":false,"files":[{"path":"foreign/v1/file","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal foreign unchanged: effect=unknown evidence={"absent":false,"files":[{"path":"foreign/v1/file","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal foreign failed: effect=unknown evidence={"absent":false,"files":[{"path":"foreign/v1/file","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal absent beside held changed: effect=unknown evidence={"absent":true,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal absent beside held unchanged: effect=unknown evidence={"absent":true,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
+observe removal absent beside held failed: effect=unknown evidence={"absent":true,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true}],"postcondition":false,"request":"8ee9d0a0e5f27580d5b6c1036db9bd6a67927c774e2e5a8011bfc3e832ec38b3","version":"mirror-files-evidence-v1"} err=nil
 observe removal other request changed: effect=unknown evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"other","version":"mirror-files-evidence-v1"} err=nil
 observe removal other request unchanged: effect=unknown evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"other","version":"mirror-files-evidence-v1"} err=nil
 observe removal other request failed: effect=unknown evidence={"absent":false,"files":[{"path":"helm/v4.3.1/helm-v4.3.1-linux-amd64.tar.gz","verified":true},{"path":"kubectl/v1.37.2/kubectl","verified":true}],"postcondition":true,"request":"other","version":"mirror-files-evidence-v1"} err=nil

@@ -217,7 +217,8 @@ def test_the_managed_os_installation_sets_and_settles_the_frozen_trust(lookups, 
     driven = port_calls("managedos_install_anaconda")
     inserts = [arguments for _name, entry, arguments in driven if entry == "media_insert"]
     ejects = [(name, arguments) for name, entry, arguments in driven if entry == "media_eject"]
-    assert len(inserts) == 1 and sorted(name for name, _arguments in ejects) == ["apply.yml", "await.yml", "destroy.yml"]
+    assert len(inserts) == 1 and sorted(name for name, _arguments in ejects) == ["apply.yml", "await.yml", "destroy.yml", "destroy.yml"]
+    assert len([request for name, request in ejects if name == "destroy.yml" and "'installation':" in request]) == 1
     served = tmp_path / "artifact-ca"
     served.write_text("SERVED CERTIFICATE\n")
     for trust, enable, restore, remove, material, certificate in (
@@ -230,11 +231,24 @@ def test_the_managed_os_installation_sets_and_settles_the_frozen_trust(lookups, 
         variables = dict(defaults("managedos_install_anaconda"), **{
             "bootwright_run_scratch": "/run/private",
             "bootwright_os_install_material": {"controllerUser": "/run/user", "controllerPassword": "/run/password", **material},
-            "bootwright_os_install_request": {"target": {"physical": True, "machinePort": {
-                "endpoint": "https://bmc.example.test/redfish/v1/Systems/1", "verify": True, "userVariable": "controllerUser",
-                "passwordVariable": "controllerPassword"}, "controller": {
-                "endpoint": "https://bmc.example.test/redfish/v1/Systems/1", "tlsVerify": True, "virtualMedia": {
-                    "trust": trust, "enableVerification": enable, "restoreVerification": restore, "removeCertificate": remove}}}},
+            "bootwright_os_install_request": {
+                "identity": {"object": "node", "ownershipId": "ctx-" + "1" * 32},
+                "image": {"url": "https://artifacts.example.test/owned.iso"},
+                "target": {
+                    "physical": True,
+                    "machinePort": {
+                        "endpoint": "https://bmc.example.test/redfish/v1/Systems/1", "verify": True,
+                        "userVariable": "controllerUser", "passwordVariable": "controllerPassword",
+                    },
+                    "controller": {
+                        "endpoint": "https://bmc.example.test/redfish/v1/Systems/1", "tlsVerify": True,
+                        "virtualMedia": {
+                            "trust": trust, "enableVerification": enable,
+                            "restoreVerification": restore, "removeCertificate": remove,
+                        },
+                    },
+                },
+            },
         })
         rendering = Templar(loader=LOADER, variables=variables)
         inserted = rendering.template(inserts[0])

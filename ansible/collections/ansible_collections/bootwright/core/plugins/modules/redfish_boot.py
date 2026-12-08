@@ -80,6 +80,7 @@ options:
     choices:
       - insert
       - eject
+      - eject-installation
       - boot
       - power-on
       - power-off
@@ -89,6 +90,26 @@ options:
     description: The media URL to insert.
     type: str
     required: false
+  installation:
+    description: Frozen publication proof. Required for C(eject-installation) and forbidden otherwise.
+    type: dict
+    suboptions:
+      publication:
+        description: Exact public image URL or private publication parent.
+        type: str
+        required: true
+      machine:
+        description: Frozen Machine name.
+        type: str
+        required: true
+      owner:
+        description: Frozen context incarnation.
+        type: str
+        required: true
+      private:
+        description: Whether the image is in a minted child of the publication parent.
+        type: bool
+        default: false
   target:
     description: The one-time boot device a boot operation selects.
     type: str
@@ -241,6 +262,7 @@ RESETS = {"power-on": ("On", "On"), "power-off": ("ForceOff", "Off"), "shutdown"
 # Every operation, each of which may change the machine.
 RESTART_CONTROLLER = "restart-controller"
 DRIVES = ("insert", "eject", "boot", RESTART_CONTROLLER) + tuple(RESETS)
+EJECT_INSTALLATION = "eject-installation"
 TRUSTS = (redfish_control.TRUST_ESTABLISHED, redfish_control.TRUST_IMPORT, redfish_control.TRUST_DISABLED)
 
 
@@ -255,7 +277,13 @@ def main():
             "endpoint": {"type": "str", "required": True},
             "user": {"type": "str", "required": True},
             "password": {"type": "str", "required": True, "no_log": True},
-            "operation": {"type": "str", "required": True, "choices": list(DRIVES)},
+            "operation": {"type": "str", "required": True, "choices": [*DRIVES, EJECT_INSTALLATION]},
+            "installation": {"type": "dict", "options": {
+                "publication": {"type": "str", "required": True, "no_log": True},
+                "machine": {"type": "str", "required": True},
+                "owner": {"type": "str", "required": True},
+                "private": {"type": "bool", "default": False},
+            }},
             "image": {"type": "str", "required": False},
             "target": {"type": "str", "default": "Cd", "choices": ["Cd", "Hdd"]},
             "attempts": {"type": "int", "default": 60},
@@ -275,6 +303,12 @@ def main():
     operation = params["operation"]
     attempts = max(1, min(int(params["attempts"]), MAX_ATTEMPTS))
     try:
+        installation = params.get("installation")
+        if operation == EJECT_INSTALLATION:
+            if not installation or not params.get("expected_macs"):
+                raise redfish_control.ControllerError("an installation eject needs its publication and a physical target proof")
+        elif installation is not None:
+            raise redfish_control.ControllerError("installation ownership applies only to an installation eject")
         client = redfish_control.Client(params["endpoint"], params["user"], params["password"],
                                         verify=bool(params["verify"]), ca_data=params["ca_data"] or "", verification=params.get("verification") or "")
         if params.get("expected_macs") is not None:
@@ -283,16 +317,22 @@ def main():
             client.prove_write(*client.write_proof)
         elif params.get("require_off"):
             raise redfish_control.ControllerError("a powered-off write requires a physical target proof")
-        changed, power, media = drive(
-            client, operation, attempts, params["image"] or "", params["target"], trust=params["trust"],
-            certificate=params["certificate"] or "", restore_verification=bool(params["restore_verification"]),
-            remove_certificate=bool(params["remove_certificate"]), private_delivery=bool(params["private_delivery"]),
-            enable_verification=bool(params["enable_verification"]), allow_continuous=bool(params.get("allow_continuous")),
-            pins=(params.get("pinned_uuid_base64") or "", params.get("pinned_serial_base64") or ""))
+        if operation == EJECT_INSTALLATION:
+            changed, state, origin = client.eject_installation(
+                **installation, certificate=params["certificate"] or "",
+                restore_verification=bool(params["restore_verification"]), remove_certificate=bool(params["remove_certificate"]))
+            result = {"changed": changed, "power": client.last_power, "media": "", "media_state": state, "media_origin": origin}
+        else:
+            changed, power, media = drive(
+                client, operation, attempts, params["image"] or "", params["target"], trust=params["trust"],
+                certificate=params["certificate"] or "", restore_verification=bool(params["restore_verification"]),
+                remove_certificate=bool(params["remove_certificate"]), private_delivery=bool(params["private_delivery"]),
+                enable_verification=bool(params["enable_verification"]), allow_continuous=bool(params.get("allow_continuous")),
+                pins=(params.get("pinned_uuid_base64") or "", params.get("pinned_serial_base64") or ""))
+            result = {"changed": changed, "power": power, "media": media}
     except redfish_control.ControllerError as failure:
         module.fail_json(msg="the management controller did not complete %s: %s" % (operation, failure), transport_fault=failure.fault)
     else:
-        result = {"changed": changed, "power": power, "media": media}
         if client.last_trust_slot is not None:
             result["certificate_slot"] = client.last_trust_slot
         module.exit_json(**result)

@@ -76,6 +76,7 @@ func (c HostCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 	plan := lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{}}
 	digest := HostContentDigest()
 	for _, request := range requests {
+		request.Identity.OwnershipID = input.Context.OwnershipID
 		canonical, err := request.Canonical()
 		if err != nil {
 			return lifecycle.CapabilityPlan{}, err
@@ -290,7 +291,14 @@ func (c HostCapability) prepare(ctx context.Context, execution lifecycle.Executi
 	if c.runner == nil {
 		return HostRequest{}, kubevirtUnconfigured.Fail("the KubeVirt provider adapter is not configured", "")
 	}
-	return DecodeHostRequest(execution.Block.Request)
+	request, err := DecodeHostRequest(execution.Block.Request)
+	if err != nil {
+		return HostRequest{}, err
+	}
+	if !reconciliation.ValidContextOwnershipID(request.Identity.OwnershipID) {
+		return HostRequest{}, kubevirtContextInvalid.Fail("the frozen KubeVirt request has no valid context ownership ID", "")
+	}
+	return request, nil
 }
 
 func (c HostCapability) prove(ctx context.Context, execution lifecycle.Execution, operation string, request HostRequest) (lifecycle.RunResult, error) {
@@ -378,6 +386,7 @@ func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 	plan := lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{}}
 	digest := MachineContentDigest()
 	for _, request := range requests {
+		request.Identity.OwnershipID = input.Context.OwnershipID
 		canonical, err := request.Canonical()
 		if err != nil {
 			return lifecycle.CapabilityPlan{}, err
@@ -556,7 +565,14 @@ func (c MachineCapability) prepare(ctx context.Context, execution lifecycle.Exec
 	if c.runner == nil {
 		return MachineRequest{}, kubevirtUnconfigured.Fail("the KubeVirt machine adapter is not configured", "")
 	}
-	return DecodeMachineRequest(execution.Block.Request)
+	request, err := DecodeMachineRequest(execution.Block.Request)
+	if err != nil {
+		return MachineRequest{}, err
+	}
+	if !reconciliation.ValidContextOwnershipID(request.Identity.OwnershipID) {
+		return MachineRequest{}, kubevirtOwnershipUnavailable.Fail("the frozen KubeVirt request has no valid context ownership ID", "")
+	}
+	return request, nil
 }
 
 // proof is what the machine adapter takes from its provider's proof: the

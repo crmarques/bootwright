@@ -3,6 +3,7 @@
   ansible.builtin.assert:
     that:
       - bootwright_os_install_request.version == 'os-install-anaconda-v1'
+      - bootwright_os_install_request.identity.ownershipId is match('^ctx-[0-9a-f]{32}$(?!\n)')
       - bootwright_os_install_request.identity.context is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
       - bootwright_os_install_request.identity.object is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
       - managedos_install_anaconda_work == '/var/lib/bootwright-hosted/'
@@ -28,6 +29,9 @@
   bootwright.core.managedos_install_protocol:
     phase: loaded
   no_log: true
+
+- name: Prove this installation's existing publication directories
+  ansible.builtin.include_tasks: publication_proofs.yml
 
 - name: Prove each existing hosted ancestor of this Machine's work area
   bootwright.core.hosted_area:
@@ -267,6 +271,40 @@
     status: running
   no_log: true
 
+- name: Eject only the bare metal installer media this context published
+  when: bootwright_os_install_values.settleInstallerMedia | default(false) | bool
+  block:
+    - name: Read the BMC and release only matching installer media
+      ansible.builtin.include_role:
+        name: bootwright.core.substrate_machine
+        tasks_from: media_eject
+      vars:
+        bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+        bootwright_machine_port: >-
+          {{ managedos_install_anaconda_port_access | combine({
+             'restore_verification': managedos_install_anaconda_media_trust.restoreVerification,
+             'remove_certificate': managedos_install_anaconda_media_trust.removeCertificate,
+             'certificate': bootwright_os_install_material.artifactCertificate | default(''),
+             'installation': {'publication': (bootwright_os_install_request.private.url
+               if bootwright_os_install_request.private is defined else bootwright_os_install_request.image.url),
+               'machine': bootwright_os_install_request.identity.object, 'owner': bootwright_os_install_request.identity.ownershipId,
+               'private': bootwright_os_install_request.private is defined}}) }}
+
+    - name: Require a read that distinguishes the installer media from foreign media
+      ansible.builtin.assert:
+        that:
+          - substrate_machine_port_result.msg is not defined
+          - substrate_machine_port_result.media_state | default('unknown') in ['none', 'foreign']
+        fail_msg: the BMC did not prove that this installation's media was absent or left untouched because it was foreign
+        quiet: true
+
+    - name: Keep only the bounded media result
+      ansible.builtin.set_fact:
+        managedos_install_anaconda_retired_media: '{{ substrate_machine_port_result.media_state }}'
+        managedos_install_anaconda_media_origin: '{{ substrate_machine_port_result.media_origin | default("") }}'
+        managedos_install_anaconda_retired_media_changed: '{{ substrate_machine_port_result.changed | default(false) | bool }}'
+      no_log: true
+
 - name: Observe what this installation published before removing it
   bootwright.core.managedos_install_inspect:
     request: '{{ bootwright_os_install_request }}'
@@ -277,15 +315,19 @@
 # A delivered-key Machine's image is beneath its private subtree, which the
 # removal of that subtree below takes back with it.
 - name: Remove the subtree this installation owns beneath the served root
-  ansible.builtin.file:
-    path: '{{ managedos_install_anaconda_image_dir }}'
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_os_install_request }}'
+    creator: '{{ bootwright_os_install_values.creator }}'
+    kind: installer-public
     state: absent
   when: bootwright_os_install_request.image is defined
   register: managedos_install_anaconda_image_removed
 
 - name: Remove the private subtree this block owns
-  ansible.builtin.file:
-    path: '{{ managedos_install_anaconda_private_root }}'
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_os_install_request }}'
+    creator: '{{ bootwright_os_install_values.creator }}'
+    kind: installer-private
     state: absent
   when: managedos_install_anaconda_delivers_private | bool
   register: managedos_install_anaconda_private_removed
@@ -317,8 +359,10 @@
   when: bootwright_os_install_request.target.machinePort.mediaVolume is defined
 
 - name: Remove the work area an interrupted attempt left
-  ansible.builtin.file:
-    path: '{{ managedos_install_anaconda_work }}'
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_os_install_request }}'
+    creator: '{{ bootwright_os_install_values.creator }}'
+    kind: installer-work
     state: absent
   register: managedos_install_anaconda_work_removed
 
@@ -372,11 +416,14 @@
              or managedos_install_anaconda_private_removed is changed
              or managedos_install_anaconda_work_removed is changed
              or managedos_install_anaconda_parents is changed
+             or (managedos_install_anaconda_retired_media_changed | default(false) | bool)
              or (managedos_install_anaconda_unregistration_result.registration.changed | default(false) | bool))
          else 'unchanged' }}
     digest: '{{ bootwright_os_install_digest }}'
     observation: '{{ managedos_install_anaconda_after.observation }}'
     removed: true
+    retiredMedia: '{{ managedos_install_anaconda_retired_media | default(omit) }}'
+    mediaOrigin: '{{ managedos_install_anaconda_media_origin | default(omit) }}'
     registration: '{{ managedos_install_anaconda_registration | default({}) }}'
     requires: '{{ bootwright_os_install_request.requires }}'
     unregisters: '{{ managedos_install_anaconda_unregisters | bool }}'

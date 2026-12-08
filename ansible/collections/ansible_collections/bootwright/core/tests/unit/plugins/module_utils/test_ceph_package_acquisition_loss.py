@@ -28,7 +28,7 @@ from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.test_ce
 
 MIRROR = "https://mirror-7.private.example.test:8443/internal/ceph-9"
 KEY = "https://mirror-7.private.example.test:8443/internal/keys/RPM-GPG-KEY-IBM-CEPH"
-TREE = "https://192.0.2.10:8443/os/rhel/tree"
+TREE = "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree"
 CLOSED = "Remote end closed connection without response"
 
 

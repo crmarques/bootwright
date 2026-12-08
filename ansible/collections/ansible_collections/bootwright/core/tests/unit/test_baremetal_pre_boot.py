@@ -317,7 +317,8 @@ def test_guarded_installer_records_handoff_after_proof_and_before_insert():
     recover = next(index for index, task in enumerate(apply)
                    if task.get("ansible.builtin.include_tasks") == "guard_handoff.yml")
     clear = next(index for index, task in enumerate(apply)
-                 if task["name"] == "Clear the work area an interrupted attempt left")
+                 if task.get("bootwright.core.hosted_publication_owner", {}).get("state") == "rebuilt"
+                 and task["bootwright.core.hosted_publication_owner"]["kind"] == "installer-work")
     assert recover < clear
 
 

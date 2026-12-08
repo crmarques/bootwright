@@ -1,5 +1,5 @@
 implementation: os-disk-discovery-v1
-content-digest: c486dd025e43ee3fc0882d0dc706b6c0fa35cecc7ac8a9c5497b49c45f18be6e
+content-digest: 903d47ea16760dcdbdd4728466af8db43d03a713fd03a2bbe99b0ea76e14bc42
 request-version: os-disk-discovery-v1
 automation-formats: none
 mark-formats: none
@@ -9,8 +9,10 @@ effect-pins:
   bmc-drive-inventory-or-minimal-ram-boot-pinned-ssh-bmc-poweroff-agent-root-v1
   verified-media-default
   agent-preflight-per-machine-media-trust
+  owned-installer-publication
 request-identity:
   identity.context
+  identity.ownershipId
   identity.object
   identity.block
   agent.cluster
@@ -44,6 +46,7 @@ request-schema:
   identity.block string
   identity.context string
   identity.object string
+  identity.ownershipId string
   identity.profile string
   interfaces []struct installation.Interface
   interfaces[].macAddress string

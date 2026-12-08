@@ -46,7 +46,7 @@ type fill[R, E any] struct {
 	variable       string
 	quiescent      string
 
-	requests    func(catalog api.Catalog, controllerMachine, contextName string) ([]R, error)
+	requests    func(catalog api.Catalog, controllerMachine, contextName, ownershipID string) ([]R, error)
 	decode      func([]byte) (R, error)
 	canonical   func(R) ([]byte, error)
 	object      func(R) string
@@ -85,7 +85,7 @@ func (c fill[R, E]) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 	if input.State == nil {
 		return plan, mirrorPlanningInputMissing.Fail("mirror planning requires compiled desired state", "")
 	}
-	requests, err := c.requests(input.State.Effective(), input.Controller, input.Context.Name)
+	requests, err := c.requests(input.State.Effective(), input.Controller, input.Context.Name, input.Context.OwnershipID)
 	if err != nil {
 		return plan, err
 	}
@@ -172,7 +172,7 @@ func (c fill[R, E]) run(ctx context.Context, execution lifecycle.Execution, oper
 	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: c.implementation,
 		Operation: operation, Variable: c.variable, Canonical: canonical, Placement: placement,
-		Materials: materials, PublicFiles: publicFiles, Refusals: refusals, TransportRefusals: c.transportRefusals, Deadline: c.deadline(request),
+		Materials: materials, Values: map[string]string{"creator": execution.ApplyOperation}, PublicFiles: publicFiles, Refusals: refusals, TransportRefusals: c.transportRefusals, Deadline: c.deadline(request),
 	}))
 	return result, request, err
 }

@@ -1,14 +1,15 @@
 implementation: os-package-tree-v1
-content-digest: 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
+content-digest: 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
 request-version: os-package-tree-v1
 automation-formats: none
 mark-formats: none
 proof-ids: .bootwright-tree-identity, /.bootwright-tree-identity
 fixed-places: none
 effect-pins:
-  none
+  owned-tree-publication
 request-identity:
   identity.context
+  identity.ownershipId
   identity.profile
   media.name
   publication.path
@@ -17,6 +18,7 @@ request-schema:
   area []string
   identity struct installation.TreeIdentity
   identity.context string
+  identity.ownershipId string
   identity.profile string
   media struct installation.Media
   media.name string

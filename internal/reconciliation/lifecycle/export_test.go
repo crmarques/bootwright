@@ -33,6 +33,7 @@ func NewJourneyWorkspace(host evidence.InstalledHostIdentity) (Workspace, string
 
 // JourneyContext is the one context every journey double holds.
 const JourneyContext = testContextName
+const JourneyOwnershipID = "ctx-cccccccccccccccccccccccccccccccc"
 
 // CapabilityJourney is the engine over the journey double's one context,
 // planning exactly plan through one production capability, so a journey can
@@ -40,6 +41,13 @@ const JourneyContext = testContextName
 type CapabilityJourney struct {
 	Service Service
 	harness *harness
+}
+
+// WithContextOwnership uses the same synthetic incarnation as the journey's
+// operation store when the tested provider requires an explicit ownership ID.
+func (j *CapabilityJourney) WithContextOwnership() *CapabilityJourney {
+	j.harness.workspace.ownershipID = JourneyOwnershipID
+	return j
 }
 
 func NewCapabilityJourney(t *testing.T, capability Capability, binding CapabilityBinding, plan CapabilityPlan) *CapabilityJourney {

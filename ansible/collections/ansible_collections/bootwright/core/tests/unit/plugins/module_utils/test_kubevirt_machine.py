@@ -211,9 +211,12 @@ def client(api):
     return kapi.Client({"server": "https://api.host.example.test:6443", "ca": CA, "token": "t"}, transport=api)
 
 
+CONTEXT_OWNER = "ctx-" + "c" * 32
+
+
 def request(**extra):
     value = {
-        "cpu": 4, "diskGiB": 120, "identity": {"block": "machine-master-0", "context": "lab", "object": "master-0"},
+        "cpu": 4, "diskGiB": 120, "identity": {"block": "machine-master-0", "context": "lab", "object": "master-0", "ownershipId": CONTEXT_OWNER},
         "interfaces": [{"macAddress": "52:54:00:25:10:e0", "name": "enp1s0", "network": "guest-l2"}],
         "kubeconfigRef": "host-kubeconfig", "mediaVolume": VM + "-media", "memoryMiB": 16384, "name": VM, "namespace": "guests",
         "placement": {"connection": "local", "machine": "controller"}, "provider": "lab-kubevirt", "rootVolume": VM + "-root",
@@ -258,8 +261,8 @@ def test_apply_creates_the_frozen_virtual_machine_once_and_records_its_uid():
     assert spec["domain"]["devices"]["disks"][0] == {"name": "root", "bootOrder": 1, "disk": {"bus": "virtio"}}
     template = vm["spec"]["dataVolumeTemplates"][0]
     assert template["metadata"]["annotations"][arm.BIND] == "true" and "accessModes" not in json.dumps(template["spec"])
-    assert vm["metadata"]["labels"] == arm.labels("lab", "master-0") and arm.derives(vm, VM)
-    assert vm["metadata"]["annotations"][arm.OWNER] == arm.mark("op-1", "machine-master-0", "VirtualMachine", "guests", VM)
+    assert vm["metadata"]["labels"] == arm.machine_labels(request()["identity"]) and arm.derives(vm, VM)
+    assert vm["metadata"]["annotations"][arm.OWNER] == arm.machine_mark("op-1", "machine-master-0", "VirtualMachine", "guests", VM, CONTEXT_OWNER)
     assert {"basis": "created", "kind": "VirtualMachine", "name": VM, "uid": vm["metadata"]["uid"]} in evidence["receipts"]
     again, replay = arm.apply(host(api), request(), context(evidence["receipts"]))
     assert not again and replay["owned"] and [m for m, p in api.requests if m == "POST" and "virtualmachines" in p] == ["POST"]
@@ -375,7 +378,7 @@ def test_each_unanswered_read_leaves_the_postcondition_unproved(path):
 def test_removal_proves_every_owned_object_and_claim_absent():
     api = FakeAPI()
     ignored_changed, applied = arm.apply(host(api), request(), context())
-    media = {"name": VM + "-media", "labels": arm.labels("lab", "master-0"),
+    media = {"name": VM + "-media", "labels": arm.machine_labels(request()["identity"]),
              "ownerReferences": [{"uid": api.objects[VM_PATH]["metadata"]["uid"]}]}
     api.create("/apis/cdi.kubevirt.io/v1beta1/namespaces/guests/datavolumes",
                {"apiVersion": "cdi.kubevirt.io/v1beta1", "kind": "DataVolume", "metadata": media})
@@ -637,7 +640,7 @@ def test_admission_requires_not_found_for_each_exact_named_object_and_only_reads
     h.client.transport = transport
     assert arm.observe_power(h, request())["absent"]
     live = {"apiVersion": "kubevirt.io/v1", "kind": "VirtualMachine",
-            "metadata": {"namespace": "guests", "name": VM, "uid": "one", "labels": arm.labels("lab", "master-0")},
+            "metadata": {"namespace": "guests", "name": VM, "uid": "one", "labels": arm.machine_labels(request()["identity"])},
             "spec": {"runStrategy": "Manual"}}
     api.put(h.vm(VM), live)
     off = arm.observe_power(h, request())
@@ -999,3 +1002,57 @@ def test_an_upload_waits_for_the_claim_an_earlier_upload_left():
     with pytest.raises(kapi.Refused, match="PersistentVolumeClaim guests/" + VM + "-media of an earlier upload still exists"):
         arm.upload_volume(pinned(api), VM, VM + "-media", "digest-1", 1)
     assert not [p for m, p in api.requests if m != "GET"]
+
+
+def test_same_name_vm_from_a_previous_incarnation_refuses_without_mutation():
+    api = FakeAPI()
+    first = request()
+    changed, applied = arm.apply(host(api), first, context())
+    assert changed
+    current = request(identity=dict(first["identity"], ownershipId="ctx-" + "d" * 32))
+    before = list(api.requests)
+    assert arm.observe(host(api), current, context(receipts=applied["receipts"]))["foreign"]
+    with pytest.raises(kapi.Refused, match="not this context"):
+        arm.apply(host(api), current, context(receipts=applied["receipts"]))
+    with pytest.raises(kapi.Refused, match="not this context"):
+        arm.destroy(host(api), current, context(receipts=applied["receipts"]))
+    assert not any(call[0] in ("POST", "PATCH", "DELETE", "PUT") for call in api.requests[len(before):])
+
+
+@pytest.mark.parametrize("kind", ("root", "media", "media-claim"))
+def test_create_refuses_an_occupied_same_name_slot_before_posting_the_vm(kind):
+    api = FakeAPI()
+    held = host(api)
+    path = held.pvc(VM + "-media") if kind == "media-claim" else held.dv(VM + "-" + kind)
+    api.put(path, {"metadata": {"labels": {arm.INCARNATION: "ctx-" + "d" * 32}}})
+    with pytest.raises(kapi.Refused, match="before creating this VirtualMachine"):
+        arm.apply(held, request(), context())
+    assert all(method == "GET" for method, _path in api.requests)
+    assert VM_PATH not in api.objects
+
+
+@pytest.mark.parametrize("owner", (None, "ctx-" + "e" * 32))
+def test_a_media_volume_from_another_incarnation_is_foreign_even_with_the_correct_vm_uid(owner):
+    api = presented_machine()
+    machine = pinned(api)
+    labels = api.objects[machine.dv(VM + "-media")]["metadata"]["labels"]
+    if owner is None:
+        labels.pop(arm.INCARNATION)
+    else:
+        labels[arm.INCARNATION] = owner
+    assert arm.state_read(machine, VM, "digest-1")["media_state"] == "foreign"
+    with pytest.raises(kapi.Refused, match="not this context's"):
+        arm.eject(machine, VM, VM + "-media")
+
+
+def test_destroy_reaches_no_delete_when_the_host_does_not_answer_for_the_root_volume():
+    api = FakeAPI()
+    machine = host(api)
+    changed, applied = arm.apply(machine, request(), context())
+    assert changed
+    api.unanswered.add(machine.dv(VM + "-root"))
+    api.requests.clear()
+    with pytest.raises(kapi.Refused, match="nothing was deleted"):
+        arm.destroy(machine, request(), context(receipts=applied["receipts"]))
+    assert not [method for method, _path in api.requests if method == "DELETE"]
+    assert VM_PATH in api.objects

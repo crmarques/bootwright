@@ -75,6 +75,7 @@ request-schema:
   install.identity.block string
   install.identity.context string
   install.identity.object string
+  install.identity.ownershipId string
   install.identity.profile string
   install.image *struct installation.Publication omitempty
   install.image.certificateRef string omitempty

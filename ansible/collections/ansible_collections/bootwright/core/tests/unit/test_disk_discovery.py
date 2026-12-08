@@ -326,7 +326,7 @@ def root_owned_tree(tmp_path, monkeypatch, foreign_inode=None):
 
 
 @pytest.mark.parametrize("layout", [
-    "existing", "new", "unsafe-parent", "linked-parent", "writable-child", "linked-child", "foreign-child", "wrong-suffix", *range(1, 6),
+    "existing", "new", "unsafe-parent", "linked-parent", "writable-child", "linked-child", "foreign-child", "wrong-suffix", *range(1, 7),
 ])
 def test_publication_accepts_the_qualified_initramfs_growth(tmp_path, monkeypatch, layout):
     instance = controller.Controller.__new__(controller.Controller)
@@ -336,7 +336,7 @@ def test_publication_accepts_the_qualified_initramfs_growth(tmp_path, monkeypatc
     image.write_bytes(b"synthetic private ISO")
     serving = tmp_path / "served"
     serving.mkdir(mode=0o700)
-    components = ("private", "os", "node", "discovery", "a" * 64)
+    components = ("private", "os", "discovery", "node", "ctx-" + "c" * 32, "a" * 64)
     destination = serving.joinpath(*components)
     if layout == "existing":
         destination.mkdir(parents=True)
@@ -358,7 +358,8 @@ def test_publication_accepts_the_qualified_initramfs_growth(tmp_path, monkeypatc
         for index in range(layout):
             serving.joinpath(*components[:index + 1]).mkdir(mode=0o700 if index == layout - 1 else 0o711)
     instance.binding = {"machine": "node"}
-    instance.request = {"bootMedia": {"size": 64 << 20}, "private": {"path": str(destination.parent)}}
+    instance.request = {"identity": {"ownershipId": components[-2]},
+                        "bootMedia": {"size": 64 << 20}, "private": {"path": str(destination.parent)}}
     if layout == "wrong-suffix":
         instance.request["private"]["path"] = str(serving / "other")
     instance.load = lambda: {"token": "a" * 64}
@@ -414,7 +415,7 @@ def test_publication_accepts_the_qualified_initramfs_growth(tmp_path, monkeypatc
         assert instance.phase == "publication"
         assert (destination / "discovery.iso").read_bytes() == b"synthetic private ISO"
         if layout != "existing":
-            for index in range(1, 6):
+            for index in range(1, len(components) + 1):
                 assert serving.joinpath(*components[:index]).stat().st_mode & 0o777 == 0o711
         assert serving.stat().st_mode & 0o777 == 0o700
         instance.publish()
@@ -431,8 +432,9 @@ def test_parallel_discoveries_share_only_the_proved_publication_parents(tmp_path
     def directories(number):
         instance = controller.Controller.__new__(controller.Controller)
         instance.binding = {"machine": "node-" + str(number)}
-        private = serving / "private" / "os" / instance.binding["machine"] / "discovery"
-        instance.request = {"private": {"path": str(private)}}
+        owner = "ctx-" + "c" * 32
+        private = serving / "private" / "os" / "discovery" / instance.binding["machine"] / owner
+        instance.request = {"identity": {"ownershipId": owner}, "private": {"path": str(private)}}
         destination = private / (str(number) * 64)
         instance.publication_directories(destination)
         return destination
@@ -678,7 +680,7 @@ def test_agent_discovery_media_exception_keeps_management_verification(verificat
         "nonce": digest, "requestDigest": digest, "mediaSHA256": digest, "toolDigest": digest,
     }
     request = {
-        "version": controller.VERSION, "identity": {"context": "lab", "object": "node"},
+        "version": controller.VERSION, "identity": {"context": "lab", "object": "node", "ownershipId": "ctx-" + "c" * 32},
         "bootMedia": {"sha256": digest}, "interfaces": [], "inventory": "boot", "network": {},
         "agent": {"cluster": "lab", "root": {"wwn": "0x5000000000000001", "serialNumber": "EXAMPLE", "sizeBytes": 1073741824}},
         "controller": {
@@ -687,8 +689,8 @@ def test_agent_discovery_media_exception_keeps_management_verification(verificat
         },
         "machinePort": {"userVariable": "bmcUser", "passwordVariable": "bmcPassword"},
         "private": {
-            "url": "https://artifacts.example.test/private/os/node/discovery",
-            "path": "/var/lib/bootwright-hosted/lab/services/artifact-server/artifacts/public/private/os/node/discovery",
+            "url": "https://artifacts.example.test/private/os/discovery/node/ctx-" + "c" * 32,
+            "path": "/var/lib/bootwright-hosted/lab/services/artifact-server/artifacts/public/private/os/discovery/node/ctx-" + "c" * 32,
         },
         "placement": {"connection": "local"}, "deadlineSeconds": 1800, "ssh": {"port": 22},
     }

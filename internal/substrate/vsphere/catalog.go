@@ -13,7 +13,7 @@ const (
 
 func ContentDigest() string {
 	return reconciliation.ContentDigestOf("bootwright.substrate.vsphere.machine-v1", Implementation, RequestVersion,
-		"verified-session+atomic-operation-owner+full-clone+efi+stable-disk-uuid+vmxnet3+vtpm+owned-vmdk-set")
+		"verified-session+atomic-operation-owner+full-clone+efi+stable-disk-uuid+vmxnet3+vtpm+owned-vmdk-set", "context-incarnation-mark")
 }
 
 var unproved = diagnostics.Stop{Code: "vsphere.machine-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,

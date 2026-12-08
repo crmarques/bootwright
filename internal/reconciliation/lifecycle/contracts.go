@@ -1015,6 +1015,13 @@ func ReportWarning(ctx context.Context, execution Execution, code, message strin
 	}
 }
 
+// ReportObjectWarning reports one warning about a named object through the execution's Warn, when it collects any.
+func ReportObjectWarning(ctx context.Context, execution Execution, code, message, kind, name string) {
+	if execution.Warn != nil {
+		execution.Warn(ctx, []operationstore.Warning{{Code: code, Message: message, Object: &operationstore.WarningObject{Kind: kind, Name: name}}})
+	}
+}
+
 // ControllerStage is what extending the host's prerequisites needs and nothing
 // else does: the evidence setup froze, the shared area a closure is published
 // into with its sealing, the durable identities recorded before any

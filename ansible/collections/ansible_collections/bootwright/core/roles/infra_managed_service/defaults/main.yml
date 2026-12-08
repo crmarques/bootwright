@@ -22,7 +22,8 @@ infra_managed_service_port: >-
 # created only when it serves TLS.
 infra_managed_service_tls_dir: '{{ bootwright_managed_service_request.contentRoot }}/tls'
 infra_managed_service_auth_dir: '{{ bootwright_managed_service_request.contentRoot }}/auth'
-infra_managed_service_data_dir: '{{ bootwright_managed_service_request.contentRoot }}/data'
+infra_managed_service_data_dir: >-
+  {{ bootwright_managed_service_request.contentRoot }}/data/{{ bootwright_managed_service_request.identity.ownershipId }}
 infra_managed_service_certificate_path: >-
   {{ infra_managed_service_tls_dir }}/{{ infra_managed_service_implementation.certificate | default('tls.crt') }}
 infra_managed_service_key_path: >-

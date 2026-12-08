@@ -286,7 +286,7 @@ func TestEveryBlockThatDialsAFIPSTiebreakerRefusesItsWeakPinnedHostKey(t *testin
 func TestAStretchHostRequestCarriesTheStretchScopeGolden(t *testing.T) {
 	r := stretchRequest(t)
 	catalog, _ := tiebreakerCatalog(nil)
-	packages, err := packageSources(catalog, r, "synthetic")
+	packages, err := packageSources(catalog, r, "synthetic", "ctx-cccccccccccccccccccccccccccccccc")
 	if err != nil {
 		t.Fatal(err)
 	}

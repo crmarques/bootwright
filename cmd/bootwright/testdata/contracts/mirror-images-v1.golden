@@ -1,15 +1,16 @@
 implementation: mirror-images-v1
-content-digest: c45de799c2c391b50126647a5dba104b0e2b84fdaa1af59833cfd4f912934eb6
+content-digest: 57fc369958c485666eea94a4d58caaee2ee9de2e37ed835fc63617bb29f7edfa
 request-version: mirror-images-v1
 automation-formats: none
 mark-formats: none
 proof-ids: none
 fixed-places: none
 effect-pins:
-  none
+  registry-incarnation-data
 request-identity:
   identity.context
   identity.environment
+  identity.ownershipId
   identity.registry
   mirror.host
   images[].repository
@@ -23,6 +24,7 @@ request-schema:
   identity struct mirrorfill.ImagesIdentity
   identity.context string
   identity.environment string
+  identity.ownershipId string
   identity.registry string
   images []struct mirrorfill.Image
   images[].digest string

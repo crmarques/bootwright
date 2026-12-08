@@ -1,14 +1,14 @@
 # content digests
-content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
+content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
-content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
-content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
+content os-install-anaconda-v1 93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c
+content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
 content storage-ceph-core-v1 09af30089de7b53b872f7ffc61ab9d977f5a7b78def4e52eb3b04995d0da0c33
-content storage-ceph-host-v1 2d0ad7b93839e55115fa215a0910337bdf37a1861069bfbeaf37e1ceebb27f2f
+content storage-ceph-host-v1 3ab7d435f2a9c3dbc87435104f92c999b67237cb5f093e03dbb8469ae63275ce
 content storage-ceph-image-v1 f0822b3d0eb59977829abbed7248c391a51d33a21602d3cbba5e3035d50b62d8
 content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
@@ -170,18 +170,18 @@ block machine-rhel-05
   group verify-controller machines rhel-05
   cluster-owner ceph-lab
 block os-package-tree-rhel-9-8
-  os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 709b88cb0c80b101
-  exclusive path:/var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 6f1de53905002a89
+  exclusive path:/var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
   depends artifact-server-lab-artifacts controller-prerequisites
-  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-initiator
-  os-install Machine/initiator os-install-anaconda-v1 stage machines request b196210651d97469
+  os-install Machine/initiator os-install-anaconda-v1 stage machines request b04b11b4a5df694d
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-initiator ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network initiator
   impact enable-bmc-media-verification initiator (BMC-wide; retained)
   impact install-operating-system initiator
   impact power-on initiator
-  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/initiator/install.iso
+  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/machines/initiator/ctx-cccccccccccccccccccccccccccccccc/install.iso
   impact restart initiator
   group check-tree machines initiator
   group build-image machines initiator
@@ -192,13 +192,13 @@ block os-install-initiator
   group converge-network machines initiator
   group verify-completion machines initiator
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 168975866680e644
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 8f7509d788551ae7
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
   impact install-operating-system rhel-01
   impact power-on rhel-01
-  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
+  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   impact restart rhel-01
   group check-tree machines rhel-01
   group build-image machines rhel-01
@@ -210,13 +210,13 @@ block os-install-rhel-01
   group verify-completion machines rhel-01
   cluster-owner ceph-lab
 block os-install-rhel-02
-  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request 2498a25c30a7a452
+  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request 8dafa81884e6bb2a
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-02 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-02
   impact enable-bmc-media-verification rhel-02 (BMC-wide; retained)
   impact install-operating-system rhel-02
   impact power-on rhel-02
-  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-02/install.iso
+  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/machines/rhel-02/ctx-cccccccccccccccccccccccccccccccc/install.iso
   impact restart rhel-02
   group check-tree machines rhel-02
   group build-image machines rhel-02
@@ -228,13 +228,13 @@ block os-install-rhel-02
   group verify-completion machines rhel-02
   cluster-owner ceph-lab
 block os-install-rhel-03
-  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request 9609930129c267c0
+  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request acdbb5c82f8c1cbb
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-03 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-03
   impact enable-bmc-media-verification rhel-03 (BMC-wide; retained)
   impact install-operating-system rhel-03
   impact power-on rhel-03
-  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-03/install.iso
+  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/machines/rhel-03/ctx-cccccccccccccccccccccccccccccccc/install.iso
   impact restart rhel-03
   group check-tree machines rhel-03
   group build-image machines rhel-03
@@ -246,13 +246,13 @@ block os-install-rhel-03
   group verify-completion machines rhel-03
   cluster-owner ceph-lab
 block os-install-rhel-04
-  os-install Machine/rhel-04 os-install-anaconda-v1 stage machines request b670de37e363c606
+  os-install Machine/rhel-04 os-install-anaconda-v1 stage machines request 7d278ffeab422698
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-04 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-04
   impact enable-bmc-media-verification rhel-04 (BMC-wide; retained)
   impact install-operating-system rhel-04
   impact power-on rhel-04
-  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-04/install.iso
+  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/machines/rhel-04/ctx-cccccccccccccccccccccccccccccccc/install.iso
   impact restart rhel-04
   group check-tree machines rhel-04
   group build-image machines rhel-04
@@ -264,13 +264,13 @@ block os-install-rhel-04
   group verify-completion machines rhel-04
   cluster-owner ceph-lab
 block os-install-rhel-05
-  os-install Machine/rhel-05 os-install-anaconda-v1 stage machines request 866acb6629cc71fe
+  os-install Machine/rhel-05 os-install-anaconda-v1 stage machines request 1d6eed46d2d2cd5b
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-05 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-05
   impact enable-bmc-media-verification rhel-05 (BMC-wide; retained)
   impact install-operating-system rhel-05
   impact power-on rhel-05
-  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-05/install.iso
+  impact publish-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/machines/rhel-05/ctx-cccccccccccccccccccccccccccccccc/install.iso
   impact restart rhel-05
   group check-tree machines rhel-05
   group build-image machines rhel-05
@@ -282,7 +282,7 @@ block os-install-rhel-05
   group verify-completion machines rhel-05
   cluster-owner ceph-lab
 block ceph-host-ceph-lab-rhel-01
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 3fdf2326804dd9ae
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request d1da9330870a718c
   exclusive ceph-host/rhel-01
   depends ceph-image-ceph-lab controller-prerequisites machine-rhel-01 os-install-rhel-01 os-package-tree-rhel-9-8
   impact prepare-host rhel-01.lab.example.test packages, image, runtime, route and devices
@@ -292,7 +292,7 @@ block ceph-host-ceph-lab-rhel-01
   group prove-route machines rhel-01
   group identify-devices machines rhel-01
 block ceph-host-ceph-lab-rhel-02
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 5846b56f4990a2ff
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 8f8a20267c615fb1
   exclusive ceph-host/rhel-02
   depends ceph-image-ceph-lab controller-prerequisites machine-rhel-02 os-install-rhel-02 os-package-tree-rhel-9-8
   impact prepare-host rhel-02.lab.example.test packages, image, runtime, route and devices
@@ -302,7 +302,7 @@ block ceph-host-ceph-lab-rhel-02
   group prove-route machines rhel-02
   group identify-devices machines rhel-02
 block ceph-host-ceph-lab-rhel-03
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request d60f6472b2d65320
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request cb8e396c1bcc5d9e
   exclusive ceph-host/rhel-03
   depends ceph-image-ceph-lab controller-prerequisites machine-rhel-03 os-install-rhel-03 os-package-tree-rhel-9-8
   impact prepare-host rhel-03.lab.example.test packages, image, runtime, route and devices
@@ -312,7 +312,7 @@ block ceph-host-ceph-lab-rhel-03
   group prove-route machines rhel-03
   group identify-devices machines rhel-03
 block ceph-host-ceph-lab-rhel-04
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 79d97a5faf7b328e
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 0d91f54cfceae3ea
   exclusive ceph-host/rhel-04
   depends ceph-image-ceph-lab controller-prerequisites machine-rhel-04 os-install-rhel-04 os-package-tree-rhel-9-8
   impact prepare-host rhel-04.lab.example.test packages, image, runtime, route and devices
@@ -323,7 +323,7 @@ block ceph-host-ceph-lab-rhel-04
   group prove-route machines rhel-04
   group identify-devices machines rhel-04
 block ceph-host-ceph-lab-rhel-05
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request f9a6e92949e41b2a
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request eaa256285f55f857
   exclusive ceph-host/rhel-05
   depends ceph-image-ceph-lab controller-prerequisites machine-rhel-05 os-install-rhel-05 os-package-tree-rhel-9-8
   impact prepare-host rhel-05.lab.example.test packages, image, runtime, route and devices
@@ -419,9 +419,9 @@ block ceph-service-ceph-lab-crash
   on-kept online
   on-released leaves
 block os-install-initiator
-  Machine/initiator os-install-anaconda-v1 stage machines request b196210651d97469
+  Machine/initiator os-install-anaconda-v1 stage machines request b04b11b4a5df694d
   depends gate-managed
-  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/initiator/install.iso
+  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/machines/initiator/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines initiator
   group verify-absence machines initiator
   effect regenerable-content controller "the published installer image of initiator" removed
@@ -548,7 +548,7 @@ block ceph-cluster-ceph-lab
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-rhel-01
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 3fdf2326804dd9ae
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request d1da9330870a718c
   exclusive ceph-host/rhel-01
   depends ceph-cluster-ceph-lab
   impact release-host rhel-01.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -559,7 +559,7 @@ block ceph-host-ceph-lab-rhel-01
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-rhel-02
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 5846b56f4990a2ff
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 8f8a20267c615fb1
   exclusive ceph-host/rhel-02
   depends ceph-cluster-ceph-lab
   impact release-host rhel-02.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -570,7 +570,7 @@ block ceph-host-ceph-lab-rhel-02
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-rhel-03
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request d60f6472b2d65320
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request cb8e396c1bcc5d9e
   exclusive ceph-host/rhel-03
   depends ceph-cluster-ceph-lab
   impact release-host rhel-03.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -581,7 +581,7 @@ block ceph-host-ceph-lab-rhel-03
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-rhel-04
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 79d97a5faf7b328e
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 0d91f54cfceae3ea
   exclusive ceph-host/rhel-04
   depends ceph-cluster-ceph-lab
   impact release-host rhel-04.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -592,7 +592,7 @@ block ceph-host-ceph-lab-rhel-04
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-rhel-05
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request f9a6e92949e41b2a
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request eaa256285f55f857
   exclusive ceph-host/rhel-05
   depends ceph-cluster-ceph-lab
   impact release-host rhel-05.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -610,9 +610,9 @@ block ceph-image-ceph-lab
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request 168975866680e644
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 8f7509d788551ae7
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01
-  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
+  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-01
   group verify-absence machines rhel-01
   cluster-owner ceph-lab
@@ -624,9 +624,9 @@ block os-install-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-02
-  Machine/rhel-02 os-install-anaconda-v1 stage machines request 2498a25c30a7a452
+  Machine/rhel-02 os-install-anaconda-v1 stage machines request 8dafa81884e6bb2a
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-02
-  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-02/install.iso
+  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/machines/rhel-02/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-02
   group verify-absence machines rhel-02
   cluster-owner ceph-lab
@@ -638,9 +638,9 @@ block os-install-rhel-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-03
-  Machine/rhel-03 os-install-anaconda-v1 stage machines request 9609930129c267c0
+  Machine/rhel-03 os-install-anaconda-v1 stage machines request acdbb5c82f8c1cbb
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-03
-  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-03/install.iso
+  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/machines/rhel-03/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-03
   group verify-absence machines rhel-03
   cluster-owner ceph-lab
@@ -652,9 +652,9 @@ block os-install-rhel-03
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-04
-  Machine/rhel-04 os-install-anaconda-v1 stage machines request b670de37e363c606
+  Machine/rhel-04 os-install-anaconda-v1 stage machines request 7d278ffeab422698
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-04
-  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-04/install.iso
+  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/machines/rhel-04/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-04
   group verify-absence machines rhel-04
   cluster-owner ceph-lab
@@ -666,9 +666,9 @@ block os-install-rhel-04
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-05
-  Machine/rhel-05 os-install-anaconda-v1 stage machines request 866acb6629cc71fe
+  Machine/rhel-05 os-install-anaconda-v1 stage machines request 1d6eed46d2d2cd5b
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-05
-  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-05/install.iso
+  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/machines/rhel-05/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-05
   group verify-absence machines rhel-05
   cluster-owner ceph-lab
@@ -825,10 +825,10 @@ block ntp-lab-ntp
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-package-tree-rhel-9-8
-  MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 709b88cb0c80b101
-  exclusive path:/var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 6f1de53905002a89
+  exclusive path:/var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
   depends ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-host-ceph-lab-rhel-04 ceph-host-ceph-lab-rhel-05 os-install-initiator os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-install-rhel-04 os-install-rhel-05
-  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
+  impact remove-content /var/lib/bootwright-hosted/libvirt-5-nodes-ceph-nvmeof/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
   effect regenerable-content controller "the published package tree of rhel-9-8" removed
   on-kept refuses
   on-released leaves

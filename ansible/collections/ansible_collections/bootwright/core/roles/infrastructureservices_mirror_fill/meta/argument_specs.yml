@@ -42,6 +42,13 @@ argument_specs:
       bootwright_mirror_files_material:
         type: dict
         required: true
+      bootwright_mirror_files_values:
+        type: dict
+        required: true
+        options:
+          creator:
+            type: str
+            required: true
   observe:
     short_description: Observe one managed artifact mirror's client files.
     options: *request

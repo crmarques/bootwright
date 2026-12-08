@@ -8,6 +8,11 @@
       - >-
         (infra_managed_service_artifact_server and bootwright_managed_service_request.version == 'artifact-server-nginx-v1')
         or (not infra_managed_service_artifact_server and bootwright_managed_service_request.version == 'managed-service-v1')
+      - >-
+        bootwright_managed_service_request.mirrorEnvironment is not defined
+        or (infra_managed_service_artifact_server
+            and bootwright_managed_service_request.mirrorEnvironment is match('^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$(?!\n)')
+            and bootwright_managed_service_request.identity.ownershipId is match('^ctx-[0-9a-f]{32}$(?!\n)'))
       - bootwright_managed_service_request.unit is string
       - bootwright_managed_service_request.unit is match('^bootwright-[a-z0-9-]*[a-z0-9]$(?!\n)')
       - bootwright_managed_service_request.unit.startswith('bootwright-' ~ bootwright_managed_service_request.identity.context ~ '-')
@@ -211,7 +216,9 @@
 
 - name: Create the implementation's private directories
   ansible.builtin.file:
-    path: '{{ bootwright_managed_service_request.contentRoot }}/{{ item }}'
+    path: >-
+      {{ infra_managed_service_data_dir if item == 'data'
+         else bootwright_managed_service_request.contentRoot ~ '/' ~ item }}
     state: directory
     owner: root
     group: root

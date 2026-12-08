@@ -51,7 +51,7 @@ func TestCephImageNamesNoHost(t *testing.T) {
 func TestCephHostPlacesOnItsOwnHostEvenAProvidedOne(t *testing.T) {
 	r := providedStretchRequest(t)
 	catalog, _ := tiebreakerCatalog(nil)
-	packages, err := packageSources(catalog, r, "synthetic")
+	packages, err := packageSources(catalog, r, "synthetic", "ctx-cccccccccccccccccccccccccccccccc")
 	if err != nil {
 		t.Fatal(err)
 	}

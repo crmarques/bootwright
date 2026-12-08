@@ -1900,23 +1900,22 @@ Machine name cut to 38 bytes, without a trailing `-`, and the first 8
 hexadecimal digits of the SHA-256 of `bootwright.substrate.kubevirt.name-v1`,
 NUL, the context name, NUL and the Machine name. The 47-byte ceiling follows
 the [live-migration limit](https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/release-notes).
-Its root DataVolume is `<vm>-root`
-and its upload DataVolume `<vm>-media`, each at most 63 bytes. Every object
-carries the labels `app.kubernetes.io/managed-by: bootwright`,
-`bootwright.io/context` and `bootwright.io/machine`, from which a port entry
-point derives the name again and refuses an object whose labels derive
-another, and the annotation `bootwright.io/owner`, the operation-and-block
-mark of [ownership receipts](add-ons.md#ownership-receipts) (an annotation,
-because a label value holds 63 bytes and the mark 64). Objects are created,
-never applied over; the only writes to an owned VirtualMachine are the media
-volume's addition and removal, each a JSON patch that tests its UID first. The
-block records each API-returned UID as a receipt in its evidence: a recorded
-UID proves ownership outright, and an object whose create reply was lost is
-this block's only when its mark names this operation and block and its
-`creationTimestamp` is not earlier than the operation's registration. A
-same-named object without them, or with another UID, is foreign and refuses `kubevirt.machine-foreign`.
-The root DataVolume and every claim are the VirtualMachine's when their
-controller owner reference names its recorded UID. Each machine block reads
+Root and upload DataVolumes are `<vm>-root` and `<vm>-media`, at most 63
+bytes. The objects label the logical context, Machine and exact incarnation
+(`bootwright.io/ownership-id`). The VM and root DataVolume annotate
+`bootwright.io/owner` with a digest of the incarnation, creating apply,
+frozen block and native address. Ports derive the name from the logical
+labels and require its native UID. Only media attachment and withdrawal
+patch the owned VM, testing its UID. A UID does not waive the incarnation
+check. Without a UID receipt the block also requires the exact creation
+mark and a timestamp no earlier than registration within clock tolerance.
+A foreign incarnation refuses `kubevirt.machine-foreign`. DataVolumes
+proved by owner reference still need the incarnation label, and claims
+are traced through recorded owner UIDs. Template bootstrapping checks the
+template and root DataVolume incarnation before attaching or booting its
+private seed. Attach, boot and withdraw require that Secret's incarnation
+and creation mark even when the name and owner reference match.
+Each Machine block reads
 the `kube-system` UID and refuses when it differs from the provider proof's
 apply record or its own, as `kubevirt.host-changed`, so a kubeconfig that now reaches another
 cluster never acts there. Each VirtualMachine claims
@@ -2169,9 +2168,11 @@ and persistent key state; it never inherits the template's TPM secrets.
 
 ### Ownership and evidence
 
-The create or clone request writes an ownership marker binding context, Machine
-and original apply operation atomically with creation. Replay reconciles that
-marker and refuses on a name collision. Persist the vCenter instance UUID, VM
+The create or clone request writes an ownership marker binding the exact context
+incarnation, logical context, Machine and original apply operation atomically
+with creation. The inventory name remains stable across incarnations so a
+same-named VM is found and refused before any new create or clone. Replay
+requires the exact marker. Persist the vCenter instance UUID, VM
 managed-object reference and instance UUID, and the identity of every owned
 disk. Compare live evidence before power, media, seed and removal effects.
 The binding has no separate reservation key. vCenter's ownership marker and

@@ -35,6 +35,7 @@ func Definition(passwordFile PasswordFile) managedservice.Definition {
 		Purpose:        "serve container images",
 		Subject:        "registry",
 		Image:          defaultImage,
+		Layout:         "registry-incarnation-data",
 		Extend:         extend,
 		Certificate:    artifactserver.ServingFingerprint,
 		PasswordFile:   passwordFile,

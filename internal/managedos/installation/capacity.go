@@ -162,7 +162,7 @@ func plannedWrites(catalog api.Catalog, controller, contextName string, requests
 func pinnedTreeWrites(catalog api.Catalog, controller, contextName string, planned []plannedWrite, trees map[string]bool, pending capacity.Unfinished) ([]plannedWrite, error) {
 	for _, profile := range PinnedTreeProfiles(catalog) {
 		source := profile.Spec().Get("installer", "anaconda", "packageSource", "hostedTree")
-		tree, err := treeFor(catalog, source, contextName, profile, &Requirements{})
+		tree, err := treeFor(catalog, source, contextName, "", profile, &Requirements{})
 		if err != nil {
 			return nil, err
 		}

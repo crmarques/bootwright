@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import base64
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 from ansible_collections.bootwright.core.plugins.action import substrate_kubevirt_api as action
 from ansible_collections.bootwright.core.plugins.action import substrate_kubevirt_protocol as protocol
@@ -37,7 +39,24 @@ def test_media_insert_uploads_once_through_the_verified_proxy_then_presents_the_
     assert action.port("media_insert", client(api), arguments, upload) == {} and len(uploads) == 1
     assert action.port("state_read", client(api), dict(arguments, media=True), upload)["media_state"] == "own"
     assert action.port("boot_disk", client(api), dict(arguments, power_on=False), upload) == {}
+    volume = "/apis/cdi.kubevirt.io/v1beta1/namespaces/guests/datavolumes/" + VM + "-media"
+    labels = api.objects[volume]["metadata"]["labels"]
+    current = labels[arm.INCARNATION]
+    labels[arm.INCARNATION] = "ctx-" + "e" * 32
+    api.requests.clear()
+    with pytest.raises(kapi.Refused, match="not this context"):
+        action.port("boot_media", client(api), arguments, upload)
+    assert all(method == "GET" for method, path in api.requests)
+    labels[arm.INCARNATION] = current
     assert action.port("boot_media", client(api), arguments, upload)["power"] == "On"
+
+
+def test_the_boot_media_role_forwards_the_frozen_media_volume():
+    core = Path(__file__).resolve().parents[4]
+    tasks = yaml.safe_load((core / "roles/substrate_kubevirt_machine/tasks/boot_media.yml").read_text())
+    arguments = next(task["bootwright.core.substrate_kubevirt_api"] for task in tasks
+                     if task.get("bootwright.core.substrate_kubevirt_api", {}).get("operation") == "boot_media")
+    assert arguments["media_volume"] == "{{ bootwright_machine_port.media_volume }}"
 
 
 def test_a_block_publishes_its_evidence_and_a_refusal_names_no_credential():

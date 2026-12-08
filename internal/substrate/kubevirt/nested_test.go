@@ -90,6 +90,14 @@ func TestAHostedProviderNamesItsHostAndAccountAndNoSecret(t *testing.T) {
 
 func nestedBlock(t *testing.T, request interface{ Canonical() ([]byte, error) }) reconciliation.Block {
 	t.Helper()
+	switch frozen := request.(type) {
+	case HostRequest:
+		frozen.Identity.OwnershipID = testOwner
+		request = frozen
+	case MachineRequest:
+		frozen.Identity.OwnershipID = testOwner
+		request = frozen
+	}
 	canonical, err := request.Canonical()
 	if err != nil {
 		t.Fatal(err)

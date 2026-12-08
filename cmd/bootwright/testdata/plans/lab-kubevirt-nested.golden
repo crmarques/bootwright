@@ -1,16 +1,16 @@
 # content digests
 content addon-instance-v1 993b57e89d799b7d6b525517aa2dd88e8f31ece5cba2c1f1dcf19e590385f16c
-content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
+content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
 content cluster-network-v1 afe1ceb61b97e6e1db46f9f8cdbd258e943fc721257cb7753b63aab63457e366
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
-content machine-kubevirt-v1 30dc161ec4deb9d15ecd17091d357d4571a2a740c2b85e193836f8dc66c0d4e5
+content machine-kubevirt-v1 18df0153a185d1aee0621eee7dd20afa4af7b0cd99dfcc6a1ea9a80de380b0b0
 content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
-content substrate-host-kubevirt-v1 955661297223c45dd890e46953f5bc4cf4a872150e2f65e839b0cdfc4f5c4ee9
+content substrate-host-kubevirt-v1 5d7f46edc8c92e966ba020609300d771fab58af9940daaaed931f41b7d11330e
 content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
 block controller-prerequisites
@@ -176,13 +176,13 @@ block cluster-network-host
   group configure-networks machines controller
   cluster-owner host
 block substrate-host-lab-kubevirt-nested
-  substrate-host InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 16f2d9a6f4aa5b31
+  substrate-host InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 07aebe23cda0c727
   depends addon-kubevirt-host addon-nmstate-host cluster-install-host cluster-media-host cluster-network-host controller-prerequisites
   impact read-namespace bootwright-nested
   group reach-host machines controller
   group prove-host machines controller
 block machine-child-01
-  substrate-machine Machine/child-01 machine-kubevirt-v1 stage machines request 5f9b4ef252ce131f
+  substrate-machine Machine/child-01 machine-kubevirt-v1 stage machines request a266dfb179e3975a
   depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
   impact create-data-volume bootwright-nested/child-01-1ce02c67-root
   impact create-virtual-machine bootwright-nested/child-01-1ce02c67
@@ -190,7 +190,7 @@ block machine-child-01
   group verify-machine machines child-01
   cluster-owner child
 block machine-child-02
-  substrate-machine Machine/child-02 machine-kubevirt-v1 stage machines request dada60386ca1bc5a
+  substrate-machine Machine/child-02 machine-kubevirt-v1 stage machines request d6d7dfcff1be8e73
   depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
   impact create-data-volume bootwright-nested/child-02-dd14378c-root
   impact create-virtual-machine bootwright-nested/child-02-dd14378c
@@ -198,7 +198,7 @@ block machine-child-02
   group verify-machine machines child-02
   cluster-owner child
 block machine-child-03
-  substrate-machine Machine/child-03 machine-kubevirt-v1 stage machines request c935078fcd62d8c3
+  substrate-machine Machine/child-03 machine-kubevirt-v1 stage machines request aa90e7554403f8d2
   depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
   impact create-data-volume bootwright-nested/child-03-a6d6025a-root
   impact create-virtual-machine bootwright-nested/child-03-a6d6025a
@@ -258,7 +258,7 @@ block cluster-media-child
   on-kept records
   on-released leaves
 block machine-child-01
-  Machine/child-01 machine-kubevirt-v1 stage machines request 5f9b4ef252ce131f
+  Machine/child-01 machine-kubevirt-v1 stage machines request a266dfb179e3975a
   consumes data-loss
   depends cluster-install-child
   impact remove-data-volume bootwright-nested/child-01-1ce02c67-media
@@ -277,7 +277,7 @@ block machine-child-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-child-02
-  Machine/child-02 machine-kubevirt-v1 stage machines request dada60386ca1bc5a
+  Machine/child-02 machine-kubevirt-v1 stage machines request d6d7dfcff1be8e73
   consumes data-loss
   depends cluster-install-child
   impact remove-data-volume bootwright-nested/child-02-dd14378c-media
@@ -296,7 +296,7 @@ block machine-child-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-child-03
-  Machine/child-03 machine-kubevirt-v1 stage machines request c935078fcd62d8c3
+  Machine/child-03 machine-kubevirt-v1 stage machines request aa90e7554403f8d2
   consumes data-loss
   depends cluster-install-child
   impact remove-data-volume bootwright-nested/child-03-a6d6025a-media
@@ -315,7 +315,7 @@ block machine-child-03
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-kubevirt-nested
-  InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 16f2d9a6f4aa5b31
+  InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 07aebe23cda0c727
   depends machine-child-01 machine-child-02 machine-child-03
   group release-proof machines controller
   check reads nothing

@@ -17,12 +17,14 @@ import os
 import pathlib
 import shutil
 import stat
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
 import yaml
 from ansible.template import Templar
-from ansible_collections.bootwright.core.plugins.module_utils import hosted_area
+from ansible_collections.bootwright.core.plugins.module_utils import hosted_area, owned_service_directory, service_claims
+from ansible_collections.bootwright.core.plugins.modules import hosted_publication_owner
 from ansible_collections.bootwright.core.plugins.module_utils.package_tree import observe
 from ansible_collections.bootwright.core.plugins.action import managedos_tree_protocol as protocol
 from ansible_collections.bootwright.core.tests.unit import listener_proof, role_tasks
@@ -31,7 +33,9 @@ from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER, In
 ROLE = pathlib.Path(__file__).resolve().parents[2] / "roles" / "managedos_package_tree"
 SOURCE = b"the frozen installation DVD"
 SHA = hashlib.sha256(SOURCE).hexdigest()
-PUBLICATION = "/var/lib/bootwright-hosted/lab/services/artifact-server/artifacts/public/os/rhel-9-8/tree"
+OWNER = "ctx-" + "2" * 32
+CREATOR = "op-" + "3" * 32
+PUBLICATION = "/var/lib/bootwright-hosted/lab/services/artifact-server/artifacts/public/os/trees/rhel-9-8/" + OWNER + "/tree"
 MEDIA = "rhel-9.8-x86_64-dvd.iso"
 MAPPED = ("/var/lib/bootwright-hosted/", "/var/lib/bootwright/media/")
 
@@ -67,11 +71,12 @@ class Host:
         self.root = root
         publication = PUBLICATION.replace("/lab/", "/%s/" % context)
         self.tree = self.local(publication)
-        self.area, self.server, self.foreign = self.tree.parents[4], self.tree.parents[3], None
+        self.server = self.local(publication.split("/public/", maxsplit=1)[0])
+        self.area, self.foreign = self.server.parent, None
         if area:
             self.area.mkdir(parents=True)
             if server:
-                self.server.mkdir()
+                (self.server / "public").mkdir(parents=True)
         self.stage = pathlib.Path(str(self.tree) + ".staging")
         self.source = self.local("/var/lib/bootwright/media/" + MEDIA)
         self.source.parent.mkdir(parents=True)
@@ -80,15 +85,65 @@ class Host:
         self.checksummed = []
         self.values = role_tasks.role_defaults(ROLE)
         self.values.update({"bootwright_os_tree_digest": "1" * 64, "bootwright_os_tree_material": {},
-                            "bootwright_os_tree_request": {
+                            "bootwright_os_tree_values": {"creator": CREATOR}, "bootwright_os_tree_request": {
                                 "version": "os-package-tree-v1",
                                 "area": ["services", "artifact-server"],
-                                "identity": {"context": context, "profile": "rhel-9-8"},
+                                "identity": {"context": context, "profile": "rhel-9-8", "ownershipId": OWNER},
                                 "publication": {"path": publication, "url": "https://artifacts.example.test/os/rhel-9-8/tree"},
                                 "servedRoot": publication.split("/os/", maxsplit=1)[0],
                                 "server": publication.split("/public/", maxsplit=1)[0],
                                 "media": {"name": MEDIA, "sha256": SHA, "size": len(SOURCE)}}})
         monkeypatch.setattr(protocol, "emit", lambda value, **kwargs: self.evidence.append(value))
+        monkeypatch.setattr(hosted_publication_owner, "parent_for", self.publication_parent)
+        monkeypatch.setattr(hosted_publication_owner, "open_child", self.open_publication_child)
+        for name in ("proved", "publish", "retire"):
+            original = getattr(owned_service_directory, name)
+
+            def as_fixture_owner(parent, leaf, claim, owner=os.getuid(), *, call=original):
+                return call(parent, leaf, claim, owner)
+
+            monkeypatch.setattr(owned_service_directory, name, as_fixture_owner)
+        remove_entries = owned_service_directory.remove_entries
+
+        def interrupt_retirement(directory, mount, *, keep=""):
+            if self.kill and keep == service_claims.ROOT_MARK:
+                self.kill = False
+                raise Interrupted()
+            return remove_entries(directory, mount, keep=keep)
+
+        monkeypatch.setattr(owned_service_directory, "remove_entries", interrupt_retirement)
+
+    @contextmanager
+    def publication_parent(self, claim, create):
+        """Map the proved server's descendant to the fixture's directory."""
+        parent = self.local(claim.root).parent
+        served = self.local(self.values["bootwright_os_tree_request"]["servedRoot"])
+        if create and served.is_dir():
+            parent.mkdir(parents=True, exist_ok=True)
+        try:
+            descriptor = os.open(parent, hosted_area.FLAGS)
+        except FileNotFoundError:
+            yield None
+        else:
+            try:
+                yield descriptor
+            finally:
+                os.close(descriptor)
+
+    @staticmethod
+    def open_publication_child(stack, parent, name):
+        try:
+            child = os.open(name, hosted_area.FLAGS, dir_fd=parent)
+        except FileNotFoundError:
+            return None
+        stack.callback(os.close, child)
+        return child
+
+    def own_publication(self):
+        request = self.values["bootwright_os_tree_request"]
+        claim = hosted_publication_owner.claim_for(request, CREATOR, "package-tree")
+        hosted_publication_owner.converge(claim, "present")
+        return claim
 
     def local(self, path):
         """The test host's path for one absolute path the role names."""
@@ -132,6 +187,12 @@ class Host:
         if key.endswith("managedos_tree_inspect"):
             request = args["request"]
             return {"changed": False, "observation": observe(str(self.local(request["publication"]["path"])), request["media"]["sha256"])}
+        if key.endswith("hosted_publication_owner"):
+            try:
+                claim = hosted_publication_owner.claim_for(args["request"], args["creator"], args["kind"])
+                return hosted_publication_owner.converge(claim, args["state"])
+            except service_claims.Refused as refusal:
+                return {"failed": True, "changed": False, "msg": str(refusal)}
         if key.endswith("managedos_tree_protocol"):
             action = protocol.ActionModule.__new__(protocol.ActionModule)
             action._task = SimpleNamespace(args=args)
@@ -208,6 +269,7 @@ class Host:
 def test_publication_recovers_partial_work_and_replays_without_extracting(tmp_path, monkeypatch, partial):
     host = Host(tmp_path, monkeypatch)
     if partial != "none":
+        host.own_publication()
         path = host.stage if partial == "staging" else host.tree
         path.mkdir(parents=True)
         (path / "partial").write_text("partial")
@@ -218,14 +280,14 @@ def test_publication_recovers_partial_work_and_replays_without_extracting(tmp_pa
     assert host.evidence[-1]["outcome"] == "unchanged"
 
 
-def test_interrupted_removal_withdraws_marker_and_retry_proves_absence(tmp_path, monkeypatch):
+def test_interrupted_removal_withdraws_owned_tree_and_retry_proves_absence(tmp_path, monkeypatch):
     host = Host(tmp_path, monkeypatch)
     host.run("apply.yml")
     host.kill = True
     with pytest.raises(Interrupted):
         host.run("destroy.yml")
-    assert not (host.tree / ".treeinfo").exists()
-    assert observe(str(host.tree), SHA)["content"]
+    assert not observe(str(host.tree), SHA)["content"]
+    assert any(host.tree.parent.parent.glob(".service-remov*"))
     host.run("destroy.yml")
     assert not host.tree.exists() and not host.stage.exists()
     assert host.evidence[-1]["evidence"]["postcondition"]
@@ -243,26 +305,42 @@ def test_inspection_refuses_a_link_or_unreadable_identity(tmp_path):
         observe(str(tree), SHA)
 
 
-@pytest.mark.parametrize("sibling", [False, True])
-def test_removal_takes_only_empty_profile_directory(tmp_path, monkeypatch, sibling):
+def test_removal_takes_only_its_profile_incarnation_directory(tmp_path, monkeypatch):
     host = Host(tmp_path, monkeypatch)
-    host.tree.parent.mkdir(parents=True)
-    if sibling:
-        (host.tree.parent / "unrelated").write_text("preserve")
+    host.own_publication()
+    sibling = host.tree.parent.parent / "another-incarnation"
+    sibling.mkdir()
+    (sibling / "unrelated").write_text("preserve")
     host.run("destroy.yml")
-    assert host.tree.parent.exists() is sibling
-    assert host.evidence[-1]["outcome"] == ("unchanged" if sibling else "changed")
+    assert not host.tree.parent.exists()
+    assert (sibling / "unrelated").read_text() == "preserve"
+    assert host.evidence[-1]["outcome"] == "changed"
 
 
 def test_removal_withdraws_drifted_payload_only_from_owned_path(tmp_path, monkeypatch):
     host = Host(tmp_path, monkeypatch)
     host.run("apply.yml")
     (host.tree / ".bootwright-tree-identity").write_text("a" * 64 + "\n")
-    (host.tree.parent / "unrelated").write_text("preserve")
+    unrelated = host.tree.parent.parent / "unrelated"
+    unrelated.write_text("preserve")
     host.run("destroy.yml")
     assert not host.tree.exists()
-    assert (host.tree.parent / "unrelated").read_text() == "preserve"
+    assert unrelated.read_text() == "preserve"
     assert host.evidence[-1]["evidence"]["postcondition"]
+
+
+@pytest.mark.parametrize("operation", ["apply.yml", "destroy.yml", "observe.yml"])
+def test_the_same_path_claimed_by_another_creator_is_preserved(tmp_path, monkeypatch, operation):
+    host = Host(tmp_path, monkeypatch)
+    host.own_publication()
+    host.tree.mkdir()
+    foreign = host.tree / "preserved"
+    foreign.write_text("no ownership transfer")
+    host.values["bootwright_os_tree_values"]["creator"] = "op-" + "4" * 32
+    with pytest.raises(TaskFailed, match="owner|proved"):
+        host.run(operation)
+    assert foreign.read_text() == "no ownership transfer"
+    assert host.extracts == 0 and not host.completed()
 
 
 def contents(directory):
@@ -271,7 +349,8 @@ def contents(directory):
 
 def test_apply_refuses_a_tree_published_from_another_source(tmp_path, monkeypatch):
     host = Host(tmp_path, monkeypatch)
-    host.tree.mkdir(parents=True)
+    host.own_publication()
+    host.tree.mkdir()
     (host.tree / ".treeinfo").write_text("[general]\n")
     (host.tree / ".bootwright-tree-identity").write_text("a" * 64 + "\n")
     before = contents(host.tree)
@@ -285,7 +364,8 @@ def test_apply_refuses_a_tree_published_from_another_source(tmp_path, monkeypatc
 
 def test_a_tree_from_another_source_over_a_pruned_dvd_names_the_drift(tmp_path, monkeypatch):
     host = Host(tmp_path, monkeypatch)
-    host.tree.mkdir(parents=True)
+    host.own_publication()
+    host.tree.mkdir()
     (host.tree / ".treeinfo").write_text("[general]\n")
     (host.tree / ".bootwright-tree-identity").write_text("a" * 64 + "\n")
     host.source.unlink()
@@ -338,6 +418,7 @@ def test_a_pruned_dvd_with_a_complete_tree_succeeds(tmp_path, monkeypatch):
 @pytest.mark.parametrize("partial", ["staging", "unmarked"])
 def test_an_incomplete_tree_with_a_changed_dvd_still_refuses(tmp_path, monkeypatch, partial):
     host = Host(tmp_path, monkeypatch)
+    host.own_publication()
     path = host.stage if partial == "staging" else host.tree
     path.mkdir(parents=True)
     (path / "partial").write_text("partial")
@@ -422,11 +503,14 @@ def test_apply_refuses_a_missing_artifact_server_area_before_any_effect(tmp_path
 
 def break_server(host, how):
     if how == "missing":
+        (host.server / "public").rmdir()
         host.server.rmdir()
     elif how == "file":
+        (host.server / "public").rmdir()
         host.server.rmdir()
         host.server.write_text("not a directory")
     elif how == "link":
+        (host.server / "public").rmdir()
         host.server.rmdir()
         host.server.symlink_to(host.root, target_is_directory=True)
     elif how == "group-writable":
@@ -470,7 +554,7 @@ def test_removal_and_observation_of_a_host_without_the_server_create_nothing_and
 
 _ROOT = "/var/lib/bootwright-hosted/lab/services/artifact-server/artifacts"
 _MALFORMED = {
-    "an extra component before the tree": PUBLICATION.replace("/tree", "/extra/tree"),
+    "an extra component before the tree": PUBLICATION.removesuffix("/tree") + "/extra/tree",
     "an extra component after the tree": PUBLICATION + "/extra",
     "an extra component in the content root": _ROOT + "/nested/public/os/rhel-9-8/tree",
     "a trailing slash": PUBLICATION + "/",
@@ -481,7 +565,8 @@ _MALFORMED = {
     "another profile": PUBLICATION.replace("/rhel-9-8/", "/rhel-8-10/"),
     "another served directory": PUBLICATION.replace("/public/", "/private/"),
     "another consumer": PUBLICATION.replace("/os/", "/iso/"),
-    "another leaf": PUBLICATION.replace("/tree", "/install.iso"),
+    "another leaf": PUBLICATION.removesuffix("/tree") + "/install.iso",
+    "another incarnation": PUBLICATION.replace(OWNER, "ctx-" + "4" * 32),
     "an empty server name": PUBLICATION.replace("/artifacts/", "//"),
     "an empty component": PUBLICATION.replace("/public/os/", "/public//"),
     "a dot server name": PUBLICATION.replace("/artifacts/", "/./"),
@@ -530,13 +615,13 @@ def test_every_entry_point_refuses_hosted_roots_not_in_the_servers_normal_form(t
 
 def test_a_server_of_another_name_publishes_in_normal_form(tmp_path, monkeypatch):
     host = Host(tmp_path, monkeypatch)
-    publication = "/var/lib/bootwright-hosted/lab/services/artifact-server/lab-artifacts.v2/public/os/rhel-9-8/tree"
+    publication = PUBLICATION.replace("/artifacts/", "/lab-artifacts-v2/")
     host.values["bootwright_os_tree_request"]["publication"]["path"] = publication
     host.values["bootwright_os_tree_request"]["servedRoot"] = publication.split("/os/", maxsplit=1)[0]
     host.values["bootwright_os_tree_request"]["server"] = publication.split("/public/", maxsplit=1)[0]
     host.tree = host.local(publication)
     host.stage = pathlib.Path(str(host.tree) + ".staging")
-    host.tree.parents[3].mkdir()
+    host.local(host.values["bootwright_os_tree_request"]["servedRoot"]).mkdir(parents=True)
     host.run("apply.yml")
     assert host.proofs == [["services", "artifact-server"]]
     assert host.completed()[-1]["evidence"]["postcondition"]

@@ -81,7 +81,7 @@ func (c Files) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycle.C
 	if input.State == nil {
 		return plan, mirrorPlanningInputMissing.Fail("mirror planning requires compiled desired state", "")
 	}
-	request, found, err := c.request(ctx, input.State.Effective(), input.Controller, input.Context.Name)
+	request, found, err := c.request(ctx, input.State.Effective(), input.Controller, input.Context.Name, input.Context.OwnershipID)
 	if err != nil || !found {
 		return plan, err
 	}
@@ -138,11 +138,11 @@ func filesRequires(request FilesRequest) []reconciliation.ObjectRef {
 	return requires
 }
 
-func (c Files) Request(catalog api.Catalog, controllerMachine, contextName string) (FilesRequest, bool, error) {
-	return c.request(context.Background(), catalog, controllerMachine, contextName)
+func (c Files) Request(catalog api.Catalog, controllerMachine, contextName, ownershipID string) (FilesRequest, bool, error) {
+	return c.request(context.Background(), catalog, controllerMachine, contextName, ownershipID)
 }
 
-func (c Files) request(ctx context.Context, catalog api.Catalog, controllerMachine, contextName string) (FilesRequest, bool, error) {
+func (c Files) request(ctx context.Context, catalog api.Catalog, controllerMachine, contextName, ownershipID string) (FilesRequest, bool, error) {
 	mirror, declared := infrastructureservices.ArtifactMirrorOf(catalog)
 	if !declared || !mirror.Managed || mirror.URL == "" {
 		return FilesRequest{}, false, nil
@@ -170,8 +170,8 @@ func (c Files) request(ctx context.Context, catalog api.Catalog, controllerMachi
 	environment := catalog.OfKind(api.Environment)[0].Name()
 	served := artifactserver.ServedRoot(contextName, server.Name())
 	request := FilesRequest{
-		Egress: egress, Files: []File{}, Identity: Identity{Context: contextName, Environment: environment, Server: server.Name()},
-		Placement: placement, Root: served + "/" + infrastructureservices.MirrorPath + "/" + environment, ServedRoot: served, Version: FilesImplementation,
+		Egress: egress, Files: []File{}, Identity: Identity{Context: contextName, Environment: environment, OwnershipID: ownershipID, Server: server.Name()},
+		Placement: placement, Root: infrastructureservices.OwnedMirrorRoot(served, environment, ownershipID), ServedRoot: served, Version: FilesImplementation,
 	}
 	for _, artifact := range artifacts {
 		path, beneath := strings.CutPrefix(artifact.Location, mirror.URL+"/")

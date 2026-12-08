@@ -30,6 +30,7 @@ type Definition struct {
 	Purpose string
 	Subject string
 	Image   string
+	Layout  string
 	// Extend adds the kind's own frozen intent to a request whose shared
 	// fields are already derived.
 	Extend       func(catalog api.Catalog, spec api.Value, request *Request) error
@@ -47,10 +48,12 @@ func (d Definition) BlockID(service string) string {
 // changing the request shape, the compiled image or the host layout
 // invalidates a frozen plan.
 func (d Definition) ContentDigest() string {
-	return reconciliation.ContentDigestOf(
-		"bootwright.infrastructureservices.managed-service-v1",
-		d.Implementation, d.Version, d.Image, HostedRoot, ServicesArea, UnitPrefix, OwnershipContract,
-	)
+	pins := []string{"bootwright.infrastructureservices.managed-service-v1",
+		d.Implementation, d.Version, d.Image, HostedRoot, ServicesArea, UnitPrefix, OwnershipContract}
+	if d.Layout != "" {
+		pins = append(pins, d.Layout)
+	}
+	return reconciliation.ContentDigestOf(pins...)
 }
 
 func (d Definition) port() KindPort[Request] {

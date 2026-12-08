@@ -66,12 +66,12 @@ func MachineBlockID(machine string) string { return reconciliation.BlockIdentity
 func HostContentDigest() string {
 	return reconciliation.ContentDigestOf("bootwright.substrate.kubevirt.host-v1", HostImplementation, HostRequestVersion, hostEvidenceVersion,
 		"access-reviews", "root-class-rwx", "kube-system-uid", "ingress-ca", LendVersion, LendEvidenceVersion, lendBound,
-		"root-class-first-set", "schedulable-kvm-node", "attachment-kind", "cdi-and-kube-system-present", "one-default-class", "published-template-snapshot-binding")
+		"root-class-first-set", "schedulable-kvm-node", "attachment-kind", "cdi-and-kube-system-present", "one-default-class", "published-template-snapshot-binding", "context-incarnation")
 }
 
 func MachineContentDigest() string {
 	return reconciliation.ContentDigestOf("bootwright.substrate.kubevirt.machine-v1", MachineImplementation, MachineRequestVersion, machineEvidence,
-		"run-strategy-manual", "efi-no-secure-boot", "evict-live-migrate", "bridge-binding", "root-template-blank", "owner-annotation-mark",
+		"run-strategy-manual", "efi-no-secure-boot", "evict-live-migrate", "bridge-binding", "root-template-blank", "owner-annotation-mark", "context-incarnation-mark",
 		LendVersion, LendEvidenceVersion, "spread-preferred-anti-affinity", lendBound, "pinned-snapshot-root",
 		"virtual-machine-name-limit="+strconv.Itoa(substrate.MaxKubeVirtName))
 }

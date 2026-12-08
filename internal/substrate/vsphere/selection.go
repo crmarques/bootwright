@@ -16,7 +16,7 @@ func invalid(message, remedy string) error {
 	return diagnostics.NewFailureWithRemediation("api.invariant", message, "", remedy)
 }
 
-func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Request, error) {
+func Requests(catalog api.Catalog, controllerMachine, contextName, ownershipID string) ([]Request, error) {
 	if !api.ValidLexical(api.LexicalName, contextName) {
 		return nil, invalid("invalid context identity", "select a valid context")
 	}
@@ -26,7 +26,10 @@ func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Req
 	var requests []Request
 	for _, provider := range substrate.ProvidersOn(catalog, substrate.ArmVSphere) {
 		for _, m := range substrate.HostedMachines(catalog, provider.Name()) {
-			r, err := requestFor(catalog, provider, m, controllerMachine, contextName)
+			if !reconciliation.ValidContextOwnershipID(ownershipID) {
+				return nil, invalid("the vSphere Machine has no valid context ownership identity", "select an initialized context")
+			}
+			r, err := requestFor(catalog, provider, m, controllerMachine, contextName, ownershipID)
 			if err != nil {
 				return nil, err
 			}
@@ -37,7 +40,7 @@ func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Req
 	return requests, nil
 }
 
-func requestFor(c api.Catalog, provider, m api.Object, controller, contextName string) (Request, error) {
+func requestFor(c api.Catalog, provider, m api.Object, controller, contextName, ownershipID string) (Request, error) {
 	target, err := substrate.TargetFor(c, m, contextName, controller)
 	if err != nil {
 		return Request{}, err
@@ -55,8 +58,8 @@ func requestFor(c api.Catalog, provider, m api.Object, controller, contextName s
 	if !selected || (!install.Spec().Has("installer", "anaconda") && !install.Spec().Has("installer", "templateClone")) {
 		return Request{}, invalid("vSphere Machines require an Anaconda ISO or template clone installer", "select a MachineInstallProfile on "+m.Identity())
 	}
-	media := substrate.VSphereMediaFor(provider, inv, contextName, m.Name())
-	r := Request{Identity: Identity{Context: contextName, Object: m.Name(), Block: reconciliation.BlockIdentity("machine-", m.Name())}, Version: RequestVersion, Name: media.Name, Owner: media.Owner, Server: target.Controller.Endpoint, CredentialsRef: target.Controller.CredentialsRef, TrustBundleRef: target.Controller.TrustBundleRef, TLSVerify: true,
+	media := substrate.VSphereMediaFor(provider, inv, contextName, m.Name(), ownershipID)
+	r := Request{Identity: Identity{Context: contextName, Object: m.Name(), OwnershipID: ownershipID, Block: reconciliation.BlockIdentity("machine-", m.Name())}, Version: RequestVersion, Name: media.Name, Owner: media.Owner, Server: target.Controller.Endpoint, CredentialsRef: target.Controller.CredentialsRef, TrustBundleRef: target.Controller.TrustBundleRef, TLSVerify: true,
 		Datacenter: inv.Datacenter, ComputeCluster: inv.ComputeCluster, ResourcePool: inv.ResourcePool, Datastore: inv.Datastore, Folder: inv.Folder, TPM: profile.Has("tpm"),
 		StagingDatastore: media.Datastore, StagingFolder: media.Folder, Placement: placement, Provider: provider.Name(), DataDisks: []DataDisk{}, Interfaces: []Interface{}}
 	r.CPU, _ = profile.Get("cpu").Int64()

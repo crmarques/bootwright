@@ -535,8 +535,9 @@ served root under the
 the per-Machine installer image, built by `mkksiso` from the frozen boot media
 with the derived Kickstart implanted, the frozen installer arguments added to
 every boot entry's kernel command line, and the media check removed from every
-boot entry, at `os/<machine>/install.iso` for a Machine proved through its
-guest agent, and at `private/os/<machine>/<token>/install.iso` for a private
+boot entry, at `os/machines/<machine>/<ownershipId>/install.iso` for a
+Machine proved through its guest agent, and at
+`private/os/machines/<machine>/<ownershipId>/<token>/install.iso` for a private
 installation, under the [private publication](#physical-private-publication) below:
 beside `identity` and `identity.pub` for a delivered-key Machine, or, for a
 Machine whose profile selects `diskEncryption`, beside `recovery` while its
@@ -545,11 +546,10 @@ Both image forms receive mode 0640 owned by root:root and the served root's
 label in the work area before atomic rename, independent of the process umask;
 the private identity and recovery files receive the same mode, ownership and
 label in a root-owned `0700` stage on the destination filesystem before atomic
-rename. An apply first
-clears whatever an earlier attempt left beneath `private/os/<machine>/`, whose
-token it does not know. A hosted package tree belongs to the
-[shared publication block](#shared-package-tree-publication), which this
-installation requires and reads without mutating or claiming it.
+rename. Cleanup below `private/os/machines/<machine>/<ownershipId>/` requires
+a mark binding the incarnation, original apply, frozen path and native directory.
+Unreadable, unmarked or foreign directories refuse cleanup. The installation
+only reads the [shared package tree](#shared-package-tree-publication).
 
 The image is built outside the served root, in
 `/var/lib/bootwright-hosted/<context>/machines/<machine>/install`, in the
@@ -1418,20 +1418,15 @@ post-boot restore, the trust the BMC holds until the eject.
   `--unregistered` removal keeps both impacts
   (`TestAnUnregisteredRemovalEjectsTheMediaItNamesRemoved`).
 - libvirt: the emulated BMC leaves with the Machine.
-- Bare metal: removal reads the BMC once. It ejects only media matching its
-  publication URL, including the port or its scheme default. It settles the
-  declared post-boot trust after eject or when the slot is empty. Foreign or
-  unknown media and its trust stay untouched. A foreign report names only the
-  scheme, host and any port. An erase releases the virtual optical media before
-  boot and ejects it with the trust it set. Under `erase=<m>:retain` both stay
-  retained `operator-waiver` (`TestAnErasedBareMetalInstallsMediaLeavesWithItsErase`).
-
-Until the bare-metal removal reads the BMC, it reports media and trust as
-`retained` with reason `not-read`. A later apply ejects it and settles trust
-to the frozen target, or the operator ejects it with the BMC's tools.
-
-Not yet met: the bare-metal removal leaves the BMC unread, tracked as
-[B2108](milestones/m3.md#b2108).
+- Bare metal: eject requires the exact publication URL, including its
+  explicit or default port. Trust stays `retained` (`not-read`) in the plan
+  and settles only after eject or an empty slot. Foreign or unknown media
+  and its trust stay untouched. A foreign warning names only its origin.
+  The port re-proves media after the identity check and before each write.
+  The manager claim serializes Bootwright; other administrators must not
+  use a slot whose eject is unconditional. `erase=<m>:retain` waives the
+  erase's own media and trust, not the installer's eject
+  (`TestBareMetalInstallerMediaRemovalIsIndependentOfDiskErase`).
 
 An installation without a registration answers `skip` for these effects alone
 and reads no guest. A removal whose plan froze one answer and whose records now
@@ -3298,7 +3293,7 @@ directories: the
 A removal or observation of a host without them has published nothing and
 creates and refuses nothing. Every entry point also refuses a publication
 path that is not exactly
-`/var/lib/bootwright-hosted/<context>/services/artifact-server/<server>/public/os/<profile>/tree`
+`/var/lib/bootwright-hosted/<context>/services/artifact-server/<server>/public/os/trees/<profile>/<ownershipId>/tree`
 with no empty, `.` or `..` component.
 
 **Evidence and continuation.** The evidence version
@@ -3312,9 +3307,10 @@ another request or version, or a different source identity proves no apply
 completion. A continuation reuses the exact frozen source and publication;
 unknown outcomes are observed before any consumer starts.
 
-**Inverse.** Once every consumer is removed, destroy withdraws `.treeinfo`
-before deleting the rest of the tree and its staging area, then proves both
-absent. An intact matching publication with no staging proves a removal had
+**Inverse.** Once every consumer is removed, destroy proves the publication
+directory's exact incarnation, original apply and native directory mark. The
+whole owned subtree is withdrawn atomically before its contents and staging
+are deleted, and both are then proved absent. An intact matching publication with no staging proves a removal had
 no effect; unfinished removal content proves a partial removal. Complete absence is
 completion, including when publication never completed or no consumer ever
 started. Removal proves the exact frozen context-owned path and its safe

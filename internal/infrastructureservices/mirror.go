@@ -13,6 +13,10 @@ const (
 	OpenShiftComponentRepository = "quay.io/openshift-release-dev/ocp-v4.0-art-dev"
 )
 
+func OwnedMirrorRoot(served, environment, owner string) string {
+	return served + "/" + MirrorPath + "/" + environment + "/" + owner
+}
+
 type ArtifactMirror struct {
 	URL            string
 	TrustBundleRef string

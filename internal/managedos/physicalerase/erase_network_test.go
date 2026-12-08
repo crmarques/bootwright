@@ -90,7 +90,7 @@ func TestTheEraseRequestFreezesTheInstallersNetworkLineAndItsDigestStays(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if digest := sha256.Sum256(canonical); hex.EncodeToString(digest[:]) != "2717ebb05abd37a1d2f222061b5ac66a3907cf77ad51bf7794db8e967cb411bf" {
+	if digest := sha256.Sum256(canonical); hex.EncodeToString(digest[:]) != "f76df69c953cd7d84d3aef71007bae57142d93539c001b6eb8ccbdae842d9821" {
 		t.Fatalf("the frozen erase request moved to %x", digest)
 	}
 	if EraseContentDigest() != "6c1c49685138b533ada39706c004909f33a27c52b3694793cb4e121e09f6643e" {

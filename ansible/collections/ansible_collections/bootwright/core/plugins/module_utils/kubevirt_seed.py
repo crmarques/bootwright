@@ -12,6 +12,7 @@ VOLUME = "seed"
 
 def clone(host, vm, *, prove_root=True):
     live = arm.port_vm(host, vm)
+    owner = arm.context_incarnation({"ownershipId": arm.incarnation_label(live)})
     spec = live["spec"]
     if spec.get("runStrategy") != "Manual" or live["metadata"].get("deletionTimestamp"):
         raise Refused("the pinned template VM has no available manual run strategy")
@@ -24,10 +25,12 @@ def clone(host, vm, *, prove_root=True):
     name = template["metadata"]["name"]
     source = template.get("spec", {}).get("source") or {}
     volumes = [volume for volume in spec["template"]["spec"]["volumes"] if volume.get("name") == "root"]
-    if not source.get("snapshot") or volumes != [{"name": "root", "dataVolume": {"name": name}}]:
+    if (not arm.carries_incarnation(template, owner) or not source.get("snapshot")
+            or volumes != [{"name": "root", "dataVolume": {"name": name}}]):
         raise Refused("the pinned VM does not mount its snapshot-backed root template")
     data_volume, claim = host.client.get(host.dv(name)), host.client.get(host.pvc(name))
     if (not data_volume or not claim or not arm.uid(data_volume) or not arm.uid(claim)
+            or not arm.carries_incarnation(data_volume, owner)
             or arm.uid(data_volume) != host.pin.get("rootVolume") or arm.uid(claim) != host.pin.get("rootClaim")
             or data_volume["metadata"].get("deletionTimestamp") or claim["metadata"].get("deletionTimestamp")
             or not arm.controlled_by(data_volume, arm.uid(live)) or not arm.controlled_by(claim, arm.uid(data_volume))
@@ -57,9 +60,11 @@ def identity(host, vm, live, operation, block):
     if (not isinstance(operation, str) or not re.fullmatch(r"op-[0-9a-f]{32}", operation)
             or not isinstance(block, str) or not re.fullmatch(r"[a-z0-9](?:[-a-z0-9]{0,251}[a-z0-9])?", block)):
         raise Refused("the template seed has no operation and block identity")
-    owner = arm.mark(operation, block, "Secret", host.namespace, name)
+    owner = arm.context_incarnation({"ownershipId": arm.incarnation_label(live)})
+    mark = arm.machine_mark(operation, block, "Secret", host.namespace, name, owner)
     reference = {"apiVersion": "kubevirt.io/v1", "kind": "VirtualMachine", "name": vm, "uid": arm.uid(live)}
-    meta = {"name": name, "namespace": host.namespace, "annotations": {arm.OWNER: owner}, "ownerReferences": [reference]}
+    meta = {"name": name, "namespace": host.namespace, "labels": {arm.INCARNATION: owner},
+            "annotations": {arm.OWNER: mark}, "ownerReferences": [reference]}
     return resource, meta
 
 
@@ -67,7 +72,8 @@ def proved_secret(client, resource, meta):
     live = client.get(resource)
     if live is not None:
         actual = live["metadata"]
-        if (actual.get("annotations", {}).get(arm.OWNER) != meta["annotations"][arm.OWNER]
+        if (not arm.carries_incarnation(live, meta["labels"][arm.INCARNATION])
+                or (actual.get("annotations") or {}).get(arm.OWNER) != meta["annotations"][arm.OWNER]
                 or any(actual.get(key) != meta[key] for key in ("name", "namespace"))
                 or actual.get("ownerReferences") != meta["ownerReferences"] or not arm.uid(live)
                 or actual.get("deletionTimestamp") or live.get("immutable") is not True or live.get("type") != "Opaque"):
