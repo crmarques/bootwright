@@ -22,8 +22,6 @@ const (
 	InstallFamily         = "cluster-install"
 )
 
-const InstallFamily = "cluster-install"
-
 const (
 	MediaRequestVersion   = "cluster-media-agent-v1"
 	InstallRequestVersion = "cluster-install-agent-v1"

@@ -54,7 +54,7 @@ Alias cell.
 | [B2416](#b2416) | new, 2026-12-07 (WP7.47) | enabling | Managed OS | Reuse host locks across the provided ledger and package effects | WP8.22 owns the provided ledger. WP8.39 and WP8.43 own package lock call sites. |
 | [B2417](#b2417) | new, 2026-12-07 (WP7.47) | enabling | Workspace | Add the remote hold behind the documented lease interface | WP8.59 owns the remote lease. |
 | [B2418](#b2418) | new, 2026-12-07 (WP7.48) | enabling | State reconciliation | Record and recover each day-two action in the context journal | WP8.16 owns actor, admitting and terminal action records. |
-| [B????](#b) | new, 2026-12-08 (X1095) | enabling | Adapter runner, with Controller | Prove a stopped adapter's end by an emptied cgroup of its own | Durable replacement for the tree lock, subreaper walk and proven exit status; needs cgroup delegation for both runners. |
+| [B2426](#b2426) | new, 2026-12-08 (X1095) | enabling | Adapter runner, with Controller | Prove a stopped adapter's end by an emptied cgroup of its own | Durable replacement for the tree lock, subreaper walk and proven exit status; needs cgroup delegation for both runners. |
 | [B2292](#b2292) | new, 2026-12-04 (X994) | enabling | Substrate | The remote capacity observer proves an existing allocation's reuse credit through one reader interface and each unknown reason names its command | B1099's remaining parts wait for phase 9 or later; X994 delivered only its absent-root part |
 | [B2274](#b2274) | new, 2026-12-04 (X976) | enabling | Workspace and Add-ons | The stored half of the add-on marker leaves the context manifest, the input digest and the constants | Audit 010 WP8.20 owns it, in window B: it removes the manifest marker category, `Sources.Markers`, the `Max*Marker*` constants and the input digest collection, each of which moves stored bytes or digests; a context whose last stored revision holds a marker gets a new input digest on its next admission |
 | [B2221](#b2221) | new, 2026-12-03 (D300) | product | Reconciliation | One deliberately paused partial apply: one declared rule for a never-attempted block beyond an intentional pause (audit 006 follow-up 001 step 5) | The [scenarios page](../deferred/reconciliation-scenarios.md) says a successor over a paused apply needs its own admission decision and exit evidence |
@@ -3580,7 +3580,7 @@ contracts, compatibility checks and operator gates.
 **Requires:** WP8.16 owns actor, admitting and terminal action records.
 **Exit evidence:** a focused test through the owning port and a recovery or refusal case where applicable.
 
-### B????
+### B2426
 
 **Owner:** Adapter runner, with Controller. **Kind:** enabling. **Definition:** Candidate. **Outcome:** Run each adapter execute in a transient systemd scope or cgroup of its own, end a stop with `cgroup.kill`, and take `cgroup.events` reading `populated 0` as the proof that its tree ended.
 It replaces the [process boundary](../security.md#process-boundary)'s tree lock and subreaper walk as the proof, and the supervisor's proven exit status the runner reads, and it also ends a process an Ansible module starts through `subprocess` with `close_fds`, which holds no tree lock and today ends a stop `runner.stop-unproved`.

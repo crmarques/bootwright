@@ -117,9 +117,8 @@ func publishEvidence(ctx context.Context, tx Transaction, operation string, evid
 	return publishRecord(ctx, tx, next)
 }
 
-// raise publishes the running evidence of verb, naming operation, before the
-// step it protects, unless the context already reads so for it, and records
-// the attempt and the record it publishes first.
+// raise publishes the running evidence of verb for operation before the step
+// it protects, unless the context already reads so, and records both first.
 func (s Service) raise(ctx context.Context, tx Transaction, verb reconciliation.Verb, operation string, record *registering) error {
 	running, err := impliedEvidence(verb, reconciliation.OperationRunning, false)
 	if err != nil {

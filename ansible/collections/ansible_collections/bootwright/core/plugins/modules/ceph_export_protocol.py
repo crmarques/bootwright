@@ -59,6 +59,7 @@ options:
       - package-host
       - call-home-drift
       - config-drift
+      - creation-busy
       - partial-cluster
       - not-ready
       - readiness-timeout

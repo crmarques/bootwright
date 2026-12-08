@@ -46,7 +46,7 @@ func renewalStore(t *testing.T) (context.Context, *Store, *memoryArea, Operation
 		t.Fatal(err)
 	}
 	ctx = WithApplyInvocation(ctx, sequence)
-	if err := store.Register(ctx, applied, plan); err != nil {
+	if _, err := store.Register(ctx, applied, plan); err != nil {
 		t.Fatalf("registering: %v", diagnostics.Of(err))
 	}
 	if _, err := store.StartAttempt(ctx, applied.ID, "preflight", testBuild); err != nil {

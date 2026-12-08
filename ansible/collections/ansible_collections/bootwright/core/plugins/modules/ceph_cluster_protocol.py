@@ -82,6 +82,7 @@ options:
       - call-home-unqualified
       - call-home-drift
       - config-drift
+      - creation-busy
       - partial-cluster
       - not-removed
       - cluster-unavailable
