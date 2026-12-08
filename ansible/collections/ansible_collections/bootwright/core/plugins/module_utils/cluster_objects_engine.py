@@ -698,6 +698,9 @@ class Remover(Engine):
         return {"changed": False, "state": self.state}
 
     def delete_one(self, receipt):
+        reverts = [r for r in self.request["program"].get("reverts") or [] if model.identity(r["object"]) == model.identity(receipt)]
+        if reverts and not self.reverted(receipt, reverts[0]):
+            return
         while True:
             result = self.write("delete", receipt, {"uid": receipt["uid"]})
             if result.get("accepted"):
@@ -718,6 +721,40 @@ class Remover(Engine):
             if live is None or live.get("metadata", {}).get("uid") != receipt["uid"]:
                 return
             self.pause(model.label(receipt) + " still present" + terminating(live))
+
+    def reverted(self, receipt, revert):
+        """Restates the receipted object's native removal and waits until each target enacts it; False once it is absent."""
+        while True:
+            result = self.write("revert", receipt, {"uid": receipt["uid"], "path": revert["path"], "value": revert["value"]})
+            if result.get("accepted"):
+                if result.get("absent"):
+                    return False
+                self.changed, generation = True, result["generation"]
+                break
+            if not result.get("retryable"):
+                live = self.probe(receipt, [], wait=True)
+                if live is None:
+                    return False
+                if live.get("metadata", {}).get("uid") != receipt["uid"]:
+                    raise Refused(model.label(receipt) + " holds another uid, so it is not the object this block created")
+                raise Refused(model.label(receipt) + " revert " + ("refused (" + result["reason"] + ")" if result.get("reason") else "unproved"))
+            self.pause(model.label(receipt) + " revert not answered")
+        for target in revert["enacted"]:
+            self.enacted(receipt, target, generation)
+        return True
+
+    def enacted(self, receipt, target, generation):
+        subject = model.native(target["subject"])
+        while True:
+            live = self.probe(target, ["status.conditions", target["generation"]], wait=True)
+            reached = model.path_value(live, target["generation"]) if live else None
+            if isinstance(reached, int) and not isinstance(reached, bool) and reached >= generation:
+                ready, ignored_stale, last, failed = model.condition(target, live)
+                if failed:
+                    raise Refused(subject + " did not take back " + model.label(receipt) + ": " + last)
+                if ready:
+                    return
+            self.pause(subject + " has not enacted the revert of " + model.label(receipt))
 
 
 def terminating(live):

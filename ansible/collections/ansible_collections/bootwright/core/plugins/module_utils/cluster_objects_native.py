@@ -325,3 +325,26 @@ def delete(params):
     if reason == "Conflict":
         return {"accepted": False, "conflict": True}
     return {"accepted": False, "retryable": transient_status(output, error), "reason": reason}
+
+
+def revert(params):
+    """Restate one spec member only while the object still carries the receipt's uid, returning the generation it reaches."""
+    obj, uid, path = params["object"], params["uid"], params["path"]
+    if not isinstance(uid, str) or not uid or len(uid.encode()) > 256 or any(not c.isprintable() for c in uid):
+        raise ValueError("invalid receipt uid")
+    if not isinstance(path, str) or not re.fullmatch(r"spec(?:\.[A-Za-z][A-Za-z0-9]{0,63}){1,4}", path):
+        raise ValueError("invalid revert path")
+    patches = [{"op": "test", "path": "/metadata/uid", "value": uid},
+               {"op": "replace", "path": "/" + path.replace(".", "/"), "value": params["value"]}]
+    argv = ["patch", resource(obj), obj["name"], "--type=json", "--patch", json.dumps(patches), "-o", "go-template={{.metadata.generation}}"]
+    if obj.get("namespace"):
+        argv += ["--namespace", obj["namespace"]]
+    code, output, error = run(params["oc"], params["kubeconfig"], argv, params["deadline"])
+    if not code:
+        if not re.fullmatch(r"[1-9][0-9]{0,17}", output.strip()):
+            return {"accepted": False, "retryable": False}
+        return {"accepted": True, "generation": int(output.strip())}
+    reason = status_reason(output, error).get("reason", "")
+    if reason == "NotFound":
+        return {"accepted": True, "absent": True}
+    return {"accepted": False, "retryable": transient_status(output, error), "reason": reason}

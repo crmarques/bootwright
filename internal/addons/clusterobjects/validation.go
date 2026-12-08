@@ -109,7 +109,40 @@ func Validate(program Program, options Options) error {
 			return err
 		}
 	}
-	return validateRemoval(program.Removal)
+	if err := validateRemoval(program.Removal); err != nil {
+		return err
+	}
+	return validateReverts(program)
+}
+
+var revertPath = regexp.MustCompile(`^spec(\.[A-Za-z][A-Za-z0-9]{0,63}){1,4}$`)
+var revertSubject = regexp.MustCompile(`^[a-z]{1,16} [a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
+
+func validateReverts(program Program) error {
+	created := map[string]bool{}
+	for _, step := range program.Steps {
+		if step.Create != nil {
+			created[identity(step.Create.Ref)] = true
+		}
+	}
+	targets, seen := 0, map[string]bool{}
+	for _, revert := range program.Reverts {
+		key := identity(revert.Object)
+		if !created[key] || seen[key] || validateRef(revert.Object) != nil || !revertPath.MatchString(revert.Path) || len(revert.Enacted) == 0 || !json.Valid(revert.Value) {
+			return fmt.Errorf("invalid cluster object revert of %s", key)
+		}
+		seen[key] = true
+		for _, target := range revert.Enacted {
+			targets++
+			if validateCheck(Check{Condition: &target.ConditionCheck}) != nil || !phasePath.MatchString(target.Generation) || !revertSubject.MatchString(target.Subject) {
+				return fmt.Errorf("invalid enactment of the revert of %s", key)
+			}
+		}
+	}
+	if targets > MaxObjects {
+		return fmt.Errorf("cluster object reverts exceed 64 enactments")
+	}
+	return nil
 }
 
 func validateRemoval(groups []RemovalGroup) error {

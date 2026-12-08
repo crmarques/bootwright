@@ -45,6 +45,11 @@ func RenderForwarding(cluster api.Object, catalog api.Catalog, forwarded []strin
 		}
 		policy := nodePolicy(node, networks, native, forwarded)
 		policies.Objects = append(policies.Objects, policy)
+		revert, err := nodeRevert(node, policy.Ref, networks, native, forwarded)
+		if err != nil {
+			return co.Program{}, err
+		}
+		program.Reverts = append(program.Reverts, revert)
 		check := condition(policy.Ref, "Available")
 		check.Condition.FailOn = []co.Failure{{Type: "Degraded", Status: "True"}, {Type: "Ignored", Status: "True", Reason: "NoMatchingNode"}}
 		if len(networks) == 0 {
@@ -107,6 +112,57 @@ func nodePolicy(node api.Value, networks []api.Value, native api.Value, forwarde
 		desired = desired.With("interfaces", api.ListValue(interfaces...))
 	}
 	return object("nmstate.io/v1", "NodeNetworkConfigurationPolicy", "bootwright-"+node.Get("name").Text(), mapping(field("nodeSelector", mapping(field("kubernetes.io/hostname", node.Get("name")))), field("desiredState", desired)))
+}
+
+func nodeRevert(node api.Value, policy co.Ref, networks []api.Value, native api.Value, forwarded []string) (co.Revert, error) {
+	interfaces, mappings, seen := []api.Value{}, []api.Value{}, map[string]bool{}
+	for _, network := range networks {
+		mapped := network.Get("bridgeMapping")
+		bridge := mapped.Get("bridge").Text()
+		if iface := openshift.BridgeInterface(node, network); iface != "" && !seen[bridge] {
+			seen[bridge] = true
+			if nic, addressed := addressedInterface(native, iface); addressed && mapped.Get("hostAddresses").Text() == "bridge" {
+				interfaces = append(interfaces, mapping(field("name", text(bridge)), field("type", text("ovs-interface")), field("state", text("absent"))), nativePort(nic))
+			}
+			interfaces = append(interfaces, mapping(field("name", text(bridge)), field("type", text("ovs-bridge")), field("state", text("absent"))))
+		}
+		mappings = append(mappings, mapping(field("localnet", network.Get("name")), field("state", text("absent"))))
+	}
+	for _, name := range forwarded {
+		if nic, addressed := addressedInterface(native, name); addressed && !slices.ContainsFunc(interfaces, func(entry api.Value) bool { return entry.Get("name").Text() == name }) {
+			interfaces = append(interfaces, mapping(field("name", nic.Get("name")), field("type", nic.Get("type")), field("state", text("up")), field("ipv4", addressFamily(nic.Get("ipv4", "address"), false).With("forwarding", api.BoolValue(false)))))
+		}
+	}
+	slices.SortFunc(interfaces, func(a, b api.Value) int {
+		return cmp.Or(cmp.Compare(a.Get("name").Text(), b.Get("name").Text()), cmp.Compare(a.Get("type").Text(), b.Get("type").Text()))
+	})
+	desired := mapping()
+	if len(mappings) > 0 {
+		desired = desired.With("ovn", mapping(field("bridge-mappings", api.ListValue(mappings...))))
+	}
+	if len(interfaces) > 0 {
+		desired = desired.With("interfaces", api.ListValue(interfaces...))
+	}
+	value, err := desired.NativeChecked(api.NativeOptions{RefuseAbsent: true, RefuseDuplicates: true})
+	if err != nil {
+		return co.Revert{}, err
+	}
+	body, err := co.Canonical(value)
+	if err != nil {
+		return co.Revert{}, err
+	}
+	name := node.Get("name").Text()
+	enactment := co.Ref{APIVersion: "nmstate.io/v1beta1", Kind: "NodeNetworkConfigurationEnactment", Name: name + "." + policy.Name}
+	target := co.Enacted{ConditionCheck: co.ConditionCheck{Ref: enactment, Type: "Available", Status: "True", FailOn: []co.Failure{{Type: "Failing", Status: "True"}}}, Generation: "status.policyGeneration", Subject: "node " + name}
+	return co.Revert{Object: policy, Path: "spec.desiredState", Value: body, Enacted: []co.Enacted{target}}, nil
+}
+
+func nativePort(nic api.Value) api.Value {
+	port := mapping(field("name", nic.Get("name")), field("type", nic.Get("type")), field("state", text("up")), field("ipv4", addressFamily(nic.Get("ipv4", "address"), false)), field("ipv6", addressFamily(nic.Get("ipv6", "address"), true)))
+	if nic.Has("mtu") {
+		port = port.With("mtu", nic.Get("mtu"))
+	}
+	return port
 }
 
 func forwardInterfaces(interfaces []api.Value, native api.Value, forwarded []string) []api.Value {

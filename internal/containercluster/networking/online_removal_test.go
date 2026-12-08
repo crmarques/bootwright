@@ -8,7 +8,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-func TestTheNetworkBlockReportsNodeStateRetainedOnOnlineRemoval(t *testing.T) {
+func TestTheNetworkBlockRevertsEachNodeBeforeItDeletesItsPolicy(t *testing.T) {
 	request, err := renderRequest(clusterFixture(), noMachines, "controller", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -26,20 +26,44 @@ func TestTheNetworkBlockReportsNodeStateRetainedOnOnlineRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, removed := []string{}, 0
+	reverted := 0
 	for _, effect := range removal.Effects {
-		switch effect.Disposition.Kind {
-		case reconciliation.DispositionRetained:
-			if effect.Class != reconciliation.EffectHostSetting || effect.Disposition.Reason != reconciliation.RetainedSetOnly {
-				t.Fatalf("node state is retained as %+v", effect)
-			}
-			retained = append(retained, effect.Object)
-		case reconciliation.DispositionRemoved:
-			removed++
+		if effect.Disposition.Kind == reconciliation.DispositionRetained {
+			t.Fatalf("an online network removal still retains %+v", effect)
+		}
+		if effect.Class == reconciliation.EffectHostSetting && strings.Contains(effect.Object, "applied on node ") {
+			reverted++
 		}
 	}
-	if len(retained) == 0 || !strings.Contains(retained[0], "node interface configuration policy") || removed == 0 || !removal.Reads {
-		t.Fatalf("an online network removal retains %v and removes %d objects", retained, removed)
+	if reverted == 0 || !removal.Reads || !strings.HasPrefix(removal.Impacts[0], "revert NodeNetworkConfigurationPolicy ") || !strings.Contains(removal.Impacts[0], " on node ") {
+		t.Fatalf("an online network removal reverts %d nodes with impacts %v", reverted, removal.Impacts)
 	}
 	var _ lifecycle.KeptHostRemoval = capability
+}
+
+func TestEachNodePolicyFreezesItsNmstateRevert(t *testing.T) {
+	request, err := renderRequest(clusterFixture(), noMachines, "controller", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := request.Objects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	policies := 0
+	for _, step := range program.Steps {
+		if step.Create != nil && step.Create.Kind == "NodeNetworkConfigurationPolicy" {
+			policies++
+		}
+	}
+	if policies == 0 || len(program.Reverts) != policies {
+		t.Fatalf("%d policies freeze %d reverts", policies, len(program.Reverts))
+	}
+	for _, revert := range program.Reverts {
+		target := revert.Enacted[0]
+		if revert.Path != "spec.desiredState" || !strings.Contains(string(revert.Value), `"state":"absent"`) || strings.Contains(string(revert.Value), `"state":"present"`) ||
+			target.Kind != "NodeNetworkConfigurationEnactment" || target.Name != strings.TrimPrefix(target.Subject, "node ")+"."+revert.Object.Name || target.Generation != "status.policyGeneration" {
+			t.Fatalf("the revert of %s is %s waiting on %+v", revert.Object.Name, revert.Value, target)
+		}
+	}
 }

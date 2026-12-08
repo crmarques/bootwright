@@ -195,3 +195,85 @@ def test_a_removal_observation_of_a_present_or_unread_object_proves_nothing(tmp_
     oc = ScriptedOC(tmp_path, [response(live(NAMESPACE, "uid-1")), unread])
     result = Remover(removal_request(receipt(NAMESPACE, "uid-1"), receipt(SUBSCRIPTION, "uid-2")), oc.read, None).observe()
     assert not result["state"]["postcondition"] and result["state"]["unknown"] and result["state"]["removed"] == []
+
+
+POLICY = {"apiVersion": "nmstate.io/v1", "kind": "NodeNetworkConfigurationPolicy", "name": "bootwright-node-1",
+          "namespace": "", "namespaced": False}
+NMSTATE = {"resources": [{"name": "nodenetworkconfigurationpolicies", "kind": "NodeNetworkConfigurationPolicy", "namespaced": False}]}
+ENACTED = {"apiVersion": "nmstate.io/v1beta1", "kind": "NodeNetworkConfigurationEnactment", "name": "node-1.bootwright-node-1",
+           "namespace": "", "namespaced": False, "type": "Available", "status": "True",
+           "failOn": [{"type": "Failing", "status": "True"}], "generation": "status.policyGeneration", "subject": "node node-1"}
+ABSENT_STATE = {"interfaces": [{"name": "br-ex1", "type": "ovs-bridge", "state": "absent"}]}
+
+
+def revert_request(*receipts):
+    request = removal_request(*receipts)
+    request["program"]["steps"].append({"kind": "create", "create": dict(POLICY, body={})})
+    request["program"]["reverts"] = [{"object": dict(POLICY), "path": "spec.desiredState", "value": ABSENT_STATE, "enacted": [ENACTED]}]
+    return request
+
+
+def enactment(generation, *conditions):
+    return {"apiVersion": "nmstate.io/v1beta1", "kind": "NodeNetworkConfigurationEnactment",
+            "metadata": {"name": ENACTED["name"], "uid": "uid-e"},
+            "status": {"policyGeneration": generation, "conditions": [{"type": t, "status": s} for t, s in conditions]}}
+
+
+def reverting(request, oc, clock=None):
+    clock = clock or itertools.count().__next__
+
+    def write(action, obj, extra):
+        return {"delete": native.delete, "revert": native.revert}[action](dict(oc.base, object=obj, **extra))
+    return Remover(request, oc.read, write, clock=clock, sleep=lambda seconds: None)
+
+
+def test_a_policy_is_reverted_and_enacted_on_its_node_before_its_delete(tmp_path):
+    oc = ScriptedOC(tmp_path, [{"stdout": "2"}, response(enactment(1, ("Available", "True"))),
+                               response(enactment(2, ("Available", "True"))),
+                               response(NMSTATE), response({"kind": "Status"}), response()])
+    result = reverting(revert_request(receipt(POLICY, "uid-p")), oc).remove()
+    assert result["changed"] and result["state"]["postcondition"] and result["state"]["removed"] == [model.ref(POLICY)]
+    calls = oc.calls()
+    assert calls[0]["argv"][3:6] == ["patch", "NodeNetworkConfigurationPolicy.v1.nmstate.io", "bootwright-node-1"]
+    assert calls[0]["argv"][6:7] == ["--type=json"]
+    assert json.loads(calls[0]["argv"][8]) == [{"op": "test", "path": "/metadata/uid", "value": "uid-p"},
+                                               {"op": "replace", "path": "/spec/desiredState", "value": ABSENT_STATE}]
+    assert calls[1]["argv"][3:5] == ["get", "NodeNetworkConfigurationEnactment.v1beta1.nmstate.io"]
+    assert [call["argv"][3] for call in calls[3:]] == ["get", "delete", "get"]
+
+
+def test_a_node_failing_the_revert_ends_unproved_naming_it_and_never_deletes(tmp_path):
+    oc = ScriptedOC(tmp_path, [{"stdout": "2"}, response(enactment(2, ("Failing", "True"), ("Available", "False")))])
+    engine = reverting(revert_request(receipt(POLICY, "uid-p")), oc)
+    with pytest.raises(Refused, match="^node node-1 did not take back NodeNetworkConfigurationPolicy//bootwright-node-1"):
+        engine.remove()
+    assert "delete" not in [call["argv"][3] for call in oc.calls()] and not engine.state["postcondition"]
+
+
+def test_a_node_that_never_enacts_the_revert_ends_unproved_naming_it(tmp_path):
+    oc = ScriptedOC(tmp_path, [{"stdout": "2"}, response(enactment(1, ("Available", "True")))])
+    with pytest.raises(Refused, match="deadline reached: node node-1 has not enacted"):
+        reverting(revert_request(receipt(POLICY, "uid-p")), oc, clock=lambda: 200).remove()
+    assert "delete" not in [call["argv"][3] for call in oc.calls()]
+
+
+def test_an_absent_policy_is_neither_reverted_nor_deleted(tmp_path):
+    gone = {"stderr": "Error from server (NotFound): nodenetworkconfigurationpolicies \"bootwright-node-1\" not found\n", "code": 1}
+    oc = ScriptedOC(tmp_path, [gone])
+    result = reverting(revert_request(receipt(POLICY, "uid-p")), oc).remove()
+    assert result["state"]["postcondition"] and not result["changed"] and [call["argv"][3] for call in oc.calls()] == ["patch"]
+
+
+def test_a_revert_of_a_policy_under_another_uid_refuses_without_a_delete(tmp_path):
+    failed = {"stderr": "Error from server (UnprocessableEntity): the server rejected our request\n", "code": 1}
+    oc = ScriptedOC(tmp_path, [failed, response(live(POLICY, "uid-9"))])
+    with pytest.raises(Refused, match="holds another uid"):
+        reverting(revert_request(receipt(POLICY, "uid-p")), oc).remove()
+    assert [call["argv"][3] for call in oc.calls()] == ["patch", "get"]
+
+
+def test_a_revert_path_outside_the_spec_is_refused_before_any_process(tmp_path):
+    oc = ScriptedOC(tmp_path, [])
+    with pytest.raises(ValueError):
+        native.revert(dict(oc.base, object=POLICY, uid="uid-p", path="metadata.annotations", value={}))
+    assert oc.calls() == []

@@ -43,9 +43,10 @@ def main():
             module.exit_json(invocation={}, changed=False)
             return
         action = request["action"]
-        if action not in ("create", "approve", "place", "delete"):
+        if action not in ("create", "approve", "place", "delete", "revert"):
             raise ValueError("write action")
-        result = {"create": native.create, "approve": native.approve, "place": secrets.place, "delete": native.delete}[action](request)
+        result = {"create": native.create, "approve": native.approve, "place": secrets.place, "delete": native.delete,
+                  "revert": native.revert}[action](request)
     except (ValueError, TypeError, KeyError, OSError):
         module.fail_json(msg="cluster object transport refused its request", invocation={})
         return

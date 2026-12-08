@@ -339,7 +339,16 @@ discovery document; only a type no version of its group serves, its definition
 gone, reads absent. It reads a `Conflict` by reading
 the object again: absent is removed, the receipt's uid waits for its absence
 (a `Terminating` namespace answers `Conflict` while its finalizers run), and
-any other uid refuses. It then proves absence by not-found, naming a
+any other uid refuses. A program may freeze a revert for a created object:
+a `spec` member path, the value nmstate or another operator documents as
+that object's removal, and the targets that report it enacted (a condition
+check, a `status` path whose integer must reach the generation the revert
+produced, and a subject such as `node <name>`). The delete form then first
+patches that member with a JSON patch whose first operation tests
+`/metadata/uid` against the receipt's uid, reads `NotFound` as absent, and
+waits until every target reports the condition at that generation; a target
+reporting a failure condition, or the budget ending first, refuses naming
+the subject and deletes nothing. It then proves absence by not-found, naming a
 `Terminating` namespace's true conditions when its budget ends, and publishes
 what it removed before a refusal. It deletes
 the kinds a package declares in its removal order first, group by group (ACM's

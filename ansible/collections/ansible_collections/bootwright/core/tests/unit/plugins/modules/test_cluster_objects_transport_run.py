@@ -29,6 +29,8 @@ def stubbed_transport(monkeypatch):
     monkeypatch.setattr(native, "create", answering("create", {"accepted": True, "name": "demo"}))
     monkeypatch.setattr(native, "approve", answering("approve", {"accepted": False}))
     monkeypatch.setattr(secrets, "place", answering("place", {"accepted": True}))
+    monkeypatch.setattr(native, "delete", answering("delete", {"accepted": True}))
+    monkeypatch.setattr(native, "revert", answering("revert", {"accepted": True, "generation": 2}))
     return seen
 
 
@@ -49,7 +51,7 @@ def test_the_read_module_refuses_a_request_the_transport_refuses_and_reveals_not
     assert "secret detail" not in str(result)
 
 
-@pytest.mark.parametrize("action, changed", [("create", True), ("approve", False), ("place", True)])
+@pytest.mark.parametrize("action, changed", [("create", True), ("approve", False), ("place", True), ("delete", True), ("revert", True)])
 def test_the_write_module_dispatches_each_action_and_reports_whether_the_transport_accepted(transport, run_module, action, changed):
     request = {"action": action}
     result = run_module(writer, {"request": request})
@@ -58,7 +60,7 @@ def test_the_write_module_dispatches_each_action_and_reports_whether_the_transpo
 
 
 def test_the_write_module_refuses_an_unknown_action_before_any_transport_runs(transport, run_module):
-    for request in ({"action": "delete"}, {}):
+    for request in ({"action": "patch"}, {}):
         result = run_module(writer, {"request": request})
         assert result["failed"] is True and result["msg"] == REFUSED
     assert transport == []

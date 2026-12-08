@@ -33,6 +33,11 @@ argument_specs:
             elements: dict
             required: false
             description: Kinds deleted before the rest, in order, by an online removal.
+          reverts:
+            type: list
+            elements: dict
+            required: false
+            description: Native removals an online removal applies and waits on before it deletes the object.
 
       cluster_objects_oc:
         type: str
@@ -93,6 +98,11 @@ argument_specs:
             elements: dict
             required: false
             description: Kinds deleted before the rest, in order, by an online removal.
+          reverts:
+            type: list
+            elements: dict
+            required: false
+            description: Native removals an online removal applies and waits on before it deletes the object.
 
       cluster_objects_oc:
         type: str
@@ -153,6 +163,11 @@ argument_specs:
             elements: dict
             required: false
             description: Kinds deleted before the rest, in order, by an online removal.
+          reverts:
+            type: list
+            elements: dict
+            required: false
+            description: Native removals an online removal applies and waits on before it deletes the object.
 
       cluster_objects_oc:
         type: str

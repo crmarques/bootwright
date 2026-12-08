@@ -1424,8 +1424,8 @@ states no bridge mapping, waits for each policy `Available` and creates no
 ClusterUserDefinedNetwork ([D246](milestones/backlog.md#d246)). No other
 interface forwards because of Bootwright. The policies change with the pools
 only through a destroy and a fresh apply, like every object of the block, and
-a retired block leaves forwarding as its policies set it on a node that keeps
-running.
+an online removal restates forwarding off on each such interface before it
+deletes the policy (below).
 
 Every object is created through the
 [cluster object program](add-ons.md#the-cluster-object-program) under its
@@ -1441,9 +1441,20 @@ it online like an [add-on instance](add-ons.md#retirement) (kept contract
 `networking.OnlineRemovalImplementation`): each receipted policy and
 ClusterUserDefinedNetwork is deleted by its recorded uid in reverse program
 order and proved absent by not-found. Deleting a policy does not revert what
-nmstate applied, so each node keeps its bridge, bridge mapping, addresses and
-forwarding; the plan reports that node interface configuration retained as a
-`set-only-setting`, naming the policy. A ClusterUserDefinedNetwork whose
+nmstate applied, so before it deletes a policy the removal applies nmstate's
+documented removal to that policy's `spec.desiredState`, pinned by a `test`
+on the policy's recorded uid: each bridge it created and that bridge's
+`ovs-interface` become `state: absent`, each bridge mapping becomes
+`{localnet, state: absent}`, a port whose addresses moved to the bridge gets
+its Machine-declared addresses back, and an interface it forwarded is
+restated with `ipv4.forwarding: false`. The removal then waits until the
+node's `NodeNetworkConfigurationEnactment` (`<node>.<policy>`, served at
+`nmstate.io/v1beta1`) reports a `status.policyGeneration` at least the
+reverted policy's generation and `Available`, and only then deletes the
+policy by its uid. An enactment reporting `Failing`, or none that reaches
+`Available` before the budget ends, ends the removal unproved naming the
+node, the policy still in place. The plan reports each node's interface
+configuration removed, naming the policy and the node. A ClusterUserDefinedNetwork whose
 finalizer waits on attached pods or VMs stays present, and the attempt ends
 unknown at its budget, naming it. A condition reporting `Degraded`, a
 policy matching no node and a foreign attachment definition each fail the block

@@ -99,16 +99,24 @@ func (c Capability) KeptHostsRemoval(ctx context.Context, block reconciliation.B
 		return lifecycle.Removal{}, err
 	}
 	location := reconciliation.LocationCluster + "/" + r.Cluster
-	return driver.OnlineRemoval(program, location, "the secondary networks of "+r.Cluster,
-		"delete the secondary-network objects of running cluster "+r.Cluster+" by their recorded uids", nodeState(program, location)), nil
+	removal := driver.OnlineRemoval(program, location, "the secondary networks of "+r.Cluster,
+		"revert the node network configuration of running cluster "+r.Cluster+" on each node, then delete its secondary-network objects by their recorded uids", nodeState(program, location))
+	reverts := []string{}
+	for _, revert := range program.Reverts {
+		for _, target := range revert.Enacted {
+			reverts = append(reverts, "revert "+driver.Label(revert.Object)+" on "+target.Subject+" and wait until it is enacted, then delete it")
+		}
+	}
+	removal.Impacts = append(reverts, removal.Impacts...)
+	return removal, nil
 }
 
 func nodeState(program co.Program, location string) []reconciliation.LocatedEffect {
 	effects := []reconciliation.LocatedEffect{}
-	for _, step := range program.Steps {
-		if step.Create != nil && step.Create.Kind == "NodeNetworkConfigurationPolicy" {
-			effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, location,
-				"the node interface configuration policy "+step.Create.Name+" applied", reconciliation.RetainedSetOnly))
+	for _, revert := range program.Reverts {
+		for _, target := range revert.Enacted {
+			effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectHostSetting, location,
+				"the interface configuration "+driver.Label(revert.Object)+" applied on "+target.Subject))
 		}
 	}
 	return effects

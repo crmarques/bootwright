@@ -316,3 +316,36 @@ func TestAStatusPhaseMayReadAScopeOnlyFromACustomResourceDefinition(t *testing.T
 		})
 	}
 }
+
+func TestARevertNamesACreatedObjectASpecPathAndANamedTarget(t *testing.T) {
+	program := programFixture(t)
+	created := program.Steps[0].Create.Ref
+	target := Enacted{ConditionCheck: ConditionCheck{Ref: Ref{APIVersion: "nmstate.io/v1beta1", Kind: "NodeNetworkConfigurationEnactment", Name: "node-1.settings"}, Type: "Available", Status: "True"}, Generation: "status.policyGeneration", Subject: "node node-1"}
+	valid := Revert{Object: created, Path: "spec.desiredState", Value: json.RawMessage(`{"interfaces":[]}`), Enacted: []Enacted{target}}
+	program.Reverts = []Revert{valid}
+	data, err := Freeze(program, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ThawVersion(data, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	foreign, path, subject, generation, none := valid, valid, valid, valid, valid
+	foreign.Object.Name = "other"
+	path.Path = "metadata.annotations"
+	subject.Enacted = []Enacted{target}
+	subject.Enacted[0].Subject = "node node-1; rm"
+	generation.Enacted = []Enacted{target}
+	generation.Enacted[0].Generation = "metadata.generation"
+	none.Enacted = nil
+	for name, revert := range map[string]Revert{"an object it did not create": foreign, "a path outside spec": path, "an unsafe subject": subject, "a generation outside status": generation, "no target": none} {
+		program.Reverts = []Revert{revert}
+		if err := Validate(program, Options{}); err == nil {
+			t.Errorf("a revert naming %s validates", name)
+		}
+	}
+	program.Reverts = []Revert{valid, valid}
+	if err := Validate(program, Options{}); err == nil {
+		t.Error("two reverts of one object validate")
+	}
+}

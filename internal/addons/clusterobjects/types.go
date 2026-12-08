@@ -119,6 +119,20 @@ type Program struct {
 	Steps   []Step         `json:"steps"`
 	Checks  []Check        `json:"checks"`
 	Removal []RemovalGroup `json:"removal,omitempty"`
+	Reverts []Revert       `json:"reverts,omitempty"`
+}
+
+type Revert struct {
+	Object  Ref             `json:"object"`
+	Path    string          `json:"path"`
+	Value   json.RawMessage `json:"value"`
+	Enacted []Enacted       `json:"enacted"`
+}
+
+type Enacted struct {
+	ConditionCheck
+	Generation string `json:"generation"`
+	Subject    string `json:"subject"`
 }
 
 type RemovalGroup struct {

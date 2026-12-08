@@ -60,6 +60,106 @@
         }
       }
     ],
+    "reverts": [
+      {
+        "enacted": [
+          {
+            "apiVersion": "nmstate.io/v1beta1",
+            "failOn": [
+              {
+                "status": "True",
+                "type": "Failing"
+              }
+            ],
+            "generation": "status.policyGeneration",
+            "kind": "NodeNetworkConfigurationEnactment",
+            "name": "node-a.bootwright-node-a",
+            "namespace": "",
+            "namespaced": false,
+            "status": "True",
+            "subject": "node node-a",
+            "type": "Available"
+          }
+        ],
+        "object": {
+          "apiVersion": "nmstate.io/v1",
+          "kind": "NodeNetworkConfigurationPolicy",
+          "name": "bootwright-node-a",
+          "namespace": "",
+          "namespaced": false
+        },
+        "path": "spec.desiredState",
+        "value": {
+          "interfaces": [
+            {
+              "ipv4": {
+                "address": [
+                  {
+                    "ip": "198.51.100.11",
+                    "prefix-length": 24
+                  }
+                ],
+                "dhcp": false,
+                "enabled": true,
+                "forwarding": false
+              },
+              "name": "eth1",
+              "state": "up",
+              "type": "ethernet"
+            }
+          ]
+        }
+      },
+      {
+        "enacted": [
+          {
+            "apiVersion": "nmstate.io/v1beta1",
+            "failOn": [
+              {
+                "status": "True",
+                "type": "Failing"
+              }
+            ],
+            "generation": "status.policyGeneration",
+            "kind": "NodeNetworkConfigurationEnactment",
+            "name": "node-b.bootwright-node-b",
+            "namespace": "",
+            "namespaced": false,
+            "status": "True",
+            "subject": "node node-b",
+            "type": "Available"
+          }
+        ],
+        "object": {
+          "apiVersion": "nmstate.io/v1",
+          "kind": "NodeNetworkConfigurationPolicy",
+          "name": "bootwright-node-b",
+          "namespace": "",
+          "namespaced": false
+        },
+        "path": "spec.desiredState",
+        "value": {
+          "interfaces": [
+            {
+              "ipv4": {
+                "address": [
+                  {
+                    "ip": "198.51.100.13",
+                    "prefix-length": 24
+                  }
+                ],
+                "dhcp": false,
+                "enabled": true,
+                "forwarding": false
+              },
+              "name": "eth1",
+              "state": "up",
+              "type": "ethernet"
+            }
+          ]
+        }
+      }
+    ],
     "steps": [
       {
         "kind": "wait",
