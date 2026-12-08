@@ -13,7 +13,9 @@ import (
 // whose deadline has not moved onto a frozen bound yet.
 var literalDeadlineLedger = []string{
 	"internal/containercluster/agentinstall/admin_credentials.go",
+	"internal/machine/power/check.go",
 	"internal/machine/power/registered.go",
+	"internal/machine/power/service.go",
 	"internal/managedos/diskdiscovery/capability.go",
 	"internal/managedos/hostfirewall/capability.go",
 	"internal/managedos/installation/tree.go",
@@ -40,26 +42,30 @@ var literalDeadlineLedger = []string{
 
 var deadlineCarriers = []string{"Invocation", "RunRequest", "Config"}
 
-// literalDeadlines names each Deadline a carrier literal sets from anything
-// but a derived bound: a Deadline() method call, or a Config passing one on.
+// literalDeadlines names each Deadline a carrier literal or an assignment sets
+// from anything but a derived bound: the Deadline of a Bound() call, or a
+// Config passing one on.
 func literalDeadlines(syntax *ast.File) int {
 	found := 0
 	ast.Inspect(syntax, func(node ast.Node) bool {
-		literal, ok := node.(*ast.CompositeLit)
-		if !ok {
-			return true
-		}
-		carrier, ok := literal.Type.(*ast.SelectorExpr)
-		if !ok || !slices.Contains(deadlineCarriers, carrier.Sel.Name) {
-			return true
-		}
-		for _, element := range literal.Elts {
-			field, ok := element.(*ast.KeyValueExpr)
-			if key, named := field.Key.(*ast.Ident); !ok || !named || key.Name != "Deadline" {
-				continue
+		switch node := node.(type) {
+		case *ast.CompositeLit:
+			carrier, ok := node.Type.(*ast.SelectorExpr)
+			if !ok || !slices.Contains(deadlineCarriers, carrier.Sel.Name) {
+				return true
 			}
-			if !derivedDeadline(field.Value) {
-				found++
+			for _, element := range node.Elts {
+				field, ok := element.(*ast.KeyValueExpr)
+				if key, named := field.Key.(*ast.Ident); ok && named && key.Name == "Deadline" && !derivedDeadline(field.Value) {
+					found++
+				}
+			}
+		case *ast.AssignStmt:
+			for index, target := range node.Lhs {
+				selector, ok := target.(*ast.SelectorExpr)
+				if ok && selector.Sel.Name == "Deadline" && index < len(node.Rhs) && !derivedDeadline(node.Rhs[index]) {
+					found++
+				}
 			}
 		}
 		return true
@@ -70,10 +76,22 @@ func literalDeadlines(syntax *ast.File) int {
 func derivedDeadline(value ast.Expr) bool {
 	if call, ok := value.(*ast.CallExpr); ok {
 		selector, ok := call.Fun.(*ast.SelectorExpr)
-		return ok && selector.Sel.Name == "Deadline" && len(call.Args) == 0
+		if !ok || selector.Sel.Name != "Deadline" || len(call.Args) != 0 {
+			return false
+		}
+		bound, ok := selector.X.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		named, ok := bound.Fun.(*ast.SelectorExpr)
+		return ok && (named.Sel.Name == "Bound" || named.Sel.Name == "bound")
 	}
 	selector, ok := value.(*ast.SelectorExpr)
-	return ok && selector.Sel.Name == "Deadline"
+	if !ok || selector.Sel.Name != "Deadline" {
+		return false
+	}
+	config, ok := selector.X.(*ast.Ident)
+	return ok && config.Name == "config"
 }
 
 // TestNoCapabilityPassesALiteralDeadline holds every capability to the run
@@ -109,15 +127,20 @@ import "time"
 func run() {
 	_ = lifecycle.Invocation{Deadline: time.Hour}
 	_ = lifecycle.Invocation{Deadline: request.Bound().Deadline()}
+	_ = lifecycle.Invocation{Deadline: c.bound(request).Deadline()}
 	_ = driver.Config{Deadline: config.Deadline}
 	_ = lifecycle.RunRequest{Deadline: fixedDeadline}
+	_ = lifecycle.Invocation{Deadline: media.Deadline()}
+	_ = lifecycle.Invocation{Deadline: other.Deadline}
+	run.Deadline = 3 * time.Minute
+	run.Deadline = request.Bound().Deadline()
 }
 `
 	syntax, err := parser.ParseFile(token.NewFileSet(), "a.go", planted, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := literalDeadlines(syntax); got != 2 {
-		t.Fatalf("the check found %d literal deadlines, want the 2 planted", got)
+	if got := literalDeadlines(syntax); got != 5 {
+		t.Fatalf("the check found %d literal deadlines, want the 5 planted", got)
 	}
 }

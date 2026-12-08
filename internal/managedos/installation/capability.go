@@ -747,7 +747,7 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
 		Implementation: Implementation, Operation: operation, Variable: variablePrefix,
 		Canonical: canonical, Placement: request.Placement, Materials: materials, Values: values,
-		Refusals: refusals, Deadline: request.Deadline(), Grace: request.Termination.Grace(), Preparation: preparation,
+		Refusals: refusals, Deadline: request.Bound().Deadline(), Grace: request.Termination.Grace(), Preparation: preparation,
 	}))
 }
 
