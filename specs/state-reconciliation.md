@@ -5239,8 +5239,9 @@ needs it on; a Machine is left as found on every exit (OD55, D306).
   capability runs (`TestAnAddedStepNeedsTheKeptMachinesItReachesOn`,
   `TestARestoredRunningStepStartsItsKeptNodesAndReturnsThemOff`). The
   restore's proof-off set and that set read one table
-  (`TestRestoreAndAdditionShareOneReachTable`), which the preview lists as
-  `powersOn`. Any other power-on refuses
+  (`TestRestoreAndAdditionShareOneReachTable`), which the preview of a fresh
+  or continued apply lists as `powersOn` for its unfinished steps
+  (`TestAContinuedRestoreListsTheKeptMachinesItStarts`). Any other power-on refuses
   `engine.power-undeclared` before that Machine is read, recorded or driven;
   a Machine the step's declared rows already hold is returned as found
   (`TestAnUndeclaredPowerOnRefusesPowerUndeclared`).
@@ -5466,10 +5467,12 @@ A block is online when it does not retire and row d of its
 are removed while those Machines remain reachable. Only Machine blocks whose inverse dependency closure contains
 such an effect defer the initial stop proof; like every managed Machine, they
 are also `Power off before running`, because entry proves them off first. The
-plan lists under `Bootwright powers on and off again` every Machine an `on` row
-of an unfinished step names, in plan order: the [power
-session](#power-session) starts each it finds off and returns it off
-(`TestTheStartAgainLinesAreTheColumn`). The
+plan lists under `Bootwright starts and stops again` every Machine an `on` row
+of an unfinished step names, in plan order, then a continuation's adopted
+intents: the [power session](#power-session) starts each it finds off and
+returns it off (`TestTheStartAgainLinesAreTheColumn`); a kept Machine a staged
+destroy keeps running is listed under `Bootwright starts and keeps on` instead
+(`TestTheDestroyPreviewWordsEachSessionStartTruthfully`). The
 engine durably completes every required online effect before probing all
 remaining deferred Machines. A deferred Machine still running is stopped
 gracefully through its identified power path and proved stopped; an unproved

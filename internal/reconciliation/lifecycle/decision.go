@@ -90,6 +90,13 @@ func (d decider) withEntry(ctx context.Context, view View, decided operationPlan
 		return decided, err
 	}
 	decided.entry, err = d.planner.entryTargets(ctx, view, decided)
+	if err == nil && view != nil && decided.verb == reconciliation.Destroy && (!decided.fresh || decided.basis.record.Verb == reconciliation.Destroy) {
+		var recorded operationstore.PowerIntents
+		recorded, err = d.operations(view.Operations(), view.Logs()).ReadPowerIntents(ctx)
+		for _, intent := range recorded.Intents {
+			decided.intents = append(decided.intents, intent.Machine)
+		}
+	}
 	if err == nil && len(decided.plan.Blocks) != 0 && d.sources.hasCompiled() {
 		decided.sites = d.planSites(ctx, view, decided, false)
 	}

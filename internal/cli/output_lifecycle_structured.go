@@ -123,6 +123,7 @@ type planPresentation struct {
 	AnotherBuild        *planBuildPresentation  `json:"anotherBuild,omitempty"`
 	PowerOff            []string                `json:"powerOff"`
 	PowerOffAfterOnline []string                `json:"powerOffAfterOnline"`
+	StartsKeptOn        []string                `json:"startsKeptOn,omitempty"`
 	AuthorizationSteps  []int                   `json:"authorizationSteps,omitempty"`
 	Authorizations      []string                `json:"authorizations,omitempty"`
 	Remains             []remainsPresentation   `json:"remains,omitempty"`
@@ -141,7 +142,7 @@ func displayPlan(result *lifecycle.PlanResult) planPresentation {
 	shown.Later, shown.Blocked, shown.Excluded = result.Later, result.Blocked, result.Excluded
 	shown.AuthorizationSteps = slices.Clone(result.AuthorizationSteps)
 	shown.AddsTo, shown.TakesBack, shown.Scope = escapeDisplayLine(result.AddsTo), displayLines(result.TakesBack), displayScope(result.Scope)
-	shown.Restores, shown.PowersOn, shown.Remains = escapeDisplayLine(result.Restores), displayLines(result.PowersOn), displayRemains(result.Remains)
+	shown.Restores, shown.PowersOn, shown.StartsKeptOn, shown.Remains = escapeDisplayLine(result.Restores), displayLines(result.PowersOn), displayLines(result.StartsKeptOn), displayRemains(result.Remains)
 	shown.Releases = displayLines(result.Releases)
 	if w := result.Widens; w != nil {
 		shown.Widens = &wideningPresentation{Operation: escapeDisplayLine(w.Operation), From: escapeDisplayLine(w.From), FromClusters: displayLines(w.FromClusters)}

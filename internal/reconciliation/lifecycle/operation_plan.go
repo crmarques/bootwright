@@ -59,6 +59,7 @@ type operationPlan struct {
 	running []string
 	takes   []string
 	entry   []reconciliation.Block
+	intents []string
 	remains reconciliation.Remains
 	sites   map[string]string
 	// basis is the durable state this transition was planned from. For a fresh

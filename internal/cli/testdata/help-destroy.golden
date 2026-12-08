@@ -10,33 +10,34 @@
       --from-stage over an unfinished staged destroy continues it at its own floor and
       clusters; a lower --from-stage widens it, which its preview and confirmation name; once
       it ends, a destroy without --from-stage removes the whole context. Once registered,
-      destroy starts Machines for required guest cleanup and stops them again; Bootwright
-      powers on and off again lists them. Stop them first all the same. Repeating an unfinished
-      destroy continues its work. Use --keep-going to continue independent steps after a
-      recorded failure its stop declares confined to its target (only an erase that finds its
-      Machine running, and a host firewall removal that finds a foreign service or an inactive
-      firewall) or past an enrollment proof its own Machine refused, and report the work that
-      remains; any other failure still stops new work. The preview, the confirmation and a
-      completed result name under Remains after this destroy what stays on each Machine and
-      elsewhere, such as a released cluster, a kept root or a disk cleared but not sanitized.
-      Pair it with --dry-run to see current prerequisites and what previous failures would hold
-      back. --authorize takes data-loss or data-loss=<digest>, rebind=<secret>,
-      erase=<machine>:<method>, abandon=<machine> and powered-off=<machine>; --dry-run takes
-      only erase=, abandon= and powered-off=. A plan that deletes disks needs --authorize
-      data-loss; with --yes or without a terminal it must be --authorize data-loss=<digest>,
-      the digest bootwright destroy --dry-run prints for those steps. A rotated management
-      controller or registry login credential is presented at its current version only with
-      --authorize rebind=<secret>, which records a new binding version. A Machine whose
-      declared removal erase you know to be more than you need is relaxed for this destroy only
-      with --authorize erase=<machine>:metadataClear, which clears only metadata, or
-      --authorize erase=<machine>:retain, which erases nothing and leaves its data and
-      installed system in place; each Machine is named once, and the plan and its digest show
-      the relaxation. When you are sure a Machine's remaining effects can stay where they are,
-      such as an enrollment whose host refuses its proof, --authorize abandon=<machine> leaves
-      each of its steps that can be abandoned in place without contacting the host, lets the
-      destroy complete, and needs a confirmation answered in a terminal; remove what it leaves
-      by hand. A physical Ceph data host whose root the destroy erases and whose operating
-      system no longer answers is counted as running no manager with --authorize
+      destroy starts Machines for required guest cleanup and stops them again, which Bootwright
+      starts and stops again lists; a kept Machine a staged destroy keeps running is started
+      and left on, which Bootwright starts and keeps on lists. Stop them first all the same.
+      Repeating an unfinished destroy continues its work. Use --keep-going to continue
+      independent steps after a recorded failure its stop declares confined to its target (only
+      an erase that finds its Machine running, and a host firewall removal that finds a foreign
+      service or an inactive firewall) or past an enrollment proof its own Machine refused, and
+      report the work that remains; any other failure still stops new work. The preview, the
+      confirmation and a completed result name under Remains after this destroy what stays on
+      each Machine and elsewhere, such as a released cluster, a kept root or a disk cleared but
+      not sanitized. Pair it with --dry-run to see current prerequisites and what previous
+      failures would hold back. --authorize takes data-loss or data-loss=<digest>,
+      rebind=<secret>, erase=<machine>:<method>, abandon=<machine> and powered-off=<machine>;
+      --dry-run takes only erase=, abandon= and powered-off=. A plan that deletes disks needs
+      --authorize data-loss; with --yes or without a terminal it must be --authorize
+      data-loss=<digest>, the digest bootwright destroy --dry-run prints for those steps. A
+      rotated management controller or registry login credential is presented at its current
+      version only with --authorize rebind=<secret>, which records a new binding version. A
+      Machine whose declared removal erase you know to be more than you need is relaxed for
+      this destroy only with --authorize erase=<machine>:metadataClear, which clears only
+      metadata, or --authorize erase=<machine>:retain, which erases nothing and leaves its data
+      and installed system in place; each Machine is named once, and the plan and its digest
+      show the relaxation. When you are sure a Machine's remaining effects can stay where they
+      are, such as an enrollment whose host refuses its proof, --authorize abandon=<machine>
+      leaves each of its steps that can be abandoned in place without contacting the host, lets
+      the destroy complete, and needs a confirmation answered in a terminal; remove what it
+      leaves by hand. A physical Ceph data host whose root the destroy erases and whose
+      operating system no longer answers is counted as running no manager with --authorize
       powered-off=<machine>, only while its registered power control proves it off; its erase
       still runs, and it needs a confirmation answered in a terminal. A Machine whose
       subscription registration cannot be read and that you unregistered with the subscription

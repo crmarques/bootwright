@@ -100,7 +100,7 @@ func TestTheSessionStartsWhatTheBracketsStarted(t *testing.T) {
 }
 
 // TestTheStartAgainLinesAreTheColumn holds the destroy preview's Machines that
-// Bootwright powers on and off again to the on rows of its unfinished steps,
+// Bootwright starts and stops again to the on rows of its unfinished steps,
 // in plan order, for a walked input with online removals.
 func TestTheStartAgainLinesAreTheColumn(t *testing.T) {
 	t.Parallel()
@@ -121,7 +121,7 @@ func TestTheStartAgainLinesAreTheColumn(t *testing.T) {
 		t.Fatalf("%s: the destroy holds no Machine on", input)
 	}
 	if !slices.Equal(planned.PowerOffAfterOnline, want) {
-		t.Errorf("%s: the preview powers on and off again %v, want the column's %v", input, planned.PowerOffAfterOnline, want)
+		t.Errorf("%s: the preview starts and stops again %v, want the column's %v", input, planned.PowerOffAfterOnline, want)
 	}
 }
 

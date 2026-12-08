@@ -354,7 +354,7 @@ pin nested shapes.
 
 | Command | Result kind | Required members | Optional members |
 | --- | --- | --- | --- |
-| `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `powerOff`, `powerOffAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `scope`, `widens`, `anotherBuild`, `authorizationSteps`, `authorizations`, `remains`, `plan` |
+| `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `powerOff`, `powerOffAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `scope`, `widens`, `anotherBuild`, `startsKeptOn`, `authorizationSteps`, `authorizations`, `remains`, `plan` |
 | `apply`, `destroy`, `machine enroll` | `LifecycleOperation` | `context`, `verb`, `steps`, `blocks`, `settled`, `recovered`, `nextCommand`, `receipt` | `keepGoing`, `remaining`, `retiringWithHosts`, `remainingSteps`, `scope`, `remains` |
 | `catalog add-ons info` | `AddOnInfo` | `package` |  |
 | `catalog add-ons list` | `AddOns` | `addOns` |  |
@@ -526,8 +526,9 @@ only completes its finalization; `addsTo` names the apply an
 restores, `releases` the taken-back steps it drops for good, `widens` the `operation` and `from` floor of the unfinished staged destroy a
 `destroy` [widens](../state-reconciliation.md#staged-destroy), and `takesBack` lists, oldest first, the applies a `destroy` takes back when that
 apply has predecessors, and `powersOn` the kept Machines an apply over a
-lineage starts for its steps, each omitted otherwise; `powerOff` and `powerOffAfterOnline` name the
-Machines of `Power off before running` and `Bootwright powers on and off again`; `anotherBuild` carries
+lineage, fresh or continued, starts and stops again for its unfinished steps, each omitted otherwise; `powerOff`,
+`powerOffAfterOnline` and `startsKeptOn` name the Machines of `Power off before running`,
+`Bootwright starts and stops again` and `Bootwright starts and keeps on`; `anotherBuild` carries
 `registeredBy` and the `steps` places this build runs; `authorizations`, present
 when the plan consumes one, lists each required token bound to the digest of
 its steps, as `data-loss=<digest>`; `plan` is the digest of the plan shown,
@@ -626,7 +627,7 @@ field between array, object, scalar, and `null`.
 | `receipt.next`, `lifecycle.next` | Lifecycle transition token. |
 | `selectedRevision`, `frozenRevision`, `baselineRevision` | Desired selection, revision pinned to the operation, and comparison baseline respectively. |
 | `state`, `outcome`, `status` | Durable lifecycle state, attempt or resolution outcome, and a check or realization status respectively. |
-| `powerOff`, `powerOffAfterOnline` | Machines to power off at entry, and Machines the power session starts for an unfinished step's `on` row and returns off. |
+| `powerOff`, `powerOffAfterOnline`, `startsKeptOn` | Machines to power off at entry; Machines the power session starts for an unfinished step's `on` row and returns off, with those of the open intents a continuation adopts; and kept Machines a staged destroy starts and leaves on. |
 | `receipt.stop` | Diagnostic code for a catalogued stop. |
 
 JSON uses no insignificant whitespace, does not HTML-escape strings, and ends
@@ -1183,7 +1184,7 @@ widens the unfinished staged destroy <id> from the <floor> stage to the whole
 context`, or `to the <floor> stage`, beside `widens`, a staged destroy's closes with a
 `Restore` field counting the steps the next apply restores, and a `destroy`
 of a lineage closes with `Takes back  <id>, then <id>` beside `takesBack`,
-and an apply with `Powers on  Machine/<m> for <step>` beside `powersOn`. Every
+and an apply with `Starts and stops again  Machine/<m> for <step>` beside `powersOn`. Every
 presentation of a plan that consumes an authorization closes with a `Requires`
 field naming each token the invocation requires, bound to the digest of
 the steps that consume it, and those steps, as
@@ -1212,10 +1213,13 @@ recorded reason beneath the row when present. The
 [presentation groups](#multi-machine-presentation) are never result rows. A
 preview and a refusal have no progress, result rows or log reference.
 
-A removal also names `Bootwright powers on and off again`: every Machine an
+A removal also names `Bootwright starts and stops again`: every Machine an
 `on` row of an unfinished step names, which the
 [power session](../state-reconciliation.md#power-session) starts when it finds
-it off and returns off. It is absent when no unfinished step has an `on` row.
+it off and returns off, then, for a continuation, every Machine of an open
+intent it adopts and puts back. A Machine a staged destroy keeps running is
+named instead under `Bootwright starts and keeps on`: the session starts it
+when it finds it off and leaves it on. Each is absent when it names nothing.
 
 ## Status results
 

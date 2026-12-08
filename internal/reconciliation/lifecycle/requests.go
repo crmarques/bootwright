@@ -244,9 +244,10 @@ type PlanResult struct {
 	// PowerOff names, in plan order, the Machines a fresh destroy proves stopped before it registers, so
 	// the plan says what to stop before it is confirmed.
 	PowerOff []string
-	// PowerOffAfterOnline names, in plan order, the Machines an on row of an unfinished
-	// step needs running: the power session starts each found off and returns it off.
+	// PowerOffAfterOnline names the Machines the session starts for an unfinished step's on row, then
+	// a continuation's adopted intents, and returns off; StartsKeptOn those a staged destroy leaves on.
 	PowerOffAfterOnline []string
+	StartsKeptOn        []string
 	Authorizations      []string
 	AuthorizationSteps  []int
 	External            []string

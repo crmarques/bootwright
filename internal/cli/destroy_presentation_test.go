@@ -82,7 +82,7 @@ func TestDestroyPlanNamesStopAfterOnlineCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := out.String()
-	if !strings.Contains(text, "Bootwright powers on and off again") || !strings.Contains(text, "rhel-01, rhel-02, rhel-03") || strings.Contains(text, "storage cleanup") || strings.Contains(text, "Power off before running") {
+	if !strings.Contains(text, "Bootwright starts and stops again") || !strings.Contains(text, "rhel-01, rhel-02, rhel-03") || strings.Contains(text, "storage cleanup") || strings.Contains(text, "Power off before running") {
 		t.Fatalf("wrong stop boundary: %s", out.String())
 	}
 }
@@ -94,7 +94,7 @@ func TestDestroyHelpStatesWhatItRemovesAndItsPrerequisites(t *testing.T) {
 	for _, args := range [][]string{{"help", "destroy"}, {"destroy", "--help"}} {
 		code, out, errOut, _ := runRecorded(args)
 		help := strings.Join(strings.Fields(out), " ")
-		for _, want := range []string{"whether that apply completed or not", "a failed destroy is replaced by a fresh removal", "bootwright machine stop", "Bootwright powers on and off again", "--authorize data-loss"} {
+		for _, want := range []string{"whether that apply completed or not", "a failed destroy is replaced by a fresh removal", "bootwright machine stop", "Bootwright starts and stops again", "--authorize data-loss"} {
 			if code != 0 || errOut != "" || !strings.Contains(help, want) {
 				t.Fatalf("%v = %d, stderr %q; help %q lacks %q", args, code, errOut, out, want)
 			}

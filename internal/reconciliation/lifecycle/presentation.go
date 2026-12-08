@@ -65,13 +65,44 @@ func (s engine) presentation(ctx context.Context, decided operationPlan) (PlanRe
 	// later Machine boundary is re-proved on each continuation that needs it.
 	result.PowerOff = s.stopsBeforeRunning(decided)
 	if decided.verb == reconciliation.Destroy {
-		result.PowerOffAfterOnline = powerOffAfterOnline(decided.plan, decided.phases, decided.states)
+		result.PowerOffAfterOnline, result.StartsKeptOn = s.restartedMachines(decided)
 		s.nameStartAccounts(ctx, decided, result.Steps)
 	}
 	if result.Continuation && !result.Finalizes && decided.operation.ID != "" && s.otherBuild(decided.operation) && decided.executionProof.proved {
 		result.AnotherBuild = anotherBuildOf(decided.operation, result.Steps)
 	}
 	return result, nil
+}
+
+func (s engine) restartedMachines(decided operationPlan) ([]string, []string) {
+	keptOn := map[string]bool{}
+	stage := decided.stage
+	if stage == nil && !decided.fresh {
+		stage = decided.operation.Stage
+	}
+	if stage != nil {
+		for _, kept := range stage.KeptPower {
+			keptOn[kept.Machine] = keptOn[kept.Machine] || kept.Power == operationstore.PoweredOn
+		}
+	}
+	var again, keeps []string
+	for _, machine := range powerOffAfterOnline(decided.plan, decided.phases, decided.states) {
+		if keptOn[machine] {
+			keeps = append(keeps, machine)
+		} else {
+			again = append(again, machine)
+		}
+	}
+	if s.startsFlow(decided) {
+		return again, keeps
+	}
+	abandoned := frozenLoci(decided.plan)
+	for _, machine := range decided.intents {
+		if !slices.Contains(abandoned[machine], Abandon) && !slices.Contains(again, machine) {
+			again = append(again, machine)
+		}
+	}
+	return again, keeps
 }
 
 func (s Service) stopsBeforeRunning(decided operationPlan) []string {

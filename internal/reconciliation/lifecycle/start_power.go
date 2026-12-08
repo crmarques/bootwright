@@ -476,13 +476,16 @@ func (s Service) reachTable(lineage, added reconciliation.Plan, running bool) ([
 }
 
 func (s Service) powersOn(decided operationPlan) ([]string, error) {
-	if decided.verb != reconciliation.Apply || !decided.fresh || decided.predecessor == "" {
+	if decided.verb != reconciliation.Apply || decided.predecessor == "" && (decided.fresh || decided.operation.Predecessor == "") {
 		return nil, nil
 	}
 	needs, err := s.reachTable(decided.lineagePlan, decided.plan, true)
 	var lines []string
 	for _, need := range needs {
-		lines = append(lines, "Machine/"+need.Machine+" for "+strings.Join(need.For, ", "))
+		steps := slices.DeleteFunc(need.For, func(step string) bool { return decided.states.Of(step) == reconciliation.BlockDone })
+		if len(steps) != 0 {
+			lines = append(lines, "Machine/"+need.Machine+" for "+strings.Join(steps, ", "))
+		}
 	}
 	return lines, err
 }

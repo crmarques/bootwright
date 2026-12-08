@@ -228,7 +228,7 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 		closing = append(closing, field{Label: "Takes back", Value: strings.Join(result.TakesBack, ", then ")})
 	}
 	for _, line := range result.PowersOn {
-		closing = append(closing, field{Label: "Powers on", Value: line})
+		closing = append(closing, field{Label: "Starts and stops again", Value: line})
 	}
 	if scope := result.Scope; scope != nil {
 		closing = append(closing, field{Label: "Floor", Value: scope.Floor + " and every stage built on it"})
@@ -249,16 +249,7 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 	if len(result.External) != 0 {
 		closing = append(closing, field{Label: "External", Value: strings.Join(displayLines(result.External), ", ") + ", run outside this context; no step waits for them"})
 	}
-	if len(result.PowerOff) != 0 {
-		label := "Power off before running"
-		if selected {
-			label = "Power off before running (fleet)"
-		}
-		closing = append(closing, field{Label: label, Value: strings.Join(result.PowerOff, ", ")})
-	}
-	if len(result.PowerOffAfterOnline) != 0 {
-		closing = append(closing, field{Label: "Bootwright powers on and off again", Value: strings.Join(result.PowerOffAfterOnline, ", ")})
-	}
+	closing = append(closing, powerFields(result, selected)...)
 	closing = append(closing, planClosing(result)...)
 	writeRemains(text, result.Remains, remainsTitle)
 	if len(closing) != 0 {
@@ -573,4 +564,22 @@ func planOpening(result *lifecycle.PlanResult) string {
 		return "this destroy widens the unfinished staged destroy " + result.Widens.Operation + " from " + floorName(result.Widens.From, result.Widens.FromClusters) + " to " + floorName(result.Scope.Floor, result.Scope.Clusters)
 	}
 	return ""
+}
+
+func powerFields(result lifecycle.PlanResult, selected bool) []field {
+	var fields []field
+	if len(result.PowerOff) != 0 {
+		label := "Power off before running"
+		if selected {
+			label = "Power off before running (fleet)"
+		}
+		fields = append(fields, field{Label: label, Value: strings.Join(result.PowerOff, ", ")})
+	}
+	if len(result.PowerOffAfterOnline) != 0 {
+		fields = append(fields, field{Label: "Bootwright starts and stops again", Value: strings.Join(result.PowerOffAfterOnline, ", ")})
+	}
+	if len(result.StartsKeptOn) != 0 {
+		fields = append(fields, field{Label: "Bootwright starts and keeps on", Value: strings.Join(result.StartsKeptOn, ", ")})
+	}
+	return fields
 }
