@@ -21,7 +21,7 @@ var (
 		Meaning: "a Secret placement of an add-on names input that is undeclared or does not fit it, so nothing was planned", Remedy: "correct the Secret the add-on's placement names"}
 	addonFrozenOtherBuild = diagnostics.Stop{Code: "addon.frozen-other-build", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRegisteringBuild,
-		Meaning: "the frozen add-on request does not match what this build holds for its package, so no adapter ran", Remedy: "destroy the operation with the build that froze it, or plan again with this build"}
+		Meaning: "the frozen authored add-on program reaches beyond its own namespace, so no adapter ran", Remedy: "destroy the operation with the build that froze it, or plan again with this build"}
 	addonCompletionUnproved = diagnostics.Stop{Code: "addon.completion-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the add-on adapter ended without evidence that its objects reached the declared state", Remedy: "repeat apply to observe its objects"}

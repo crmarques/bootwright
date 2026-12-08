@@ -75,9 +75,6 @@ def test_the_credential_reaches_only_the_copy_and_observation_and_never_a_log():
                 continue
             assert task.get("no_log") is True
             assert "material.imagePassword" in arguments["password"] and "material.imageTrust" in arguments["trust"]
-    for task in tasks("destroy"):
-        assert "bootwright.core.infrastructureservices_mirror_image" not in task, "a removal reads nothing"
-        assert "imagePassword" not in str(task)
 
 
 def test_the_refusal_after_a_failed_copy_is_one_the_protocol_admits():
@@ -105,7 +102,7 @@ def test_the_completion_proves_presence_only_for_every_requested_image_in_order(
 
 
 def test_every_entry_point_admits_a_request_of_the_frozen_shape_and_refuses_a_host_without_a_port():
-    for name in ("apply", "observe", "destroy"):
+    for name in ("apply", "observe"):
         conditions = tasks(name)[0]["ansible.builtin.assert"]["that"]
         values = templar(REQUEST)
         assert all(values.template(trust_as_template("{{ %s }}" % condition)) is True for condition in conditions), name

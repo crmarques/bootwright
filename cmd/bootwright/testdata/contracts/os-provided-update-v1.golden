@@ -50,3 +50,6 @@ evidence-schema:
   state string
   target string omitempty
   version string
+capability-contract:
+  Machine role=prepares-host
+  Machine entry-power=running

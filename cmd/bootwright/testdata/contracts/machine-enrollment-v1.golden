@@ -33,3 +33,8 @@ request-schema:
 evidence-schema:
   request string
   state string
+capability-contract:
+  Machine role=prepares-host
+  Machine faces=relax,controller-independence
+  Machine entry-power=running
+  Machine records-no-unknown-evidence=stated

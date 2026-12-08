@@ -55,6 +55,3 @@ argument_specs:
   observe:
     short_description: Observe which part of one cluster's release the managed image mirror holds.
     options: *request
-  destroy:
-    short_description: Release one cluster's release copy, whose Registry's removal deletes it.
-    options: *request

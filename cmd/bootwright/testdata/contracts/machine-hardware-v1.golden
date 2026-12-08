@@ -41,3 +41,7 @@ evidence-schema:
   postcondition bool
   request string
   version string
+capability-contract:
+  Machine role=claims-machine
+  Machine faces=controller-independence
+  Machine entry-power=running

@@ -36,3 +36,6 @@ evidence-schema:
   servers []string
   state string
   version string
+capability-contract:
+  Machine role=prepares-host
+  Machine entry-power=running

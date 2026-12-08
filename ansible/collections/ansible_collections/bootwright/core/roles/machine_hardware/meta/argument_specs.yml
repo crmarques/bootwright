@@ -30,6 +30,3 @@ argument_specs:
   observe:
     short_description: Read the permanent hardware addresses one OS-ready Machine's host reports, changing nothing.
     options: *request
-  destroy:
-    short_description: Release the claim on one OS-ready Machine's server, which stays as it is.
-    options: *request

@@ -279,3 +279,10 @@ evidence-schema:
   update.state string
   update.transaction int64
   work bool
+capability-contract:
+  Machine role=prepares-host
+  Machine carries-removal-preparation=true
+  Machine entry-power=off
+  Machine preparation=stated
+  Machine convergible=network,registration,update reason=stated
+  Machine convergible=bootMedia reason=stated

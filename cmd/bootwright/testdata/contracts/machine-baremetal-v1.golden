@@ -58,3 +58,8 @@ evidence-schema:
   rootVolume.wwn string
   serial string
   uuid string
+capability-contract:
+  Machine role=realizes-machine
+  Machine faces=start-power,release
+  Machine no-root-reset=stated
+  Machine entry-power=off

@@ -47,6 +47,3 @@ argument_specs:
   observe:
     short_description: Observe which pinned images one managed image mirror holds.
     options: *request
-  destroy:
-    short_description: Release one managed image mirror's fill, whose Registry's removal deletes its images.
-    options: *request

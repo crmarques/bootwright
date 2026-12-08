@@ -49,3 +49,6 @@ evidence-schema:
   staging bool
   tree bool
   version string
+capability-contract:
+  MachineInstallProfile role=runs-on-host
+  MachineInstallProfile entry-power=running

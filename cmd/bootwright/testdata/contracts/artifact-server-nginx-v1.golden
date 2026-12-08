@@ -80,3 +80,7 @@ evidence-schema:
   postcondition bool
   request string
   unit string
+capability-contract:
+  ArtifactServer role=runs-on-host
+  ArtifactServer entry-power=running
+  ArtifactServer serves-dependants=true

@@ -902,6 +902,7 @@ func TestEveryImplementationContractMatchesItsGolden(t *testing.T) {
 		}
 		sections[implementation]["proof-ids"] = append(sections[implementation]["proof-ids"], proofs...)
 	}
+	records := contractRecordSections(t, buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{}), operationContractVersions())
 	directory := filepath.Join("testdata", "contracts")
 	wanted := map[string]bool{}
 	manifest := map[string]lifecycle.ExecutionContract{}
@@ -922,6 +923,9 @@ func TestEveryImplementationContractMatchesItsGolden(t *testing.T) {
 		}
 		listed["effect-pins"] = recipe.pins()
 		listed["request-identity"] = identities[version.implementation]
+		if listed["capability-contract"] = records[version.implementation]; len(listed["capability-contract"]) == 0 {
+			t.Errorf("%s: no binding offers it and no capability contract names it as an operation contract", version.implementation)
+		}
 		text := contractText(version, recipe.requestVersionOf(), listed)
 		contractHoldGolden(t, version, filepath.Join(directory, name), text)
 		sum := sha256.Sum256([]byte(text))
@@ -1025,7 +1029,7 @@ func contractOfferedImplementations(t *testing.T, versions []contractVersion) {
 }
 
 // contractListSections are the sections that list values one per line.
-var contractListSections = []string{"effect-pins", "request-identity", "request-schema", "evidence-schema"}
+var contractListSections = []string{"effect-pins", "request-identity", "request-schema", "evidence-schema", "capability-contract"}
 
 func TestExecutionFingerprintIncludesOptionalSchemaAndPersistedContracts(t *testing.T) {
 	t.Parallel()

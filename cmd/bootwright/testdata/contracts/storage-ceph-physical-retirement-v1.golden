@@ -51,3 +51,8 @@ evidence-schema:
   request string
   retired bool
   version string
+capability-contract:
+  CephCluster role=runs-on-host
+  CephCluster faces=relax,record-proves
+  CephCluster entry-power=running
+  CephCluster records-no-unknown-evidence=stated

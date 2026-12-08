@@ -68,3 +68,10 @@ evidence-schema:
   services[].state string
   sshPolicy string omitempty
   version string
+capability-contract:
+  Machine role=prepares-host
+  Machine faces=relax
+  Machine retirement-need=root-gone
+  Machine carries-removal-preparation=true
+  Machine entry-power=running
+  Machine preparation=stated

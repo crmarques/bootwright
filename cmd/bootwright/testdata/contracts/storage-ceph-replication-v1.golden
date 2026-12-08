@@ -136,3 +136,9 @@ evidence-schema:
   images[].primaryID string
   images[].secondaryID string
   images[].synced bool
+capability-contract:
+  CephReplication role=cluster
+  CephReplication retirement-need=host-released
+  CephReplication kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephReplication no-material-rule=stated
+  CephReplication entry-power=running

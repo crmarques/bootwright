@@ -153,3 +153,10 @@ evidence-schema:
   specializations []string omitempty
   uid int
   version string
+capability-contract:
+  CephCluster role=runs-on-host
+  CephCluster retirement-need=host-released
+  CephCluster carries-removal-preparation=true
+  CephCluster kept-hosts=storage-ceph-host-kept-release-v1@84513c593ac4137c1ac6fe782a824646090b8e4a9277e90ada84ff8c4e3d5043
+  CephCluster entry-power=running
+  CephCluster preparation=stated

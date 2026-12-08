@@ -237,3 +237,9 @@ evidence-schema:
   receipt.targets[].written int64
   receipt.targets[].verified int64
   retained bool omitempty
+capability-contract:
+  Machine role=prepares-host
+  Machine faces=relax,record-proves
+  Machine decided-at-run=true
+  Machine entry-power=off
+  Machine preparation=stated

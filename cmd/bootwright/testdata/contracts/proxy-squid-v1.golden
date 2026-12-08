@@ -91,3 +91,7 @@ evidence-schema:
   request string
   startedAfterFiles bool
   unit string
+capability-contract:
+  Proxy role=runs-on-host
+  Proxy entry-power=running
+  Proxy serves-dependants=true

@@ -170,7 +170,7 @@ SMB = {
 # member the Go side encodes, with the variables its entry point also requires.
 ROLE_REQUESTS = (
     ("storage_ceph_core", ("apply", "observe", "destroy"), "bootwright_ceph", CORE),
-    ("storage_ceph_image", ("resolve", "observe", "destroy"), "bootwright_ceph_image", IMAGE),
+    ("storage_ceph_image", ("resolve", "observe"), "bootwright_ceph_image", IMAGE),
     ("storage_ceph_host", ("prepare", "observe", "destroy"), "bootwright_ceph_host", HOST),
     ("storage_ceph_smb", ("apply", "observe", "destroy"), "bootwright_ceph_smb", SMB),
 )

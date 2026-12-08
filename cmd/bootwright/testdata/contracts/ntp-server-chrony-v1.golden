@@ -91,3 +91,7 @@ evidence-schema:
   request string
   startedAfterFiles bool
   unit string
+capability-contract:
+  NTPServer role=runs-on-host
+  NTPServer entry-power=running
+  NTPServer serves-dependants=true

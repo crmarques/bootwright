@@ -12,7 +12,7 @@ description:
   - The request may carry the auxiliary image set; each member resolves to its own linux/amd64 manifest digest at the same registry authority.
   - TLS verifies against the bound registry trust bundle alone when the request names one, and against the host trust store otherwise.
   - Downloads no image layers, starts no container and retains nothing.
-  - Observation and removal read nothing remote and report the resolution absent.
+  - Observation reads nothing remote and reports the resolution absent.
 options:
   operation:
     description: Fixed lifecycle operation.
@@ -20,7 +20,6 @@ options:
     choices:
       - apply
       - observe
-      - destroy
     required: true
   request:
     description: Frozen image resolution request, with the auxiliary image set when the cluster selects one.
@@ -85,7 +84,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import ceph_regist
 
 def main():
     module = AnsibleModule(argument_spec={
-        "operation": {"type": "str", "required": True, "choices": ["apply", "observe", "destroy"]},
+        "operation": {"type": "str", "required": True, "choices": ["apply", "observe"]},
         "request": {"type": "dict", "required": True},
         "digest": {"type": "str", "required": True},
         "material": {"type": "dict", "default": {}, "no_log": True},

@@ -165,3 +165,8 @@ evidence-schema:
   request string
   restored bool
   vipsNotProbed []string omitempty
+capability-contract:
+  OpenShiftCluster role=cluster
+  OpenShiftCluster faces=produced-identity
+  OpenShiftCluster entry-power=off
+  OpenShiftCluster preparation=stated

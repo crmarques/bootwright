@@ -94,3 +94,6 @@ evidence-schema:
   postcondition bool
   request string
   work bool
+capability-contract:
+  OpenShiftCluster role=cluster
+  OpenShiftCluster entry-power=off

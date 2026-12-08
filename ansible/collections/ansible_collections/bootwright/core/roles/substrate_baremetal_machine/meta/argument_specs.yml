@@ -68,10 +68,6 @@ argument_specs:
     short_description: Observe one physical machine without changing it.
     options: *request
 
-  destroy:
-    short_description: Release the claim on one physical machine and retain it.
-    options: *request
-
   # The machine port other domains compose, each entry point included by
   # exactly this key. ansible-core validates these inputs before the entry
   # point's first task. That validation is not hidden from output and echoes a

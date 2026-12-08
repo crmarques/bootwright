@@ -68,3 +68,6 @@ evidence-schema:
   postcondition bool
   request string
   version string
+capability-contract:
+  OpenShiftCluster role=runs-on-host
+  OpenShiftCluster entry-power=running

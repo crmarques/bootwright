@@ -395,7 +395,7 @@ func TestTheMachineHardwareRoleAdmitsAnEnrolledMachinesRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, operation := range []string{"apply", "observe", "destroy"} {
+	for _, operation := range []string{"apply", "observe"} {
 		run := lifecycle.RunRequest{Implementation: hardware.Implementation, Operation: operation,
 			Variable: "bootwright_machine_hardware", Canonical: wire}
 		for _, problem := range roleRefusals(run) {

@@ -196,7 +196,6 @@ func operationPlaybook() map[string]string {
 		libvirt.MachineImplementation + "/" + libvirt.RootResetOperation:   "substrate/libvirt_machine_root_reset.yml",
 		baremetal.Implementation + "/apply":                                "substrate/baremetal_machine_apply.yml",
 		baremetal.Implementation + "/observe":                              "substrate/baremetal_machine_observe.yml",
-		baremetal.Implementation + "/destroy":                              "substrate/baremetal_machine_destroy.yml",
 		kubevirt.HostImplementation + "/apply":                             "substrate/kubevirt_host_apply.yml",
 		kubevirt.HostImplementation + "/observe":                           "substrate/kubevirt_host_observe.yml",
 		kubevirt.HostImplementation + "/destroy":                           "substrate/kubevirt_host_destroy.yml",
@@ -243,7 +242,6 @@ func operationPlaybook() map[string]string {
 		ceph.Implementation + "/destroy":                                   "storage/core_destroy.yml",
 		ceph.ImageImplementation + "/apply":                                "storage/image_apply.yml",
 		ceph.ImageImplementation + "/observe":                              "storage/image_observe.yml",
-		ceph.ImageImplementation + "/destroy":                              "storage/image_destroy.yml",
 		ceph.HostImplementation + "/apply":                                 "storage/host_apply.yml",
 		ceph.HostImplementation + "/observe":                               "storage/host_observe.yml",
 		ceph.HostImplementation + "/destroy":                               "storage/host_destroy.yml",
@@ -276,9 +274,11 @@ func operationPlaybook() map[string]string {
 func bindMachineAndMirrorPlaybooks(bindings map[string]string) {
 	for _, operation := range []string{"apply", "observe", "destroy"} {
 		bindings[mirrorfill.FilesImplementation+"/"+operation] = "infrastructureservices/mirror_files_" + operation + ".yml"
-		bindings[hardware.Implementation+"/"+operation] = "machine/hardware_" + operation + ".yml"
 		bindings[vsphere.Implementation+"/"+operation] = "substrate/vsphere_machine_" + operation + ".yml"
 		bindings[kubevirt.MachineImplementation+"/"+operation] = "substrate/kubevirt_machine_" + operation + ".yml"
+	}
+	for _, operation := range []string{"apply", "observe"} {
+		bindings[hardware.Implementation+"/"+operation] = "machine/hardware_" + operation + ".yml"
 		bindings[mirrorfill.ImagesImplementation+"/"+operation] = "infrastructureservices/mirror_images_" + operation + ".yml"
 		bindings[mirrorfill.ReleaseImplementation+"/"+operation] = "infrastructureservices/mirror_release_" + operation + ".yml"
 	}

@@ -168,3 +168,10 @@ evidence-schema:
   vlanRefusal.present bool
   vlanRefusal.routes []string
   vlanRefusal.state string
+capability-contract:
+  InfraProvider role=input-carrier
+  InfraProvider faces=carries
+  InfraProvider carried=Network
+  InfraProvider entry-power=running
+  InfraProvider convergible=networks reason=stated
+  InfraProvider convergible=poolName,poolPath reason=stated

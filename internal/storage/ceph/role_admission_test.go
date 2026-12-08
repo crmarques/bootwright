@@ -69,7 +69,7 @@ func TestEveryCephRoleEntryPointDeclaresExactlyTheRequestItReceives(t *testing.T
 		request        reflect.Type
 	}{
 		{"storage_ceph_core", "bootwright_ceph_request", []string{"apply", "observe", "destroy"}, reflect.TypeFor[Request]()},
-		{"storage_ceph_image", "bootwright_ceph_image_request", []string{"resolve", "observe", "destroy"}, reflect.TypeFor[ImageRequest]()},
+		{"storage_ceph_image", "bootwright_ceph_image_request", []string{"resolve", "observe"}, reflect.TypeFor[ImageRequest]()},
 		{"storage_ceph_host", "bootwright_ceph_host_request", []string{"prepare", "observe", "destroy"}, reflect.TypeFor[HostRequest]()},
 	} {
 		requireRoleRequest(t, role.name, role.variable, role.entries, role.request, role.name == "storage_ceph_core")

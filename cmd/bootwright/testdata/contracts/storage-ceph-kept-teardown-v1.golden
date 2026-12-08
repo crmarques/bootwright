@@ -343,3 +343,5 @@ evidence-schema:
   owner string
   request string
   version string
+capability-contract:
+  operation contract of ceph-export-v1, storage-ceph-core-v1, storage-ceph-replication-v1, storage-ceph-signon-v1, storage-ceph-smb-v1

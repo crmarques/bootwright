@@ -30,7 +30,7 @@ def validate(entry, request):
     }, validate_role_argument_spec=True)
 
 
-@pytest.mark.parametrize("entry", ["apply", "observe", "destroy"])
+@pytest.mark.parametrize("entry", ["apply", "observe"])
 @pytest.mark.parametrize("reference", [None, {"firmware": True}, {"storageId": "RAID", "volumeId": "OS"}])
 def test_baremetal_lifecycle_accepts_the_frozen_root_volume_selector(entry, reference):
     request = copy.deepcopy(REQUEST)
@@ -44,7 +44,7 @@ def test_baremetal_lifecycle_accepts_the_frozen_root_volume_selector(entry, refe
     assert admitted == reference
 
 
-@pytest.mark.parametrize("entry", ["apply", "observe", "destroy"])
+@pytest.mark.parametrize("entry", ["apply", "observe"])
 @pytest.mark.parametrize("unknown", ["request", "selector"])
 def test_baremetal_lifecycle_still_refuses_unknown_request_and_selector_fields(entry, unknown):
     request = copy.deepcopy(REQUEST)

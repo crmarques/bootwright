@@ -84,3 +84,9 @@ evidence-schema:
   vcenterUUID string
   vmHome string
   stagingDatastoreRef string
+capability-contract:
+  Machine role=realizes-machine
+  Machine faces=start-power,deletion
+  Machine no-root-reset=stated
+  Machine probes-quiescence=true
+  Machine entry-power=off

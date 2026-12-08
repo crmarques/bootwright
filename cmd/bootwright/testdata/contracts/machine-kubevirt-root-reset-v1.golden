@@ -80,3 +80,5 @@ evidence-schema:
   root.volume string
   rootReset string
   virtualMachine string
+capability-contract:
+  operation contract of machine-kubevirt-v1

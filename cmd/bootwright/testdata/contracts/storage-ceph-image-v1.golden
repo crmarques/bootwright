@@ -43,3 +43,8 @@ evidence-schema:
   release string omitempty
   request string
   tag string omitempty
+capability-contract:
+  CephCluster role=service
+  CephCluster faces=record-proves
+  CephCluster no-material-rule=stated
+  CephCluster entry-power=running

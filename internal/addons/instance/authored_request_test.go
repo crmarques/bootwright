@@ -227,49 +227,6 @@ func TestADescriptorIsEmptyOrSixtyFourLowercaseHexDigitsAndAnAuthoredRequestPlac
 	}
 }
 
-func TestARegistryHoldingTheNameRefusesAFrozenAuthoredRequestYetRetirementStillWorks(t *testing.T) {
-	data := authoredPlan(t, fixtureRegistry(t), authoredCatalog([]string{"widget"}, executableAuthoredAddOn(t, "widget"))).Definitions[0].Request
-	request, err := DecodeRequest(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	holding := syntheticPackage("widget", fixturePackage().Render)
-	holding.Last = true
-	registry, err := addons.NewRegistry([]addons.Package{holding})
-	if err != nil {
-		t.Fatal(err)
-	}
-	execution := fixtureExecution(t, request)
-	runner := &scriptedRunner{}
-	capability := New(runner, registry, nil)
-	_, applyErr := capability.Apply(context.Background(), execution)
-	_, observeErr := capability.Observe(context.Background(), execution)
-	for _, err := range []error{applyErr, observeErr} {
-		got := diagnostics.Of(err)
-		if len(got) != 1 || got[0].Code != "addon.frozen-other-build" || !strings.Contains(got[0].Message, "widget") || got[0].Remediation == "" {
-			t.Fatalf("diagnostics = %+v", got)
-		}
-	}
-	if len(runner.calls) != 0 {
-		t.Fatal("a refused request contacted the cluster")
-	}
-	if _, last, err := capability.StageTail(execution.Block.BlockDefinition); err != nil || last {
-		t.Fatalf("an authored request was looked up as a package: %v %v", last, err)
-	}
-	if _, err := capability.Destroy(context.Background(), execution); err != nil {
-		t.Fatal(err)
-	}
-	if observed, err := capability.ObserveRemoval(context.Background(), execution); err != nil || observed.Effect != reconciliation.EffectCompleted {
-		t.Fatalf("%+v %v", observed, err)
-	}
-	if _, err := capability.Removal(context.Background(), execution.Block); err != nil {
-		t.Fatal(err)
-	}
-	if quiescence, err := capability.Quiescent(context.Background(), lifecycle.Probe{Block: execution.Block}); err != nil || quiescence.State != lifecycle.Quiescent {
-		t.Fatalf("%+v %v", quiescence, err)
-	}
-}
-
 func TestAnApplyOfATamperedAuthoredRequestRefusesBeforeAnyRunnerCall(t *testing.T) {
 	request, err := DecodeRequest(authoredPlan(t, fixtureRegistry(t), authoredCatalog([]string{"widget"}, executableAuthoredAddOn(t, "widget"))).Definitions[0].Request)
 	if err != nil {

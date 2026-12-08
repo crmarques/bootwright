@@ -116,12 +116,9 @@ def test_the_run_directory_is_emptied_and_removed_in_an_always_whatever_the_copy
 
 
 def test_the_auth_document_reaches_only_the_task_that_writes_it_into_the_run_directory():
-    lent = [task for name in ("apply", "observe", "destroy") for task in walk(tasks(name)) if "block" not in task and "releaseAuth" in str(task)]
+    lent = [task for name in ("apply", "observe") for task in walk(tasks(name)) if "block" not in task and "releaseAuth" in str(task)]
     assert len(lent) == 1 and lent[0].get("no_log") is True
     assert lent[0]["bootwright.core.infrastructureservices_mirror_release"]["mode"] == "prepare"
-    for task in walk(tasks("destroy")):
-        assert "bootwright.core.infrastructureservices_mirror_release" not in task, "a removal reads nothing"
-        assert "imagePassword" not in str(task)
     for name in ("apply", "observe"):
         for task in walk(tasks(name)):
             arguments = task.get("bootwright.core.infrastructureservices_mirror_release")
@@ -165,7 +162,7 @@ def test_the_completion_proves_a_release_held_whole_at_its_pin_and_publishes_wha
 
 
 def test_every_entry_point_admits_a_request_of_the_frozen_shape_and_refuses_another_release():
-    for name in ("apply", "observe", "destroy"):
+    for name in ("apply", "observe"):
         conditions = tasks(name)[0]["ansible.builtin.assert"]["that"]
         for request in (REQUEST, dict(REQUEST, release=dict(REQUEST["release"], digest=DIGEST)),
                         dict(REQUEST, client=dict(REQUEST["client"], url="https://downloads.example.test/ocp/4.21.15/openshift-client-linux-4.21.15.tar.gz"))):

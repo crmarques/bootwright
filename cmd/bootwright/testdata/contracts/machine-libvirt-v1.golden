@@ -136,3 +136,9 @@ evidence-schema:
   state string
   system string
   unit string
+capability-contract:
+  Machine role=realizes-machine
+  Machine faces=start-power,root-reset,deletion
+  Machine probes-quiescence=true
+  Machine root-reset=machine-libvirt-root-reset-v1@fc3ce0b9933baa9c5753a9548814105b984accf12d1c54517703bb30a1930a0f
+  Machine entry-power=off

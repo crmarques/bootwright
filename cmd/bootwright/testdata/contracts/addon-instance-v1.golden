@@ -1,5 +1,5 @@
 implementation: addon-instance-v1
-content-digest: 993b57e89d799b7d6b525517aa2dd88e8f31ece5cba2c1f1dcf19e590385f16c
+content-digest: 1395eb69c83884e1b8a16c46c86b36f595c9cc2225b0725f90afa81068b23dc4
 request-version: addon-instance-request-v1
 automation-formats: none
 mark-formats: bootwright.cluster-objects.owner-v1, bootwright.io/owner
@@ -11,6 +11,7 @@ effect-pins:
   exact-v1
   operator-managed-v1
   dependent-exact-v1
+  ad02b5b7059a6198192b2f28bac877a37f8ea4fc909eaaa0e5e1e516ca2024a6
 request-identity:
   cluster
   package
@@ -119,3 +120,7 @@ evidence-schema:
   request string
   retired bool omitempty
   version string
+capability-contract:
+  ClusterAddonBinding role=cluster
+  ClusterAddonBinding retires-offline=stated
+  ClusterAddonBinding entry-power=running

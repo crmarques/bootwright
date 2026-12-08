@@ -17,6 +17,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/addons/clusterobjects"
 	"github.com/crmarques/bootwright/internal/addons/instance"
+	addonpackages "github.com/crmarques/bootwright/internal/addons/packages"
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
 	"github.com/crmarques/bootwright/internal/containercluster/networking"
 	"github.com/crmarques/bootwright/internal/controller/clients"
@@ -118,7 +119,7 @@ func contractRecipes() map[string]digestRecipe {
 	recipes := map[string]digestRecipe{
 		instance.Implementation: digestOf(partImplementation(instance.Implementation), partRequest("addon-instance-request-v1"), partVersion("addon-instance-evidence-v1"),
 			partVersion(clusterobjects.Version), partPin(clusterobjects.OwnerDomain), partPin(clusterobjects.ObjectDomain), partPin(clusterobjects.ExactRule),
-			partPin(clusterobjects.OperatorManagedRule), partPin(clusterobjects.DependentExactRule)),
+			partPin(clusterobjects.OperatorManagedRule), partPin(clusterobjects.DependentExactRule), partPin(addonpackages.RegistryDigest())),
 		networking.Implementation: digestOf(partImplementation(networking.Implementation), partRequest("cluster-network-request-v1"), partVersion("cluster-network-evidence-v1"),
 			partVersion(clusterobjects.Version)),
 		clients.Implementation: digestOf(partDomain("bootwright.controller.client-stage-v1"), partImplementation(clients.Implementation), partRequest(clients.Version), partPin("installer-media-qualified-ssh-source-tools-v1"), partPin("managed-mirror-https-authority")),
@@ -277,9 +278,10 @@ func requestIdentities() map[string][]string {
 
 // TestCheckCommitsContractPathsCoverEveryImplementation holds the paths on
 // which scripts/check-commits asks for a Contract line to every package that
-// defines an implementation's request, evidence, managed-service definition or
-// power content digest, and to the collection's meta, playbooks, plugins and
-// roles, and holds each listed path to a directory that exists.
+// defines an implementation's request, evidence, managed-service definition,
+// power content digest or built-in add-on registry digest, and to the
+// collection's meta, playbooks, plugins and roles, and holds each listed path
+// to a directory that exists.
 func TestCheckCommitsContractPathsCoverEveryImplementation(t *testing.T) {
 	t.Parallel()
 	script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "check-commits"))
@@ -308,7 +310,7 @@ func TestCheckCommitsContractPathsCoverEveryImplementation(t *testing.T) {
 			required[strings.TrimPrefix(defined.PkgPath(), module)+"/"] = version.implementation
 		}
 	}
-	for _, definition := range []any{proxy.Definition, dnsserver.Definition, ntpserver.Definition, registry.Definition, power.ContentDigest, power.ReadContentDigest} {
+	for _, definition := range []any{proxy.Definition, dnsserver.Definition, ntpserver.Definition, registry.Definition, power.ContentDigest, power.ReadContentDigest, addonpackages.RegistryDigest} {
 		name := runtime.FuncForPC(reflect.ValueOf(definition).Pointer()).Name()
 		required[strings.TrimPrefix(name[:strings.LastIndex(name, ".")], module)+"/"] = name
 	}

@@ -96,3 +96,9 @@ evidence-schema:
   report opaque omitempty
   request string
   version string
+capability-contract:
+  Machine role=prepares-host
+  Machine retirement-need=root-gone
+  Machine decided-at-run=true
+  Machine entry-power=running
+  Machine preparation=stated

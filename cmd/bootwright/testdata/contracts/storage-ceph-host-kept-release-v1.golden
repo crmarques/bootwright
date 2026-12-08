@@ -141,3 +141,5 @@ evidence-schema:
   specializations []string omitempty
   uid int
   version string
+capability-contract:
+  operation contract of storage-ceph-host-v1

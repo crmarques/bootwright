@@ -53,3 +53,9 @@ evidence-schema:
   request string
   resource string
   version string
+capability-contract:
+  CephSMBResource role=cluster
+  CephSMBResource retirement-need=host-released
+  CephSMBResource kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephSMBResource no-material-rule=stated
+  CephSMBResource entry-power=running

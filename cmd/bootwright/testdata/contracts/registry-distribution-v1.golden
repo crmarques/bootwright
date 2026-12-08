@@ -92,3 +92,7 @@ evidence-schema:
   request string
   startedAfterFiles bool
   unit string
+capability-contract:
+  Registry role=runs-on-host
+  Registry entry-power=running
+  Registry serves-dependants=true

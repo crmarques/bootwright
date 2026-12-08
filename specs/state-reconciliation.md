@@ -2490,7 +2490,10 @@ its saved plan uses, plus a staged removal's kept-host contracts, each
 identified by a SHA-256 fingerprint of its reviewed contract manifest. The
 manifest includes the content digest, request and evidence schemas,
 persisted-format and ownership identifiers, fixed places, request identity
-fields and effect pins. Composition embeds only the current manifest, generated
+fields, effect pins and the [capability contract](#capability-contract) record
+of every binding that offers the implementation (reason strings enter only as
+stated; an operation contract names the implementations whose record names
+it). Composition embeds only the current manifest, generated
 and checked by `TestEveryImplementationContractMatchesItsGolden`; `make build`
 runs that guard before producing a binary. Missing metadata is unsupported
 state under the [development policy](project.md#design-priorities-and-non-goals),
@@ -2655,7 +2658,13 @@ faces it
 has (start power, root reset, deletion, release, relax, abandon, controller
 independence, record proves, produced identity, carries). A per-block
 judgment stays a port method; the record only names its face. The record is
-never frozen into a plan, an execution contract or a content digest. The
+a section of its implementation's execution-contract manifest, so a build that
+changes a binding's role, faces, constants, convergible fields or whether an
+exemption or preparation reason is stated refuses to continue an operation of
+another build (`engine.other-build`); a reworded reason moves nothing. It is
+never frozen into a plan or a content digest
+(`TestEveryBindingContractIsInItsImplementationManifest`,
+`TestAPlantedContractFactMovesTheFingerprint`). The
 composition guard (`Agree` on the resolver, read before every verb) refuses
 `engine.wiring-missing`, naming the binding, when a face and its port's
 methods disagree, when a role that realizes a Machine lacks the start power,

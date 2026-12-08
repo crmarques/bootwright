@@ -541,15 +541,16 @@ def test_missing_or_invalid_frozen_route_refuses_before_tls_or_private_material(
         discovery.execute("apply", GOLDEN["request"], GOLDEN["digest"], material)
 
 
-@pytest.mark.parametrize("operation", ["observe", "destroy"])
-def test_observation_and_removal_read_nothing_remote_and_report_absence(monkeypatch, operation):
+def test_observation_reads_nothing_remote_and_reports_absence(monkeypatch):
     monkeypatch.setattr(discovery, "tls_proof", lambda: pytest.fail("TLS without a resolution"))
     monkeypatch.setattr(discovery, "protected_file", lambda *args, **kwargs: pytest.fail("secret loan"))
     monkeypatch.setattr(discovery, "Registry", lambda *args: pytest.fail("network"))
-    result = discovery.execute(operation, GOLDEN["request"], GOLDEN["digest"], {})
+    result = discovery.execute("observe", GOLDEN["request"], GOLDEN["digest"], {})
     assert result == {"changed": False, "evidence": {"request": GOLDEN["digest"], "postcondition": True, "absent": True}}
     with pytest.raises(discovery.DiscoveryRefusal, match="^material$"):
-        discovery.execute(operation, GOLDEN["request"], GOLDEN["digest"], {"registryJSON": "/owned/loan"})
+        discovery.execute("observe", GOLDEN["request"], GOLDEN["digest"], {"registryJSON": "/owned/loan"})
+    with pytest.raises(discovery.DiscoveryRefusal):
+        discovery.execute("destroy", GOLDEN["request"], GOLDEN["digest"], {})
 
 
 @pytest.mark.serial
@@ -685,7 +686,7 @@ def test_slow_http_headers_and_body_are_stopped_by_whole_call_budget(monkeypatch
         listener.close()
 
 
-@pytest.mark.parametrize("entry,operation", [("resolve", "apply"), ("observe", "observe"), ("destroy", "destroy")])
+@pytest.mark.parametrize("entry,operation", [("resolve", "apply"), ("observe", "observe")])
 def test_roles_are_local_protected_and_publish_only_closed_completion(entry, operation):
     role = COLLECTION / "roles" / "storage_ceph_image"
     tasks = yaml.safe_load((role / "tasks" / (entry + ".yml")).read_text())

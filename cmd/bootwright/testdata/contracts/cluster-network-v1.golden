@@ -108,3 +108,7 @@ evidence-schema:
   request string
   retired bool omitempty
   version string
+capability-contract:
+  OpenShiftClusterNetwork role=cluster
+  OpenShiftClusterNetwork retires-offline=stated
+  OpenShiftClusterNetwork entry-power=running

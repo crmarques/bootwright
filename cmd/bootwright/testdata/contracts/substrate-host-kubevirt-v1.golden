@@ -99,3 +99,6 @@ evidence-schema:
   templateSnapshots[].volumeSnapshotUID string
   uploadProxy string
   version string
+capability-contract:
+  InfraProvider role=service
+  InfraProvider entry-power=running

@@ -30,8 +30,7 @@ ansible/collections/ansible_collections/bootwright/core/meta/
 ansible/collections/ansible_collections/bootwright/core/playbooks/
 ansible/collections/ansible_collections/bootwright/core/plugins/
 ansible/collections/ansible_collections/bootwright/core/roles/
-internal/addons/clusterobjects/
-internal/addons/instance/
+internal/addons/
 internal/containercluster/agentinstall/
 internal/containercluster/networking/
 internal/controller/clients/

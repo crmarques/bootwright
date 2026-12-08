@@ -97,3 +97,5 @@ evidence-schema:
   rootReset string
   state string
   system string
+capability-contract:
+  operation contract of machine-libvirt-v1

@@ -51,3 +51,7 @@ evidence-schema:
   tools[].kind string
   tools[].sha256 string
   tools[].version string
+capability-contract:
+  Environment role=service
+  Environment entry-power=running
+  Environment records-no-unknown-evidence=stated

@@ -118,7 +118,7 @@ synthetic client already retained in a temporary tool area),
 gate host's `/sys/class/net`), `addons_instance` and
 `containercluster_network` (`addons/instance_apply.yml` and
 `containercluster/network_apply.yml`, against a stub `oc` holding the cluster
-in a file) and `storage_ceph_image` (`storage/image_destroy.yml`, which reads
+in a file) and `storage_ceph_image` (`storage/image_observe.yml`, which reads
 nothing remote). Each runs the playbook through `ansible-playbook` with a
 local connection, an isolated inventory and the frozen request as extra
 variables, over the runner protocol's descriptors 3 and 4, against a

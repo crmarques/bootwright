@@ -52,7 +52,3 @@ argument_specs:
   observe:
     short_description: Re-validate a frozen image resolution request offline.
     options: *request
-
-  destroy:
-    short_description: Release an image resolution, which retains nothing.
-    options: *request
