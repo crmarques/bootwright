@@ -10,9 +10,9 @@
   "networkDifferences": [],
   "networkReboot": true,
   "os": {
-    "id": "",
+    "id": "rhel",
     "kernel": "",
-    "versionId": ""
+    "versionId": "9.8"
   },
   "postcondition": true,
   "power": "On",

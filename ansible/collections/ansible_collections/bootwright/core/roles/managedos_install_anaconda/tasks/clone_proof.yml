@@ -40,5 +40,5 @@
   ansible.builtin.set_fact:
     managedos_install_anaconda_clone_proved: >-
       {{ managedos_install_anaconda_clone_identity and managedos_install_anaconda_os.id | default('') == 'rhel'
-         and managedos_install_anaconda_os.versionId | default('') == bootwright_os_install_request.cloudInit.release
+         and managedos_install_anaconda_os.versionId | default('') == bootwright_os_install_request.expectedRelease
          and (not (bootwright_os_install_request.cloudInit.growRootFilesystem | bool) or managedos_install_anaconda_root_grown | default(false)) }}

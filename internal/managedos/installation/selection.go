@@ -288,7 +288,7 @@ func anacondaRequest(catalog api.Catalog, machine, profile api.Object, controlle
 	if request.Registration, err = registrationFor(catalog, profile); err != nil {
 		return Request{}, Requirements{}, err
 	}
-	if request.Update, err = updateFor(profile); err != nil {
+	if request.ExpectedRelease, request.Update, err = releaseFor(profile); err != nil {
 		return Request{}, Requirements{}, err
 	}
 	if request.Target.HostKeyType, err = installationHostKey(catalog, machine, profile, target); err != nil {

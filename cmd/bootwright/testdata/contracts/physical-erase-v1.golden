@@ -1,5 +1,5 @@
 implementation: physical-erase-v1
-content-digest: 6c1c49685138b533ada39706c004909f33a27c52b3694793cb4e121e09f6643e
+content-digest: 28b54602c342664cec589e414e963b07f36d01a014bc7431798939a33826fa9e
 request-version: physical-erase-v1
 automation-formats: none
 mark-formats: none
@@ -8,6 +8,8 @@ fixed-places: /var/lib/bootwright-hosted
 effect-pins:
   descriptor-diskseq-method-regions-readback-dm-release-by-number-parallel-paced-union-scan-receipt-v1
   verified-media-default
+  install-contract
+  ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
 request-identity:
   install.identity.context
   install.identity.object
@@ -60,7 +62,6 @@ request-schema:
   install.cloudInit.growRootFilesystem bool
   install.cloudInit.keyType string
   install.cloudInit.network opaque
-  install.cloudInit.release string
   install.cloudInit.rootDiskBytes int64
   install.cloudInit.userData opaque
   install.discoveryProof *struct diskselection.Proof omitempty
@@ -74,6 +75,7 @@ request-schema:
   install.diskEncryption *struct installation.DiskEncryption omitempty
   install.diskEncryption.recoveryPassphraseRef string
   install.eraseOnRemoval bool omitempty
+  install.expectedRelease string
   install.fleetKeyRef string
   install.hostKeyPath string
   install.hostname string
@@ -204,7 +206,6 @@ request-schema:
   install.treeMedia.size int64
   install.update *struct installation.Update omitempty
   install.update.policy string
-  install.update.release string
   install.user string
   install.version string
   installDigest string

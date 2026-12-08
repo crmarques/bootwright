@@ -183,16 +183,14 @@ table states; for a release with no family the arch message names only
 | The boot image of a hosted-tree profile | never; held only when its record names a release | never | only when its record names a release: arch and version always, family only when named |
 | The boot image of [disk discovery](#automatic-root-disk-discovery) | always | never; the family is refused only when it is named | arch and version always, family only when named |
 
-A hosted-tree boot image with no release is bounded by its DVD's release and
-the installed system's `VERSION_ID` that
-[update within release](#update-within-release) proves. A plan therefore never
-completes an installation of one minor under a profile declaring another:
-under `withinRelease` and `none` the media names the declared minor, and under
-`toRelease` the media may name an earlier minor of its major but the
-installation completes only once the update proved `VERSION_ID` equals
-`spec.os.version`, and under `toLatest` the media may name any minor of its
-major and the installation completes only once the update proved `VERSION_ID`
-names a minor of the major no older than the update's target.
+A hosted-tree boot image with no release is bounded by its DVD's release.
+Every installation freezes `expectedRelease` from `spec.os.version`. It is an
+exact `X.Y` under `none`, `withinRelease` and `toRelease`, or major `X` under
+`toLatest`. Completion reads RHEL's `VERSION_ID` over the pinned guest
+connection and refuses a mismatch even without updates. The update also
+reads the frozen expectation. Under `toRelease` media may start an earlier
+minor. Under `toLatest` it may start any minor of the declared major, but the
+update must prove its target was reached.
 A hosted DVD that [pins a provided Machine's minor](#hosted-dvd-pin) holds
 exactly that release under any policy: its publication refuses an earlier
 minor's DVD under `toRelease` with `<image> holds release <found> and
@@ -212,11 +210,6 @@ spec.installer.anaconda.packageSource.hostedTree.fromMedia on <profile>`. A
 hold the `toRelease` rule, and
 `TestAnUpdateToLatestAdmitsAnyMinorOfItsMajorInEveryImageRole` and
 `TestAnUpdateToLatestRefusesAnotherMajor` the `toLatest` rule.
-
-Not yet met: a subscription source installs what its content view serves at
-the major path, so a subscription installation updating `none` does not prove
-its installed `VERSION_ID` equals `spec.os.version`; tracked as
-[B1698](milestones/backlog.md#b1698).
 
 Each apply attempt reads the size and SHA-256
 again before the image's first use and refuses a changed entry through a named

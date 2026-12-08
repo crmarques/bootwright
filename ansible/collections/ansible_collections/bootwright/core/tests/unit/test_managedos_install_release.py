@@ -1,12 +1,11 @@
-"""Every observation that reaches the installed system reads its release.
+"""Completion and inventory read the exact release of the installed guest.
 
 The read names ID and VERSION_ID of /etc/os-release
 (https://www.freedesktop.org/software/systemd/man/latest/os-release.html) and
 the running kernel's release, /proc/sys/kernel/osrelease, over the pinned fleet
 connection guest.yml owns, after the fleet account answered. It writes
-nothing, needs no privilege, and cuts each value to the characters and length
-the evidence admits, so whatever the files hold the protocol publishes a
-bounded release or none.
+nothing and needs no privilege. It withholds ambiguous, invalid or truncated
+release values, so it cannot turn those bytes into a valid completion proof.
 
 Rendering the role's files needs Ansible's controller (DataLoader and Templar),
 which ansible-test does not offer to unit tests under tests/unit/plugins.
@@ -14,6 +13,7 @@ which ansible-test does not offer to unit tests under tests/unit/plugins.
 
 from __future__ import annotations
 
+import os
 import pathlib
 import subprocess
 
@@ -66,27 +66,28 @@ def test_an_observation_reads_the_release_once_the_fleet_account_answered():
     assert observed[read]["when"][-1] == REACHED
     assert "managedos_install_anaconda_observes_removal" in observed[read]["when"][0]
     assert observed[published][PROTOCOL]["os"] == "{{ managedos_install_anaconda_os | default({}) }}"
-    assert not any(task.get(INCLUDE) == "os_release.yml" for task in flattened("apply.yml") + flattened("destroy.yml"))
+    assert not any(task.get(INCLUDE) == "os_release.yml" for task in flattened("destroy.yml"))
 
 
 def test_the_release_read_only_reads():
-    shell, flag, script, name = command()
-    assert (shell, flag, name) == ("/usr/bin/sh", "-c", "bootwright-os-release")
-    assert subprocess.run(["/bin/sh", "-n", "-c", script], check=False).returncode == 0
-    assert script.replace("2>/dev/null", "").count(">") == 0
+    shell, flag, script, name, path = command()
+    assert (shell, flag, name, path) == ("/usr/bin/bash", "-c", "bootwright-os-release", OS_RELEASE)
+    assert subprocess.run([shell, "-n", "-c", script], check=False).returncode == 0
+    assert script.replace("2>/dev/null", "").replace("size > 16384", "").replace("length(value) > 64", "").count(">") == 0
     assert not any(word in script for word in ("sudo", "tee", "rm ", "mv ", "cp ", ". /", "source", "eval"))
-    assert script.count(OS_RELEASE) == 1 and script.count(KERNEL) == 1
+    assert script.count('head -c 16385 "$1"') == 1 and script.count(KERNEL) == 1
 
 
-def read(tmp_path, os_release, kernel):
+def read(tmp_path, os_release, kernel, env=None):
     """The read's output over files standing in for the system's two."""
-    script = command()[2]
-    for path, content in ((OS_RELEASE, os_release), (KERNEL, kernel)):
-        stand_in = tmp_path / pathlib.Path(path).name
-        if content is not None:
-            stand_in.write_text(content)
-        script = script.replace(path, str(stand_in))
-    return subprocess.run(["/bin/sh", "-c", script, "bootwright-os-release"], capture_output=True, text=True, check=True)
+    shell, flag, script, name = command()[:4]
+    release_path, kernel_path = tmp_path / "os-release", tmp_path / "osrelease"
+    if os_release is not None:
+        release_path.write_bytes(os_release if isinstance(os_release, bytes) else os_release.encode())
+    if kernel is not None:
+        kernel_path.write_text(kernel)
+    return subprocess.run([shell, flag, script.replace(KERNEL, str(kernel_path)), name, str(release_path)],
+                          capture_output=True, text=True, check=False, timeout=3, env=env)
 
 
 def named(guest):
@@ -102,15 +103,33 @@ def named(guest):
      "5.14.0-570.12.1.el9_6.x86_64\n", {"id": "rhel", "kernel": "5.14.0-570.12.1.el9_6.x86_64", "versionId": "9.6"}),
     ("ID_LIKE=fedora\nID=fedora\nVERSION_ID=44\n", "7.2.13-200.fc44.x86_64\n",
      {"id": "fedora", "kernel": "7.2.13-200.fc44.x86_64", "versionId": "44"}),
-    ("ID='rhel'\nVERSION_ID='10.0'\nVERSION_ID=11.1\n", "6.12.0\n", {"id": "rhel", "kernel": "6.12.0", "versionId": "10.0"}),
+    ("ID='rhel'\nVERSION_ID='10.0'\nVERSION_ID=11.1\n", "6.12.0\n", {"id": "rhel", "kernel": "6.12.0", "versionId": ""}),
+    ("ID=rhel\nVERSION_ID=9.8\n\tVERSION_ID=9.9\n", "6.12.0\n", {"id": "rhel", "kernel": "6.12.0", "versionId": ""}),
     ('ID="rh el;$(true)"\nVERSION_ID="' + "9" * 80 + '"\n', "k/" * 100,
-     {"id": "rheltrue", "kernel": "k" * 64, "versionId": "9" * 64}),
-    (None, None, {"id": "", "kernel": "", "versionId": ""}),
-], ids=["rhel", "fedora", "first-assignment", "bounded", "unreadable"])
+     {"id": "", "kernel": "k" * 64, "versionId": ""}),
+    (b"ID=rhel\nVERSION_ID=9.\x008\n", "6.12.0\n", {"id": "rhel", "kernel": "6.12.0", "versionId": ""}),
+], ids=["rhel", "fedora", "duplicate", "indented-duplicate", "invalid-and-overlong", "nul"])
 def test_the_read_names_a_bounded_release_the_protocol_admits(tmp_path, os_release, kernel, expected):
     answered = read(tmp_path, os_release, kernel)
-    assert named({"rc": 0, "stdout": answered.stdout}) == expected
+    assert named({"rc": answered.returncode, "stdout": answered.stdout}) == expected
     assert protocol.system(expected) == expected
+
+
+def test_a_missing_or_oversized_release_file_cannot_prove_its_prefix(tmp_path):
+    for body in (None, b"ID=rhel\nVERSION_ID=9.8\n#" + b"x" * 16384):
+        result = read(tmp_path, body, None)
+        assert result.returncode != 0
+        assert not result.stdout
+
+
+def test_a_partial_read_error_cannot_prove_the_valid_prefix(tmp_path):
+    head = tmp_path / "head"
+    head.write_text("#!/bin/sh\nprintf 'ID=rhel\\nVERSION_ID=9.8\\n'\nexit 1\n", encoding="utf-8")
+    head.chmod(0o700)
+    env = dict(os.environ, PATH=str(tmp_path) + os.pathsep + os.environ["PATH"])
+    result = read(tmp_path, b"", None, env=env)
+    assert result.returncode != 0
+    assert not result.stdout
 
 
 @pytest.mark.parametrize("guest", [

@@ -156,7 +156,7 @@ func ValidatePresence(data []byte, request Request, digest, marker string) error
 	if request.Requires.Registration && evidence.Registration.State != registrationOwned {
 		return installPostconditionUnmet.Fail("the installed machine is not registered with a subscription consumer this installation created", "")
 	}
-	if err := updatePresence(evidence.Update, request); err != nil {
+	if err := releasePresence(evidence, request); err != nil {
 		return err
 	}
 	if evidence.Media != "" || evidence.RetiredMedia != "" {
@@ -173,7 +173,7 @@ func ValidatePresence(data []byte, request Request, digest, marker string) error
 	if evidence.Power != "On" {
 		return installPostconditionUnmet.Fail("the installed machine is not running", "")
 	}
-	if request.CloudInit != nil && (!evidence.CloudInit || evidence.OS.ID != "rhel" || evidence.OS.VersionID != request.CloudInit.Release) {
+	if request.CloudInit != nil && !evidence.CloudInit {
 		return installPostconditionUnmet.Fail("the clone has no completed cloud-init proof on its declared RHEL release", "")
 	}
 	if (request.Image != nil && !evidence.Image) || (request.Tree != nil && !evidence.Tree) {
@@ -181,6 +181,22 @@ func ValidatePresence(data []byte, request Request, digest, marker string) error
 	}
 	if request.TreeMedia != nil && evidence.TreeIdentity != request.TreeMedia.SHA256 {
 		return installEvidenceInvalid.Fail("the published package tree was extracted from another image than the one this operation froze", "")
+	}
+	return nil
+}
+
+func releasePresence(evidence Evidence, request Request) error {
+	if evidence.OS.ID != "rhel" {
+		return installPostconditionUnmet.Fail("the installation did not prove the guest is RHEL", "")
+	}
+	if !installedReleaseMatches(request.ExpectedRelease, evidence.OS.VersionID) {
+		return releaseMismatchRefusal(request.Identity.Context, request, evidence.OS.VersionID)
+	}
+	if err := updatePresence(evidence.Update, request); err != nil {
+		return err
+	}
+	if request.Requires.Update && evidence.Update.Release != evidence.OS.VersionID {
+		return installEvidenceInvalid.Fail("the installed release contradicts the completed update", "")
 	}
 	return nil
 }
@@ -331,20 +347,13 @@ func updatePresence(update UpdateEvidence, request Request) error {
 		}
 		return nil
 	}
-	if update.State != updateComplete || !update.reached(request.Update) {
-		return installPostconditionUnmet.Fail("the installed machine has not completed its update "+request.Update.wording(), "")
+	if update.State != updateComplete || !installedReleaseMatches(request.ExpectedRelease, update.Release) {
+		return installPostconditionUnmet.Fail("the installed machine has not completed its update "+request.Update.wording(request.ExpectedRelease), "")
 	}
 	if !slices.Contains(updatePins(request), update.Pin) {
-		return installPostconditionUnmet.Fail("the installed machine's update "+request.Update.wording()+" names a pin its registration does not hold", "")
+		return installPostconditionUnmet.Fail("the installed machine's update "+request.Update.wording(request.ExpectedRelease)+" names a pin its registration does not hold", "")
 	}
 	return nil
-}
-
-func (u UpdateEvidence) reached(update *Update) bool {
-	if update.toLatest() {
-		return ofMajor(u.Release, update.Release)
-	}
-	return u.Release == update.Release
 }
 
 func updatePins(request Request) []string {

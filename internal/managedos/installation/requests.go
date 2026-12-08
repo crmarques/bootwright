@@ -207,6 +207,8 @@ type Request struct {
 	// EraseOnRemoval freezes destructive recovery guidance with the separate
 	// opt-in erase policy; omission keeps the retaining physical journey.
 	EraseOnRemoval bool `json:"eraseOnRemoval,omitempty"`
+	// ExpectedRelease is the guest postcondition and the update target.
+	ExpectedRelease string `json:"expectedRelease"`
 	// FleetKeyRef names the Secret whose public half the installation
 	// authorizes for the product-owned account. Only that half ever leaves the
 	// binding, and it reaches the adapter at execution rather than in the plan.
@@ -271,8 +273,7 @@ type Satellite struct {
 }
 
 type Update struct {
-	Policy  string `json:"policy"`
-	Release string `json:"release"`
+	Policy string `json:"policy"`
 }
 
 type SubscriptionRepositories struct {
@@ -361,6 +362,9 @@ func DecodeRequest(data []byte) (Request, error) {
 	r, err := reconciliation.ThawVersion[Request](data, "installation", RequestVersion)
 	if err != nil {
 		return Request{}, err
+	}
+	if !r.validExpectedRelease() {
+		return Request{}, installRequestInvalid.Fail("the frozen request has no valid expected release for its update policy", "")
 	}
 	if substrate.DeliveryOf(r.Target.Substrate) == substrate.DeliveryPush && (!r.Placement.Local() || len(r.Target.PortMACs) == 0) {
 		return Request{}, installRequestInvalid.Fail("pushed media requires a controller-local build and the realized Machine interface addresses", "")

@@ -531,7 +531,7 @@ def test_only_fixed_guest_reads_bypass_check_mode():
             "9992e7b8aacd4ec5f683c82088a3e7c67f56cb073e679fdb569bb7b34d3c0ab0",
         ],
         "os_release.yml": [
-            "9b9cecab820e1d952ce7b0804c57e1e3cba5f0331b20216d7e39e77dad7aaa6f",
+            "9e00a7cf0a4d6402487673655767b01c29c437a41086f6f958a2d1a392247c6a",
         ],
         "root_encryption.yml": [
             "316b4d01b4c87e0cab17b8bbef9cbc5aaff01c023d645a5e0ac03d3ce065471c",

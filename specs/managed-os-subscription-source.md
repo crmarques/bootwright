@@ -109,9 +109,10 @@ update proves whichever minor of the major the view serves, which
 minor paths, such as `.../rhel9/9.8/...`, serves the installer only through a
 release its activation key sets.
 
-Not yet met: a profile updating `none` does not prove the installed `VERSION_ID`
-against `spec.os.version`, so it keeps a newer minor its content view served;
-tracked as [B1698](milestones/backlog.md#b1698).
+An installation updating `none` must still prove the exact declared minor over
+the pinned guest connection. On mismatch the error shows the found release.
+Correct the content view or declare the served minor, then take back the
+installation and apply again.
 
 ## Installed system
 

@@ -1,5 +1,5 @@
 implementation: os-install-anaconda-v1
-content-digest: 93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c
+content-digest: ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
 request-version: os-install-anaconda-v1
 automation-formats: none
 mark-formats: /.bootwright-boot-handoff, bootwright.bootISO, bootwright.io/owner, bootwright.io/ownership-id, bootwright.owner, bootwright.substrate.kubevirt.owner-v1
@@ -29,6 +29,7 @@ effect-pins:
   install-context-incarnation
   owned-baremetal-media
   marked-publication-directories
+  frozen-installed-release-proof
 request-identity:
   identity.context
   identity.ownershipId
@@ -90,7 +91,6 @@ request-schema:
   cloudInit.growRootFilesystem bool
   cloudInit.keyType string
   cloudInit.network opaque
-  cloudInit.release string
   cloudInit.rootDiskBytes int64
   cloudInit.userData opaque
   discoveryProof *struct diskselection.Proof omitempty
@@ -104,6 +104,7 @@ request-schema:
   diskEncryption *struct installation.DiskEncryption omitempty
   diskEncryption.recoveryPassphraseRef string
   eraseOnRemoval bool omitempty
+  expectedRelease string
   fleetKeyRef string
   hostKeyPath string
   hostname string
@@ -234,7 +235,6 @@ request-schema:
   treeMedia.size int64
   update *struct installation.Update omitempty
   update.policy string
-  update.release string
   user string
   version string
 evidence-schema:

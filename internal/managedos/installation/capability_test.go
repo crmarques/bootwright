@@ -50,7 +50,7 @@ func completeEvidence(request Request, digest, marker string) json.RawMessage {
 		Address: request.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: marker,
 		Postcondition: true, Power: "On", Reachable: true, Request: digest, Tree: request.Tree != nil,
 		TreeIdentity: treeIdentity(request), Network: true, NetworkReboot: true, NetworkDifferences: []string{},
-		Update: completedUpdate(request),
+		Update: completedUpdate(request), OS: OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease},
 	})
 	return data
 }
@@ -62,7 +62,7 @@ func completedUpdate(request Request) UpdateEvidence {
 		return UpdateEvidence{State: updateNone}
 	}
 	return UpdateEvidence{Kernel: "5.14.0-611.5.1.el9_7.x86_64", Packages: 212, Pin: updatePins(request)[0], Rebooted: true,
-		Release: request.Update.Release, State: updateComplete, Transaction: 3}
+		Release: request.ExpectedRelease, State: updateComplete, Transaction: 3}
 }
 
 // treeIdentity is the identity a tree extracted from the request's frozen

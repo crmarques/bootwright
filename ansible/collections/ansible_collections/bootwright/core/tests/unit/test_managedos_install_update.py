@@ -68,11 +68,11 @@ FROZEN_SESSIONS = {"inspection": 144, "registration": 611, "unregistration": 322
 
 def scope(updating=True, **extra):
     values = dict(LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True))
-    request = {"identity": {"context": "lab", "object": "rhel-01"}, "address": "192.0.2.10", "user": "fleet",
+    request = {"identity": {"context": "lab", "object": "rhel-01"}, "address": "192.0.2.10", "user": "fleet", "expectedRelease": "9.8",
                "budgets": {"reboot": {"attempts": 60, "delaySeconds": 10}, "sessions": dict(FROZEN_SESSIONS)},
                "requires": {"fips": False, "registration": False, "rootEncryption": False, "rootWWN": False, "update": updating}}
     if updating:
-        request["update"] = {"policy": "withinRelease", "release": "9.8"}
+        request["update"] = {"policy": "withinRelease"}
     values.update({
         "bootwright_run_scratch": "/var/tmp/bootwright-scratch-1-1",
         "bootwright_os_install_request": request,
@@ -190,7 +190,7 @@ def test_update_session_is_the_guest_connection(name):
 
 def test_an_update_to_the_latest_passes_its_policy_and_its_major():
     arguments = module("update_session.yml")[UPDATE]
-    latest = dict(scope()["bootwright_os_install_request"], update={"policy": "toLatest", "release": "9"})
+    latest = dict(scope()["bootwright_os_install_request"], expectedRelease="9", update={"policy": "toLatest"})
     assert render(arguments["policy"], bootwright_os_install_request=latest) == "toLatest"
     assert render(arguments["release"], bootwright_os_install_request=latest) == "9"
     assert render(module("update_observe.yml")[UPDATE]["release"], bootwright_os_install_request=latest) == "9"
@@ -244,7 +244,7 @@ def test_update_refusals_are_named_with_their_detail_and_the_failure_is_closed(r
     moving = dict(scope()["bootwright_os_install_request"], update={"policy": "toRelease", "release": "9.9"})
     rendered = render(refused[FAIL]["msg"], **dict(refused["vars"], **{ANSWER: result, "bootwright_os_install_request": moving}))
     assert rendered == "Machine rhel-01 was not updated to its release: " + message
-    latest = dict(scope()["bootwright_os_install_request"], update={"policy": "toLatest", "release": "9"})
+    latest = dict(scope()["bootwright_os_install_request"], expectedRelease="9", update={"policy": "toLatest"})
     rendered = render(refused[FAIL]["msg"], **dict(refused["vars"], **{ANSWER: result, "bootwright_os_install_request": latest}))
     assert rendered == "Machine rhel-01 was not updated to its release: " + message
 
@@ -276,7 +276,7 @@ def test_a_replay_is_unchanged_only_when_the_update_is():
 def test_the_registration_of_an_update_to_the_latest_passes_its_major():
     tasks = flattened("register.yml")
     arguments = tasks[only(tasks, lambda task: "bootwright.core.managedos_registration" in task, "register")]["bootwright.core.managedos_registration"]
-    request = dict(scope()["bootwright_os_install_request"], update={"policy": "toLatest", "release": "9"},
+    request = dict(scope()["bootwright_os_install_request"], expectedRelease="9", update={"policy": "toLatest"},
                    registration={"repositories": {"enable": [], "disable": []}})
     assert render(arguments["release"], bootwright_os_install_request=request) == "9"
 
@@ -301,7 +301,7 @@ def test_the_registration_sets_the_release_before_the_repositories():
     ({"entitlementRef": "rhel"}, ""),
 ], ids=["no-registration", "hosted-unset", "satellite-unset", "set", "no-release"])
 def test_an_update_to_the_latest_always_names_the_major_pin(registration, answered):
-    request = dict(scope()["bootwright_os_install_request"], update={"policy": "toLatest", "release": "9"})
+    request = dict(scope()["bootwright_os_install_request"], expectedRelease="9", update={"policy": "toLatest"})
     if registration is not None:
         request = dict(request, registration=registration)
     variables = {"bootwright_os_install_request": request}

@@ -317,7 +317,7 @@ func TestRequestRefusalsNameTheFieldThatDeclaresIt(t *testing.T) {
 // The content digest binds a plan to this build's behavior, so any change to
 // what it hashes is deliberate.
 func TestTheContentDigestIsPinned(t *testing.T) {
-	if digest := ContentDigest(); digest != "93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c" {
+	if digest := ContentDigest(); digest != "ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156" {
 		t.Fatalf("content digest = %s", digest)
 	}
 }

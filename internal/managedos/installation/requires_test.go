@@ -23,7 +23,7 @@ func TestTheRequestFreezesTheProofsItsFieldsRequire(t *testing.T) {
 		"fips":       {Request{InstallerArguments: []string{"ifname=enp1s0:52:54:00:00:00:01", fipsArgument}}, Requires{FIPS: true}},
 		"fips=0":     {Request{InstallerArguments: []string{"fips=0"}}, Requires{}},
 		"encrypting": {Request{DiskEncryption: &DiskEncryption{RecoveryPassphraseRef: "recovery"}}, Requires{RootEncryption: true}},
-		"registering": {Request{Registration: &Registration{}, Update: &Update{Policy: "withinRelease", Release: "9.8"}},
+		"registering": {Request{Registration: &Registration{}, Update: &Update{Policy: "withinRelease"}, ExpectedRelease: "9.8"},
 			Requires{Registration: true, Update: true}},
 		"serial":  {Request{Target: Target{Physical: true, Hardware: serial}}, Requires{RootWWN: true}},
 		"wwn":     {Request{Target: Target{Physical: true, Hardware: &Hardware{SerialNumber: "ZC1A2B3C", RootDevice: "/dev/disk/by-id/wwn-0x5000c500a1b2c3d4"}}}, Requires{}},
@@ -40,7 +40,7 @@ func TestTheRequestFreezesTheProofsItsFieldsRequire(t *testing.T) {
 // The worker sessions' timeouts are Go's constants, frozen into the request
 // budgets, and the run bounds are derived from the same constants.
 func TestTheSessionBudgetsAndTheRunBoundsShareTheirConstants(t *testing.T) {
-	update := &Update{Policy: "withinRelease", Release: "9.8"}
+	update := &Update{Policy: "withinRelease"}
 	hosted, satellite := &Registration{}, &Registration{Satellite: &Satellite{Hostname: "satellite.example.test"}}
 	selected := &Registration{Satellite: &Satellite{Hostname: "satellite.example.test", ContentView: "composite_rhel9"}}
 	for name, test := range map[string]struct {
@@ -78,11 +78,11 @@ func TestTheSessionBudgetsAndTheRunBoundsShareTheirConstants(t *testing.T) {
 // request does not require but the evidence reports refuses where it would
 // name something the installation did not perform.
 func TestGoJudgesEachRequiredProofAgainstTheFrozenRequirement(t *testing.T) {
-	plain := Request{Address: "198.51.100.11"}
+	plain := Request{Address: "198.51.100.11", ExpectedRelease: "9.8"}
 	complete := Evidence{
 		Address: plain.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: "{}", Postcondition: true, Power: "On",
 		Reachable: true, Request: "digest", Network: true, NetworkReboot: true, NetworkDifferences: []string{},
-		Update: UpdateEvidence{State: updateNone},
+		Update: UpdateEvidence{State: updateNone}, OS: OSEvidence{ID: "rhel", VersionID: plain.ExpectedRelease},
 	}
 	updated := UpdateEvidence{Kernel: "5.14.0-611.5.1.el9_7.x86_64", Packages: 2, Pin: pinRelease, Rebooted: true, Release: "9.8", State: updateComplete, Transaction: 3}
 	owned := RegistrationEvidence{Consumer: "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", State: registrationOwned}
@@ -97,7 +97,7 @@ func TestGoJudgesEachRequiredProofAgainstTheFrozenRequirement(t *testing.T) {
 	serial := required(func(r *Request) { r.Target = Target{Physical: true, Hardware: &Hardware{SerialNumber: "ZC1A2B3C"}} })
 	registering := required(func(r *Request) { r.Registration = &Registration{} })
 	updating := required(func(r *Request) {
-		r.Registration, r.Update = &Registration{}, &Update{Policy: "withinRelease", Release: "9.8"}
+		r.Registration, r.Update = &Registration{}, &Update{Policy: "withinRelease"}
 	})
 	for name, test := range map[string]struct {
 		request  Request

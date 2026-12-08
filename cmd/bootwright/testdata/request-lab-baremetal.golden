@@ -45,6 +45,7 @@
           "updateCompletion": 0
         }
       },
+      "expectedRelease": "9.8",
       "fleetKeyRef": "bootwright-machine-key",
       "hostKeyPath": "/etc/bootwright/host-key.pub",
       "hostname": "metal-01.metal.example.test",

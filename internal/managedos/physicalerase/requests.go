@@ -55,7 +55,7 @@ func EraseBlockID(machine string) string {
 }
 
 func EraseContentDigest() string {
-	digest := sha256.Sum256([]byte(EraseImplementation + ":" + EraseRequestVersion + ":descriptor-diskseq-method-regions-readback-dm-release-by-number-parallel-paced-union-scan-receipt-v1" + ":" + substrate.RedfishMediaPolicy))
+	digest := sha256.Sum256([]byte(EraseImplementation + ":" + EraseRequestVersion + ":descriptor-diskseq-method-regions-readback-dm-release-by-number-parallel-paced-union-scan-receipt-v1" + ":" + substrate.RedfishMediaPolicy + ":install-contract:" + installation.ContentDigest()))
 	return hex.EncodeToString(digest[:])
 }
 

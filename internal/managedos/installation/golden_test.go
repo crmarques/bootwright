@@ -154,7 +154,8 @@ func passesTheTemplateGuard(t *testing.T, canonical []byte) {
 func TestAPhysicalLiteralRequestReadsBackFromItsGolden(t *testing.T) {
 	request := Request{
 		Address: "198.51.100.41/24", BootMedia: Media{Name: bootImageName, SHA256: bootDigest, Size: 1105199104}, Budgets: installationBudgets,
-		FleetKeyRef: "bootwright-machine-key", HostKeyPath: HostKeyPath, Hostname: "metal-01.lab.example.test",
+		ExpectedRelease: "9.8",
+		FleetKeyRef:     "bootwright-machine-key", HostKeyPath: HostKeyPath, Hostname: "metal-01.lab.example.test",
 		Identity:           Identity{Block: BlockID("metal-01"), Context: testContext, Object: "metal-01", Profile: "rhel-9-8"},
 		InstallerArguments: []string{"ifname=enp1s0:52:54:00:9a:1b:01"},
 		Kickstart:          "text\n",
@@ -320,6 +321,7 @@ func TestEvidenceMatchesItsGoldens(t *testing.T) {
 				TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{},
 				Registration: RegistrationEvidence{Consumer: "11111111-2222-4333-8444-555555555555", State: registrationOwned},
 				Update:       completedUpdate(updated),
+				OS:           OSEvidence{ID: "rhel", VersionID: updated.ExpectedRelease},
 			},
 			func(data []byte) error { return ValidatePresence(data, updated, digest, string(updatedMarker)) },
 		},
@@ -332,6 +334,7 @@ func TestEvidenceMatchesItsGoldens(t *testing.T) {
 				TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{},
 				Registration: RegistrationEvidence{Consumer: "11111111-2222-4333-8444-555555555555", State: registrationOwned},
 				Update:       satelliteUpdate,
+				OS:           OSEvidence{ID: "rhel", VersionID: satellite.ExpectedRelease},
 			},
 			func(data []byte) error { return ValidatePresence(data, satellite, digest, string(satelliteMarker)) },
 		},

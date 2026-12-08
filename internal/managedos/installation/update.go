@@ -4,7 +4,6 @@ import (
 	"regexp"
 	"strings"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/managedos"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -42,46 +41,25 @@ var (
 	}
 )
 
-func updateFor(profile api.Object) (*Update, error) {
-	if !managedos.UpdatesAtInstallation(profile) {
-		return nil, nil
-	}
-	update := Update{Policy: managedos.UpdatePolicy(profile), Release: profile.Spec().Get("os", "version").Text()}
-	if update.toLatest() {
-		if !updateMajor.MatchString(update.Release) {
-			return nil, installUnsupported.Fail(profile.Identity()+" updates "+update.wording()+
-				", which is not a <major> such as 9",
-				"set spec.os.version on "+profile.Identity()+" to the major alone, or set spec.updates.policy to none on "+profile.Identity())
-		}
-		return &update, nil
-	}
-	if !updateRelease.MatchString(update.Release) {
-		return nil, installUnsupported.Fail(profile.Identity()+" updates "+update.wording()+
-			", which is not a <major>.<minor> release such as 9.8",
-			"set spec.os.version on "+profile.Identity()+" to the exact release, or set spec.updates.policy to none on "+profile.Identity())
-	}
-	return &update, nil
-}
-
 func (u Update) toRelease() bool { return u.Policy == managedos.UpdateToRelease }
 
 func (u Update) toLatest() bool { return u.Policy == managedos.UpdateToLatest }
 
-func (u Update) offered() string {
+func (u Update) offered(release string) string {
 	if u.toLatest() {
-		return "releases of " + u.Release
+		return "releases of " + release
 	}
-	return "release " + u.Release
+	return "release " + release
 }
 
-func (u Update) wording() string {
+func (u Update) wording(release string) string {
 	if u.toLatest() {
-		return "to the newest release of " + u.Release
+		return "to the newest release of " + release
 	}
 	if u.toRelease() {
-		return "to release " + u.Release
+		return "to release " + release
 	}
-	return "within release " + u.Release
+	return "within release " + release
 }
 
 func DetailOr(detail string, valid func(string) bool) string {
@@ -99,13 +77,29 @@ func driftDetail(detail string) (found, repository string) {
 	return found, repository
 }
 
+func releaseMismatchRefusal(contextName string, request Request, detail string) error {
+	machine := "Machine/" + request.Identity.Object
+	profile := "MachineInstallProfile/" + request.Identity.Profile
+	release := request.ExpectedRelease
+	target := "release " + release
+	remedy := "make the installation source of " + profile + " serve " + target + ", or declare the served release"
+	if request.Update != nil {
+		if request.Update.toLatest() {
+			target = "the newest release of " + release
+		}
+		remedy = "make the update sources of " + profile + " offer " + request.Update.offered(release) + " alone"
+	}
+	return machineRefusal(request, installUpdateRefused)(machine+" reports VERSION_ID "+DetailOr(detail, updateFound.MatchString)+", and its installation declares "+target,
+		"run bootwright destroy --context "+contextName+", "+remedy+", and apply again")
+}
+
 func updateRefusals(contextName string, request Request) map[string]error {
 	if request.Update == nil {
 		return nil
 	}
 	machine := "Machine/" + request.Identity.Object
 	profile := "MachineInstallProfile/" + request.Identity.Profile
-	release := request.Update.Release
+	release := request.ExpectedRelease
 	target := "release " + release
 	if request.Update.toLatest() {
 		target = "the newest release of " + release
@@ -134,8 +128,7 @@ func updateRefusals(contextName string, request Request) map[string]error {
 		"update-release-unavailable": fixed(installUpdateRefused, "the subscription service offers no "+target+" to "+machine,
 			"set spec.os.version on "+profile+" to a release the subscription service offers, or set spec.updates.policy to none, "+again),
 		"update-release-mismatch": lifecycle.DetailRefusal{Render: func(detail string) error {
-			return refused(installUpdateRefused)(machine+" reports VERSION_ID "+DetailOr(detail, updateFound.MatchString)+", and its installation declares "+target,
-				"run bootwright destroy --context "+contextName+", make the update sources of "+profile+" offer "+request.Update.offered()+" alone, and apply again")
+			return releaseMismatchRefusal(contextName, request, detail)
 		}},
 		"update-release-drift": lifecycle.DetailRefusal{Render: func(detail string) error {
 			found, repository := driftDetail(detail)
@@ -154,9 +147,9 @@ func updateRefusals(contextName string, request Request) map[string]error {
 			"enable a repository for "+profile+" or set spec.updates.policy to none, "+again),
 		"update-foreign": fixed(installForeignRecord, machine+" holds an update record of another installation",
 			"run bootwright destroy --context "+contextName+" and apply again"),
-		"update-unavailable": caused(installServiceUnavailable, "update-unavailable", "a repository did not answer while "+machine+" updated "+request.Update.wording()+": ",
+		"update-unavailable": caused(installServiceUnavailable, "update-unavailable", "a repository did not answer while "+machine+" updated "+request.Update.wording(release)+": ",
 			"restore the route from "+machine+" to its update sources, then run bootwright apply --context "+contextName+" again"),
-		"update-failed": caused(installUpdateFailed, "update-failed", "the package transaction of "+machine+" failed while it updated "+request.Update.wording()+": ",
+		"update-failed": caused(installUpdateFailed, "update-failed", "the package transaction of "+machine+" failed while it updated "+request.Update.wording(release)+": ",
 			"run bootwright apply --context "+contextName+" again once the update sources of "+profile+
 				" offer a consistent transaction, or run bootwright destroy --context "+contextName+" and set spec.updates.policy to none"),
 	}

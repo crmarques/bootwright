@@ -190,6 +190,7 @@ func installedKeyProof(t *testing.T) (reconciliation.BlockDefinition, lifecycle.
 		Image:   request.Image != nil, Network: true, NetworkReboot: true, NetworkDifferences: []string{},
 		Postcondition: true, Power: "On", Reachable: true,
 		Tree: request.Tree != nil, Update: installation.UpdateEvidence{State: "none"},
+		OS: installation.OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease},
 	}
 	if request.TreeMedia != nil {
 		observed.TreeIdentity = request.TreeMedia.SHA256

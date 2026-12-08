@@ -36,24 +36,24 @@ func updateEvidence(t *testing.T, request Request, marker string, update UpdateE
 	return encode(t, evidence)
 }
 
-func TestTheUpdateFreezesItsReleaseUnlessThePolicyIsNone(t *testing.T) {
+func TestTheInstallationFreezesItsReleaseEvenWithoutAnUpdate(t *testing.T) {
 	updating := pinnedRequest(t, labCatalog(updatingProfile(), rhelEntitlement()))
-	if updating.Update == nil || *updating.Update != (Update{Policy: "withinRelease", Release: "9.8"}) {
+	if updating.Update == nil || updating.Update.Policy != "withinRelease" || updating.ExpectedRelease != "9.8" {
 		t.Fatalf("update = %+v", updating.Update)
 	}
 	defaulted := installProfile()
 	defaulted = defaulted.WithSpec(defaulted.Spec().Without("updates"))
-	if request := pinnedRequest(t, labCatalog(defaulted)); request.Update == nil || request.Update.Release != "9.8" {
+	if request := pinnedRequest(t, labCatalog(defaulted)); request.Update == nil || request.ExpectedRelease != "9.8" {
 		t.Fatalf("an omitted policy freezes %+v, want the withinRelease default", request.Update)
 	}
-	if none := pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement())); none.Update != nil {
+	if none := pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement())); none.Update != nil || none.ExpectedRelease != "9.8" {
 		t.Fatalf("a none profile freezes %+v", none.Update)
 	}
 	canonical, err := updating.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(canonical), `"update":{"policy":"withinRelease","release":"9.8"}`) {
+	if !strings.Contains(string(canonical), `"update":{"policy":"withinRelease"}`) || !strings.Contains(string(canonical), `"expectedRelease":"9.8"`) {
 		t.Fatalf("the canonical request carries no update: %s", canonical)
 	}
 	none := pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement()))
@@ -66,13 +66,13 @@ func TestAReleaseOutsideTheGrammarIsNotFrozen(t *testing.T) {
 	for _, release := range []string{"9", "9.08", "9.8.1", "9.8'", "10.x"} {
 		profile := updatingProfile()
 		profile = profile.WithSpec(profile.Spec().WithPath(api.StringValue(release), "os", "version"))
-		_, err := updateFor(profile)
+		_, _, err := releaseFor(profile)
 		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "install.unsupported" ||
 			!strings.Contains(reported[0].Message, "updates within release "+release+", which is not a <major>.<minor> release") {
 			t.Fatalf("%q: refusal = %#v", release, reported)
 		}
 	}
-	if update, err := updateFor(withPolicy(updatingProfile(), "none")); update != nil || err != nil {
+	if release, update, err := releaseFor(withPolicy(updatingProfile(), "none")); release != "9.8" || update != nil || err != nil {
 		t.Fatalf("a none profile = %+v (%v)", update, err)
 	}
 }

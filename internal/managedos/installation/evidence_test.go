@@ -190,12 +190,12 @@ func TestEvidenceIsBoundedAndStrictlyShaped(t *testing.T) {
 // the machine was usable, and that is what let an interrupted apply report a
 // completed installation it had not verified.
 func TestCompletionRequiresTheFleetAccountToAnswer(t *testing.T) {
-	request := Request{Address: "198.51.100.11"}
+	request := Request{Address: "198.51.100.11", ExpectedRelease: "9.8"}
 	complete := Evidence{
 		Address: request.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: "{}",
 		Postcondition: true, Power: "On", Reachable: true, Request: "digest",
 		Network: true, NetworkReboot: true, NetworkDifferences: []string{},
-
+		OS:     OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease},
 		Update: UpdateEvidence{State: updateNone},
 	}
 	if err := ValidatePresence(encode(t, complete), request, "digest", "{}"); err != nil {
@@ -230,7 +230,7 @@ func TestPresenceRequiresTheTreeTheOperationFroze(t *testing.T) {
 		Address: request.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: string(marker),
 		Postcondition: true, Power: "On", Reachable: true, Request: "digest", Tree: true, TreeContent: true,
 		TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{},
-
+		OS:     OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease},
 		Update: UpdateEvidence{State: updateNone},
 	}
 	if err := ValidatePresence(encode(t, complete), request, "digest", string(marker)); err != nil {
@@ -252,12 +252,12 @@ func TestPresenceRequiresTheTreeTheOperationFroze(t *testing.T) {
 // its presence accepts no image and no private material, and refuses either
 // still published. A public installation still needs its image in place.
 func TestPresenceOfAPrivateInstallationRequiresItsImageWithdrawn(t *testing.T) {
-	private := Request{Address: "198.51.100.41", Private: &Publication{Path: "/srv/public/private/os/metal-01"}}
+	private := Request{Address: "198.51.100.41", ExpectedRelease: "9.8", Private: &Publication{Path: "/srv/public/private/os/metal-01"}}
 	withdrawn := Evidence{
 		Address: private.Address, HostKey: "ssh-ed25519 AAAAHOST", Marker: "{}",
 		Postcondition: true, Power: "On", Reachable: true, Request: "digest",
 		Network: true, NetworkReboot: true, NetworkDifferences: []string{},
-
+		OS:     OSEvidence{ID: "rhel", VersionID: private.ExpectedRelease},
 		Update: UpdateEvidence{State: updateNone},
 	}
 	if err := ValidatePresence(encode(t, withdrawn), private, "digest", "{}"); err != nil {
@@ -280,7 +280,7 @@ func TestPresenceOfAPrivateInstallationRequiresItsImageWithdrawn(t *testing.T) {
 			}
 		})
 	}
-	public := Request{Address: private.Address, Image: &Publication{Path: "/srv/public/os/rhel-01/install.iso"}}
+	public := Request{Address: private.Address, ExpectedRelease: private.ExpectedRelease, Image: &Publication{Path: "/srv/public/os/rhel-01/install.iso"}}
 	err := ValidatePresence(encode(t, withdrawn), public, "digest", "{}")
 	expectRefusal(t, err, "install.postcondition-unmet")
 	if reported := diagnostics.Of(err)[0]; reported.Message != "the installation did not publish everything its boot needs" {
@@ -305,12 +305,12 @@ func TestSharedTreeAloneIsNoMachineEffect(t *testing.T) {
 // nothing differing; a network applied but never restarted, or one that
 // drifted, is not finished.
 func TestPresenceRequiresTheNetworkProvedAfterAReboot(t *testing.T) {
-	request := Request{Address: "198.51.100.11"}
+	request := Request{Address: "198.51.100.11", ExpectedRelease: "9.8"}
 	complete := Evidence{
 		Address: request.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: "{}",
 		Postcondition: true, Power: "On", Reachable: true, Request: "digest",
 		Network: true, NetworkReboot: true, NetworkDifferences: []string{},
-
+		OS:     OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease},
 		Update: UpdateEvidence{State: updateNone},
 	}
 	if err := ValidatePresence(encode(t, complete), request, "digest", "{}"); err != nil {

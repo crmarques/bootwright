@@ -1,21 +1,40 @@
 ---
 # Every observation that reaches the installed system reads the release it
 # names, ID and VERSION_ID of /etc/os-release, and its running kernel, over the
-# pinned fleet connection. The read writes nothing; each value is cut to the
-# characters and length the evidence admits, and a missing one reads empty.
+# pinned fleet connection. Never turn a malformed or truncated release into
+# a valid value by deleting characters. A missing one reads empty.
 - name: Read the installed machine's release and running kernel
   ansible.builtin.include_tasks: guest_read.yml
   vars:
     managedos_install_anaconda_guest_command:
-      - /usr/bin/sh
+      - /usr/bin/bash
       - -c
       - |-
-        set -u
-        value() { sed -n "s/^$1=//p" /etc/os-release 2>/dev/null | head -n 1 | tr -d "\"'" | head -c 64 | tr -cd 'A-Za-z0-9._-'; }
-        printf 'id=%s\n' "$(value ID)"
-        printf 'version=%s\n' "$(value VERSION_ID)"
+        set -u -o pipefail
+        release=$(head -c 16385 "$1" 2>/dev/null | LC_ALL=C awk '
+          { size += length($0) + 1 }
+          /^[ \t]*(ID|VERSION_ID)[ \t]*=/ {
+            spelled = substr($0, 1, index($0, "=") - 1)
+            key = spelled
+            sub(/^[ \t]+/, "", key)
+            sub(/[ \t]+$/, "", key)
+            value = substr($0, index($0, "=") + 1)
+            quote = substr(value, 1, 1)
+            if ((quote == "\"" || quote == sprintf("%c", 39)) && substr(value, length(value)) == quote)
+              value = substr(value, 2, length(value) - 2)
+            if (++seen[key] != 1 || spelled != key || length(value) > 64 || value !~ /^[A-Za-z0-9._-]+$/)
+              bad[key] = 1
+            found[key] = value
+          }
+          END {
+            if (size > 16384) exit 1
+            print "id=" (bad["ID"] ? "" : found["ID"])
+            print "version=" (bad["VERSION_ID"] ? "" : found["VERSION_ID"])
+          }') || exit 1
+        printf '%s\n' "$release"
         printf 'kernel=%s\n' "$(head -c 128 /proc/sys/kernel/osrelease 2>/dev/null | tr -cd 'A-Za-z0-9._+~-')"
       - bootwright-os-release
+      - /etc/os-release
 
 - name: Name the release the machine read
   ansible.builtin.set_fact:

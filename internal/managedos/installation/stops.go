@@ -69,7 +69,7 @@ var (
 		Meaning: "the machine holds a subscription registration or update record of another installation", Remedy: "take the context back with bootwright destroy --context <context> and apply again"}
 	installUpdateRefused = diagnostics.Stop{Code: "install.update-refused", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "the update sources cannot bring the machine to, or hold it at, the release its installation declares, or bring it to the newest release of the major it declares", Remedy: "correct the update sources of the install profile, then apply again"}
+		Meaning: "the installation or its update cannot prove the release its profile declares", Remedy: "correct the install profile's package source or declared release, then follow the stated retry or destroy remedy"}
 	installUpdateFailed = diagnostics.Stop{Code: "install.update-failed", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the package transaction of the machine's update failed", Remedy: "repeat the operation once the update sources offer a consistent transaction"}

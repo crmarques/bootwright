@@ -46,6 +46,7 @@
   "diskEncryption": {
     "recoveryPassphraseRef": "rhel-luks-recovery"
   },
+  "expectedRelease": "9.8",
   "fleetKeyRef": "bootwright-machine-key",
   "hostKeyPath": "/etc/bootwright/host-key.pub",
   "hostname": "rhel-01.lab.example.test",

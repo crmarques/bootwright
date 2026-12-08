@@ -33,7 +33,7 @@
     activation_key_file: '{{ bootwright_os_install_material.rhsmActivationKey }}'
     enable: '{{ bootwright_os_install_request.registration.repositories.enable }}'
     disable: '{{ bootwright_os_install_request.registration.repositories.disable }}'
-    release: "{{ bootwright_os_install_request['update'].release if 'update' in bootwright_os_install_request else '' }}"
+    release: "{{ bootwright_os_install_request.expectedRelease if 'update' in bootwright_os_install_request else '' }}"
     satellite_content_view: "{{ bootwright_os_install_request.registration.satellite.contentView | default(omit) }}"
     satellite_lifecycle_environment: "{{ bootwright_os_install_request.registration.satellite.lifecycleEnvironment | default(omit) }}"
     satellite_hostname: "{{ bootwright_os_install_request.registration.satellite.hostname | default(omit) }}"

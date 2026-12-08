@@ -25,7 +25,7 @@
     policy_host_key_algorithms: '{{ managedos_install_anaconda_update_observe_session.policy_host_key_algorithms }}'
     request: '{{ bootwright_os_install_digest }}'
     policy: "{{ bootwright_os_install_request['update'].policy }}"
-    release: "{{ bootwright_os_install_request['update'].release }}"
+    release: "{{ bootwright_os_install_request.expectedRelease }}"
     timeout: '{{ bootwright_os_install_request.budgets.sessions.inspection | int }}'
   register: managedos_install_anaconda_update_read
   failed_when: false

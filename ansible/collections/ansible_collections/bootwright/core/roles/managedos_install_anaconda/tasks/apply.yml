@@ -20,11 +20,11 @@
       - bootwright_os_install_request.network.markerPath == '/etc/bootwright/network-marker.json'
       - bootwright_os_install_request.network.checkpointSeconds | int > 0
       - bootwright_os_install_request.network.document is mapping
-      - "'update' not in bootwright_os_install_request
-        or (bootwright_os_install_request['update'].policy in ['withinRelease', 'toRelease']
-            and bootwright_os_install_request['update'].release is match('^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$(?!\n)'))
-        or (bootwright_os_install_request['update'].policy == 'toLatest'
-            and bootwright_os_install_request['update'].release is match('^(0|[1-9][0-9]*)$(?!\n)'))"
+      - "(('update' not in bootwright_os_install_request
+             or bootwright_os_install_request['update'].policy in ['withinRelease', 'toRelease'])
+            and bootwright_os_install_request.expectedRelease is match('^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$(?!\n)'))
+        or ('update' in bootwright_os_install_request and bootwright_os_install_request['update'].policy == 'toLatest'
+            and bootwright_os_install_request.expectedRelease is match('^[1-9][0-9]*$(?!\n)'))"
     quiet: true
   no_log: true
 
@@ -807,6 +807,9 @@
         group: verify-completion
         status: running
       no_log: true
+
+    - name: Read the proved guest release for installation completion
+      ansible.builtin.include_tasks: os_release.yml
 
     - name: Prove everything this installation publishes is in place
       bootwright.core.managedos_install_inspect:

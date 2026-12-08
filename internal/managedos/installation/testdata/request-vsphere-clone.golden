@@ -64,7 +64,6 @@
       ],
       "version": 1
     },
-    "release": "9.8",
     "rootDiskBytes": 64424509440,
     "userData": {
       "disable_root": true,
@@ -115,6 +114,7 @@
       ]
     }
   },
+  "expectedRelease": "9.8",
   "fleetKeyRef": "bootwright-machine-key",
   "hostKeyPath": "/etc/bootwright/host-key.pub",
   "hostname": "rhel-01.lab.example.test",

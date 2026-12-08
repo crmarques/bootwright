@@ -98,7 +98,7 @@ func InstallationFor(catalog api.Catalog, machine, profile api.Object, request R
 	installation.BondPorts, installation.BondOptions = topology.Ports, topology.Options
 	installation.HostKeyType, installation.Subscription = request.Target.HostKeyType, kickstartSubscriptionFor(request, profile)
 	if request.Update != nil && !satelliteRegistration(request) {
-		installation.Release = request.Update.Release
+		installation.Release = request.ExpectedRelease
 	}
 	if installation.DiskEncryption = kickstartEncryptionFor(profile); installation.DiskEncryption != nil {
 		installation.Packages = SortedUnique(append(installation.Packages, encryptionPackages...))

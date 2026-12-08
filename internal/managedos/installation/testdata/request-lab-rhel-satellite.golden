@@ -44,6 +44,7 @@
       "updateCompletion": 120
     }
   },
+  "expectedRelease": "9.8",
   "fleetKeyRef": "bootwright-machine-key",
   "hostKeyPath": "/etc/bootwright/host-key.pub",
   "hostname": "rhel-01.lab.example.test",
@@ -177,8 +178,7 @@
     "size": 13107200000
   },
   "update": {
-    "policy": "withinRelease",
-    "release": "9.8"
+    "policy": "withinRelease"
   },
   "user": "bootwright",
   "version": "os-install-anaconda-v1"

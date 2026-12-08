@@ -55,11 +55,11 @@ func TestAnUpdateToLatestRefusesAnotherMajor(t *testing.T) {
 
 func TestAnUpdateToLatestFreezesItsMajorAndWritesItAsTheReleaseVariable(t *testing.T) {
 	updating := plannedRequest(t, &fixtureMedia{records: recordsOf("9.8")}, latestCatalog())
-	if updating.Update == nil || *updating.Update != (Update{Policy: "toLatest", Release: "9"}) {
+	if updating.Update == nil || updating.Update.Policy != "toLatest" || updating.ExpectedRelease != "9" {
 		t.Fatalf("update = %+v", updating.Update)
 	}
 	canonical, err := updating.Canonical()
-	if err != nil || !strings.Contains(string(canonical), `"update":{"policy":"toLatest","release":"9"}`) {
+	if err != nil || !strings.Contains(string(canonical), `"update":{"policy":"toLatest"}`) || !strings.Contains(string(canonical), `"expectedRelease":"9"`) {
 		t.Fatalf("the canonical request = %s (%v)", canonical, err)
 	}
 	if !strings.Contains(updating.Kickstart, "printf '%s\\n' '9' > "+ReleaseVariablePath) {
@@ -77,23 +77,22 @@ func TestAnUpdateToLatestFreezesItsMajorAndWritesItAsTheReleaseVariable(t *testi
 func TestAnUpdateAcceptsAMajorOnlyReleaseOnlyUnderToLatest(t *testing.T) {
 	const profile = "MachineInstallProfile/rhel-9-8"
 	for _, policy := range []string{"withinRelease", "toRelease"} {
-		_, err := updateFor(declaring(registeringProfile(), policy, "9"))
+		_, _, err := releaseFor(declaring(registeringProfile(), policy, "9"))
 		reported := onlyDiagnostic(t, err)
 		if reported.Code != "install.unsupported" || !strings.Contains(reported.Message, "which is not a <major>.<minor> release such as 9.8") {
 			t.Errorf("%s with a major: refusal = %+v", policy, reported)
 		}
 	}
-	update, err := updateFor(declaring(registeringProfile(), "toLatest", "9"))
-	if err != nil || update == nil || *update != (Update{Policy: "toLatest", Release: "9"}) {
+	release, update, err := releaseFor(declaring(registeringProfile(), "toLatest", "9"))
+	if err != nil || update == nil || update.Policy != "toLatest" || release != "9" {
 		t.Fatalf("toLatest with a major = %+v (%v)", update, diagnostics.Of(err))
 	}
-	reported := onlyDiagnostic(t, errOf(updateFor(declaring(registeringProfile(), "toLatest", "9.8"))))
+	_, _, err = releaseFor(declaring(registeringProfile(), "toLatest", "9.8"))
+	reported := onlyDiagnostic(t, err)
 	if reported.Code != "install.unsupported" || reported.Message != profile+" updates to the newest release of 9.8, which is not a <major> such as 9" {
 		t.Fatalf("toLatest with a minor: refusal = %+v", reported)
 	}
 }
-
-func errOf(_ *Update, err error) error { return err }
 
 func latestEvidence(t *testing.T, request Request, update UpdateEvidence, system OSEvidence) []byte {
 	t.Helper()
@@ -107,10 +106,8 @@ func TestAnUpdateToLatestCompletesOnlyOnARealizedMinorOfItsMajorUnderTheMajorPin
 	kernel := "5.14.0-611.5.1.el9_7.x86_64"
 	complete := UpdateEvidence{Kernel: kernel, Packages: 212, Pin: pinMajor, Rebooted: true, Release: "9.10", State: updateComplete, Transaction: 3}
 	system := OSEvidence{ID: "rhel", VersionID: "9.10"}
-	for _, observed := range []OSEvidence{system, {}} {
-		if err := ValidatePresence(latestEvidence(t, request, complete, observed), request, "digest", string(marker)); err != nil {
-			t.Fatalf("a complete update to the newest release with OS evidence %#v refused: %v", observed, diagnostics.Of(err))
-		}
+	if err := ValidatePresence(latestEvidence(t, request, complete, system), request, "digest", string(marker)); err != nil {
+		t.Fatalf("a complete update to the newest release with OS evidence was refused: %v", diagnostics.Of(err))
 	}
 	const unmet = "the installed machine has not completed its update to the newest release of 9"
 	for name, test := range map[string]struct {
@@ -118,8 +115,10 @@ func TestAnUpdateToLatestCompletesOnlyOnARealizedMinorOfItsMajorUnderTheMajorPin
 		system  OSEvidence
 		message string
 	}{
-		"another major":     {UpdateEvidence{Kernel: kernel, Packages: 212, Pin: pinMajor, Rebooted: true, Release: "10.0", State: updateComplete, Transaction: 3}, OSEvidence{ID: "rhel", VersionID: "10.0"}, unmet},
-		"an earlier major":  {UpdateEvidence{Kernel: kernel, Packages: 212, Pin: pinMajor, Rebooted: true, Release: "8.10", State: updateComplete, Transaction: 3}, OSEvidence{ID: "rhel", VersionID: "8.10"}, unmet},
+		"another major":     {complete, OSEvidence{ID: "rhel", VersionID: "10.0"}, "Machine/rhel-01 reports VERSION_ID 10.0, and its installation declares the newest release of 9"},
+		"an earlier major":  {complete, OSEvidence{ID: "rhel", VersionID: "8.10"}, "Machine/rhel-01 reports VERSION_ID 8.10, and its installation declares the newest release of 9"},
+		"no guest release":  {complete, OSEvidence{}, "the installation did not prove the guest is RHEL"},
+		"a stale receipt":   {complete, OSEvidence{ID: "rhel", VersionID: "9.9"}, "the installed release contradicts the completed update"},
 		"an upgraded state": {UpdateEvidence{Kernel: kernel, Packages: 212, Pin: pinMajor, Release: "9.10", State: updateUpgraded, Transaction: 3}, system, unmet},
 		"a pending state":   {UpdateEvidence{Kernel: kernel, Pin: pinMajor, Release: "9.10", State: updatePending}, system, unmet},
 		"a release pin":     {UpdateEvidence{Kernel: kernel, Packages: 212, Pin: pinRelease, Rebooted: true, Release: "9.10", State: updateComplete, Transaction: 3}, system, "the installed machine's update to the newest release of 9 names a pin its registration does not hold"},

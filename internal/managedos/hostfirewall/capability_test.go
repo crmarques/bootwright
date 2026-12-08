@@ -271,7 +271,7 @@ func installationProof(t *testing.T) lifecycle.BlockEvidence {
 		t.Fatal(err)
 	}
 	evidence, _ := json.Marshal(installation.Evidence{Address: request.Address, HostKey: firewallHostKey, Image: true, Marker: string(marker), Postcondition: true, Power: "On", Reachable: true,
-		Request: digest, Tree: true, TreeContent: true, TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{}, Update: installation.UpdateEvidence{State: updateNone}})
+		Request: digest, Tree: true, TreeContent: true, TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{}, Update: installation.UpdateEvidence{State: updateNone}, OS: installation.OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease}})
 	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: firewallInstall, Kind: installation.Kind, Object: firewallMachine, Implementation: installation.Implementation, Request: canonical}, RequestDigest: digest}
 	return lifecycle.BlockEvidence{Block: block, Kind: installation.Kind, Object: firewallMachine, Implementation: installation.Implementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: evidence}
 }

@@ -156,5 +156,6 @@ func ContentDigest() string {
 		NetworkDocumentPath, NetworkMarkerPath, strconv.Itoa(networkCheckpointSeconds), provedDiskBoot, substrate.RedfishMediaPolicy, substrate.PhysicalBootProof,
 		"private-guestinfo-clone", "pinned-pushed-iso", "anaconda-home-partition-policy", "subscription-package-source", "explicit-repository-proxy-policy",
 		"power-cycled-guest-removal", "linux-discovered-root-installer-guard", installerUUIDToken, "kubevirt-seed-context-mark", "install-context-incarnation", "owned-baremetal-media", "marked-publication-directories",
+		"frozen-installed-release-proof",
 	)
 }

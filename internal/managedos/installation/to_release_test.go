@@ -103,11 +103,11 @@ func TestAHostedDVDThatPinsAProvidedMinorHoldsExactlyItsReleaseUnderToRelease(t 
 
 func TestAnUpdateToReleaseFreezesItsPolicyAndWritesTheDeclaredReleaseVariable(t *testing.T) {
 	updating := plannedRequest(t, &fixtureMedia{records: recordsOf("9.8")}, labCatalog(declaring(registeringProfile(), "toRelease", "9.9"), rhelEntitlement()))
-	if updating.Update == nil || *updating.Update != (Update{Policy: "toRelease", Release: "9.9"}) {
+	if updating.Update == nil || updating.Update.Policy != "toRelease" || updating.ExpectedRelease != "9.9" {
 		t.Fatalf("update = %+v", updating.Update)
 	}
 	canonical, err := updating.Canonical()
-	if err != nil || !strings.Contains(string(canonical), `"update":{"policy":"toRelease","release":"9.9"}`) {
+	if err != nil || !strings.Contains(string(canonical), `"update":{"policy":"toRelease"}`) || !strings.Contains(string(canonical), `"expectedRelease":"9.9"`) {
 		t.Fatalf("the canonical request = %s (%v)", canonical, err)
 	}
 	if !strings.Contains(updating.Kickstart, "printf '%s\\n' '9.9' > "+ReleaseVariablePath) {

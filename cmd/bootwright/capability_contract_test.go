@@ -1747,6 +1747,7 @@ func contractInstallationPresence(t *testing.T, execution lifecycle.Execution) m
 		"hostKey": contractHostKey(t), "reachable": true,
 		"power": "On", "image": true, "tree": request.Tree != nil,
 		"network": true, "networkReboot": true, "networkDifferences": []any{},
+		"os": map[string]any{"id": "rhel", "versionId": request.ExpectedRelease},
 	}
 	if request.TreeMedia != nil {
 		presence["treeIdentity"] = request.TreeMedia.SHA256
@@ -1758,7 +1759,7 @@ func contractInstallationPresence(t *testing.T, execution lifecycle.Execution) m
 			pin = "release"
 		}
 		presence["update"] = map[string]any{"kernel": "5.14.0-611.5.1.el9_7.x86_64", "packages": 0, "pin": pin, "rebooted": false,
-			"release": request.Update.Release, "state": "complete", "transaction": 0}
+			"release": request.ExpectedRelease, "state": "complete", "transaction": 0}
 	}
 	return presence
 }

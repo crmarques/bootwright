@@ -16,7 +16,6 @@ type CloudInit struct {
 	GrowRootFilesystem bool           `json:"growRootFilesystem"`
 	KeyType            string         `json:"keyType"`
 	Network            map[string]any `json:"network"`
-	Release            string         `json:"release"`
 	RootDiskBytes      int64          `json:"rootDiskBytes"`
 	UserData           map[string]any `json:"userData"`
 }
@@ -52,7 +51,7 @@ func cloneRequest(catalog api.Catalog, m, profile api.Object, controller string,
 	if request.Registration, err = registrationFor(catalog, profile); err != nil {
 		return Request{}, Requirements{}, err
 	}
-	if request.Update, err = updateFor(profile); err != nil {
+	if request.ExpectedRelease, request.Update, err = releaseFor(profile); err != nil {
 		return Request{}, Requirements{}, err
 	}
 	needs := Requirements{Machine: m.Name()}
@@ -73,7 +72,7 @@ func cloneRequest(catalog api.Catalog, m, profile api.Object, controller string,
 	}
 	grow := profile.Spec().Get("installer", "templateClone", "seed", "cloudInit", "growRootFilesystem")
 	key := deliveredHostKeys[target.HostKeyType]
-	cloud := CloudInit{GrowRootFilesystem: !grow.Present() || grow.Bool(), Release: profile.Spec().Get("os", "version").Text(),
+	cloud := CloudInit{GrowRootFilesystem: !grow.Present() || grow.Bool(),
 		Network: cloneNetwork(install, pins), KeyType: strings.TrimSuffix(strings.TrimPrefix(key.path, "/etc/ssh/ssh_host_"), "_key")}
 	_, hardware, _ := substrate.SelectedProfile(catalog, m)
 	sizeGiB, _ := hardware.Get("diskGiB").Int64()
