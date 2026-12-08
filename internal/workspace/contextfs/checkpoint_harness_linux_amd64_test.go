@@ -853,7 +853,7 @@ func checkpointScenarios() []checkpointScenario {
 		checkpointInitPurgeScenario(),
 		checkpointRecoveryScenario(),
 		checkpointUpdateScenario(),
-		checkpointRepublishScenario(),
+		checkpointRepublishScenario(), checkpointHistoryPruneScenario(),
 		checkpointDeleteScenario(),
 		checkpointEvidenceScenario(),
 		checkpointOperationExclusiveScenario(),
@@ -923,6 +923,12 @@ func checkpointTraceShapes() map[string]map[checkpoint]int {
 			checkpointBeforeRevisionRemove: 1, checkpointBeforeContextUnlink: 3,
 			checkpointBeforeRevisionRmdir:  1,
 			checkpointBeforeRevisionRename: 1, checkpointAfterRevisionRename: 1,
+		},
+		"update-history-prune": {
+			checkpointBeforeSelectionReceiptPrune: 2, checkpointBeforeRevisionCleanup: 1, checkpointBeforeRevisionRemove: 1,
+			checkpointBeforeContextUnlink: 3, checkpointBeforeRevisionRmdir: 1, checkpointMkdir: 1, checkpointCreateFile: 5,
+			checkpointWriteFile: 5, checkpointSyncFile: 5, checkpointSyncDirectory: 16, checkpointBeforeRevisionRename: 1,
+			checkpointAfterRevisionRename: 1, checkpointBeforeRegistryRename: 1, checkpointAfterRegistryRename: 1,
 		},
 		"update-republish": {
 			checkpointBeforeStageRevisionCleanup: 1, checkpointBeforeRevisionSetAside: 1,
@@ -1381,6 +1387,50 @@ func checkpointRepublishScenario() checkpointScenario {
 		},
 		reads: func(_ *testing.T, ctx context.Context, store *Store) error {
 			_, err := store.ReadInputs(ctx, checkpointContext)
+			return err
+		},
+		mutate: func(_ *testing.T, ctx context.Context, store *Store) error {
+			return checkpointCommit(ctx, store, checkpointContext)
+		},
+	}
+}
+
+func checkpointHistoryPruneScenario() checkpointScenario {
+	const content = "version: 5\n"
+	return checkpointScenario{
+		name: "update-history-prune",
+		prepare: func(t *testing.T) *Store {
+			t.Helper()
+			store, _ := lifecycleFixture(t)
+			for sequence := 2; sequence <= 4; sequence++ {
+				if err := checkpointReplaceInput(t.Context(), store, fmt.Sprintf("version: %d\n", sequence)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			moveSelectionBase(t, store, 3)
+			return store
+		},
+		operate: func(_ *testing.T, ctx context.Context, store *Store) error {
+			return checkpointReplaceInput(ctx, store, content)
+		},
+		// specs/contexts.md, Desired revision selection history: the receipts
+		// below the base are removed oldest first, so a repeated update
+		// removes what an interrupted one left.
+		retry: func(_ *testing.T, ctx context.Context, store *Store) error {
+			return checkpointReplaceInput(ctx, store, content)
+		},
+		settled: func(_ *testing.T, ctx context.Context, store *Store) error {
+			if err := checkpointSelected(ctx, store, content, 1); err != nil {
+				return err
+			}
+			page, err := selectionPage(store, checkpointContext, "")
+			if err != nil || page.Used != 3 || len(page.Receipts) != 3 || page.Receipts[2].Sequence != 3 {
+				return fmt.Errorf("history after the prune: %+v (%v)", page, err)
+			}
+			return nil
+		},
+		reads: func(_ *testing.T, ctx context.Context, store *Store) error {
+			_, err := selectionPage(store, checkpointContext, "")
 			return err
 		},
 		mutate: func(_ *testing.T, ctx context.Context, store *Store) error {

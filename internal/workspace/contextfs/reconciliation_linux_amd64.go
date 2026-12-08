@@ -79,7 +79,7 @@ func (v *lifecycleView) Revision(ctx context.Context, id string) (desiredstate.S
 
 func inputCapacityReader(dir *directory, record contexts.Record, active func() bool) func(context.Context) (lifecycle.InputCapacity, error) {
 	return func(ctx context.Context) (lifecycle.InputCapacity, error) {
-		capacity := lifecycle.InputCapacity{Selections: record.SelectionSequence, SelectionLimit: contexts.MaxSelectionReceipts, RevisionLimit: maxRevisions}
+		capacity := lifecycle.InputCapacity{Selections: retainedSelections(record), SelectionLimit: contexts.MaxSelectionReceipts, RevisionLimit: maxRevisions}
 		if !active() {
 			return capacity, state("bounded lifecycle capability has closed")
 		}

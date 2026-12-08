@@ -648,6 +648,36 @@ func (s *Store) Claimed(ctx context.Context) ([]string, error) {
 	return claimed, nil
 }
 
+// RegisteredRevisions names every registration's input revision; one it cannot prove refuses.
+func (s *Store) RegisteredRevisions(ctx context.Context) ([]string, error) {
+	claimed, err := s.Claimed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	revisions := make([]string, 0, len(claimed))
+	for _, id := range claimed {
+		if !reconciliation.ValidOperationID(id) {
+			return nil, recordError("the operation area holds a directory no operation names")
+		}
+		data, found, err := s.area.Read(ctx, s.operationPath(id), MaxOperationBytes)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			continue
+		}
+		var registration operationRegistration
+		if err := decodeUnder(data, MaxOperationBytes, &registration, s.running); err != nil {
+			return nil, err
+		}
+		if registration.ID != id || registration.OwnershipID != s.area.ContextOwnershipID() || !reconciliation.ValidInputRevision(registration.Revision) {
+			return nil, recordError("a registered operation names no input revision of its own context")
+		}
+		revisions = append(revisions, registration.Revision)
+	}
+	return revisions, nil
+}
+
 // Reclaim removes every operation directory that holds nothing, or only the
 // records of a registration no operation the index reaches names; it keeps
 // every directory with block records or other content.

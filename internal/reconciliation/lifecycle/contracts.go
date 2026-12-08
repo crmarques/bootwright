@@ -750,6 +750,7 @@ type Unresolved struct {
 // OperationStore is the durable record set one operation publishes through.
 // Composition binds it to the Workspace-held area for each invocation.
 type OperationStore interface {
+	RegisteredRevisions(context.Context) ([]string, error)
 	ApplyInvocations(context.Context) ([]operationstore.ApplyInvocation, error)
 	ApplyInvocationRoom(context.Context, string) (bool, error)
 	CapacityUsage(context.Context) (operationstore.Capacity, error)

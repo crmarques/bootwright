@@ -1623,7 +1623,7 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 		if next == prior {
 			continue
 		}
-		if next.SelectionSequence != prior.SelectionSequence || next.SelectionDigest != prior.SelectionDigest {
+		if next.SelectionSequence != prior.SelectionSequence || next.SelectionDigest != prior.SelectionDigest || next.SelectionBase != prior.SelectionBase {
 			return state("registry selection history is owned by the selection publication")
 		}
 		if err := t.checkControllerRecovery(ctx, prior.Name); err != nil {
@@ -1694,9 +1694,16 @@ func (t *transaction) Commit(ctx context.Context, registry contexts.Registry) er
 	}
 	t.mappings = mappings
 	t.committed = true
+	return t.cleanPublished(ctx, registry)
+}
+
+func (t *transaction) cleanPublished(ctx context.Context, registry contexts.Registry) error {
 	for _, record := range registry.Contexts {
 		if err := t.collectRevisions(ctx, record.Name); err != nil {
 			return state("context was published, but input revision cleanup is incomplete; inspect the context before retrying")
+		}
+		if err := t.prunePublishedSelections(ctx, record); err != nil {
+			return state("context was published, but selection history cleanup is incomplete; inspect the context before retrying")
 		}
 	}
 	return nil

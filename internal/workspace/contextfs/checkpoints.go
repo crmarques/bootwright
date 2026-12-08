@@ -56,6 +56,7 @@ const (
 	checkpointBeforeReservation             checkpoint = "before-reservation"
 	checkpointBeforeRetainedDependencies    checkpoint = "before-retained-dependencies"
 	checkpointBeforeRevisionCleanup         checkpoint = "before-revision-cleanup"
+	checkpointBeforeSelectionReceiptPrune   checkpoint = "before-selection-receipt-prune"
 	checkpointBeforeRevisionRemove          checkpoint = "before-revision-remove"
 	checkpointBeforeRevisionRename          checkpoint = "before-revision-rename"
 	checkpointBeforeRevisionRmdir           checkpoint = "before-revision-rmdir"

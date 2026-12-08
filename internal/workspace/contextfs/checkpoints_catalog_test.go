@@ -51,6 +51,7 @@ func checkpoints() []checkpoint {
 		checkpointBeforeReservation,
 		checkpointBeforeRetainedDependencies,
 		checkpointBeforeRevisionCleanup,
+		checkpointBeforeSelectionReceiptPrune,
 		checkpointBeforeRevisionRemove,
 		checkpointBeforeRevisionRename,
 		checkpointBeforeRevisionRmdir,

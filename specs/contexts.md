@@ -543,17 +543,21 @@ failure like any other, and after a kill by the next registry transaction.
 Media stages follow [Media acquisition](#media-acquisition), and tool area
 stages follow the [controller record](contexts/controller-record.md#bounds).
 
-After durable registry publication, a pristine context may collect verified
-unselected revisions while holding the root lock and context lease. Pristine
-means exact `operation: none` and `ownership: none` evidence; unknown or
-protected evidence retains all revisions. Revalidate registry selection,
+After durable registry publication, a context collects every verified
+revision that the registry does not select and no retained operation
+registration names, while holding the root lock and context lease. Pristine
+evidence (exact `operation: none` and `ownership: none`) needs no
+registration read; protected evidence reads every registration in the
+operation area, and one it cannot prove keeps every revision; unknown evidence
+retains all revisions. Revalidate registry selection,
 context identity and mutation evidence before removal, and sync the containing
 directories. Cleanup reads filesystem metadata, not frozen payload bytes.
 Failure after publication reports committed input with incomplete cleanup;
-an uncertain publication performs no cleanup. An authorized update of a pristine
-context can also collect old unselected revisions before allocating a new one,
-after establishing the current selected registry's durability, so a full tree
-can recover capacity; a non-pristine context already at 4096 revisions refuses
+an uncertain publication performs no cleanup. An authorized update can also
+collect those revisions before allocating a new one, after establishing the
+current selected registry's durability, so a full tree can recover capacity; a
+context whose 4096 revisions are all selected or named, or whose registrations
+cannot be read, refuses
 `context.state`, "retained revision count exceeds its limit"
 (`TestAProtectedContextAtTheRevisionBoundRefusesTheUpdate`). Never collect the selected revision or infer disposal proof
 from age. Future lifecycle consumers must define retention before their inputs
@@ -630,7 +634,7 @@ Secrets limits additionally bound their trees.
 | Installer media stages at once, live, retained or abandoned | 16 | `maxStagedMedia` in `internal/workspace/contextfs/media_linux_amd64.go` | the `catalog media add` that holds its lock | its own end; the next `catalog media add` or `catalog media delete` removes an abandoned stage, and `catalog media delete` a retained one |
 | [Setup outputs](#log-root) the log root keeps | 8 | `maxSetupRuns` in `internal/workspace/contextfs/setup_runs_linux_amd64.go` | the host | each setup run removes the oldest before it writes |
 | [Bounded runs](cli/output.md#bounded-run-output) one context's runs area keeps | 16 | `maxBoundedRuns` in `internal/workspace/contextfs/runs_linux_amd64.go` | the context | each bounded run retires unlocked files first and preserves the files held through presentation |
-| Desired selection receipts per context | 4096 | `MaxSelectionReceipts` in `internal/workspace/contexts/selection_history.go` | the context | only `bootwright context delete`, which starts a new history |
+| Desired selection receipts per context | 4096 | `MaxSelectionReceipts` in `internal/workspace/contexts/selection_history.go` | the context | none: a selection at the bound moves the [selection base](#desired-revision-selection-history) |
 | Bytes per desired selection receipt | 1 KiB | `maxSelectionReceipt` in `internal/workspace/contextfs/selection_history_linux_amd64.go` | - | - |
 | Root lock wait of a mutator | 1 minute | `rootLockWait` in `internal/workspace/contextfs/files_linux_amd64.go` | - | - |
 | [Lease wait](contexts/locks.md#lease-waits) of a transaction after effects | 2 minutes | `leaseLockWait` in `internal/workspace/contextfs/files_linux_amd64.go` | - | - |
@@ -695,6 +699,7 @@ One entry of `contexts`.
 | `directoryBirth` | required | The directory birth time or inode generation. An unattributed directory uses an empty value. |
 | `detachOnDelete` | optional | True when an acknowledged deletion of this context leaves its unproved directory in place. Present only while deleting. |
 | `selectionSequence` | optional | The sequence of the latest [selection receipt](#selection-receipt); omitted until the first selection. |
+| `selectionBase` | optional | The oldest retained receipt's sequence, at least 2 and at most `selectionSequence`; omitted while every receipt from 1 is retained ([selection history](#desired-revision-selection-history)). |
 | `selectionDigest` | optional | The SHA-256 of that receipt's bytes, written exactly when `selectionSequence` is. Required once `revision` is non-empty: an entry with a revision and no pointer decodes but refuses each command that names it ([selection history](#desired-revision-selection-history)). |
 
 #### Reservation
@@ -1005,15 +1010,23 @@ A missing or damaged committed receipt refuses history and a changed selection
 that would extend that head. Continuation and removal rely on the existing
 operation and ownership evidence.
 
-The selection history has an independent per-context bound. At the limit a
-changed selection refuses before freezing input. Unchanged imports and
-lifecycle recovery remain available. Revision collection leaves receipts
-intact. Context purge removes them with the owning context. Recreating a name
-starts a new history. The limit's refusal names the deletion.
+The selection history retains a window of receipts. The registry entry's
+`selectionBase` is the oldest retained sequence. A selection that would
+retain `MaxSelectionReceipts` receipts moves the base so half of them stay,
+in the same registry publication. After that publication, and again before the
+next receipt is written, the receipts below the base are removed oldest first
+under the context lease, so a kill between them leaves a contiguous tail.
+Readers and cursors stop at the base, which is the reported use. Sequences end
+at 999999999, where a changed selection refuses before freezing input and the
+refusal names the deletion. Revision collection leaves receipts intact.
+Context purge removes them with the owning context. Recreating a name starts a
+new history.
 
 Code: [selection history store](../internal/workspace/contextfs/selection_history_linux_amd64.go).
 Held by: `TestSelectionHistorySurvivesRevisionCollection`,
-`TestSelectionHistoryFollowsOnlyRegistryPublication`.
+`TestSelectionHistoryFollowsOnlyRegistryPublication`,
+`TestTheSelectionAfterTheReceiptBoundMovesTheBaseInAnAppliedContext`,
+`TestReceiptsBelowAMovedBaseAreRemovedByTheNextSelection`.
 
 The receipt bounds are rows of the [bounds table](#traversal-and-bounds).
 
@@ -1222,7 +1235,7 @@ Records Bootwright keeps on a managed host are the
 | Context configuration, `context.yaml` | the context | 64 KiB | written once by `context init`; the context's deletion removes it | - | as the context record |
 | Mutation evidence, `state/mutation.json` | the context | 64 KiB | each lifecycle publication replaces it; a physical purge removes it | - | [detach the context](#permanent-deletion) with `context delete --purge --allow-orphans` |
 | Desired revisions | the context | 4096 revisions, 4 MiB a manifest | an input update collects every revision no operation needs | `bootwright destroy`, then the update again, or `context delete --purge` | a missing entry: `context delete --purge` |
-| Desired selection receipts | the context | 4096 receipts, 1 KiB each | only the context's deletion | `context delete`, which starts a new history | the refusal's exits ([selection history](#desired-revision-selection-history)) |
+| Desired selection receipts | the context | 4096 receipts, 1 KiB each | a selection at the bound moves the base; the context's deletion | none below the last sequence; then `context delete`, which starts a new history | the refusal's exits ([selection history](#desired-revision-selection-history)) |
 | Operation records: index, operation, plan, block, attempt, resolution and sign-on suspension records | the context | 1024 operations, 12288 entries and 160 MiB in its operation area | only the context's deletion; a destroy takes back what they own and frees none | `operations.retention-full` and `operations.area-reserved` name `destroy`, then the context's deletion | the `abandon-context` stops: `context delete --purge`, adding `--allow-orphans` unless the evidence is pristine |
 | Apply invocation ledger | the context | 256 invocations, 4096 continuations, 2 MiB | only the context's deletion | as the operation records | as the operation records |
 | Host trust, `state/trust/hosts.json` | the context | 1 MiB | `machine trust` or a confirmed first use replaces an endpoint's key; the context's deletion removes it | - | the refusal names it; no command repairs it, and the context's deletion removes it |

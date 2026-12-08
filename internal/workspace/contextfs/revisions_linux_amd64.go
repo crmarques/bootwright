@@ -5,6 +5,7 @@ package contextfs
 import (
 	"bytes"
 	"context"
+	"slices"
 
 	"github.com/crmarques/bootwright/internal/workspace/contextfs/kernel"
 
@@ -12,12 +13,13 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
-// Only pristine contexts have a complete proof that no operation needs an old
-// input revision. Future operation formats must provide their own retention
-// proof before this collector can remove their inputs.
+// A revision is kept while the registry selects it or a retained operation
+// registration names it; when the registrations cannot be proved, every
+// revision is kept.
 func (t *transaction) collectRevisions(ctx context.Context, id string) error {
 	dir, held := t.leases[id]
-	if evidence, readable := reconciliation.ReadEvidence(t.evidence[id]); !held || !readable || evidence != reconciliation.PristineEvidence() {
+	evidence, readable := reconciliation.ReadEvidence(t.evidence[id])
+	if !held || !readable {
 		return nil
 	}
 	if err := t.checkControllerRecovery(ctx, id); err != nil {
@@ -29,6 +31,14 @@ func (t *transaction) collectRevisions(ctx context.Context, id string) error {
 	}
 	if record.Mode == contexts.Deleting {
 		return nil
+	}
+	keep := []string{record.Revision}
+	if evidence != reconciliation.PristineEvidence() {
+		named, err := t.registeredRevisions(ctx, dir, record)
+		if err != nil {
+			return ctx.Err()
+		}
+		keep = append(keep, named...)
 	}
 	input, err := kernel.OpenDirectory(dir, "desired-state")
 	if err != nil {
@@ -50,7 +60,7 @@ func (t *transaction) collectRevisions(ctx context.Context, id string) error {
 		}
 	}
 	for _, name := range names {
-		if name == record.Revision {
+		if slices.Contains(keep, name) {
 			continue
 		}
 		if err := t.store.checkpoint(ctx, checkpointBeforeRevisionCleanup); err != nil {
@@ -61,6 +71,17 @@ func (t *transaction) collectRevisions(ctx context.Context, id string) error {
 		}
 	}
 	return nil
+}
+
+func (t *transaction) registeredRevisions(ctx context.Context, dir *directory, record contexts.Record) ([]string, error) {
+	active := true
+	defer func() { active = false }()
+	area := &operationArea{store: t.store, subtree: "operations", context: dir, name: record.Name, owner: record.OwnershipID, active: func() bool { return active }, readOnly: true}
+	makeStore := t.store.options.Operations
+	if makeStore == nil {
+		return nil, state("the context store has no operation reader for its retained revisions")
+	}
+	return makeStore(area, nil).RegisteredRevisions(ctx)
 }
 
 func (t *transaction) collectStages(ctx context.Context, owner, revisions *directory, id string) error {

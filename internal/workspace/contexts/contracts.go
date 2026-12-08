@@ -60,6 +60,7 @@ type Record struct {
 	DirectoryBirth       string `json:"directoryBirth"`
 	DetachOnDelete       bool   `json:"detachOnDelete,omitempty"`
 	SelectionSequence    int    `json:"selectionSequence,omitempty"`
+	SelectionBase        int    `json:"selectionBase,omitempty"`
 	SelectionDigest      string `json:"selectionDigest,omitempty"`
 }
 

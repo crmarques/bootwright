@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -48,12 +49,19 @@ func selectionFilename(sequence int) string {
 	return fmt.Sprintf("selection-%04d.json", sequence)
 }
 
-func validSelectionFilename(name string) bool {
-	if len(name) != len("selection-0000.json") {
-		return false
+func selectionSequenceOf(name string) (int, bool) {
+	digits, prefixed := strings.CutPrefix(name, "selection-")
+	digits, suffixed := strings.CutSuffix(digits, ".json")
+	if !prefixed || !suffixed || len(digits) > len(strconv.Itoa(maxSelectionSequence)) {
+		return 0, false
 	}
-	sequence, err := strconv.Atoi(name[len("selection-"):len("selection-0000")])
-	return err == nil && sequence > 0 && sequence <= contexts.MaxSelectionReceipts && selectionFilename(sequence) == name
+	sequence, err := strconv.Atoi(digits)
+	return sequence, err == nil && sequence > 0 && sequence <= maxSelectionSequence && selectionFilename(sequence) == name
+}
+
+func validSelectionFilename(name string) bool {
+	_, valid := selectionSequenceOf(name)
+	return valid
 }
 
 func (t *transaction) SelectedInputs(ctx context.Context, name string) (desiredstate.Sources, error) {
@@ -71,7 +79,7 @@ func (t *transaction) SelectedInputs(ctx context.Context, name string) (desireds
 }
 
 func (t *transaction) checkSelectionCapacity(ctx context.Context, dir *directory, prior contexts.Record) error {
-	if prior.SelectionSequence >= contexts.MaxSelectionReceipts {
+	if prior.SelectionSequence >= maxSelectionSequence {
 		return contexts.StateErrorWithRemediation("context "+prior.Name+" has reached its desired selection history limit",
 			"inspect bootwright status --context "+prior.Name+" --history; no apply or destroy frees a selection. "+t.selectionExit(ctx, dir, prior.Name))
 	}
@@ -180,6 +188,9 @@ func (t *transaction) recordSelections(ctx context.Context, registry *contexts.R
 		}
 		next.SelectionSequence = prior.SelectionSequence + 1
 		next.SelectionDigest = hash
+		if retainedSelections(*next) >= contexts.MaxSelectionReceipts {
+			next.SelectionBase = next.SelectionSequence - selectionWindow + 1
+		}
 	}
 	return nil
 }
@@ -208,6 +219,9 @@ func (t *transaction) writeSelectionReceipt(ctx context.Context, dir *directory,
 	if err != nil {
 		return "", err
 	}
+	if err := t.pruneSelectionReceipts(ctx, dir, history, prior); err != nil {
+		return "", err
+	}
 	if err := removeUnpublishedReceipt(ctx, history, name, prior.OwnershipID); err != nil {
 		return "", err
 	}
@@ -217,6 +231,68 @@ func (t *transaction) writeSelectionReceipt(ctx context.Context, dir *directory,
 	hash := digest(data)
 	_, err = readSelectionReceipt(ctx, history, prior, born, receipt.Sequence, candidate.revision, hash)
 	return hash, err
+}
+
+func (t *transaction) pruneSelectionReceipts(ctx context.Context, owner, history *directory, record contexts.Record) error {
+	if record.SelectionBase == 0 {
+		return nil
+	}
+	names, err := kernel.DirectoryNames(history, contexts.MaxSelectionReceipts+1)
+	if err != nil {
+		return err
+	}
+	stale := []int{}
+	for _, name := range names {
+		sequence, valid := selectionSequenceOf(name)
+		if !valid {
+			return damagedSelectionHistory(record.Name, record.SelectionSequence)
+		}
+		if sequence < record.SelectionBase {
+			stale = append(stale, sequence)
+		}
+	}
+	slices.Sort(stale)
+	for _, sequence := range stale {
+		if err := t.store.checkpoint(ctx, checkpointBeforeSelectionReceiptPrune); err != nil {
+			return err
+		}
+		if err := t.verifyRevisionCollection(ctx, owner, record.Name); err != nil {
+			return err
+		}
+		name := selectionFilename(sequence)
+		_, info, err := readBoundedIdentity(ctx, history, name, maxSelectionReceipt, true)
+		if err != nil || info.Mode&0777 != 0600 || info.Dev != history.Identity.Dev {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return damagedSelectionHistory(record.Name, sequence)
+		}
+		if err := unlinkVerified(history, name, info, false); err != nil {
+			return err
+		}
+	}
+	if len(stale) == 0 {
+		return nil
+	}
+	return t.store.syncDirectory(ctx, history)
+}
+
+func (t *transaction) prunePublishedSelections(ctx context.Context, record contexts.Record) error {
+	dir, held := t.leases[record.Name]
+	if !held || record.SelectionBase == 0 || record.Mode == contexts.Deleting {
+		return nil
+	}
+	input, err := kernel.OpenDirectory(dir, "desired-state")
+	if err != nil {
+		return err
+	}
+	defer input.File.Close()
+	history, err := kernel.OpenDirectory(input, selectionHistoryDir)
+	if err != nil {
+		return damagedSelectionHistory(record.Name, record.SelectionSequence)
+	}
+	defer history.File.Close()
+	return t.pruneSelectionReceipts(ctx, dir, history, record)
 }
 
 func removeUnpublishedReceipt(ctx context.Context, dir *directory, name, owner string) error {
@@ -282,7 +358,7 @@ func selectionPageStart(record contexts.Record, born, cursor string) (int, error
 	if len(cursor) <= 69 {
 		positionText, _, _ := strings.Cut(cursor, ".")
 		position, err := strconv.Atoi(positionText)
-		if err == nil && position > 0 && position < record.SelectionSequence && cursor == selectionCursor(record, born, position) {
+		if err == nil && position >= selectionBase(record) && position < record.SelectionSequence && cursor == selectionCursor(record, born, position) {
 			return position, nil
 		}
 	}
@@ -291,7 +367,7 @@ func selectionPageStart(record contexts.Record, born, cursor string) (int, error
 }
 
 func readSelectionPage(ctx context.Context, dir *directory, record contexts.Record, born, cursor string) (contexts.SelectionHistory, error) {
-	result := contexts.SelectionHistory{Used: record.SelectionSequence, Receipts: []contexts.SelectionReceipt{}}
+	result := contexts.SelectionHistory{Used: retainedSelections(record), Receipts: []contexts.SelectionReceipt{}}
 	start, err := selectionPageStart(record, born, cursor)
 	if err != nil || start == 0 {
 		return result, err
@@ -308,7 +384,7 @@ func readSelectionPage(ctx context.Context, dir *directory, record contexts.Reco
 	defer history.File.Close()
 
 	revision, hash := record.Revision, record.SelectionDigest
-	last := max(1, start-contexts.SelectionPageSize+1)
+	last := max(selectionBase(record), start-contexts.SelectionPageSize+1)
 	for sequence := record.SelectionSequence; sequence >= last; sequence-- {
 		receipt, err := readSelectionReceipt(ctx, history, record, born, sequence, revision, hash)
 		if err != nil {
@@ -320,7 +396,7 @@ func readSelectionPage(ctx context.Context, dir *directory, record contexts.Reco
 		}
 		revision, hash = receipt.Previous, receipt.PreviousDigest
 	}
-	if last > 1 {
+	if last > selectionBase(record) {
 		result.Next = selectionCursor(record, born, last-1)
 	}
 	return result, nil

@@ -303,7 +303,8 @@ func TestSelectionReceiptCapacityLeavesLifecycleAvailable(t *testing.T) {
 	}
 	// Only the declared head is needed to exercise the pre-allocation
 	// limit. This fixture leaves all revision bytes and runtime state intact.
-	registry.Contexts[0].SelectionSequence = contexts.MaxSelectionReceipts
+	registry.Contexts[0].SelectionSequence = maxSelectionSequence
+	registry.Contexts[0].SelectionBase = maxSelectionSequence
 	data, err := encodeRecord(registry, maxRegistry)
 	if err != nil {
 		t.Fatal(err)
@@ -320,9 +321,9 @@ func TestSelectionReceiptCapacityLeavesLifecycleAvailable(t *testing.T) {
 	if err := store.MutateLifecycle(t.Context(), record.Name, func(lifecycle.Transaction) error { return nil }); err != nil {
 		t.Fatalf("receipt capacity blocked lifecycle: %+v", diagnostics.Of(err))
 	}
-	if !validSelectionFilename(selectionFilename(contexts.MaxSelectionReceipts)) ||
-		validSelectionFilename(selectionFilename(contexts.MaxSelectionReceipts+1)) {
-		t.Fatalf("receipt filenames do not enforce limit %d", contexts.MaxSelectionReceipts)
+	if !validSelectionFilename(selectionFilename(maxSelectionSequence)) ||
+		validSelectionFilename(selectionFilename(maxSelectionSequence+1)) {
+		t.Fatalf("receipt filenames do not enforce limit %d", maxSelectionSequence)
 	}
 }
 

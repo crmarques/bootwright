@@ -355,13 +355,20 @@ func TestInputUpdateReclaimsFullRevisionDirectory(t *testing.T) {
 	requireSelectedInput(t, store, record, next.Files[0].Bytes(), 1)
 }
 
-// A context whose evidence is not pristine keeps every revision, so an update
-// that finds the revision directory full refuses instead of collecting.
+// A protected context whose operation registrations cannot be proved keeps
+// every revision, so an update that finds the revision directory full refuses
+// instead of collecting.
 func TestAProtectedContextAtTheRevisionBoundRefusesTheUpdate(t *testing.T) {
 	t.Parallel()
 	store, sources := fixture(t)
 	record := publish(t, store, "example", sources)
-	writePrivate(t, filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json"), []byte(mutationJSON("applied", "retained")))
+	state := filepath.Join(store.options.Root, "contexts", record.Name, "state")
+	writePrivate(t, filepath.Join(state, "mutation.json"), []byte(mutationJSON("applied", "retained")))
+	damaged := filepath.Join(state, "operations", "op-"+strings.Repeat("a", 32))
+	if err := os.MkdirAll(damaged, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writePrivate(t, filepath.Join(damaged, "operation.json"), []byte("{"))
 	for index := range maxRevisions - 1 {
 		name := fmt.Sprintf("rev-%064x", index)
 		if err := os.Mkdir(filepath.Join(revisionDirectory(store, record), name), 0700); err != nil {
@@ -373,7 +380,7 @@ func TestAProtectedContextAtTheRevisionBoundRefusesTheUpdate(t *testing.T) {
 	if len(reported) != 1 || reported[0].Code != "context.state" || reported[0].Message != "retained revision count exceeds its limit" {
 		t.Fatalf("an update at the revision bound reported %#v", reported)
 	}
-	requireRemedy(t, replaceInput(store, record, next), []string{"bootwright destroy --context example", "then repeat the update", "if the destroy cannot run, delete the context with bootwright context delete --name example --purge"}, []string{"--allow-orphans"})
+	requireRemedy(t, replaceInput(store, record, next), []string{"bootwright destroy --context example", "named by a retained operation record", "bootwright context delete --name example --purge"}, []string{"--allow-orphans"})
 	entries, err := os.ReadDir(revisionDirectory(store, record))
 	if err != nil || len(entries) != maxRevisions {
 		t.Fatalf("the refused update left %d revisions (%v)", len(entries), err)

@@ -292,9 +292,7 @@ func validateRegistryCandidate(r contexts.Registry) error {
 		if !validDirectoryBinding(record.DirectoryDevice, record.DirectoryInode, record.DirectoryBirth) || record.Mode != contexts.Initializing && record.DirectoryInode == 0 {
 			return state("context directory identity is missing")
 		}
-		if record.SelectionSequence < 0 || record.SelectionSequence > contexts.MaxSelectionReceipts ||
-			record.SelectionSequence == 0 && record.SelectionDigest != "" ||
-			record.SelectionSequence > 0 && (record.Revision == "" || record.Mode == contexts.Initializing || !validSelectionDigest(record.SelectionDigest)) {
+		if !validSelectionPointer(record) {
 			return state("context selection history pointer is invalid")
 		}
 		previous = record.Name
@@ -376,6 +374,32 @@ func revisionContentOf(m manifest) string {
 		return ""
 	}
 	return desiredstate.RevisionDigest(environment, files)
+}
+
+const (
+	maxSelectionSequence = 999999999
+	selectionWindow      = contexts.MaxSelectionReceipts / 2
+)
+
+func validSelectionPointer(record contexts.Record) bool {
+	if record.SelectionSequence < 0 || record.SelectionSequence > maxSelectionSequence ||
+		record.SelectionBase != 0 && (record.SelectionBase < 2 || record.SelectionBase > record.SelectionSequence) ||
+		retainedSelections(record) >= contexts.MaxSelectionReceipts {
+		return false
+	}
+	if record.SelectionSequence == 0 {
+		return record.SelectionDigest == ""
+	}
+	return record.Revision != "" && record.Mode != contexts.Initializing && validSelectionDigest(record.SelectionDigest)
+}
+
+func selectionBase(record contexts.Record) int { return max(record.SelectionBase, 1) }
+
+func retainedSelections(record contexts.Record) int {
+	if record.SelectionSequence == 0 {
+		return 0
+	}
+	return record.SelectionSequence - selectionBase(record) + 1
 }
 
 func validSelectionDigest(value string) bool {
