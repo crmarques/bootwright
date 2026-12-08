@@ -22,7 +22,7 @@ func preparingRun(t *testing.T, prepare func(context.Context, json.RawMessage) e
 	t.Helper()
 	recorded := filepath.Join(t.TempDir(), "recorded")
 	runner := sweepingRunner(t, func() *exec.Cmd {
-		return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
+		return exec.Command("/bin/sh", "-c", provenOnStop+`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 			`printf '{"ack":"fedcba9876543210","phase":"prepared","preparation":{"marker":"m-1"}}\n' >&3; read -r reply <&4 || exit 3; `+
 			`if [ -f "$0" ]; then echo recorded; else echo unrecorded; fi; `+
 			`printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3; exit 0`, recorded)
@@ -115,7 +115,7 @@ func TestLifecyclePreparationOnlyOnce(t *testing.T) {
 func requiredPreparationRun(t *testing.T, records string) error {
 	t.Helper()
 	runner := sweepingRunner(t, func() *exec.Cmd {
-		return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+records+` exit 0`)
+		return exec.Command("/bin/sh", "-c", provenOnStop+`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+records+` sleep 0.5 & wait; exit 0`)
 	})
 	var output bytes.Buffer
 	request := adapterRequest(t, &output)

@@ -38,7 +38,7 @@ func outputRunner(t *testing.T, script string, requested *map[string]any) Runner
 				t.Errorf("the adapter's request.json does not read: %v", err)
 			}
 		}
-		return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+script+`
+		return exec.Command("/bin/sh", "-c", provenOnStop+`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+script+`
 printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3`, "adapter", job)
 	}
 	return runner

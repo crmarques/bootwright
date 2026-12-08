@@ -29,6 +29,10 @@ import (
 // No fixture holds a character Go escapes and Python does not.
 const fixtureAck = "0123456789abcdef"
 
+// provenStatus is the supervisor's status for a sweep that proved its tree
+// ended (controller_supervisor.py PROVEN).
+const provenStatus = 123
+
 func canonicalRecord(value any) ([]byte, error) {
 	data, err := json.Marshal(value)
 	if err != nil {
@@ -55,13 +59,24 @@ func TestRunnerProtocolChild(t *testing.T) {
 	}
 	mode := strings.TrimPrefix(os.Args[len(os.Args)-1], "controller-child-")
 	output, input := os.NewFile(3, "result"), bufio.NewReader(os.NewFile(4, "authorization"))
+	// A stopped child ends as a supervisor whose sweep proved its tree ended:
+	// it has no descendant left to sweep. The runner closes the
+	// acknowledgement channel as it signals, so a child refused its
+	// acknowledgement first waits for that signal.
+	stopped := make(chan os.Signal, 1)
+	signal.Notify(stopped, syscall.SIGTERM)
 	emit := func(value any, acknowledge bool) {
 		data, _ := canonicalRecord(value)
 		_, _ = output.Write(append(data, '\n'))
 		if acknowledge {
 			line, _ := input.ReadString('\n')
 			if line != "proceed "+fixtureAck+"\n" {
-				os.Exit(19)
+				select {
+				case <-stopped:
+					os.Exit(provenStatus)
+				case <-time.After(500 * time.Millisecond):
+					os.Exit(19)
+				}
 			}
 		}
 	}
@@ -70,6 +85,10 @@ func TestRunnerProtocolChild(t *testing.T) {
 	if mode == "isolated" || mode == "authorized" || mode == "retaining" {
 		stoppedChild(mode, emit, output)
 	}
+	go func() {
+		<-stopped
+		os.Exit(provenStatus)
+	}()
 	if mode == "hang" {
 		// Completes the load handshake, then waits. Nothing but a reaped
 		// process group ends this child.
@@ -341,8 +360,10 @@ func TestARecordReadAfterTheFailedExitIsJudgedAsIfReadFirst(t *testing.T) {
 	readFirst := func(records string) string {
 		return handoff + `printf '` + records + `' >&3; read -r reply <&4; exit 2`
 	}
+	// The writer waits for the adapter's exit, not its reap: the runner keeps
+	// an adapter that exited on its own unreaped until its records are read.
 	afterTheExit := func(records string) string {
-		return `adapter=$$; (exec >/dev/null 2>&1 4<&-; while kill -0 "$adapter" 2>/dev/null; do sleep 0.01; done; sleep 0.05; printf '` + records + `' >&3) & exec 3>&- 4<&-; exit 2`
+		return `adapter=$$; (exec >/dev/null 2>&1 4<&-; while read -r _ _ state _ < "/proc/$adapter/stat" && [ "$state" != Z ]; do sleep 0.01; done; sleep 0.05; printf '` + records + `' >&3) & exec 3>&- 4<&-; exit 2`
 	}
 	readAfter := func(records string) string { return handoff + afterTheExit(records) }
 	record := func(value any) string {
@@ -440,7 +461,7 @@ func TestACanceledControllerRunNeverAcknowledges(t *testing.T) {
 	script := `sleep 30 </dev/null >/dev/null 2>&1 3>&- 4<&- & cat "/proc/$!/stat" > '` + descendant + `'; ` +
 		`setsid sh -c 'printf "{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}\n" >&3; exec 3>&-; ` +
 		`if read -r line <&4; then printf "%s" "$line"; else printf EOF; fi > "$0.partial"; mv "$0.partial" "$0"' '` + reply + `' </dev/null >/dev/null 2>&1 & ` +
-		`exec 3>&- 4<&-; wait`
+		`exec 3>&- 4<&-; trap 'exit ` + strconv.Itoa(provenStatus) + `' TERM; wait`
 	launch, request, boundary := runnerFixture(t, "unused")
 	boundary.completedDrain, boundary.authorizedDrain = 2*time.Second, 2*time.Second
 	boundary.command = func(string, ...string) *exec.Cmd { return exec.Command("/bin/sh", "-c", script) }
@@ -710,7 +731,7 @@ func stoppedChild(mode string, emit func(any, bool), output *os.File) {
 		<-terminated
 		_ = worker.Process.Kill()
 		_ = worker.Wait()
-		os.Exit(143)
+		os.Exit(provenStatus)
 	}
 	emit(map[string]any{"phase": "prepared", "preparation": map[string]any{"addedSources": []string{fixtureTool.Source.ID}}}, true)
 	emit(map[string]any{"phase": "continue"}, true)

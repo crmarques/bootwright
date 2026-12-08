@@ -173,7 +173,7 @@ func TestReleaseWaitsForAnExitingDescendantAndReapsTheJob(t *testing.T) {
 // but neither protocol channel nor output, which exits a moment after the
 // adapter is reaped.
 func completingBeside() *exec.Cmd {
-	return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
+	return exec.Command("/bin/sh", "-c", provenOnStop+`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 		`(exec 3>&- 4>&- </dev/null >/dev/null 2>&1; exec sleep 0.3) & `+
 		`printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3`)
 }

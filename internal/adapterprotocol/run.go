@@ -50,6 +50,7 @@ const (
 	TerminationCeiling  = 5 * time.Second
 	terminationMargin   = 2 * time.Second
 	terminationUnproven = 124
+	terminationProven   = 123
 )
 
 const (

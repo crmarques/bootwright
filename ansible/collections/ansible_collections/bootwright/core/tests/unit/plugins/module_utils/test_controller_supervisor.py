@@ -214,29 +214,29 @@ def test_the_parent_death_signal_is_armed_before_the_parent_is_rechecked():
     assert not supervisor.parent_guarded(Prctl(-1), lambda: 42, 42, signal.SIGTERM)
 
 
-def test_parent_death_kills_every_descendant_then_the_group():
+def test_parent_death_kills_every_descendant_then_ends_proven():
     tree, installer = Tree(TREE), Installer()
     supervisor.guard_parent(Prctl(), tree, installer, SETTINGS)
-    assert tree.killed == [] and tree.groups == []
+    assert tree.killed == [] and tree.ended is None
     installer.handlers[signal.SIGTERM](signal.SIGTERM, None)
-    # The worker in its own session and its module are gone before the group
-    # kill ends the supervisor; nothing outside the tree is touched.
-    assert tree.groups == [(100, signal.SIGKILL, [101, 102, 103])]
+    # The worker in its own session and its module are gone before the
+    # supervisor ends; nothing outside the tree is touched.
+    assert sorted(tree.killed) == [101, 102, 103]
     assert 200 not in tree.killed and 100 not in tree.killed
-    assert tree.ended == 128 + signal.SIGKILL
+    assert tree.ended == supervisor.PROVEN
 
 
 def test_a_parent_that_died_before_arming_ends_the_tree_at_once():
     tree = Tree(TREE, ancestry=(42, 1))
     supervisor.guard_parent(Prctl(), tree, Installer(), SETTINGS)
-    assert tree.groups == [(100, signal.SIGKILL, [101, 102, 103])]
-    assert tree.ended == 128 + signal.SIGKILL
+    assert sorted(tree.killed) == [101, 102, 103]
+    assert tree.ended == supervisor.PROVEN
 
 
 def test_a_child_forked_during_termination_is_found_on_the_next_pass():
     tree = Tree(TREE, spawn={103: 104})
     supervisor.terminate(tree, SETTINGS)
-    assert tree.groups == [(100, signal.SIGKILL, [101, 102, 103, 104])]
+    assert sorted(tree.killed) == [101, 102, 103, 104] and tree.ended == supervisor.PROVEN
 
 
 def test_termination_is_bounded_when_a_descendant_cannot_die_yet():
@@ -257,7 +257,25 @@ def test_a_sweep_past_its_bound_reports_its_tree_unproven():
         assert tree.groups == []
     tree = Tree(TREE)
     supervisor.terminate(tree, SETTINGS)
-    assert tree.ended == 128 + signal.SIGKILL and tree.groups
+    assert tree.ended == supervisor.PROVEN
+
+
+def test_a_proven_sweep_ends_with_its_own_status_and_never_signals_itself():
+    # A supervisor killed by SIGKILL, such as by the OOM killer, proves
+    # nothing, so a proven sweep must not end that way: it signals no group
+    # holding itself and exits with a status no other end of it shares.
+    tree = Tree(TREE)
+    supervisor.terminate(tree, SETTINGS)
+    assert tree.groups == [] and 100 not in tree.killed
+    assert tree.ended == supervisor.PROVEN
+    assert supervisor.PROVEN not in (supervisor.UNPROVEN, 125, 128 + signal.SIGKILL)
+
+
+@pytest.mark.parametrize("child, status", [
+    (0, 0), (2, 2), (supervisor.UNPROVEN, supervisor.UNPROVEN), (supervisor.PROVEN, 1), (-signal.SIGKILL, 137),
+])
+def test_only_a_sweep_exits_with_the_proven_status(child, status):
+    assert supervisor.child_status(child) == status
 
 
 def test_termination_releases_its_own_copy_of_the_tree_lock_first():
@@ -276,7 +294,7 @@ def test_termination_sweeps_until_the_tree_lock_is_free():
     assert tree.now >= SETTINGS.bound
     tree = Tree(TREE, holders={103})
     supervisor.terminate(tree, SETTINGS)
-    assert tree.now < 0.1 and tree.groups == [(100, signal.SIGKILL, [101, 102, 103])]
+    assert tree.now < 0.1 and sorted(tree.killed) == [101, 102, 103] and tree.ended == supervisor.PROVEN
 
 
 def test_descendants_follow_parent_chains_from_the_root_only():
@@ -559,7 +577,7 @@ def test_a_declared_grace_sends_sigterm_before_the_kill():
     assert sorted(pid for pid, _at in tree.terminated) == [101, 102, 103]
     assert all(at == 0.0 for _pid, at in tree.terminated)
     assert 2.0 <= tree.now < 2.1 and tree.killed == []
-    assert tree.groups == [(100, signal.SIGKILL, [])]
+    assert tree.groups == [] and tree.ended == supervisor.PROVEN
 
 
 def test_a_grace_ends_in_the_kill_when_it_passes():

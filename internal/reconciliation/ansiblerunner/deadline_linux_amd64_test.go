@@ -64,7 +64,7 @@ func TestARunIsBoundedByItsRequestsDeadline(t *testing.T) {
 				stager: newDirStager(t),
 				drain:  200 * time.Millisecond,
 				command: func(string, ...string) *exec.Cmd {
-					return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
+					return exec.Command("/bin/sh", "-c", provenOnStop+`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 						`printf '{"group":"wait","phase":"group","status":"running"}\n' >&3; read -r reply <&4`)
 				},
 			}

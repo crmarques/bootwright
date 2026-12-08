@@ -5,11 +5,13 @@ package adapterprotocol
 import (
 	"bufio"
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -174,8 +176,8 @@ func closeOutsideForks(file *os.File) {
 // adapter is reaped. The kernel sends Pdeathsig when the creating thread dies,
 // not the process (syscall.SysProcAttr, https://go.dev/issue/27505), and the
 // runtime ends a thread whose locked goroutine exits.
-func start(command *exec.Cmd) (<-chan error, <-chan struct{}, <-chan error, chan<- struct{}) {
-	started, exited, waited, reap := make(chan error, 1), make(chan struct{}), make(chan error, 1), make(chan struct{})
+func start(command *exec.Cmd) (<-chan error, <-chan leaderExit, <-chan error, chan<- struct{}) {
+	started, exited, waited, reap := make(chan error, 1), make(chan leaderExit, 1), make(chan error, 1), make(chan struct{})
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
@@ -191,15 +193,82 @@ func start(command *exec.Cmd) (<-chan error, <-chan struct{}, <-chan error, chan
 	return started, exited, waited, reap
 }
 
-func observeExit(pid int, exited chan<- struct{}) {
-	defer close(exited)
+const (
+	childExited = 1
+	childKilled = 2
+	childDumped = 3
+)
+
+// leaderExit is the adapter's end, read before its reap; unknown reads as a kill.
+type leaderExit struct {
+	status int
+	signal syscall.Signal
+	known  bool
+}
+
+func observeExit(pid int, exited chan<- leaderExit) {
 	var info unix.Siginfo
 	for {
 		err := unix.Waitid(unix.P_PID, pid, &info, unix.WEXITED|unix.WNOWAIT, nil)
-		if !errors.Is(err, syscall.EINTR) {
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
+		if err != nil {
+			exited <- leaderExit{}
 			return
 		}
+		exited <- exitOfChild(&info)
+		return
 	}
+}
+
+// exitedNow reports, without reaping, that the adapter already exited.
+func exitedNow(pid int) bool {
+	var info unix.Siginfo
+	err := unix.Waitid(unix.P_PID, pid, &info, unix.WEXITED|unix.WNOHANG|unix.WNOWAIT, nil)
+	return err == nil && info.Signo == int32(syscall.SIGCHLD)
+}
+
+// exitOfChild reads si_status, unnamed in unix.Siginfo, after si_pid and si_uid.
+func exitOfChild(info *unix.Siginfo) leaderExit {
+	fields := reflect.ValueOf(info).Elem().Field(4)
+	if fields.Kind() != reflect.Array || fields.Len() < 12 {
+		return leaderExit{}
+	}
+	var raw [4]byte
+	for i := range raw {
+		raw[i] = byte(fields.Index(8 + i).Uint())
+	}
+	status := int(int32(binary.LittleEndian.Uint32(raw[:])))
+	switch info.Code {
+	case childExited:
+		return leaderExit{status: status, known: true}
+	case childKilled, childDumped:
+		return leaderExit{signal: syscall.Signal(status), known: true}
+	}
+	return leaderExit{}
+}
+
+func (e leaderExit) failed() bool { return !e.known || e.signal != 0 || e.status != 0 }
+
+func (e leaderExit) end() leaderEnd {
+	switch {
+	case !e.known || e.signal != 0 || e.status == terminationUnproven:
+		return unprovenEnd
+	case e.status == terminationProven:
+		return provenEnd
+	}
+	return plainEnd
+}
+
+func (e leaderExit) describe() string {
+	switch {
+	case !e.known:
+		return ""
+	case e.signal != 0:
+		return "signal " + signalName(e.signal)
+	}
+	return "exit status " + strconv.Itoa(e.status)
 }
 
 // session is one run's progress through the protocol: what the adapter
@@ -210,18 +279,27 @@ type session struct {
 	command    *exec.Cmd
 	input      io.WriteCloser
 	output     *os.File
-	gone       <-chan struct{}
+	gone       <-chan leaderExit
 	waited     <-chan error
 	reap       chan<- struct{}
 	reaping    bool
+	reading    bool
 	cancelled  <-chan struct{}
 	drain      <-chan time.Time
 	timer      *time.Timer
-	backstop   <-chan time.Time
-	ceiling    *time.Timer
-	exitSeen   bool
-	ending     Ending
-	ended      bool
+	// drainDue is a drain deferred until an exited adapter is reaped.
+	drainDue     bool
+	backstop     <-chan time.Time
+	ceiling      *time.Timer
+	pastBackstop bool
+	poll         <-chan time.Time
+	ticker       *time.Ticker
+	proving      bool
+	exitSeen     bool
+	signaled bool
+	leader   leaderEnd
+	ending   Ending
+	ended    bool
 	// exited marks an ending that is only the adapter's failed exit. A
 	// record written before that exit can be read after it, and is judged as
 	// if it had been read first: the failure it names, or a record the judge
@@ -249,30 +327,31 @@ func (s *session) supervise(ctx context.Context) Ending {
 		close(records)
 	}()
 	defer s.release()
-	s.cancelled = ctx.Done()
-	for records != nil || s.waited != nil {
+	s.cancelled, s.reading = ctx.Done(), true
+	for s.reading || s.waited != nil || s.proving {
 		select {
 		case <-s.cancelled:
 			s.cancel(ctx)
 		case <-s.drain:
 			s.drained()
-		case <-s.gone:
-			s.gone, s.exitSeen = nil, true
-			s.killGroup()
-			s.reaping = true
-			close(s.reap)
+		case exit := <-s.gone:
+			s.left(exit)
 		case <-s.backstop:
-			s.backstop = nil
-			s.unended = s.unended || !s.exitSeen
+			s.backstop, s.pastBackstop = nil, true
+			s.unended = s.unended || !s.exitSeen || s.proving
+			s.proving = false
 			s.killGroup()
+		case <-s.poll:
+			s.probeGroup()
 		case waitErr := <-s.waited:
 			s.reaped(waitErr)
 		case record, open := <-records:
 			if open {
 				s.receive(ctx, record)
 			} else {
-				records = nil
+				records, s.reading = nil, false
 				s.readEnded(<-readResult)
+				s.decide()
 			}
 		}
 	}
@@ -285,6 +364,67 @@ func (s *session) release() {
 	}
 	if s.ceiling != nil {
 		s.ceiling.Stop()
+	}
+	if s.ticker != nil {
+		s.ticker.Stop()
+	}
+}
+
+// left keeps an unstopped adapter unreaped, so its group ID stays its own.
+func (s *session) left(exit leaderExit) {
+	s.gone, s.exitSeen, s.leader = nil, true, exit.end()
+	if exit.known && exit.failed() && !s.ended {
+		s.end(FailedExit, nil)
+		if !s.stopping {
+			s.ending.Exit = exit.describe()
+		}
+		s.exited = true
+	}
+	switch {
+	case s.stopping:
+		s.killGroup()
+		s.reapLeader()
+	case s.reading:
+		s.arm(s.judge.Drain(s.canceled))
+	default:
+		s.reapLeader()
+	}
+}
+
+func (s *session) decide() {
+	if s.exitSeen && !s.stopping && !s.reading {
+		s.reapLeader()
+	}
+}
+
+func (s *session) reapLeader() {
+	if !s.reaping {
+		s.reaping = true
+		close(s.reap)
+	}
+}
+
+// settle: a signaled supervisor proves its tree ended only by its proven
+// status; one that exited plainly before the stop, by its emptied group.
+func (s *session) settle() {
+	switch {
+	case s.signaled:
+		s.unended = s.unended || s.leader != provenEnd
+	case s.leader == unprovenEnd || s.pastBackstop:
+		s.unended = true
+	case !s.unended:
+		s.proving = true
+		s.ticker = time.NewTicker(10 * time.Millisecond)
+		s.poll = s.ticker.C
+		s.probeGroup()
+	}
+}
+
+// probeGroup: a group ID stays allocated while any member lives.
+func (s *session) probeGroup() {
+	if s.proving && errors.Is(syscall.Kill(-s.command.Process.Pid, 0), syscall.ESRCH) {
+		s.proving, s.poll = false, nil
+		s.ticker.Stop()
 	}
 }
 
@@ -334,16 +474,23 @@ func (s *session) breach() {
 // worker in a session of its own that a group kill never reaches, and a group
 // kill first would end the supervisor before it could.
 func (s *session) stop() {
-	s.input.Close()
+	defer s.input.Close()
 	if s.stopping {
 		return
 	}
 	s.stopping = true
-	_ = s.command.Process.Signal(parentDeath)
 	s.ceiling = time.NewTimer(s.invocation.Grace + TerminationCeiling + terminationMargin)
 	s.backstop = s.ceiling.C
-	if s.exitSeen || s.waited == nil {
+	switch {
+	case !s.exitSeen && !exitedNow(s.command.Process.Pid):
+		s.signaled = true
+		_ = s.command.Process.Signal(parentDeath)
+	case !s.exitSeen:
+	case !s.reaping:
 		s.killGroup()
+		s.reapLeader()
+	case s.waited == nil:
+		s.settle()
 	}
 }
 
@@ -356,21 +503,37 @@ func (s *session) killGroup() {
 
 func (s *session) drained() {
 	s.drain = nil
-	s.killGroup()
+	if s.exitSeen && s.waited != nil {
+		s.drainDue = true
+		s.reapLeader()
+		return
+	}
 	s.output.Close()
 	if !s.ended {
 		s.end(Retained, nil)
 	}
 }
 
+type leaderEnd uint8
+
+const (
+	plainEnd leaderEnd = iota
+	provenEnd
+	unprovenEnd
+)
+
 func (s *session) reaped(waitErr error) {
 	s.waited = nil
-	var exited *exec.ExitError
-	if s.stopping && errors.As(waitErr, &exited) && exited.ExitCode() == terminationUnproven {
-		s.unended = true
+	if s.stopping {
+		s.settle()
 	}
-	s.killGroup()
 	s.arm(s.judge.Drain(s.canceled))
+	defer func() {
+		if s.drainDue {
+			s.drainDue = false
+			s.drained()
+		}
+	}()
 	switch {
 	case s.ended:
 	case errors.Is(waitErr, exec.ErrWaitDelay):

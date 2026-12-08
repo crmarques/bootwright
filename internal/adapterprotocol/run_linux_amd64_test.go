@@ -16,6 +16,10 @@ import (
 const (
 	loadedLine    = `{"ack":"0123456789abcdef","phase":"loaded"}`
 	completedLine = `{"evidence":{"unit":"active"},"outcome":"changed","phase":"completed"}`
+	// provenOnStop ends a stopped shell adapter as a supervisor whose sweep
+	// proved its tree ended; it must wait in the shell, not in a foreground
+	// command, for the trap to run.
+	provenOnStop = `trap 'exit 123' TERM; `
 )
 
 // ruleJudge rules each record by its phase and records what it was asked.
@@ -187,7 +191,7 @@ func TestARefusedRecordStopsTheAdapterTreeWhenTheRunStopsOnBreach(t *testing.T) 
 		{"named", Verdict{Valid: true, Failure: named}, Named, named},
 	} {
 		t.Run(check.name, func(t *testing.T) {
-			invocation := shellAdapter(t, `printf '%s\n' '`+loadedLine+`' >&3; sleep 30`)
+			invocation := shellAdapter(t, provenOnStop+`printf '%s\n' '`+loadedLine+`' >&3; sleep 30 & wait`)
 			invocation.StopOnBreach = true
 			started := time.Now()
 			ending := runAdapter(t, invocation, &ruleJudge{verdict: func(Record) Verdict { return check.verdict }})
@@ -239,7 +243,7 @@ func TestAGroupPastTheRecordBoundNeverEndsALifecycleRunAsUnknown(t *testing.T) {
 
 func TestADeadlineAfterARefusalLeavesTheRefusalNamed(t *testing.T) {
 	named := errors.New("the registry is unreachable")
-	invocation := shellAdapter(t, `printf '%s\n' '{"phase":"refused","reason":"identity-mismatch"}' >&3; sleep 30`)
+	invocation := shellAdapter(t, provenOnStop+`printf '%s\n' '{"phase":"refused","reason":"identity-mismatch"}' >&3; sleep 30 & wait`)
 	invocation.Admission = Lifecycle
 	judge := &ruleJudge{verdict: func(Record) Verdict { return Verdict{Valid: true, Failure: named} }}
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
@@ -256,7 +260,7 @@ func TestADeadlineAfterARefusalLeavesTheRefusalNamed(t *testing.T) {
 
 func TestACancellationAfterARefusalStaysCanceled(t *testing.T) {
 	named := errors.New("the registry is unreachable")
-	invocation := shellAdapter(t, `printf '%s\n' '{"phase":"refused","reason":"identity-mismatch"}' >&3; sleep 30`)
+	invocation := shellAdapter(t, provenOnStop+`printf '%s\n' '{"phase":"refused","reason":"identity-mismatch"}' >&3; sleep 30 & wait`)
 	invocation.Admission = Lifecycle
 	judge := &ruleJudge{verdict: func(Record) Verdict { return Verdict{Valid: true, Failure: named} }}
 	ctx, cancel := context.WithCancel(context.Background())

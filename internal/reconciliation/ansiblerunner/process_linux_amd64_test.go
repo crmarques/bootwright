@@ -57,7 +57,9 @@ func TestLifecycleAdapterChild(t *testing.T) {
 		time.Sleep(30 * time.Second)
 		os.Exit(0)
 	case "running":
-		// Booting nodes with nothing to report yet: only a signal ends it.
+		// Booting nodes with nothing to report yet: only a signal ends it,
+		// and it ends as a supervisor whose sweep proved its tree ended.
+		endProvenOnStop(nil)
 		fmt.Printf("adapter %d\n", os.Getpid())
 		time.Sleep(30 * time.Second)
 		os.Exit(0)
@@ -82,6 +84,7 @@ func TestLifecycleAdapterChild(t *testing.T) {
 	if member.Start() != nil || waiter.Start() != nil {
 		os.Exit(20)
 	}
+	endProvenOnStop(waiter.Process)
 	fmt.Printf("member %d\nwaiter %d\n", member.Process.Pid, waiter.Process.Pid)
 	record := map[string]string{
 		"malformed":    "not a record",
@@ -167,9 +170,34 @@ func superviseLikeTheCollection(mode string, result *os.File) {
 	case <-terminated:
 		_ = worker.Process.Kill()
 		_ = worker.Wait()
+		os.Exit(provenStatus)
 	case <-time.After(30 * time.Second):
 	}
 	os.Exit(0)
+}
+
+// provenStatus is the supervisor's status for a sweep that proved its tree
+// ended (controller_supervisor.py PROVEN); provenOnStop makes a shell adapter
+// end with it when stopped, which needs the shell to wait in a builtin.
+const (
+	provenStatus = 123
+	provenOnStop = "trap 'exit 123' TERM; "
+)
+
+// endProvenOnStop ends this adapter as a supervisor does once stopped: it
+// kills the descendant it started in a session of its own, beyond a group
+// kill, and exits with the proven status.
+func endProvenOnStop(isolated *os.Process) {
+	stopped := make(chan os.Signal, 1)
+	signal.Notify(stopped, syscall.SIGTERM)
+	go func() {
+		<-stopped
+		if isolated != nil {
+			_ = isolated.Kill()
+			_, _ = isolated.Wait()
+		}
+		os.Exit(provenStatus)
+	}()
 }
 
 // running reports whether a process matching the filter still runs. A killed
@@ -301,17 +329,17 @@ func TestAnAdapterFailureNamesTheOutputItsRequestNames(t *testing.T) {
 		adapter func() *exec.Cmd
 		message string
 	}{
-		{"failed-exit", func() *exec.Cmd { return exec.Command("/bin/sh", "-c", "exit 3") }, "the adapter exited before it loaded its request (exit status 3), so it performed no effect"},
-		{"killed", func() *exec.Cmd { return exec.Command("/bin/sh", "-c", "kill -KILL $$") }, "the adapter exited before it loaded its request (signal SIGKILL), so it performed no effect"},
+		{"failed-exit", func() *exec.Cmd { return exec.Command("/bin/sh", "-c", provenOnStop+"exit 3") }, "the adapter exited before it loaded its request (exit status 3), so it performed no effect"},
+		{"killed", func() *exec.Cmd { return exec.Command("/bin/sh", "-c", provenOnStop+"kill -KILL $$") }, "the adapter exited before it loaded its request (signal SIGKILL), so it performed no effect"},
 		{"failed-exit-retained", func() *exec.Cmd {
-			return exec.Command("/bin/sh", "-c", "(exec >/dev/null 2>&1 4<&-; sleep 5) & exit 3")
+			return exec.Command("/bin/sh", "-c", provenOnStop+"(exec >/dev/null 2>&1 4<&-; sleep 5) & exit 3")
 		}, "the adapter exited before it loaded its request (exit status 3), so it performed no effect"},
-		{"no-result", func() *exec.Cmd { return exec.Command("/bin/sh", "-c", "exit 0") }, "the adapter operation has no complete result"},
+		{"no-result", func() *exec.Cmd { return exec.Command("/bin/sh", "-c", provenOnStop+"exit 0") }, "the adapter operation has no complete result"},
 		{"stopped", func() *exec.Cmd {
-			return exec.Command("/bin/sh", "-c", `printf '%s\n' '{"host":"node-1","kind":"failed","phase":"stopped","role":"bootwright.core.managed_os","task":"wait for the installer"}' >&3; exit 2`)
+			return exec.Command("/bin/sh", "-c", provenOnStop+`printf '%s\n' '{"host":"node-1","kind":"failed","phase":"stopped","role":"bootwright.core.managed_os","task":"wait for the installer"}' >&3; exit 2`)
 		}, `the adapter operation did not complete (exit status 2): task "wait for the installer" of role bootwright.core.managed_os failed on host node-1`},
 		{"unreachable", func() *exec.Cmd {
-			return exec.Command("/bin/sh", "-c", `printf '%s\n' '{"host":"node-1","kind":"unreachable","phase":"stopped","task":"gather"}' >&3; exit 4`)
+			return exec.Command("/bin/sh", "-c", provenOnStop+`printf '%s\n' '{"host":"node-1","kind":"unreachable","phase":"stopped","task":"gather"}' >&3; exit 4`)
 		}, `the adapter operation did not complete (exit status 4): host node-1 did not answer task "gather"`},
 		{"malformed", child("malformed"), "the adapter structured result was incomplete: a record is not canonical JSON"},
 		{"out-of-order", child("out-of-order"), "the adapter capability protocol was invalid: a group record this run does not admit at that point"},
@@ -349,7 +377,7 @@ func TestAnAdapterFailureNamesTheOutputItsRequestNames(t *testing.T) {
 func TestAStopWhoseTreeEndIsUnprovenRecordsNoCancellation(t *testing.T) {
 	t.Parallel()
 	script := `trap 'exit 124' TERM; printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; while :; do sleep 0.05; done`
-	runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", script) })
+	runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", provenOnStop+script) })
 	var output bytes.Buffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -373,7 +401,7 @@ func TestAHostLostAfterTheLoadLeavesTheEffectUnproved(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", test.script) })
+			runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", provenOnStop+test.script) })
 			var output bytes.Buffer
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
@@ -434,7 +462,7 @@ func TestANamedRefusalFailsTheRunWithItsCallersDiagnostic(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", test.script) })
+			runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", provenOnStop+test.script) })
 			// A record written after the exit reaches the runner before the
 			// drain closes the channel, on a loaded machine too.
 			runner.drain = resultDrain
@@ -492,7 +520,7 @@ func TestARecordWaitingAtTheDrainIsJudgedAsIfReadFirst(t *testing.T) {
 					`' >&3; (exec >/dev/null 2>&1 4<&-; sleep 5) & exit 2`
 				var adapter *exec.Cmd
 				runner := sweepingRunner(t, func() *exec.Cmd {
-					adapter = exec.Command("/bin/sh", "-c", script, "adapter", gate)
+					adapter = exec.Command("/bin/sh", "-c", provenOnStop+script, "adapter", gate)
 					return adapter
 				})
 				runner.drain = time.Nanosecond
@@ -739,7 +767,7 @@ func TestThreadChurnNeverSignalsARunningAdapter(t *testing.T) {
 		// A shell speaks the protocol and completes: one record, one
 		// acknowledgement, one result.
 		command: func(string, ...string) *exec.Cmd {
-			return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
+			return exec.Command("/bin/sh", "-c", provenOnStop+`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 				`printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3`)
 		},
 	}
@@ -778,7 +806,7 @@ func TestThreadChurnNeverSignalsARunningAdapter(t *testing.T) {
 // result and error.
 func lifecycleRunOf(t *testing.T, script string) (lifecycle.RunResult, error) {
 	t.Helper()
-	runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", script) })
+	runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", provenOnStop+script) })
 	var output bytes.Buffer
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -802,7 +830,7 @@ func TestAFailedRunNamesTheStepThatWasRunning(t *testing.T) {
 // A record the collection's canonical writer never emits, such as one spaced
 // after its colon, breaks the protocol: the attempt is unknown, never failed.
 func TestALifecycleRunEndsUnknownOnANonCanonicalRecord(t *testing.T) {
-	_, err := lifecycleRunOf(t, `printf '{"phase": "loaded"}\n' >&3; read -r reply <&4; exit 2`)
+	_, err := lifecycleRunOf(t, `printf '{"phase": "loaded"}\n' >&3; read -r reply <&4; sleep 0.5 & wait; exit 2`)
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != "runner.result-incomplete" || reported[0].Message != "the adapter structured result was incomplete: a record is not canonical JSON" {
 		t.Fatalf("a non-canonical record reported %+v (%v)", reported, err)
@@ -816,7 +844,7 @@ func TestALifecycleRunEndsUnknownOnANonCanonicalRecord(t *testing.T) {
 // evidence is null is no result, even when the adapter exits cleanly.
 func TestALifecycleCompletionWithNullEvidenceEndsUnknown(t *testing.T) {
 	result, err := lifecycleRunOf(t, `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
-		`printf '{"evidence":null,"outcome":"changed","phase":"completed"}\n' >&3; exit 0`)
+		`printf '{"evidence":null,"outcome":"changed","phase":"completed"}\n' >&3; sleep 0.5 & wait; exit 0`)
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != "runner.result-incomplete" || reported[0].Message != "the adapter structured result was incomplete: a record does not carry exactly its phase's members and values" {
 		t.Fatalf("a completion with null evidence reported %+v (%v)", reported, err)
@@ -832,7 +860,7 @@ func TestALifecycleCompletionWithNullEvidenceEndsUnknown(t *testing.T) {
 func TestANamedRefusalClosesTheAcknowledgementChannel(t *testing.T) {
 	named := diagnostics.NewFailureWithRemediation("lifecycle.state", "the machine answers as another system", "", "correct its address")
 	runner := sweepingRunner(t, func() *exec.Cmd {
-		return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
+		return exec.Command("/bin/sh", "-c", provenOnStop+`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 			`printf '{"phase":"refused","reason":"identity-mismatch"}\n' >&3; read -r reply <&4; echo released; exit 2`)
 	})
 	var output bytes.Buffer
@@ -892,7 +920,7 @@ func TestARunOnAnSSHPlacementHandsItsAdapterTheGeneratedConfiguration(t *testing
 		if at := slices.Index(arguments, "-i"); at >= 0 && at+1 < len(arguments) {
 			job = filepath.Dir(arguments[at+1])
 		}
-		return exec.Command("/bin/sh", "-c", `cp -p "$1/ssh_config" "$1/inventory.json" "$1/known_hosts" "$2/" || exit 9; `+
+		return exec.Command("/bin/sh", "-c", provenOnStop+`cp -p "$1/ssh_config" "$1/inventory.json" "$1/known_hosts" "$2/" || exit 9; `+
 			`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 			`printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3`, "sh", job, capture)
 	}
@@ -963,8 +991,8 @@ func retainTheOutput(result, authorization *os.File) {
 // lingerAfterClosingTheAcknowledgement closes its acknowledgement channel,
 // arms its termination handler, starts a descendant in its process group that
 // holds the result channel, and reports loaded. It then waits, as a supervisor
-// does: on termination it ends the descendant and exits 3; unsignaled, it exits
-// 3 when the descendant's sleep ends. The handler is armed before the record
+// does: on termination it ends the descendant and exits with the proven
+// status; unsignaled, it exits 3 when the descendant's sleep ends. The handler is armed before the record
 // is written, so no signal the runner sends after reading it can be missed.
 func lingerAfterClosingTheAcknowledgement(result, authorization *os.File) {
 	_ = authorization.Close()
@@ -986,6 +1014,7 @@ func lingerAfterClosingTheAcknowledgement(result, authorization *os.File) {
 	case <-terminated:
 		_ = member.Process.Kill()
 		<-exited
+		os.Exit(provenStatus)
 	case <-exited:
 	}
 	os.Exit(3)
@@ -1014,7 +1043,7 @@ func endHolder(t *testing.T, path string) {
 // delivers a trap during its wait.
 func TestAnAcknowledgementAfterAFailedExitKeepsThatExit(t *testing.T) {
 	shell := func(script string) func() *exec.Cmd {
-		return func() *exec.Cmd { return exec.Command("/bin/sh", "-c", script) }
+		return func() *exec.Cmd { return exec.Command("/bin/sh", "-c", provenOnStop+script) }
 	}
 	for _, check := range []struct {
 		name    string
@@ -1189,7 +1218,7 @@ func TestNativeErrorOnlyReachesAnOptedInCallersDiagnostic(t *testing.T) {
 func TestACompletedRunHandsItsWarningsOnce(t *testing.T) {
 	const completion = `{"evidence":{"absent":false},"outcome":"changed","phase":"completed","warnings":[{"code":"libvirt.network-shadowed","message":"route 10.0.0.0/8 via 192.0.2.1 covers 10.20.0.0/24"},{"code":"libvirt.network-shadowed","message":"m","object":{"kind":"InfraProvider","name":"lab"}}]}`
 	run := func(script string) ([][]operationstore.Warning, lifecycle.RunResult, error) {
-		runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", script) })
+		runner := sweepingRunner(t, func() *exec.Cmd { return exec.Command("/bin/sh", "-c", provenOnStop+script) })
 		var output bytes.Buffer
 		request := adapterRequest(t, &output)
 		var handed [][]operationstore.Warning
@@ -1213,7 +1242,7 @@ func TestACompletedRunHandsItsWarningsOnce(t *testing.T) {
 		t.Fatalf("a failed exit handed %+v (%v)", handed, err)
 	}
 	unregistered := strings.Replace(completion, `"libvirt.network-shadowed"`, `"substrate.unregistered"`, 1)
-	handed, _, err = run(`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + unregistered + `' >&3; exit 0`)
+	handed, _, err = run(`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; printf '%s\n' '` + unregistered + `' >&3; sleep 0.5 & wait; exit 0`)
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "runner.result-incomplete" || len(handed) != 0 {
 		t.Fatalf("an unregistered warning code reported %+v and handed %+v", reported, handed)
 	}

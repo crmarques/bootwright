@@ -105,7 +105,7 @@ func runControlledWave(t *testing.T, ctx context.Context, runner Runner, impleme
 		mu.Lock()
 		held = append(held, heldProcess{input, release, scratch})
 		mu.Unlock()
-		command := exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
+		command := exec.Command("/bin/sh", "-c", provenOnStop+`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 			`printf '{"group":"wait","phase":"group","status":"running"}\n' >&3; read -r release; `+
 			`printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3`)
 		command.Stdin = input

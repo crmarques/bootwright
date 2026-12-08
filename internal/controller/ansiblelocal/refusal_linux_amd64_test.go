@@ -62,10 +62,10 @@ func acknowledged(record string) string {
 	return `printf '` + record + `' >&3; read -r reply <&4; `
 }
 
-// afterTheExit has a descendant write records once the adapter is reaped, so
-// the runner reads the failed exit first.
+// afterTheExit has a descendant write records once the adapter has exited,
+// so the runner reads the failed exit first.
 func afterTheExit(records string) string {
-	return `adapter=$$; (exec >/dev/null 2>&1 4<&-; while kill -0 "$adapter" 2>/dev/null; do sleep 0.01; done; sleep 0.05; printf '` + records + `' >&3) & exec 3>&- 4<&-; exit 2`
+	return `adapter=$$; (exec >/dev/null 2>&1 4<&-; while read -r _ _ state _ < "/proc/$adapter/stat" && [ "$state" != Z ]; do sleep 0.01; done; sleep 0.05; printf '` + records + `' >&3) & exec 3>&- 4<&-; exit 2`
 }
 
 // A refused record names the class of what refused the adapter and the tool
@@ -148,6 +148,10 @@ func TestAClientInstallationAfterAnAcknowledgedToolStaysUnknown(t *testing.T) {
 	}
 }
 
+// provenOnStop ends a stopped shell adapter as a supervisor whose sweep
+// proved its tree ended; the shell must wait in a builtin for its trap to run.
+const provenOnStop = "trap 'exit 123' TERM; "
+
 // canceledRun runs script as the adapter and cancels the invocation when the
 // runner reports detail, or when it publishes the preparation if detail is
 // empty.
@@ -179,7 +183,7 @@ func canceledRun(t *testing.T, script, detail string, configure func(*capability
 // unknown.
 func TestACanceledInstallationBeforeItsContinueIsFailed(t *testing.T) {
 	f := newRefusalFixture(t)
-	result, err := canceledRun(t, f.handoff+acknowledged(f.toolPrepare)+`sleep 5; exit 2`, "", f.request)
+	result, err := canceledRun(t, provenOnStop+f.handoff+acknowledged(f.toolPrepare)+`sleep 5 & wait; exit 2`, "", f.request)
 	if !errors.Is(err, context.Canceled) || result.Outcome != "failed" || string(result.Evidence) != `{"intentRecorded":true,"postcondition":false}` {
 		t.Fatalf("the canceled run left %s %s with %v, want failed with its intent recorded", result.Outcome, result.Evidence, err)
 	}
@@ -187,7 +191,7 @@ func TestACanceledInstallationBeforeItsContinueIsFailed(t *testing.T) {
 
 func TestACanceledInstallationAfterItsContinueStaysUnknown(t *testing.T) {
 	f := newRefusalFixture(t)
-	result, err := canceledRun(t, f.handoff+acknowledged(f.toolPrepare)+acknowledged(`{"ack":"13579bdf2468ace0","phase":"continue"}\n`)+`sleep 0.2; exit 2`, "installing helm", f.request)
+	result, err := canceledRun(t, provenOnStop+f.handoff+acknowledged(f.toolPrepare)+acknowledged(`{"ack":"13579bdf2468ace0","phase":"continue"}\n`)+`sleep 0.2 & wait; exit 2`, "installing helm", f.request)
 	if !errors.Is(err, context.Canceled) || result.Outcome != "unknown" {
 		t.Fatalf("the canceled run left %s with %v, want unknown", result.Outcome, err)
 	}

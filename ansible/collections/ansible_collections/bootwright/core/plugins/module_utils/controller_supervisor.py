@@ -41,6 +41,12 @@ PLAYBOOK_PARENT_DEATH = signal.SIGUSR2
 # lock, so the runner reads this as an effect not proven ended, never canceled.
 UNPROVEN = 124
 
+# The status of a supervisor whose sweep proved its tree ended, and the only
+# end of a stopped supervisor the runner reads as proven. A supervisor killed
+# by a signal, such as the OOM killer's SIGKILL, mid-sweep proves nothing, so a
+# proven sweep never ends by signalling a group that holds itself.
+PROVEN = 123
+
 Supervision = collections.namedtuple("Supervision", "lifecycle tree_lock bound grace")
 
 
@@ -178,8 +184,6 @@ class System:
 
     getpid = staticmethod(os.getpid)
     getppid = staticmethod(os.getppid)
-    getpgrp = staticmethod(os.getpgrp)
-    killpg = staticmethod(os.killpg)
     parents = staticmethod(running_parents)
     monotonic = staticmethod(time.monotonic)
     sleep = staticmethod(time.sleep)
@@ -216,7 +220,7 @@ class System:
 
 
 def terminate(system, settings):
-    """End the whole owned tree, then this supervisor with its process group.
+    """End the whole owned tree, then this supervisor with its own status.
 
     Ansible workers move into sessions of their own, beyond a group kill, but a
     child subreaper inherits every orphan, so each descendant stays in this
@@ -225,8 +229,9 @@ def terminate(system, settings):
     no descendant runs and no process holds the tree lock, or the bound passes.
     A declared grace first sends every descendant SIGTERM and waits for it, so
     a step's last safe effect, such as a firmware cycle's ForceOff, is sent.
-    A sweep that passes its bound proves nothing ended: the supervisor exits
-    UNPROVEN and leaves its group to the runner.
+    Every other member of this process's group is a descendant, so a proven
+    sweep leaves none and exits PROVEN; a sweep that passes its bound proves
+    nothing ended and exits UNPROVEN. Either way the runner kills the group.
     """
     own = system.getpid()
     probe = system.release_tree(settings.tree_lock)
@@ -237,8 +242,7 @@ def terminate(system, settings):
         parents = system.parents()
         remaining = descendants(own, parents)
         if not remaining and system.tree_free(probe):
-            system.killpg(system.getpgrp(), signal.SIGKILL)
-            system.end(128 + signal.SIGKILL)
+            system.end(PROVEN)
             return
         for pid in sorted(remaining):
             system.kill(pid, signal.SIGKILL, parents[pid])
@@ -380,10 +384,19 @@ def main():
         except ChildProcessError:
             break
         if descendant == child:
-            status = os.waitstatus_to_exitcode(result)
-            if status < 0:
-                status = 128 - status
+            status = child_status(os.waitstatus_to_exitcode(result))
     os._exit(status)
+
+
+def child_status(code):
+    """The supervisor's own status for its playbook child's end.
+
+    A child killed by a signal reads 128 plus its number. PROVEN is only a
+    sweep's, so a child that exits with it reads as a plain failure.
+    """
+    if code < 0:
+        return 128 - code
+    return 1 if code == PROVEN else code
 
 
 if __name__ == "__main__":

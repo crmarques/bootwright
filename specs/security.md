@@ -368,11 +368,11 @@ ends, not the process. The adapter's supervisor, a child subreaper, arms the
 same signal for itself and then re-checks that its original parent still
 lives, because a parent that died first sends none. On that signal it kills
 every descendant, including an Ansible worker that moved into a session of its
-own, then its process group and itself. Its `ansible-playbook` child is also
+own, then exits. Its `ansible-playbook` child is also
 an orphan-reaping subreaper: before Ansible loads, it installs a dedicated
 parent-death handler, arms `SIGUSR2` and re-checks the supervisor's identity.
 When the supervisor is killed outright, the surviving child kills and reaps
-its own descendants, including session-isolated workers, then ends its group.
+its own descendants, including session-isolated workers, then exits.
 The dedicated signal is separate from Ansible's `SIGTERM`/`SIGINT` handlers.
 
 Every execute holds a tree lock of its own: an anonymous file the runner locks
@@ -388,14 +388,23 @@ request declares a stop grace, it sends every descendant `SIGTERM` and reaps
 for at most that grace, never on its parent's death; then it kills its
 descendants pass after pass, a thread-group leader that reads as a zombie while
 its other threads run included, until none runs and the tree lock is free, or
-the bound passes. Once it proved the tree ended it kills its process group and
-itself; past the bound it exits with status 124 instead, and the run ends
-`runner.stop-unproved`, of certainty `unproved`, never canceled
-(`TestAStopWhoseTreeEndIsUnprovenRecordsNoCancellation`). The runner kills
-the process group once the adapter exits, without waiting for a descendant
-that holds its output, or at a backstop past the supervisor's bound, whichever
-comes first, the backstop counting the declared grace; a backstop kill proves
-no end either. The drain only bounds what it reads after the exit. A group kill
+the bound passes. Once it proved the tree ended it exits with a status of its
+own, 123, and signals no group that holds itself; past the bound it exits with
+status 124. A stopped run reads only that proven status as its tree's end: past
+the bound, or ended any other way after the runner signaled it, a kill by the
+OOM killer included, the run ends `runner.stop-unproved`, of certainty
+`unproved`, never canceled
+(`TestAStopWhoseTreeEndIsUnprovenRecordsNoCancellation`,
+`TestOnlyTheProvenStatusEndsAStoppedRunCanceled`). The runner reads the
+adapter's exit without reaping it and kills the process group before the reap,
+without waiting for a descendant that holds its output, or at a backstop past
+the supervisor's bound, whichever comes first, the backstop counting the
+declared grace; a backstop kill proves no end either. An adapter that exits
+before any stop stays unreaped, so its group ID names no other group, until its
+result channel is read to its end or the drain passes; a stop meanwhile kills
+the group, reaps the adapter and proves the group empty, and an adapter a
+signal ended proves nothing (`TestAStopAfterAnUnstoppedExitKillsTheGroup`).
+The drain only bounds what it reads after the exit and never kills. A group kill
 alone never reaches a worker in a session of its own, and sent first it would
 end the supervisor before its handler ran. This ends every process of a
 lifecycle run on the controller, or the run says it did not. A worker a run started on a

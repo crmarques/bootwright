@@ -47,7 +47,7 @@ func leaveAnOrphan(result, authorization *os.File) {
 
 // completing speaks the protocol and completes, holding nothing afterwards.
 func completing() *exec.Cmd {
-	return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
+	return exec.Command("/bin/sh", "-c", provenOnStop+`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 		`printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3`)
 }
 
@@ -527,7 +527,7 @@ func TestAnInvocationKeepsAJobWhoseLockWasReplaced(t *testing.T) {
 	runner := sweepingRunner(t, completing)
 	runner.command = func(_ string, arguments ...string) *exec.Cmd {
 		job := filepath.Dir(arguments[slices.Index(arguments, "-i")+1])
-		return exec.Command("/bin/sh", "-c", `printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
+		return exec.Command("/bin/sh", "-c", provenOnStop+`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
 			`rm "$1/lock" && (umask 077 && : >"$1/lock") && `+
 			`printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3`, "adapter", job)
 	}

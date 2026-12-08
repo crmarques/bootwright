@@ -79,7 +79,7 @@ func TestNoAcknowledgementIsWrittenOnceTheRunIsCanceled(t *testing.T) {
 			reply := filepath.Join(t.TempDir(), "reply")
 			script := `setsid sh -c 'printf "{\"ack\":\"0123456789abcdef\",\"phase\":\"loaded\"}\n" >&3; exec 3>&-; ` +
 				`if read -r line <&4; then printf "%s" "$line"; else printf EOF; fi > "$0.partial"; mv "$0.partial" "$0"' '` + reply + `' </dev/null >/dev/null 2>&1 & ` +
-				`exec 3>&- 4<&-; wait`
+				`exec 3>&- 4<&-; trap 'exit ` + strconv.Itoa(terminationProven) + `' TERM; wait`
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			invocation := Invocation{
@@ -223,7 +223,7 @@ const loadedRecord = `printf '%s\n' '{"ack":"0123456789abcdef","phase":"loaded"}
 // A descendant holding the adapter's output delays Wait by the drain, never
 // the group kill: the group dies once the adapter exits.
 func TestAGroupKillIsNotDelayedByADescendantHoldingOutput(t *testing.T) {
-	script := `sleep 30 & trap 'exit 0' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
+	script := `sleep 30 & trap 'exit ` + strconv.Itoa(terminationProven) + `' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
 	ending, took := stoppedRun(t, script, 10*time.Second, &bytes.Buffer{})
 	if ending.Kind != Canceled || took > 5*time.Second {
 		t.Fatalf("the stopped run ended %+v after %v, want canceled well before the 10s drain", ending, took)
@@ -234,7 +234,7 @@ func TestAGroupKillIsNotDelayedByADescendantHoldingOutput(t *testing.T) {
 // group: only its exit or the backstop past its own ceiling ends the group.
 func TestASupervisorStillSweepingIsNotKilledAtTheDrain(t *testing.T) {
 	mark := filepath.Join(t.TempDir(), "swept")
-	script := `trap 'sleep 1; : > ` + mark + `; exit 0' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
+	script := `trap 'sleep 1; : > ` + mark + `; exit ` + strconv.Itoa(terminationProven) + `' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
 	if ending, _ := stoppedRun(t, script, 200*time.Millisecond, nil); ending.Kind != Canceled {
 		t.Fatalf("the stopped run ended %+v, want canceled", ending)
 	}
@@ -261,26 +261,66 @@ func TestASupervisorThatCannotProveItsTreeEndedEndsUnended(t *testing.T) {
 	if ending, _ := stoppedRun(t, script, 200*time.Millisecond, nil); ending.Kind != Unended {
 		t.Fatalf("the stopped run ended %+v, want unended", ending)
 	}
-	script = `trap 'exit 0' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
+	script = `trap 'exit ` + strconv.Itoa(terminationProven) + `' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
 	if ending, _ := stoppedRun(t, script, 200*time.Millisecond, nil); ending.Kind != Canceled {
 		t.Fatalf("a stop the supervisor proved ended %+v, want canceled", ending)
 	}
 }
 
-// The status the runner reads as an unproven end is the one the supervisor
-// exits with.
-func TestTheUnprovenStatusIsTheSupervisors(t *testing.T) {
+// Only the supervisor's proven status proves a stopped tree ended. A
+// supervisor killed mid-sweep, such as by the OOM killer, or one that ends any
+// other way once signaled, may leave workers of its own sessions running.
+func TestOnlyTheProvenStatusEndsAStoppedRunCanceled(t *testing.T) {
+	for _, trap := range []string{`kill -KILL $$`, `exit 0`, `exit 1`} {
+		script := `trap '` + trap + `' TERM; ` + loadedRecord + `while :; do sleep 0.05; done`
+		if ending, _ := stoppedRun(t, script, 200*time.Millisecond, nil); ending.Kind != Unended {
+			t.Fatalf("a supervisor that ran %q on its stop ended %+v, want unended", trap, ending)
+		}
+	}
+}
+
+// The statuses the runner reads as a proven or unproven end are the ones the
+// supervisor exits with.
+func TestTheEndStatusesAreTheSupervisors(t *testing.T) {
 	source, err := os.ReadFile("../../ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/controller_supervisor.py")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "\nUNPROVEN = " + strconv.Itoa(terminationUnproven) + "\n"; !strings.Contains(string(source), want) {
-		t.Fatalf("the supervisor does not declare %q", strings.TrimSpace(want))
+	for name, status := range map[string]int{"UNPROVEN": terminationUnproven, "PROVEN": terminationProven} {
+		if want := "\n" + name + " = " + strconv.Itoa(status) + "\n"; !strings.Contains(string(source), want) {
+			t.Fatalf("the supervisor does not declare %q", strings.TrimSpace(want))
+		}
 	}
 }
 
 // Every adapter process inherits the execute's own tree lock at its declared
 // descriptor.
+// The adapter's end is read before its reap, so a status or signal read
+// wrong would prove a stopped tree ended or hide a failed exit.
+func TestTheAdaptersEndIsReadBeforeItsReap(t *testing.T) {
+	for _, check := range []struct {
+		script string
+		want   leaderExit
+	}{
+		{"exit 0", leaderExit{known: true}},
+		{"exit 123", leaderExit{status: terminationProven, known: true}},
+		{"exit 255", leaderExit{status: 255, known: true}},
+		{"kill -KILL $$", leaderExit{signal: syscall.SIGKILL, known: true}},
+		{"kill -TERM $$", leaderExit{signal: syscall.SIGTERM, known: true}},
+	} {
+		command := exec.Command("/bin/sh", "-c", check.script)
+		if err := command.Start(); err != nil {
+			t.Fatal(err)
+		}
+		exited := make(chan leaderExit, 1)
+		observeExit(command.Process.Pid, exited)
+		if got := <-exited; got != check.want {
+			t.Fatalf("%q read as %+v, want %+v", check.script, got, check.want)
+		}
+		_ = command.Wait()
+	}
+}
+
 func TestTheAdapterInheritsItsTreeLock(t *testing.T) {
 	output := &bytes.Buffer{}
 	invocation := shellAdapter(t, `readlink /proc/self/fd/`+strconv.Itoa(treeLockDescriptor))
@@ -291,30 +331,49 @@ func TestTheAdapterInheritsItsTreeLock(t *testing.T) {
 	}
 }
 
-// The runner kills only a group whose leader it has not reaped: once the
-// adapter is reaped its process group ID may name another group, so a stop
-// that arrives after the reap signals no group.
-func TestAStopAfterTheAdapterIsReapedSignalsNoGroup(t *testing.T) {
-	pidFile := filepath.Join(t.TempDir(), "pid")
-	script := `sleep 30 & echo $! > ` + pidFile + `; exit 0`
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	invocation := Invocation{
-		Program: "/bin/sh", Automation: t.TempDir(), StopOnBreach: true, Admission: Lifecycle,
-		Command: func(string, ...string) *exec.Cmd { return exec.Command("/bin/sh", "-c", script) },
-	}
-	time.AfterFunc(time.Second, cancel)
-	Run(ctx, invocation, stoppingJudge{cancel: cancel, drain: 3 * time.Second})
-	data, err := os.ReadFile(pidFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer syscall.Kill(pid, syscall.SIGKILL)
-	if err := syscall.Kill(pid, 0); err != nil {
-		t.Fatalf("a stop after the adapter was reaped signaled its group: %v", err)
+// An adapter that exits on its own is kept unreaped, so its process group ID
+// names no other group, until the run decides whether to stop it. A stop then
+// kills the group, reaps the adapter and reads the run canceled only once the
+// group is proven empty. An adapter that died by a signal proves nothing.
+func TestAStopAfterAnUnstoppedExitKillsTheGroup(t *testing.T) {
+	for _, check := range []struct {
+		name, exit string
+		want       Kind
+	}{
+		{"an exit", "exit 0", Canceled},
+		{"a signal", "kill -KILL $$", Unended},
+	} {
+		t.Run(check.name, func(t *testing.T) {
+			pidFile := filepath.Join(t.TempDir(), "pid")
+			script := `sleep 30 & echo $! > ` + pidFile + `; ` + check.exit
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			invocation := Invocation{
+				Program: "/bin/sh", Automation: t.TempDir(), StopOnBreach: true, Admission: Lifecycle,
+				Command: func(string, ...string) *exec.Cmd { return exec.Command("/bin/sh", "-c", script) },
+			}
+			time.AfterFunc(time.Second, cancel)
+			ending := Run(ctx, invocation, stoppingJudge{cancel: cancel, drain: 3 * time.Second})
+			data, err := os.ReadFile(pidFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer syscall.Kill(pid, syscall.SIGKILL)
+			if ending.Kind != check.want {
+				t.Fatalf("the stop after the adapter ran %q ended %+v, want %v", check.exit, ending, check.want)
+			}
+			// A killed process stays a zombie until its new parent reaps it.
+			deadline := time.Now().Add(5 * time.Second)
+			for !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+				if time.Now().After(deadline) {
+					t.Fatalf("a stop after the adapter ran %q left its group's process running", check.exit)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
 	}
 }
