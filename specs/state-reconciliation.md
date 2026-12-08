@@ -5278,7 +5278,9 @@ needs it on; a Machine is left as found on every exit (OD55, D306).
   that reads off has its intent closed once the operation registers; an intent
   whose Machine the records no longer identify refuses the same stop, naming
   the orphan-acknowledged context deletion. A destroy whose frozen relaxations
-  abandon a Machine closes its intent without reading or driving it. Day-2
+  abandon a Machine closes its intent without reading or driving it, in a
+  fresh flow as in a continuation
+  (`TestAFreshDestroyThatAbandonsAMachineClosesItsIntent`). Day-2
   `machine start` and `machine stop` never write intents.
 
 The intent record is one root file of the operation area, never an operation

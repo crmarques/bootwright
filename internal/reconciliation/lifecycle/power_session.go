@@ -91,7 +91,7 @@ func (s engine) openPowerSessions(ctx context.Context, run invocation, decided o
 	for _, intent := range recorded.Intents {
 		proved := slices.ContainsFunc(decided.entry, func(block reconciliation.Block) bool { return block.Object == intent.Machine })
 		switch {
-		case fresh && proved, !fresh && slices.Contains(abandoned[intent.Machine], Abandon):
+		case slices.Contains(abandoned[intent.Machine], Abandon), fresh && proved:
 			continue
 		case fresh:
 			sessions.foreign[intent.Machine] = true
