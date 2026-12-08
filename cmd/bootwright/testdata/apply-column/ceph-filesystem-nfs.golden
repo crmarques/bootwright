@@ -1,0 +1,66 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block ceph-image-ceph-lab entry running
+block dns-lab-dns entry running
+block ntp-lab-ntp entry running
+block proxy-lab-proxy entry running
+block substrate-host-lab-libvirt entry running
+block machine-rhel-01 entry off
+  placement rhel-01
+  reach rhel-01
+block machine-rhel-02 entry off
+  placement rhel-02
+  reach rhel-02
+block machine-rhel-03 entry off
+  placement rhel-03
+  reach rhel-03
+block os-package-tree-rhel-9-8 entry running
+block os-install-rhel-01 entry off
+  placement rhel-01
+  reach rhel-01
+block os-install-rhel-02 entry off
+  placement rhel-02
+  reach rhel-02
+block os-install-rhel-03 entry off
+  placement rhel-03
+  reach rhel-03
+block ceph-host-ceph-lab-rhel-01 entry running
+  placement rhel-01
+  reach rhel-01
+block ceph-host-ceph-lab-rhel-02 entry running
+  placement rhel-02
+  reach rhel-02
+block ceph-host-ceph-lab-rhel-03 entry running
+  placement rhel-03
+  reach rhel-03
+block ceph-cluster-ceph-lab entry running
+  placement rhel-01 rhel-02 rhel-03
+  reach rhel-01 rhel-02 rhel-03
+block ceph-pool-cephfs-data entry running
+  placement rhel-01 rhel-02 rhel-03
+  reach rhel-01 rhel-02 rhel-03
+block ceph-pool-cephfs-metadata entry running
+  placement rhel-01 rhel-02 rhel-03
+  reach rhel-01 rhel-02 rhel-03
+block ceph-settings-ceph-lab entry running
+  placement rhel-01 rhel-02 rhel-03
+  reach rhel-01 rhel-02 rhel-03
+block ceph-filesystem-files entry running
+  placement rhel-01 rhel-02 rhel-03
+  reach rhel-01 rhel-02 rhel-03
+block ceph-service-ceph-lab-crash entry running
+  placement rhel-01 rhel-02 rhel-03
+  reach rhel-01 rhel-02 rhel-03
+block ceph-service-ceph-lab-nfs-shares entry running
+  placement rhel-01 rhel-02 rhel-03
+  reach rhel-01 rhel-02 rhel-03
+block ceph-nfs-export-files-root entry running
+  placement rhel-01 rhel-02 rhel-03
+  reach rhel-01 rhel-02 rhel-03
+block ceph-subvolume-docs entry running
+  placement rhel-01 rhel-02 rhel-03
+  reach rhel-01 rhel-02 rhel-03
+block ceph-nfs-export-docs entry running
+  placement rhel-01 rhel-02 rhel-03
+  reach rhel-01 rhel-02 rhel-03

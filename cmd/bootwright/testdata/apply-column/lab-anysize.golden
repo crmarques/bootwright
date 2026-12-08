@@ -1,0 +1,41 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block dns-lab-dns entry running
+block ntp-lab-ntp entry running
+block proxy-lab-proxy entry running
+block substrate-host-lab-libvirt entry running
+block cluster-media-anysize entry off
+block machine-anysize-01 entry off
+  placement anysize-01
+  reach anysize-01
+block machine-anysize-02 entry off
+  placement anysize-02
+  reach anysize-02
+block machine-anysize-03 entry off
+  placement anysize-03
+  reach anysize-03
+block machine-anysize-04 entry off
+  placement anysize-04
+  reach anysize-04
+block machine-anysize-05 entry off
+  placement anysize-05
+  reach anysize-05
+block machine-anysize-06 entry off
+  placement anysize-06
+  reach anysize-06
+block machine-anysize-07 entry off
+  placement anysize-07
+  reach anysize-07
+block machine-anysize-08 entry off
+  placement anysize-08
+  reach anysize-08
+block machine-anysize-09 entry off
+  placement anysize-09
+  reach anysize-09
+block machine-anysize-10 entry off
+  placement anysize-10
+  reach anysize-10
+block cluster-install-anysize entry off
+  placement anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  reach anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10

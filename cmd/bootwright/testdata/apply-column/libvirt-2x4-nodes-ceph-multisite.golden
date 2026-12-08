@@ -1,0 +1,190 @@
+# placement and reach
+block controller-prerequisites entry running
+block ceph-image-primary entry running
+block ceph-image-secondary entry running
+block substrate-host-lab-libvirt entry running
+block artifact-server-lab-artifacts entry running
+block dns-lab-dns entry running
+block machine-client entry off
+  placement client
+  reach client
+block machine-primary-01 entry off
+  placement primary-01
+  reach primary-01
+block machine-primary-02 entry off
+  placement primary-02
+  reach primary-02
+block machine-primary-03 entry off
+  placement primary-03
+  reach primary-03
+block machine-primary-04 entry off
+  placement primary-04
+  reach primary-04
+block machine-secondary-01 entry off
+  placement secondary-01
+  reach secondary-01
+block machine-secondary-02 entry off
+  placement secondary-02
+  reach secondary-02
+block machine-secondary-03 entry off
+  placement secondary-03
+  reach secondary-03
+block machine-secondary-04 entry off
+  placement secondary-04
+  reach secondary-04
+block ntp-lab-ntp entry running
+block proxy-lab-proxy entry running
+block os-package-tree-rhel-9-8 entry running
+block os-install-client entry off
+  placement client
+  reach client
+block os-install-primary-01 entry off
+  placement primary-01
+  reach primary-01
+block os-install-primary-02 entry off
+  placement primary-02
+  reach primary-02
+block os-install-primary-03 entry off
+  placement primary-03
+  reach primary-03
+block os-install-primary-04 entry off
+  placement primary-04
+  reach primary-04
+block os-install-secondary-01 entry off
+  placement secondary-01
+  reach secondary-01
+block os-install-secondary-02 entry off
+  placement secondary-02
+  reach secondary-02
+block os-install-secondary-03 entry off
+  placement secondary-03
+  reach secondary-03
+block os-install-secondary-04 entry off
+  placement secondary-04
+  reach secondary-04
+block ceph-host-primary-primary-01 entry running
+  placement primary-01
+  reach primary-01
+block ceph-host-primary-primary-02 entry running
+  placement primary-02
+  reach primary-02
+block ceph-host-primary-primary-03 entry running
+  placement primary-03
+  reach primary-03
+block ceph-host-primary-primary-04 entry running
+  placement primary-04
+  reach primary-04
+block ceph-host-secondary-secondary-01 entry running
+  placement secondary-01
+  reach secondary-01
+block ceph-host-secondary-secondary-02 entry running
+  placement secondary-02
+  reach secondary-02
+block ceph-host-secondary-secondary-03 entry running
+  placement secondary-03
+  reach secondary-03
+block ceph-host-secondary-secondary-04 entry running
+  placement secondary-04
+  reach secondary-04
+block ceph-cluster-primary entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-cluster-secondary entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-primary-objects-pool-buckets-data entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-buckets-index entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-buckets-non-ec entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-control entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-dedup entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-log entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-meta entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-primary-objects-pool-otp entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-secondary-objects-pool-buckets-data entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-buckets-index entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-buckets-non-ec entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-control entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-dedup entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-log entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-meta entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-secondary-objects-pool-otp entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-pool-primary-data entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-pool-primary-metadata entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-pool-primary-volumes entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-pool-secondary-data entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-pool-secondary-metadata entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-pool-secondary-volumes entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-service-primary-crash entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-service-primary-rbd-mirror entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-service-secondary-crash entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-service-secondary-rbd-mirror entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-filesystem-primary-files entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-filesystem-secondary-files entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-gateway-primary-objects entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-gateway-secondary-objects entry running
+  placement secondary-01 secondary-02 secondary-03 secondary-04
+  reach secondary-01 secondary-02 secondary-03 secondary-04
+block ceph-rbd-replicated-disk entry running
+  placement primary-01 primary-02 primary-03 primary-04
+  reach primary-01 primary-02 primary-03 primary-04
+block ceph-replication-volumes-to-secondary entry running
+  placement primary-01 primary-02 primary-03 primary-04 secondary-01 secondary-02 secondary-03 secondary-04
+  reach primary-01 primary-02 primary-03 primary-04 secondary-01 secondary-02 secondary-03 secondary-04

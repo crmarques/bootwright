@@ -1,0 +1,36 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block dns-lab-dns entry running
+block ntp-lab-ntp entry running
+block proxy-lab-proxy entry running
+block substrate-host-lab-libvirt entry running
+block machine-rhel-01 entry off
+  placement rhel-01
+  reach rhel-01
+block machine-rhel-fw entry off
+  placement rhel-fw
+  reach rhel-fw
+block os-package-tree-rhel-9-8 entry running
+block os-package-tree-rhel-9-8-firewall entry running
+block os-install-rhel-01 entry off
+  placement rhel-01
+  reach rhel-01
+block os-install-rhel-fw entry off
+  placement rhel-fw
+  reach rhel-fw
+block os-firewall-rhel-fw entry running
+  placement rhel-fw
+  reach rhel-fw
+block dns-rhel-fw-dns entry running
+  placement rhel-fw
+  reach rhel-fw
+block ntp-rhel-fw-ntp entry running
+  placement rhel-fw
+  reach rhel-fw
+block proxy-rhel-fw-proxy entry running
+  placement rhel-fw
+  reach rhel-fw
+block registry-lab-mirror entry running
+  placement rhel-fw
+  reach rhel-fw

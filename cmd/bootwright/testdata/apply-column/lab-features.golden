@@ -1,0 +1,20 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block dns-lab-dns entry running
+block ntp-lab-ntp entry running
+block proxy-lab-proxy entry running
+block substrate-host-lab-libvirt entry running
+block cluster-media-features entry off
+block machine-features-01 entry off
+  placement features-01
+  reach features-01
+block machine-features-02 entry off
+  placement features-02
+  reach features-02
+block machine-features-03 entry off
+  placement features-03
+  reach features-03
+block cluster-install-features entry off
+  placement features-01 features-02 features-03
+  reach features-01 features-02 features-03

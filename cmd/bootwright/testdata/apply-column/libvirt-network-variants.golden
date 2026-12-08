@@ -1,0 +1,26 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block dns-lab-dns entry running
+block ntp-lab-ntp entry running
+block proxy-lab-proxy entry running
+block substrate-host-lab-libvirt entry running
+block machine-nv-bond entry off
+  placement nv-bond
+  reach nv-bond
+block machine-nv-vlan entry off
+  placement nv-vlan
+  reach nv-vlan
+block machine-nv-vlan-bond entry off
+  placement nv-vlan-bond
+  reach nv-vlan-bond
+block os-package-tree-rhel-9-8 entry running
+block os-install-nv-bond entry off
+  placement nv-bond
+  reach nv-bond
+block os-install-nv-vlan entry off
+  placement nv-vlan
+  reach nv-vlan
+block os-install-nv-vlan-bond entry off
+  placement nv-vlan-bond
+  reach nv-vlan-bond

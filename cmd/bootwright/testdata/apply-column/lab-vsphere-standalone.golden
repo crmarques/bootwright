@@ -1,0 +1,16 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block machine-rhel-clone entry off
+  placement rhel-clone
+  reach rhel-clone
+block machine-rhel-iso entry off
+  placement rhel-iso
+  reach rhel-iso
+block os-install-rhel-clone entry off
+  placement rhel-clone
+  reach rhel-clone
+block os-package-tree-rhel-iso-profile entry running
+block os-install-rhel-iso entry off
+  placement rhel-iso
+  reach rhel-iso

@@ -1,0 +1,14 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block dns-lab-dns entry running
+block ntp-lab-ntp entry running
+block proxy-lab-proxy entry running
+block substrate-host-lab-libvirt entry running
+block cluster-media-sno entry off
+block machine-sno-01 entry off
+  placement sno-01
+  reach sno-01
+block cluster-install-sno entry off
+  placement sno-01
+  reach sno-01

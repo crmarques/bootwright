@@ -1,0 +1,25 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block dns-lab-dns entry running
+block machine-physical-01 entry off
+  placement physical-01
+  reach physical-01
+block machine-physical-02 entry off
+  placement physical-02
+  reach physical-02
+block machine-physical-03 entry off
+  placement physical-03
+  reach physical-03
+block machine-physical-04 entry off
+  placement physical-04
+  reach physical-04
+block machine-physical-05 entry off
+  placement physical-05
+  reach physical-05
+block ntp-lab-ntp entry running
+block proxy-lab-proxy entry running
+block cluster-media-physical entry off
+block cluster-install-physical entry off
+  placement physical-01 physical-02 physical-03 physical-04 physical-05
+  reach physical-01 physical-02 physical-03 physical-04 physical-05

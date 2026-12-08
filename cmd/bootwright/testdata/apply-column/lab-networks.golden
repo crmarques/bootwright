@@ -1,0 +1,35 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block dns-lab-dns entry running
+block ntp-lab-ntp entry running
+block proxy-lab-proxy entry running
+block substrate-host-lab-libvirt entry running
+block cluster-media-networks entry off
+block machine-networks-01 entry off
+  placement networks-01
+  reach networks-01
+block machine-networks-02 entry off
+  placement networks-02
+  reach networks-02
+block machine-networks-03 entry off
+  placement networks-03
+  reach networks-03
+block machine-networks-04 entry off
+  placement networks-04
+  reach networks-04
+block machine-networks-05 entry off
+  placement networks-05
+  reach networks-05
+block cluster-install-networks entry off
+  placement networks-01 networks-02 networks-03 networks-04 networks-05
+  reach networks-01 networks-02 networks-03 networks-04 networks-05
+block addon-metallb-networks entry running
+  placement networks-01 networks-02 networks-03 networks-04 networks-05
+  reach networks-01 networks-02 networks-03 networks-04 networks-05
+block addon-nmstate-networks entry running
+  placement networks-01 networks-02 networks-03 networks-04 networks-05
+  reach networks-01 networks-02 networks-03 networks-04 networks-05
+block cluster-network-networks entry running
+  placement networks-01 networks-02 networks-03 networks-04 networks-05
+  reach networks-01 networks-02 networks-03 networks-04 networks-05

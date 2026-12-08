@@ -1,0 +1,45 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block cluster-media-child entry off
+block dns-lab-dns entry running
+block ntp-lab-ntp entry running
+block proxy-lab-proxy entry running
+block substrate-host-lab-libvirt entry running
+block cluster-media-host entry off
+block machine-host-01 entry off
+  placement host-01
+  reach host-01
+block machine-host-02 entry off
+  placement host-02
+  reach host-02
+block machine-host-03 entry off
+  placement host-03
+  reach host-03
+block cluster-install-host entry off
+  placement host-01 host-02 host-03
+  reach host-01 host-02 host-03
+block addon-kubevirt-host entry running
+  placement host-01 host-02 host-03
+  reach host-01 host-02 host-03
+block addon-nmstate-host entry running
+  placement host-01 host-02 host-03
+  reach host-01 host-02 host-03
+block cluster-network-host entry running
+  placement host-01 host-02 host-03
+  reach host-01 host-02 host-03
+block substrate-host-lab-kubevirt-nested entry running
+  placement host-01 host-02 host-03
+  reach host-01 host-02 host-03
+block machine-child-01 entry off
+  placement child-01 host-01 host-02 host-03
+  reach child-01 host-01 host-02 host-03
+block machine-child-02 entry off
+  placement child-02 host-01 host-02 host-03
+  reach child-02 host-01 host-02 host-03
+block machine-child-03 entry off
+  placement child-03 host-01 host-02 host-03
+  reach child-03 host-01 host-02 host-03
+block cluster-install-child entry off
+  placement child-01 child-02 child-03
+  reach child-01 child-02 child-03 host-01 host-02 host-03

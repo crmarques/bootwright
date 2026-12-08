@@ -1,0 +1,24 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block dns-lab-dns entry running
+block machine-hardware-witness entry running
+  placement witness
+  reach witness
+block ntp-lab-ntp entry running
+block proxy-lab-proxy entry running
+block substrate-host-lab-libvirt entry running
+block machine-rhel-01 entry off
+  placement rhel-01
+  reach rhel-01
+block os-hostname-witness entry running
+  placement witness
+  reach witness
+block os-package-tree-rhel-9-8 entry running
+block os-package-tree-rhel-9-8-dvd entry running
+block os-install-rhel-01 entry off
+  placement rhel-01
+  reach rhel-01
+block os-update-witness entry running
+  placement witness
+  reach witness

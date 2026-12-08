@@ -1,0 +1,26 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block dns-lab-dns entry running
+block ntp-lab-ntp entry running
+block proxy-lab-proxy entry running
+block substrate-host-lab-libvirt entry running
+block cluster-media-compact entry off
+block machine-compact-01 entry off
+  placement compact-01
+  reach compact-01
+block machine-compact-02 entry off
+  placement compact-02
+  reach compact-02
+block machine-compact-03 entry off
+  placement compact-03
+  reach compact-03
+block cluster-install-compact entry off
+  placement compact-01 compact-02 compact-03
+  reach compact-01 compact-02 compact-03
+block addon-acm-compact entry running
+  placement compact-01 compact-02 compact-03
+  reach compact-01 compact-02 compact-03
+block addon-gitops-compact entry running
+  placement compact-01 compact-02 compact-03
+  reach compact-01 compact-02 compact-03

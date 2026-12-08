@@ -1,0 +1,137 @@
+# placement and reach
+block os-firewall-prepare-controller entry running
+  placement controller
+  reach controller
+block os-firewall-controller entry running
+  placement controller
+  reach controller
+block controller-prerequisites entry running
+  placement controller
+  reach controller
+block artifact-server-artifact-server entry running
+  placement controller
+  reach controller
+block ceph-image-ceph-shape entry running
+block machine-ceph-dc1-01 entry off
+  placement ceph-dc1-01
+  reach ceph-dc1-01
+block machine-ceph-dc1-02 entry off
+  placement ceph-dc1-02
+  reach ceph-dc1-02
+block machine-ceph-dc2-01 entry off
+  placement ceph-dc2-01
+  reach ceph-dc2-01
+block machine-ceph-dc2-02 entry off
+  placement ceph-dc2-02
+  reach ceph-dc2-02
+block machine-hardware-ceph-dc3-arbiter entry running
+  placement ceph-dc3-arbiter
+  reach ceph-dc3-arbiter
+block os-firewall-prepare-ceph-dc3-arbiter entry running
+  placement ceph-dc3-arbiter
+  reach ceph-dc3-arbiter
+block ceph-erase-ceph-shape entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+block os-firewall-ceph-dc3-arbiter entry running
+  placement ceph-dc3-arbiter
+  reach ceph-dc3-arbiter
+block os-hostname-ceph-dc3-arbiter entry running
+  placement ceph-dc3-arbiter
+  reach ceph-dc3-arbiter
+block os-registration-ceph-dc3-arbiter entry running
+  placement ceph-dc3-arbiter
+  reach ceph-dc3-arbiter
+block physical-erase-ceph-dc1-01 entry off
+  placement ceph-dc1-01
+  reach ceph-dc1-01
+block physical-erase-ceph-dc1-02 entry off
+  placement ceph-dc1-02
+  reach ceph-dc1-02
+block physical-erase-ceph-dc2-01 entry off
+  placement ceph-dc2-01
+  reach ceph-dc2-01
+block physical-erase-ceph-dc2-02 entry off
+  placement ceph-dc2-02
+  reach ceph-dc2-02
+block os-install-ceph-dc1-01 entry off
+  placement ceph-dc1-01
+  reach ceph-dc1-01
+block os-install-ceph-dc1-02 entry off
+  placement ceph-dc1-02
+  reach ceph-dc1-02
+block os-install-ceph-dc2-01 entry off
+  placement ceph-dc2-01
+  reach ceph-dc2-01
+block os-install-ceph-dc2-02 entry off
+  placement ceph-dc2-02
+  reach ceph-dc2-02
+block os-time-ceph-dc3-arbiter entry running
+  placement ceph-dc3-arbiter
+  reach ceph-dc3-arbiter
+block os-firewall-ceph-dc1-01 entry running
+  placement ceph-dc1-01
+  reach ceph-dc1-01
+block os-firewall-ceph-dc1-02 entry running
+  placement ceph-dc1-02
+  reach ceph-dc1-02
+block os-firewall-ceph-dc2-01 entry running
+  placement ceph-dc2-01
+  reach ceph-dc2-01
+block os-firewall-ceph-dc2-02 entry running
+  placement ceph-dc2-02
+  reach ceph-dc2-02
+block os-update-ceph-dc3-arbiter entry running
+  placement ceph-dc3-arbiter
+  reach ceph-dc3-arbiter
+block ceph-host-ceph-shape-ceph-dc1-01 entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+block ceph-host-ceph-shape-ceph-dc1-02 entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+block ceph-host-ceph-shape-ceph-dc2-01 entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+block ceph-host-ceph-shape-ceph-dc2-02 entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
+block ceph-host-ceph-shape-ceph-dc3-arbiter entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block ceph-cluster-ceph-shape entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block ceph-pool-cephfs-data entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block ceph-pool-cephfs-metadata entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block ceph-pool-fdf-ocp-east-rbd entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block ceph-pool-rbd entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block ceph-settings-ceph-shape entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block ceph-filesystem-cephfs entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block ceph-service-ceph-shape-crash entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block ceph-service-ceph-shape-monitoring entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block ceph-service-ceph-shape-mgmt-gateway entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block ceph-consumer-fdf-ocp-east entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+block ceph-signon-ceph-shape entry running
+  placement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  reach ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter

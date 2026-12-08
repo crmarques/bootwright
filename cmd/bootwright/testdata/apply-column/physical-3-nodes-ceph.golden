@@ -1,0 +1,76 @@
+# placement and reach
+block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
+block ceph-image-ceph-lab entry running
+block dns-lab-dns entry running
+block machine-metal-01 entry off
+  placement metal-01
+  reach metal-01
+block machine-metal-02 entry off
+  placement metal-02
+  reach metal-02
+block machine-metal-03 entry off
+  placement metal-03
+  reach metal-03
+block ntp-lab-ntp entry running
+block ceph-erase-ceph-lab entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block os-package-tree-rhel-9-8 entry running
+block physical-erase-metal-01 entry off
+  placement metal-01
+  reach metal-01
+block physical-erase-metal-02 entry off
+  placement metal-02
+  reach metal-02
+block physical-erase-metal-03 entry off
+  placement metal-03
+  reach metal-03
+block os-install-metal-01 entry off
+  placement metal-01
+  reach metal-01
+block os-install-metal-02 entry off
+  placement metal-02
+  reach metal-02
+block os-install-metal-03 entry off
+  placement metal-03
+  reach metal-03
+block ceph-host-ceph-lab-metal-01 entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block ceph-host-ceph-lab-metal-02 entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block ceph-host-ceph-lab-metal-03 entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block ceph-cluster-ceph-lab entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block ceph-policy-ssd-hosts entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block ceph-pool-cephfs-data entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block ceph-pool-cephfs-metadata entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block ceph-pool-rbd-data entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block ceph-service-ceph-lab-crash entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block ceph-client-rbd-canary entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block ceph-filesystem-files entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block ceph-rbd-rbd-disk entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03
+block ceph-subvolume-docs entry running
+  placement metal-01 metal-02 metal-03
+  reach metal-01 metal-02 metal-03

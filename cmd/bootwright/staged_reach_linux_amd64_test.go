@@ -86,6 +86,33 @@ func TestPlacementAndReachMatchTheirGolden(t *testing.T) {
 	}
 }
 
+// Every corpus input pins each block's placement and reach in
+// testdata/apply-column/<input>.golden, so a change in how the engine finds
+// the Machines a step lands on or reaches shows as a reviewed difference.
+func TestEveryApplyColumnEqualsTodaysPlacementAndReach(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	planned := map[string]bool{}
+	for _, input := range plannedCorpus(t) {
+		planned[input.name] = true
+		rows, err := lifecycle.ContractReach(resolver, input.plan.Plan)
+		if err != nil {
+			t.Errorf("%s: %v", input.name, diagnostics.Of(err))
+			continue
+		}
+		matchesTextGolden(t, filepath.Join("apply-column", input.name), []byte(reachGolden(rows)))
+	}
+	goldens, err := filepath.Glob(filepath.Join("testdata", "apply-column", "*.golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range goldens {
+		if name := strings.TrimSuffix(filepath.Base(path), ".golden"); !planned[name] {
+			t.Errorf("%s pins %s, which no planning corpus input plans; delete it", path, name)
+		}
+	}
+}
+
 // A step that reaches Machines beyond those it lands on and those hosting
 // them retires offline: its removal needs none of them running, since the
 // kept-power freeze reads placement and would name no power-on for them.

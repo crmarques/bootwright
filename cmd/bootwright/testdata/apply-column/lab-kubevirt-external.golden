@@ -1,0 +1,18 @@
+# placement and reach
+block controller-prerequisites entry running
+block cluster-media-kubevirt entry off
+block dns-lab-dns entry running
+block ntp-lab-ntp entry running
+block substrate-host-lab-kubevirt entry running
+block machine-kubevirt-01 entry off
+  placement kubevirt-01
+  reach kubevirt-01
+block machine-kubevirt-02 entry off
+  placement kubevirt-02
+  reach kubevirt-02
+block machine-kubevirt-03 entry off
+  placement kubevirt-03
+  reach kubevirt-03
+block cluster-install-kubevirt entry off
+  placement kubevirt-01 kubevirt-02 kubevirt-03
+  reach kubevirt-01 kubevirt-02 kubevirt-03
