@@ -296,10 +296,10 @@ type session struct {
 	ticker       *time.Ticker
 	proving      bool
 	exitSeen     bool
-	signaled bool
-	leader   leaderEnd
-	ending   Ending
-	ended    bool
+	signaled     bool
+	leader       leaderEnd
+	ending       Ending
+	ended        bool
 	// exited marks an ending that is only the adapter's failed exit. A
 	// record written before that exit can be read after it, and is judged as
 	// if it had been read first: the failure it names, or a record the judge

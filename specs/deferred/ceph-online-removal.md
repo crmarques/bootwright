@@ -35,4 +35,3 @@ incarnation. Do not fall back to raw deletion of the service's metadata.
 | CephFS subvolume | [Subvolume removal](https://docs.ceph.com/en/tentacle/cephfs/fs-volumes/#removing-a-subvolume) takes the filesystem, name and optional group, not the UUID of the subvolume's data path. |
 | NFS export | [Native deletion](https://github.com/ceph/ceph/blob/v20.2.1/src/pybind/mgr/nfs/export.py#L322-L343) resolves the pseudo-path, and the manager [reuses export IDs](https://github.com/ceph/ceph/blob/v20.2.1/src/pybind/mgr/nfs/export.py#L293-L301). |
 | RGW bucket | The [native removal handler](https://github.com/ceph/ceph/blob/v20.2.1/src/rgw/driver/rados/rgw_bucket.cc#L1355-L1376) loads the bucket by tenant and name without the recorded bucket instance ID. |
-
