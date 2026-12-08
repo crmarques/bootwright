@@ -1802,6 +1802,19 @@ Physical erase remains governed by
 Any path requiring physical erase remains subject to that contract.
 Virtual-disk ownership never establishes physical-disk safety.
 
+## Retirement after discovery
+
+The [physical retirement](#devices-and-destructive-ownership) verification acts on the disks
+[automatic root-disk discovery](managed-os.md#automatic-root-disk-discovery)
+identifies, and its [apply host column](state-reconciliation.md#apply-host-column)
+needs its nodes running while that discovery needs them off. It therefore
+waits for each node's discovery the apply plans: Storage owns a
+`HostInventory` port that composition fills from every bound implementation,
+and disk discovery answers with the node's Machine in its
+`os-disk-discovery` family when it plans that Machine's discovery
+(`TestAPhysicalCephRetirementRunsAfterTheDiscoveryOfEachHost`). A destroy
+inverts the edge, so a node's discovery cleanup follows the verification.
+
 ## Resources, readiness and access
 
 Each resource family has a closed request and native identity,

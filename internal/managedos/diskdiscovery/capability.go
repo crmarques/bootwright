@@ -689,6 +689,15 @@ func (c Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, err
 	return uses, nil
 }
 
+func (Capability) HostInventory(catalog api.Catalog, machine string) []reconciliation.ObjectRef {
+	for _, m := range installation.InstalledMachines(catalog) {
+		if m.Name() == machine && discoveryMachine(m) {
+			return []reconciliation.ObjectRef{{Kind: installation.Kind, Object: machine, Family: installation.DiscoveryFamily}}
+		}
+	}
+	return nil
+}
+
 func (Capability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 	return lifecycle.AdditionAnswer{Never: true}
 }

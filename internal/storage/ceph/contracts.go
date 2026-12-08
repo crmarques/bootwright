@@ -68,6 +68,10 @@ type DependencyProofs interface {
 	PackageTree([]lifecycle.BlockEvidence, string) (PackageTree, error)
 }
 
+type HostInventory interface {
+	HostInventory(catalog api.Catalog, machine string) []reconciliation.ObjectRef
+}
+
 const unsupportedReason = "the selected Ceph coordinates or cluster SSH transport are incomplete or unsafe"
 const unsupportedRemedy = "declare bounded version strings, an image repository and verifiedTunnel transport; native transport is refused and host-key verification cannot be disabled"
 

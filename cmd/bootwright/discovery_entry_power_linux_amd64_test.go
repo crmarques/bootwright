@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"slices"
 	"testing"
 
@@ -24,35 +23,14 @@ func TestADiscoveryStepNeedsItsOwnTargetOffAndStartsNothing(t *testing.T) {
 	for name, state := range inputs {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			ctx := context.Background()
-			resolver, options, identity, scope := automaticPreparation(t, name, state)
-			if scope == nil {
-				t.Fatal("the input needs no preparation")
-			}
-			prepared, err := lifecycle.PlanPreparationOffline(ctx, resolver, options, identity, state, nil, *scope)
-			if err != nil {
-				t.Fatal(diagnostics.Of(err))
-			}
-			var discovered []reconciliation.Block
-			for _, block := range prepared.Plan.Blocks {
-				if block.Implementation == diskdiscovery.DiscoveryImplementation {
-					discovered = append(discovered, block)
-				}
-			}
-			records := refinementInventories(t, state.Effective(), reconciliation.Plan{Verb: reconciliation.Apply, Blocks: discovered}, identity)
-			evidence := func(_ context.Context, kind, object string) ([]lifecycle.BlockEvidence, error) {
-				return slices.DeleteFunc(slices.Clone(records), func(r lifecycle.BlockEvidence) bool { return r.Kind != kind || r.Object != object }), nil
-			}
-			full, err := lifecycle.PlanOffline(ctx, resolver, options, identity, state, evidence)
-			if err != nil {
-				t.Fatal(diagnostics.Of(err))
-			}
-			reaches, err := lifecycle.ContractReach(resolver, full.Plan)
+			full := fullDiscoveryPlan(t, name, state)
+			resolver, _, _, _ := automaticPreparation(t, name, state)
+			reaches, err := lifecycle.ContractReach(resolver, full)
 			if err != nil {
 				t.Fatal(diagnostics.Of(err))
 			}
 			checked := 0
-			for _, block := range full.Plan.Blocks {
+			for _, block := range full.Blocks {
 				if block.Implementation != diskdiscovery.DiscoveryImplementation {
 					continue
 				}

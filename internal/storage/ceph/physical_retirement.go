@@ -48,11 +48,17 @@ type PhysicalUninstalledReader func([]lifecycle.BlockEvidence, []lifecycle.Remov
 
 type PhysicalRetirementCapability struct {
 	erasure     PhysicalEraseReader
+	inventories []HostInventory
 	proofs      DependencyProofs
 	uninstalled PhysicalUninstalledReader
 }
 
 func NewPhysicalRetirement() PhysicalRetirementCapability { return PhysicalRetirementCapability{} }
+
+func (c PhysicalRetirementCapability) WithHostInventories(inventories ...HostInventory) PhysicalRetirementCapability {
+	c.inventories = slices.Clone(inventories)
+	return c
+}
 
 func (c PhysicalRetirementCapability) WithProofs(proofs DependencyProofs) PhysicalRetirementCapability {
 	c.proofs = proofs
@@ -213,6 +219,9 @@ func (c PhysicalRetirementCapability) Plan(ctx context.Context, input lifecycle.
 		claims := []reconciliation.ObjectRef{}
 		for _, host := range request.Hosts {
 			claims = append(claims, reconciliation.ObjectRef{Kind: string(api.Machine), Object: host.Machine, Family: substrate.MachineFamily})
+			for _, inventory := range c.inventories {
+				claims = append(claims, inventory.HostInventory(catalog, host.Machine)...)
+			}
 		}
 		canonical, err := request.Canonical()
 		if err != nil {

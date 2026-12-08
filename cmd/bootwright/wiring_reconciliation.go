@@ -431,12 +431,19 @@ func bindInstallations(resolver capabilityResolver, runner capabilityRunner, rec
 	discovery := diskdiscovery.New(runner).WithIdentities(provedIdentities{}).WithMedia(records).WithProtections(cephcluster.RootDiskProtections).WithRefinements(cephcluster.RootDiskRefinement).WithNonces(discoveryNonce)
 	resolver = append(resolver, boundCapability{kind: installation.Kind, implementation: diskdiscovery.DiscoveryImplementation, family: installation.DiscoveryFamily, capability: discovery})
 	var policies []installation.RetirementPolicy
+	var inventories []ceph.HostInventory
 	for _, bound := range resolver {
 		if policy, retires := bound.capability.(installation.RetirementPolicy); retires {
 			policies = append(policies, policy)
 		}
+		if inventory, inventoried := bound.capability.(ceph.HostInventory); inventoried {
+			inventories = append(inventories, inventory)
+		}
 	}
 	for index, bound := range resolver {
+		if retirement, retires := bound.capability.(ceph.PhysicalRetirementCapability); retires {
+			resolver[index].capability = retirement.WithHostInventories(inventories...)
+		}
 		switch {
 		case bound.kind == installation.Kind && bound.implementation == physicalerase.EraseImplementation:
 			resolver[index].capability = physicalerase.New(runner).WithIdentities(provedIdentities{}).WithMedia(records).WithRetirementPolicies(policies...).WithDiscoveredRoots(discovery.Roots)
