@@ -173,6 +173,27 @@ func TestPhysicalInstallationConsumesAuthorizationAndRemovalRetainsDisks(t *test
 	}
 }
 
+func TestNoNodeHandedReadsAnUnmarkedAreaNoNodeRunsOrHoldsMediaFrom(t *testing.T) {
+	clean := `{"absent":false,"booted":false,"cluster":"","completed":false,"identity":"","inserted":false,"media":[],"missing":[],"ownMedia":[],"postcondition":false,"powered":[],"release":"","request":"` + testDigest + `","restored":false}`
+	if !NoNodeHanded([]byte(clean), testDigest) {
+		t.Fatal("an unmarked area with no insert, no running node and no media reads as a node handed")
+	}
+	for name, changed := range map[string]string{
+		"an insert record":     strings.Replace(clean, `"inserted":false`, `"inserted":true`, 1),
+		"a boot mark":          strings.Replace(clean, `"booted":false`, `"booted":true`, 1),
+		"a running node":       strings.Replace(clean, `"powered":[]`, `"powered":["metal-01"]`, 1),
+		"presented media":      strings.Replace(clean, `"media":[]`, `"media":["metal-01"]`, 1),
+		"an answering cluster": strings.Replace(clean, `"cluster":""`, `"cluster":"other"`, 1),
+		"another request":      strings.Replace(clean, testDigest, strings.Repeat("b", 64), 1),
+		"no insert answer":     strings.Replace(clean, `"inserted":false,`, ``, 1),
+		"malformed":            `{`,
+	} {
+		if NoNodeHanded([]byte(changed), testDigest) {
+			t.Errorf("%s reads as no node handed", name)
+		}
+	}
+}
+
 // A destroy block says what the removal does and lists only effects it
 // performs.
 func TestInstallDestroyPlanDescribesOnlyRelease(t *testing.T) {

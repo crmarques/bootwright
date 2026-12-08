@@ -35,6 +35,7 @@ func nodeCluster(catalog api.Catalog, machine api.Object) (api.Object, error) {
 type ClusterInstall struct {
 	Block          func(cluster string) string
 	Implementation string
+	NoneHanded     func(evidence []byte, digest string) bool
 }
 
 func (c Capability) WithClusterInstall(install ClusterInstall) Capability {

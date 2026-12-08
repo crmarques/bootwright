@@ -111,16 +111,74 @@ func TestAClusterNodeEraseReadsItsClusterInstallationsRecords(t *testing.T) {
 		refused bool
 	}{
 		"never attempted":           {cluster(reconciliation.BlockPending, "", testClusterInstall.Implementation), false, false},
-		"attempted":                 {cluster(reconciliation.BlockFailed, `{"booted":true}`, testClusterInstall.Implementation), true, false},
+		"attempted":                 {prepared(cluster(reconciliation.BlockFailed, `{"booted":true}`, testClusterInstall.Implementation)), true, false},
 		"another installer's block": {cluster(reconciliation.BlockDone, `{}`, "cluster-install-other-v1"), false, true},
 		"no record":                 {nil, false, true},
 	} {
-		started, err := installationStarted(lifecycle.Execution{OriginalRemovalDependents: test.records}, request)
+		started, err := New(nil).WithClusterInstall(testClusterInstall).installationStarted(lifecycle.Execution{OriginalRemovalDependents: test.records}, request)
 		if (err != nil) != test.refused || started != test.started {
 			t.Errorf("%s: started %v (%v)", name, started, err)
 		}
 	}
 	if wwn, err := installedRootWWN(lifecycle.Execution{OriginalRemovalDependents: cluster(reconciliation.BlockDone, `{}`, testClusterInstall.Implementation)}, request); err != nil || wwn != "" {
 		t.Fatalf("a cluster node's recorded root WWN = %q (%v)", wwn, err)
+	}
+}
+
+func prepared(records []lifecycle.BlockEvidence) []lifecycle.BlockEvidence {
+	records[0].Prepared = true
+	return records
+}
+
+func TestAClusterNodeWhoseInstallNeverInsertedMediaFreezesNothingToErase(t *testing.T) {
+	plan, err := plannedNode(t, New(nil).WithClusterInstall(testClusterInstall), clusterNodeCatalog(true))
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	request, _ := DecodeEraseRequest(plan.Definitions[0].Request)
+	original := func(state reconciliation.BlockState, codes []string, evidence string, prepared bool) lifecycle.BlockEvidence {
+		definition := reconciliation.BlockDefinition{ID: "cluster-install-edge", Kind: string(api.OpenShiftCluster), Object: "edge", Implementation: testClusterInstall.Implementation, Request: []byte(`{"version":"x"}`)}
+		digest, _ := reconciliation.RequestDigest(definition)
+		record := lifecycle.BlockEvidence{Kind: definition.Kind, Object: "edge", Implementation: definition.Implementation, Verb: reconciliation.Apply, State: state,
+			Attempts: len(codes), FailureCodes: codes, Prepared: prepared, Block: reconciliation.Block{BlockDefinition: definition, RequestDigest: digest}}
+		if evidence != "" {
+			record.Evidence = []byte(evidence)
+		}
+		return record
+	}
+	unhanded, handed := `{"unhanded":true}`, `{"unhanded":false}`
+	var read []string
+	install := testClusterInstall
+	install.NoneHanded = func(evidence []byte, digest string) bool {
+		read = append(read, digest)
+		return string(evidence) == unhanded
+	}
+	capability := New(nil).WithClusterInstall(install)
+	for name, test := range map[string]struct {
+		original lifecycle.BlockEvidence
+		started  bool
+		reads    bool
+	}{
+		"a pre-boot refusal":                      {original(reconciliation.BlockFailed, []string{"preboot.hardware-mismatch"}, "", false), false, false},
+		"a refused registration, twice":           {original(reconciliation.BlockFailed, []string{"openshift.registration", "openshift.registration"}, "", false), false, false},
+		"an attempt stopped before its boot":      {original(reconciliation.BlockUnknown, []string{""}, unhanded, false), false, true},
+		"a recorded boot":                         {original(reconciliation.BlockFailed, []string{"preboot.hardware-mismatch"}, "", true), true, false},
+		"a completed install":                     {original(reconciliation.BlockDone, []string{""}, unhanded, false), true, false},
+		"evidence that a node may have been handed": {original(reconciliation.BlockFailed, []string{""}, handed, false), true, true},
+	} {
+		read = nil
+		started, err := capability.installationStarted(lifecycle.Execution{OriginalRemovalDependents: []lifecycle.BlockEvidence{test.original}}, request)
+		if err != nil || started != test.started || (len(read) != 0) != test.reads || test.reads && read[0] != test.original.Block.RequestDigest {
+			t.Errorf("%s: started %v (%v) reading %v, want %v", name, started, err, read, test.started)
+		}
+		canonical, _ := request.Canonical()
+		block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: canonical}, RequestDigest: strings.Repeat("a", 64)}
+		if frozen := recordsNoAction(capability, block, lifecycle.RemovalRecords{Dependents: []lifecycle.BlockEvidence{test.original}}); frozen == test.started {
+			t.Errorf("%s: froze nothing to erase = %v", name, frozen)
+		}
+	}
+	if started, _ := New(nil).WithClusterInstall(testClusterInstall).installationStarted(lifecycle.Execution{OriginalRemovalDependents: []lifecycle.BlockEvidence{
+		original(reconciliation.BlockFailed, []string{""}, unhanded, false)}}, request); !started {
+		t.Error("an erase with no reader of the installation's evidence read it as no node handed")
 	}
 }

@@ -296,7 +296,7 @@ func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) 
 	if err != nil {
 		return lifecycle.Result{}, err
 	}
-	started, err := installationStarted(execution, request)
+	started, err := c.installationStarted(execution, request)
 	if err != nil {
 		return lifecycle.Result{}, err
 	}
@@ -333,7 +333,7 @@ func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Exec
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
-	started, err := installationStarted(execution, request)
+	started, err := c.installationStarted(execution, request)
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
@@ -399,12 +399,12 @@ func observedRemoval(effective EraseRequest, waived bool, digest string, evidenc
 	return observation
 }
 
-func (Capability) RecordedShape(block reconciliation.Block, records lifecycle.RemovalRecords) (reconciliation.Recorded, error) {
+func (c Capability) RecordedShape(block reconciliation.Block, records lifecycle.RemovalRecords) (reconciliation.Recorded, error) {
 	request, err := DecodeEraseRequest(block.Request)
 	if err != nil {
 		return reconciliation.Recorded{}, err
 	}
-	started, err := installationStarted(lifecycle.Execution{OriginalRemovalDependents: records.Dependents}, request)
+	started, err := c.installationStarted(lifecycle.Execution{OriginalRemovalDependents: records.Dependents}, request)
 	if err != nil || started || eraseAttempted(records.RemovalAttempts) {
 		return reconciliation.Recorded{}, nil
 	}
@@ -482,7 +482,7 @@ func originalRecord(dependents []lifecycle.BlockEvidence, request EraseRequest) 
 	return lifecycle.BlockEvidence{}, false
 }
 
-func installationStarted(execution lifecycle.Execution, request EraseRequest) (bool, error) {
+func (c Capability) installationStarted(execution lifecycle.Execution, request EraseRequest) (bool, error) {
 	original, found := originalRecord(execution.OriginalRemovalDependents, request)
 	switch {
 	case !found:
@@ -490,9 +490,19 @@ func installationStarted(execution lifecycle.Execution, request EraseRequest) (b
 	case original.State == reconciliation.BlockPending && len(original.Evidence) == 0:
 		return false, nil
 	case request.Original.Installer == OriginalAgent:
-		return true, nil
+		return !c.agentNeverHanded(original), nil
 	}
 	return !refusedBeforeBoot(original), nil
+}
+
+func (c Capability) agentNeverHanded(original lifecycle.BlockEvidence) bool {
+	switch {
+	case original.State == reconciliation.BlockDone || original.Prepared:
+		return false
+	case len(original.Evidence) == 0:
+		return true
+	}
+	return c.clusterInstall.NoneHanded != nil && c.clusterInstall.NoneHanded(original.Evidence, original.Block.RequestDigest)
 }
 
 func eraseAttempted(attempts []lifecycle.RemovalAttempt) bool {

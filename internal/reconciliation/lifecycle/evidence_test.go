@@ -160,6 +160,23 @@ func TestBlockEvidenceCarriesEachAttemptsStopCode(t *testing.T) {
 	}
 }
 
+func TestBlockEvidenceSaysWhetherAnyAttemptRecordedAPreparation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := newHarness(t, "artifact-server-lab")
+	recordingPreparations(h, 2)
+	h.capability.errorFor = map[string]error{"artifact-server-lab": errors.New("an undiagnosed failure")}
+	for _, want := range []bool{false, true} {
+		if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
+			t.Fatal("a failing capability produced a successful apply")
+		}
+		found, err := h.service.Evidence(ctx, "lab", "ArtifactServer", "artifact-server-lab")
+		if err != nil || len(found) != 1 || found[0].Prepared != want {
+			t.Fatalf("evidence = %+v (%v), want prepared %v", found, err, want)
+		}
+	}
+}
+
 // settlingResolution reads the last resolution of a block's first attempt
 // through the store's own reader.
 func settlingResolution(t *testing.T, h *harness, block string) operationstore.Attempt {

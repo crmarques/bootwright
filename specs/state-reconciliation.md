@@ -6094,10 +6094,16 @@ pinned by checksum to an x86_64 RHEL boot image of the controller's media
 store, from the cluster's Agent installer artifact endpoint, on the boot
 network derived from the node's own network configuration. It binds the
 cluster's `cluster-install` step by implementation, which carries no per-node
-digest: the node is erased once that step recorded anything beyond a pending
-plan, and its records missing or written by another implementation refuse
-`erase.records-missing`
-(`TestAClusterNodeEraseReadsItsClusterInstallationsRecords`). The request
+digest. That step records a preparation before it hands any node its image, so
+a node whose cluster installation is not done, recorded no preparation in any
+attempt, and holds no observation naming an insert, a marked work area, a
+running node, presented media or an answering cluster is an
+[unbooted installation](#unbooted-installations): its erase freezes nothing.
+Any other record, a completed installation included, erases the node, since no
+record names which nodes were handed the image. Its records missing or written
+by another implementation refuse `erase.records-missing`
+(`TestAClusterNodeEraseReadsItsClusterInstallationsRecords`,
+`TestAClusterNodeWhoseInstallNeverInsertedMediaFreezesNothingToErase`). The request
 freezes the original step it binds and the installer that wrote the root.
 
 The private image contains only network configuration and a nonreturning

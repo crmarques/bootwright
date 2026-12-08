@@ -444,6 +444,11 @@ func ValidateInstallPartial(data []byte, digest string) error {
 	return nil
 }
 
+func NoNodeHanded(data []byte, digest string) bool {
+	evidence, err := decodeInstallEvidence(data, digest)
+	return err == nil && !evidence.Booted && ValidateInstallNoEffect(data, digest, false) == nil
+}
+
 type namedInstallEvidence struct {
 	InstallEvidence
 	Booted   *bool `json:"booted"`

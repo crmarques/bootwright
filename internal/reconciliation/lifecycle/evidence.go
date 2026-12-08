@@ -25,6 +25,8 @@ type BlockEvidence struct {
 	Evidence       json.RawMessage
 	FailureCodes   []string
 	CarriedRemoval bool
+	// Prepared says an attempt recorded a preparation, which an installer writes before any effect on a node.
+	Prepared bool
 }
 
 // Evidence reads current-operation facts without probing or writing. A missing
@@ -458,6 +460,11 @@ func blockEvidence(ctx context.Context, store recordReader, operation string, bl
 		if settled, err = settledAttempt(ctx, store, operation, block.ID, number); err != nil {
 			return BlockEvidence{}, err
 		}
+		attempt, err := store.Attempt(ctx, operation, block.ID, number)
+		if err != nil {
+			return BlockEvidence{}, err
+		}
+		evidence.Prepared = evidence.Prepared || len(attempt.Preparation) != 0
 		code := ""
 		if settled.Failure != nil {
 			code = settled.Failure.Code
