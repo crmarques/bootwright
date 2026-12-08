@@ -230,11 +230,13 @@ var actsWhileRetiring = map[string]string{ceph.HostImplementation: "the owned Ce
 // with when it retires with its hosts, no removed effect of a retiring step
 // outside actsWhileRetiring, each retained reason one of the closed
 // table, and no effect on a deleted virtual Machine is retained. The
-// bare-metal arm keeps its agent-installed cluster, released with its nodes.
+// bare-metal arm keeps its agent-installed data on released nodes and takes
+// it back with the root of each erased node.
 func TestEveryEffectHasADisposition(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	releasedCluster, fleetAccess := false, map[string]bool{}
+	releasedClusterRoot, erasedClusterRoot := false, false
+	fleetAccess := map[string]bool{}
 	for _, planned := range plannedCorpus(t) {
 		for arm, relaxations := range removalArms(resolver, planned.plan.Plan) {
 			preview, err := lifecycle.RemovalPreview(context.Background(), resolver, planned.plan.Plan, relaxations)
@@ -281,16 +283,24 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 					if block.Implementation == installation.Implementation && strings.HasPrefix(effect.Object, "the fleet SSH key") && arm == "plain" {
 						fleetAccess[disposition.Kind] = true
 					}
-					if location.Scope == reconciliation.LocationCluster && block.Implementation == agentinstall.InstallImplementation && arm == "plain" &&
-						disposition.Equal(reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine}) {
-						releasedCluster = true
+					if block.Implementation == agentinstall.InstallImplementation && arm == "plain" && effect.Class == reconciliation.EffectData &&
+						location.Scope == reconciliation.LocationMachine && location.Part == reconciliation.MachineRoot {
+						if disposition.Equal(reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedReleasedMachine}) {
+							releasedClusterRoot = true
+						}
+						if disposition.Kind == reconciliation.DispositionLeavesWith && len(disposition.Blocks) == 1 {
+							covering, found := preview.Plan.Block(disposition.Blocks[0])
+							if found && covering.Object == location.Machine && covering.Implementation == physicalerase.EraseImplementation {
+								erasedClusterRoot = true
+							}
+						}
 					}
 				}
 			}
 		}
 	}
-	if !releasedCluster {
-		t.Error("no bare-metal removal keeps its agent-installed cluster retained released-machine")
+	if !releasedClusterRoot || !erasedClusterRoot {
+		t.Errorf("physical cluster data at node roots: kept on a released Machine %t, leaves with its own erase %t; want both", releasedClusterRoot, erasedClusterRoot)
 	}
 	if !fleetAccess[reconciliation.DispositionRetained] || !fleetAccess[reconciliation.DispositionLeavesWith] {
 		t.Errorf("the physical installations' fleet key and sudoers entry froze only %v, want it retained on a released Machine and leaving with an erased root", fleetAccess)
