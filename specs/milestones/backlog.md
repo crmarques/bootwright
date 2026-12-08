@@ -61,6 +61,7 @@ Alias cell.
 | [B2433](#b2433) | new, 2026-12-08 (WP8.53 review) | safety | Managed OS and State reconciliation | A kept physical node's erase serves as its RootDiskReset under its own reset custody | Needs the WP8.42 engine power session. |
 | [B2434](#b2434) | new, 2026-12-08 (WP8.53 review) | enabling | Managed OS | Erase physical disks through each device's native sanitize, keeping the read-back proof | Owner principle "native tool first" (2026-12-08); needs a design and real hardware. |
 | [B2435](#b2435) | new, 2026-12-08 (WP8.53 review) | enabling | Container cluster | The Agent installation records which nodes it handed its image | X1119 proves no node was handed the image only cluster-wide. |
+| [B2436](#b2436) | new, 2026-12-08 (WP8.53 integration) | enabling | Template inputs | The template-inputs sibling chart and its rendered Machines carry the new `spec.hardware.eraseImageRef` of a physical cluster node | The field is required for a bare-metal OpenShift node whose disk erases on removal; the sibling `bootwright-template-inputs` repository owes its update and re-render, which this repository does not edit. |
 | [B2292](#b2292) | new, 2026-12-04 (X994) | enabling | Substrate | The remote capacity observer proves an existing allocation's reuse credit through one reader interface and each unknown reason names its command | B1099's remaining parts wait for phase 9 or later; X994 delivered only its absent-root part |
 | [B2274](#b2274) | new, 2026-12-04 (X976) | enabling | Workspace and Add-ons | The stored half of the add-on marker leaves the context manifest, the input digest and the constants | Audit 010 WP8.20 owns it, in window B: it removes the manifest marker category, `Sources.Markers`, the `Max*Marker*` constants and the input digest collection, each of which moves stored bytes or digests; a context whose last stored revision holds a marker gets a new input digest on its next admission |
 | [B2221](#b2221) | new, 2026-12-03 (D300) | product | Reconciliation | One deliberately paused partial apply: one declared rule for a never-attempted block beyond an intentional pause (audit 006 follow-up 001 step 5) | The [scenarios page](../deferred/reconciliation-scenarios.md) says a successor over a paused apply needs its own admission decision and exit evidence |
@@ -3715,6 +3716,12 @@ journeys.
 **Owner:** Container cluster. **Kind:** enabling. **Definition:** Candidate. **Outcome:** The Agent installation's evidence names each node whose insert record its work area holds, so a node's erase freezes nothing when its own node was never handed the image even though another node was.
 **Requires:** a format move of the installation evidence.
 **Exit evidence:** a physical erase test where one node of a partly booted cluster freezes nothing to erase.
+
+### B2436
+
+**Owner:** Template inputs. **Kind:** enabling. **Definition:** Candidate. **Outcome:** The sibling template-inputs chart renders `spec.hardware.eraseImageRef` (a checksum-pinned x86_64 RHEL boot image record) on each physical cluster node Machine whose disk declares an `onRemoval` other than `retain`, and its rendered examples are regenerated.
+**Requires:** none; the change is in the sibling repository, not here.
+**Exit evidence:** a sibling chart render of a bare-metal cluster node validates against this repository's Machine admission.
 
 ## Retired
 
