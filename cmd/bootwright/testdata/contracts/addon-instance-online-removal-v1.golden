@@ -20,6 +20,7 @@ request-schema:
   budgetSeconds int64
   cluster string
   descriptor string
+  overheadSeconds int64
   package string
   placement struct machine.Placement
   placement.address string omitempty
@@ -145,3 +146,5 @@ evidence-schema:
   request string
   retired bool omitempty
   version string
+capability-contract:
+  operation contract of addon-instance-v1

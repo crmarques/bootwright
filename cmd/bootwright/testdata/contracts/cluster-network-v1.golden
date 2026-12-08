@@ -139,4 +139,5 @@ evidence-schema:
 capability-contract:
   OpenShiftClusterNetwork role=cluster
   OpenShiftClusterNetwork retires-offline=stated
+  OpenShiftClusterNetwork kept-hosts=cluster-network-online-removal-v1@d784334877fd306944f8519e1085267463c99e3bb8c5c8be549e745832b47154
   OpenShiftClusterNetwork entry-power=running

@@ -36,7 +36,7 @@
   [OK]   Controller setup
 
   Desired
-      Revision         rev-0123456789abcdef0123456789abcdef
+      Revision         rev-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       Environment      lab
       Files seen       0
       Objects decoded  0
@@ -62,9 +62,9 @@
   Capacity
     Apply invocations         1 of 256
     Invocation receipts       1 of 4096
-    Invocation history bytes  258 of 2097152
+    Invocation history bytes  290 of 2097152
     Desired selections        1 of 4096
     Input revisions           1 of 4096
     Retained operations       2 of 1024
     Operation area entries    42 of 11254
-    Operation area bytes      15343 of 142606336
+    Operation area bytes      15543 of 142606336

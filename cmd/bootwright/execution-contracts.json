@@ -1,7 +1,11 @@
 {
+  "addon-instance-online-removal-v1": {
+    "contentDigest": "f830fd70fed96cfae6c178655050f6f8a996c70a8af75b5b0daa3361202ce1d6",
+    "fingerprint": "1cdfb34673b1a3c22da66c0292e23019e8d04a1826fd2b9cae98ceb639796a27"
+  },
   "addon-instance-v1": {
-    "contentDigest": "1395eb69c83884e1b8a16c46c86b36f595c9cc2225b0725f90afa81068b23dc4",
-    "fingerprint": "f1e52b0eaa020ac34c9497dbafdc32e66879f7138af24a3c04e2d993527cde7d"
+    "contentDigest": "682c9ef5e876480b0d97df4a049666c3bf6fcd550ed5003c79cfbb80a7bf525d",
+    "fingerprint": "ea5821ed16d481fa45d0454cf11b40e2d0c349e922f392830ba5d7299dcd8f48"
   },
   "artifact-server-nginx-v1": {
     "contentDigest": "e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2",
@@ -19,13 +23,17 @@
     "contentDigest": "eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244",
     "fingerprint": "7b2219ef82d8468863ebac46eeb90378e7a735dc11b0537d82653677d5b10a43"
   },
+  "cluster-network-online-removal-v1": {
+    "contentDigest": "d784334877fd306944f8519e1085267463c99e3bb8c5c8be549e745832b47154",
+    "fingerprint": "35848b35356c5b6f165d2b6d7a4834c2e816616037f1bcd87daad6dab37ddc44"
+  },
   "cluster-network-v1": {
     "contentDigest": "afe1ceb61b97e6e1db46f9f8cdbd258e943fc721257cb7753b63aab63457e366",
-    "fingerprint": "45b1d34e6b2e41124030163bad49fe51a0a3cb7a0c0076c79a474ec95f1f72a2"
+    "fingerprint": "eec8106821ba8eb80562bb21dc90947d3592dc8ce33a493fc1574d029a88b180"
   },
   "controller-prerequisites": {
-    "contentDigest": "6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973",
-    "fingerprint": "e8601ebb10f8086407e226b15847ef57aade7161904d79edf10d5e9bf32f4dce"
+    "contentDigest": "6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718",
+    "fingerprint": "29b32b3a8401761afec3b681da22c7b0aea5b47e32de4e0ba5adc1f1bf94a3b4"
   },
   "dns-server-dnsmasq-v1": {
     "contentDigest": "f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c",
@@ -65,7 +73,7 @@
   },
   "mirror-files-v1": {
     "contentDigest": "c5245a2614387ecdfa96c95df2fc10f1c5ebf4ff60ff37656a5d9f263bab2e36",
-    "fingerprint": "c413995b9d485ca0fad63b6d0743f2a3b45ce3b38292ecad5af89f52bfdc9e05"
+    "fingerprint": "e75c28c858ca5e38dd21c7179c531c65ce397a979c0f171a247392012ade40e2"
   },
   "mirror-images-v1": {
     "contentDigest": "57fc369958c485666eea94a4d58caaee2ee9de2e37ed835fc63617bb29f7edfa",
@@ -81,15 +89,15 @@
   },
   "os-disk-discovery-v1": {
     "contentDigest": "903d47ea16760dcdbdd4728466af8db43d03a713fd03a2bbe99b0ea76e14bc42",
-    "fingerprint": "f7988169e3fb08afc44e94429bff36558a306fdfe3d14481ecff30bd0da3dd2d"
+    "fingerprint": "584e1b2bae9cde436b071d3fb0a15f0dd0a15a28001538ba35ad6bc9b30ab723"
   },
   "os-host-firewall-v1": {
     "contentDigest": "8550f82a2e2370513d4e35e0e14d2f2cc4965d910599abd0243df00126361efd",
     "fingerprint": "e758bb73202991fc79e5c7952cfc7a227bb979fdeb5259b09105bf6b640e2278"
   },
   "os-install-anaconda-v1": {
-    "contentDigest": "93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c",
-    "fingerprint": "a2d12da05ba621a3cbaff553dcd8f5bef7c4126cbca015142e7bd62dfc616b54"
+    "contentDigest": "ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156",
+    "fingerprint": "84a31e72bc06fc092bcc53a2a59a85c0bfb6a5dd5a8e9b59d5199b996601cd5b"
   },
   "os-package-tree-v1": {
     "contentDigest": "2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb",
@@ -165,6 +173,6 @@
   },
   "substrate-host-libvirt-v1": {
     "contentDigest": "787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed",
-    "fingerprint": "a48c55d77ebf0338d879fbed490675ff2b546e05a0ad04f4ebf7b0f3062e0650"
+    "fingerprint": "6e9c8411fc584879d144a1f3f2472ac9be4b14b53bf9547c40abe0e4bc00236e"
   }
 }

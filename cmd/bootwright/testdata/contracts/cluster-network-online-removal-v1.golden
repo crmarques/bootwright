@@ -16,6 +16,7 @@ request-identity:
 request-schema:
   budgetSeconds int64
   cluster string
+  overheadSeconds int64
   placement struct machine.Placement
   placement.address string omitempty
   placement.connection string
@@ -138,3 +139,5 @@ evidence-schema:
   request string
   retired bool omitempty
   version string
+capability-contract:
+  operation contract of cluster-network-v1

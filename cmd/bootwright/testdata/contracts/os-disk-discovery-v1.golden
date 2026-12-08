@@ -100,5 +100,5 @@ capability-contract:
   Machine role=prepares-host
   Machine retirement-need=root-gone
   Machine decided-at-run=true
-  Machine entry-power=running
+  Machine entry-power=off
   Machine preparation=stated

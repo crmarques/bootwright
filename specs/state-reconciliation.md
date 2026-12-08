@@ -3789,6 +3789,7 @@ terminal.
 | `clusterobjects.identity-unavailable` | the apply that owns the cluster objects named no ownership identity, so no adapter ran |
 | `clusterobjects.operation-unsupported` | a cluster object run was asked for an operation other than apply, observe or destroy, so no adapter ran |
 | `destroy.inverse-unstated` | a removal step declares an effect outside the closed sets or with no disposition, takes no action of its own while it leaves with the steps that remove its hosts, or takes no action beside an effect it performs or removes, so nothing was registered |
+| `destroy.machines-left-running` | a warning that a destroy started Machines for a hosted removal and completed without stopping them again |
 | `discovery.records-conflict` | more than one owned disk inventory competes for one Machine |
 | `discovery.records-mismatch` | a recorded disk inventory or attempt names another Machine, request or execution than the block froze |
 | `discovery.request-invalid` | the frozen disk discovery request names something its adapter cannot run, so no adapter ran |

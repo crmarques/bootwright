@@ -22,7 +22,7 @@
       }
     ],
     "desired": {
-      "revision": "rev-0123456789abcdef0123456789abcdef",
+      "revision": "rev-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "environment": "lab",
       "counts": {
         "filesSeen": 0,
@@ -127,7 +127,7 @@
         {
           "resource": "invocationBytes",
           "unit": "bytes",
-          "used": 258,
+          "used": 290,
           "limit": 2097152
         },
         {
@@ -157,7 +157,7 @@
         {
           "resource": "operationBytes",
           "unit": "bytes",
-          "used": 11786,
+          "used": 11986,
           "limit": 142606336
         }
       ],
