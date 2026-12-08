@@ -300,7 +300,7 @@ The lifecycle engine's refusals of a plan, a preparation or an authorization
 | `plan.capability-missing` | context | none | build | - | none | no lifecycle capability of this build plans the selected state | use a build that carries the capability; report it if this build should |
 | `plan.deadline-exceeded` | context | none | input | - | change-input | a block's run deadline, derived from its frozen budgets, is past the ceiling its family holds deadlines to, so nothing was registered | declare fewer of the items the message counts for that block, then repeat the command |
 | `plan.capability-defect` | context | none | defect | - | none | a capability planned a block it may not plan | report the message as a defect |
-| `plan.power-conflict` | context | none | defect | - | none | one removal step needs a Machine on and another needs it off in no frozen order, so nothing was registered | report the message as a defect |
+| `plan.power-conflict` | context | none | defect | - | none | one step of a plan needs a Machine on and another needs it off in no frozen order, so nothing was registered | report the message as a defect |
 | `plan.host-key-unbound` | context | none | input | - | change-input | an SSH placement binds no host key, or reaches the controller where its pinned key does not apply | author access.ssh.knownHostsRef on the Machine the message names |
 | `api.host-key-shared` | context | none | input | - | change-input | distinct Machines bind the same SSH host public key | use one Machine per host or give each cloned host its own SSH host key |
 | `plan.environment-invalid` | context | none | input | - | change-input | the selected state holds no single Environment naming its controller Machine | repair the input with validate |

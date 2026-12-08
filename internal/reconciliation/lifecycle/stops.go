@@ -203,7 +203,7 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRegisteringBuild}}}
 	planPowerConflict = diagnostics.Stop{Code: "plan.power-conflict", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
-		Meaning: "one removal step needs a Machine on and another needs it off in no frozen order, so nothing was registered", Remedy: "report the message as a defect",
+		Meaning: "one step of a plan needs a Machine on and another needs it off in no frozen order, so nothing was registered", Remedy: "report the message as a defect",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	destroyInverseUnstated = diagnostics.Stop{Code: "destroy.inverse-unstated", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,

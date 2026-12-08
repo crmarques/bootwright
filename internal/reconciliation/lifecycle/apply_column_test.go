@@ -10,6 +10,63 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
+type offNodes struct{ powerClusterNodes }
+
+func (offNodes) Contract() capability.Contract {
+	return capability.Contract{EntryPower: capability.EntryOff}
+}
+
+func (c offNodes) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }
+
+func reinstallFixture(ordered bool) (Service, reconciliation.Plan) {
+	service, plan := reachFixture(capability.EntryRunning, capability.EntryRunning, false)
+	service.capabilities.(keptResolver)[CapabilityBinding{Kind: "OpenShiftCluster", Implementation: "reinstall-v1"}] = offNodes{}
+	plan.Blocks = append(plan.Blocks, reachBlock("reinstall", "OpenShiftCluster", "reinstall-v1", "edge-2", reconciliation.StageClusters, nil, "machine-node-a", "machine-node-b"))
+	if ordered {
+		for index := range plan.Blocks {
+			if plan.Blocks[index].ID == "addon" {
+				plan.Blocks[index].Dependencies = append(plan.Blocks[index].Dependencies, "reinstall")
+			}
+		}
+		at := slices.IndexFunc(plan.Blocks, func(block reconciliation.Block) bool { return block.ID == "addon" })
+		addon := plan.Blocks[at]
+		plan.Blocks = append(slices.Delete(plan.Blocks, at, at+1), addon)
+	}
+	return service, plan
+}
+
+// A step that boots its nodes and an add-on that needs them running, in no
+// apply order, refuse plan.power-conflict before anything registers;
+// ordering the add-on after that step admits the plan.
+func TestAnUnorderedOnAndOffApplyNeedRefusesPlanPowerConflict(t *testing.T) {
+	t.Parallel()
+	service, plan := reinstallFixture(false)
+	_, err := service.withApplyColumn(plan, plan)
+	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != planPowerConflict.Code {
+		t.Fatalf("an unordered on and off need froze with %v", reported)
+	}
+	service, plan = reinstallFixture(true)
+	if _, err := service.withApplyColumn(plan, plan); err != nil {
+		t.Fatalf("an ordered on and off need refused: %v", diagnostics.Of(err))
+	}
+}
+
+// The add-on and the sign-on both need ceph-1 running in no apply order;
+// two on needs never conflict.
+func TestTwoOnApplyNeedsNeverConflict(t *testing.T) {
+	t.Parallel()
+	service, plan := reachFixture(capability.EntryRunning, capability.EntryRunning, false)
+	for _, id := range []string{"addon", "signon"} {
+		block, _ := plan.Block(id)
+		if started, err := startedFor(block); err != nil || !slices.Contains(started, "ceph-1") {
+			t.Fatalf("%s starts %v (%v)", id, started, err)
+		}
+	}
+	if _, err := service.withApplyColumn(plan, plan); err != nil {
+		t.Fatalf("two on needs refused: %v", diagnostics.Of(err))
+	}
+}
+
 // Each row states its need: a Machine step needs its own Machine off, a
 // running step needs each managed Machine it reaches on and a provided one
 // nothing, and it lands only where its placement says.

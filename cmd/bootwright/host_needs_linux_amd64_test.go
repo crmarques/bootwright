@@ -469,3 +469,73 @@ func TestANestedStepNeedsOnlyItsBootHostsOff(t *testing.T) {
 		t.Fatalf("checked %d nested steps", checked)
 	}
 }
+
+// Every corpus input and every discovery input planned in full freezes, and
+// its apply order puts each step needing a Machine on and each step needing
+// that Machine off one before the other.
+func TestNoCorpusApplyPlanHasAPowerConflict(t *testing.T) {
+	t.Parallel()
+	plans := map[string]reconciliation.Plan{}
+	for _, input := range plannedCorpus(t) {
+		plans[input.name] = input.plan.Plan
+	}
+	discovery := preparationInputs(t)
+	discovery["env-ha-shape+discovery"] = envHaShapeDiscovery(t)
+	for name, state := range discovery {
+		plans[name] = fullDiscoveryPlan(t, name, state)
+	}
+	pairs := 0
+	for name, plan := range plans {
+		for _, conflict := range unorderedPowerNeeds(plan, &pairs) {
+			t.Errorf("%s: %s", name, conflict)
+		}
+	}
+	if pairs == 0 {
+		t.Fatal("no plan holds an on and an off need on one Machine")
+	}
+}
+
+func unorderedPowerNeeds(plan reconciliation.Plan, pairs *int) []string {
+	ancestors := map[string]map[string]bool{}
+	var visit func(string) map[string]bool
+	visit = func(id string) map[string]bool {
+		if found, done := ancestors[id]; done {
+			return found
+		}
+		found := map[string]bool{}
+		ancestors[id] = found
+		block, _ := plan.Block(id)
+		for _, dependency := range block.Dependencies {
+			found[dependency] = true
+			for ancestor := range visit(dependency) {
+				found[ancestor] = true
+			}
+		}
+		return found
+	}
+	needs := map[string]map[string][]string{}
+	for _, block := range plan.Blocks {
+		if block.Hosts == nil {
+			continue
+		}
+		for _, row := range *block.Hosts {
+			if needs[row.Machine] == nil {
+				needs[row.Machine] = map[string][]string{}
+			}
+			needs[row.Machine][row.Power] = append(needs[row.Machine][row.Power], block.ID)
+		}
+	}
+	var conflicts []string
+	for machine, byPower := range needs {
+		for _, on := range byPower[reconciliation.PowerOn] {
+			for _, off := range byPower[reconciliation.PowerOff] {
+				*pairs++
+				if on != off && !visit(on)[off] && !visit(off)[on] {
+					conflicts = append(conflicts, fmt.Sprintf("%s needs Machine/%s on and %s needs it off, unordered", on, machine, off))
+				}
+			}
+		}
+	}
+	slices.Sort(conflicts)
+	return conflicts
+}

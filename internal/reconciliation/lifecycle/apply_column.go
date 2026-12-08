@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -42,7 +43,11 @@ func (s Service) withMergedColumns(frozen, merged reconciliation.Plan) (reconcil
 		}
 		columns[block.ID] = column
 	}
-	return merged.WithHosts(columns)
+	result, err := merged.WithHosts(columns)
+	if err != nil {
+		return reconciliation.Plan{}, err
+	}
+	return result, refuseApplyPowerConflict(result, columns)
 }
 
 func (s Service) withApplyColumn(plan, over reconciliation.Plan) (reconciliation.Plan, error) {
@@ -58,7 +63,41 @@ func (s Service) withApplyColumn(plan, over reconciliation.Plan) (reconciliation
 		}
 		columns[block.ID] = column
 	}
-	return plan.WithHosts(columns)
+	frozen, err := plan.WithHosts(columns)
+	if err != nil {
+		return reconciliation.Plan{}, err
+	}
+	return frozen, refuseApplyPowerConflict(over, columns)
+}
+
+func refuseApplyPowerConflict(over reconciliation.Plan, columns map[string][]reconciliation.ApplyHost) error {
+	needs := map[string]map[string][]string{}
+	for _, block := range over.Blocks {
+		column, found := columns[block.ID]
+		if !found && block.Hosts != nil {
+			column = *block.Hosts
+		}
+		for _, row := range column {
+			if row.Power == reconciliation.PowerNone {
+				continue
+			}
+			if needs[row.Machine] == nil {
+				needs[row.Machine] = map[string][]string{}
+			}
+			needs[row.Machine][row.Power] = append(needs[row.Machine][row.Power], block.ID)
+		}
+	}
+	before := reachBefore(over)
+	for _, machine := range slices.Sorted(maps.Keys(needs)) {
+		for _, on := range needs[machine][reconciliation.PowerOn] {
+			for _, off := range needs[machine][reconciliation.PowerOff] {
+				if on != off && !before[on][off] && !before[off][on] {
+					return planPowerConflict.Fail("the apply step "+on+" needs Machine/"+machine+" powered on and the step "+off+" needs it powered off, and the apply order puts neither before the other", "")
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func (s Service) columnOf(over reconciliation.Plan, block reconciliation.Block, managed map[string]bool) ([]reconciliation.ApplyHost, error) {

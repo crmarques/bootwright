@@ -3788,7 +3788,7 @@ terminal.
 | `osupdate.request-invalid` | the provided OS update request is invalid, so no adapter ran |
 | `plan.capability-defect` | a capability planned a block it may not plan |
 | `plan.capability-missing` | no lifecycle capability of this build plans the selected state |
-| `plan.power-conflict` | one removal step needs a Machine on and another needs it off in no frozen order, so nothing was registered |
+| `plan.power-conflict` | one step of a plan needs a Machine on and another needs it off in no frozen order, so nothing was registered |
 | `prepare.unsupported` | this executable registers no preparation for the requested owner |
 | `records.evidence-unreadable` | the evidence an adapter returned is empty, unbounded or not the one shape its capability declares |
 | `records.plan-invalid` | a lifecycle plan, lineage or block breaks the shape or the bounds a plan holds, so nothing ran |
@@ -5261,7 +5261,12 @@ no inert-update proof reads it. The kept-host proof reads
 `placed` rows; the restore's proof-off set reads every row; the start set and
 `powersOn` read `on` rows; the fresh apply's entry set stays every realizing
 Machine step. A frozen apply block without a column refuses
-`engine.other-build`. Held by
+`engine.other-build`. An `on` and an `off` need on one Machine that the
+apply order puts neither way refuses the apply, or the merged
+continuation, before registration with `plan.power-conflict`; two `on`
+needs never conflict. Held by
+`TestAnUnorderedOnAndOffApplyNeedRefusesPlanPowerConflict`,
+`TestNoCorpusApplyPlanHasAPowerConflict`,
 `TestEveryApplyColumnEqualsTodaysPlacementAndReach`,
 `TestEveryMachineBlockDeclaresOffOnItselfInItsApplyColumn`,
 `TestANestedStepNeedsOnlyItsBootHostsOff`,
