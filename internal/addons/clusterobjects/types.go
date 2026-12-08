@@ -115,9 +115,19 @@ const (
 )
 
 type Program struct {
-	Version string  `json:"version"`
-	Steps   []Step  `json:"steps"`
-	Checks  []Check `json:"checks"`
+	Version string         `json:"version"`
+	Steps   []Step         `json:"steps"`
+	Checks  []Check        `json:"checks"`
+	Removal []RemovalGroup `json:"removal,omitempty"`
+}
+
+type RemovalGroup struct {
+	Kinds []GroupKind `json:"kinds"`
+}
+
+type GroupKind struct {
+	Group string `json:"group"`
+	Kind  string `json:"kind"`
 }
 
 type Step struct {

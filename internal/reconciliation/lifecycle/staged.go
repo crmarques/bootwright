@@ -394,6 +394,10 @@ func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, 
 		if err != nil {
 			return keptAnswer{}, err
 		}
+		rides := s.ridesCluster(block)
+		if mode.onKept == reconciliation.OnKeptOnline && rides && s.leavesWithCluster(whole, block, steps, bound) {
+			mode.onKept = reconciliation.OnKeptWithCluster
+		}
 		modes[id] = mode
 		hosts := slices.DeleteFunc(slices.Clone(bound[id]), func(machine string) bool { return released[machine] })
 		if len(bound[id]) == 0 || mode.onKept == reconciliation.OnKeptUntouched {
@@ -407,6 +411,9 @@ func (s Service) keptHosts(ctx context.Context, name string, floor stagedFloor, 
 		named, err := s.keptNamed(whole, block, online)
 		if err != nil {
 			return keptAnswer{}, err
+		}
+		if online && rides {
+			named = append(named, bound[id]...)
 		}
 		answer.online[id] = online
 		if len(hosts) == 0 {
@@ -549,6 +556,9 @@ func (s Service) keptOnline(name string, floor stagedFloor, whole reconciliation
 	}
 	if parted {
 		return partlyKept(name, block.ID, hosts)
+	}
+	if s.ridesCluster(block) {
+		return nil
 	}
 	for _, id := range block.Dependencies {
 		dependency, found := whole.Block(id)
@@ -698,6 +708,25 @@ func (s Service) namedMachines(whole reconciliation.Plan, block reconciliation.B
 	}
 	machines = append(machines, facts.Machines(RunsOn)...)
 	return append(machines, facts.Machines(NodeOf)...), nil
+}
+
+func (s Service) leavesWithCluster(whole reconciliation.Plan, block reconciliation.Block, steps []string, bound map[string][]string) bool {
+	seen, pending := map[string]bool{}, slices.Clone(block.Dependencies)
+	for len(pending) != 0 {
+		id := pending[0]
+		pending = pending[1:]
+		dependency, found := whole.Block(id)
+		if seen[id] || !found {
+			continue
+		}
+		seen[id] = true
+		pending = append(pending, dependency.Dependencies...)
+		if slices.Contains(steps, id) && !s.ridesCluster(dependency) &&
+			slices.ContainsFunc(bound[id], func(machine string) bool { return slices.Contains(bound[block.ID], machine) }) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s Service) retiresWith(whole reconciliation.Plan, block reconciliation.Block, answered map[string][]string, machines []string) bool {

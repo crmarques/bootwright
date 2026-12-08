@@ -389,7 +389,7 @@ block addon-kubevirt-host
   cluster-owner host
   effect configuration cluster/host "the objects of add-on kubevirt" leaves-with machine-host-01 machine-host-02 machine-host-03
   check reads nothing
-  on-kept with-cluster
+  on-kept online
   on-released leaves
 block cluster-network-host
   OpenShiftClusterNetwork/host cluster-network-v1 stage add-ons request 0f7a6fa1693b63ae
@@ -397,7 +397,7 @@ block cluster-network-host
   cluster-owner host
   effect configuration cluster/host "the secondary-network objects of host" leaves-with machine-host-01 machine-host-02 machine-host-03
   check reads nothing
-  on-kept with-cluster
+  on-kept online
   on-released leaves
 block addon-nmstate-host
   ClusterAddonBinding/host.nmstate addon-instance-v1 stage add-ons request affa0aae8381ae42
@@ -405,7 +405,7 @@ block addon-nmstate-host
   cluster-owner host
   effect configuration cluster/host "the objects of add-on nmstate" leaves-with machine-host-01 machine-host-02 machine-host-03
   check reads nothing
-  on-kept with-cluster
+  on-kept online
   on-released leaves
 block cluster-install-host
   OpenShiftCluster/host cluster-install-agent-v1 stage clusters request ca3fd8e66f2deee4
@@ -627,15 +627,15 @@ block cluster-install-host
   is keeps-hosts
 block addon-kubevirt-host
   runs-on host-01 host-02 host-03
-  is apply-only-material retires-offline
+  is apply-only-material keeps-hosts retires-offline
   hosted-on OpenShiftCluster/host
 block addon-nmstate-host
   runs-on host-01 host-02 host-03
-  is apply-only-material retires-offline
+  is apply-only-material keeps-hosts retires-offline
   hosted-on OpenShiftCluster/host
 block cluster-network-host
   runs-on host-01 host-02 host-03
-  is retires-offline
+  is keeps-hosts retires-offline
 block substrate-host-lab-kubevirt-nested
   runs-on host-01 host-02 host-03
 block machine-child-01

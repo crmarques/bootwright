@@ -239,7 +239,7 @@ block addon-metallb-networks
   effect configuration cluster/networks "the objects of add-on metallb" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
   check reads nothing
   inverted 0
-  on-kept with-cluster
+  on-kept online
   on-released leaves
 block cluster-network-networks
   OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request c05f450c8fed91ed
@@ -248,7 +248,7 @@ block cluster-network-networks
   effect configuration cluster/networks "the secondary-network objects of networks" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
   check reads nothing
   inverted 0
-  on-kept with-cluster
+  on-kept online
   on-released leaves
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 6f03126676e64851
@@ -272,7 +272,7 @@ block addon-nmstate-networks
   cluster-owner networks
   effect configuration cluster/networks "the objects of add-on nmstate" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
   check reads nothing
-  on-kept with-cluster
+  on-kept online
   on-released leaves
 block cluster-install-networks
   OpenShiftCluster/networks cluster-install-agent-v1 stage clusters request e9dbf28044ac7262
@@ -536,15 +536,15 @@ block cluster-install-networks
   is keeps-hosts
 block addon-metallb-networks
   runs-on networks-01 networks-02 networks-03 networks-04 networks-05
-  is apply-only-material retires-offline
+  is apply-only-material keeps-hosts retires-offline
   hosted-on OpenShiftCluster/networks
 block addon-nmstate-networks
   runs-on networks-01 networks-02 networks-03 networks-04 networks-05
-  is apply-only-material retires-offline
+  is apply-only-material keeps-hosts retires-offline
   hosted-on OpenShiftCluster/networks
 block cluster-network-networks
   runs-on networks-01 networks-02 networks-03 networks-04 networks-05
-  is retires-offline
+  is keeps-hosts retires-offline
 # staged kept hosts
 floor substrates scope 11
 floor machines scope 10
@@ -555,7 +555,15 @@ floor clusters scope 5
   power machine-networks-03 networks-03 off
   power machine-networks-04 networks-04 off
   power machine-networks-05 networks-05 off
-floor add-ons refuses destroy.stage-keeps-host
+floor add-ons scope 3
+  keeps addon-metallb-networks networks-01 networks-02 networks-03 networks-04 networks-05 online
+  keeps addon-nmstate-networks networks-01 networks-02 networks-03 networks-04 networks-05 online
+  keeps cluster-network-networks networks-01 networks-02 networks-03 networks-04 networks-05 online
+  power machine-networks-01 networks-01 on
+  power machine-networks-02 networks-02 on
+  power machine-networks-03 networks-03 on
+  power machine-networks-04 networks-04 on
+  power machine-networks-05 networks-05 on
 # entry targets
   apply networks-01 networks-02 networks-03 networks-04 networks-05
   destroy networks-01 networks-02 networks-03 networks-04 networks-05

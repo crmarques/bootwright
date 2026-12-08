@@ -666,9 +666,13 @@ def removal_order(program, removal, receipts):
 class Remover(Engine):
     """Takes back only receipted objects, each by its recorded uid, and proves each absent by not-found."""
 
+    def fresh(self):
+        self.state = {"receipts": [], "observations": [], "olm": [], "dependents": [], "checks": [],
+                      "removed": [], "retired": True, "unknown": False, "postcondition": False}
+
     def remove(self):
         receipts = [dict(receipt) for receipt in self.request["receipts"]]
-        self.state = {"removed": [], "unknown": False, "postcondition": False}
+        self.fresh()
         for receipt in receipts:
             if receipt.get("basis") not in DELETABLE_BASES or not receipt.get("uid"):
                 raise Refused(model.label(receipt) + " has no recorded uid that proves ownership")
@@ -677,6 +681,21 @@ class Remover(Engine):
             self.state["removed"].append(model.ref(receipt))
         self.state["postcondition"] = True
         return {"changed": self.changed, "state": self.state}
+
+    def observe(self):
+        """Reads each receipted object once: absent or under another uid is removed; anything else remains."""
+        self.fresh()
+        remaining = False
+        for receipt in self.request["receipts"]:
+            live = self.probe(receipt, [])
+            if live is False:
+                self.state["unknown"] = remaining = True
+            elif live is None or live.get("metadata", {}).get("uid") != receipt.get("uid"):
+                self.state["removed"].append(model.ref(receipt))
+            else:
+                remaining = True
+        self.state["postcondition"] = not remaining
+        return {"changed": False, "state": self.state}
 
     def delete_one(self, receipt):
         while True:

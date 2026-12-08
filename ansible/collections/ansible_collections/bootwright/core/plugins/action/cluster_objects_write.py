@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ansible.plugins.action import ActionBase
-from ansible_collections.bootwright.core.plugins.module_utils.cluster_objects_engine import Engine, Refused
+from ansible_collections.bootwright.core.plugins.module_utils.cluster_objects_engine import Engine, Refused, Remover
 
 
 class ActionModule(ActionBase):
@@ -35,9 +35,10 @@ class ActionModule(ActionBase):
             return self._execute_module(module_name="bootwright.core.cluster_objects_write",
                                         module_args={"request": transport}, task_vars=task_vars)
 
-        engine = Engine(request, read, write)
+        remove = request.get("remove") is True
+        engine = Remover(request, read, write) if remove else Engine(request, read, write)
         try:
-            return engine.execute(observe=False)
+            return engine.remove() if remove else engine.execute(observe=False)
         except Refused as refused:
             return self._partial(engine, str(refused))
         except (ValueError, TypeError, KeyError, OSError):

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ansible.plugins.action import ActionBase
-from ansible_collections.bootwright.core.plugins.module_utils.cluster_objects_engine import Engine, Refused
+from ansible_collections.bootwright.core.plugins.module_utils.cluster_objects_engine import Engine, Refused, Remover
 
 
 class ActionModule(ActionBase):
@@ -36,6 +36,8 @@ class ActionModule(ActionBase):
                                         module_args={"request": transport}, task_vars=task_vars)
 
         try:
+            if request.get("remove") is True:
+                return Remover(request, read, None).observe()
             return Engine(request, read, None).execute(observe=True)
         except Refused as refused:
             return {"failed": True, "changed": False, "msg": str(refused)}

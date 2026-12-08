@@ -148,7 +148,28 @@ func addonEffects(request Request) ([]reconciliation.LocatedEffect, error) {
 }
 
 func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords)}, nil
+	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), KeptOnline: true}, nil
+}
+
+func (Capability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
+	return driver.KeptRefusal(records, block.RequestDigest, EvidenceVersion)
+}
+
+func (c Capability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
+	if err := ctx.Err(); err != nil {
+		return lifecycle.Removal{}, err
+	}
+	request, err := DecodeRequest(block.Request)
+	if err != nil {
+		return lifecycle.Removal{}, err
+	}
+	program, err := request.Objects()
+	if err != nil {
+		return lifecycle.Removal{}, err
+	}
+	location := reconciliation.LocationCluster + "/" + request.Cluster
+	return driver.OnlineRemoval(program, location, "add-on "+request.Package,
+		"delete the objects of add-on "+request.Package+" from running cluster "+request.Cluster+" by their recorded uids", driver.OLMRetained(program, location)), nil
 }
 func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	result, request, err := c.run(ctx, execution, "apply")
@@ -182,6 +203,10 @@ func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) 
 	if err := ctx.Err(); err != nil {
 		return lifecycle.Result{}, err
 	}
+	if driver.Kept(execution.Block) {
+		result, _, err := c.run(ctx, execution, "destroy")
+		return driver.Destroyed(execution, result, err, EvidenceVersion)
+	}
 	if _, err := DecodeRequest(execution.Block.Request); err != nil {
 		return lifecycle.Result{}, err
 	}
@@ -189,6 +214,10 @@ func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) 
 	return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: data}, err
 }
 func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
+	if driver.Kept(execution.Block) {
+		result, _, err := c.runRemoval(ctx, execution, "observe", true)
+		return driver.RemovalObserved(execution, result, err, EvidenceVersion)
+	}
 	result, err := c.Destroy(ctx, execution)
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
@@ -202,9 +231,16 @@ func (c Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifec
 	if _, err := DecodeRequest(probe.Block.Request); err != nil {
 		return lifecycle.Quiescence{}, err
 	}
+	if driver.Kept(probe.Block) {
+		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "add-on objects are deleted only by the uids their apply recorded"}, nil
+	}
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "add-on objects are retired with their cluster"}, nil
 }
 func (c Capability) run(ctx context.Context, execution lifecycle.Execution, operation string) (lifecycle.RunResult, Request, error) {
+	return c.runRemoval(ctx, execution, operation, false)
+}
+
+func (c Capability) runRemoval(ctx context.Context, execution lifecycle.Execution, operation string, removal bool) (lifecycle.RunResult, Request, error) {
 	request, err := DecodeRequest(execution.Block.Request)
 	if err != nil {
 		return lifecycle.RunResult{}, request, err
@@ -224,7 +260,7 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 			placements = append(placements, step.Place.SecretPlacement)
 		}
 	}
-	result, err := driver.Run(ctx, c.runner, execution, operation, driver.Config{Placements: placements, Implementation: Implementation, Variable: "bootwright_addon_instance", EvidenceVersion: EvidenceVersion, Placement: request.Placement, Tool: evidence.InstalledTool{Kind: request.Tool.Kind, Compatibility: request.Tool.Compatibility, Version: request.Tool.Version, Executable: "oc"}, Deadline: request.Bound().Deadline(), ProducedInput: request.ProducedInputs[0]})
+	result, err := driver.Run(ctx, c.runner, execution, operation, driver.Config{Placements: placements, Implementation: Implementation, Variable: "bootwright_addon_instance", EvidenceVersion: EvidenceVersion, Placement: request.Placement, Tool: evidence.InstalledTool{Kind: request.Tool.Kind, Compatibility: request.Tool.Compatibility, Version: request.Tool.Version, Executable: "oc"}, Deadline: request.Bound().Deadline(), ProducedInput: request.ProducedInputs[0], Removal: removal})
 	return result, request, err
 }
 

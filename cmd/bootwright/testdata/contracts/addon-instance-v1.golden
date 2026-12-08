@@ -117,6 +117,12 @@ evidence-schema:
   observations[].equal bool
   unknown bool
   postcondition bool
+  removed []struct clusterobjects.Ref omitempty
+  removed[].apiVersion string
+  removed[].kind string
+  removed[].namespace string
+  removed[].name string
+  removed[].namespaced bool
   request string
   retired bool omitempty
   version string

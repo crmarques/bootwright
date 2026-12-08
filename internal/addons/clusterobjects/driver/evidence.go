@@ -2,6 +2,7 @@ package driver
 
 import (
 	"encoding/json"
+	"slices"
 
 	co "github.com/crmarques/bootwright/internal/addons/clusterobjects"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -9,10 +10,11 @@ import (
 
 type Evidence struct {
 	co.Evidence
-	Postcondition bool   `json:"postcondition"`
-	Request       string `json:"request"`
-	Retired       bool   `json:"retired,omitempty"`
-	Version       string `json:"version"`
+	Postcondition bool     `json:"postcondition"`
+	Removed       []co.Ref `json:"removed,omitempty"`
+	Request       string   `json:"request"`
+	Retired       bool     `json:"retired,omitempty"`
+	Version       string   `json:"version"`
 }
 
 func DecodeEvidence(data []byte, digest, version string) (Evidence, error) {
@@ -22,6 +24,9 @@ func DecodeEvidence(data []byte, digest, version string) (Evidence, error) {
 	}
 	if e.Version != version || e.Request != digest {
 		return Evidence{}, clusterobjectsEvidenceMismatch.Fail("add-on evidence names another request or version", "")
+	}
+	if err := co.ValidateEvidence(co.Evidence{Observations: removedRefs(e.Removed)}); err != nil || len(e.Removed) != 0 && !e.Retired {
+		return Evidence{}, clusterobjectsEvidenceUnsafe.Fail("cluster object evidence contains unsafe native values", "")
 	}
 	if err := co.ValidateEvidence(e.Evidence); err != nil {
 		return Evidence{}, clusterobjectsEvidenceUnsafe.Fail("cluster object evidence contains unsafe native values", "")
@@ -52,6 +57,37 @@ func Effect(data []byte, program co.Program, digest, version string) (reconcilia
 }
 func Retirement(digest, version string) (json.RawMessage, error) {
 	return co.Canonical(Evidence{Version: version, Request: digest, Postcondition: true, Retired: true})
+}
+
+func removedRefs(refs []co.Ref) []co.ObjectObservation {
+	observations := make([]co.ObjectObservation, 0, len(refs))
+	for _, ref := range refs {
+		observations = append(observations, co.ObjectObservation{Ref: ref})
+	}
+	return observations
+}
+
+func Removed(data []byte, receipts []co.Receipt, digest, version string) (reconciliation.EffectState, error) {
+	e, err := DecodeEvidence(data, digest, version)
+	switch {
+	case err != nil:
+		return reconciliation.EffectUnknown, err
+	case !e.Retired || e.Unknown:
+		return reconciliation.EffectUnknown, nil
+	}
+	gone := 0
+	for _, receipt := range receipts {
+		if slices.Contains(e.Removed, receipt.Ref) {
+			gone++
+		}
+	}
+	switch {
+	case gone == len(receipts) && e.Postcondition:
+		return reconciliation.EffectCompleted, nil
+	case gone == 0:
+		return reconciliation.EffectNoEffect, nil
+	}
+	return reconciliation.EffectPartial, nil
 }
 
 func SafeEvidence(data []byte, digest, version string) json.RawMessage {

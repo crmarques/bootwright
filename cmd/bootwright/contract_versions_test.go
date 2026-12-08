@@ -118,6 +118,8 @@ func operationContractVersions() []contractVersion {
 		{kubevirt.RootResetImplementation, kubevirt.RootResetContentDigest(), reflect.TypeFor[kubevirt.MachineRequest](), reflect.TypeFor[kubevirt.RootResetEvidence]()},
 		{ceph.KeptImplementation, ceph.KeptContentDigest(), reflect.TypeFor[ceph.Request](), reflect.TypeFor[ceph.KeptTeardown]()},
 		{ceph.KeptHostImplementation, ceph.KeptHostContentDigest(), reflect.TypeFor[ceph.HostRequest](), reflect.TypeFor[ceph.HostEvidence]()},
+		{instance.OnlineRemovalImplementation, instance.OnlineRemovalContentDigest(), reflect.TypeFor[instance.Request](), reflect.TypeFor[instance.Evidence]()},
+		{networking.OnlineRemovalImplementation, networking.OnlineRemovalContentDigest(), reflect.TypeFor[networking.Request](), reflect.TypeFor[driver.Evidence]()},
 	}
 }
 

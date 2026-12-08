@@ -15,7 +15,7 @@ var (
 		Meaning: "the apply that owns the cluster objects named no ownership identity, so no adapter ran", Remedy: "report the message as a defect"}
 	clusterobjectsOperationUnsupported = diagnostics.Stop{Code: "clusterobjects.operation-unsupported", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
-		Meaning: "a cluster object run was asked for an operation other than apply or observe, so no adapter ran", Remedy: "report the message as a defect"}
+		Meaning: "a cluster object run was asked for an operation other than apply, observe or destroy, so no adapter ran", Remedy: "report the message as a defect"}
 	clusterobjectsPlacementUnbound = diagnostics.Stop{Code: "clusterobjects.placement-unbound", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the Secret a placement copies into the cluster is not bound to the operation, so no adapter ran", Remedy: "declare the Secret in the selected input so the apply binds it, or apply the export producer first"}
@@ -25,12 +25,15 @@ var (
 	clusterobjectsEvidenceMismatch = diagnostics.Stop{Code: "clusterobjects.evidence-mismatch", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the evidence a cluster object adapter returned names another request or version", Remedy: "repeat the operation, which observes the objects again"}
+	clusterobjectsRemovalUnproved = diagnostics.Stop{Code: "clusterobjects.removal-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
+		Meaning: "an online removal did not prove absent every object its apply created", Remedy: "repeat the destroy, which reads each receipted object again"}
 	clusterobjectsEvidenceUnsafe = diagnostics.Stop{Code: "clusterobjects.evidence-unsafe", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the evidence a cluster object adapter returned carries native values that may not be kept", Remedy: "repeat the operation, which observes the objects again"}
 )
 
 var stops = []diagnostics.Stop{clusterobjectsRuntimeUnavailable, clusterobjectsIdentityUnavailable, clusterobjectsOperationUnsupported,
-	clusterobjectsPlacementUnbound, clusterobjectsPlacementUnmapped, clusterobjectsEvidenceMismatch, clusterobjectsEvidenceUnsafe}
+	clusterobjectsPlacementUnbound, clusterobjectsPlacementUnmapped, clusterobjectsEvidenceMismatch, clusterobjectsEvidenceUnsafe, clusterobjectsRemovalUnproved}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

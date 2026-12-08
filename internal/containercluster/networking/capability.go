@@ -13,11 +13,15 @@ import (
 )
 
 func (c Capability) run(ctx context.Context, execution lifecycle.Execution, operation string) (lifecycle.RunResult, Request, error) {
+	return c.runRemoval(ctx, execution, operation, false)
+}
+
+func (c Capability) runRemoval(ctx context.Context, execution lifecycle.Execution, operation string, removal bool) (lifecycle.RunResult, Request, error) {
 	request, err := DecodeRequest(execution.Block.Request)
 	if err != nil {
 		return lifecycle.RunResult{}, request, err
 	}
-	config := driver.Config{Implementation: Implementation, Variable: "bootwright_cluster_network", EvidenceVersion: EvidenceVersion, Placement: request.Placement, Tool: evidence.InstalledTool{Kind: request.Tool.Kind, Compatibility: request.Tool.Compatibility, Version: request.Tool.Version, Executable: "oc"}, Deadline: request.Bound().Deadline(), ProducedInput: request.ProducedInputs[0]}
+	config := driver.Config{Implementation: Implementation, Variable: "bootwright_cluster_network", EvidenceVersion: EvidenceVersion, Placement: request.Placement, Tool: evidence.InstalledTool{Kind: request.Tool.Kind, Compatibility: request.Tool.Compatibility, Version: request.Tool.Version, Executable: "oc"}, Deadline: request.Bound().Deadline(), ProducedInput: request.ProducedInputs[0], Removal: removal}
 	result, err := driver.Run(ctx, c.runner, execution, operation, config)
 	return result, request, err
 }
@@ -75,11 +79,47 @@ func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (li
 }
 
 func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords)}, nil
+	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), KeptOnline: true}, nil
+}
+
+func (Capability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
+	return driver.KeptRefusal(records, block.RequestDigest, EvidenceVersion)
+}
+
+func (c Capability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
+	if err := ctx.Err(); err != nil {
+		return lifecycle.Removal{}, err
+	}
+	r, err := DecodeRequest(block.Request)
+	if err != nil {
+		return lifecycle.Removal{}, err
+	}
+	program, err := r.Objects()
+	if err != nil {
+		return lifecycle.Removal{}, err
+	}
+	location := reconciliation.LocationCluster + "/" + r.Cluster
+	return driver.OnlineRemoval(program, location, "the secondary networks of "+r.Cluster,
+		"delete the secondary-network objects of running cluster "+r.Cluster+" by their recorded uids", nodeState(program, location)), nil
+}
+
+func nodeState(program co.Program, location string) []reconciliation.LocatedEffect {
+	effects := []reconciliation.LocatedEffect{}
+	for _, step := range program.Steps {
+		if step.Create != nil && step.Create.Kind == "NodeNetworkConfigurationPolicy" {
+			effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, location,
+				"the node interface configuration policy "+step.Create.Name+" applied", reconciliation.RetainedSetOnly))
+		}
+	}
+	return effects
 }
 func (c Capability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
 	if err := ctx.Err(); err != nil {
 		return lifecycle.Result{}, err
+	}
+	if driver.Kept(e.Block) {
+		result, _, err := c.run(ctx, e, "destroy")
+		return driver.Destroyed(e, result, err, EvidenceVersion)
 	}
 	if _, err := DecodeRequest(e.Block.Request); err != nil {
 		return lifecycle.Result{}, err
@@ -88,6 +128,10 @@ func (c Capability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecyc
 	return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: data}, err
 }
 func (c Capability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
+	if driver.Kept(e.Block) {
+		result, _, err := c.runRemoval(ctx, e, "observe", true)
+		return driver.RemovalObserved(e, result, err, EvidenceVersion)
+	}
 	result, err := c.Destroy(ctx, e)
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err

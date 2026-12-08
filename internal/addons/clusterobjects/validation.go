@@ -109,6 +109,25 @@ func Validate(program Program, options Options) error {
 			return err
 		}
 	}
+	return validateRemoval(program.Removal)
+}
+
+func validateRemoval(groups []RemovalGroup) error {
+	if len(groups) > 8 {
+		return fmt.Errorf("cluster object removal order exceeds 8 groups")
+	}
+	seen := map[GroupKind]bool{}
+	for _, group := range groups {
+		if len(group.Kinds) == 0 || len(group.Kinds) > 8 {
+			return fmt.Errorf("a cluster object removal group names 1 to 8 kinds")
+		}
+		for _, kind := range group.Kinds {
+			if group := kind.Group; group != "" && !validName(group) || !kindName.MatchString(kind.Kind) || seen[kind] {
+				return fmt.Errorf("invalid cluster object removal kind %s/%s", kind.Group, kind.Kind)
+			}
+			seen[kind] = true
+		}
+	}
 	return nil
 }
 

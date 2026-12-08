@@ -19,6 +19,7 @@ type Config struct {
 	Tool                                      evidence.InstalledTool
 	Deadline                                  time.Duration
 	ProducedInput                             lifecycle.ProducedInput
+	Removal                                   bool
 }
 
 func Run(ctx context.Context, runner Runner, execution lifecycle.Execution, operation string, config Config) (lifecycle.RunResult, error) {
@@ -31,7 +32,7 @@ func Run(ctx context.Context, runner Runner, execution lifecycle.Execution, oper
 	if execution.ApplyOperation == "" || execution.ApplyRegistered == "" {
 		return lifecycle.RunResult{}, clusterobjectsIdentityUnavailable.Fail("cluster object ownership identity is unavailable", "")
 	}
-	if operation != "apply" && operation != "observe" {
+	if operation != "apply" && operation != "observe" && operation != "destroy" || config.Removal && operation != "observe" {
 		return lifecycle.RunResult{}, clusterobjectsOperationUnsupported.Fail("unsupported cluster object operation", "")
 	}
 	tool, err := execution.LocateTool(ctx, config.Tool)
@@ -81,6 +82,9 @@ func Run(ctx context.Context, runner Runner, execution lifecycle.Execution, oper
 		return lifecycle.RunResult{}, err
 	}
 	invocation := lifecycle.Invocation{Implementation: config.Implementation, Operation: operation, Variable: config.Variable, Canonical: execution.Block.Request, Placement: config.Placement, Materials: []lifecycle.MaterialFile{{Name: "kubeconfig", Part: secrets.ValuePart, Secret: "produced:kubeconfig", Variable: "kubeconfig"}}, Values: map[string]string{"oc": tool, "operation": execution.ApplyOperation, "block": execution.Block.ID, "registered": execution.ApplyRegistered, "evidence": string(receiptData)}, Deadline: config.Deadline}
+	if config.Removal {
+		invocation.Values["removal"] = "true"
+	}
 	if operation == "apply" {
 		files, sources, err := placementMaterials(config.Placements, execution.Material)
 		if err != nil {

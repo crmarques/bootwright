@@ -33,7 +33,7 @@ func Render(selected addons.SelectedInstance, facts addons.ClusterFacts, control
 	if budget%time.Second != 0 {
 		return Request{}, nil, fmt.Errorf("package %s timeout must use whole seconds", p.Name)
 	}
-	program := co.Program{Version: co.Version, Steps: []co.Step{}, Checks: rendered.Checks}
+	program := co.Program{Version: co.Version, Steps: []co.Step{}, Checks: rendered.Checks, Removal: slices.Clone(p.Removal)}
 	if program.Checks == nil {
 		program.Checks = []co.Check{}
 	}

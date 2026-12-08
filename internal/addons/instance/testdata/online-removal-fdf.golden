@@ -1,0 +1,14 @@
+reads: true
+description: delete the objects of add-on fdf from running cluster cluster by their recorded uids
+consumes: data-loss
+impact: delete namespace openshift-storage and everything in it, by the uid add-on fdf recorded
+impact: delete OperatorGroup openshift-storage/openshift-storage by the uid add-on fdf recorded
+impact: delete Subscription openshift-storage/odf-operator by the uid add-on fdf recorded
+impact: delete Secret openshift-storage/rook-ceph-external-cluster-details by the uid add-on fdf recorded
+impact: delete StorageCluster openshift-storage/ocs-external-storagecluster by the uid add-on fdf recorded
+effect: removed configuration cluster/cluster OperatorGroup openshift-storage/openshift-storage
+effect: removed configuration cluster/cluster StorageCluster openshift-storage/ocs-external-storagecluster
+effect: removed configuration cluster/cluster Subscription openshift-storage/odf-operator
+effect: retained configuration cluster/cluster the ClusterServiceVersion, InstallPlans, CustomResourceDefinitions and cluster roles Subscription openshift-storage/odf-operator installed unproved-owner
+effect: removed credential cluster/cluster the Secret openshift-storage/rook-ceph-external-cluster-details add-on fdf placed
+effect: removed data cluster/cluster namespace openshift-storage and everything in it

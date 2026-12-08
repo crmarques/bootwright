@@ -410,7 +410,7 @@ def imports_an_entry_point(path, tasks, files):
 def test_every_entry_point_hands_the_runner_loaded_before_anything_else():
     entries = entry_points()
     assert len(entries) >= ENTRY_POINTS, "the walk no longer sees every playbook's entry point"
-    shared = {"cluster_objects/tasks/apply.yml", "cluster_objects/tasks/observe.yml"}
+    shared = {"cluster_objects/tasks/apply.yml", "cluster_objects/tasks/observe.yml", "cluster_objects/tasks/destroy.yml"}
     files = {label(path) for path in entries.values()} | shared
     problems = []
     for path in sorted(set(entries.values())):
@@ -1508,7 +1508,7 @@ def test_cluster_object_module_executable_boundary():
     assert "shell=True" not in source
     read = (COLLECTION / "plugins/modules/cluster_objects_read.py").read_text()
     assert "native.get(request)" in read and "native.create" not in read and "native.approve" not in read
-    for entry in ("apply", "observe"):
+    for entry in ("apply", "observe", "destroy"):
         task = next(task for task in load(ROLES / ("cluster_objects/tasks/" + entry + ".yml"))
-                    if "bootwright.core.cluster_objects_" + ("write" if entry == "apply" else "read") in task)
+                    if "bootwright.core.cluster_objects_" + ("read" if entry == "observe" else "write") in task)
         assert task["no_log"] is True and task["diff"] is False

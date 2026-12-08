@@ -54,6 +54,7 @@ type Package struct {
 	Admit               func(Instance, ClusterFacts) []api.Issue
 	Render              func(Instance) (Rendered, error)
 	Descriptor          string
+	Removal             []clusterobjects.RemovalGroup
 }
 type CephConsumerUse struct{ Field, Name string }
 type OLM struct {

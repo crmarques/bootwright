@@ -10,7 +10,13 @@ import (
 )
 
 func acm() addons.Package {
-	return addons.Package{Name: "acm", Summary: "Red Hat Advanced Cluster Management hub with its MultiClusterHub", Budget: 45 * time.Minute, Normalize: normalizeACM, OLM: &addons.OLM{Namespace: "open-cluster-management", OperatorGroup: addons.OwnNamespace, GroupName: "open-cluster-management", Subscription: "acm-operator-subscription", Package: "advanced-cluster-management", DefaultSource: "redhat-operators", Approval: addons.Exact}, Admit: admitACM, Render: renderACM}
+	return addons.Package{Name: "acm", Summary: "Red Hat Advanced Cluster Management hub with its MultiClusterHub", Budget: 45 * time.Minute, Normalize: normalizeACM, OLM: &addons.OLM{Namespace: "open-cluster-management", OperatorGroup: addons.OwnNamespace, GroupName: "open-cluster-management", Subscription: "acm-operator-subscription", Package: "advanced-cluster-management", DefaultSource: "redhat-operators", Approval: addons.Exact}, Admit: admitACM, Render: renderACM, Removal: acmRemoval}
+}
+
+var acmRemoval = []co.RemovalGroup{
+	{Kinds: []co.GroupKind{{Group: "observability.open-cluster-management.io", Kind: "MultiClusterObservability"}}},
+	{Kinds: []co.GroupKind{{Group: "discovery.open-cluster-management.io", Kind: "DiscoveryConfig"}, {Group: "agent-install.openshift.io", Kind: "AgentServiceConfig"}}},
+	{Kinds: []co.GroupKind{{Group: "operator.open-cluster-management.io", Kind: "MultiClusterHub"}}},
 }
 
 func normalizeACM(v api.Value) api.Value {

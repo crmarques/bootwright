@@ -138,7 +138,7 @@ block addon-metallb-sno
   effect configuration cluster/sno "the objects of add-on metallb" leaves-with machine-sno-01
   check reads nothing
   inverted 0
-  on-kept with-cluster
+  on-kept online
   on-released leaves
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 1321b7d146e6acb8
@@ -162,7 +162,7 @@ block addon-nmstate-sno
   cluster-owner sno
   effect configuration cluster/sno "the objects of add-on nmstate" leaves-with machine-sno-01
   check reads nothing
-  on-kept with-cluster
+  on-kept online
   on-released leaves
 block cluster-install-sno
   OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 3bd99ca1efd66c39
@@ -310,11 +310,11 @@ block cluster-install-sno
   is keeps-hosts
 block addon-nmstate-sno
   runs-on sno-01
-  is apply-only-material retires-offline
+  is apply-only-material keeps-hosts retires-offline
   hosted-on OpenShiftCluster/sno
 block addon-metallb-sno
   runs-on sno-01
-  is apply-only-material retires-offline
+  is apply-only-material keeps-hosts retires-offline
   hosted-on OpenShiftCluster/sno
 # staged kept hosts
 floor substrates scope 6
@@ -322,7 +322,10 @@ floor machines scope 5
 floor clusters scope 4
   keeps cluster-install-sno sno-01
   power machine-sno-01 sno-01 off
-floor add-ons refuses destroy.stage-keeps-host
+floor add-ons scope 2
+  keeps addon-nmstate-sno sno-01 online
+  keeps addon-metallb-sno sno-01 online
+  power machine-sno-01 sno-01 on
 # entry targets
   apply sno-01
   destroy sno-01

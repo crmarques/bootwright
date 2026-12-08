@@ -122,6 +122,10 @@ func contractRecipes() map[string]digestRecipe {
 			partPin(clusterobjects.OperatorManagedRule), partPin(clusterobjects.DependentExactRule), partPin(addonpackages.RegistryDigest())),
 		networking.Implementation: digestOf(partImplementation(networking.Implementation), partRequest("cluster-network-request-v1"), partVersion("cluster-network-evidence-v1"),
 			partVersion(clusterobjects.Version)),
+		instance.OnlineRemovalImplementation: digestOf(partImplementation(instance.OnlineRemovalImplementation), partRequest("addon-instance-request-v1"), partVersion("addon-instance-evidence-v1"),
+			partVersion(clusterobjects.Version), partPin("uid-preconditioned-foreground-delete"), partPin("positive-absence-by-not-found"), partPin("mark-recovered-never-deleted"), partPin("olm-footprint-retained")),
+		networking.OnlineRemovalImplementation: digestOf(partImplementation(networking.OnlineRemovalImplementation), partRequest("cluster-network-request-v1"), partVersion("cluster-network-evidence-v1"),
+			partVersion(clusterobjects.Version), partPin("uid-preconditioned-foreground-delete"), partPin("positive-absence-by-not-found"), partPin("mark-recovered-never-deleted"), partPin("node-network-state-retained")),
 		clients.Implementation: digestOf(partDomain("bootwright.controller.client-stage-v1"), partImplementation(clients.Implementation), partRequest(clients.Version), partPin("installer-media-qualified-ssh-source-tools-v1"), partPin("managed-mirror-https-authority"), partPin("host-repository-libvirt")),
 		libvirt.HostImplementation: digestOf(partDomain("bootwright.substrate.libvirt.host-v1"), partImplementation(libvirt.HostImplementation), partRequest("substrate-host-libvirt-v1"),
 			partPin(strings.Join(libvirt.HypervisorPackages(), ",")), partPin(substrate.ImagePrefix), partPin(substrate.Prefix), partPin(strings.Join(libvirt.ServiceUnits(), ",")), partPin("bridge-use-claim"), partPin("vlan-refusal-v1"), partPin("nm-trunk-legs-v1"), partPin("routing-table-v1"), partPin("nm-unfrozen-connections-v1"), partPin("routing-ruleset-file-v1"), partPin("nm-carrier-policy-v1"), partPin("/etc/NetworkManager/conf.d"), partPin("context-pool-and-connection-ownership-v1")),
@@ -217,9 +221,11 @@ func contractRecipes() map[string]digestRecipe {
 func requestIdentities() map[string][]string {
 	service := []string{"identity.context", "identity.ownershipId", "identity.service", "identity.block", "contentRoot", "unit", "bindAddress", "port", "placement.machine"}
 	identities := map[string][]string{
-		instance.Implementation:   {"cluster", "package", "binding", "placement.machine"},
-		networking.Implementation: {"cluster", "placement.machine"},
-		clients.Implementation:    {"packages", "tools[].kind"},
+		instance.Implementation:                {"cluster", "package", "binding", "placement.machine"},
+		networking.Implementation:              {"cluster", "placement.machine"},
+		instance.OnlineRemovalImplementation:   {"cluster", "package", "binding", "placement.machine"},
+		networking.OnlineRemovalImplementation: {"cluster", "placement.machine"},
+		clients.Implementation:                 {"packages", "tools[].kind"},
 		libvirt.HostImplementation: {"identity.context", "identity.ownershipId", "identity.object", "identity.block", "uri", "poolName", "poolPath", "poolUUID", "networks[].name", "networks[].uuid",
 			"networks[].bridge", "firewallReadyUnit", "vlanRefusalUnit", "trunks[].bridge", "trunks[].name", "trunks[].uuid", "legs[].name", "legs[].device", "legs[].uuid", "routing.unit"},
 		libvirt.MachineImplementation: {"identity.context", "identity.ownershipId", "identity.object", "identity.block", "uri", "domain", "uuid", "directory", "poolName",

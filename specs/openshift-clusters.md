@@ -1433,9 +1433,19 @@ Every object is created through the
 same name refuses, a continuation reports equal objects unchanged and fails
 naming a difference, a settled apply reaches no cluster and
 `bootwright diff --observe` reports drift as a partial realization
-([observation](add-ons.md#observation-and-continuation)), and the block's removal
-retires it with its cluster without contacting it: the cluster leaves with its
-virtual disks, or remains installed on the retained physical disks. A condition reporting `Degraded`, a
+([observation](add-ons.md#observation-and-continuation)). A removal that also
+takes the cluster's nodes retires the block with its cluster without contacting
+it: the cluster leaves with its virtual disks, or remains installed on the
+retained physical disks. A staged destroy that keeps the nodes running removes
+it online like an [add-on instance](add-ons.md#retirement) (kept contract
+`networking.OnlineRemovalImplementation`): each receipted policy and
+ClusterUserDefinedNetwork is deleted by its recorded uid in reverse program
+order and proved absent by not-found. Deleting a policy does not revert what
+nmstate applied, so each node keeps its bridge, bridge mapping, addresses and
+forwarding; the plan reports that node interface configuration retained as a
+`set-only-setting`, naming the policy. A ClusterUserDefinedNetwork whose
+finalizer waits on attached pods or VMs stays present, and the attempt ends
+unknown at its budget, naming it. A condition reporting `Degraded`, a
 policy matching no node and a foreign attachment definition each fail the block
 naming the object.
 

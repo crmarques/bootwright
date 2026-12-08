@@ -17,7 +17,7 @@ type valueReview struct {
 // Each producer declares the public values it supplies to the adapter, and
 // helpers account for the values they add before the invocation is built.
 var reviewedInvocationValues = map[string]valueReview{
-	"internal/addons/clusterobjects/driver/run.go:Run":                                {keys: "block evidence oc operation registered secretSources", reason: "the controller tool, operation lineage and Secret placement file names"},
+	"internal/addons/clusterobjects/driver/run.go:Run":                                {keys: "block evidence oc operation registered removal secretSources", reason: "the controller tool, operation lineage, the removal read selector and Secret placement file names"},
 	"internal/containercluster/agentinstall/admin_credentials.go:bindAdminCredential": {keys: "client", reason: "the installed client executable path"},
 	"internal/containercluster/agentinstall/capability.go:runWithOutputs":             {keys: "incarnation installer oc sshKey", reason: "the context incarnation, installed tools and SSH public key"},
 	"internal/containercluster/agentinstall/install.go:pinValues":                     {keys: "linuxPreflightUntil", reason: "the deadline and proved identities for each frozen node", helper: true},

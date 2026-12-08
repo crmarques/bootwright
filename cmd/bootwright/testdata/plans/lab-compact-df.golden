@@ -541,7 +541,7 @@ block addon-fdf-compact
   effect credential cluster/compact "the Secret openshift-storage/rook-ceph-external-cluster-details add-on fdf placed" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
   check reads nothing
   inverted 0
-  on-kept with-cluster
+  on-kept online
   on-released leaves
 block ceph-client-rbd-canary
   CephClient/rbd-canary storage-ceph-core-v1 stage clusters request a79f3742d8cbab3e
@@ -1368,7 +1368,7 @@ block ceph-subvolume-docs
   online-kept-hosts rhel-01 rhel-02 rhel-03
 block addon-fdf-compact
   runs-on compact-01 compact-02 compact-03 rhel-01 rhel-02 rhel-03
-  is apply-only-material retires-offline
+  is apply-only-material keeps-hosts retires-offline
   hosted-on OpenShiftCluster/compact
 # staged kept hosts
 floor substrates scope 40
@@ -1406,7 +1406,11 @@ floor clusters scope 29
   power machine-rhel-01 rhel-01 on
   power machine-rhel-02 rhel-02 on
   power machine-rhel-03 rhel-03 on
-floor add-ons refuses destroy.stage-keeps-host
+floor add-ons scope 1
+  keeps addon-fdf-compact compact-01 compact-02 compact-03 online
+  power machine-compact-01 compact-01 on
+  power machine-compact-02 compact-02 on
+  power machine-compact-03 compact-03 on
 # entry targets
   apply compact-01 compact-02 compact-03 rhel-01 rhel-02 rhel-03
   destroy compact-01 compact-02 compact-03 rhel-01 rhel-02 rhel-03

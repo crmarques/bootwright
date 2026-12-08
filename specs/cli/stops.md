@@ -853,11 +853,12 @@ The cluster objects add-on driver's stops (`internal/addons/clusterobjects/drive
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `clusterobjects.runtime-unavailable` | block | none | target | - | fix-then-repeat | the cluster object runtime or the custody of the cluster's produced input is not available, so no adapter ran | apply the controller and cluster stages first |
 | `clusterobjects.identity-unavailable` | block | none | defect | - | none | the apply that owns the cluster objects named no ownership identity, so no adapter ran | report the message as a defect |
-| `clusterobjects.operation-unsupported` | block | none | defect | - | none | a cluster object run was asked for an operation other than apply or observe, so no adapter ran | report the message as a defect |
+| `clusterobjects.operation-unsupported` | block | none | defect | - | none | a cluster object run was asked for an operation other than apply, observe or destroy, so no adapter ran | report the message as a defect |
 | `clusterobjects.placement-unbound` | block | none | input | - | fix-then-repeat | the Secret a placement copies into the cluster is not bound to the operation, so no adapter ran | declare the Secret in the selected input so the apply binds it, or apply the export producer first |
 | `clusterobjects.placement-unmapped` | block | none | input | - | change-input | a Secret placement does not map exactly the parts of the Secret it copies, so no adapter ran | correct the package part mapping |
 | `clusterobjects.evidence-mismatch` | block | possible | records | - | repeat | the evidence a cluster object adapter returned names another request or version | repeat the operation, which observes the objects again |
 | `clusterobjects.evidence-unsafe` | block | possible | defect | - | repeat | the evidence a cluster object adapter returned carries native values that may not be kept | repeat the operation, which observes the objects again |
+| `clusterobjects.removal-unproved` | block | possible | target | - | repeat | an online removal did not prove absent every object its apply created | repeat the destroy, which reads each receipted object again |
 
 ## Add-on stops
 

@@ -55,6 +55,24 @@
         }
       }
     ],
+    "removal": [
+      {
+        "kinds": [
+          {
+            "group": "argoproj.io",
+            "kind": "Application"
+          }
+        ]
+      },
+      {
+        "kinds": [
+          {
+            "group": "pipelines.openshift.io",
+            "kind": "GitopsService"
+          }
+        ]
+      }
+    ],
     "steps": [
       {
         "create": {

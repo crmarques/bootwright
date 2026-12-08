@@ -3665,8 +3665,10 @@ every apply of the lineage was admitted with the room of this removal and of
 one such replacement ([operation-area admission](contexts.md#operation-area-admission)). No
 whole removal is sourced at an apply other than the head. A staged destroy
 at the `add-ons` floor takes back add-on instance steps while their cluster
-keeps running, and each such step's inverse names the objects it leaves on
-that cluster as residue the preview states. A predecessor record the store lost refuses
+keeps running: each such step is `online` and deletes the objects its apply
+created by their recorded uids ([add-on retirement](add-ons.md#retirement)),
+and its inverse names the footprint it leaves on that cluster as residue the
+preview states. A predecessor record the store lost refuses
 the removal, as a lost frozen plan does.
 
 The removal presents each step one Secret binding: the one the apply that
@@ -3749,7 +3751,7 @@ terminal.
 | `clients.plan-defect` | the controller prerequisites capability is planned without compiled desired state or without the Machine its block names, so nothing ran |
 | `clients.publication-missing` | the controller prerequisites block runs without the stage capability that publishes its clients, so nothing ran |
 | `clusterobjects.identity-unavailable` | the apply that owns the cluster objects named no ownership identity, so no adapter ran |
-| `clusterobjects.operation-unsupported` | a cluster object run was asked for an operation other than apply or observe, so no adapter ran |
+| `clusterobjects.operation-unsupported` | a cluster object run was asked for an operation other than apply, observe or destroy, so no adapter ran |
 | `destroy.inverse-unstated` | a removal step declares an effect outside the closed sets or with no disposition, takes no action of its own while it leaves with the steps that remove its hosts, or takes no action beside an effect it performs or removes, so nothing was registered |
 | `discovery.records-conflict` | more than one owned disk inventory competes for one Machine |
 | `discovery.records-mismatch` | a recorded disk inventory or attempt names another Machine, request or execution than the block froze |
@@ -3882,7 +3884,7 @@ lists the mode of every binding over the corpus.
 | `blank`, or `records` whose record answer refuses kept hosts | virtual, each offering `lifecycle.RootDiskReset` | none but its own Machine step | admitted when its record answer admits them blanked, frozen as `blanks`, an impact each and `data-loss` | none |
 | `blank`, or `records` whose record answer refuses kept hosts | virtual | one, no reset, or its record answer refuses them blanked too | refused | `destroy.stage-keeps-host` |
 | `blank`, or `records` whose record answer refuses kept hosts | physical | any | refused | `destroy.stage-keeps-host` |
-| `with-cluster` | each frozen in the `keptHosts` of a step it depends on | any | taken back with that step | none |
+| `with-cluster`, or an `online` step whose contract retires offline when the scope takes back a step it depends on that shares its hosts and does not | each frozen in the `keptHosts` of a step it depends on | any | taken back with that step | none |
 | `refuses`, a `with-cluster` step not frozen in a kept step it depends on, or a `records`, `blank` or `online` step that names not each such Machine | virtual or physical | any | refused, naming the holder or physical claim that keeps the Machine | `destroy.stage-keeps-host` |
 | any other than `untouched`, `records`, `blank` or `online` | released, every one | any | taken back as a whole destroy takes it back, a `lifecycle.DiskRereading` step only when its records prove it read their disks | `destroy.stage-keeps-host` for a rereading step without that proof |
 

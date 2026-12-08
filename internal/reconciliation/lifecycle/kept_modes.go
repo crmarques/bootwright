@@ -60,6 +60,10 @@ func (s Service) onKept(block reconciliation.Block) (string, string, error) {
 	return mode, "", nil
 }
 
+func (s Service) ridesCluster(block reconciliation.Block) bool {
+	return contractOf(s.capabilityOf(block)).RetiresOffline != ""
+}
+
 func (s Service) runsWhileKept(block reconciliation.Block, facts Facts) bool {
 	rows := s.keptNeeds(block, frozenKeptHosts(block))
 	if len(rows) == 0 {

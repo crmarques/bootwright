@@ -3,6 +3,8 @@ package main
 import (
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/addons/instance"
+	"github.com/crmarques/bootwright/internal/containercluster/networking"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
@@ -17,10 +19,12 @@ import (
 func TestTheOperationStoreAdmitsTheKeptHostContracts(t *testing.T) {
 	store := operationStoreFactory(systemClock{}, lifecycle.Executable{}, nil)(nil, nil)
 	for implementation, need := range map[string]operationstore.KeptNeed{
-		ceph.KeptImplementation:          operationstore.KeepsHosts,
-		ceph.KeptHostImplementation:      operationstore.KeepsHosts,
-		libvirt.RootResetImplementation:  operationstore.BlanksRoots,
-		kubevirt.RootResetImplementation: operationstore.BlanksRoots,
+		ceph.KeptImplementation:                operationstore.KeepsHosts,
+		ceph.KeptHostImplementation:            operationstore.KeepsHosts,
+		libvirt.RootResetImplementation:        operationstore.BlanksRoots,
+		kubevirt.RootResetImplementation:       operationstore.BlanksRoots,
+		instance.OnlineRemovalImplementation:   operationstore.KeepsHosts,
+		networking.OnlineRemovalImplementation: operationstore.KeepsHosts,
 	} {
 		if admitted := store.AdmitsKeptContract(implementation); admitted != need {
 			t.Fatalf("the operation store admits the kept-host contract %s by need %d, want %d", implementation, admitted, need)

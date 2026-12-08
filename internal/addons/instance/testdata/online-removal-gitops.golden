@@ -1,0 +1,10 @@
+reads: true
+description: delete the objects of add-on gitops from running cluster cluster by their recorded uids
+consumes: data-loss
+impact: delete namespace openshift-gitops-operator and everything in it, by the uid add-on gitops recorded
+impact: delete OperatorGroup openshift-gitops-operator/openshift-gitops-operator by the uid add-on gitops recorded
+impact: delete Subscription openshift-gitops-operator/openshift-gitops-operator by the uid add-on gitops recorded
+effect: removed configuration cluster/cluster OperatorGroup openshift-gitops-operator/openshift-gitops-operator
+effect: removed configuration cluster/cluster Subscription openshift-gitops-operator/openshift-gitops-operator
+effect: retained configuration cluster/cluster the ClusterServiceVersion, InstallPlans, CustomResourceDefinitions and cluster roles Subscription openshift-gitops-operator/openshift-gitops-operator installed unproved-owner
+effect: removed data cluster/cluster namespace openshift-gitops-operator and everything in it

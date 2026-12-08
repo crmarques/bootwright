@@ -159,3 +159,18 @@ def test_a_refused_removal_keeps_what_it_already_removed_in_its_state(tmp_path):
     with pytest.raises(Refused, match="holds another uid"):
         engine.remove()
     assert engine.state["removed"] == [model.ref(SUBSCRIPTION)] and not engine.state["postcondition"]
+
+
+def test_a_removal_observation_reads_absent_or_another_uid_as_removed(tmp_path):
+    oc = ScriptedOC(tmp_path, [response(), response(live(SUBSCRIPTION, "uid-other"))])
+    result = Remover(removal_request(receipt(NAMESPACE, "uid-1"), receipt(SUBSCRIPTION, "uid-2")), oc.read, None).observe()
+    assert result["state"]["postcondition"] and result["state"]["retired"] and not result["changed"]
+    assert result["state"]["removed"] == [model.ref(NAMESPACE), model.ref(SUBSCRIPTION)]
+    assert [call["argv"][3] for call in oc.calls()] == ["get", "get"]
+
+
+def test_a_removal_observation_of_a_present_or_unread_object_proves_nothing(tmp_path):
+    unread = {"stderr": "Error from server (ServiceUnavailable): try again\n", "code": 1}
+    oc = ScriptedOC(tmp_path, [response(live(NAMESPACE, "uid-1")), unread])
+    result = Remover(removal_request(receipt(NAMESPACE, "uid-1"), receipt(SUBSCRIPTION, "uid-2")), oc.read, None).observe()
+    assert not result["state"]["postcondition"] and result["state"]["unknown"] and result["state"]["removed"] == []

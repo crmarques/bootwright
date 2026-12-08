@@ -2,6 +2,7 @@ package instance
 
 import (
 	"net/netip"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -117,5 +118,37 @@ func TestLongestAdmittedPackageNameYieldsAValidBlockIdentity(t *testing.T) {
 				t.Fatalf("BlockID(%q, %d bytes) = %q is not a valid segment", name, length, id)
 			}
 		}
+	}
+}
+
+func TestTheRetainedFootprintListMatchesItsGolden(t *testing.T) {
+	registry := packages.Builtin()
+	facts := fixedPackageFacts()
+	for _, name := range []string{"acm", "gitops", "fdf"} {
+		t.Run(name, func(t *testing.T) {
+			p, _ := registry.Find(name)
+			binding := api.NewObject(api.ClusterAddonBinding, "binding", api.MapValue(), api.MapValue(api.FieldValue{Name: "clusterRef", Value: api.StringValue("cluster")}, api.FieldValue{Name: "packages", Value: api.MapValue(api.FieldValue{Name: p.Name, Value: authoredPackageConfig(p.Name)})}))
+			binding, _ = addons.NormalizePackages(binding, registry)
+			request, _, err := Render(addons.SelectedInstance{Package: p, Instance: addons.Instance{Cluster: "cluster", Binding: "binding", Config: binding.Spec().Get("packages", p.Name)}}, facts, "controller")
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := request.Canonical()
+			if err != nil {
+				t.Fatal(err)
+			}
+			removal, err := New(nil, registry, nil).KeptHostsRemoval(t.Context(), reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: data}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := []string{"reads: " + strconv.FormatBool(removal.Reads), "description: " + removal.Description, "consumes: " + strings.Join(removal.Consumes, ", ")}
+			for _, impact := range removal.Impacts {
+				lines = append(lines, "impact: "+impact)
+			}
+			for _, effect := range removal.Effects {
+				lines = append(lines, strings.TrimSpace("effect: "+effect.Disposition.Kind+" "+effect.Class+" "+effect.Location+" "+effect.Object+" "+effect.Disposition.Reason))
+			}
+			matchesTextGolden(t, "online-removal-"+name, []byte(strings.Join(lines, "\n")+"\n"))
+		})
 	}
 }

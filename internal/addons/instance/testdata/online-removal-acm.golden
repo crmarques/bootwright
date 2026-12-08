@@ -1,0 +1,13 @@
+reads: true
+description: delete the objects of add-on acm from running cluster cluster by their recorded uids
+consumes: data-loss
+impact: delete namespace open-cluster-management and everything in it, by the uid add-on acm recorded
+impact: delete OperatorGroup open-cluster-management/open-cluster-management by the uid add-on acm recorded
+impact: delete Subscription open-cluster-management/acm-operator-subscription by the uid add-on acm recorded
+impact: delete MultiClusterHub open-cluster-management/multiclusterhub by the uid add-on acm recorded
+effect: removed configuration cluster/cluster MultiClusterHub open-cluster-management/multiclusterhub
+effect: removed configuration cluster/cluster OperatorGroup open-cluster-management/open-cluster-management
+effect: removed configuration cluster/cluster Subscription open-cluster-management/acm-operator-subscription
+effect: retained configuration cluster/cluster the ClusterServiceVersion, InstallPlans, CustomResourceDefinitions and cluster roles Subscription open-cluster-management/acm-operator-subscription installed unproved-owner
+effect: retained configuration cluster/cluster the dependent Subscription multicluster-engine/multicluster-engine and what it installed unproved-owner
+effect: removed data cluster/cluster namespace open-cluster-management and everything in it

@@ -37,7 +37,7 @@ func TestEveryCapabilityDeadlineCoversItsFrozenBudgets(t *testing.T) {
 	}
 }
 
-// Observation and removal runs are lent no Secret placement material, so an
+// Observation and online removal runs are lent no Secret placement material, so an
 // additive apply that binds only its own Secrets may rely on that premise.
 func TestOnlyAnApplyIsLentSecretPlacementMaterial(t *testing.T) {
 	placement := co.SecretPlacement{Secret: "credentials", Namespace: "operator", Name: "credentials", Type: "Opaque", Keys: []co.KeyPart{{Key: "password", Part: "password"}}}
@@ -53,10 +53,8 @@ func TestOnlyAnApplyIsLentSecretPlacementMaterial(t *testing.T) {
 		lent := slices.ContainsFunc(runner.request.Materials, func(file lifecycle.MaterialFile) bool { return file.Secret == "credentials" })
 		_, mapped := runner.request.Material["credentials"]
 		switch {
-		case operation == "destroy" && (err == nil || runner.request.Materials != nil):
-			t.Fatalf("a removal run reached the runner: %v", err)
-		case operation == "observe" && (err != nil || lent || mapped || runner.request.MaterialValues["secretSources"] != ""):
-			t.Fatalf("the observation was lent placement material (%v): %+v", err, runner.request)
+		case operation != "apply" && (err != nil || lent || mapped || runner.request.MaterialValues["secretSources"] != ""):
+			t.Fatalf("the %s run was lent placement material (%v): %+v", operation, err, runner.request)
 		case operation == "apply" && (err != nil || !lent || runner.request.MaterialValues["secretSources"] == ""):
 			t.Fatalf("the apply was not lent its placement material (%v)", err)
 		}
@@ -72,8 +70,9 @@ func runnable() lifecycle.Execution {
 }
 
 // A run refuses before any adapter starts when it is cancelled, has no
-// runtime or custody, names no owning apply, or asks for an operation other
-// than apply or observe, and returns the failure of locating the tool or
+// runtime or custody, names no owning apply, asks for an operation other
+// than apply, observe or destroy, or asks a removal read of another
+// operation, and returns the failure of locating the tool or
 // lending the cluster's kubeconfig.
 func TestARunRefusesWhatItCannotStartAndReturnsWhatItCouldNotLend(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
@@ -100,7 +99,7 @@ func TestARunRefusesWhatItCannotStartAndReturnsWhatItCouldNotLend(t *testing.T) 
 		"no runner":             {context.Background(), nil, runnable(), "apply", func(err error) bool { return stopCode(t, err) == clusterobjectsRuntimeUnavailable.Code }},
 		"no produced custody":   {context.Background(), &capture{}, missing, "apply", func(err error) bool { return stopCode(t, err) == clusterobjectsRuntimeUnavailable.Code }},
 		"no owning apply":       {context.Background(), &capture{}, noOwner, "apply", func(err error) bool { return stopCode(t, err) == clusterobjectsIdentityUnavailable.Code }},
-		"an unsupported verb":   {context.Background(), &capture{}, runnable(), "destroy", func(err error) bool { return stopCode(t, err) == clusterobjectsOperationUnsupported.Code }},
+		"an unsupported verb":   {context.Background(), &capture{}, runnable(), "erase", func(err error) bool { return stopCode(t, err) == clusterobjectsOperationUnsupported.Code }},
 		"a tool not located":    {context.Background(), &capture{}, noTool, "observe", func(err error) bool { return errors.Is(err, failure) }},
 		"a kubeconfig not lent": {context.Background(), &capture{}, noKubeconfig, "observe", func(err error) bool { return errors.Is(err, failure) }},
 	} {
@@ -110,6 +109,26 @@ func TestARunRefusesWhatItCannotStartAndReturnsWhatItCouldNotLend(t *testing.T) 
 		}
 		if _, err := Run(test.ctx, test.runner, test.execution, test.operation, Config{}); err == nil || !test.check(err) || runner.request.Operation != "" {
 			t.Errorf("%s = %v, ran %q", name, err, runner.request.Operation)
+		}
+	}
+	for _, operation := range []string{"apply", "destroy"} {
+		runner := &capture{}
+		if _, err := Run(context.Background(), runner, runnable(), operation, Config{Removal: true}); stopCode(t, err) != clusterobjectsOperationUnsupported.Code || runner.request.Operation != "" {
+			t.Errorf("a removal read of %s = %v, ran %q", operation, err, runner.request.Operation)
+		}
+	}
+}
+
+// Only an observation asked for the removal read carries the removal value
+// the role selects its removal read by.
+func TestOnlyARemovalReadCarriesTheRemovalValue(t *testing.T) {
+	for _, removal := range []bool{false, true} {
+		runner := &capture{}
+		if _, err := Run(context.Background(), runner, runnable(), "observe", Config{Removal: removal}); err != nil {
+			t.Fatal(err)
+		}
+		if got := runner.request.MaterialValues["removal"]; (got == "true") != removal {
+			t.Fatalf("a removal read %t carries removal %q", removal, got)
 		}
 	}
 }

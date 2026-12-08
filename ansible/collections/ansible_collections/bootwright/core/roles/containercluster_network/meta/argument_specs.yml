@@ -98,3 +98,50 @@ argument_specs:
         type: str
         required: true
         description: Frozen request digest.
+
+  destroy:
+    short_description: Delete the objects of one frozen cluster network by their recorded uids.
+    options:
+      bootwright_cluster_network_values:
+        type: dict
+        required: true
+        description: Public command and registration values.
+      bootwright_cluster_network_request:
+        type: dict
+        required: true
+        description: Frozen network request.
+        options:
+          budgetSeconds:
+            type: int
+            required: true
+          cluster:
+            type: str
+            required: true
+          placement:
+            type: dict
+            required: true
+          producedInputs:
+            type: list
+            elements: dict
+            required: true
+          program:
+            type: dict
+            required: true
+          tool:
+            type: dict
+            required: true
+          version:
+            type: str
+            required: true
+            choices:
+              - cluster-network-request-v1
+
+      bootwright_cluster_network_material:
+        type: dict
+        required: true
+        description: Lent credential file paths.
+
+      bootwright_cluster_network_digest:
+        type: str
+        required: true
+        description: Frozen request digest.

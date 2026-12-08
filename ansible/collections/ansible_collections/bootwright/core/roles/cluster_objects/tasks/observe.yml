@@ -18,6 +18,7 @@
       {{ cluster_objects_request | combine({'program': cluster_objects_program, 'oc': cluster_objects_oc,
       'kubeconfig': cluster_objects_material.kubeconfig,
       'deadline': cluster_objects_loaded.deadline,
+      'remove': cluster_objects_removal | default(false),
       'receipts': cluster_objects_evidence.receipts | default([])}) }}
   register: cluster_objects_result
   failed_when: false

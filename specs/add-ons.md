@@ -251,7 +251,9 @@ an answer past either, or one that is not UTF-8, as a failed call.
 
 Bootwright creates an object only when it is absent and never patches,
 applies over, adopts or deletes an existing one; the exceptions are the
-[approvals](#olm-installation) of InstallPlans. Each created object carries
+[approvals](#olm-installation) of InstallPlans and the uid-preconditioned
+delete of an [online removal](#retirement), which deletes only an object its
+own receipt names. Each created object carries
 the owner annotation, its mark: the SHA-256 of the domain
 `bootwright.cluster-objects.owner-v1`, NUL, the identity of the apply whose
 plan holds the block, NUL, the block's identity, NUL and the object's group,
@@ -324,10 +326,8 @@ value. An InstallPlan is read through a projection of its `spec`, owner
 references and `status.bundleLookups`, never `status.plan`.
 
 Results name objects by kind, namespace and name only; no request body, API
-response or material reaches evidence, logs or output. No capability calls a
-removal yet, so an instance is [retired](#retirement). The adapter's one
-delete form exists for the online removal of
-[B769](milestones/backlog.md#b769): it deletes only an object a receipt with
+response or material reaches evidence, logs or output. The adapter's one
+delete form serves the [online removal](#retirement): it deletes only an object a receipt with
 basis `created` or `uid-matched` names, refusing before any delete when a
 receipt is `mark-recovered`; it reads the object's plural from the served
 discovery document, sends `oc delete --raw <path> -f -` whose body is a
@@ -339,7 +339,13 @@ the object again: absent is removed, the receipt's uid waits for its absence
 any other uid refuses. It then proves absence by not-found, naming a
 `Terminating` namespace's true conditions when its budget ends, and publishes
 what it removed before a refusal. It deletes
-declared pre-delete kinds first, then the rest in reverse program order.
+the kinds a package declares in its removal order first, group by group (ACM's
+`MultiClusterObservability`, then `DiscoveryConfig` and `AgentServiceConfig`,
+then `MultiClusterHub`; GitOps's bootstrap `Application`, then
+`GitopsService`), then the rest in reverse program order; the order is program
+data, so it moves the frozen request. Its removal read reads each receipted
+object once: not-found or another uid is removed, a present object with the
+receipt's uid remains, and an unread one is unknown.
 
 When execution refuses after partial progress, its receipts and observations
 are published on the private result channel before the attempt fails. The
@@ -598,13 +604,36 @@ OLM installation, and a pending later upgrade is reported as there.
 
 ## Retirement
 
-An instance is retired with its cluster and never removed online. Every
-instance requires its cluster's installation block, and a removal holds every
-block its apply and the applies that apply adds to started, so every removal
-that holds an instance also removes that cluster from management, after the
-instance. The instance's removal runs
-nothing and contacts no cluster: its removal completes, and its removal check
-is answered, from its frozen request. A virtual cluster's objects leave with
+An instance is retired with its cluster when its removal also takes its
+cluster's nodes, and removed online when a staged destroy keeps them running
+(`OnKept` derives `online` from the capability's `KeptOnline` fact; its
+`RetiresOffline` contract still covers the whole destroy). Retired with its
+cluster, the instance's removal runs nothing and contacts no cluster: its
+removal completes, and its removal check is answered, from its frozen
+request.
+
+Removed online (kept contract `instance.OnlineRemovalImplementation`), the
+removal borrows the cluster's produced kubeconfig and the controller's `oc`
+and runs the adapter's [delete form](#the-cluster-object-adapter) over the
+receipts of the apply that created the instance. It refuses before any delete,
+naming the object, when a receipt is `mark-recovered` or has no uid ("no
+recorded uid proves ownership of ..."), and while the apply's step is unknown
+or running. Its plan names each object it may delete; a receipted Namespace
+reads "delete namespace <n> and everything in it", which includes objects the
+operator or the cluster's users created there, and consumes the `data-loss`
+authorization. Placed Secrets are deleted by uid like any other object. The
+footprint OLM installed and Bootwright never created, the
+ClusterServiceVersion, InstallPlans, CustomResourceDefinitions and cluster
+roles of each Subscription and each dependent Subscription, is reported
+retained with reason `unproved-owner` and never deleted; its namespaced part
+leaves with a receipted Namespace, the cluster-scoped part stays. Its removal
+completes only when every receipt reads not-found or another uid, so a lost
+reply resolves by that read. A webhook or finalizer that holds an object
+(ACM's hub refuses while operands exist) ends the attempt unknown at the
+budget, naming the object; remove what holds it outside Bootwright, then
+repeat the destroy. The next apply creates the instance again through the
+create-only adapter; a retained CustomResourceDefinition is no owned object,
+and a leftover object at an owned name refuses as foreign, naming it. A virtual cluster's objects leave with
 its nodes' disks; a physical cluster's nodes are released powered off with
 their installed disks, which keep its add-on objects and placed Secrets,
 unmanaged, as the removal's description states and its impacts omit. A
@@ -613,8 +642,7 @@ that consumer's removal, which refuses while the cluster survives
 ([retirement condition](ceph-resources.md#cephconsumer)), not by this one; a
 bare-metal cluster the same destroy releases leaves with its nodes (D293). An
 effect outside the cluster is never an add-on effect but a block of the domain
-that owns it, with its own inverse. Removing one instance from a running
-cluster is parked as [B769](milestones/backlog.md#b769).
+that owns it, with its own inverse.
 
 ## GitOps handoff evidence
 

@@ -182,8 +182,10 @@ func operationPlaybook() map[string]string {
 	bindings := map[string]string{
 		networking.Implementation + "/apply":                               "containercluster/network_apply.yml",
 		networking.Implementation + "/observe":                             "containercluster/network_observe.yml",
+		networking.Implementation + "/destroy":                             "containercluster/network_destroy.yml",
 		instance.Implementation + "/apply":                                 "addons/instance_apply.yml",
 		instance.Implementation + "/observe":                               "addons/instance_observe.yml",
+		instance.Implementation + "/destroy":                               "addons/instance_destroy.yml",
 		artifactserver.Implementation + "/apply":                           "infrastructureservices/artifact_server_apply.yml",
 		artifactserver.Implementation + "/observe":                         "infrastructureservices/artifact_server_observe.yml",
 		artifactserver.Implementation + "/destroy":                         "infrastructureservices/artifact_server_destroy.yml",
