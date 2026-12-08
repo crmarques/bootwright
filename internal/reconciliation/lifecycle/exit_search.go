@@ -79,7 +79,7 @@ func (s engine) exitRemedy(ctx context.Context, name string, refused stagedFloor
 }
 
 func (s engine) smallestTakeBack(ctx context.Context, name string, held liveState, targets []string) (takeBackExit, bool) {
-	covering, _ := s.takeBacksCovering(ctx, name, s.withPlacements(held), stagedFloor{}, targets)
+	covering, _ := s.takeBacksCovering(ctx, name, held, stagedFloor{}, targets)
 	if len(covering) == 0 {
 		return takeBackExit{}, false
 	}
