@@ -14,7 +14,7 @@ import stat
 
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
     REGISTRY_FILE, REGISTRY_NAME, Refusal, canonical, publish_regular, registry_authority, registry_directory, registry_exists, registry_metadata,
-    registry_metadata_record, registry_proxy, registry_read, registry_scope, require,
+    registry_metadata_record, registry_pending_metadata, registry_proxy, registry_read, registry_scope, require,
     journal_key,
 )
 
@@ -161,22 +161,29 @@ def rotation_stage(intent):
     return intent["anchor"] + "-rotation"
 
 
-def inode_info(directory, name):
-    """The metadata of the inode a name holds, read through a path descriptor that never opens its contents; None when absent."""
+def inode_info(directory, name, source=None):
+    """The metadata of the opened inode, without reading any content; None when absent."""
     try:
-        descriptor = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=directory)
+        named = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        require(stat.S_ISREG(named.st_mode) and named.st_nlink == 1 and stat.S_IMODE(named.st_mode) == 0o600, "registry-ownership")
+        descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=directory)
     except FileNotFoundError:
         return None
+    except OSError:
+        raise Refusal("registry-ownership") from None
     try:
-        return os.fstat(descriptor)
+        info = os.fstat(descriptor)
+        fields = ("st_dev", "st_ino", "st_mode", "st_nlink")
+        require(info.st_uid == info.st_gid == 0 and all(getattr(named, key) == getattr(info, key) for key in fields), "registry-ownership")
+        return registry_metadata(descriptor, directory, source=source)
     finally:
         os.close(descriptor)
 
 
 def names_inode(directory, name, metadata):
     """Whether the name holds the inode that pending-form metadata records."""
-    info = inode_info(directory, name)
-    return info is not None and registry_metadata(info, pending=True) == metadata
+    info = inode_info(directory, name, metadata["birth"][0])
+    return info is not None and registry_pending_metadata(info) == metadata
 
 
 def current_authfile(directory, record, pending, flight):
@@ -185,7 +192,7 @@ def current_authfile(directory, record, pending, flight):
     if flight is not None and names_inode(directory, REGISTRY_NAME, flight[1]["metadata"]):
         return registry_read(directory, REGISTRY_NAME, flight[1]["metadata"], pending=True)
     item = registry_read(directory, REGISTRY_NAME, record["metadata"])
-    require(item is None or registry_metadata(item[0], pending=True) == pending["metadata"], "registry-ownership")
+    require(item is None or registry_pending_metadata(item[0]) == pending["metadata"], "registry-ownership")
     return item
 
 
@@ -225,11 +232,21 @@ def pending_registry(markers, directory, intent):
         return record
     # Only descriptor metadata is read until a pre-publication record binds
     # this exact inode. A foreign name or a byte-identical copy cannot bind.
-    info = os.stat(REGISTRY_NAME, dir_fd=directory, follow_symlinks=False)
-    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "registry-ownership")
-    metadata = registry_metadata(info, pending=True)
+    info = inode_info(directory, REGISTRY_NAME)
+    require(info is not None, "registry-ownership")
+    metadata = registry_pending_metadata(info)
     value = {"intent": intent, "metadata": metadata}
-    require(markers.read(inode_record(metadata)) == value, "registry-ownership")
+    if markers.read(inode_record(metadata)) == value:
+        return value
+    # The usual proof source may have changed since the anonymous inode was
+    # bound. Both native proof sources are valid in this one record format.
+    alternative = inode_info(directory, REGISTRY_NAME, "b" if metadata["birth"].startswith("g") else "g")
+    require(alternative is not None, "registry-ownership")
+    alternate_metadata = registry_pending_metadata(alternative)
+    require({key: item for key, item in metadata.items() if key != "birth"}
+            == {key: item for key, item in alternate_metadata.items() if key != "birth"}, "registry-ownership")
+    value = {"intent": intent, "metadata": alternate_metadata}
+    require(markers.read(inode_record(alternate_metadata)) == value, "registry-ownership")
     return value
 
 
@@ -243,7 +260,7 @@ def publish_registry_inode(directory, markers, intent, wanted):
         stream.write(wanted)
         stream.flush()
         os.fsync(descriptor)
-        metadata = registry_metadata(os.fstat(descriptor), pending=True)
+        metadata = registry_metadata(descriptor, directory, pending=True)
         registry_metadata_record(metadata, pending=True)
         pending = {"intent": intent, "metadata": metadata}
         markers.write_anonymous(inode_record(metadata), pending)
@@ -289,7 +306,7 @@ class Registry:
                 require(final is not None and final[1] == wanted, "registry-ownership")
             elif pending is not None:
                 final = registry_read(directory, REGISTRY_NAME, pending["metadata"], pending=True)
-                require(final is not None and registry_metadata(final[0], pending=True) == pending["metadata"] and final[1] == wanted, "registry-ownership")
+                require(final is not None and registry_pending_metadata(final[0]) == pending["metadata"] and final[1] == wanted, "registry-ownership")
         return intent, pending, ready
 
     def prepare_registry(self, wanted):
@@ -311,7 +328,7 @@ class Registry:
             # syncing the directory. Prove durability before completing it.
             os.fsync(directory)
             self.worker.markers.write_anonymous(journal_key("registry", "pending"), pending)
-            self.worker.markers.write_anonymous(journal_key("registry", "file"), {"intent": intent, "metadata": registry_metadata(final[0])})
+            self.worker.markers.write_anonymous(journal_key("registry", "file"), {"intent": intent, "metadata": final[0]})
         self.worker.prove_registry(wanted)
         return True
 
@@ -373,7 +390,7 @@ class Registry:
             stream.write(wanted)
             stream.flush()
             os.fsync(descriptor)
-            metadata = registry_metadata(os.fstat(descriptor), pending=True)
+            metadata = registry_metadata(descriptor, directory, pending=True)
             registry_metadata_record(metadata, pending=True)
             self.worker.markers.write_anonymous(journal_key("registry", "rotating", str(index)), {"intent": intent, "metadata": metadata})
             os.link("/proc/self/fd/" + str(descriptor), stage, dst_dir_fd=directory, follow_symlinks=True)
@@ -384,7 +401,7 @@ class Registry:
     def publish_rotation(self, directory, intent, index, metadata):
         final = registry_read(directory, REGISTRY_NAME, metadata, pending=True)
         require(final is not None, "registry-ownership")
-        rotated = {"intent": intent, "metadata": registry_metadata(final[0])}
+        rotated = {"intent": intent, "metadata": final[0]}
         self.worker.markers.write_anonymous(journal_key("registry", "rotated", str(index)), rotated)
         return rotated
 
@@ -392,17 +409,14 @@ class Registry:
         """Finish the rotation an interrupted attempt left, or report it abandoned (None) when its inode never got a name."""
         index, rotating = flight
         stage = rotation_stage(intent)
-        info = inode_info(directory, REGISTRY_NAME)
-        require(info is not None, "registry-ownership")
-        if registry_metadata(info, pending=True) != rotating["metadata"]:
-            require(registry_metadata(info) == record["metadata"], "registry-ownership")
-            staged = inode_info(directory, stage)
+        if not names_inode(directory, REGISTRY_NAME, rotating["metadata"]):
+            require(inode_info(directory, REGISTRY_NAME, record["metadata"]["birth"][0]) == record["metadata"], "registry-ownership")
+            staged = inode_info(directory, stage, rotating["metadata"]["birth"][0])
             if staged is None:
                 return None
-            require(stat.S_ISREG(staged.st_mode) and staged.st_nlink == 1 and registry_metadata(staged, pending=True) == rotating["metadata"],
-                    "registry-ownership")
+            require(registry_pending_metadata(staged) == rotating["metadata"], "registry-ownership")
             os.rename(stage, REGISTRY_NAME, src_dir_fd=directory, dst_dir_fd=directory)
-            os.fsync(directory)
+        os.fsync(directory)
         return rotating, self.publish_rotation(directory, intent, index, rotating["metadata"])
 
     def prepare_route(self):
@@ -485,7 +499,7 @@ class Registry:
         self.worker.markers.write(journal_key("registry", "removal"), record)
         with registry_directory() as directory:
             item = registry_read(directory, REGISTRY_NAME, record["metadata"])
-            require(item is not None and registry_metadata(item[0]) == record["metadata"], "registry-ownership")
+            require(item is not None and item[0] == record["metadata"], "registry-ownership")
             registry_scope(self.worker.request, item[1])
             os.unlink(REGISTRY_NAME, dir_fd=directory)
             os.fsync(directory)

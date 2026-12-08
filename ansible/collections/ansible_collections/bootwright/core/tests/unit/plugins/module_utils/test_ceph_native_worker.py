@@ -29,6 +29,7 @@ def source_bundle():
             "canonical_json": '"""Fixed fixture."""\n', "tls_trust": '"""Fixed fixture."""\n', "bounded_process": '"""Fixed fixture."""\n',
             "ceph_pull_broker": '"""Fixed fixture."""\n',
             "held_directory": '"""Fixed fixture."""\n', "registry_auth": '"""Fixed fixture."""\n', "private_files": '"""Fixed fixture."""\n',
+            "atomic_publish": '"""Fixed fixture."""\n', "host_lock": '"""Fixed fixture."""\n', "file_identity": '"""Fixed fixture."""\n',
             "ceph_tunnel": '"""Fixed fixture."""\n', "ceph_tunnel_staging": '"""Fixed fixture."""\n', "ceph_tunnel_custody": '"""Fixed fixture."""\n',
             "ceph_native_observe": '"""Fixed fixture."""\n', "ceph_native_stretch": '"""Fixed fixture."""\n', "ceph_native_resources": '"""Fixed fixture."""\n',
             "ceph_native_kept": '"""Fixed fixture."""\n',

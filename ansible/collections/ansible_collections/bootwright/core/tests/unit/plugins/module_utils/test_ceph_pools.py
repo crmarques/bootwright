@@ -24,6 +24,8 @@ import pytest
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_evidence, ceph_native, ceph_native_resources
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_tunnel_native as tunnel_native
 
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
+
 FSID = "4c0a4300-aa43-458c-86d7-ac2256d1fc00"
 OWNER = "apply-123"
 FORBIDDEN = ("--force", "--yes-i-really-mean-it", "--yes-i-really-really-mean-it", "rm", "delete", "allow_ec_optimizations")
@@ -115,6 +117,7 @@ class World:
 
     def __init__(self, classes=None):
         self.pools, self.log, self.mutations, self.create_code = [], [], [], 0
+        self.pool_max = 7
         self.rules = {"replicated_rule": rule(0, "replicated_rule")}
         self.profiles = {"default": normalized([("k", "2"), ("m", "2"), ("plugin", "isa"), ("technique", "reed_sol_van")])}
         self.tree = tree(classes or [["hdd"]] * 6)
@@ -132,6 +135,8 @@ class World:
         self.log.append(command)
         reads = {("osd", "pool", "ls", "detail"): self.pools, ("osd", "crush", "rule", "ls"): list(self.rules),
                  ("osd", "erasure-code-profile", "ls"): list(self.profiles), ("osd", "tree"): self.tree}
+        reads[("osd", "dump")] = {"fsid": FSID, "pool_max": self.pool_max,
+                                  "pools": [{"pool": entry["pool_id"], "pool_name": entry["pool_name"]} for entry in self.pools]}
         if command in reads:
             return 0, json.dumps(reads[command]).encode()
         if command[:4] == ("osd", "crush", "rule", "dump"):
@@ -179,7 +184,8 @@ class World:
         else:
             size, minimum, width = 3, 2, 0
         crush_rule = self.rules[name if kind == "erasure" else target]["rule_id"]
-        self.pools.append({"pool_name": name, "pool_id": 8, "type": 3 if kind == "erasure" else 1, "crush_rule": crush_rule,
+        self.pool_max += 1
+        self.pools.append({"pool_name": name, "pool_id": self.pool_max, "type": 3 if kind == "erasure" else 1, "crush_rule": crush_rule,
                            "pg_num": pgs, "pg_autoscale_mode": flags[flags.index("--autoscale_mode") + 1], "size": size, "min_size": minimum,
                            "flags_names": "hashpspool" + (",bulk" if "--bulk" in flags else ""), "quota_max_bytes": 0, "quota_max_objects": 0,
                            "erasure_code_profile": name if kind == "erasure" else "", "stripe_width": width, "options": options, "application_metadata": {}})
@@ -222,6 +228,18 @@ class Markers:
         self.world.log.append(("write", name))
         self.world.mutations.append(("write", name))
 
+    def refresh(self, name, previous, value):
+        ceph_native.require(self.read(name) == previous, "ownership")
+        if previous is None:
+            self.write(name, value)
+        elif previous != value:
+            self.records[name] = value
+            self.world.log.append(("refresh", name))
+            self.world.mutations.append(("refresh", name))
+
+    def confirm_durable(self, name, expected):
+        ceph_native.require(self.read(name) == expected, "ownership")
+
 
 def resource(world, action, value, count=6):
     request = cluster(count)
@@ -230,8 +248,8 @@ def resource(world, action, value, count=6):
     return tunnel_native.custody_held(ceph_native_resources.ResourceWorker(request, "node-1", run=world.run, markers=marks)), marks
 
 
-def pool_attempt(native):
-    return {"version": "ceph-pool-attempt-v1", "owner": OWNER, "fsid": FSID, "pool": native.request["pool"]}
+def pool_attempt(native, bound=7):
+    return {"version": "ceph-pool-attempt-v1", "owner": OWNER, "fsid": FSID, "pool": native.request["pool"], "poolMax": bound}
 
 
 def policy_attempt(native):
@@ -253,12 +271,37 @@ def test_pool_create_erasure_sets_profile_then_pool_without_rule():
     assert native.pool() == {"changed": True}
     create = ("osd", "pool", "create", "volumes", "32", "32", "erasure", "volumes", "--autoscale_mode", "on")
     log = world.log
-    assert log.index(("write", "pool~attempt~volumes.json")) < log.index(PROFILE_SET) < log.index(create) < log.index(("write", "pool~id~volumes.json"))
+    assert log.index(("write", "pool~attempt~volumes.json")) < log.index(PROFILE_SET) < log.index(("osd", "dump"))
+    assert log.index(("osd", "dump")) < log.index(("refresh", "pool~attempt~volumes.json")) < log.index(create) < log.index(("write", "pool~id~volumes.json"))
     assert marks.records["pool~attempt~volumes.json"] == pool_attempt(native)
     assert ("osd", "pool", "set", "volumes", "allow_ec_overwrites", "true") in log
     assert ("osd", "pool", "application", "enable", "volumes", "rbd") in log
     assert not any(entry[0] == "/usr/bin/rbd" for entry in log)
     assert ready(native)[0] is True
+
+
+def test_a_second_pool_worker_refuses_before_effect_while_the_first_still_holds_its_lock():
+    world = World()
+    native, marks = resource(world, "pool", pool_value())
+    retry = resource(world, "pool", pool_value())[0]
+    retry.markers = marks
+    with native.creation_claim("pool"):
+        with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+            retry.pool()
+        assert world.log == [] and marks.records == {}
+    assert retry.pool() == {"changed": True}
+
+
+def test_erasure_profile_only_intent_does_not_own_an_existing_rule():
+    world = World()
+    native, marks = resource(world, "pool", pool_value("erasure"))
+    world.profiles["volumes"] = normalized(item.split("=", 1) for item in PROFILE_SET[4:])
+    world.rules["volumes"] = rule(7, "volumes", 3)
+    marks.records["pool~owner~volumes.json"] = native.request["pool"]
+    marks.records["pool~attempt~volumes.json"] = pool_attempt(native, bound=None)
+    with pytest.raises(ceph_native.Refusal, match="^foreign-rule$"):
+        native.pool()
+    assert world.effects() == []
 
 
 @pytest.mark.parametrize("foreign", ["profile", "rule"])
@@ -945,7 +988,7 @@ def test_pool_journal_keys_with_overlapping_native_names(order):
         worker, unused = resource(world, "pool", pool_value(name=name))
         worker.markers = marks
         assert worker.pool() == {"changed": True}
-    assert all(marks.read("pool~id~" + name + ".json") == {"id": 8} for name in order)
+    assert all(marks.read("pool~id~" + name + ".json") == {"id": offset} for offset, name in enumerate(order, 8))
 
 
 @pytest.mark.parametrize("reply", [b"", b"pool 'volumes' already exists"])
@@ -967,7 +1010,7 @@ def test_pool_create_without_positive_reply_never_adopts_or_modifies(reply):
     assert world.pools[0]["size"] == 3 and marks.read("pool~id~volumes.json") is None
 
 
-def test_pool_identity_refusal_after_a_lost_create_reply_clears_when_the_pool_is_deleted():
+def test_pool_retries_with_a_fresh_bound_when_the_previous_pool_is_absent():
     class LostReply(World):
         lose = True
 
@@ -982,9 +1025,11 @@ def test_pool_identity_refusal_after_a_lost_create_reply_clears_when_the_pool_is
     with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
         worker.pool()
     assert len(world.pools) == 1 and marks.read("pool~id~volumes.json") is None
+    assert marks.read("pool~attempt~volumes.json")["poolMax"] == 7
     world.pools.clear()
     world.lose = False
     assert worker.pool() == {"changed": True}
     assert [entry["pool_name"] for entry in world.pools] == ["volumes"]
+    assert marks.read("pool~attempt~volumes.json")["poolMax"] == 8
     assert marks.read("pool~id~volumes.json") == {"id": world.pools[0]["pool_id"]}
     assert ready(worker)[0] is True

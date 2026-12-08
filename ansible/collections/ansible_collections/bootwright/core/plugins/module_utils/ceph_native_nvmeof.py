@@ -142,15 +142,15 @@ class NVMeOFWorker(ceph_native_resources.ResourceWorker):
         identities = {}
         for namespace in self.request["nvmeof"]["namespaces"]:
             image = namespace["image"]
-            mark, attempt_name, identity_name = self.rbd_marks(image)
+            mark, attempt_name = self.rbd_marks(image)
             self.owned_pool(image["pool"])
             if image["dataPool"]:
                 self.owned_pool(image["dataPool"])
             require(self.markers.read(mark) == image and image["name"] in self.rbd_names(image["pool"]), "nvmeof-identity")
-            require(self.markers.read(attempt_name) == {"version": ceph_native_resources.RBD_ATTEMPT, "owner": self.request["owner"],
-                    "fsid": self.request["fsid"], "rbd": image}, "nvmeof-identity")
+            record = self.rbd_creation(image, "nvmeof-identity")
             info = self.rbd_info(image)
-            require(self.markers.read(identity_name) == {"id": info["id"]} and self.image_matches(info, image), "nvmeof-identity")
+            require(record is not None and record["nativeId"] == info["id"] and self.image_matches(info, image), "nvmeof-identity")
+            self.markers.confirm_durable(attempt_name, record)
             identities[str(namespace["id"])] = info["id"]
         return identities
 

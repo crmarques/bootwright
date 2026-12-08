@@ -1315,6 +1315,22 @@ def test_the_cache_publishes_exactly_the_authenticated_bytes_before_enrollment(c
     assert runtime.Cache(worker).prepare() is False
 
 
+def test_a_renumbered_device_does_not_strand_cache_execution(cache_worker, monkeypatch):
+    worker = cache_worker[0]
+    cache = runtime.Cache(worker)
+    assert cache.prepare()
+    record = worker.markers.read("cache~ready.json")["metadata"]
+    assert "birth" in record and "dev" not in record
+
+    def restat(descriptor):
+        native = os.fstat(descriptor)
+        return SimpleNamespace(st_ino=native.st_ino, st_dev=native.st_dev + 271)
+
+    monkeypatch.setattr(runtime.file_identity, "os", SimpleNamespace(fstat=restat))
+    with cache.execution_proof():
+        assert worker.markers.read("cache~ready.json")["metadata"] == record
+
+
 def test_a_cache_whose_bytes_changed_refuses_before_any_execution(cache_worker):
     worker, directory = cache_worker
     runtime.Cache(worker).prepare()

@@ -27,6 +27,15 @@ from ansible.utils.collection_loader._collection_finder import _AnsibleCollectio
 COLLECTIONS = pathlib.Path(__file__).resolve().parents[5]
 
 
+@pytest.fixture
+def ceph_creation_locks(monkeypatch, tmp_path):
+    """Use the real Ceph creation lock in a fixture-owned directory."""
+    from ansible_collections.bootwright.core.plugins.module_utils import host_lock
+
+    exclusive = host_lock.exclusive
+    monkeypatch.setattr(host_lock, "exclusive", lambda name, holder: exclusive(name, holder, root=str(tmp_path / "locks")))
+
+
 def pytest_configure(config):
     config.addinivalue_line(
         "markers",

@@ -8,6 +8,8 @@ import yaml
 
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_tunnel_native as tunnel_native
+
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_core as fixtures
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_osd_variants as osd_variants
 

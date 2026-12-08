@@ -141,7 +141,11 @@ class Transport:
         if side == "primary":
             for image in value["images"]:
                 records["rbd~owner~" + image["name"] + ".json"] = image
-                records["rbd~id~" + image["name"] + ".json"] = {"id": monitor.images[image["name"]]["id"]}
+                scope = value[side]["scope"]
+                records["rbd~attempt~" + image["name"] + ".json"] = {
+                    "version": "ceph-rbd-image-attempt-v1", "owner": scope["owner"], "fsid": scope["fsid"],
+                    "rbd": image, "nativeId": monitor.images[image["name"]]["id"],
+                }
         self.markers, self.calls, self.interrupt = smb.Markers(records), [], None
         self.markers.path = os.path.join(ceph_native.ROOT, value[side]["scope"]["fsid"])
         self.native_counts = []

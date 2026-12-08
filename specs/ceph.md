@@ -1829,17 +1829,28 @@ absence/removal proof; they cannot become unrecorded side effects or acquire
 ownership merely by matching a name. A service may not adopt another object's
 pool or credential as its generated child.
 
-A placement policy and a pool each write their attempt record
-(`ceph-policy-attempt-v1` before `osd crush rule create-replicated`, and
-`ceph-pool-attempt-v1` for every pool, replicated or erasure-coded, before
-`osd pool create`) before the native create, and record the native rule or pool
-ID after it. An erasure-coded pool proves that no profile and no rule of its
+A placement policy and a pool each write their attempt record before the
+native create and record the native rule or pool ID after it. An erasure-coded
+pool proves that no profile and no rule of its
 name exist before it writes its attempt record, and sets its profile without
 `--force`. A retry adopts a same-name rule or
 profile only with that record and the frozen shape: the rule's steps, the
 stored profile as exactly the passed keys plus the plugin's frozen defaults.
-A pool without its recorded ID, even after a lost create reply, is never
-adopted and refuses `pool-identity`.
+Before each pool create, the worker reads the cluster's OSD map to prove the
+name absent and binds its `pool_max` to the frozen attempt. After a lost
+reply, apply records a same-name pool only if exactly one matches, its
+native ID exceeds that bound, and its creation parameters match. Observe
+leaves that attempt unfinished until apply records the ID. Missing or
+contradictory proof refuses `pool-identity`
+(`test_a_lost_pool_creation_response_adopts_only_the_pool_above_its_bound`).
+Before returning ready for a pool or filesystem, observation reads the exact
+ID record and syncs its held read-only journal directory. A failed sync does
+not confirm completion and observation changes no directory entries.
+On the bootstrap host, a pool or filesystem apply holds an exclusive lock for
+the cluster, resource kind and native name through native writes and marker
+updates. A surviving worker retains the lock after the controller stops. That
+lock does not cancel a proposal a monitor already accepted, so the next worker
+still reads a new map before resubmitting.
 Else: `foreign-rule` for a policy, `foreign-profile`, `foreign-rule` or
 `native-output` for an erasure-coded pool. This adoption, like each adoption on an attempt
 record and a frozen shape below, trusts the one writer of that native name:
@@ -1886,12 +1897,14 @@ make it unready. No phase removes, resizes, moves or re-features an image.
 
 A CephFS is created only over pools this operation created and
 still holds under their recorded IDs, and only when no filesystem of its name
-exists. It writes its attempt record before the one `ceph fs new` that also
-sets `max_mds` and `standby_count_wanted`, records the native filesystem ID
+exists. It binds the owned pools' numeric IDs, the committed FSMap epoch and
+the highest visible filesystem ID before the one `ceph fs new` that also sets
+`max_mds` and `standby_count_wanted`. It records the native filesystem ID
 after it, attaches each unattached further data pool, and sets a
 differing `allow_standby_replay` by `fs set`. A retry adopts a same-name
-filesystem only with that record and the frozen metadata and default data
-pools; the
+filesystem only in a newer committed map, with an ID above the bound and the
+exact initial pools and MDS settings. Observe leaves it unfinished until apply
+records the ID. The
 [refusal table](ceph-resources.md#cephfilesystem) names each other outcome.
 Subvolume groups follow once every active rank is held. Readiness
 compares the pools, the MDS settings, the active ranks, standby-replay
@@ -2111,16 +2124,19 @@ lies within that path and that `fsal.cmount_path` is `/`, the export path or a
 directory above it (`nfs-export-path-escape`), and with `nfs export info` that
 no export holds the pseudo path without this operation's attempt record
 (`nfs-export-foreign`; the NFS manager upserts by pseudo path). It then writes
-the attempt record, which freezes the export JSON with its resolved path, and
+the creation witness, which freezes the export JSON with its resolved path, and
 applies that JSON with `ceph nfs export apply <service> -i -`, never with an
 export ID, cluster ID or CephX principal. A failed apply, a warning, an answer
 other than `added` for a new export or `updated` for its own recorded one, or a
 readback that differs refuses `nfs-export-apply`. A
 [lost reply](state-reconciliation.md#mutation-safety) is adopted only
-under the attempt record and only when the stored export equals the frozen
-JSON. The generated export ID and the CephFS principal the NFS manager derives
-are recorded once; an export that is gone or holds another ID refuses
-`nfs-export-foreign`. Each readback drops `cephx_key`, `access_key_id` and
+under the witness and only when the stored export equals the frozen JSON.
+Before submitting or retrying, the worker rereads the pseudo path and requires
+absence for a create or the recorded identity for an update. The generated
+export ID and the CephFS principal the NFS manager derives are written in the
+same witness. An export that is gone or holds another ID or principal refuses
+`nfs-export-foreign`. The native ID is a reusable slot within the service, not
+an incarnation proof on its own. Each readback drops `cephx_key`, `access_key_id` and
 `secret_access_key` on the host before any comparison, so none reaches a
 record, refusal or evidence. Readiness compares the stored export, apart from
 its export ID, cluster ID and principal, with the frozen JSON; a drifted export
@@ -3081,6 +3097,17 @@ keyrings, TLS private keys and downstream access material follow
 [sensitive-material boundary](security.md#sensitive-material). Native inputs
 refer to bound material; ordinary plans, evidence, logs and errors hold neither
 secret bytes nor their digests. Public endpoints carry no embedded credentials.
+
+The protected tunnel files, bootstrap outputs, registry authfile and cephadm
+cache directory and executable bind their inode and birth proof without
+recording the device number. The worker compares the opened entry with the
+held parent on the current device
+and checks the same inode generation or birth time it recorded. A reboot can
+renumber the device without losing custody. A different inode, a changed or
+unavailable birth proof, or a different current device refuses custody
+(`test_original_custody_survives_a_device_renumber_but_not_a_different_parent_device`,
+`test_registry_custody_survives_device_renumbering_without_trusting_another_filesystem`,
+`test_a_renumbered_device_does_not_strand_cache_execution`).
 
 Generated cluster access material is offered only with proved completion and
 enters [produced-material custody](state-reconciliation.md#produced-material-custody)

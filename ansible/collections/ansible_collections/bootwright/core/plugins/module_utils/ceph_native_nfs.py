@@ -314,9 +314,9 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
     def export(self):
         return self.request["nfsExport"]
 
-    def records(self):
+    def record_name(self):
         name = self.export()["name"]
-        return journal_key("nfs-export", "attempt", name), journal_key("nfs-export", "id", name)
+        return journal_key("nfs-export", "attempt", name)
 
     def resolved(self, escape=True):
         """The path to export: authored, or the subvolume's proved path; within that subvolume and below its CephFS mount."""
@@ -339,19 +339,29 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
         return {"export": nfs["name"], "fsid": self.request["fsid"], "native": dict(nfs["native"], path=path), "owner": self.request["owner"],
                 "root": nfs.get("subvolumePath", ""), "service": nfs["service"]}
 
+    @staticmethod
+    def witness(intent, identity=None):
+        return {"version": "ceph-nfs-export-witness-v1", "intent": intent,
+                "nativeId": None if identity is None else identity["exportId"], "principal": None if identity is None else identity["userId"]}
+
     def held(self, intent):
-        """This operation's attempt and identity records, each its own or absent; a moved subvolume path is the subvolume's identity."""
-        attempt_name, identity_name = self.records()
-        attempt, identity = self.markers.read(attempt_name), self.markers.read(identity_name)
-        if attempt is not None and attempt != intent:
+        """The creation record and its native identity, or absence; a moved subvolume path belongs to the subvolume proof."""
+        record = self.markers.read(self.record_name())
+        if record is None:
+            return None, None
+        require(isinstance(record, dict) and set(record) == set(self.witness(intent)), "ownership")
+        attempt = record["intent"]
+        if attempt != intent:
             moved = (isinstance(attempt, dict) and isinstance(attempt.get("native"), dict)
                      and dict(attempt, root=intent["root"], native=dict(attempt["native"], path=intent["native"]["path"])) == intent)
             require(not moved, "subvolume-identity")
             raise Refusal("ownership")
-        require(identity is None or attempt is not None and isinstance(identity, dict) and set(identity) == {"exportId", "userId"}
-                and type(identity["exportId"]) is int and EXPORT_ID.fullmatch(str(identity["exportId"])) is not None
-                and isinstance(identity["userId"], str) and USER_ID.fullmatch(identity["userId"]) is not None, "ownership")
-        return attempt, identity
+        native_id, principal = record["nativeId"], record["principal"]
+        identity = None if native_id is None else {"exportId": native_id, "userId": principal}
+        require(record == self.witness(intent, identity), "ownership")
+        require(identity is None or type(native_id) is int and EXPORT_ID.fullmatch(str(native_id)) is not None
+                and isinstance(principal, str) and USER_ID.fullmatch(principal) is not None, "ownership")
+        return record, identity
 
     def info(self):
         """`nfs export info` (src/pybind/mgr/nfs/export.py:508-520): {} when absent, else Export.to_dict, its FSAL secrets dropped first."""
@@ -376,6 +386,9 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
 
     def prove_backing(self, info):
         """Backing hook: read-only proofs of the bound backing after the export's own, before any write; a CephFS export has none."""
+
+    def prove_stored_backing(self, info):
+        """Backing hook: prove any private identity from the most recent export read before a send or record update."""
 
     def bind_backing(self):
         """Backing hook: the bound backing's effects, after every proof and before the export's apply; whether one changed anything."""
@@ -432,18 +445,25 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
             raise Refusal("native-output") from None
         return text[:-1] if text.endswith("\n") else text
 
-    def applied(self, intent, expected):
+    def applied(self, intent, expected, identity=None):
         """A declarative apply of the frozen JSON on stdin, made again only while a restarting manager cannot answer it; a repeat
-        after a lost reply first reads the export back, so an apply the manager already took is never declared twice. A failure, a
-        warning or another state is the NFS manager's answer."""
+        after a lost reply first reads the export back. Each submission requires freshly proved absence or the exact prior identity."""
         nfs = self.export()
         payload, secrets = self.payload(intent, expected)
         sent = []
 
         def declare():
-            if sent:
-                info = self.info()
-                if info and self.matches(info, intent):
+            info = self.info()
+            self.prove_stored_backing(info)
+            if expected == "added":
+                if info:
+                    if sent and self.matches(info, intent):
+                        return None
+                    raise self.foreign("appeared before the creation this operation attempted")
+            else:
+                if not info or self.identity_of(info) != identity:
+                    raise self.foreign("that this operation created is gone or changed")
+                if self.matches(info, intent):
                     return None
             sent.append(True)
             return self.tunnel_effect("nfs", "export", "apply", nfs["service"], "-i", "-", data=payload, secrets=secrets)
@@ -468,10 +488,15 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
         if not info or not self.matches(info, intent) or identity is not None and self.identity_of(info) != identity:
             raise NativeFailure("nfs-export-apply", self.native_coordinate(), "export " + intent["native"]["pseudo"] + " on nfs." + intent["service"]
                                 + " reads back other than applied")
+        self.prove_stored_backing(info)
         return info
 
     def nfs_export(self):
         """Prove ownership, the module, the service, the bound path and the pseudo path's owner before any write; then apply or adopt once."""
+        with self.creation_claim("nfsExport"):
+            return self.nfs_export_locked()
+
+    def nfs_export_locked(self):
         nfs = self.export()
         require(self.markers.owned(), "ownership")
         require(self.ceph("fsid") == {"fsid": self.request["fsid"]}, "ownership")
@@ -483,7 +508,7 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
         intent = self.intent(self.resolved())
         attempt, identity = self.held(intent)
         info = self.info()
-        attempt_name, identity_name = self.records()
+        attempt_name = self.record_name()
         if identity is not None and (not info or self.identity_of(info) != identity):
             raise self.foreign("that this operation created is gone or changed")
         if identity is None and info and attempt is None:
@@ -491,26 +516,29 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
         if identity is None and info and not self.matches(info, intent):
             raise self.foreign("is not the export this operation attempted")
         self.prove_backing(info)
+        if attempt is not None:
+            self.markers.confirm_durable(attempt_name, attempt)
         bound = self.bind_backing()
         if identity is not None:
             if self.matches(info, intent):
                 return {"changed": bound}
-            self.applied(intent, "updated")
+            self.applied(intent, "updated", identity)
             self.readback(intent, identity)
             return {"changed": True}
         if info:
-            self.markers.write(identity_name, self.identity_of(info))
+            self.markers.refresh(attempt_name, attempt, self.witness(intent, self.identity_of(info)))
             return {"changed": True}
-        if attempt is None:
-            self.markers.write(attempt_name, intent)
+        pending = self.witness(intent)
+        self.markers.refresh(attempt_name, attempt, pending)
         self.applied(intent, "added")
-        self.markers.write(identity_name, self.identity_of(self.readback(intent)))
+        self.markers.refresh(attempt_name, pending, self.witness(intent, self.identity_of(self.readback(intent))))
         return {"changed": True}
 
     def unfinished(self, evidence):
         if self.request["action"] != "nfs-export":
             return super().unfinished(evidence)
-        owned = self.markers.read(self.records()[0]) == self.intent(self.resolved(escape=False))
+        record = self.markers.read(self.record_name())
+        owned = isinstance(record, dict) and record.get("intent") == self.intent(self.resolved(escape=False))
         evidence["owned"] = owned
         evidence["exists"] = owned
         evidence["partial"] = owned
@@ -533,4 +561,7 @@ class ExportWorker(ceph_native_resources.ResourceWorker):
         evidence["owned"] = attempt is not None
         evidence["exists"] = evidence["owned"] or bool(info)
         evidence["resource"] = {"id": str(identity["exportId"]), "path": intent["native"]["pseudo"]} if recorded else {"id": "", "path": ""}
-        return ready and recorded and self.matches(info, intent) and self.backing_ready(info)
+        if not (ready and recorded and self.matches(info, intent) and self.backing_ready(info)):
+            return False
+        self.markers.confirm_durable(self.record_name(), attempt)
+        return True

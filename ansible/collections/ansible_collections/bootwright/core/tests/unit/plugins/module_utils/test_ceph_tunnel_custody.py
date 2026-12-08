@@ -68,6 +68,33 @@ def test_original_retained_before_effect_and_journals_contain_no_material_or_sec
     assert custody.retain(markers, slot, scope, wanted) == value
 
 
+def test_original_custody_survives_a_device_renumber_but_not_a_different_parent_device(owned, monkeypatch):
+    from types import SimpleNamespace
+
+    markers, scope = owned
+    slot = "bootstrap-original"
+    wanted = material(slot)
+    ready = custody.retain(markers, slot, scope, wanted)
+    assert "birth" in ready["file"] and "dev" not in ready["file"]
+
+    def restat(descriptor):
+        info = os.fstat(descriptor)
+        return SimpleNamespace(st_dev=info.st_dev + 271, st_ino=info.st_ino)
+
+    monkeypatch.setattr(custody.file_identity, "os", SimpleNamespace(fstat=restat))
+    with custody.hold(markers, slot, scope) as (reopened, retained):
+        assert reopened == ready and retained == wanted
+
+    def locate_on_another_device(descriptor):
+        info = os.fstat(descriptor)
+        return SimpleNamespace(st_dev=info.st_dev + int(stat.S_ISREG(info.st_mode)), st_ino=info.st_ino)
+
+    monkeypatch.setattr(custody.file_identity, "os", SimpleNamespace(fstat=locate_on_another_device))
+    with pytest.raises(custody.CustodyRefusal):
+        with custody.hold(markers, slot, scope):
+            pytest.fail("read across the parent filesystem boundary")
+
+
 @pytest.mark.parametrize("slot", sorted(custody.SLOTS))
 @pytest.mark.parametrize("foreign", ["regular", "fifo", "symlink"])
 def test_unbound_foreign_material_refuses_before_any_content_read(owned, slot, foreign, monkeypatch):

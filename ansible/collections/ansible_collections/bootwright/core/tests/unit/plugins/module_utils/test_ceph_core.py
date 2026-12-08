@@ -27,6 +27,8 @@ from ansible_collections.bootwright.core.plugins.module_utils import (
 from ansible_collections.bootwright.core.plugins.module_utils import native_diagnostics, native_specializations
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_native_specializations as specs
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_tunnel_native as tunnel_native
+
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_object_gateway as object_gateway
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_service_units as service_units
 
@@ -73,6 +75,17 @@ class Markers:
         ceph_native.require(name not in self.records or self.records[name] == value, "ownership")
         self.records[name] = value
         self.writes.append(name)
+
+    def refresh(self, name, previous, value):
+        ceph_native.require(self.read(name) == previous, "ownership")
+        if previous is None:
+            self.write(name, value)
+        elif previous != value:
+            self.records[name] = value
+            self.writes.append(name)
+
+    def confirm_durable(self, name, expected):
+        ceph_native.require(self.read(name) == expected, "ownership")
 
 
 # The creation time of the monitor map these doubles answer with.
@@ -672,7 +685,8 @@ def test_private_input_is_opened_without_links_and_not_in_argv(core_request, tmp
                                             "ceph_host_runtime", "ceph_admin_credentials_native", "ceph_monitoring_logins_native", "ceph_native_kept",
                                             "native_diagnostics",
                                             "canonical_json", "bounded_process", "tls_trust", "ceph_monitoring_template",
-                                            "native_specializations", "ceph_pull_broker", "held_directory", "registry_auth", "private_files",
+                                            "native_specializations", "ceph_pull_broker", "held_directory", "registry_auth", "private_files", "atomic_publish",
+                                            "host_lock", "file_identity",
                                             "ceph_native_nfs", "ceph_native_nvmeof", "ceph_native_observability",
                                             "ceph_signon_native", "ceph_native_units", "ceph_native_object", "ceph_smb_native", "ceph_replication_native",
                                             "ceph_export_dns", "ceph_export_native",
@@ -769,6 +783,9 @@ def pool_world(core_request, pools, effects):
             command = tuple(argv[argv.index("--keyring") + 2:])
         if command == ("osd", "pool", "ls", "detail"):
             return 0, json.dumps(pools).encode()
+        if command == ("osd", "dump"):
+            entries = [{"pool": entry["pool_id"], "pool_name": entry["pool_name"]} for entry in pools]
+            return 0, json.dumps({"fsid": core_request["fsid"], "pool_max": max((p["pool"] for p in entries), default=7), "pools": entries}).encode()
         if command == ("osd", "crush", "rule", "dump", "replicated_rule"):
             return 0, json.dumps(REPLICATED_RULE).encode()
         if command in (("osd", "crush", "rule", "ls"), ("osd", "erasure-code-profile", "ls")):
@@ -801,8 +818,9 @@ def pool_worker(core_request, marks, pools, effects):
     return native
 
 
-def pool_attempt(core_request):
-    return {"version": "ceph-pool-attempt-v1", "owner": core_request["owner"], "fsid": core_request["fsid"], "pool": core_request["pool"]}
+def pool_attempt(core_request, bound=7):
+    return {"version": "ceph-pool-attempt-v1", "owner": core_request["owner"], "fsid": core_request["fsid"],
+            "pool": core_request["pool"], "poolMax": bound}
 
 
 def test_pool_creation_journals_its_attempt_before_the_create(core_request):
@@ -817,22 +835,35 @@ def test_pool_creation_journals_its_attempt_before_the_create(core_request):
     assert marks.records["pool~attempt~volumes.json"] == pool_attempt(core_request)
 
 
-def test_a_lost_pool_creation_response_preserves_ambiguous_native_pool(core_request):
+def test_a_lost_pool_creation_response_adopts_only_the_pool_above_its_bound(core_request):
     marks, effects = Markers(), []
-    pools = [{"pool_name": "volumes", "pool_id": 8, "type": 1, "crush_rule": 0, "pg_num": 32}]
+    pools = [{"pool_name": "volumes", "pool_id": 8, "type": 1, "crush_rule": 0, "pg_num": 32,
+              "pg_autoscale_mode": "on", "application_metadata": {}}]
     native = pool_worker(core_request, marks, pools, effects)
     marks.records["pool~owner~volumes.json"] = core_request["pool"]
     marks.records["pool~attempt~volumes.json"] = pool_attempt(core_request)
+    assert native.pool() == {"changed": True}
+    assert not any(effect[:3] == ("osd", "pool", "create") for effect in effects)
+    assert marks.records["pool~id~volumes.json"] == {"id": 8}
+
+
+def test_a_lost_pool_creation_response_refuses_a_pool_at_the_recorded_bound(core_request):
+    marks, effects = Markers(), []
+    pools = [{"pool_name": "volumes", "pool_id": 8, "type": 1, "crush_rule": 0, "pg_num": 32, "pg_autoscale_mode": "on"}]
+    native = pool_worker(core_request, marks, pools, effects)
+    marks.records["pool~owner~volumes.json"] = core_request["pool"]
+    marks.records["pool~attempt~volumes.json"] = pool_attempt(core_request, bound=8)
     with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
         native.pool()
-    assert not effects and "pool~id~volumes.json" not in marks.records
+    assert not effects and not marks.writes and "pool~id~volumes.json" not in marks.records
 
 
 @pytest.mark.parametrize("case", ["no-attempt", "foreign-attempt", "rule", "pg", "erasure", "two"])
 def test_a_same_name_pool_without_this_operations_creation_refuses(core_request, case):
     marks, effects = Markers(), []
-    pools = [{"pool_name": "volumes", "pool_id": 8, "type": 1, "crush_rule": 0, "pg_num": 32}]
+    pools = [{"pool_name": "volumes", "pool_id": 8, "type": 1, "crush_rule": 0, "pg_num": 32, "pg_autoscale_mode": "off"}]
     native = pool_worker(core_request, marks, pools, effects)
+    core_request["pool"]["autoscale"]["mode"] = "off"
     marks.records["pool~owner~volumes.json"] = core_request["pool"]
     marks.records["pool~attempt~volumes.json"] = pool_attempt(core_request)
     if case == "no-attempt":
@@ -896,12 +927,13 @@ def observed_pool(core_request, marks):
     return native
 
 
-def test_a_pool_without_a_recorded_id_is_unproved(core_request):
+def test_a_pool_above_its_bound_but_without_a_recorded_id_is_not_ready(core_request):
     marks = Markers()
     native = observed_pool(core_request, marks)
     evidence = native.empty_evidence()
-    with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
-        native.observe_resource(evidence, True)
+    assert native.observe_resource(evidence, True) is False
+    assert evidence["resource"] == {"id": "", "path": ""}
+    assert not marks.writes
     marks.records["pool~id~volumes.json"] = {"id": 8}
     evidence = native.empty_evidence()
     assert native.observe_resource(evidence, True) is True

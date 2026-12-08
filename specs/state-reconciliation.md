@@ -4937,12 +4937,13 @@ context's own; tracked as [B568](milestones/backlog.md#b568).
 
 Lost-reply recovery is the one case where something other than a recorded
 identity proves an object, in two forms. A Ceph resource (placement rule,
-profile, image, filesystem, subvolume, export or client) whose create lost its
+profile, pool, image, filesystem, subvolume, export or client) whose create lost its
 reply is adopted only beside the attempt record written before the create
 and only at the exact frozen shape
 ([storage resources](ceph.md#resources-readiness-and-access)), each kind
-adding its own proofs; a Ceph pool that lost its create reply is
-[never adopted](ceph.md#evidence-pools-images-cephfs). A KubeVirt Machine
+adding its own proofs. Pool and filesystem recovery compare their native IDs
+with the [bound read before creation](ceph.md#evidence-pools-images-cephfs).
+A KubeVirt Machine
 or an add-on cluster object is recovered by its owner mark and a
 `creationTimestamp` bounded by the operation's registration
 ([KubeVirt realization](substrates.md#kubevirt-machine-realization),

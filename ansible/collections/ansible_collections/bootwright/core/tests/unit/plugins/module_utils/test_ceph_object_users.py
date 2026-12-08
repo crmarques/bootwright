@@ -18,10 +18,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_evidence, ceph_native, ceph_native_object, ceph_tunnel_staging
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_evidence, ceph_native, ceph_native_object, ceph_tunnel_staging, host_lock
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_core as core
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_object_gateway as gateway
 
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
+
+ATTEMPT = "object-user~attempt~app-writer.json"
 ACCESS = "Q7ZK2M9X4B1R8T5W3N6P"
 SECRET = "u8Rj2Lq5Zx1Vb7Nc4Hk9Tg3Ws6Fd0Ym2Pa8Ee5Oi"
 OTHER_ACCESS = "A1B2C3D4E5F6G7H8J9K0"
@@ -46,6 +49,13 @@ class Markers:
     def write(self, name, value):
         ceph_native.require(name not in self.records or self.records[name] == value, "ownership")
         self.records[name] = copy.deepcopy(value)
+
+    def refresh(self, name, previous, value):
+        ceph_native.require(self.read(name) == previous, "ownership")
+        self.records[name] = copy.deepcopy(value)
+
+    def confirm_durable(self, name, expected):
+        ceph_native.require(self.read(name) == expected, "ownership")
 
 
 class Cluster(gateway.Monitor):
@@ -117,6 +127,14 @@ def root(tmp_path, monkeypatch):
         fields.update(st_uid=0, st_gid=0)
         return SimpleNamespace(**fields)
 
+    class LockOS:
+        # The real temporary lock directory belongs to the test runner, not the simulated root.
+        fstat = staticmethod(original_fstat)
+
+        def __getattr__(self, name):
+            return getattr(os, name)
+
+    monkeypatch.setattr(host_lock, "os", LockOS())
     monkeypatch.setattr(ceph_native.os, "open", open_file)
     monkeypatch.setattr(ceph_native.os, "fstat", fstat)
     monkeypatch.setattr(ceph_native.os, "fchown", lambda fd, uid, gid: ceph_native.require(uid == gid == 0))
@@ -167,8 +185,8 @@ def test_user_is_created_once_without_any_key_argument_and_its_pair_retained(rea
     assert held(root) == material().encode()
     intent = {"owner": gateway.OWNER, "fsid": gateway.FSID, "gateway": "objects", "user": "app-writer", "displayName": "App writer",
               "realm": "objects", "zoneGroup": "objects", "zone": "objects"}
-    assert markers.read("object-user~intent~app-writer.json") == intent == markers.read("object-user~attempt~app-writer.json")
-    assert markers.read("object-user~complete~app-writer.json") == intent
+    assert markers.read(ATTEMPT) == {"version": "ceph-object-user-witness-v1", "intent": intent, "nativeId": "app-writer"}
+    assert [name for name in markers.records if name.startswith("object-user~")] == [ATTEMPT]
     assert user_worker(cluster, markers).object_user() == {"changed": False, "private": material()}
     assert len(creates(cluster)) == 1
 
@@ -176,10 +194,10 @@ def test_user_is_created_once_without_any_key_argument_and_its_pair_retained(rea
 def test_attempt_record_precedes_the_create_and_custody_follows_it(ready):
     cluster, markers = ready
     seen = []
-    cluster.after_create = lambda: seen.append(sorted(markers.records))
+    cluster.after_create = lambda: seen.append(copy.deepcopy(markers.records))
     user_worker(cluster, markers).object_user()
-    assert "object-user~attempt~app-writer.json" in seen[0]
-    assert not any(name.startswith("object-user-reserved-") or name.startswith("object-user-id-") for name in seen[0])
+    assert seen[0][ATTEMPT]["nativeId"] == ""
+    assert not any(name.startswith("object-user-custody~") for name in seen[0])
 
 
 def test_lost_reply_is_recovered_from_the_native_user_without_rotation(ready, root):
@@ -192,9 +210,38 @@ def test_lost_reply_is_recovered_from_the_native_user_without_rotation(ready, ro
     with pytest.raises(ceph_native.Refusal, match="^transport$"):
         user_worker(cluster, markers).object_user()
     cluster.after_create = None
+    assert markers.read(ATTEMPT)["nativeId"] == ""
+    proved, unused, evidence = observe(cluster, markers)
+    assert not proved and evidence["owned"] and evidence["resource"]["id"] == ""
     cluster.pair = (OTHER_ACCESS, OTHER_SECRET)
     assert user_worker(cluster, markers).object_user() == {"changed": False, "private": material()}
     assert len(creates(cluster)) == 1 and held(root) == material().encode()
+
+
+def test_another_recorded_user_id_refuses_without_native_mutation(ready):
+    cluster, markers = ready
+    user_worker(cluster, markers).object_user()
+    markers.records[ATTEMPT]["nativeId"] = "another-user"
+    before = list(cluster.mutations)
+    for run in (lambda: user_worker(cluster, markers).object_user(), lambda: observe(cluster, markers)):
+        with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+            run()
+    assert cluster.mutations == before
+
+
+def test_a_completed_user_never_recaptures_missing_custody(ready, root):
+    cluster, markers = ready
+    user_worker(cluster, markers).object_user()
+    for name in list(markers.records):
+        if name.startswith("object-user-custody~"):
+            del markers.records[name]
+    path = root / "object-user-custody~material~app-writer.json"
+    path.unlink()
+    cluster.users["app-writer"] = info("app-writer", "App writer", OTHER_ACCESS, OTHER_SECRET)
+    before, writes = dict(markers.records), list(cluster.mutations)
+    with pytest.raises(ceph_native.Refusal, match="^object-user-identity$"):
+        user_worker(cluster, markers).object_user()
+    assert not path.exists() and markers.records == before and cluster.mutations == writes
 
 
 def test_foreign_user_refuses_before_any_write(ready):

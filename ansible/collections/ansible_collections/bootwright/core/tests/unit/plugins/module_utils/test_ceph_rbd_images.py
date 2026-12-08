@@ -23,6 +23,8 @@ import pytest
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_native_resources
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_tunnel_native as tunnel_native
 
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
+
 FSID = "4c0a4300-aa43-458c-86d7-ac2256d1fc00"
 OWNER = "apply-123"
 GIB = 1024 ** 3
@@ -159,6 +161,17 @@ class Markers:
         self.world.log.append(("write", name))
         self.world.mutations.append(("write", name))
 
+    def refresh(self, name, previous, value):
+        ceph_native.require(self.read(name) == previous, "ownership")
+        if previous is None:
+            self.write(name, value)
+        elif previous != value:
+            self.records[name] = value
+            self.world.mutations.append(("refresh", name))
+
+    def confirm_durable(self, name, expected):
+        ceph_native.require(self.read(name) == expected, "ownership")
+
 
 def worker(world, image):
     request = cluster()
@@ -169,8 +182,8 @@ def worker(world, image):
     return tunnel_native.custody_held(ceph_native_resources.ResourceWorker(request, "node-1", run=world.run, markers=marks)), marks
 
 
-def attempt(image):
-    return {"version": "ceph-rbd-image-attempt-v1", "owner": OWNER, "fsid": FSID, "rbd": image}
+def attempt(image, native_id=""):
+    return {"version": "ceph-rbd-image-attempt-v1", "owner": OWNER, "fsid": FSID, "rbd": image, "nativeId": native_id}
 
 
 def observe(native):
@@ -194,8 +207,8 @@ def test_rbd_create_argv_exact_bytes_and_features(data_pool):
                                         "--image-feature", "deep-flatten"] + tail + ["volumes/disk"]]
     create = world.mutations.index(next(m for m in world.mutations if m[0] == "create"))
     assert world.mutations.index(("write", "rbd~owner~disk.json")) < world.mutations.index(("write", "rbd~attempt~disk.json")) < create
-    assert create < world.mutations.index(("write", "rbd~id~disk.json"))
-    assert marks.records["rbd~attempt~disk.json"] == attempt(image) and marks.records["rbd~id~disk.json"] == {"id": IMAGE_ID}
+    assert create < world.mutations.index(("refresh", "rbd~attempt~disk.json"))
+    assert marks.records["rbd~attempt~disk.json"] == attempt(image, IMAGE_ID) and "rbd~id~disk.json" not in marks.records
     ready, evidence = observe(native)
     assert ready is True and evidence["resource"] == {"id": IMAGE_ID, "path": ""} and evidence["owned"] and evidence["exists"]
     assert native.rbd() == {"changed": False} and len(creates(world)) == 1
@@ -224,7 +237,7 @@ def test_rbd_refuses_foreign_image():
 
 @pytest.mark.parametrize("case,reason", [
     ("adopt", None), ("size", "rbd-image-identity"), ("features", "rbd-image-identity"), ("data_pool", "rbd-image-identity"),
-    ("no-attempt", "foreign-rbd-image"), ("other-attempt", "foreign-rbd-image"), ("snapshot", "rbd-image-identity"),
+    ("no-attempt", "foreign-rbd-image"), ("other-attempt", "rbd-image-identity"), ("snapshot", "rbd-image-identity"),
 ])
 def test_rbd_lost_reply_adopts_only_matching_attempt(case, reason):
     world = World()
@@ -238,12 +251,12 @@ def test_rbd_lost_reply_adopts_only_matching_attempt(case, reason):
         marks.records["rbd~attempt~disk.json"] = attempt(image_value(sizeBytes=GIB) if case == "other-attempt" else image)
     if reason is None:
         assert native.rbd() == {"changed": True}
-        assert marks.records["rbd~id~disk.json"] == {"id": IMAGE_ID} and creates(world) == []
+        assert marks.records["rbd~attempt~disk.json"] == attempt(image, IMAGE_ID) and creates(world) == []
         assert observe(native)[0] is True
         return
     with pytest.raises(ceph_native.Refusal, match="^" + reason + "$"):
         native.rbd()
-    assert "rbd~id~disk.json" not in marks.records and creates(world) == []
+    assert not marks.records.get("rbd~attempt~disk.json", {}).get("nativeId") and creates(world) == []
 
 
 @pytest.mark.parametrize("data_pool,drift,expected", [
@@ -261,7 +274,7 @@ def test_rbd_observe_features_include_implicit_data_pool(data_pool, drift, expec
     image = image_value(dataPool=data_pool)
     native, marks = worker(world, image)
     world.images[("volumes", "disk")] = info(image, **drift)
-    marks.records.update({"rbd~owner~disk.json": image, "rbd~id~disk.json": {"id": IMAGE_ID}})
+    marks.records.update({"rbd~owner~disk.json": image, "rbd~attempt~disk.json": attempt(image, IMAGE_ID)})
     ready, evidence = observe(native)
     assert ready is expected and evidence["resource"] == {"id": IMAGE_ID, "path": ""}
 
@@ -271,18 +284,18 @@ def test_rbd_observe_refuses_unrecorded_id_change():
     image = image_value()
     native, marks = worker(world, image)
     world.images[("volumes", "disk")] = info(image, id="bbbb")
-    marks.records.update({"rbd~owner~disk.json": image, "rbd~id~disk.json": {"id": "aaaa"}})
+    marks.records.update({"rbd~owner~disk.json": image, "rbd~attempt~disk.json": attempt(image, "aaaa")})
     for call in (observe, lambda value: value.rbd()):
         with pytest.raises(ceph_native.Refusal, match="^rbd-image-identity$"):
             call(native)
-    del marks.records["rbd~id~disk.json"]
+    del marks.records["rbd~attempt~disk.json"]
     with pytest.raises(ceph_native.Refusal, match="^rbd-image-identity$"):
         observe(native)
     marks.records["rbd~attempt~disk.json"] = attempt(image)
     ready, evidence = observe(native)
     assert ready is False and evidence["resource"] == {"id": "", "path": ""} and evidence["owned"] and evidence["exists"]
     del world.images[("volumes", "disk")]
-    marks.records["rbd~id~disk.json"] = {"id": "bbbb"}
+    marks.records["rbd~attempt~disk.json"] = attempt(image, "bbbb")
     with pytest.raises(ceph_native.Refusal, match="^rbd-image-identity$"):
         native.rbd()
     assert creates(world) == []
@@ -308,10 +321,10 @@ def test_rbd_info_refuses_a_foreign_name_or_malformed_id_before_recording_it(pat
         world.create = drifted
     with pytest.raises(ceph_native.Refusal, match="^native-output$"):
         native.rbd()
-    assert "rbd~id~disk.json" not in marks.records and len(creates(world)) == (0 if path == "adopt" else 1)
+    assert not marks.records["rbd~attempt~disk.json"]["nativeId"] and len(creates(world)) == (0 if path == "adopt" else 1)
     with pytest.raises(ceph_native.Refusal, match="^native-output$"):
         observe(native)
-    assert "rbd~id~disk.json" not in marks.records
+    assert not marks.records["rbd~attempt~disk.json"]["nativeId"]
 
 
 def test_rbd_observe_absent_pool_reports_absent_image_without_rbd_call():
@@ -328,7 +341,7 @@ def test_rbd_declared_change_refuses_identity():
     native, marks = worker(world, image_value(sizeBytes=2 * GIB))
     created = image_value(sizeBytes=GIB)
     world.images[("volumes", "disk")] = info(created)
-    marks.records.update({"rbd~owner~disk.json": created, "rbd~attempt~disk.json": attempt(created), "rbd~id~disk.json": {"id": IMAGE_ID}})
+    marks.records.update({"rbd~owner~disk.json": created, "rbd~attempt~disk.json": attempt(created, IMAGE_ID)})
     for call in (lambda value: value.rbd(), observe):
         with pytest.raises(ceph_native.Refusal, match="^rbd-image-identity$"):
             call(native)
@@ -347,6 +360,20 @@ def test_rbd_requires_owned_pools(case):
     with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
         native.rbd()
     assert world.argvs == [] and world.mutations == []
+
+
+@pytest.mark.parametrize("pool", ("volumes", "ec-data"))
+def test_rbd_readiness_refuses_the_same_image_id_in_a_replaced_pool(pool):
+    world = World()
+    image = image_value(dataPool="ec-data")
+    native, marks = worker(world, image)
+    native.rbd()
+    assert observe(native)[0]
+    next(entry for entry in world.pools if entry["pool_name"] == pool)["pool_id"] += 100
+    before = list(world.mutations)
+    with pytest.raises(ceph_native.Refusal, match="^pool-identity$"):
+        observe(native)
+    assert world.mutations == before
 
 
 @pytest.mark.parametrize("change", [
@@ -416,7 +443,7 @@ def test_rbd_native_calls_run_under_the_bootstrap_hold():
     assert native.rbd() == {"changed": True} and observe(native)[0] is True
     commands = [entry[0] for entry in world.log if entry[0] != "write" and entry[0] != "osd"]
     assert commands == ["ls", "create", "info", "ls", "info"] and len(state["entries"]) == len([e for e in world.log if e[0] != "write"])
-    assert marks.records["rbd~id~disk.json"] == {"id": IMAGE_ID}
+    assert marks.records["rbd~attempt~disk.json"]["nativeId"] == IMAGE_ID
     create = next(index for index, entry in enumerate(world.log) if entry[0] == "create")
     create_hold = state["entries"].index(create)
     for refuse_at in (0, create_hold):
@@ -425,7 +452,7 @@ def test_rbd_native_calls_run_under_the_bootstrap_hold():
         before = dict(marks.records)
         with pytest.raises(ceph_native.Refusal, match="^ownership$"):
             native.rbd()
-        assert creates(world) == [] and "rbd~id~disk.json" not in marks.records
+        assert creates(world) == [] and not marks.records.get("rbd~attempt~disk.json", {}).get("nativeId")
         if refuse_at == 0:
             assert marks.records == before and world.mutations == [] and world.argvs == []
 

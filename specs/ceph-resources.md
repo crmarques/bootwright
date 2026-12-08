@@ -893,15 +893,18 @@ filesystem of the name exists without its creation record, that the FSMap
 admits another filesystem when one exists (`enable_multiple`,
 [FSCommands.cc](https://github.com/ceph/ceph/blob/v20.2.1/src/mon/FSCommands.cc#L216-L221)),
 and that the bound service has at least as many standby daemons as the
-[admission coverage](#cephfilesystem) count. Its attempt record `ceph-filesystem-attempt-v1` precedes `fs new`, and each
-subvolume group's `ceph-subvolume-group-attempt-v1` precedes `fs subvolumegroup
-create`; a lost reply is adopted only with that record and the frozen pools or
-group.
+[admission coverage](#cephfilesystem) count. Before `fs new`, the attempt
+binds the committed FSMap epoch, the largest visible filesystem ID and the
+frozen pools' native IDs. A lost reply is adopted only with the
+[creation witness](ceph.md#evidence-pools-images-cephfs) and the exact initial
+filesystem shape. A subvolume group's own attempt precedes
+`fs subvolumegroup create` and a lost reply must match that attempt and the
+frozen group.
 
 | Refusal | Reached when |
 | --- | --- |
 | `foreign-filesystem` | A filesystem of the name exists, or one of its pools carries another filesystem's key, without this operation's creation record. |
-| `filesystem-identity` | The declared filesystem differs from the recorded one, the native filesystem ID differs from the recorded one, its pools differ, or a recorded filesystem is gone. |
+| `filesystem-identity` | The native filesystem or pools differ from their records, an unrecorded filesystem does not satisfy the creation witness, or a recorded filesystem is gone. |
 | `filesystem-multiple-disabled` | Another filesystem exists and the FSMap disables multiple filesystems. |
 | `foreign-subvolume-group` | A declared group exists that this operation did not create. |
 | `mds-coverage` | Fewer standby daemons of the bound service than the [admission coverage](#cephfilesystem) count. |
@@ -1798,7 +1801,12 @@ worker, is retained on the bootstrap host under
 [native-side retention](secrets.md#native-side-retention) before the block
 reports, and becomes the block's produced material `object-user`, the
 canonical JSON `{"accessKey", "secretKey", "uid"}`; a retry reads it back and
-never rotates it. Bootwright retains any key of 1 to 128 visible ASCII
+never rotates it. One bootstrap creation witness binds the frozen user intent
+before submission and records the native UID after readback proves the retained
+pair. A pending witness is not completion. The witness contains no key bytes.
+The UID is a reusable name. A bucket or NFS export that consumes this user
+must match the live key pair against the original retained pair before it acts.
+Bootwright retains any key of 1 to 128 visible ASCII
 characters other than `&`, `<` and `>`, which the canonical JSON escapes, and
 pins no build's key format. The pair is revealed only by the one command
 [produced material](secrets.md#produced-material) lists for it;
@@ -1869,6 +1877,11 @@ refuses an unknown key, and requires neither `Version` nor a statement, so an
 empty document is stored and grants nothing. Bootwright requires both as the
 native IAM policy grammar does, so a policy that grants nothing is refused
 before any effect.
+
+One bootstrap creation witness binds the frozen bucket intent before CreateBucket.
+It records the native bucket ID from `bucket stats` before any policy write, and
+records completion in that same witness only after the policy matches. Readiness
+compares the recorded ID as well as the native owner, zone group, and policy.
 
 Admission refuses, before any effect: a gateway or owner of another cluster, an
 owner of another gateway, a name shorter than 3 characters, the S3 minimum,

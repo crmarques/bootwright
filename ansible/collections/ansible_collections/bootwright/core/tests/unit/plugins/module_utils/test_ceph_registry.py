@@ -125,8 +125,8 @@ def test_authfile_publication_has_only_nonsecret_custody_records(registry):
     assert "synthetic-user" not in records and "synthetic-password" not in records and "auths" not in records
     assert base64.b64encode(b"synthetic-user:synthetic-password").decode() not in records
     assert "sha256" not in records and "hash" not in records.lower()
-    assert set(native.markers.records["registry~pending.json"]["metadata"]) == {"dev", "inode", "uid", "gid", "mode", "mtimeNS"}
-    assert set(native.markers.records["registry~file.json"]["metadata"]) == {"dev", "inode", "uid", "gid", "mode", "mtimeNS", "ctimeNS"}
+    assert set(native.markers.records["registry~pending.json"]["metadata"]) == {"birth", "inode", "uid", "gid", "mode", "mtimeNS"}
+    assert set(native.markers.records["registry~file.json"]["metadata"]) == {"birth", "inode", "uid", "gid", "mode", "mtimeNS", "ctimeNS"}
 
 
 @pytest.mark.parametrize("value", [None, "", "{", "[]", '{"url":"registry.example.test","url":"registry.example.test","username":"u","password":"p"}',
@@ -207,10 +207,12 @@ def test_foreign_fifo_refuses_without_a_blocking_open_or_content_read(registry, 
     os.mkfifo(directory / filename, 0o600)
     if bound:
         fd = os.open(str(directory / filename), os.O_RDONLY | os.O_NONBLOCK)
+        parent = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            metadata = ceph_native.registry_metadata(os.fstat(fd), pending=True)
+            metadata = ceph_native.registry_metadata(fd, parent, pending=True)
         finally:
             os.close(fd)
+            os.close(parent)
         intent = native.registry_intent()
         native.markers.records.update({"registry~intent.json": intent, "registry~pending.json": {"intent": intent, "metadata": metadata}})
     original_open = os.open
@@ -403,21 +405,21 @@ def test_current_authfile_requires_root_ownership_and_exact_private_mode(registr
 
 
 @pytest.mark.parametrize("record", ["registry~pending.json", "registry~file.json"])
-@pytest.mark.parametrize("mutation", ["uid-bool", "dev-float", "missing", "extra", "negative", "zero-inode", "huge-inode", "wrong-mode", "bad-time"])
-def test_custody_records_have_closed_integer_metadata_before_file_effect(registry, record, mutation):
+@pytest.mark.parametrize("mutation", ["uid-bool", "birth-float", "missing", "extra", "negative", "zero-inode", "huge-inode", "wrong-mode", "bad-time"])
+def test_custody_records_have_closed_metadata_before_file_effect(registry, record, mutation):
     native, directory, material = registry
     native.prepare_registry(material)
     value = native.markers.records[record]["metadata"]
     if mutation == "uid-bool":
         value["uid"] = False
-    elif mutation == "dev-float":
-        value["dev"] = float(value["dev"])
+    elif mutation == "birth-float":
+        value["birth"] = 123.0
     elif mutation == "missing":
         value.pop("gid")
     elif mutation == "extra":
         value["secretHash"] = "forbidden-digest"
     elif mutation == "negative":
-        value["dev"] = -1
+        value["birth"] = "g-1"
     elif mutation == "zero-inode":
         value["inode"] = 0
     elif mutation == "huge-inode":
@@ -571,6 +573,26 @@ def test_a_published_registry_is_reproved_before_any_device_read(registry):
         native.devices()
 
 
+def test_registry_custody_survives_device_renumbering_without_trusting_another_filesystem(registry, monkeypatch):
+    native, material = registry[::2]
+    assert native.prepare_registry(material)
+
+    def moved_number(descriptor):
+        info = os.fstat(descriptor)
+        return SimpleNamespace(st_dev=info.st_dev + 271, st_ino=info.st_ino)
+
+    monkeypatch.setattr(ceph_native.file_identity, "os", SimpleNamespace(fstat=moved_number))
+    native.prove_registry(material)
+
+    def foreign_mount(descriptor):
+        info = os.fstat(descriptor)
+        return SimpleNamespace(st_dev=info.st_dev + int(stat.S_ISREG(info.st_mode)), st_ino=info.st_ino)
+
+    monkeypatch.setattr(ceph_native.file_identity, "os", SimpleNamespace(fstat=foreign_mount))
+    with pytest.raises(ceph_native.Refusal, match="^registry-ownership$"):
+        native.prove_registry(material)
+
+
 def test_recovery_syncs_a_single_link_registry_marker_after_lost_acknowledgment(tmp_path, monkeypatch):
     markers = ceph_native.Markers({"fsid": "synthetic"}, root=str(tmp_path))
     directory = pathlib.Path(markers.path)
@@ -640,6 +662,47 @@ def test_a_marker_write_never_replaces_an_existing_name(owned_directory):
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):
         markers.write("cluster~owner.json", {"synthetic": "second"})
     assert markers.read("cluster~owner.json") == {"synthetic": "first"} and list(directory.iterdir()) == [directory / "cluster~owner.json"]
+
+
+def test_an_owned_marker_refresh_checks_the_old_record_and_publishes_atomically(owned_directory, monkeypatch):
+    markers, directory = owned_directory
+    name = "pool~attempt~synthetic.json"
+    previous, replacement = {"poolMax": 7}, {"poolMax": 8}
+
+    @contextlib.contextmanager
+    def held(path, reason, *, prove):
+        assert pathlib.Path(path) == directory and reason == "ownership" and prove
+        descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            yield descriptor
+        finally:
+            os.close(descriptor)
+
+    monkeypatch.setattr(ceph_native, "held", held)
+    markers.refresh(name, None, previous)
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        markers.refresh(name, {"poolMax": 6}, replacement)
+    assert markers.read(name) == previous
+    markers.refresh(name, previous, replacement)
+    assert markers.read(name) == replacement
+    info = (directory / name).stat()
+    assert stat.S_IMODE(info.st_mode) == 0o600 and info.st_nlink == 1
+    assert list(directory.iterdir()) == [directory / name]
+    synced = []
+    monkeypatch.setattr(ceph_native.os, "fsync", lambda descriptor: synced.append(os.fstat(descriptor).st_ino))
+    markers.refresh(name, replacement, replacement)
+    assert synced == [directory.stat().st_ino]
+    markers.confirm_durable(name, replacement)
+    assert synced == [directory.stat().st_ino] * 2
+
+    def interrupted_sync(descriptor):
+        del descriptor
+        raise OSError("interrupted sync")
+
+    monkeypatch.setattr(ceph_native.os, "fsync", interrupted_sync)
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        markers.confirm_durable(name, replacement)
+    assert markers.read(name) == replacement and list(directory.iterdir()) == [directory / name]
 
 
 def test_a_stage_an_older_build_left_linked_to_a_marker_is_reaped_before_the_marker_is_refused(owned_directory, monkeypatch):
@@ -824,6 +887,39 @@ def test_a_rotation_cut_after_its_rename_still_proves_before_the_next_refresh(re
         native.devices()
     assert not native.prepare_registry(rebound)
     assert native.refresh_registry(rebound) and "registry~rotated~1.json" in native.markers.records
+
+
+def test_recovering_a_visible_rotation_syncs_the_directory_before_the_marker(registry, monkeypatch):
+    native, directory, material = registry
+    native.prepare_registry(material)
+    rebound = rotated_login(native)
+    rename, sync = os.rename, os.fsync
+    directory_inode = directory.stat().st_ino
+    synced = []
+
+    def lose_after_rename(*args, **kwargs):
+        rename(*args, **kwargs)
+        raise OSError("synthetic interruption")
+
+    monkeypatch.setattr(ceph_native.os, "rename", lose_after_rename)
+    with pytest.raises(OSError, match="synthetic interruption"):
+        native.refresh_registry(rebound)
+    assert native.markers.read("registry~rotated~1.json") is None
+    monkeypatch.setattr(ceph_native.os, "rename", rename)
+
+    def record_sync(descriptor):
+        synced.append(os.fstat(descriptor).st_ino)
+        sync(descriptor)
+
+    def check_order(name, value):
+        del value
+        if name == "registry~rotated~1.json":
+            assert directory_inode in synced
+
+    monkeypatch.setattr(ceph_native.os, "fsync", record_sync)
+    native.markers.before = check_order
+    assert native.refresh_registry(rebound)
+    native.prove_registry(rebound)
 
 
 def test_an_abandoned_rotation_never_blocks_the_authorization_or_a_later_rotation(registry, monkeypatch):

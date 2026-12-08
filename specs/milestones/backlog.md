@@ -3229,7 +3229,7 @@ and are open; an answer that adopts new work opens its item.
 | Q130 | How does a context prove ownership across a recreation under the same name? | (a) Mint a random incarnation, persist it atomically, bind every ownership proof to it, and refuse old stores and marks with a named retirement path.; (b) Keep name-derived ownership with the D155 warning. | (a), with the cut-over and whole-store restore defined before code. | [B568](#b568) | answered by [D298](#d298) |
 | Q131 | Does an interrupted Ceph enrollment continue forward? | (a) Continue only from a matching frozen request, durable per-host receipts and live FSID, host and daemon proofs; unrecorded native state stays unknown.; (b) Keep refusing; the abandoning purge stays the only exit. | (a), with its journal states and commit points defined first. | [B659](m2.md#b659) | answered by [D306](#d306) |
 | Q132 | How does a host with partial OSD DB/WAL metadata recover? | (a) Classify first, then a journaled clear of narrowly enumerated owned shapes whose device identity is proved.; (b) A documented operator repair procedure only; Bootwright keeps refusing. | (a), narrowly; foreign or unknown metadata keeps refusing. | [B662](m2.md#b662) | answered by [D306](#d306) |
-| Q133 | Is owned storage removed while its hosts survive? | (a) Per family, with client quiescence or fencing, exact native inverses and data-loss authorization, one family per slice.; (b) Keep refusing removal while hosts survive. | (a), incrementally, after primary-source research. | [B491](m2.md#b491) | answered by [D306](#d306) |
+| Q133 | Is owned storage removed while its hosts survive? | (a) Per family, with client quiescence or fencing, exact native inverses and data-loss authorization, one family per slice.; (b) Keep refusing removal while hosts survive. | (a), incrementally, after primary-source research. | [B491](m2.md#b491) | answered by [D306](#d306), qualified by [D307](#d307) |
 | Q134 | What does a supported store restore guarantee about rolled-back seal counters? | (a) An explicit complete-store restore that validates a coherent snapshot and activates a fresh sealing key before any write.; (b) (a) plus an external monotonic anchor that detects out-of-band rollback.; (c) Keep no supported restore. | (a) | [B103](#b103) | open |
 
 ### B1611
@@ -10047,3 +10047,14 @@ and in D299 and D304. The owning contracts are [contexts](../contexts.md),
 [reconciliation](../state-reconciliation.md), [CLI output](../cli/output.md)
 and [security](../security.md). Operator effects, release and push require
 separate authorization.
+
+### D307
+
+**delegated** (2026-12-07), for WP8.11's unqualified native inverses:
+“Choose the most well designed, elegant and safer  option”. Record the native
+IDs, retain the refusal for families whose inverse cannot bind the recorded
+incarnation, and continue only the separately qualified work under D306.
+Do not substitute a name-based delete after a pre-read, or add an unqualified
+low-level helper. Neither proves that the mutation cannot hit a replacement.
+This narrows X1077 under [D306](#d306) and leaves the remaining inverse work in
+[B491](m2.md#b491). See the [online removal design](../deferred/ceph-online-removal.md).

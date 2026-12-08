@@ -12,12 +12,13 @@ from __future__ import annotations
 # pylint: disable=unidiomatic-typecheck
 
 import base64
+import contextlib
 import functools
 import hashlib
 import json
 import re
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_native
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, host_lock
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
     Custody, NativeFailure, Refusal, canonical, journal_key, named, read_regular, require, unique_object,
 )
@@ -340,6 +341,33 @@ class ResourceWorker(ceph_native.Worker):
         return identifier
 
     def pool(self):
+        with self.creation_claim("pool"):
+            return self.pool_locked()
+
+    @contextlib.contextmanager
+    def creation_claim(self, kind):
+        """Fence a remote worker that survives the controller or loses its SSH stream."""
+        name = self.request[kind]["name"]
+        scope = canonical([self.request["fsid"], kind, name])
+        lock_name = "ceph-create-" + hashlib.sha256(scope).hexdigest()[:48] + ".lock"
+        try:
+            with host_lock.exclusive(lock_name, kind + " " + name):
+                yield
+        except (host_lock.Busy, host_lock.Unsafe):
+            raise Refusal("ownership") from None
+
+    def creation_record(self, name, pending, native_id_shape, reason):
+        """A single record names the frozen attempt and its eventual native ID."""
+        record = self.markers.read(name)
+        if record is None:
+            return None
+        require(isinstance(record, dict) and isinstance(record.get("nativeId"), str), reason)
+        native_id = record["nativeId"]
+        require((not native_id or native_id_shape.fullmatch(native_id) is not None)
+                and canonical(record) == canonical(dict(pending, nativeId=native_id)), reason)
+        return record
+
+    def pool_locked(self):
         require(self.markers.owned(), "ownership")
         pool = self.request["pool"]
         name = pool["name"]
@@ -348,23 +376,33 @@ class ResourceWorker(ceph_native.Worker):
         require(owned is None or owned == pool, "ownership")
         entries = [p for p in self.pools() if p.get("pool_name") == name]
         require(owned is not None or not entries, "foreign-pool")
-        self.markers.write(mark, pool)
-        recorded = canonical(self.markers.read(pool_record("attempt", name))) == canonical(self.pool_attempt())
         identity = self.markers.read(pool_record("id", name))
+        attempt = self.recorded_pool_attempt() if identity is None else None
         created = False
         if entries:
             require(len(entries) == 1, "pool-identity")
-            require(identity == {"id": self.pool_id(entries[0])}, "pool-identity")
+            if identity is None:
+                self.prove_pool_creation(entries[0], pool, attempt)
+                self.markers.write(pool_record("id", name), {"id": self.pool_id(entries[0])})
+                created = True
+            else:
+                require(identity == {"id": self.pool_id(entries[0])}, "pool-identity")
+                self.markers.refresh(pool_record("id", name), identity, identity)
         else:
             require(identity is None, "pool-identity")
+            if owned is None:
+                require(attempt is None, "pool-identity")
+                self.markers.write(mark, pool)
             if pool["type"] == "erasure":
-                self.erasure_profile(pool, recorded)
-            elif not recorded:
-                self.markers.write(pool_record("attempt", name), self.pool_attempt())
+                attempt = self.erasure_profile(pool, attempt)
+            bound = self.pool_creation_bound(name)
+            pending = self.pool_attempt(pool_max=bound)
+            self.markers.refresh(pool_record("attempt", name), attempt, pending)
             self.create_pool(pool)
             created = True
             entries = [p for p in self.pools() if p.get("pool_name") == name]
-            require(len(entries) == 1 and self.created_pool(entries[0], pool), "pool-identity")
+            require(len(entries) == 1, "pool-identity")
+            self.prove_pool_creation(entries[0], pool, pending)
             self.markers.write(pool_record("id", name), {"id": self.pool_id(entries[0])})
         changed = created
         if pool["type"] == "replicated":
@@ -409,8 +447,37 @@ class ResourceWorker(ceph_native.Worker):
         if complete is None:
             self.markers.write(complete_name, intent)
 
-    def pool_attempt(self):
-        return {"version": POOL_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"], "pool": self.request["pool"]}
+    def pool_attempt(self, *, pool_max=None):
+        return {"version": POOL_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"],
+                "pool": self.request["pool"], "poolMax": pool_max}
+
+    def recorded_pool_attempt(self):
+        attempt = self.markers.read(pool_record("attempt", self.request["pool"]["name"]))
+        if attempt is None:
+            return None
+        require(isinstance(attempt, dict) and "poolMax" in attempt, "pool-identity")
+        bound = attempt["poolMax"]
+        require(bound is None and self.request["pool"]["type"] == "erasure" or type(bound) is int and 0 <= bound < (1 << 31), "pool-identity")
+        require(canonical(attempt) == canonical(self.pool_attempt(pool_max=bound)), "pool-identity")
+        return attempt
+
+    def pool_creation_bound(self, name):
+        """Read absence and the ID allocation bound in the same OSD map."""
+        dump = self.ceph("osd", "dump")
+        require(isinstance(dump, dict) and dump.get("fsid") == self.request["fsid"], "ownership")
+        bound, pools = dump.get("pool_max"), dump.get("pools")
+        require(type(bound) is int and 0 <= bound < (1 << 31) and isinstance(pools, list) and len(pools) <= 65536, "native-output")
+        require(all(isinstance(pool, dict) and isinstance(pool.get("pool_name"), str) and type(pool.get("pool")) is int
+                    and 0 <= pool["pool"] <= bound for pool in pools), "native-output")
+        require(not any(pool["pool_name"] == name for pool in pools), "pool-identity")
+        return bound
+
+    def prove_pool_creation(self, entry, pool, attempt):
+        native_id = self.pool_id(entry)
+        require(attempt is not None and attempt["poolMax"] is not None and native_id > attempt["poolMax"]
+                and self.created_pool(entry, pool), "pool-identity")
+        if pool["type"] == "erasure":
+            require(self.erasure_rule_matches(self.rule_dump(pool["name"]), pool) and self.profile_matches(pool), "pool-identity")
 
     def erasure_profile(self, pool, recorded):
         """Prove the pool's own profile and derived rule are absent, or this operation's, before the create that derives the rule."""
@@ -421,12 +488,17 @@ class ResourceWorker(ceph_native.Worker):
         if not recorded:
             require(name not in profiles, "foreign-profile")
             require(name not in rules, "foreign-rule")
-            self.markers.write(pool_record("attempt", name), self.pool_attempt())
+            recorded = self.pool_attempt()
+            self.markers.write(pool_record("attempt", name), recorded)
+        elif recorded["poolMax"] is None:
+            require(name not in rules, "foreign-rule")
         elif name in rules:
             require(self.erasure_rule_matches(self.rule_dump(name), pool), "foreign-rule")
         if name not in profiles:
+            self.markers.refresh(pool_record("attempt", name), recorded, recorded)
             self.ceph("osd", "erasure-code-profile", "set", name, *(key + "=" + value for key, value in self.profile_passed(pool)), json_result=False)
         require(self.profile_matches(pool), "native-output")
+        return recorded
 
     @staticmethod
     def profile_passed(pool):
@@ -719,8 +791,11 @@ class ResourceWorker(ceph_native.Worker):
             subvolume = self.markers.read(journal_key("subvolume", "owner", client["subvolume"]))
             require(isinstance(subvolume, dict) and subvolume.get("name") == client["subvolume"] and subvolume.get("filesystem") == name
                     and subvolume.get("group") == client["group"], "subvolume-identity")
-            require(self.markers.read(journal_key("subvolume", "path", client["subvolume"])) == {"path": client["subvolumePath"]}, "subvolume-identity")
+            record = self.subvolume_creation(subvolume)
+            require(record is not None and record["nativeId"] and self.recorded_subvolume_path(subvolume, record) == client["subvolumePath"],
+                    "subvolume-identity")
             require(self.client_subvolume_path() == client["subvolumePath"], "subvolume-identity")
+            self.markers.confirm_durable(self.subvolume_marks(subvolume)[1], record)
         return {"owner": self.request["owner"], "fsid": self.request["fsid"], "host": self.host["name"], "client": dict(client), "filesystemID": entry["id"]}
 
     def client_subvolume_path(self):
@@ -910,18 +985,25 @@ class ResourceWorker(ceph_native.Worker):
         owned = self.markers.read(pool_record("owner", pool["name"])) == pool
         require(owned or not entries, "foreign-pool")
         native_id = self.pool_id(entries[0]) if entries else -1
-        identity = self.markers.read(pool_record("id", pool["name"]))
-        # A pending attempt cannot prove that a same-name pool is ours. It
-        # remains unproved without the ID bound after a positive create reply.
-        require(not entries or len(entries) == 1 and identity == {"id": native_id}, "pool-identity")
+        id_name = pool_record("id", pool["name"])
+        identity = self.markers.read(id_name)
+        require(not entries or len(entries) == 1, "pool-identity")
+        unrecorded = bool(entries) and identity is None
+        if unrecorded:
+            self.prove_pool_creation(entries[0], pool, self.recorded_pool_attempt())
+        elif entries:
+            require(identity == {"id": native_id}, "pool-identity")
         evidence["owned"] = owned
         # Native absence does not remove retained owned cleanup work.
         evidence["exists"] = owned or bool(entries)
-        evidence["resource"] = {"id": "" if not entries else str(native_id), "path": ""}
+        evidence["resource"] = {"id": "" if not entries or unrecorded else str(native_id), "path": ""}
         if entries:
             # The values readiness compares, read back for a comparison of the desired and the real pool.
             evidence["pool"] = ceph_native.pool_reading(entries[0])
-        return ready and bool(entries) and self.pool_ready(entries[0], pool)
+        if not ready or not entries or unrecorded or not self.pool_ready(entries[0], pool):
+            return False
+        self.markers.confirm_durable(id_name, identity)
+        return True
 
     def pool_ready(self, entry, pool):
         """Every frozen attribute as observed; a mismatch is not ready, never a refusal."""
@@ -1029,8 +1111,12 @@ class ResourceWorker(ceph_native.Worker):
         require(len(selected) == 1 and self.pool_id(selected[0]) == identifier["id"], "pool-identity")
         return selected[0]
 
-    def rbd_attempt(self):
-        return {"version": RBD_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"], "rbd": self.request["rbd"]}
+    def rbd_attempt(self, image, native_id=""):
+        return {"version": RBD_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"], "rbd": image, "nativeId": native_id}
+
+    def rbd_creation(self, image, reason="rbd-image-identity"):
+        name = self.rbd_marks(image)[1]
+        return self.creation_record(name, self.rbd_attempt(image), ceph_native.RBD_IMAGE_ID, reason)
 
     @staticmethod
     def expected_features(image):
@@ -1050,13 +1136,17 @@ class ResourceWorker(ceph_native.Worker):
 
     def rbd_marks(self, image):
         name = image["name"]
-        return tuple(journal_key("rbd", record, name) for record in ("owner", "attempt", "id"))
+        return tuple(journal_key("rbd", record, name) for record in ("owner", "attempt"))
 
     def rbd(self):
         """Create one owned image with exact bytes and features, or adopt this operation's own after a lost reply; never another's."""
+        with self.creation_claim("rbd"):
+            return self.rbd_locked()
+
+    def rbd_locked(self):
         require(self.markers.owned(), "ownership")
         image = self.request["rbd"]
-        mark, attempt_name, id_name = self.rbd_marks(image)
+        mark, attempt_name = self.rbd_marks(image)
         marker = self.markers.read(mark)
         require(marker is None or marker == image, "rbd-image-identity")
         self.owned_pool(image["pool"])
@@ -1064,25 +1154,26 @@ class ResourceWorker(ceph_native.Worker):
             self.owned_pool(image["dataPool"])
         exists = image["name"] in self.rbd_names(image["pool"])
         require(marker is not None or not exists, "foreign-rbd-image")
-        self.markers.write(mark, image)
-        recorded = canonical(self.markers.read(attempt_name)) == canonical(self.rbd_attempt())
-        identity = self.markers.read(id_name)
+        record = self.rbd_creation(image)
         if exists:
             info = self.rbd_info(image)
-            if identity is None:
-                require(recorded, "foreign-rbd-image")
+            require(record is not None, "foreign-rbd-image")
+            if not record["nativeId"]:
                 require(self.created_image(info, image), "rbd-image-identity")
-                self.markers.write(id_name, {"id": info["id"]})
+                self.markers.refresh(attempt_name, record, dict(record, nativeId=info["id"]))
                 return {"changed": True}
-            require(identity == {"id": info["id"]}, "rbd-image-identity")
+            require(record["nativeId"] == info["id"], "rbd-image-identity")
+            self.markers.confirm_durable(attempt_name, record)
             return {"changed": False}
-        require(identity is None, "rbd-image-identity")
-        if not recorded:
-            self.markers.write(attempt_name, self.rbd_attempt())
+        require(record is None or marker is not None and not record["nativeId"], "rbd-image-identity")
+        if marker is None:
+            self.markers.write(mark, image)
+        pending = self.rbd_attempt(image)
+        self.markers.refresh(attempt_name, record, pending)
         self.rbd_cli(*self.rbd_create_args(image), json_result=False)
         info = self.rbd_info(image)
         require(self.created_image(info, image), "rbd-image-identity")
-        self.markers.write(id_name, {"id": info["id"]})
+        self.markers.refresh(attempt_name, pending, dict(pending, nativeId=info["id"]))
         return {"changed": True}
 
     @staticmethod
@@ -1098,29 +1189,60 @@ class ResourceWorker(ceph_native.Worker):
 
     def observe_rbd(self, evidence, ready):
         image = self.request["rbd"]
-        mark, attempt_name, id_name = self.rbd_marks(image)
+        mark, attempt_name = self.rbd_marks(image)
         marker = self.markers.read(mark)
         require(marker is None or marker == image, "rbd-image-identity")
         owned = marker is not None
-        present = any(isinstance(entry, dict) and entry.get("pool_name") == image["pool"] for entry in self.pools())
+        pools = self.pools()
+        present = any(isinstance(entry, dict) and entry.get("pool_name") == image["pool"] for entry in pools)
         exists = present and image["name"] in self.rbd_names(image["pool"])
         require(owned or not exists, "foreign-rbd-image")
-        identity = self.markers.read(id_name)
+        record = self.rbd_creation(image)
         info = self.rbd_info(image) if exists else None
-        # This operation's own lost creation reply is unfinished work the apply resumes, never a refusal.
-        unrecorded = exists and identity is None and canonical(self.markers.read(attempt_name)) == canonical(self.rbd_attempt())
-        require(not exists or unrecorded or identity == {"id": info["id"]}, "rbd-image-identity")
+        unrecorded = exists and record is not None and not record["nativeId"]
+        require(not exists or (unrecorded and self.created_image(info, image))
+                or (record is not None and record["nativeId"] == info["id"]), "rbd-image-identity")
         evidence["owned"] = owned
         evidence["exists"] = owned or exists
         evidence["resource"] = {"id": "" if unrecorded or not exists else info["id"], "path": ""}
-        return ready and exists and not unrecorded and self.image_matches(info, image)
+        if not ready or not exists or unrecorded or not self.image_matches(info, image):
+            return False
+        self.owned_pool(image["pool"], pools)
+        if image["dataPool"]:
+            self.owned_pool(image["dataPool"], pools)
+        self.markers.confirm_durable(attempt_name, record)
+        return True
 
     def filesystem_marks(self):
         name = self.request["filesystem"]["name"]
         return tuple(journal_key("filesystem", record, name) for record in ("owner", "attempt", "id"))
 
-    def filesystem_attempt(self):
-        return {"version": FILESYSTEM_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"], "filesystem": self.request["filesystem"]}
+    def filesystem_attempt(self, ids, epoch, maximum):
+        return {"version": FILESYSTEM_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"],
+                "filesystem": self.request["filesystem"], "poolIDs": ids, "mapEpoch": epoch, "maxID": maximum}
+
+    def recorded_filesystem_attempt(self, ids):
+        attempt = self.markers.read(self.filesystem_marks()[1])
+        if attempt is None:
+            return None
+        require(isinstance(attempt, dict), "foreign-filesystem")
+        epoch, maximum = attempt.get("mapEpoch"), attempt.get("maxID")
+        require(type(epoch) is int and 0 <= epoch < (1 << 32) and type(maximum) is int and -1 <= maximum <= INT64, "foreign-filesystem")
+        require(canonical(attempt) == canonical(self.filesystem_attempt(ids, epoch, maximum)), "foreign-filesystem")
+        return attempt
+
+    @staticmethod
+    def filesystem_creation_bound(dump):
+        """The committed FSMap's epoch and largest visible filesystem ID. New `fs new` allocates its own ID."""
+        epoch = dump.get("epoch")
+        ids = [entry["id"] for entry in dump["filesystems"]]
+        require(type(epoch) is int and 0 <= epoch < (1 << 32) and len(ids) == len(set(ids)), "native-output")
+        return epoch, max(ids, default=-1)
+
+    def prove_filesystem_creation(self, dump, entry, ids, attempt):
+        require(attempt is not None, "foreign-filesystem")
+        epoch = self.filesystem_creation_bound(dump)[0]
+        require(epoch > attempt["mapEpoch"] and entry["id"] > attempt["maxID"] and self.created_filesystem(entry, ids), "filesystem-identity")
 
     def fs_dump(self):
         """`ceph fs dump` (src/mds/FSMap.cc:131-176, src/mds/MDSMap.cc:190-273): the members read here, each of its native type."""
@@ -1168,16 +1290,19 @@ class ResourceWorker(ceph_native.Worker):
         return ids
 
     def created_filesystem(self, entry, ids):
-        """The pools `fs new` bound: the frozen metadata pool and the frozen default data pool first, by their recorded IDs."""
+        """The entire initial filesystem shape from `fs new`, before adding secondary pools or standby replay."""
         filesystem, mdsmap = self.request["filesystem"], entry["mdsmap"]
-        return (mdsmap["metadata_pool"] == ids[filesystem["metadataPool"]] and bool(mdsmap["data_pools"])
-                and mdsmap["data_pools"][0] == ids[filesystem["defaultDataPool"]])
+        return (mdsmap["metadata_pool"] == ids[filesystem["metadataPool"]]
+                and mdsmap["data_pools"] == [ids[filesystem["defaultDataPool"]]]
+                and mdsmap["max_mds"] == filesystem["activeCount"]
+                and mdsmap["standby_count_wanted"] == filesystem["standbyCountWanted"]
+                and mdsmap["flags_state"]["allow_standby_replay"] is False)
 
     def filesystem_proved(self, write=False):
         """The marker, the pools, then the filesystem of the name: never another's, and once recorded always the recorded ID."""
         require(self.request["action"] == "filesystem" and self.markers.owned(), "ownership")
         filesystem = self.request["filesystem"]
-        mark, attempt_name, id_name = self.filesystem_marks()
+        mark, id_name = self.filesystem_marks()[::2]
         marker = self.markers.read(mark)
         require(marker is None or marker == filesystem, "filesystem-identity")
         ids = self.filesystem_pools()
@@ -1187,20 +1312,25 @@ class ResourceWorker(ceph_native.Worker):
         if not write:
             require(marker is not None and entry is not None and self.markers.read(id_name) == {"id": entry["id"]}, "filesystem-identity")
             return dump, entry, ids
-        self.markers.write(mark, filesystem)
         identity = self.markers.read(id_name)
         if entry is not None and identity is None:
-            # A lost creation reply resumes only from this operation's own attempt record and the frozen pools.
-            require(canonical(self.markers.read(attempt_name)) == canonical(self.filesystem_attempt()), "foreign-filesystem")
-            require(self.created_filesystem(entry, ids), "filesystem-identity")
+            self.prove_filesystem_creation(dump, entry, ids, self.recorded_filesystem_attempt(ids))
             self.markers.write(id_name, {"id": entry["id"]})
         elif entry is not None:
             require(identity == {"id": entry["id"]}, "filesystem-identity")
+            self.markers.refresh(id_name, identity, identity)
         else:
             require(identity is None, "filesystem-identity")
+            if marker is None:
+                require(self.recorded_filesystem_attempt(ids) is None, "filesystem-identity")
+                self.markers.write(mark, filesystem)
         return dump, entry, ids
 
     def filesystem(self):
+        with self.creation_claim("filesystem"):
+            return self.filesystem_locked()
+
+    def filesystem_locked(self):
         """Create one owned filesystem with its MDS counts in the one `fs new`, then attach its extra data pools and set standby replay
         only while it differs; never forced."""
         filesystem = self.request["filesystem"]
@@ -1210,10 +1340,14 @@ class ResourceWorker(ceph_native.Worker):
         if entry is None:
             require(not dump["filesystems"] or dump["feature_flags"]["enable_multiple"] is True, "filesystem-multiple-disabled")
             require(sum(self.bound_mds(item["name"]) for item in dump["standbys"]) >= mds_needed(filesystem), "mds-coverage")
-            self.markers.write(self.filesystem_marks()[1], self.filesystem_attempt())
+            previous = self.recorded_filesystem_attempt(ids)
+            attempt = self.filesystem_attempt(ids, *self.filesystem_creation_bound(dump))
+            self.markers.refresh(self.filesystem_marks()[1], previous, attempt)
             self.ceph(*self.fs_new_args(), json_result=False)
-            entry = self.fs_entry(self.fs_dump())
-            require(entry is not None and self.created_filesystem(entry, ids), "filesystem-identity")
+            dump = self.fs_dump()
+            entry = self.fs_entry(dump)
+            require(entry is not None, "filesystem-identity")
+            self.prove_filesystem_creation(dump, entry, ids, attempt)
             self.markers.write(self.filesystem_marks()[2], {"id": entry["id"]})
             changed = True
         for pool in filesystem["dataPools"][1:]:
@@ -1300,20 +1434,26 @@ class ResourceWorker(ceph_native.Worker):
 
     def observe_filesystem(self, evidence, ready):
         filesystem = self.request["filesystem"]
-        mark, attempt_name, id_name = self.filesystem_marks()
+        mark, id_name = self.filesystem_marks()[::2]
         marker = self.markers.read(mark)
         require(marker is None or marker == filesystem, "filesystem-identity")
         dump = self.fs_dump()
         entry = self.fs_entry(dump)
         require(marker is not None or entry is None, "foreign-filesystem")
         identity = self.markers.read(id_name)
-        # This operation's own lost creation reply is unfinished work the apply resumes, never a refusal.
-        unrecorded = entry is not None and identity is None and canonical(self.markers.read(attempt_name)) == canonical(self.filesystem_attempt())
-        require(unrecorded or (identity is None if entry is None else identity == {"id": entry["id"]}), "filesystem-identity")
+        unrecorded = entry is not None and identity is None
+        if unrecorded:
+            ids = self.filesystem_pools()
+            self.prove_filesystem_creation(dump, entry, ids, self.recorded_filesystem_attempt(ids))
+        else:
+            require(identity is None if entry is None else identity == {"id": entry["id"]}, "filesystem-identity")
         evidence["owned"] = marker is not None
         evidence["exists"] = marker is not None or entry is not None
         evidence["resource"] = {"id": "" if unrecorded or entry is None else str(entry["id"]), "path": ""}
-        return ready and entry is not None and not unrecorded and self.filesystem_ready(dump, entry)
+        if not ready or entry is None or unrecorded or not self.filesystem_ready(dump, entry):
+            return False
+        self.markers.confirm_durable(id_name, identity)
+        return True
 
     def filesystem_ready(self, dump, entry):
         """The recorded pools in frozen order, the frozen MDS settings, every rank active with its follower, enough standbys, then the groups."""
@@ -1344,12 +1484,24 @@ class ResourceWorker(ceph_native.Worker):
             require(self.markers.read(self.group_marks(group)[0]) is not None or group["name"] not in names, "foreign-subvolume-group")
         return all(group["name"] in names and self.group_matches(group) for group in groups)
 
-    def subvolume_marks(self):
-        name = self.request["subvolume"]["name"]
-        return tuple(journal_key("subvolume", record, name) for record in ("owner", "attempt", "path"))
+    @staticmethod
+    def subvolume_marks(subvolume):
+        return tuple(journal_key("subvolume", record, subvolume["name"]) for record in ("owner", "attempt"))
 
-    def subvolume_attempt(self):
-        return {"version": SUBVOLUME_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"], "subvolume": self.request["subvolume"]}
+    def subvolume_attempt(self, subvolume):
+        return {"version": SUBVOLUME_ATTEMPT, "owner": self.request["owner"], "fsid": self.request["fsid"],
+                "subvolume": subvolume, "nativeId": ""}
+
+    def subvolume_creation(self, subvolume):
+        attempt_name = self.subvolume_marks(subvolume)[1]
+        return self.creation_record(attempt_name, self.subvolume_attempt(subvolume), ceph_native.SUBVOLUME_UUID, "subvolume-identity")
+
+    @staticmethod
+    def subvolume_prefix(subvolume):
+        return "/volumes/" + (subvolume["group"] or "_nogroup") + "/" + subvolume["name"] + "/"
+
+    def recorded_subvolume_path(self, subvolume, record):
+        return self.subvolume_prefix(subvolume) + record["nativeId"]
 
     def subvolume_cli(self, verb, positional=(), options=(), json_result=True):
         """One `fs subvolume` command, in the frozen group only when one is named: an explicit `--group_name _nogroup` refuses EPERM
@@ -1394,7 +1546,7 @@ class ResourceWorker(ceph_native.Worker):
     def subvolume_matches(self, info, mode=True):
         """The frozen shape as observed; the earmark, normalization and case sensitivity a consumer may set later are never read."""
         subvolume = self.request["subvolume"]
-        prefix = "/volumes/" + (subvolume["group"] or "_nogroup") + "/" + subvolume["name"] + "/"
+        prefix = self.subvolume_prefix(subvolume)
         return (info["type"] == "subvolume" and info["state"] == "complete" and info["path"].startswith(prefix)
                 and ceph_native.SUBVOLUME_UUID.fullmatch(info["path"][len(prefix):]) is not None and info["data_pool"] == subvolume["pool"]
                 and info["pool_namespace"] == "" and info["bytes_quota"] == (subvolume["sizeBytes"] or "infinite") and info["uid"] == subvolume["uid"]
@@ -1415,46 +1567,60 @@ class ResourceWorker(ceph_native.Worker):
             require(self.markers.read(group_record("owner", name, subvolume["group"])) is not None, "foreign-subvolume-group")
             require(subvolume["group"] in self.group_names(name), "filesystem-identity")
 
-    def subvolume_created(self):
+    def subvolume_created(self, attempt_name, pending):
         """Create, then once more only when the mode alone differs: a fresh create sets it through mkdirs under the manager's umask
         (src/pybind/mgr/volumes/fs/operations/versions/subvolume_v2.py:157-183), a repeat with lchmod (subvolume_base.py:296-300)."""
         info = self.subvolume_info()
         require(self.subvolume_matches(info, mode=False), "subvolume-identity")
+        require(self.subvolume_owner() in (None, self.request["owner"]), "subvolume-identity")
+        path = info["path"]
         if not self.subvolume_matches(info):
+            require(self.subvolume_info()["path"] == path, "subvolume-identity")
             self.subvolume_create()
             info = self.subvolume_info()
-        require(self.subvolume_matches(info), "subvolume-identity")
-        self.markers.write(self.subvolume_marks()[2], {"path": info["path"]})
+            require(self.subvolume_owner() in (None, self.request["owner"]), "subvolume-identity")
+        require(info["path"] == path and self.subvolume_matches(info), "subvolume-identity")
+        settled = dict(pending, nativeId=path.rsplit("/", 1)[1])
+        self.markers.refresh(attempt_name, pending, settled)
+        return settled
 
     def subvolume(self):
         """Create one owned subvolume only after proving it absent, or adopt this operation's own after a lost reply; never another's."""
+        with self.creation_claim("subvolume"):
+            return self.subvolume_locked()
+
+    def subvolume_locked(self):
         require(self.markers.owned(), "ownership")
         subvolume = self.request["subvolume"]
-        mark, attempt_name, path_name = self.subvolume_marks()
+        mark, attempt_name = self.subvolume_marks(subvolume)
         marker = self.markers.read(mark)
         require(marker is None or marker == subvolume, "subvolume-identity")
         self.subvolume_parent()
         present = subvolume["name"] in self.subvolume_names()
         require(marker is not None or not present, "foreign-subvolume")
-        self.markers.write(mark, subvolume)
-        recorded = canonical(self.markers.read(attempt_name)) == canonical(self.subvolume_attempt())
-        path, changed = self.markers.read(path_name), False
-        if present and path is None:
-            require(recorded, "foreign-subvolume")
-            self.subvolume_created()
-            changed = True
-        elif present:
-            require(path == {"path": self.subvolume_info()["path"]}, "subvolume-identity")
+        record, changed = self.subvolume_creation(subvolume), False
+        if present:
+            require(record is not None, "foreign-subvolume")
+            if not record["nativeId"]:
+                self.markers.confirm_durable(attempt_name, record)
+                record = self.subvolume_created(attempt_name, record)
+                changed = True
+            else:
+                require(self.recorded_subvolume_path(subvolume, record) == self.subvolume_info()["path"], "subvolume-identity")
         else:
-            require(path is None, "subvolume-identity")
-            if not recorded:
-                self.markers.write(attempt_name, self.subvolume_attempt())
+            require(record is None or marker is not None and not record["nativeId"], "subvolume-identity")
+            if marker is None:
+                self.markers.write(mark, subvolume)
+            pending = self.subvolume_attempt(subvolume)
+            self.markers.refresh(attempt_name, record, pending)
             self.subvolume_create()
-            self.subvolume_created()
+            record = self.subvolume_created(attempt_name, pending)
             changed = True
         owner = self.subvolume_owner()
         require(owner in (None, self.request["owner"]), "subvolume-identity")
         if owner is None:
+            self.markers.confirm_durable(attempt_name, record)
+            require(self.recorded_subvolume_path(subvolume, record) == self.subvolume_info()["path"], "subvolume-identity")
             self.subvolume_cli(("metadata", "set"), (subvolume["name"], OWNER_KEY, self.request["owner"]), json_result=False)
             require(self.subvolume_owner() == self.request["owner"], "subvolume-identity")
             changed = True
@@ -1462,7 +1628,7 @@ class ResourceWorker(ceph_native.Worker):
 
     def observe_subvolume(self, evidence, ready):
         subvolume = self.request["subvolume"]
-        mark, attempt_name, path_name = self.subvolume_marks()
+        mark, attempt_name = self.subvolume_marks(subvolume)
         marker = self.markers.read(mark)
         require(marker is None or marker == subvolume, "subvolume-identity")
         owned = marker is not None
@@ -1473,13 +1639,16 @@ class ResourceWorker(ceph_native.Worker):
                    and subvolume["name"] in self.subvolume_names())
         require(owned or not present, "foreign-subvolume")
         info = self.subvolume_info() if present else None
-        path = self.markers.read(path_name)
-        # This operation's own lost creation reply is unfinished work the apply resumes, never a refusal.
-        unrecorded = present and path is None and canonical(self.markers.read(attempt_name)) == canonical(self.subvolume_attempt())
-        require(not present or unrecorded or path == {"path": info["path"]}, "subvolume-identity")
+        record = self.subvolume_creation(subvolume)
+        unrecorded = present and record is not None and not record["nativeId"]
+        require(not present or (unrecorded and self.subvolume_matches(info, mode=False))
+                or (record is not None and self.recorded_subvolume_path(subvolume, record) == info["path"]), "subvolume-identity")
         evidence["owned"] = owned
         evidence["exists"] = owned or present
         recorded = present and not unrecorded
         evidence["resource"] = {"id": info["path"].rsplit("/", 1)[1], "path": info["path"]} if recorded else {"id": "", "path": ""}
-        return (ready and recorded and self.markers.read(journal_key("filesystem", "id", name)) == {"id": entry["id"]} and self.subvolume_matches(info)
-                and self.subvolume_owner() == self.request["owner"])
+        if not (ready and recorded and self.markers.read(journal_key("filesystem", "id", name)) == {"id": entry["id"]}
+                and self.subvolume_matches(info) and self.subvolume_owner() == self.request["owner"]):
+            return False
+        self.markers.confirm_durable(attempt_name, record)
+        return True

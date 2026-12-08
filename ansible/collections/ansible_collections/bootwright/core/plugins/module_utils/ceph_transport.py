@@ -16,13 +16,13 @@ import threading
 import time
 
 from ansible_collections.bootwright.core.plugins.module_utils import (
-    bounded_process, canonical_json, ceph_admin_credentials_native, ceph_bootstrap_progress, ceph_crypto_policy, ceph_evidence, ceph_export_dns,
+    atomic_publish, bounded_process, canonical_json, ceph_admin_credentials_native, ceph_bootstrap_progress, ceph_crypto_policy, ceph_evidence, ceph_export_dns,
     ceph_export_native, ceph_host_device_probe, ceph_host_image_probe, ceph_host_label_probe, ceph_host_route_probe, ceph_host_runtime, ceph_host_worker,
     ceph_monitoring_logins_native, ceph_monitoring_template, ceph_native, ceph_native_bootstrap, ceph_native_dashboard,
     ceph_native_kept, ceph_native_nfs, ceph_native_nvmeof, ceph_native_object, ceph_native_observability, ceph_native_observe, ceph_native_osd,
     ceph_native_registry, ceph_native_resources, ceph_native_stretch, ceph_native_units, ceph_native_validate, ceph_native_worker,
     ceph_package_sources, ceph_package_worker, ceph_packages, ceph_pull_broker, ceph_registry_discovery, ceph_replication_native,
-    ceph_signon_native, ceph_smb_native, ceph_ssh_policy, ceph_tunnel, ceph_tunnel_custody, ceph_tunnel_staging, held_directory,
+    ceph_signon_native, ceph_smb_native, ceph_ssh_policy, ceph_tunnel, ceph_tunnel_custody, ceph_tunnel_staging, file_identity, held_directory, host_lock,
     managedos_guest_ssh, native_apply, native_diagnostics, native_resolution, native_signatures, native_specializations, package_tree, physical_erase_worker,
     physical_machine_identity, private_files, registry_auth, remote_command, tls_trust,
     transport_faults,
@@ -87,7 +87,8 @@ def ssh_argv(host, key, known_hosts, source, worker_budget=None, *, worker_ceili
 @functools.cache
 def shipped_native_sources():
     modules = (native_diagnostics, native_specializations, canonical_json, bounded_process, tls_trust,
-               private_files, registry_auth, held_directory, ceph_tunnel, ceph_tunnel_staging, ceph_native_observe, ceph_native,
+               private_files, registry_auth, held_directory, atomic_publish, host_lock, file_identity, ceph_tunnel, ceph_tunnel_staging,
+               ceph_native_observe, ceph_native,
                ceph_tunnel_custody, ceph_monitoring_template,
                ceph_native_resources, ceph_native_stretch, ceph_native_nfs, ceph_native_nvmeof, ceph_native_observability,
                ceph_signon_native, ceph_native_units, ceph_native_object, ceph_smb_native,
@@ -369,7 +370,8 @@ class Transport:
                 raise ceph_native.Refusal("material") from None
             private["packageRepositoryCA"] = self.trust_bundle(bundle)
         modules = (native_diagnostics, canonical_json, bounded_process, tls_trust, ceph_native_worker,
-                   private_files, registry_auth, held_directory, ceph_tunnel, ceph_tunnel_staging, ceph_native_observe, ceph_native, ceph_tunnel_custody,
+                   private_files, registry_auth, held_directory, file_identity,
+                   ceph_tunnel, ceph_tunnel_staging, ceph_native_observe, ceph_native, ceph_tunnel_custody,
                    ceph_native_stretch, ceph_native_validate, native_resolution, native_signatures, native_apply, transport_faults,
                    package_tree, ceph_package_sources,
                    ceph_crypto_policy, ceph_packages)

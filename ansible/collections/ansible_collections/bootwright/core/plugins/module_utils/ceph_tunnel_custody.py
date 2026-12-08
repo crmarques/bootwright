@@ -19,7 +19,7 @@ import os
 import stat
 import uuid
 
-from ansible_collections.bootwright.core.plugins.module_utils import held_directory
+from ansible_collections.bootwright.core.plugins.module_utils import file_identity, held_directory
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import journal_key
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 
@@ -35,6 +35,10 @@ SLOTS = {"transport-original": frozenset(("identity", "known_hosts", "outer_conf
          "bootstrap-original": frozenset(("config", "keyring"))}
 BASE_FIELDS = frozenset(("dev", "inode", "uid", "gid", "mode"))
 FULL_FIELDS = BASE_FIELDS | {"size", "mtimeNS", "ctimeNS"}
+DURABLE_BASE_FIELDS = BASE_FIELDS - {"dev"} | {"birth"}
+DURABLE_FULL_FIELDS = FULL_FIELDS - {"dev"} | {"birth"}
+CUSTODY_VERSION = "ceph-tunnel-custody-v1"
+RELABEL_VERSION = "ceph-tunnel-relabel-v1"
 
 
 class CustodyRefusal(ValueError):
@@ -53,10 +57,24 @@ def metadata(info, reserved=False):
     return value
 
 
-def valid_metadata(value, uid=ROOT_UID, reserved=False):
-    require(isinstance(value, dict) and set(value) == (BASE_FIELDS if reserved else FULL_FIELDS))
-    require(all(type(item) is int and 0 <= item < 1 << 64 for item in value.values()))
-    require(value["inode"] > 0 and value["uid"] == value["gid"] == uid and value["mode"] == 0o600)
+def durable_metadata(descriptor, parent, reserved=False, expected=None):
+    snapshot = metadata(os.fstat(descriptor), reserved)
+    del snapshot["dev"]
+    try:
+        identity = None if expected is None else {"inode": expected["inode"], "birth": expected["birth"]}
+        snapshot.update(file_identity.read(descriptor, parent, identity))
+    except (OSError, KeyError, file_identity.Refused):
+        raise CustodyRefusal("native-tunnel-custody-unproved") from None
+    return snapshot
+
+
+def valid_metadata(value, uid=ROOT_UID, reserved=False, durable=False, mode=0o600):
+    base, full = (DURABLE_BASE_FIELDS, DURABLE_FULL_FIELDS) if durable else (BASE_FIELDS, FULL_FIELDS)
+    require(isinstance(value, dict) and set(value) == (base if reserved else full))
+    require(all(type(item) is int and 0 <= item < 1 << 64 for key, item in value.items() if key != "birth"))
+    if durable:
+        require(file_identity.valid({"inode": value["inode"], "birth": value["birth"]}))
+    require(value["inode"] > 0 and value["uid"] == value["gid"] == uid and value["mode"] == mode)
     require(reserved or 0 < value["size"] <= MAX_MATERIAL)
 
 
@@ -112,16 +130,18 @@ def decode(slot, data):
 
 def record(value, slot, scope, reserved=False):
     require(slot in SLOTS and isinstance(value, dict) and set(value) == {"version", "scope", "custodyID", "file"})
-    require(value["version"] == "ceph-tunnel-custody-v1" and canonical(value["scope"]) == canonical(scope))
+    require(value["version"] == CUSTODY_VERSION and canonical(value["scope"]) == canonical(scope))
     require(isinstance(value["custodyID"], str) and str(uuid.UUID(value["custodyID"])) == value["custodyID"])
-    valid_metadata(value["file"], uid=ROOT_UID, reserved=reserved)
+    valid_metadata(value["file"], uid=ROOT_UID, reserved=reserved, durable=True)
     return value
 
 
-def prove(handle, expected, reserved=False, uid=ROOT_UID):
-    valid_metadata(expected, uid=uid, reserved=reserved)
+def prove(handle, expected, reserved=False, uid=ROOT_UID, parent=None):
+    valid_metadata(expected, uid=uid, reserved=reserved, durable=parent is not None)
     info = os.fstat(handle.fileno())
-    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and metadata(info, reserved) == expected)
+    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
+    current = metadata(info, reserved) if parent is None else durable_metadata(handle.fileno(), parent, reserved, expected)
+    require(current == expected)
     return info
 
 
@@ -130,7 +150,7 @@ def open_bound(parent, name, expected, reserved=False, writable=False):
     descriptor = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=parent)
     handle = os.fdopen(descriptor, "r+b" if writable else "rb")
     try:
-        prove(handle, expected, reserved, uid=ROOT_UID)
+        prove(handle, expected, reserved, uid=ROOT_UID, parent=parent)
         return handle
     except BaseException:
         handle.close()
@@ -149,8 +169,8 @@ def retain(markers, slot, scope, material):
             handle = os.fdopen(os.open(name, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=parent), "r+b")
             try:
                 os.fchmod(handle.fileno(), 0o600)
-                pending = {"version": "ceph-tunnel-custody-v1", "scope": scope, "custodyID": str(uuid.uuid4()),
-                           "file": metadata(os.fstat(handle.fileno()), True)}
+                pending = {"version": CUSTODY_VERSION, "scope": scope, "custodyID": str(uuid.uuid4()),
+                           "file": durable_metadata(handle.fileno(), parent, True)}
                 markers.write(reserved_name, pending)
                 os.fsync(parent)
             except BaseException:
@@ -167,10 +187,10 @@ def retain(markers, slot, scope, material):
         with handle:
             if ready is not None:
                 record(ready, slot, scope)
-                require(ready["custodyID"] == pending["custodyID"] and {key: ready["file"][key] for key in BASE_FIELDS} == pending["file"])
-                info = prove(handle, ready["file"], uid=ROOT_UID)
+                require(ready["custodyID"] == pending["custodyID"] and {key: ready["file"][key] for key in DURABLE_BASE_FIELDS} == pending["file"])
+                info = prove(handle, ready["file"], uid=ROOT_UID, parent=parent)
                 require(handle.read(MAX_MATERIAL + 1) == wanted)
-                prove(handle, ready["file"], uid=ROOT_UID)
+                prove(handle, ready["file"], uid=ROOT_UID, parent=parent)
                 require(info.st_size == len(wanted))
                 return ready
             handle.seek(0)
@@ -179,7 +199,7 @@ def retain(markers, slot, scope, material):
             handle.flush()
             os.fsync(handle.fileno())
             require(handle.seek(0) == 0 and handle.read(MAX_MATERIAL + 1) == wanted)
-            ready = dict(pending, file=metadata(os.fstat(handle.fileno())))
+            ready = dict(pending, file=durable_metadata(handle.fileno(), parent, expected=pending["file"]))
             markers.write(ready_name, ready)
             os.fsync(parent)
             return ready
@@ -190,18 +210,18 @@ def hold(markers, slot, scope):
     """Keep original descriptors alive and re-prove them around native effects."""
     pending = record(markers.read(journal_key("transport", "reserved", slot)), slot, scope, True)
     ready = record(markers.read(journal_key("transport", "ready", slot)), slot, scope)
-    require(pending["custodyID"] == ready["custodyID"] and pending["file"] == {key: ready["file"][key] for key in BASE_FIELDS})
+    require(pending["custodyID"] == ready["custodyID"] and pending["file"] == {key: ready["file"][key] for key in DURABLE_BASE_FIELDS})
     with directory(markers.path) as parent, open_bound(parent, slot + ".private", ready["file"]) as handle:
         data = handle.read(MAX_MATERIAL + 1)
         require(len(data) == ready["file"]["size"])
         material = decode(slot, data)
-        prove(handle, ready["file"], uid=ROOT_UID)
+        prove(handle, ready["file"], uid=ROOT_UID, parent=parent)
         yield ready, material
-        prove(handle, ready["file"], uid=ROOT_UID)
-        require(metadata(os.stat(slot + ".private", dir_fd=parent, follow_symlinks=False)) == ready["file"])
+        current = prove(handle, ready["file"], uid=ROOT_UID, parent=parent)
+        require(metadata(os.stat(slot + ".private", dir_fd=parent, follow_symlinks=False)) == metadata(current))
         handle.seek(0)
         require(handle.read(MAX_MATERIAL + 1) == data)
-        prove(handle, ready["file"], uid=ROOT_UID)
+        prove(handle, ready["file"], uid=ROOT_UID, parent=parent)
 
 
 def manager_directory(markers, uid, create=True):
@@ -216,13 +236,13 @@ def manager_directory(markers, uid, create=True):
         descriptor = os.open("transport", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
         try:
             info = os.fstat(descriptor)
-            actual = metadata(info, True)
             require(info.st_uid == info.st_gid == uid and stat.S_IMODE(info.st_mode) == 0o700)
             if value is None:
-                markers.write(journal_key("transport", "directory"), actual)
+                markers.write(journal_key("transport", "directory"), durable_metadata(descriptor, parent, True))
                 os.fsync(parent)
             else:
-                require(isinstance(value, dict) and set(value) == BASE_FIELDS and all(type(item) is int for item in value.values()) and actual == value)
+                valid_metadata(value, uid=uid, reserved=True, durable=True, mode=0o700)
+                require(durable_metadata(descriptor, parent, True, value) == value)
             return descriptor
         except BaseException:
             if value is None and markers.read(journal_key("transport", "directory")) is None:
@@ -234,20 +254,20 @@ def manager_directory(markers, uid, create=True):
             raise
 
 
-def materialized_metadata(markers, name, uid, handle):
+def materialized_metadata(markers, name, uid, handle, parent):
     value = markers.read(journal_key("transport-file", "ready", name))
-    valid_metadata(value, uid=uid)
+    valid_metadata(value, uid=uid, durable=True)
     final = markers.read(journal_key("transport-file", "relabeled", name))
     if final is not None:
-        valid_metadata(final, uid=uid)
-        require({key: final[key] for key in FULL_FIELDS - {"ctimeNS"}} == {key: value[key] for key in FULL_FIELDS - {"ctimeNS"}})
-        require(metadata(os.fstat(handle.fileno())) == final)
+        valid_metadata(final, uid=uid, durable=True)
+        require({key: final[key] for key in DURABLE_FULL_FIELDS - {"ctimeNS"}} == {key: value[key] for key in DURABLE_FULL_FIELDS - {"ctimeNS"}})
+        require(durable_metadata(handle.fileno(), parent, expected=final) == final)
         return final
-    current = metadata(os.fstat(handle.fileno()))
+    current = durable_metadata(handle.fileno(), parent, expected=value)
     if current != value:
         transition = markers.read(journal_key("transport", "relabel"))
         require(isinstance(transition, dict) and transition.get("files", {}).get(name) == value)
-        require({key: current[key] for key in FULL_FIELDS - {"ctimeNS"}} == {key: value[key] for key in FULL_FIELDS - {"ctimeNS"}})
+        require({key: current[key] for key in DURABLE_FULL_FIELDS - {"ctimeNS"}} == {key: value[key] for key in DURABLE_FULL_FIELDS - {"ctimeNS"}})
         require(os.getxattr(handle.fileno(), "security.selinux") == transition.get("label", "").encode() + b"\x00")
     return current
 
@@ -261,37 +281,38 @@ def materialize(markers, parent, name, data, uid):
     if pending is None:
         require(ready is None and markers.read(journal_key("transport", "ready")) is None and not exists(parent, name))
         handle = os.fdopen(os.open(name, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=parent), "r+b")
-        os.fchown(handle.fileno(), uid, uid)
-        os.fchmod(handle.fileno(), 0o600)
-        pending = metadata(os.fstat(handle.fileno()), True)
+        opened = None
         try:
+            os.fchown(handle.fileno(), uid, uid)
+            os.fchmod(handle.fileno(), 0o600)
+            opened = metadata(os.fstat(handle.fileno()), True)
+            pending = durable_metadata(handle.fileno(), parent, True)
             markers.write(reserved_name, pending)
             os.fsync(parent)
         except BaseException:
-            if markers.read(reserved_name) is None and metadata(os.stat(name, dir_fd=parent, follow_symlinks=False), True) == pending:
+            if opened is not None and markers.read(reserved_name) is None and metadata(os.stat(name, dir_fd=parent, follow_symlinks=False), True) == opened:
                 os.unlink(name, dir_fd=parent)
                 os.fsync(parent)
             handle.close()
             raise
     else:
-        valid_metadata(pending, uid=uid, reserved=True)
+        valid_metadata(pending, uid=uid, reserved=True, durable=True)
         descriptor = os.open(name, (os.O_RDWR if ready is None else os.O_RDONLY) | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=parent)
         handle = os.fdopen(descriptor, "r+b" if ready is None else "rb")
     with handle:
-        info = os.fstat(handle.fileno())
-        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and metadata(info, True) == pending)
+        prove(handle, pending, reserved=True, uid=uid, parent=parent)
         if ready is None:
             require(markers.read(journal_key("transport", "ready")) is None)
             handle.write(data)
             handle.truncate()
             handle.flush()
             os.fsync(handle.fileno())
-            ready = metadata(os.fstat(handle.fileno()))
+            ready = durable_metadata(handle.fileno(), parent, expected=pending)
             markers.write(journal_key("transport-file", "ready", name), ready)
             os.fsync(parent)
-        expected = materialized_metadata(markers, name, uid, handle)
+        expected = materialized_metadata(markers, name, uid, handle, parent)
         handle.seek(0)
-        require(handle.read(MAX_MATERIAL + 1) == data and metadata(os.fstat(handle.fileno())) == expected)
+        require(handle.read(MAX_MATERIAL + 1) == data and durable_metadata(handle.fileno(), parent, expected=expected) == expected)
         return expected
 
 
@@ -300,23 +321,23 @@ def relabel_intent(markers, scope, uid, label):
     require(isinstance(label, str) and 0 < len(label) <= 256 and label.isascii() and "\x00" not in label)
     files = {name: markers.read(journal_key("transport-file", "ready", name)) for name in SLOTS["transport-original"]}
     for value in files.values():
-        valid_metadata(value, uid=uid)
-    value = {"version": "ceph-tunnel-relabel-v1", "scope": scope, "label": label, "files": files}
+        valid_metadata(value, uid=uid, durable=True)
+    value = {"version": RELABEL_VERSION, "scope": scope, "label": label, "files": files}
     markers.write(journal_key("transport", "relabel"), value)
     return value
 
 
 def prove_materialized(markers, parent, scope, material, uid, label, settle=True):
     transition = markers.read(journal_key("transport", "relabel"))
-    require(canonical(transition) == canonical({"version": "ceph-tunnel-relabel-v1", "scope": scope, "label": label,
+    require(canonical(transition) == canonical({"version": RELABEL_VERSION, "scope": scope, "label": label,
             "files": {name: markers.read(journal_key("transport-file", "ready", name)) for name in SLOTS["transport-original"]}}))
     require(set(listed(parent)) == SLOTS["transport-original"])
     for name, data in sorted(material.items()):
         with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=parent), "rb") as handle:
             pending = markers.read(journal_key("transport-file", "reserved", name))
-            prove(handle, pending, reserved=True, uid=uid)
-            expected = materialized_metadata(markers, name, uid, handle)
-            require(handle.read(MAX_MATERIAL + 1) == data and metadata(os.fstat(handle.fileno())) == expected)
+            prove(handle, pending, reserved=True, uid=uid, parent=parent)
+            expected = materialized_metadata(markers, name, uid, handle, parent)
+            require(handle.read(MAX_MATERIAL + 1) == data and durable_metadata(handle.fileno(), parent, expected=expected) == expected)
             if settle and expected != markers.read(journal_key("transport-file", "ready", name)):
                 markers.write(journal_key("transport-file", "relabeled", name), expected)
 

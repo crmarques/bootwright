@@ -8,6 +8,7 @@ import hashlib
 import itertools
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -245,6 +246,24 @@ def test_bootstrap_original_is_retained_before_consumption_without_secret_derive
     original = copy.deepcopy(native.markers.records)
     native.capture_bootstrap_outputs()
     assert native.markers.records == original
+
+
+def test_admin_execution_reopens_bootstrap_outputs_after_device_renumbering(native, monkeypatch):
+    protocol(native)
+    sources(native)
+    native.daemons = lambda: fixtures.initial_daemons(native)
+    native.capture_bootstrap_outputs()
+    record = native.markers.read("bootstrap~output-source.json")
+    assert all("birth" in proof and "dev" not in proof for proof in record["files"].values())
+
+    def restat(descriptor):
+        info = os.fstat(descriptor)
+        return SimpleNamespace(st_ino=info.st_ino, st_dev=info.st_dev + 271)
+
+    monkeypatch.setattr(ceph_native.file_identity, "os", SimpleNamespace(fstat=restat))
+    with native.bootstrap_hold() as retained:
+        assert set(retained) == {"config", "keyring"}
+    assert native.markers.read("bootstrap~output-source.json") == record
 
 
 def test_replaced_matching_bootstrap_output_refuses_before_private_read(native):

@@ -902,10 +902,12 @@ class Bootstrap:
         scope = self.worker.transport_scope()
         identity = custody.source_identity(source, scope["uid"])
         if exact:
-            recorded = self.worker.markers.read(journal_key("transport", "directory"))
-            require(isinstance(recorded, dict) and set(recorded) == custody.BASE_FIELDS and all(type(item) is int for item in recorded.values()), "ownership")
-            require(recorded["uid"] == recorded["gid"] == scope["uid"] and recorded["mode"] == 0o700 and identity == (recorded["dev"], recorded["inode"]),
-                    "ownership")
+            descriptor = custody.manager_directory(self.worker.markers, scope["uid"], create=False)
+            try:
+                owned = os.fstat(descriptor)
+                require(identity == (owned.st_dev, owned.st_ino), "ownership")
+            finally:
+                os.close(descriptor)
         else:
             require(identity not in custody.protected_identities(self.worker.markers.path), "native-tunnel-unproved")
 

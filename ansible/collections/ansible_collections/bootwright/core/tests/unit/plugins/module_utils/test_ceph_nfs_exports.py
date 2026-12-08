@@ -25,6 +25,8 @@ import pytest
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_native, ceph_native_nfs, ceph_tunnel_staging
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_settings as settings
 
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
+
 FSID = settings.FSID
 OWNER = settings.OWNER
 UUID = "0f1e2d3c-4b5a-4697-8a1b-2c3d4e5f6a7b"
@@ -72,6 +74,17 @@ def frozen(request, path=ROOT):
 def intent(request, path=ROOT):
     nfs = request["nfsExport"]
     return {"export": "docs", "fsid": FSID, "native": frozen(request, path), "owner": OWNER, "root": nfs.get("subvolumePath", ""), "service": "shares"}
+
+
+def witness(request, identifier=None, principal=None):
+    return {"version": "ceph-nfs-export-witness-v1", "intent": intent(request), "nativeId": identifier, "principal": principal}
+
+
+def recorded_identity(markers):
+    record = markers.read(ATTEMPT)
+    if record is None or record["nativeId"] is None:
+        return None
+    return {"exportId": record["nativeId"], "userId": record["principal"]}
 
 
 class Monitor:
@@ -130,6 +143,17 @@ def contained_holds(monkeypatch):
     monkeypatch.setattr(ceph_native.Worker, "transport_hold", lambda self, settle=False: contextlib.nullcontext())
     monkeypatch.setattr(ceph_native.Worker, "cache_hold", lambda self: contextlib.nullcontext())
 
+    @contextlib.contextmanager
+    def owned_journal(path, reason, *, prove):
+        assert reason == "ownership" and prove
+        descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            yield descriptor
+        finally:
+            os.close(descriptor)
+
+    monkeypatch.setattr(ceph_native, "held", owned_journal)
+
 
 def scope(request):
     """The cluster block's bootstrap scope: the planner builds an export request from the cluster request, adding only its export."""
@@ -182,14 +206,15 @@ def test_export_captures_export_id_once_and_reuses(tmp_path):
     markers = markers_for(tmp_path, request)
     monitor = Monitor(request)
     assert worker(monitor, markers).nfs_export() == {"changed": True}
-    assert markers.read(IDENTITY) == {"exportId": 1, "userId": PRINCIPAL}
-    assert markers.read(ATTEMPT) == intent(request)
+    assert recorded_identity(markers) == {"exportId": 1, "userId": PRINCIPAL}
+    assert markers.read(ATTEMPT) == witness(request, 1, PRINCIPAL)
+    assert markers.read(IDENTITY) is None
     assert worker(monitor, markers).nfs_export() == {"changed": False}
     assert monitor.mutations == [APPLY]
     monitor.exports["/docs"] = stored(frozen(request), identifier=2)
     error = refused(monitor, markers, "nfs-export-foreign")
     assert "that this operation created is gone or changed" in error.native_error["cause"]
-    assert monitor.mutations == [APPLY] and markers.read(IDENTITY) == {"exportId": 1, "userId": PRINCIPAL}
+    assert monitor.mutations == [APPLY] and recorded_identity(markers) == {"exportId": 1, "userId": PRINCIPAL}
     del monitor.exports["/docs"]
     refused(monitor, markers, "nfs-export-foreign")
     assert monitor.mutations == [APPLY]
@@ -198,25 +223,25 @@ def test_export_captures_export_id_once_and_reuses(tmp_path):
 def test_export_replay_after_apply_before_id_capture(tmp_path):
     request = export_request()
     markers = markers_for(tmp_path, request)
-    markers.write(ATTEMPT, intent(request))
+    markers.write(ATTEMPT, witness(request))
     monitor = Monitor(request, exports={"/docs": stored(frozen(request), identifier=3)})
     assert worker(monitor, markers).nfs_export() == {"changed": True}
-    assert monitor.mutations == [] and markers.read(IDENTITY) == {"exportId": 3, "userId": PRINCIPAL}
+    assert monitor.mutations == [] and recorded_identity(markers) == {"exportId": 3, "userId": PRINCIPAL}
     other = markers_for(tmp_path / "other", request)
-    other.write(ATTEMPT, intent(request))
+    other.write(ATTEMPT, witness(request))
     monitor = Monitor(request, exports={"/docs": stored(dict(frozen(request), access_type="RO"), identifier=3)})
     error = refused(monitor, other, "nfs-export-foreign")
     assert "is not the export this operation attempted" in error.native_error["cause"]
-    assert monitor.mutations == [] and other.read(IDENTITY) is None
+    assert monitor.mutations == [] and recorded_identity(other) is None
 
 
 def test_export_replay_after_attempt_before_apply_applies(tmp_path):
     request = export_request()
     markers = markers_for(tmp_path, request)
-    markers.write(ATTEMPT, intent(request))
+    markers.write(ATTEMPT, witness(request))
     monitor = Monitor(request)
     assert worker(monitor, markers).nfs_export() == {"changed": True}
-    assert monitor.mutations == [APPLY] and markers.read(IDENTITY) == {"exportId": 1, "userId": PRINCIPAL}
+    assert monitor.mutations == [APPLY] and recorded_identity(markers) == {"exportId": 1, "userId": PRINCIPAL}
 
 
 def test_export_observation_drops_rgw_secret(tmp_path):
@@ -230,8 +255,7 @@ def test_export_observation_drops_rgw_secret(tmp_path):
         native_worker.observe_resource(evidence, True)
     with pytest.raises(ceph_native.Refusal, match="^nfs-export-foreign$") as applied:
         worker(monitor, markers).nfs_export()
-    markers.write(ATTEMPT, intent(request))
-    markers.write(IDENTITY, {"exportId": 1, "userId": PRINCIPAL})
+    markers.write(ATTEMPT, witness(request, 1, PRINCIPAL))
     owned = stored(frozen(request))
     owned["fsal"]["cephx_key"] = CEPHX
     monitor.exports["/docs"] = owned
@@ -273,11 +297,11 @@ def test_subvolume_path_frozen_and_escape_refused(tmp_path):
     moved = "/volumes/csi/docs/" + UUID.replace("0f1e", "1f1e")
     request = export_request()
     held = markers_for(tmp_path / "moved", request)
-    held.write(ATTEMPT, intent(request))
+    held.write(ATTEMPT, witness(request))
     request["nfsExport"]["subvolumePath"] = moved
     monitor = Monitor(request, getpath=moved + "\n")
     refused(monitor, held, "subvolume-identity")
-    assert monitor.mutations == [] and held.read(IDENTITY) is None
+    assert monitor.mutations == [] and recorded_identity(held) is None
     request = export_request()
     target = markers_for(tmp_path / "getpath", request)
     monitor = Monitor(request, getpath=moved)
@@ -302,7 +326,7 @@ def test_export_apply_warning_state_refuses(tmp_path, answer):
     failure = b"Error EINVAL: Failed to apply export: path /volumes/csi/docs does not exist" if answer == "exit" else None
     monitor = Monitor(request, state=None if answer == "exit" else answer, failure=failure)
     error = refused(monitor, markers, "nfs-export-apply")
-    assert monitor.mutations == [APPLY] and markers.read(IDENTITY) is None
+    assert monitor.mutations == [APPLY] and recorded_identity(markers) is None
     if answer == "exit":
         assert "does not exist" in error.native_error["cause"]
     else:
@@ -323,7 +347,7 @@ def test_export_readback_that_differs_refuses(tmp_path, monkeypatch):
 
     monkeypatch.setattr(monitor, "run", drifting)
     error = refused(monitor, markers, "nfs-export-apply")
-    assert "reads back other than applied" in error.native_error["cause"] and markers.read(IDENTITY) is None
+    assert "reads back other than applied" in error.native_error["cause"] and recorded_identity(markers) is None
 
 
 def test_export_checks_module_then_service_before_any_write(tmp_path):
@@ -367,7 +391,7 @@ def test_drifted_owned_export_is_not_ready_then_reapplied(tmp_path):
     assert records(markers) == before and monitor.mutations == [APPLY]
     assert worker(monitor, markers).nfs_export() == {"changed": True}
     assert monitor.mutations == [APPLY, APPLY] and monitor.stdin[1] == ceph_native.canonical(frozen(request))
-    assert markers.read(IDENTITY) == {"exportId": 1, "userId": PRINCIPAL} and monitor.exports["/docs"]["access_type"] == "RW"
+    assert recorded_identity(markers) == {"exportId": 1, "userId": PRINCIPAL} and monitor.exports["/docs"]["access_type"] == "RW"
     assert observe(monitor, markers)[0] is True
 
 
@@ -382,7 +406,7 @@ def test_observation_refuses_a_recorded_export_of_another_identity(tmp_path, hel
     with pytest.raises(ceph_native.Refusal, match="^nfs-export-foreign$") as caught:
         observe(monitor, markers)
     assert "that this operation created is gone or changed" in caught.value.native_error["cause"]
-    assert records(markers) == before and markers.read(IDENTITY) == {"exportId": 1, "userId": PRINCIPAL} and monitor.mutations == [APPLY]
+    assert records(markers) == before and recorded_identity(markers) == {"exportId": 1, "userId": PRINCIPAL} and monitor.mutations == [APPLY]
 
 
 @pytest.mark.parametrize("held", [{"identifier": 2}, {"principal": "nfs.shares.files.9f8e7d6c"}])
@@ -403,7 +427,7 @@ def test_reapply_that_reads_back_another_identity_refuses(tmp_path, monkeypatch,
     monkeypatch.setattr(monitor, "run", replacing)
     error = refused(monitor, markers, "nfs-export-apply")
     assert "reads back other than applied" in error.native_error["cause"]
-    assert monitor.mutations == [APPLY, APPLY] and markers.read(IDENTITY) == {"exportId": 1, "userId": PRINCIPAL}
+    assert monitor.mutations == [APPLY, APPLY] and recorded_identity(markers) == {"exportId": 1, "userId": PRINCIPAL}
 
 
 def test_export_observe_reads_only(tmp_path):
@@ -411,7 +435,7 @@ def test_export_observe_reads_only(tmp_path):
     markers = markers_for(tmp_path, request)
     ready, evidence = observe(Monitor(request), markers)
     assert ready is False and not evidence["owned"] and not evidence["exists"] and evidence["resource"] == {"id": "", "path": ""}
-    markers.write(ATTEMPT, intent(request))
+    markers.write(ATTEMPT, witness(request))
     monitor = Monitor(request, exports={"/docs": stored(frozen(request))})
     ready, evidence = observe(monitor, markers)
     assert ready is False and evidence["owned"] and evidence["exists"] and evidence["resource"] == {"id": "", "path": ""}
@@ -425,7 +449,7 @@ def test_export_unfinished_reports_its_own_attempt_record(tmp_path):
     monitor = Monitor(request)
     native_worker = worker(monitor, markers)
     assert native_worker.unfinished(native_worker.empty_evidence())["owned"] is False
-    markers.write(ATTEMPT, intent(request))
+    markers.write(ATTEMPT, witness(request))
     evidence = native_worker.unfinished(native_worker.empty_evidence())
     assert evidence["owned"] and evidence["exists"] and evidence["partial"] and monitor.log == []
 
@@ -443,10 +467,9 @@ def test_export_records_of_another_shape_refuse_ownership(tmp_path):
                                     ("identity without attempt", None, {"exportId": 1, "userId": PRINCIPAL}),
                                     ("identity of another shape", intent(request), {"exportId": "1", "userId": PRINCIPAL})):
         markers = markers_for(tmp_path / case.replace(" ", "-"), request)
-        if attempt is not None:
-            markers.write(ATTEMPT, attempt)
-        if identity is not None:
-            markers.write(IDENTITY, identity)
+        record = witness(request, None if identity is None else identity["exportId"],
+                         None if identity is None else identity["userId"])
+        markers.write(ATTEMPT, dict(record, intent=attempt))
         monitor = Monitor(request)
         refused(monitor, markers, "ownership")
         assert monitor.mutations == [], case
@@ -586,7 +609,37 @@ def test_export_lost_across_a_manager_restart_is_read_back_and_never_declared_tw
     monitor.run = restarting
     assert worker(monitor, markers).nfs_export() == {"changed": True}
     assert state["fired"] == 1 and monitor.mutations == [APPLY]
-    assert markers.read(IDENTITY) == {"exportId": 1, "userId": PRINCIPAL}
+    assert recorded_identity(markers) == {"exportId": 1, "userId": PRINCIPAL}
+
+
+@pytest.mark.parametrize("updating", (False, True))
+def test_manager_retry_never_overwrites_an_export_that_appeared_since_the_first_send(tmp_path, updating):
+    request = export_request()
+    markers = markers_for(tmp_path, request)
+    monitor = Monitor(request)
+    if updating:
+        worker(monitor, markers).nfs_export()
+        monitor.exports["/docs"]["access_type"] = "RO"
+        monitor.mutations.clear()
+    answer = monitor.run
+    sends = []
+    replacement = stored(dict(frozen(request), access_type="RO"), identifier=2)
+
+    def restarting(argv, data=b"", timeout=60):
+        command = tuple(argv[argv.index("--format") + 2:]) if "--format" in argv else ()
+        if command == ("mgr", "dump"):
+            return 0, json.dumps({"available": True, "active_gid": 4100 + len(sends)}).encode()
+        if command[:3] == ("nfs", "export", "apply"):
+            sends.append(command)
+            if len(sends) == 1:
+                monitor.exports["/docs"] = copy.deepcopy(replacement)
+                return 1, ceph_native.NativeOutput(b"", b"Error ETIMEDOUT: the manager connection was reset")
+        return answer(argv, data=data, timeout=timeout)
+
+    monitor.run = restarting
+    refused(monitor, markers, "nfs-export-foreign")
+    assert sends == [APPLY] and not monitor.mutations and monitor.exports["/docs"] == replacement
+    assert recorded_identity(markers) == ({"exportId": 1, "userId": PRINCIPAL} if updating else None)
 
 
 def test_export_refused_by_its_unchanged_manager_is_declared_once(tmp_path):

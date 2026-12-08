@@ -35,7 +35,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import
 from ansible_collections.bootwright.core.plugins.module_utils import (
     ceph_host_device_probe, ceph_host_image_probe, ceph_host_label_probe, ceph_host_route_probe as probe, ceph_native,
     ceph_native_observe as observe, ceph_tunnel, ceph_tunnel_custody as custody, ceph_pull_broker,
-    native_diagnostics, physical_erase_worker, physical_machine_identity, private_files, registry_auth,
+    file_identity, native_diagnostics, physical_erase_worker, physical_machine_identity, private_files, registry_auth,
 )
 
 ROOT = "/var/lib/bootwright/ceph-host"
@@ -1272,11 +1272,18 @@ def retained_devices(request, host, durable, image_id=None):
     return result
 
 
-CACHE_FIELDS = frozenset(("dev", "inode", "uid", "gid", "mode", "size", "mtimeNS"))
+CACHE_FIELDS = frozenset(("birth", "inode", "uid", "gid", "mode", "size", "mtimeNS"))
 
 
 def cache_require(condition):
     ceph_native.require(condition, "cache-unproved")
+
+
+def cache_directory_identity(directory, parent, expected=None):
+    try:
+        return file_identity.read(directory, parent, expected)
+    except (OSError, file_identity.Refused):
+        raise ceph_native.Refusal("cache-unproved") from None
 
 
 @contextlib.contextmanager
@@ -1296,10 +1303,18 @@ def cache_metadata(info, ready=False):
     return result
 
 
+def durable_cache_metadata(descriptor, directory, ready=False, expected=None):
+    value = cache_metadata(os.fstat(descriptor), ready)
+    del value["dev"]
+    identity = None if expected is None else {"inode": expected["inode"], "birth": expected["birth"]}
+    value.update(cache_directory_identity(descriptor, directory, identity))
+    return value
+
+
 def cache_descriptor(value, ready=False):
     cache_require(isinstance(value, dict) and set(value) == CACHE_FIELDS | ({"ctimeNS"} if ready else set()))
-    cache_require(all(type(item) is int for item in value.values()))
-    cache_require(0 <= value["dev"] < 1 << 64 and 0 < value["inode"] < 1 << 64)
+    cache_require(all(type(item) is int for key, item in value.items() if key != "birth"))
+    cache_require(file_identity.valid({"inode": value["inode"], "birth": value["birth"]}))
     cache_require(value["uid"] == value["gid"] == 0 and value["mode"] == 0o744 and 0 < value["size"] <= MAX_PAYLOAD)
     cache_require(0 <= value["mtimeNS"] < 1 << 63 and (not ready or 0 <= value["ctimeNS"] < 1 << 63))
 
@@ -1354,8 +1369,8 @@ class Cache:
             os.mkdir(name, 0o700, dir_fd=root)
             os.fsync(root)
         with observe.cluster_directory(root, name, (observe.ROOT_UID, self.profile["uid"])) as directory:
-            info = os.fstat(directory)
-            self.markers.write(journal_key("cache", "directory"), {"scope": expected, "identity": {"dev": info.st_dev, "inode": info.st_ino}})
+            identity = cache_directory_identity(directory, root)
+            self.markers.write(journal_key("cache", "directory"), {"scope": expected, "identity": identity})
 
     @contextlib.contextmanager
     def directory(self, create=False):
@@ -1371,7 +1386,9 @@ class Cache:
                 cluster = stack.enter_context(observe.cluster_directory(root, self.request["fsid"], (observe.ROOT_UID, self.profile["uid"])))
                 info = os.fstat(cluster)
                 record = self.markers.read(journal_key("cache", "directory"))
-                cache_require(canonical(record) == canonical({"scope": self.directory_scope(), "identity": {"dev": info.st_dev, "inode": info.st_ino}}))
+                cache_require(isinstance(record, dict) and set(record) == {"scope", "identity"}
+                              and canonical(record["scope"]) == canonical(self.directory_scope()) and file_identity.valid(record["identity"]))
+                cache_directory_identity(cluster, root, record["identity"])
                 cache_require(stat.S_IMODE(info.st_mode) == 0o700)
             yield cluster
             with directory_proof():
@@ -1383,7 +1400,8 @@ class Cache:
         descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=directory)
         with os.fdopen(descriptor, "rb") as source:
             info = os.fstat(source.fileno())
-            cache_require(stat.S_ISREG(info.st_mode) and info.st_nlink in links and cache_metadata(info, ready) == record)
+            cache_require(stat.S_ISREG(info.st_mode) and info.st_nlink in links
+                          and durable_cache_metadata(source.fileno(), directory, ready, record) == record)
             body = source.read(MAX_PAYLOAD + 1)
             cache_require(body == self.payload and len(body) == record["size"])
             before = cache_metadata(info, ready)
@@ -1416,7 +1434,7 @@ class Cache:
                 os.fsync(source.fileno())
                 info = os.fstat(source.fileno())
                 cache_require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
-                reserved = {"scope": expected, "stage": stage, "metadata": cache_metadata(info)}
+                reserved = {"scope": expected, "stage": stage, "metadata": durable_cache_metadata(source.fileno(), directory)}
                 self.record(reserved, expected)
                 os.fsync(directory)
                 self.markers.write(journal_key("cache", "pending"), reserved)
@@ -1426,7 +1444,8 @@ class Cache:
             if not published:
                 retained = self.markers.read(journal_key("cache", "pending"))
                 if reserved is not None and canonical(retained) == canonical(reserved):
-                    cache_require(cache_metadata(os.stat(stage, dir_fd=directory, follow_symlinks=False)) == reserved["metadata"])
+                    with self.held(directory, stage, reserved["metadata"]):
+                        pass
                 else:
                     os.unlink(stage, dir_fd=directory)
                     os.fsync(directory)
@@ -1447,8 +1466,9 @@ class Cache:
         descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=directory)
         try:
             info = os.fstat(descriptor)
-            cache_require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and cache_metadata(info) == pending["metadata"])
-            ready = dict(pending, metadata=cache_metadata(info, ready=True))
+            cache_require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                          and durable_cache_metadata(descriptor, directory, expected=pending["metadata"]) == pending["metadata"])
+            ready = dict(pending, metadata=durable_cache_metadata(descriptor, directory, ready=True, expected=pending["metadata"]))
             self.markers.write(journal_key("cache", "ready"), ready)
             return ready
         finally:

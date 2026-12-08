@@ -226,9 +226,11 @@ class ReplicationWorker(ceph_native_resources.ResourceWorker):
 
     def source_image(self, image):
         info = self.rbd_info(image)
-        mark, unused, identifier = self.rbd_marks(image)
-        require(self.markers.read(mark) == image and self.markers.read(identifier) == {"id": info["id"]}, "replication-identity")
+        mark, attempt_name = self.rbd_marks(image)
+        record = self.rbd_creation(image, "replication-identity")
+        require(self.markers.read(mark) == image and record is not None and record["nativeId"] == info["id"], "replication-identity")
         require(self.image_matches(info, image), "replication-identity")
+        self.markers.confirm_durable(attempt_name, record)
         return info
 
     def enable_image(self, index):

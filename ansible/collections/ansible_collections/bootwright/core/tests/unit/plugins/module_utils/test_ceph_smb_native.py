@@ -234,6 +234,9 @@ class Markers:
     def read(self, name="cluster~owner.json"):
         return copy.deepcopy(self.records.get(name))
 
+    def confirm_durable(self, name, expected):
+        assert self.read(name) == expected
+
     def write(self, name, value):
         assert name not in self.records or self.records[name] == value
         self.writes.append((name, copy.deepcopy(value)))

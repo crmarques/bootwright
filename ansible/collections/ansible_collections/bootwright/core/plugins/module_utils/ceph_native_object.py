@@ -1393,16 +1393,40 @@ class UserWorker(ObjectWorker):
         user = self.user()
         return {"name": user["gateway"], "realm": user["realm"], "zoneGroup": user["zoneGroup"], "zone": user["zone"]}
 
-    def user_record(self, suffix):
-        return journal_key("object-user", suffix, self.user()["name"])
+    def user_record(self):
+        return journal_key("object-user", "attempt", self.user()["name"])
 
     def user_intent(self):
         user = self.user()
         return {"owner": self.request["owner"], "fsid": self.request["fsid"], "gateway": user["gateway"], "user": user["name"],
                 "displayName": user["displayName"], "realm": user["realm"], "zoneGroup": user["zoneGroup"], "zone": user["zone"]}
 
-    def user_scope(self, ids):
-        return {"owner": self.request["owner"], "fsid": self.request["fsid"], "host": self.host["name"], "user": self.user_intent(),
+    @staticmethod
+    def user_witness(intent, native_id=""):
+        return {"version": "ceph-object-user-witness-v1", "intent": intent, "nativeId": native_id}
+
+    def recorded_user(self):
+        record = self.markers.read(self.user_record())
+        intent = self.user_intent()
+        require(record is None or record in (self.user_witness(intent), self.user_witness(intent, self.user()["name"])), "ownership")
+        return record
+
+    def completed_user_pair(self, ids):
+        """An indirect consumer must name the same completed UID and gateway scope, regardless of its display label."""
+        user = self.user()
+        record = self.markers.read(self.user_record())
+        intent = record.get("intent") if isinstance(record, dict) else None
+        require(isinstance(intent, dict) and isinstance(intent.get("displayName"), str), "ownership")
+        expected = {"owner": self.request["owner"], "fsid": self.request["fsid"], "gateway": user["gateway"], "user": user["name"],
+                    "displayName": intent["displayName"], "realm": user["realm"], "zoneGroup": user["zoneGroup"], "zone": user["zone"]}
+        require(record == self.user_witness(expected, user["name"]), "ownership")
+        self.markers.confirm_durable(self.user_record(), record)
+        material = self.user_store().material(self.user_scope(ids, expected))
+        self.prove_user(self.info(), material, expected["displayName"])
+        return material
+
+    def user_scope(self, ids, intent=None):
+        return {"owner": self.request["owner"], "fsid": self.request["fsid"], "host": self.host["name"], "user": intent or self.user_intent(),
                 "zoneID": ids["zone"]}
 
     def user_store(self):
@@ -1449,16 +1473,15 @@ class UserWorker(ObjectWorker):
         require(visible(pair["accessKey"]) and visible(pair["secretKey"]), "object-user-identity")
         return canonical(pair)
 
-    def prove_user(self, info, material):
+    def prove_user(self, info, material, display_name):
         """The user as created: its display name, unsuspended, one S3 key equal to the retained pair, no Swift key, subuser or
         capability, no system, admin or account role."""
-        user = self.user()
         held = canonical(material)
         try:
             same = hmac.compare_digest(self.native_pair(info), held)
         finally:
             del held
-        require(same and info.get("display_name") == user["displayName"] and info.get("suspended") == 0
+        require(same and info.get("display_name") == display_name and info.get("suspended") == 0
                 and info.get("subusers") == [] and info.get("swift_keys") == [] and info.get("caps") == []
                 and info.get("system", False) is False and info.get("admin", False) is False
                 and info.get("type") == "rgw" and info.get("account_id") == "", "object-user-identity")
@@ -1472,46 +1495,55 @@ class UserWorker(ObjectWorker):
 
     def object_user(self):
         """Every proof before any write; the user created once under its attempt record; its key pair retained before the result."""
+        with self.creation_claim("objectUser"):
+            return self.object_user_locked()
+
+    def object_user_locked(self):
         self.verify_tool()
         ids = self.proved_user_zone()
-        intent = self.user_intent()
-        record, attempt = self.markers.read(self.user_record("intent")), self.markers.read(self.user_record("attempt"))
-        require(record is None or record == intent, "ownership")
-        require(attempt is None or attempt == intent, "ownership")
+        record = self.recorded_user()
+        pending = self.user_witness(self.user_intent())
+        uid = self.user()["name"]
         scope = self.user_scope(ids)
         store = self.user_store()
         unused, ready = store.records(scope)
-        listed = self.user()["name"] in self.users()
-        if listed and attempt is None:
+        listed = uid in self.users()
+        if listed and record is None:
             raise self.user_foreign("has no creation record of this operation")
-        if not listed and (ready is not None or self.markers.read(self.user_record("complete")) is not None):
+        if not listed and (ready is not None or record is not None and record["nativeId"]):
             raise self.user_foreign("that this operation created is gone")
-        self.markers.write(self.user_record("intent"), intent)
+        if record is not None:
+            self.markers.confirm_durable(self.user_record(), record)
         if not listed:
-            self.markers.write(self.user_record("attempt"), intent)
-            created = self.user_command("create", "--uid", self.user()["name"], "--display-name", self.user()["displayName"])
-            require(isinstance(created, dict) and created.get("user_id") == self.user()["name"], "native-output")
+            if record is None:
+                self.markers.refresh(self.user_record(), None, pending)
+                record = pending
+            created = self.user_command("create", "--uid", uid, "--display-name", self.user()["displayName"])
+            require(isinstance(created, dict) and created.get("user_id") == uid, "native-output")
             del created
-        material = store.prepare(scope, lambda: self.native_pair(self.info()))
-        self.prove_user(self.info(), material)
-        self.markers.write(self.user_record("complete"), intent)
+        material = store.material(scope) if record["nativeId"] else store.prepare(scope, lambda: self.native_pair(self.info()))
+        self.prove_user(self.info(), material, self.user()["displayName"])
+        if not record["nativeId"]:
+            self.markers.refresh(self.user_record(), record, self.user_witness(self.user_intent(), uid))
         return {"changed": not listed, "private": canonical(material).decode("ascii")}
 
     def object_user_read(self):
         """Read-only recapture of the retained pair, proved against the user it was created for."""
         self.verify_tool()
         ids = self.proved_user_zone()
-        require(self.markers.read(self.user_record("intent")) == self.user_intent(), "ownership")
-        if self.user()["name"] not in self.users():
+        record = self.recorded_user()
+        require(record is not None and record["nativeId"], "ownership")
+        if record["nativeId"] not in self.users():
             raise self.user_foreign("that this operation created is gone")
         material = self.user_store().material(self.user_scope(ids))
-        self.prove_user(self.info(), material)
+        self.prove_user(self.info(), material, self.user()["displayName"])
+        self.markers.confirm_durable(self.user_record(), record)
         return {"private": canonical(material).decode("ascii")}
 
     def unfinished(self, evidence):
         if self.request["action"] != "object-user":
             return super().unfinished(evidence)
-        evidence["owned"] = self.markers.read(self.user_record("intent")) == self.user_intent()
+        evidence["owned"] = self.recorded_user() is not None
         evidence["exists"] = evidence["owned"]
         evidence["partial"] = evidence["owned"]
         return evidence
@@ -1520,26 +1552,23 @@ class UserWorker(ObjectWorker):
         """Read-only: radosgw-admin runs only once the gateway's realm, zone group and zone are recorded and listed."""
         if self.request["action"] != "object-user":
             return super().observe_resource(evidence, ready)
-        intent = self.user_intent()
-        record = self.markers.read(self.user_record("intent"))
-        require(record is None or record == intent, "ownership")
+        record = self.recorded_user()
         owned = record is not None
         present = self.root_present()
         ids = self.foreign_check(self.listed() if present else {kind: set() for kind in KINDS})
         listed = len(ids) == len(KINDS) and self.user()["name"] in self.users()
-        if listed and self.markers.read(self.user_record("attempt")) is None:
+        if listed and not owned:
             raise self.user_foreign("has no creation record of this operation")
-        if not listed and self.markers.read(self.user_record("complete")) is not None:
+        if not listed and owned and record["nativeId"]:
             raise self.user_foreign("that this operation created is gone")
         evidence["owned"] = owned
         evidence["exists"] = owned or listed
         proved = False
-        if owned and listed:
-            unused, retained = self.user_store().records(self.user_scope(ids))
-            if retained is not None:
-                self.prove_user(self.info(), self.user_store().material(self.user_scope(ids)))
-                proved = True
-        evidence["resource"] = {"id": self.user()["name"], "path": ""} if proved else {"id": "", "path": ""}
+        if owned and listed and record["nativeId"]:
+            self.prove_user(self.info(), self.user_store().material(self.user_scope(ids)), self.user()["displayName"])
+            self.markers.confirm_durable(self.user_record(), record)
+            proved = True
+        evidence["resource"] = {"id": record["nativeId"], "path": ""} if proved else {"id": "", "path": ""}
         return ready and proved
 
 
@@ -1559,13 +1588,25 @@ class BucketWorker(UserWorker):
         bucket = self.bucket()
         return {"name": bucket["owner"], "gateway": bucket["gateway"], "realm": bucket["realm"], "zoneGroup": bucket["zoneGroup"], "zone": bucket["zone"]}
 
-    def bucket_record(self, suffix):
-        return journal_key("object-bucket", suffix, self.bucket()["name"])
+    def bucket_record(self):
+        return journal_key("object-bucket", "attempt", self.bucket()["name"])
 
     def bucket_intent(self):
         bucket = self.bucket()
         return {"owner": self.request["owner"], "fsid": self.request["fsid"], "gateway": bucket["gateway"], "bucket": bucket["name"], "user": bucket["owner"],
                 "realm": bucket["realm"], "zoneGroup": bucket["zoneGroup"], "zone": bucket["zone"]}
+
+    def bucket_witness(self, native_id="", complete=False):
+        return {"version": "ceph-object-bucket-witness-v1", "intent": self.bucket_intent(), "nativeId": native_id, "complete": complete}
+
+    def recorded_bucket(self):
+        record = self.markers.read(self.bucket_record())
+        if record is not None:
+            require(isinstance(record, dict) and isinstance(record.get("nativeId"), str) and type(record.get("complete")) is bool, "ownership")
+            native_id, complete = record["nativeId"], record["complete"]
+            require((BUCKET_ID.fullmatch(native_id) is not None if native_id else not complete)
+                    and record == self.bucket_witness(native_id, complete), "ownership")
+        return record
 
     def bucket_foreign(self, detail):
         bucket = self.bucket()
@@ -1583,7 +1624,7 @@ class BucketWorker(UserWorker):
         require(isinstance(value, list) and len(value) <= MAX_BUCKETS and all(isinstance(name, str) for name in value), "native-output")
         return set(value)
 
-    def stats(self, ids):
+    def stats(self, ids, recorded_id):
         """`bucket stats` (src/rgw/driver/rados/rgw_bucket.cc:1514-1583, owner as its string, src/rgw/rgw_basic_types.cc:207-229): the bucket
         under its name with no tenant, its frozen owner, the gateway's zone group and the bucket ID this operation recorded."""
         bucket = self.bucket()
@@ -1591,32 +1632,20 @@ class BucketWorker(UserWorker):
         require(isinstance(value, dict) and value.get("bucket") == bucket["name"], "native-output")
         identifier = value.get("id")
         require(isinstance(identifier, str) and BUCKET_ID.fullmatch(identifier) is not None, "native-output")
-        recorded = self.markers.read(self.bucket_record("id"))
-        require(recorded is None or isinstance(recorded, dict) and set(recorded) == {"id"}, "ownership")
-        if (value.get("tenant") != "" or value.get("owner") != bucket["owner"]) and recorded is None:
+        if (value.get("tenant") != "" or value.get("owner") != bucket["owner"]) and not recorded_id:
             raise self.bucket_foreign("is owned by " + text(value.get("tenant")) + "$" + text(value.get("owner")) + ", not " + bucket["owner"])
         if value.get("tenant") != "" or value.get("owner") != bucket["owner"]:
             raise self.bucket_identity("is owned by " + text(value.get("tenant")) + "$" + text(value.get("owner")) + ", not " + bucket["owner"])
         if value.get("zonegroup") != ids["zonegroup"]:
             raise self.bucket_identity("is in zone group " + text(value.get("zonegroup")) + ", not " + bucket["zoneGroup"])
-        if recorded is not None and recorded["id"] != identifier:
-            raise self.bucket_identity("now has bucket ID " + identifier + ", not the recorded " + text(recorded["id"]))
+        if recorded_id and recorded_id != identifier:
+            raise self.bucket_identity("now has bucket ID " + identifier + ", not the recorded " + recorded_id)
         return identifier
 
-    def owned_user(self):
-        """The owner is the object user this operation created in this gateway's zone: its completion record says so."""
-        bucket = self.bucket()
-        expected = {"owner": self.request["owner"], "fsid": self.request["fsid"], "gateway": bucket["gateway"], "user": bucket["owner"],
-                    "realm": bucket["realm"], "zoneGroup": bucket["zoneGroup"], "zone": bucket["zone"]}
-        record = self.markers.read(self.user_record("complete"))
-        require(isinstance(record, dict) and isinstance(record.get("displayName"), str)
-                and {key: value for key, value in record.items() if key != "displayName"} == expected, "ownership")
-
-    def owner_pair(self):
-        """The owner's one active S3 key pair as `user info` reports it; it stays in this worker's memory and signs requests only."""
+    def owner_pair(self, ids=None):
+        """The owner's retained S3 key pair, re-proved against `user info` before signing requests."""
         if self.pair is None:
-            self.owned_user()
-            self.pair = json.loads(self.native_pair(self.info()))
+            self.pair = self.completed_user_pair(self.proved_user_zone() if ids is None else ids)
         return self.pair
 
     def targets(self):
@@ -1702,35 +1731,45 @@ class BucketWorker(UserWorker):
 
     def object_bucket(self):
         """Every proof before any write; the bucket created once under its attempt record and proved by `bucket stats`; then its policy."""
+        with self.creation_claim("objectBucket"):
+            return self.object_bucket_locked()
+
+    def object_bucket_locked(self):
         self.verify_tool()
         ids = self.proved_user_zone()
-        self.owner_pair()
-        intent = self.bucket_intent()
-        record, attempt, complete = (self.markers.read(self.bucket_record(suffix)) for suffix in ("intent", "attempt", "complete"))
-        require(all(value is None or value == intent for value in (record, attempt, complete)), "ownership")
+        self.owner_pair(ids)
+        record = self.recorded_bucket()
         listed = self.bucket()["name"] in self.buckets()
-        if listed and attempt is None:
+        if listed and record is None:
             raise self.bucket_foreign("has no creation record of this operation")
-        if not listed and (complete is not None or self.markers.read(self.bucket_record("id")) is not None):
+        if not listed and record is not None and record["nativeId"]:
             raise self.bucket_foreign("that this operation created is gone")
-        self.markers.write(self.bucket_record("intent"), intent)
+        if record is not None:
+            self.markers.confirm_durable(self.bucket_record(), record)
         changed = False
         if not listed:
-            self.markers.write(self.bucket_record("attempt"), intent)
+            if record is None:
+                record = self.bucket_witness()
+                self.markers.refresh(self.bucket_record(), None, record)
             answer = self.s3("PUT", "")
             require(answer is not None, "not-ready")
             if not 200 <= answer[0] < 300:
                 raise self.s3_refusal("PUT", "", answer)
             changed = True
-        self.markers.write(self.bucket_record("id"), {"id": self.stats(ids)})
-        changed = self.converge_policy(complete is not None) or changed
-        self.markers.write(self.bucket_record("complete"), intent)
+        native_id = self.stats(ids, record["nativeId"])
+        if not record["nativeId"]:
+            identified = self.bucket_witness(native_id)
+            self.markers.refresh(self.bucket_record(), record, identified)
+            record = identified
+        changed = self.converge_policy(record["complete"]) or changed
+        if not record["complete"]:
+            self.markers.refresh(self.bucket_record(), record, self.bucket_witness(native_id, True))
         return {"changed": changed}
 
     def unfinished(self, evidence):
         if self.request["action"] != "object-bucket":
             return super().unfinished(evidence)
-        evidence["owned"] = self.markers.read(self.bucket_record("intent")) == self.bucket_intent()
+        evidence["owned"] = self.recorded_bucket() is not None
         evidence["exists"] = evidence["owned"]
         evidence["partial"] = evidence["owned"]
         return evidence
@@ -1739,26 +1778,27 @@ class BucketWorker(UserWorker):
         """Read-only: radosgw-admin runs once the gateway's realm, zone group and zone are recorded and listed; S3 reads the policy only."""
         if self.request["action"] != "object-bucket":
             return super().observe_resource(evidence, ready)
-        record = self.markers.read(self.bucket_record("intent"))
-        require(record is None or record == self.bucket_intent(), "ownership")
+        record = self.recorded_bucket()
         owned = record is not None
         present = self.root_present()
         ids = self.foreign_check(self.listed() if present else {kind: set() for kind in KINDS})
         listed = len(ids) == len(KINDS) and self.bucket()["name"] in self.buckets()
-        if listed and self.markers.read(self.bucket_record("attempt")) is None:
+        if listed and not owned:
             raise self.bucket_foreign("has no creation record of this operation")
-        complete = self.markers.read(self.bucket_record("complete"))
-        if not listed and (complete is not None or self.markers.read(self.bucket_record("id")) is not None):
+        if not listed and owned and record["nativeId"]:
             raise self.bucket_foreign("that this operation created is gone")
         evidence["owned"] = owned
         evidence["exists"] = owned or listed
         proved = False
-        if owned and listed and complete is not None:
-            self.stats(ids)
+        if owned and listed and record["nativeId"]:
+            self.stats(ids, record["nativeId"])
+        if owned and listed and record["complete"]:
             stored = self.policy_state()
             if stored is not None and stored != self.bucket()["policy"].encode("utf-8"):
                 raise self.bucket_identity("holds a bucket policy other than its declared one")
             proved = stored is not None
+            if proved:
+                self.markers.confirm_durable(self.bucket_record(), record)
         evidence["resource"] = {"id": self.bucket()["name"], "path": ""} if proved else {"id": "", "path": ""}
         return ready and proved
 
@@ -1801,15 +1841,6 @@ class ExportGateway(UserWorker):
     def defaulted(self, ids):
         return self.default_realm(ids) and self.default_id("zone") == ids["zone"]
 
-    def completed_user(self):
-        """The user is the object user this operation created in the gateway's zone: its completion record says so."""
-        user = self.user()
-        expected = {"owner": self.request["owner"], "fsid": self.request["fsid"], "gateway": user["gateway"], "user": user["name"],
-                    "realm": user["realm"], "zoneGroup": user["zoneGroup"], "zone": user["zone"]}
-        record = self.markers.read(self.user_record("complete"))
-        require(isinstance(record, dict) and isinstance(record.get("displayName"), str)
-                and {key: value for key, value in record.items() if key != "displayName"} == expected, "ownership")
-
 
 class ExportUserWorker(ceph_native_nfs.ExportWorker):
     """One NFS export of one object user: `fsal: {name: RGW, user_id}` at path `/` (src/pybind/mgr/nfs/export.py:899-931). On add the NFS
@@ -1830,8 +1861,8 @@ class ExportUserWorker(ceph_native_nfs.ExportWorker):
         """The user's one active S3 key pair, which the NFS manager takes as its first key; in this worker's memory only."""
         if self.pair is None:
             site = self.gateway_view()
-            site.completed_user()
-            self.pair = json.loads(site.native_pair(site.info()))
+            require(self.ids is not None, "ownership")
+            self.pair = site.completed_user_pair(self.ids)
         return self.pair
 
     def same_keys(self):
@@ -1848,6 +1879,10 @@ class ExportUserWorker(ceph_native_nfs.ExportWorker):
         self.ids = site.proved_user_zone()
         self.user_pair()
         site.default_realm(self.ids)
+        self.prove_stored_backing(info)
+
+    def prove_stored_backing(self, info):
+        """A newer export reading must not hold an S3 pair different from the one used to prove the backing user."""
         if info and not self.same_keys():
             raise self.foreign("that this operation created holds another S3 key than user " + self.export()["objectUser"]["name"])
 
@@ -1878,8 +1913,8 @@ class ExportUserWorker(ceph_native_nfs.ExportWorker):
         ids = site.foreign_check(site.listed() if site.root_present() else {kind: set() for kind in KINDS})
         if len(ids) != len(KINDS):
             return False
-        if not self.same_keys():
-            raise self.foreign("that this operation created holds another S3 key than user " + self.export()["objectUser"]["name"])
+        self.ids = ids
+        self.prove_stored_backing(info)
         if not site.defaulted(ids):
             self.blocking.append("default@realm." + site.user()["realm"])
             return False

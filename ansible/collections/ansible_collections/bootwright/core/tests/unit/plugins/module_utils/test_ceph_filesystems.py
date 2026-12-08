@@ -22,6 +22,8 @@ import pytest
 
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_evidence, ceph_native, ceph_native_resources
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_tunnel_native as tunnel_native
+
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_core as core_fixtures
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_native_services as services_fixtures
 
@@ -82,6 +84,7 @@ class World:
         self.pools = [{"pool_name": name, "pool_id": identifier, "application_metadata": {"cephfs": {}}, "options": {}}
                       for name, identifier in POOL_IDS.items()]
         self.enable_multiple = True
+        self.epoch, self.last_id = 9, 6
         self.standbys = [{"name": mds_name(host), "rank": -1, "state": "up:standby"} for host in standbys]
         self.filesystems, self.groups, self.log, self.mutations, self.umask = [], {}, [], [], 0
         self.activate = True
@@ -97,6 +100,8 @@ class World:
                   "standby_count_wanted": wanted, "flags_state": {"joinable": True, "allow_standby_replay": replay}, "info": {}, "epoch": 3}
         entry = {"mdsmap": mdsmap, "id": fscid}
         self.filesystems.append(entry)
+        self.epoch += 1
+        self.last_id = max(self.last_id, fscid)
         if metadata in POOL_IDS:
             self.pool(metadata)["application_metadata"] = {"cephfs": {"metadata": name}}
             self.pool(metadata)["options"] = {"pg_num_min": 16, "recovery_priority": 5, "pg_autoscale_bias": 4.0}
@@ -118,7 +123,7 @@ class World:
                 mdsmap["info"]["gid_" + str(4100 + len(mdsmap["info"]))] = info
 
     def dump(self):
-        return {"epoch": 9, "default_fscid": 7, "feature_flags": {"enable_multiple": self.enable_multiple, "ever_enabled_multiple": True},
+        return {"epoch": self.epoch, "default_fscid": 7, "feature_flags": {"enable_multiple": self.enable_multiple, "ever_enabled_multiple": True},
                 "standbys": [dict(item, epoch=4) for item in self.standbys], "filesystems": self.filesystems, "compat": {}}
 
     def run(self, argv, data=b"", timeout=60):
@@ -139,7 +144,7 @@ class World:
             name, metadata, data, pairs = command[2], command[3], command[4], dict(zip(command[6::2], command[7::2]))
             # 20.2.1's MON leader aborts on allow_standby_replay inside fs new (FSCommands.cc set_val looks up the uncommitted fs).
             assert command[5] == "set" and set(pairs) == {"max_mds", "standby_count_wanted"}, command
-            self.add_filesystem(name, metadata, data, fscid=7 + len(self.filesystems), max_mds=int(pairs["max_mds"]),
+            self.add_filesystem(name, metadata, data, fscid=self.last_id + 1, max_mds=int(pairs["max_mds"]),
                                 replay=False, wanted=int(pairs["standby_count_wanted"]))
             return 0, b""
         if command[:2] == ("fs", "set"):
@@ -193,6 +198,18 @@ class Markers:
         self.writes.append(name)
         self.world.mutations.append(("write", name))
 
+    def refresh(self, name, previous, value):
+        ceph_native.require(self.read(name) == previous, "ownership")
+        if previous is None:
+            self.write(name, value)
+        elif previous != value:
+            self.records[name] = value
+            self.writes.append(name)
+            self.world.mutations.append(("refresh", name))
+
+    def confirm_durable(self, name, expected):
+        ceph_native.require(self.read(name) == expected, "ownership")
+
 
 def worker(world, filesystem=None, mds_count=None, service_id="files"):
     request = cluster(mds_count)
@@ -204,8 +221,10 @@ def worker(world, filesystem=None, mds_count=None, service_id="files"):
     return tunnel_native.custody_held(ceph_native_resources.ResourceWorker(request, "node-1", run=world.run, markers=marks)), marks
 
 
-def attempt(filesystem):
-    return {"version": "ceph-filesystem-attempt-v1", "owner": OWNER, "fsid": FSID, "filesystem": filesystem}
+def attempt(filesystem, epoch=9, maximum=-1):
+    pools = {name: POOL_IDS[name] for name in [filesystem["metadataPool"]] + filesystem["dataPools"]}
+    return {"version": "ceph-filesystem-attempt-v1", "owner": OWNER, "fsid": FSID, "filesystem": filesystem,
+            "poolIDs": pools, "mapEpoch": epoch, "maxID": maximum}
 
 
 def group_attempt(group):
@@ -233,6 +252,26 @@ def test_fs_new_argv_uses_set_and_never_force():
     ready, evidence = observe(native)
     assert ready is True and evidence["resource"] == {"id": "7", "path": ""} and evidence["owned"] and evidence["exists"]
     assert native.filesystem() == {"changed": False} and effects(world) == [FS_NEW]
+
+
+@pytest.mark.parametrize("failure", ["old-id", "same-epoch", "second-pool", "max-mds", "standbys"])
+def test_filesystem_lost_reply_requires_an_advancing_map_and_the_exact_creation_shape(failure):
+    world = World()
+    native, marks = worker(world)
+    entry = world.add_filesystem("files", "cephfs-metadata", "cephfs-data")
+    bound = attempt(fs_value(), epoch=world.epoch if failure == "same-epoch" else 9, maximum=7 if failure == "old-id" else 6)
+    if failure == "second-pool":
+        entry["mdsmap"]["data_pools"].append(POOL_IDS["cephfs-extra"])
+    if failure == "max-mds":
+        entry["mdsmap"]["max_mds"] = 2
+    if failure == "standbys":
+        entry["mdsmap"]["standby_count_wanted"] = 1
+    marks.records.update({"filesystem~owner~files.json": fs_value(), "filesystem~attempt~files.json": bound})
+    with pytest.raises(ceph_native.Refusal, match="^filesystem-identity$"):
+        observe(native)
+    with pytest.raises(ceph_native.Refusal, match="^filesystem-identity$"):
+        native.filesystem()
+    assert world.mutations == [] and "filesystem~id~files.json" not in marks.records
 
 
 @pytest.mark.parametrize("replay,wanted", [(True, 1), (False, 2)])

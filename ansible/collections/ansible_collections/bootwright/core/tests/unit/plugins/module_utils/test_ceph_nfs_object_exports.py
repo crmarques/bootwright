@@ -23,6 +23,8 @@ from ansible_collections.bootwright.core.plugins.module_utils import ceph_native
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_object_gateway as gateway
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_object_users as users
 
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
+
 native_boundaries = gateway.native_boundaries
 root = users.root
 ACCESS, SECRET = users.ACCESS, users.SECRET
@@ -48,6 +50,10 @@ def export_request(**changes):
 
 def intent(request):
     return {"export": "buckets", "fsid": gateway.FSID, "native": request["nfsExport"]["native"], "owner": gateway.OWNER, "root": "", "service": "shares"}
+
+
+def witness(request, identifier=None, principal=None):
+    return {"version": "ceph-nfs-export-witness-v1", "intent": intent(request), "nativeId": identifier, "principal": principal}
 
 
 class Cluster(users.Cluster):
@@ -175,7 +181,7 @@ def test_an_export_sets_the_zone_then_the_realm_default_and_applies_without_keys
     assert gateway.words(zone_default)[1] == {"--rgw-realm": "objects", "--rgw-zone": "objects"}
     assert cluster.mutations[-1] == ("ceph", APPLY) and cluster.stdin == [ceph_native.canonical(native())]
     assert (cluster.default_realm, cluster.default_zones[cluster.default_realm]) == ids(cluster)
-    assert markers.read(ATTEMPT) == intent(cluster.request) and markers.read(IDENTITY) == {"exportId": 1, "userId": "app-writer"}
+    assert markers.read(ATTEMPT) == witness(cluster.request, 1, "app-writer") and markers.read(IDENTITY) is None
     cluster.mutations.clear()
     assert export_worker(cluster, markers).nfs_export() == {"changed": False}
     assert cluster.mutations == []
@@ -223,18 +229,25 @@ def test_with_its_realm_already_default_only_the_zone_pointer_is_set(ready):
 
 def test_an_unproved_user_or_gateway_refuses_before_any_write(ready):
     cluster, markers = ready
-    del markers.records["object-user~complete~app-writer.json"]
+    record = markers.records.pop(users.ATTEMPT)
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):
         export_worker(cluster, markers).nfs_export()
     assert cluster.mutations == [] and ATTEMPT not in markers.records
-    markers.records["object-user~complete~app-writer.json"] = {"owner": gateway.OWNER, "fsid": gateway.FSID, "gateway": "objects",
-                                                               "user": "app-writer", "displayName": "App writer", "realm": "objects",
-                                                               "zoneGroup": "objects", "zone": "objects"}
+    markers.records[users.ATTEMPT] = record
     cluster.users["app-writer"]["keys"].append({"user": "app-writer", "access_key": users.OTHER_ACCESS, "secret_key": users.OTHER_SECRET,
                                                 "active": True})
     with pytest.raises(ceph_native.Refusal, match="^object-user-identity$"):
         export_worker(cluster, markers).nfs_export()
     assert cluster.mutations == [] and ATTEMPT not in markers.records
+
+
+def test_a_reused_user_id_cannot_bind_a_new_export(ready):
+    cluster, markers = ready
+    cluster.users["app-writer"] = users.info("app-writer", "App writer", users.OTHER_ACCESS, users.OTHER_SECRET)
+    before = dict(markers.records)
+    with pytest.raises(ceph_native.Refusal, match="^object-user-identity$"):
+        export_worker(cluster, markers).nfs_export()
+    assert not cluster.mutations and markers.records == before
 
 
 def test_an_update_carries_the_users_pair_on_stdin_only_and_redacts_it(ready):
@@ -269,6 +282,30 @@ def test_an_export_holding_another_key_than_its_users_refuses(ready):
     secrets_absent(cluster, markers, caught.value.native_error)
 
 
+@pytest.mark.parametrize("updating", (False, True))
+def test_a_new_native_read_of_different_keys_stops_the_update_or_publication(ready, updating):
+    cluster, markers = ready
+    if updating:
+        export_worker(cluster, markers).nfs_export()
+        cluster.exports["/buckets"]["access_type"] = "RO"
+        cluster.mutations.clear()
+    worker = export_worker(cluster, markers)
+    original, reads = worker.info, []
+
+    def drift():
+        reads.append(None)
+        if len(reads) == (2 if updating else 3):
+            cluster.exports["/buckets"]["fsal"]["secret_access_key"] = users.OTHER_SECRET
+        return original()
+
+    worker.info = drift
+    with pytest.raises(ceph_native.NativeFailure, match="^nfs-export-foreign$") as caught:
+        worker.nfs_export()
+    assert cluster.mutations.count(("ceph", APPLY)) == (0 if updating else 1)
+    assert markers.read(ATTEMPT) == (witness(cluster.request, 1, "app-writer") if updating else witness(cluster.request))
+    secrets_absent(cluster, markers, caught.value.native_error)
+
+
 def test_observation_proves_the_defaults_and_reads_only(ready):
     cluster, markers = ready
     proved, unused, evidence = observe(cluster, markers)
@@ -293,18 +330,18 @@ def test_observation_proves_the_defaults_and_reads_only(ready):
 
 def test_a_lost_reply_is_adopted_under_the_attempt_record(ready):
     cluster, markers = ready
-    markers.write(ATTEMPT, intent(cluster.request))
+    markers.write(ATTEMPT, witness(cluster.request))
     realm, zone = ids(cluster)
     cluster.default_realm, cluster.default_zones[realm] = realm, zone
     cluster.exports["/buckets"] = dict(native(), export_id=7, cluster_id="shares",
                                        fsal={"name": "RGW", "user_id": "app-writer", "access_key_id": ACCESS, "secret_access_key": SECRET})
     assert export_worker(cluster, markers).nfs_export() == {"changed": True}
-    assert cluster.mutations == [] and markers.read(IDENTITY) == {"exportId": 7, "userId": "app-writer"}
+    assert cluster.mutations == [] and markers.read(ATTEMPT) == witness(cluster.request, 7, "app-writer")
 
 
 def test_an_export_of_another_user_at_the_pseudo_path_is_foreign(ready):
     cluster, markers = ready
-    markers.write(ATTEMPT, intent(cluster.request))
+    markers.write(ATTEMPT, witness(cluster.request))
     cluster.exports["/buckets"] = dict(native(), export_id=7, cluster_id="shares",
                                        fsal={"name": "RGW", "user_id": "other", "access_key_id": ACCESS, "secret_access_key": SECRET})
     with pytest.raises(ceph_native.NativeFailure, match="^nfs-export-foreign$"):

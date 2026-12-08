@@ -118,6 +118,41 @@ func dispatch(t *testing.T, row dispatchRow) (dispatchAnswer, string) {
 		state: q.State, reason: q.Reason, refusal: q.Refusal.Code, probeStop: stopOf(probeErr), refused: q.Refused, repeats: q.Repeats}, string(result.Evidence)
 }
 
+func TestACreationWitnessDoesNotAuthorizeAnUnqualifiedOnlineInverse(t *testing.T) {
+	t.Parallel()
+	export := plannedExport(t, exportCatalog(3, withShares, subvolumeExport(exportNative())))
+	for _, resource := range []struct {
+		kind          api.Kind
+		object, block string
+		request       Request
+		observed      ResourceEvidence
+	}{
+		{api.CephRBDImage, "disk", "ceph-rbd-disk", rbdRequest(), ResourceEvidence{ID: "d35ed01706a0"}},
+		{api.CephSubvolume, "docs", "ceph-subvolume-docs", frozenSubvolume(), ResourceEvidence{ID: "0f8fad5b-d9cb-469f-a165-70867728950e", Path: "/volumes/_nogroup/docs/0f8fad5b-d9cb-469f-a165-70867728950e"}},
+		{api.CephNFSExport, "docs", NFSExportBlockID("docs"), export, ResourceEvidence{ID: "1", Path: export.NFSExport.Native.Pseudo}},
+		{api.CephObjectUser, "app-writer", ObjectUserBlockID("app-writer"), userRuntime(), ResourceEvidence{ID: "app-writer"}},
+		{api.CephObjectBucket, "app-data", ObjectBucketBlockID("app-data"), bucketRuntime(), ResourceEvidence{ID: "app-data"}},
+	} {
+		t.Run(string(resource.kind), func(t *testing.T) {
+			r := resource.request
+			r.Owner, r.FSID = "", ""
+			e := executionFor(t, r)
+			e.Block.ID, e.Block.Kind, e.Block.Object = resource.block, string(resource.kind), resource.object
+			e.Operation = "remove-later"
+			r.Owner, r.FSID = e.ApplyOperation, FSIDFor(e.ApplyOperation, r.Cluster)
+			ready := readyEvidence(r)
+			ready.Request, ready.Resource = e.Block.RequestDigest, resource.observed
+			e.PreviousEvidence = evidenceBytes(t, ready)
+			runner := &recordingRunner{}
+			answer, recorded := dispatch(t, dispatchRow{New(resource.kind, runner), e})
+			if answer.destroyStop != cephHostsSurvive.Code || answer.observeStop != cephHostsSurvive.Code || !answer.refused ||
+				answer.refusal != cephHostsSurvive.Code || runner.calls != 0 || recorded != "" {
+				t.Fatalf("an unqualified online inverse reached its runner or recorded removed evidence: %+v, calls=%d", answer, runner.calls)
+			}
+		})
+	}
+}
+
 // Every Ceph removal type (the core, SMB, sign-on, consumer and replication)
 // answers the same situation through one dispatch: each kept, retired,
 // surviving and physical step ends with one outcome and one stop whatever its

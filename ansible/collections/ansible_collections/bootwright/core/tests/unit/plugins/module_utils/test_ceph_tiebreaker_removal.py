@@ -176,17 +176,25 @@ def tiebreaker(tmp_path, monkeypatch):
 
     for relative in ("home/operator", "home/operator/.ssh", "home/operator/.ssh/authorized_keys"):
         own(os.path.join(root, relative))
-    auth = os.stat(os.path.join(root, "etc/ceph/podman-auth.json"))
-    metadata = {"dev": auth.st_dev, "inode": auth.st_ino, "uid": 0, "gid": 0, "mode": 0o600, "mtimeNS": auth.st_mtime_ns}
+    metadata = auth_metadata(os.path.join(root, "etc/ceph/podman-auth.json"))
     host = Host(root, value, None)
     intent = host.registry_intent()
     records = {"cluster~owner.json": ceph_native.marker_identity(value), "ssh~authorization.json": {"uid": UID, "home": "/home/operator", "line": line},
                "ssh~policy.json": {"name": policy_name(value), "sha256": hashlib.sha256(policy).hexdigest()},
-               "registry~intent.json": intent, "registry~pending.json": {"intent": intent, "metadata": metadata},
-               "registry~file.json": {"intent": intent, "metadata": dict(metadata, ctimeNS=auth.st_ctime_ns)}}
+               "registry~intent.json": intent, "registry~pending.json": {"intent": intent, "metadata": ceph_native.registry_pending_metadata(metadata)},
+               "registry~file.json": {"intent": intent, "metadata": metadata}}
     host.markers = Markers(records)
     host.own = own
     return host
+
+
+def auth_metadata(path):
+    parent = os.open(os.path.dirname(path), os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with os.fdopen(os.open(os.path.basename(path), os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent), "rb") as handle:
+            return ceph_native.registry_metadata(handle.fileno(), parent)
+    finally:
+        os.close(parent)
 
 
 def tree(root):
@@ -665,8 +673,7 @@ def test_a_rotation_an_interrupted_rebind_left_is_removed_with_the_tiebreaker_cr
     root, intent = tiebreaker.root, tiebreaker.registry_intent()
     stage = os.path.join(root, "etc/ceph", intent["anchor"] + "-rotation")
     write(stage, b'{"auths":{}}\n', 0o600)
-    info = os.stat(stage)
-    metadata = {"dev": info.st_dev, "inode": info.st_ino, "uid": 0, "gid": 0, "mode": 0o600, "mtimeNS": info.st_mtime_ns}
+    metadata = ceph_native.registry_pending_metadata(auth_metadata(stage))
     tiebreaker.markers.records["registry~rotating~1.json"] = {"intent": intent, "metadata": metadata}
     if renamed:
         os.rename(stage, os.path.join(root, "etc/ceph/podman-auth.json"))

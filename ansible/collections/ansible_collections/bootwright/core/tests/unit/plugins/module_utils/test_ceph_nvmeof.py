@@ -68,11 +68,10 @@ def world(nvme_request, monkeypatch):
     for suffix in ("attempt", "complete"):
         native.markers.records["service~" + suffix + "~nvmeof.config.group.json"] = copy.deepcopy(held)
     image = frozen["namespaces"][0]["image"]
-    image_info = {"id": "image-native-id", "size": image["sizeBytes"], "format": 2, "features": ["layering"]}
+    image_info = {"id": "abcd12", "size": image["sizeBytes"], "format": 2, "features": ["layering"]}
     native.markers.records["rbd~owner~image.json"] = image
     native.markers.records["rbd~attempt~image.json"] = {
-        "version": "ceph-rbd-image-attempt-v1", "owner": nvme_request["owner"], "fsid": nvme_request["fsid"], "rbd": image}
-    native.markers.records["rbd~id~image.json"] = {"id": "image-native-id"}
+        "version": "ceph-rbd-image-attempt-v1", "owner": nvme_request["owner"], "fsid": nvme_request["fsid"], "rbd": image, "nativeId": image_info["id"]}
     native.service_specs = lambda **kwargs: {"nvmeof.config.group": service}
     native.owned_pool = lambda pool: None
     native.rbd_names = lambda pool: ["image"]

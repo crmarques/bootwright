@@ -37,6 +37,9 @@ class Markers:
     def read(self, name):
         return copy.deepcopy(self.records.get(name))
 
+    def confirm_durable(self, name, expected):
+        assert self.read(name) == expected
+
     def write(self, name, value):
         self.before(name, value)
         ceph_native.require(name not in self.records or self.records[name] == value, "ownership")
@@ -124,10 +127,11 @@ def client(tmp_path, monkeypatch, request):
     path = NOGROUP_PATH if arm == "subvolume-nogroup" else SUBVOLUME_PATH
     getpath = ["fs", "subvolume", "getpath", "files", "docs"] + (["--group_name", group] if group else [])
     if not isinstance(arm, list):
+        subvolume = {"name": "docs", "filesystem": "files", "group": group, "pool": "fs-data", "mode": "755", "uid": 0, "gid": 0, "sizeBytes": 0}
+        attempt = {"version": "ceph-subvolume-attempt-v1", "owner": request["owner"], "fsid": request["fsid"],
+                   "subvolume": subvolume, "nativeId": path.rsplit("/", 1)[1]}
         markers.records.update({"filesystem~owner~files.json": {"name": "files"}, "filesystem~id~files.json": {"id": 1},
-                                "subvolume~owner~docs.json": {"name": "docs", "filesystem": "files", "group": group, "pool": "fs-data", "mode": "755", "uid": 0,
-                                                              "gid": 0, "sizeBytes": 0},
-                                "subvolume~path~docs.json": {"path": path}})
+                                "subvolume~owner~docs.json": subvolume, "subvolume~attempt~docs.json": attempt})
     key = base64.b64encode(b"synthetic-original-client-secret").decode("ascii")
     state = SimpleNamespace(auth=None, key=key, generated=0, added=0, calls=[], lose_add=False, fail_generation=False,
                             pool_id=4, data_pools=native_pools[1:], fsid=request["fsid"], generation_hook=lambda: None, add_hook=lambda: None,
@@ -600,7 +604,7 @@ def foreign_path(client):
 
 
 def foreign_marker(client):
-    client.markers.records["subvolume~path~docs.json"] = {"path": "/volumes/csi/docs/1f8fad5b-d9cb-469f-a165-70867728950e"}
+    client.markers.records["subvolume~attempt~docs.json"]["nativeId"] = "1f8fad5b-d9cb-469f-a165-70867728950e"
 
 
 def missing_subvolume(client):

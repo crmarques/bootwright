@@ -28,7 +28,7 @@ import sys
 import time
 import uuid
 
-from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, held_directory, private_files, registry_auth
+from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, file_identity, held_directory, private_files, registry_auth
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 
 MAX_INPUT = 2 * 1024 * 1024
@@ -375,21 +375,26 @@ def registry_scope(request, data):
         raise Refusal("registry-ownership") from None
 
 
-def registry_metadata(info, pending=False):
+def registry_metadata(descriptor, parent, pending=False, source=None):
     """Non-secret descriptor custody. Never journal material or its digest."""
-    result = {"dev": info.st_dev, "inode": info.st_ino, "uid": info.st_uid, "gid": info.st_gid,
-              "mode": stat.S_IMODE(info.st_mode), "mtimeNS": info.st_mtime_ns}
+    info = os.fstat(descriptor)
+    try:
+        result = file_identity.snapshot(descriptor, parent, source)
+    except (OSError, file_identity.Refused):
+        raise Refusal("registry-ownership") from None
+    result.update(uid=info.st_uid, gid=info.st_gid, mode=stat.S_IMODE(info.st_mode), mtimeNS=info.st_mtime_ns)
     if not pending:
         result["ctimeNS"] = info.st_ctime_ns
     return result
 
 
 def registry_metadata_record(value, pending=False):
-    fields = {"dev", "inode", "uid", "gid", "mode", "mtimeNS"}
+    fields = {"birth", "inode", "uid", "gid", "mode", "mtimeNS"}
     if not pending:
         fields.add("ctimeNS")
-    require(isinstance(value, dict) and set(value) == fields and all(type(item) is int for item in value.values()), "registry-ownership")
-    require(0 <= value["dev"] < 1 << 64 and 0 < value["inode"] < 1 << 64 and value["uid"] == value["gid"] == 0 and value["mode"] == 0o600, "registry-ownership")
+    require(isinstance(value, dict) and set(value) == fields and all(type(item) is int for key, item in value.items() if key != "birth"), "registry-ownership")
+    require(file_identity.valid({"inode": value["inode"], "birth": value["birth"]}) and value["uid"] == value["gid"] == 0
+            and value["mode"] == 0o600, "registry-ownership")
     require(0 <= value["mtimeNS"] < 1 << 63 and (pending or 0 <= value["ctimeNS"] < 1 << 63), "registry-ownership")
 
 
@@ -438,12 +443,19 @@ def registry_read(directory, name, expected, pending=False, links=(1,)):
                 "registry-ownership")
         # A bound path can be replaced. Prove descriptor custody before any
         # content read, including a replacement containing matching bytes.
-        require(registry_metadata(info, pending=pending) == expected, "registry-ownership")
+        source = expected["birth"][0]
+        proof = registry_metadata(fd, directory, source=source)
+        require((registry_pending_metadata(proof) if pending else proof) == expected, "registry-ownership")
         require(0 < info.st_size <= MAX_REGISTRY, "registry-ownership")
         content = handle.read(MAX_REGISTRY + 1)
         after = os.fstat(handle.fileno())
-        require(len(content) == info.st_size and registry_metadata(info) == registry_metadata(after) and info.st_nlink == after.st_nlink, "registry-ownership")
-        return info, content
+        require(len(content) == info.st_size and proof == registry_metadata(fd, directory, source=source)
+                and info.st_nlink == after.st_nlink, "registry-ownership")
+        return proof, content
+
+
+def registry_pending_metadata(proof):
+    return {key: value for key, value in proof.items() if key != "ctimeNS"}
 
 
 def store_bound(value):
@@ -1313,6 +1325,36 @@ class Markers:
                         require(self.read(name) == value, "ownership")
             os.fsync(directory)
 
+    def refresh(self, name, previous, value):
+        """Replace an owned work record only under its native resource's exclusive claim."""
+        if previous is None:
+            self.write(name, value)
+            return
+        with self.bound_record(name, previous) as directory:
+            if canonical(value) != canonical(previous):
+                from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish
+                atomic_publish.publish(directory, name, canonical(value), 0o600)
+            else:
+                os.fsync(directory)
+
+    @contextlib.contextmanager
+    def bound_record(self, name, expected):
+        with held(self.path, "ownership", prove=True) as directory:
+            try:
+                observed = private_files.read(name, MAX_INPUT, dir_fd=directory)
+            except (OSError, private_files.Refused):
+                raise Refusal("ownership") from None
+            require(observed == canonical(expected), "ownership")
+            yield directory
+
+    def confirm_durable(self, name, expected):
+        """Confirm an immutable marker before declaring completed from observation; change no entries."""
+        with self.bound_record(name, expected) as directory:
+            try:
+                os.fsync(directory)
+            except OSError:
+                raise Refusal("ownership") from None
+
 
 class Custody:
     """Retained private material: a reservation record, one exclusive root-only 0600 file, then its identity record."""
@@ -1883,19 +1925,26 @@ class Worker:
         scope = self.recovery_scope()
         require(canonical(self.markers.read(journal_key("bootstrap", "attempt"))) == canonical(scope), "ownership")
         staging.prove_seed_daemons(self.request, self.daemons())
-        self.bootstrap_outputs(tighten=self.markers.read(journal_key("bootstrap", "output-source")) is None)
-        with contextlib.ExitStack() as stack:
+        previous = self.markers.read(journal_key("bootstrap", "output-source"))
+        if previous is not None:
+            require(isinstance(previous, dict) and canonical(previous.get("scope")) == canonical(scope)
+                    and isinstance(previous.get("files"), dict) and set(previous["files"]) == {"config", "keyring"}, "ownership")
+            for value in previous["files"].values():
+                custody.valid_metadata(value, uid=custody.ROOT_UID, durable=True)
+        self.bootstrap_outputs(tighten=previous is None)
+        with custody.directory(self.markers.path) as parent, contextlib.ExitStack() as stack:
             handles = {name: stack.enter_context(self.native_source(path, root_only=True)) for name, path in self.bootstrap_sources().items()}
-            files = {name: custody.metadata(os.fstat(handle.fileno())) for name, handle in handles.items()}
+            files = {name: custody.durable_metadata(handle.fileno(), parent, expected=None if previous is None else previous["files"][name])
+                     for name, handle in handles.items()}
             for value in files.values():
-                custody.valid_metadata(value, uid=custody.ROOT_UID)
+                custody.valid_metadata(value, uid=custody.ROOT_UID, durable=True)
             record = {"scope": scope, "files": files}
-            previous = self.markers.read(journal_key("bootstrap", "output-source"))
             require(previous is None or canonical(previous) == canonical(record), "ownership")
             self.markers.write(journal_key("bootstrap", "output-source"), record)
             material = {name: handle.read(MAX_INPUT + 1) for name, handle in handles.items()}
             for name, handle in handles.items():
-                require(custody.metadata(os.fstat(handle.fileno())) == files[name] and len(material[name]) == files[name]["size"], "ownership")
+                custody.prove(handle, files[name], uid=custody.ROOT_UID, parent=parent)
+                require(len(material[name]) == files[name]["size"], "ownership")
             custody.retain(self.markers, "bootstrap-original", scope, material)
 
     @contextlib.contextmanager
@@ -1907,18 +1956,21 @@ class Worker:
         require(isinstance(source["files"], dict) and set(source["files"]) == {"config", "keyring"}, "ownership")
         # The wrapped context closes its descriptors on any exit; the proof after the yield is deliberately success-only.
         # pylint: disable-next=contextmanager-generator-missing-cleanup
-        with custody.hold(self.markers, "bootstrap-original", scope) as (unused, material), contextlib.ExitStack() as stack:
+        with contextlib.ExitStack() as stack:
+            material = stack.enter_context(custody.hold(self.markers, "bootstrap-original", scope))[1]
+            parent = stack.enter_context(custody.directory(self.markers.path))
             handles = {}
             for name, path in self.bootstrap_sources().items():
                 handle = stack.enter_context(self.native_source(path, root_only=True))
-                custody.prove(handle, source["files"][name], uid=custody.ROOT_UID)
+                custody.prove(handle, source["files"][name], uid=custody.ROOT_UID, parent=parent)
                 require(handle.read(MAX_INPUT + 1) == material[name], "ownership")
-                custody.prove(handle, source["files"][name], uid=custody.ROOT_UID)
+                custody.prove(handle, source["files"][name], uid=custody.ROOT_UID, parent=parent)
                 handles[name] = handle
             yield material
             for name, handle in handles.items():
-                custody.prove(handle, source["files"][name], uid=custody.ROOT_UID)
-                require(custody.metadata(os.stat(self.bootstrap_sources()[name], follow_symlinks=False)) == source["files"][name], "ownership")
+                proved = custody.prove(handle, source["files"][name], uid=custody.ROOT_UID, parent=parent)
+                named = os.stat(os.path.basename(self.bootstrap_sources()[name]), dir_fd=parent, follow_symlinks=False)
+                require(custody.metadata(named) == custody.metadata(proved), "ownership")
                 handle.seek(0)
                 require(handle.read(MAX_INPUT + 1) == material[name], "ownership")
 
