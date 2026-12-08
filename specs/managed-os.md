@@ -748,7 +748,7 @@ and unregisters its consumer over the pinned fleet connection. It retains a
 foreign registration. A different or missing marker leaves no consumer of this
 installation to remove. An unreachable guest refuses `registration-unreachable`
 before withdrawal. `skip` never reads the guest, though its row still starts
-and returns it ([B2347](milestones/m1.md#b2347)). Once guest cleanup and
+and returns it unproved ([B2347](milestones/m1.md#b2347)). Once guest cleanup and
 withdrawal are proved, the removal records its release receipt. A retry with
 that receipt makes no guest visit.
 

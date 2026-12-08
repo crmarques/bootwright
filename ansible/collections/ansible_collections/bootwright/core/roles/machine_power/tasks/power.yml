@@ -219,6 +219,32 @@
     and ((bootwright_machine_power_values.pinnedUUIDBase64 | default('') | length > 0)
     or (bootwright_machine_power_values.pinnedSerialBase64 | default('') | length > 0))
 
+# A lifecycle start of a Machine found off boots its installed guest, never the
+# installer media an interrupted installation left inserted: it ejects whatever
+# the device presents first, then reads the device again.
+- name: Eject the media a Machine found off presents before its lifecycle start
+  ansible.builtin.include_tasks: eject.yml
+  when:
+    - machine_power_check_boot_media | bool
+    - machine_power_before.power | default('') == 'Off'
+    - machine_power_before.media_state | default('unknown') != 'none'
+
+- name: Read the media again after the eject
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: state_read
+  vars:
+    bootwright_machine_arm: '{{ bootwright_machine_power_request.arm }}'
+    bootwright_machine_port: >-
+      {{ machine_power_access | combine({'media': true}) }}
+  when: machine_power_ejected is defined
+
+- name: Retain the answer read after the eject
+  ansible.builtin.set_fact:
+    machine_power_before: "{{ substrate_machine_port_result }}"
+  no_log: true
+  when: machine_power_ejected is defined
+
 - name: Prove a lifecycle power request can safely use the installed guest
   ansible.builtin.assert:
     that:
@@ -227,7 +253,9 @@
         or machine_power_before.media_state | default('unknown') == 'none'
     fail_msg: >-
       Machine/{{ bootwright_machine_power_request.identity.object }} did not prove
-      a stable power state and an empty media device for a new boot.
+      a stable power state and, after an eject, an empty media device for a boot
+      of its installed guest; eject its media with bootwright machine media eject
+      and repeat the command.
     quiet: true
   when: bootwright_machine_power_values.lifecyclePower | default(false) | bool
 

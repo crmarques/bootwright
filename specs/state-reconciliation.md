@@ -5247,7 +5247,10 @@ needs it on; a Machine is left as found on every exit (OD55, D306).
   operation area's root record (`operationstore.PowerIntentsVersion`) under
   the recording boundary, and only once that intent is durable is it started
   through its registered power path with its own block's binding. A Machine a
-  staged destroy keeps running is started with no intent and left on. An
+  staged destroy keeps running is started with no intent and left on. A
+  managed-OS Machine read off first has its media ejected and read empty, so
+  an interrupted installation's installer never boots
+  (`test_the_eject_and_the_second_read_precede_the_empty_device_proof`). An
   unproved reading refuses `destroy.in-use`; a start that fails refuses
   `lifecycle.start-power` and leaves the intent for the put-back.
 - When no running step holds a Machine and no selected unfinished step of the
