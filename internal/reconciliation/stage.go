@@ -34,11 +34,8 @@ func ValidFloor(value Stage) bool { return slices.Contains(Floors(), value) }
 
 var objectSeedPattern = regexp.MustCompile(`^[A-Z][A-Za-z0-9]{0,62}/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$`)
 
-// ValidObjectSeed reports whether value names one object as Kind/name, the
-// form a staged destroy's object seed takes.
 func ValidObjectSeed(value string) bool { return objectSeedPattern.MatchString(value) }
 
-// ObjectSeedOf is the object seed a block's frozen object takes.
 func ObjectSeedOf(block BlockDefinition) string { return block.Kind + "/" + block.Object }
 
 func NarrowsToClusters(floor Stage) bool {

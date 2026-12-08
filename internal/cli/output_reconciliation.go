@@ -231,11 +231,7 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 		closing = append(closing, field{Label: "Starts and stops again", Value: line})
 	}
 	if scope := result.Scope; scope != nil {
-		if len(scope.Objects) != 0 {
-			closing = append(closing, field{Label: "Objects", Value: strings.Join(scope.Objects, ", ") + " and everything built on them"})
-		} else {
-			closing = append(closing, field{Label: "Floor", Value: scope.Floor + " and every stage built on it"})
-		}
+		closing = append(closing, seedField(scope))
 		if len(scope.Clusters) != 0 {
 			closing = append(closing, field{Label: "Clusters", Value: strings.Join(scope.Clusters, ", ")})
 		}
@@ -542,6 +538,13 @@ func blockStatusToken(state string) string {
 		return "[UNKNOWN]"
 	}
 	return "[FAIL]"
+}
+
+func seedField(scope *lifecycle.StagedScope) field {
+	if len(scope.Objects) != 0 {
+		return field{Label: "Objects", Value: strings.Join(scope.Objects, ", ") + " and everything built on them"}
+	}
+	return field{Label: "Floor", Value: scope.Floor + " and every stage built on it"}
 }
 
 func seedName(floor string, clusters, objects []string) string {

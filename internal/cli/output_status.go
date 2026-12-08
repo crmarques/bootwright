@@ -387,12 +387,7 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 			AnotherBuild: summary.AnotherBuild, Blocks: blocks, Logs: displayLines(summary.Logs), Live: displayLive(summary.Live),
 			Finalization: escapeDisplayLine(summary.Finalization), Restore: displayRestore(summary.Restore),
 		}
-		if summary.Floor != "" || len(summary.Objects) != 0 {
-			out.Lifecycle.Stage = &statusStage{Floor: escapeDisplayLine(summary.Floor), Clusters: displayLines(summary.Clusters), TakenBack: displayLines(summary.TakenBack)}
-			if len(summary.Objects) != 0 {
-				out.Lifecycle.Stage.Objects = displayLines(summary.Objects)
-			}
-		}
+		out.Lifecycle.Stage = displayStage(summary.Floor, summary.Clusters, summary.Objects, summary.TakenBack)
 		for _, entry := range summary.Lineage {
 			out.Lifecycle.Lineage = append(out.Lifecycle.Lineage, statusLineage{
 				Operation: escapeDisplayLine(entry.Operation), Verb: escapeDisplayLine(entry.Verb), State: escapeDisplayLine(entry.State),
@@ -619,6 +614,17 @@ func writeStatusMachines(text *display, machines []lifecycle.MachineSummary) {
 // writeStatusLifecycle adds what JSON leaves out: the build that registered
 // the operation, which a removal is planned from and a refusal names as its
 // remedy, and the host directory of its logs.
+func displayStage(floor string, clusters, objects, takenBack []string) *statusStage {
+	if floor == "" && len(objects) == 0 {
+		return nil
+	}
+	stage := &statusStage{Floor: escapeDisplayLine(floor), Clusters: displayLines(clusters), TakenBack: displayLines(takenBack)}
+	if len(objects) != 0 {
+		stage.Objects = displayLines(objects)
+	}
+	return stage
+}
+
 func writeStatusLifecycle(text *display, result *lifecycle.StatusResult) {
 	summary := result.Lifecycle
 	if summary == nil {
