@@ -5246,19 +5246,27 @@ again. A power reading supplies neither ownership nor authority to erase.
 An apply freezes, on each block, its host column (`hosts`): one row per
 Machine the step reaches, as the [staged destroy](#staged-destroy) defines
 reach, marked `placed` when the step lands on it, with its apply power need:
-`off` on every Machine of a step whose capability declares `off` entry power
-and on the Machine a step realizes; `on` on every managed Machine (one a
-block of the plan realizes) of a step that declares `running`; `none`
-otherwise, so a provided Machine is never a start target. The freeze reads the
-plan the step's dependencies resolve in: the frozen plan, or the merged
-lineage of an addition or a restore. The column is part of the plan bytes
-and its digest, and no request comparison reads it. The kept-host proof reads
+`off` on the Machine a step realizes and, for a step whose capability
+declares `off` entry power, on each Machine it boots (its own host and the
+hosts its dependencies' own steps name, never one reached through a
+cluster-stage dependency); `on` on every managed Machine (one a block of
+the plan realizes) of a step that declares `running`; `none` otherwise, so
+a provided Machine is never a start target and a step that powers its own
+Machines starts none. The freeze reads the plan the step's
+dependencies resolve in: the frozen plan, the merged lineage of an addition or
+a restore, or, for a continuation that merges a fresh dependency into a
+pending step, the merged order, which freezes that step's column again. The
+column is part of the plan bytes and its digest; no request comparison and
+no inert-update proof reads it. The kept-host proof reads
 `placed` rows; the restore's proof-off set reads every row; the start set and
 `powersOn` read `on` rows; the fresh apply's entry set stays every realizing
 Machine step. A frozen apply block without a column refuses
 `engine.other-build`. Held by
 `TestEveryApplyColumnEqualsTodaysPlacementAndReach`,
-`TestEveryMachineBlockDeclaresOffOnItselfInItsApplyColumn`.
+`TestEveryMachineBlockDeclaresOffOnItselfInItsApplyColumn`,
+`TestANestedStepNeedsOnlyItsBootHostsOff`,
+`TestAMergedContinuationFreezesTheColumnOfAStepWhoseEdgesMerged`,
+`TestAColumnAloneNeverUnprovesAnInertUpdate`.
 
 #### Removal power column
 

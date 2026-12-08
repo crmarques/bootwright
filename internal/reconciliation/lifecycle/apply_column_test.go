@@ -7,6 +7,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 // Each row states its need: a Machine step needs its own Machine off, a
@@ -47,5 +48,56 @@ func TestAFrozenApplyBlockWithoutItsColumnRefusesAsAnotherBuild(t *testing.T) {
 		if _, err := read(addon); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != engineOtherBuild.Code {
 			t.Errorf("the %s of a block without its column returned %v", name, err)
 		}
+	}
+}
+
+// A continuation that merges a fresh dependency into a pending step freezes
+// that step's column again over the merged order, so the sign-on that now
+// waits for the installation reaches its nodes; a step whose edges did not
+// merge keeps its frozen column.
+func TestAMergedContinuationFreezesTheColumnOfAStepWhoseEdgesMerged(t *testing.T) {
+	t.Parallel()
+	service, frozen := reachFixture(capability.EntryRunning, capability.EntryRunning, false)
+	fresh := frozen
+	fresh.Blocks = slices.Clone(frozen.Blocks)
+	states := reconciliation.BlockStates{}
+	for index, block := range fresh.Blocks {
+		if block.ID == "signon" {
+			fresh.Blocks[index].Dependencies = []string{"ceph-host", "install"}
+			continue
+		}
+		states[block.ID] = reconciliation.BlockDone
+	}
+	operation := operationstore.Operation{ID: "op", Verb: reconciliation.Apply, State: reconciliation.OperationFailed}
+	proof := service.mergedContinuation(nil, operation, frozen, fresh, states)
+	if !proof.proved || proof.edges == nil {
+		t.Fatalf("the merged continuation did not prove: %+v", diagnostics.Of(proof.refusal))
+	}
+	signon, _ := proof.edges.Block("signon")
+	if started, err := startedFor(signon); err != nil || !slices.Equal(started, []string{"ceph-1", "node-a", "node-b"}) {
+		t.Fatalf("the merged sign-on starts %v (%v)", started, err)
+	}
+	addon, _ := proof.edges.Block("addon")
+	before, _ := frozen.Block("addon")
+	if !slices.Equal(*addon.Hosts, *before.Hosts) {
+		t.Fatalf("the unmerged add-on moved its column from %v to %v", *before.Hosts, *addon.Hosts)
+	}
+}
+
+// A lineage freezes each member's column over its own lineage, so a fresh
+// plan of the same steps may freeze another column: an input that changes
+// no step is still inert.
+func TestAColumnAloneNeverUnprovesAnInertUpdate(t *testing.T) {
+	t.Parallel()
+	_, held := reachFixture(capability.EntryRunning, capability.EntryRunning, false)
+	fresh := held
+	fresh.Blocks = slices.Clone(held.Blocks)
+	for index, block := range fresh.Blocks {
+		if block.ID == "addon" {
+			fresh.Blocks[index].Hosts = &[]reconciliation.ApplyHost{{Machine: "node-a", Power: reconciliation.PowerNone, Placed: true}}
+		}
+	}
+	if claim := admitInert(held, fresh); claim != claimInert {
+		t.Fatalf("a column alone makes the update %q", claim)
 	}
 }

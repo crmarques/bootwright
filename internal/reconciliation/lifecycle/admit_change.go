@@ -129,15 +129,23 @@ func inertFields(deltas ...desiredstate.FieldDelta) bool {
 }
 
 func admitInert(held, fresh reconciliation.Plan) changeClaim {
-	left, err := held.Digest()
+	left, err := withoutColumns(held).Digest()
 	if err != nil {
 		return ""
 	}
-	right, err := fresh.Digest()
+	right, err := withoutColumns(fresh).Digest()
 	if err != nil || left != right {
 		return ""
 	}
 	return claimInert
+}
+
+func withoutColumns(plan reconciliation.Plan) reconciliation.Plan {
+	plan.Blocks = slices.Clone(plan.Blocks)
+	for index := range plan.Blocks {
+		plan.Blocks[index].Hosts = nil
+	}
+	return plan
 }
 
 func (a changeAdmission) released() []string {

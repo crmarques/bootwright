@@ -375,9 +375,11 @@ func TestAFortyEightNodePhysicalRemovalFitsItsHostColumnInOnePlan(t *testing.T) 
 }
 
 // Every corpus apply block carries its host column: a realizing Machine step
-// needs its own Machine off, a step that declares off entry power needs each
-// Machine it reaches off, a running step never needs one off, and only a
-// Machine a step of the plan realizes is ever an on target.
+// needs its own Machine off, a step that declares off entry power needs off
+// only Machines it boots (its own Machine, one its groups name or one a
+// Machine step it depends on realizes), a running
+// step never needs one off, and only a Machine a step of the plan realizes is
+// ever an on target.
 func TestEveryMachineBlockDeclaresOffOnItselfInItsApplyColumn(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
@@ -396,10 +398,19 @@ func TestEveryMachineBlockDeclaresOffOnItselfInItsApplyColumn(t *testing.T) {
 			}
 			bound, _ := resolver.Resolve(block.Kind, block.Implementation)
 			entry := bound.Contract().EntryPower
+			boots := []string{block.Object}
+			for _, group := range block.Groups {
+				boots = append(boots, group.Machines...)
+			}
+			for _, id := range block.Dependencies {
+				if dependency, found := input.plan.Plan.Block(id); found && dependency.Kind == "Machine" {
+					boots = append(boots, dependency.Object)
+				}
+			}
 			for _, row := range *block.Hosts {
 				switch {
-				case entry == capability.EntryOff && row.Power != reconciliation.PowerOff:
-					t.Errorf("%s: the off step %s needs Machine/%s %s", input.name, block.ID, row.Machine, row.Power)
+				case row.Power == reconciliation.PowerOff && !slices.Contains(boots, row.Machine):
+					t.Errorf("%s: the step %s needs Machine/%s off, which it does not boot", input.name, block.ID, row.Machine)
 				case entry == capability.EntryRunning && row.Power == reconciliation.PowerOff:
 					t.Errorf("%s: the running step %s needs Machine/%s off", input.name, block.ID, row.Machine)
 				case row.Power == reconciliation.PowerOn && !managed[row.Machine]:
@@ -418,5 +429,43 @@ func TestEveryMachineBlockDeclaresOffOnItselfInItsApplyColumn(t *testing.T) {
 	}
 	if realized == 0 || started == 0 {
 		t.Fatalf("the corpus holds %d realizing steps and %d on needs", realized, started)
+	}
+}
+
+// A step that boots its own Machines needs only those off: a child Machine
+// and the child cluster's installation on lab-kubevirt-nested need the
+// child Machines off and never the hosting cluster's nodes, which run the
+// child virtual machines.
+func TestANestedStepNeedsOnlyItsBootHostsOff(t *testing.T) {
+	t.Parallel()
+	checked := 0
+	for _, input := range plannedCorpus(t) {
+		if input.name != "lab-kubevirt-nested" {
+			continue
+		}
+		hosting := []string{"host-01", "host-02", "host-03"}
+		for id, booted := range map[string][]string{
+			"machine-child-01":      {"child-01"},
+			"machine-child-02":      {"child-02"},
+			"machine-child-03":      {"child-03"},
+			"cluster-install-child": {"child-01", "child-02", "child-03"},
+		} {
+			block, found := input.plan.Plan.Block(id)
+			if !found || block.Hosts == nil {
+				t.Fatalf("the nested plan holds no frozen %s", id)
+			}
+			checked++
+			for _, row := range *block.Hosts {
+				switch {
+				case slices.Contains(booted, row.Machine) && row.Power != reconciliation.PowerOff:
+					t.Errorf("%s needs its boot host %s %s", id, row.Machine, row.Power)
+				case slices.Contains(hosting, row.Machine) && row.Power == reconciliation.PowerOff:
+					t.Errorf("%s needs the hosting node %s %s", id, row.Machine, row.Power)
+				}
+			}
+		}
+	}
+	if checked != 4 {
+		t.Fatalf("checked %d nested steps", checked)
 	}
 }

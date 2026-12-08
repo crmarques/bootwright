@@ -15,13 +15,38 @@ func (s Service) freezeRegistered(definitions []reconciliation.BlockDefinition, 
 	return plan, outside, err
 }
 
-func (s Service) withApplyColumn(plan, over reconciliation.Plan) (reconciliation.Plan, error) {
+func (s Service) managedIn(over reconciliation.Plan) map[string]bool {
 	managed := map[string]bool{}
 	for _, block := range over.Blocks {
 		if link, own := s.ownHost(block); own && link.Relation == Realizes {
 			managed[link.Machine] = true
 		}
 	}
+	return managed
+}
+
+func (s Service) withMergedColumns(frozen, merged reconciliation.Plan) (reconciliation.Plan, error) {
+	if merged.Verb != reconciliation.Apply {
+		return merged, nil
+	}
+	managed := s.managedIn(merged)
+	columns := map[string][]reconciliation.ApplyHost{}
+	for _, block := range merged.Blocks {
+		if before, found := frozen.Block(block.ID); found && before.Hosts != nil && slices.Equal(before.Dependencies, block.Dependencies) {
+			columns[block.ID] = *before.Hosts
+			continue
+		}
+		column, err := s.columnOf(merged, block, managed)
+		if err != nil {
+			return reconciliation.Plan{}, err
+		}
+		columns[block.ID] = column
+	}
+	return merged.WithHosts(columns)
+}
+
+func (s Service) withApplyColumn(plan, over reconciliation.Plan) (reconciliation.Plan, error) {
+	managed := s.managedIn(over)
 	columns := map[string][]reconciliation.ApplyHost{}
 	for _, block := range plan.Blocks {
 		if resolved, found := over.Block(block.ID); found {
@@ -48,13 +73,20 @@ func (s Service) columnOf(over reconciliation.Plan, block reconciliation.Block, 
 	if err != nil {
 		return nil, err
 	}
+	booted, err := s.namedMachines(over, block)
+	if err != nil {
+		return nil, err
+	}
 	entry := contractOf(s.capabilityOf(block)).EntryPower
 	link, own := s.ownHost(block)
+	if own {
+		booted = append(booted, link.Machine)
+	}
 	column := make([]reconciliation.ApplyHost, 0, len(reach))
 	for _, machine := range reach {
 		row := reconciliation.ApplyHost{Machine: machine, Power: reconciliation.PowerNone, Placed: slices.Contains(placed, machine)}
 		switch {
-		case entry == capability.EntryOff || own && link.Relation == Realizes && link.Machine == machine:
+		case entry == capability.EntryOff && slices.Contains(booted, machine) || own && link.Relation == Realizes && link.Machine == machine:
 			row.Power = reconciliation.PowerOff
 		case entry == capability.EntryRunning && managed[machine]:
 			row.Power = reconciliation.PowerOn

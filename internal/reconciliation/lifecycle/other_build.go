@@ -122,6 +122,13 @@ func (s Service) mergedContinuation(view View, operation operationstore.Operatio
 	if len(cycle) != 0 {
 		return executionProof{refusal: engineEdgesMoved.Fail("this executable's order, merged with the order the operation froze, makes a cycle: "+strings.Join(cycle, " after "), remediationFor(view, operation, false))}
 	}
+	if operation.Verb != reconciliation.Apply {
+		return executionProof{proved: true, edges: &merged}
+	}
+	merged, err := s.withMergedColumns(frozen, merged)
+	if err != nil {
+		return executionProof{refusal: err}
+	}
 	return executionProof{proved: true, edges: &merged}
 }
 

@@ -250,3 +250,24 @@ func TestAPreparationJudgesUnclaimedObjectsByItsOwnEffectBearing(t *testing.T) {
 		t.Fatalf("a preparation's plan = %v: %+v, want its own bearing's refusal", err, refused)
 	}
 }
+
+// A lineage that began with a preparation and grew by an ordinary apply
+// still proves an input that changes no effect inert: the column each member
+// froze over its own lineage equals the one the fresh plan freezes.
+func TestAnInertUpdateOverAPreparedLineageProvesItsEffects(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	h := prepareHarness(t, "inventory")
+	if _, err := h.service.Prepare(ctx, requestPreparation()); err != nil {
+		t.Fatalf("%v: %+v", err, diagnostics.Of(err))
+	}
+	h.capability.definitions = append(h.capability.definitions, definition("installation"))
+	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+		t.Fatalf("%v: %+v", err, diagnostics.Of(err))
+	}
+	h.update("rev-2", diffSources("kind: Environment\n# only a comment\n"))
+	policy, err := h.service.Diff(ctx, DiffRequest{ContextName: testContextName, UpdatePolicy: true})
+	if err != nil || policy.UpdatePolicy == nil || slices.Contains(policy.UpdatePolicy.Reasons, "effects-unproved") {
+		t.Fatalf("update policy = %+v (%v)", policy.UpdatePolicy, diagnostics.Of(err))
+	}
+}
