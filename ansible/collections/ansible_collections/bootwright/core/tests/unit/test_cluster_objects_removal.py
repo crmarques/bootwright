@@ -110,6 +110,15 @@ def test_removal_follows_the_declared_pre_delete_order_then_reverse_program_orde
     assert [item["kind"] for item in order] == ["Subscription", "MultiClusterHub", "Secret", "Namespace"]
 
 
+def test_a_subscribed_subscription_keeps_its_program_position():
+    program = removal_request()["program"]
+    program["steps"][1] = {"kind": "subscribe", "subscribe": {"object": dict(SUBSCRIPTION, body={}), "approval": "exact", "csv": "example.v1"}}
+    hub = {"apiVersion": "operator.open-cluster-management.io/v1", "kind": "MultiClusterHub", "name": "hub", "namespace": "example", "namespaced": True}
+    program["steps"].append({"kind": "create", "create": dict(hub, body={})})
+    order = removal_order(program, [], [receipt(SUBSCRIPTION, "c"), receipt(NAMESPACE, "a"), receipt(hub, "d")])
+    assert [item["kind"] for item in order] == ["MultiClusterHub", "Subscription", "Namespace"]
+
+
 def test_a_mark_recovered_receipt_refuses_before_any_delete(tmp_path):
     oc = ScriptedOC(tmp_path, [])
     with pytest.raises(Refused, match="no recorded uid"):

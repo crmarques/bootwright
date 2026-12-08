@@ -640,6 +640,8 @@ DELETABLE_BASES = ("created", "uid-matched")
 def program_position(program, receipt):
     for index, step in enumerate(program["steps"]):
         value = step.get(step["kind"])
+        if step["kind"] == "subscribe":
+            value = value["object"]
         if step["kind"] == "place":
             value = {"apiVersion": "v1", "kind": "Secret", "namespace": value["namespace"], "name": value["name"], "namespaced": True}
         if isinstance(value, dict) and model.identity(value) == model.identity(receipt):
