@@ -33,7 +33,7 @@ func TestEveryCapabilityDeclaresEntryPower(t *testing.T) {
 		}
 	}
 	slices.Sort(off)
-	want := []string{"cluster-install-agent-v1", "cluster-media-agent-v1", "machine-baremetal-v1", "machine-kubevirt-v1", "machine-libvirt-v1", "machine-vsphere-v1", "os-install-anaconda-v1", "physical-erase-v1"}
+	want := []string{"cluster-install-agent-v1", "cluster-media-agent-v1", "machine-baremetal-v1", "machine-kubevirt-v1", "machine-libvirt-v1", "machine-vsphere-v1", "os-disk-discovery-v1", "os-install-anaconda-v1", "physical-erase-v1"}
 	if !slices.Equal(off, want) {
 		t.Errorf("the steps that power their own Machines are %v, want %v", off, want)
 	}
