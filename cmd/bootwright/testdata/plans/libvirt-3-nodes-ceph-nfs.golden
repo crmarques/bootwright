@@ -101,6 +101,7 @@ block machine-rhel-01
   group start-controller machines rhel-01
   group verify-controller machines rhel-01
   cluster-owner ceph-lab
+  host rhel-01 off placed
 block machine-rhel-02
   substrate-machine Machine/rhel-02 machine-libvirt-v1 stage machines request 44838af1a9221da1
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -115,6 +116,7 @@ block machine-rhel-02
   group start-controller machines rhel-02
   group verify-controller machines rhel-02
   cluster-owner ceph-lab
+  host rhel-02 off placed
 block machine-rhel-03
   substrate-machine Machine/rhel-03 machine-libvirt-v1 stage machines request d3ec1003fb21aea5
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -129,6 +131,7 @@ block machine-rhel-03
   group start-controller machines rhel-03
   group verify-controller machines rhel-03
   cluster-owner ceph-lab
+  host rhel-03 off placed
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request e4fc2e2fba287864
   exclusive path:/var/lib/bootwright-hosted/libvirt-3-nodes-ceph-nfs/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -152,6 +155,7 @@ block os-install-rhel-01
   group converge-network machines rhel-01
   group verify-completion machines rhel-01
   cluster-owner ceph-lab
+  host rhel-01 off placed
 block os-install-rhel-02
   os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request f180f43e3f186574
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-02 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -170,6 +174,7 @@ block os-install-rhel-02
   group converge-network machines rhel-02
   group verify-completion machines rhel-02
   cluster-owner ceph-lab
+  host rhel-02 off placed
 block os-install-rhel-03
   os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request f3ead8dcd411af2e
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-03 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -188,6 +193,7 @@ block os-install-rhel-03
   group converge-network machines rhel-03
   group verify-completion machines rhel-03
   cluster-owner ceph-lab
+  host rhel-03 off placed
 block ceph-host-ceph-lab-rhel-01
   storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 070399b5b46f94e1
   exclusive ceph-host/rhel-01
@@ -198,6 +204,7 @@ block ceph-host-ceph-lab-rhel-01
   group prove-runtime machines rhel-01
   group prove-route machines rhel-01
   group identify-devices machines rhel-01
+  host rhel-01 on placed
 block ceph-host-ceph-lab-rhel-02
   storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request e7509fe800614aa4
   exclusive ceph-host/rhel-02
@@ -208,6 +215,7 @@ block ceph-host-ceph-lab-rhel-02
   group prove-runtime machines rhel-02
   group prove-route machines rhel-02
   group identify-devices machines rhel-02
+  host rhel-02 on placed
 block ceph-host-ceph-lab-rhel-03
   storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 2589d0e020666d21
   exclusive ceph-host/rhel-03
@@ -218,58 +226,86 @@ block ceph-host-ceph-lab-rhel-03
   group prove-runtime machines rhel-03
   group prove-route machines rhel-03
   group identify-devices machines rhel-03
+  host rhel-03 on placed
 block ceph-cluster-ceph-lab
   storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 9f82a82c05ef35f4
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   depends ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-image-ceph-lab controller-prerequisites machine-rhel-01 machine-rhel-02 machine-rhel-03 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
   impact realize Ceph cluster ceph-lab
   throttle ceph/ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-pool-cephfs-data
   storage-core CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 395e84acf9b619f5
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph pool cephfs-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-pool-cephfs-metadata
   storage-core CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 81640cb3c8c4f75b
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph pool cephfs-metadata
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-settings-ceph-lab
   storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 967ccaee9d11d0c6
   exclusive ceph-mgr/ceph-lab
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph settings ceph-lab
   throttle ceph/ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-filesystem-files
   storage-core CephFilesystem/files storage-ceph-core-v1 stage clusters request fad2d88015d24c21
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-pool-cephfs-data ceph-pool-cephfs-metadata controller-prerequisites
   impact realize Ceph filesystem files
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-service-ceph-lab-crash
   storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 37954592a958dc6e
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-settings-ceph-lab controller-prerequisites
   impact realize Ceph service crash of ceph-lab
   throttle ceph/ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-service-ceph-lab-nfs-shares
   storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request ab77017c8466d379
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-settings-ceph-lab controller-prerequisites
   impact realize Ceph service nfs.shares of ceph-lab
   throttle ceph/ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-subvolume-docs
   storage-core CephSubvolume/docs storage-ceph-core-v1 stage clusters request 82a5671a4b9f1c8b
   depends ceph-cluster-ceph-lab ceph-filesystem-files ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph subvolume docs
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-nfs-export-docs
   storage-core CephNFSExport/docs storage-ceph-core-v1 stage clusters request dc3b07d149f98dab
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-service-ceph-lab-nfs-shares ceph-subvolume-docs controller-prerequisites
   impact realize Ceph NFS export docs
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request d563615b20542fee

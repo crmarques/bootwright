@@ -92,6 +92,7 @@ block machine-rhel-01
   group define-domain machines rhel-01
   group start-controller machines rhel-01
   group verify-controller machines rhel-01
+  host rhel-01 off placed
 block machine-rhel-fw
   substrate-machine Machine/rhel-fw machine-libvirt-v1 stage machines request d8f1cf4ef5ae3062
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -104,6 +105,7 @@ block machine-rhel-fw
   group define-domain machines rhel-fw
   group start-controller machines rhel-fw
   group verify-controller machines rhel-fw
+  host rhel-fw off placed
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request ae429003e7b59238
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -131,6 +133,7 @@ block os-install-rhel-01
   group verify-installation machines rhel-01
   group converge-network machines rhel-01
   group verify-completion machines rhel-01
+  host rhel-01 off placed
 block os-install-rhel-fw
   os-install Machine/rhel-fw os-install-anaconda-v1 stage machines request 3f690041567cbc5b
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-fw ntp-lab-ntp os-package-tree-rhel-9-8-firewall
@@ -148,6 +151,7 @@ block os-install-rhel-fw
   group verify-installation machines rhel-fw
   group converge-network machines rhel-fw
   group verify-completion machines rhel-fw
+  host rhel-fw off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request c3cde0b55c6508c8

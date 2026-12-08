@@ -375,6 +375,9 @@ func (d decider) admission(ctx context.Context, view View, chain lineage, held, 
 	if err != nil {
 		return nil, unremovable(chain.head().operation, err)
 	}
+	if added, merged, err = (Service{capabilities: d.capabilities}).mergedColumns(chain, added, merged); err != nil {
+		return nil, err
+	}
 	if err := d.planner.refuseUnfitRemoval(ctx, merged); err != nil {
 		return nil, err
 	}

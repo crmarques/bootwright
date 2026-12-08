@@ -57,6 +57,7 @@ block machine-kubevirt-01
   group create-machine machines kubevirt-01
   group verify-machine machines kubevirt-01
   cluster-owner kubevirt
+  host kubevirt-01 off placed
 block machine-kubevirt-02
   substrate-machine Machine/kubevirt-02 machine-kubevirt-v1 stage machines request efba6741418c6f5b
   depends controller-prerequisites substrate-host-lab-kubevirt
@@ -65,6 +66,7 @@ block machine-kubevirt-02
   group create-machine machines kubevirt-02
   group verify-machine machines kubevirt-02
   cluster-owner kubevirt
+  host kubevirt-02 off placed
 block machine-kubevirt-03
   substrate-machine Machine/kubevirt-03 machine-kubevirt-v1 stage machines request 15471661dcabf0cd
   depends controller-prerequisites substrate-host-lab-kubevirt
@@ -73,6 +75,7 @@ block machine-kubevirt-03
   group create-machine machines kubevirt-03
   group verify-machine machines kubevirt-03
   cluster-owner kubevirt
+  host kubevirt-03 off placed
 block machine-kubevirt-04
   substrate-machine Machine/kubevirt-04 machine-kubevirt-v1 stage machines request 4dcdc8e5cc66330f
   depends controller-prerequisites substrate-host-lab-kubevirt
@@ -81,6 +84,7 @@ block machine-kubevirt-04
   group create-machine machines kubevirt-04
   group verify-machine machines kubevirt-04
   cluster-owner kubevirt
+  host kubevirt-04 off placed
 block machine-kubevirt-05
   substrate-machine Machine/kubevirt-05 machine-kubevirt-v1 stage machines request 893f51e76f1cf5ad
   depends controller-prerequisites substrate-host-lab-kubevirt
@@ -89,6 +93,7 @@ block machine-kubevirt-05
   group create-machine machines kubevirt-05
   group verify-machine machines kubevirt-05
   cluster-owner kubevirt
+  host kubevirt-05 off placed
 block cluster-install-kubevirt
   cluster-install OpenShiftCluster/kubevirt cluster-install-agent-v1 stage clusters request f4e366610354c995
   depends cluster-media-kubevirt controller-prerequisites dns-lab-dns machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05 ntp-lab-ntp
@@ -107,6 +112,11 @@ block cluster-install-kubevirt
   group wait-bootstrap machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
   group wait-install machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
   group release-media machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
+  host kubevirt-01 off placed
+  host kubevirt-02 off placed
+  host kubevirt-03 off placed
+  host kubevirt-04 off placed
+  host kubevirt-05 off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 1b3997cb07534eda

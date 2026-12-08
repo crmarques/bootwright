@@ -72,3 +72,9 @@ func productionDefinitions(t *testing.T, state *compilation.State, name string) 
 	}
 	return planned.Definitions
 }
+
+func productionPlan(t *testing.T, state *compilation.State, name string) (reconciliation.Plan, error) {
+	t.Helper()
+	planned, err := planOffline(t, state, name)
+	return planned.Plan, err
+}

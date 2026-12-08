@@ -94,6 +94,7 @@ block machine-rhel-01
   group define-domain machines rhel-01
   group start-controller machines rhel-01
   group verify-controller machines rhel-01
+  host rhel-01 off placed
 block machine-rhel-fw
   substrate-machine Machine/rhel-fw machine-libvirt-v1 stage machines request 7fdfbd9387614933
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -106,6 +107,7 @@ block machine-rhel-fw
   group define-domain machines rhel-fw
   group start-controller machines rhel-fw
   group verify-controller machines rhel-fw
+  host rhel-fw off placed
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 94ab54ad0e0ac1fc
   exclusive path:/var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -133,6 +135,7 @@ block os-install-rhel-01
   group verify-installation machines rhel-01
   group converge-network machines rhel-01
   group verify-completion machines rhel-01
+  host rhel-01 off placed
 block os-install-rhel-fw
   os-install Machine/rhel-fw os-install-anaconda-v1 stage machines request f465bc95cae787a0
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-fw ntp-lab-ntp os-package-tree-rhel-9-8-firewall
@@ -150,10 +153,12 @@ block os-install-rhel-fw
   group verify-installation machines rhel-fw
   group converge-network machines rhel-fw
   group verify-completion machines rhel-fw
+  host rhel-fw off placed
 block os-firewall-rhel-fw
   os-host-firewall Machine/rhel-fw os-host-firewall-v1 stage machines request 6a0fcd694c4b34ac
   depends controller-prerequisites os-install-rhel-fw
   impact configure-host-firewall rhel-fw
+  host rhel-fw on placed
 block dns-rhel-fw-dns
   managed-service DNSServer/rhel-fw-dns dns-server-dnsmasq-v1 stage infrastructure-services request 7ed3daa35a820ed2
   depends controller-prerequisites os-firewall-rhel-fw os-install-rhel-fw
@@ -164,6 +169,7 @@ block dns-rhel-fw-dns
   group publish-configuration machines rhel-fw
   group start-service machines rhel-fw
   group verify-readiness machines rhel-fw
+  host rhel-fw on placed
 block ntp-rhel-fw-ntp
   managed-service NTPServer/rhel-fw-ntp ntp-server-chrony-v1 stage infrastructure-services request 5a959c16647a03a9
   depends controller-prerequisites os-firewall-rhel-fw os-install-rhel-fw
@@ -174,6 +180,7 @@ block ntp-rhel-fw-ntp
   group publish-configuration machines rhel-fw
   group start-service machines rhel-fw
   group verify-readiness machines rhel-fw
+  host rhel-fw on placed
 block proxy-rhel-fw-proxy
   managed-service Proxy/rhel-fw-proxy proxy-squid-v1 stage infrastructure-services request a90ffae722c77848
   depends controller-prerequisites os-firewall-rhel-fw os-install-rhel-fw
@@ -184,6 +191,7 @@ block proxy-rhel-fw-proxy
   group publish-configuration machines rhel-fw
   group start-service machines rhel-fw
   group verify-readiness machines rhel-fw
+  host rhel-fw on placed
 block registry-lab-mirror
   managed-service Registry/lab-mirror registry-distribution-v1 stage infrastructure-services request 846a45d2a751fe30
   depends controller-prerequisites os-firewall-rhel-fw os-install-rhel-fw
@@ -194,6 +202,7 @@ block registry-lab-mirror
   group publish-configuration machines rhel-fw
   group start-service machines rhel-fw
   group verify-readiness machines rhel-fw
+  host rhel-fw on placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request c3cde0b55c6508c8

@@ -86,6 +86,7 @@ block machine-mirror
   group define-domain machines mirror
   group start-controller machines mirror
   group verify-controller machines mirror
+  host mirror off placed
 block os-package-tree-rhel-9-8-mirror
   os-package-tree MachineInstallProfile/rhel-9-8-mirror os-package-tree-v1 stage machines request 7d916e05f91de483
   exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8-mirror/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -108,6 +109,7 @@ block os-install-mirror
   group verify-installation machines mirror
   group converge-network machines mirror
   group verify-completion machines mirror
+  host mirror off placed
 block artifact-server-mirror-artifacts
   managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 8fa979ac3566d9de
   depends controller-prerequisites os-install-mirror
@@ -118,11 +120,13 @@ block artifact-server-mirror-artifacts
   group publish-configuration machines mirror
   group start-service machines mirror
   group verify-readiness machines mirror
+  host mirror on placed
 block mirror-files-lab-sno-installed-mirror-host
   mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 6a25b24167fa1177
   exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   depends artifact-server-mirror-artifacts controller-prerequisites os-install-mirror
   impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
+  host mirror on placed
 block controller-mirrored-clients
   controller-prerequisites Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 1b26ff07db80b81d
   depends artifact-server-mirror-artifacts controller-prerequisites mirror-files-lab-sno-installed-mirror-host
@@ -152,6 +156,7 @@ block machine-sno-01
   group start-controller machines sno-01
   group verify-controller machines sno-01
   cluster-owner sno
+  host sno-01 off placed
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 12683ce819a1a2e5
   depends controller-mirrored-clients controller-prerequisites
@@ -173,6 +178,7 @@ block cluster-install-sno
   group wait-bootstrap machines sno-01
   group wait-install machines sno-01
   group release-media machines sno-01
+  host sno-01 off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request b31e3561fcaffff9

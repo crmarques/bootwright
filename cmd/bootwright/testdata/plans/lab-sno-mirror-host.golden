@@ -33,6 +33,7 @@ block machine-hardware-mirror
   depends controller-prerequisites
   impact claim-machine 203.0.113.20:22
   group read-hardware machines mirror
+  host mirror none placed
 block artifact-server-mirror-artifacts
   managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request ab6e80f6d7cd5bd0
   depends controller-prerequisites machine-hardware-mirror
@@ -43,6 +44,7 @@ block artifact-server-mirror-artifacts
   group publish-configuration machines mirror
   group start-service machines mirror
   group verify-readiness machines mirror
+  host mirror none placed
 block mirror-files-lab-sno-mirror-host
   mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 4334cf8f4ab644fa
   exclusive path:/var/lib/bootwright-hosted/lab-sno-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host/ctx-cccccccccccccccccccccccccccccccc
@@ -93,6 +95,7 @@ block os-hostname-mirror
   exclusive provided-os/mirror
   depends controller-mirrored-clients controller-prerequisites machine-hardware-mirror
   impact set the static and kernel hostname of mirror to mirror.lab.example.test
+  host mirror none placed
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request bf75626e6e7918ac
   depends controller-mirrored-clients controller-prerequisites
@@ -133,6 +136,7 @@ block machine-sno-01
   group start-controller machines sno-01
   group verify-controller machines sno-01
   cluster-owner sno
+  host sno-01 off placed
 block cluster-install-sno
   cluster-install OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 6e6f1afa08e1a729
   depends cluster-media-sno controller-mirrored-clients controller-prerequisites dns-lab-dns machine-sno-01 ntp-lab-ntp
@@ -144,6 +148,7 @@ block cluster-install-sno
   group wait-bootstrap machines sno-01
   group wait-install machines sno-01
   group release-media machines sno-01
+  host sno-01 off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 5232235f64eeb39c

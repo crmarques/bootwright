@@ -106,6 +106,7 @@ block machine-networks-01
   group start-controller machines networks-01
   group verify-controller machines networks-01
   cluster-owner networks
+  host networks-01 off placed
 block machine-networks-02
   substrate-machine Machine/networks-02 machine-libvirt-v1 stage machines request 5ba03f5183742dff
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -119,6 +120,7 @@ block machine-networks-02
   group start-controller machines networks-02
   group verify-controller machines networks-02
   cluster-owner networks
+  host networks-02 off placed
 block machine-networks-03
   substrate-machine Machine/networks-03 machine-libvirt-v1 stage machines request ec8e263b0a6ce351
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -132,6 +134,7 @@ block machine-networks-03
   group start-controller machines networks-03
   group verify-controller machines networks-03
   cluster-owner networks
+  host networks-03 off placed
 block machine-networks-04
   substrate-machine Machine/networks-04 machine-libvirt-v1 stage machines request d3c6c76e23fd2e92
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -145,6 +148,7 @@ block machine-networks-04
   group start-controller machines networks-04
   group verify-controller machines networks-04
   cluster-owner networks
+  host networks-04 off placed
 block machine-networks-05
   substrate-machine Machine/networks-05 machine-libvirt-v1 stage machines request c3fa7804f9f98908
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -158,6 +162,7 @@ block machine-networks-05
   group start-controller machines networks-05
   group verify-controller machines networks-05
   cluster-owner networks
+  host networks-05 off placed
 block cluster-install-networks
   cluster-install OpenShiftCluster/networks cluster-install-agent-v1 stage clusters request e9dbf28044ac7262
   depends cluster-media-networks controller-prerequisites dns-lab-dns machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05 ntp-lab-ntp
@@ -181,24 +186,44 @@ block cluster-install-networks
   group wait-bootstrap machines networks-01 networks-02 networks-03 networks-04 networks-05
   group wait-install machines networks-01 networks-02 networks-03 networks-04 networks-05
   group release-media machines networks-01 networks-02 networks-03 networks-04 networks-05
+  host networks-01 off placed
+  host networks-02 off placed
+  host networks-03 off placed
+  host networks-04 off placed
+  host networks-05 off placed
 block addon-metallb-networks
   addon-instance ClusterAddonBinding/networks.metallb addon-instance-v1 stage add-ons request 560d4cd9c5e851d3
   depends cluster-install-networks cluster-media-networks controller-prerequisites
   impact install-addon metallb networks
   group install-addon machines controller
   cluster-owner networks
+  host networks-01 on placed
+  host networks-02 on placed
+  host networks-03 on placed
+  host networks-04 on placed
+  host networks-05 on placed
 block addon-nmstate-networks
   addon-instance ClusterAddonBinding/networks.nmstate addon-instance-v1 stage add-ons request 9154479c76202aff
   depends cluster-install-networks cluster-media-networks controller-prerequisites
   impact install-addon nmstate networks
   group install-addon machines controller
   cluster-owner networks
+  host networks-01 on placed
+  host networks-02 on placed
+  host networks-03 on placed
+  host networks-04 on placed
+  host networks-05 on placed
 block cluster-network-networks
   cluster-network OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request c05f450c8fed91ed
   depends addon-nmstate-networks cluster-install-networks cluster-media-networks controller-prerequisites
   impact configure-secondary-networks networks
   group configure-networks machines controller
   cluster-owner networks
+  host networks-01 on placed
+  host networks-02 on placed
+  host networks-03 on placed
+  host networks-04 on placed
+  host networks-05 on placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 9ef0ff95cb6ba2d5

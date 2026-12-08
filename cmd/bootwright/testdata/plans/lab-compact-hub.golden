@@ -101,6 +101,7 @@ block machine-compact-01
   group start-controller machines compact-01
   group verify-controller machines compact-01
   cluster-owner compact
+  host compact-01 off placed
 block machine-compact-02
   substrate-machine Machine/compact-02 machine-libvirt-v1 stage machines request abdf91dd08d579ad
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -114,6 +115,7 @@ block machine-compact-02
   group start-controller machines compact-02
   group verify-controller machines compact-02
   cluster-owner compact
+  host compact-02 off placed
 block machine-compact-03
   substrate-machine Machine/compact-03 machine-libvirt-v1 stage machines request 0af006ed2134068c
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -127,6 +129,7 @@ block machine-compact-03
   group start-controller machines compact-03
   group verify-controller machines compact-03
   cluster-owner compact
+  host compact-03 off placed
 block cluster-install-compact
   cluster-install OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 639f2b7827dd9c0e
   depends cluster-media-compact controller-prerequisites dns-lab-dns machine-compact-01 machine-compact-02 machine-compact-03 ntp-lab-ntp
@@ -144,18 +147,27 @@ block cluster-install-compact
   group wait-bootstrap machines compact-01 compact-02 compact-03
   group wait-install machines compact-01 compact-02 compact-03
   group release-media machines compact-01 compact-02 compact-03
+  host compact-01 off placed
+  host compact-02 off placed
+  host compact-03 off placed
 block addon-acm-compact
   addon-instance ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request d914f2e8700ee771
   depends cluster-install-compact cluster-media-compact controller-prerequisites
   impact install-addon acm compact
   group install-addon machines controller
   cluster-owner compact
+  host compact-01 on placed
+  host compact-02 on placed
+  host compact-03 on placed
 block addon-gitops-compact
   addon-instance ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 5efd5d7a6355210d
   depends addon-acm-compact cluster-install-compact cluster-media-compact controller-prerequisites
   impact install-addon gitops compact
   group install-addon machines controller
   cluster-owner compact
+  host compact-01 on placed
+  host compact-02 on placed
+  host compact-03 on placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 46654cad69f687bd

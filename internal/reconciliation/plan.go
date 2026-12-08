@@ -136,6 +136,7 @@ type BlockDefinition struct {
 	Consumes       []string        `json:"consumes"`
 	Groups         []Group         `json:"groups"`
 	Relaxation     string          `json:"relaxation,omitempty"`
+	Hosts          *[]ApplyHost    `json:"hosts,omitempty"`
 	Inverse        *Inverse        `json:"inverse,omitempty"`
 	Kind           string          `json:"kind"`
 	Object         string          `json:"object"`
@@ -199,9 +200,16 @@ type HostNeed struct {
 }
 
 const (
-	PowerOff = "off"
-	PowerOn  = "on"
+	PowerOff  = "off"
+	PowerOn   = "on"
+	PowerNone = "none"
 )
+
+type ApplyHost struct {
+	Machine string `json:"machine"`
+	Power   string `json:"power"`
+	Placed  bool   `json:"placed,omitempty"`
+}
 
 type Survivor struct {
 	Machine   string `json:"machine"`
@@ -310,6 +318,9 @@ func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
 		if definition.Inverse != nil && verb != Destroy {
 			return Plan{}, planError("lifecycle plan states the inverse of a block it does not remove")
 		}
+		if definition.Hosts != nil && (verb != Apply || !validApplyHosts(*definition.Hosts)) {
+			return Plan{}, planError("lifecycle plan states an apply host column only on an apply block, bounded, unique, ordered safe Machine names, each needing power off, on or none")
+		}
 		if IsStopGate(definition) && verb != Destroy {
 			return Plan{}, planError("lifecycle plan stops Machines at a gate of a removal it does not perform")
 		}
@@ -406,7 +417,7 @@ func (p Plan) Inverse() (Plan, error) {
 	definitions := make([]BlockDefinition, 0, len(p.Blocks))
 	for _, block := range p.Blocks {
 		definition := clone(block.BlockDefinition)
-		definition.Dependencies, definition.ProofWindow = dependents[block.ID], nil
+		definition.Dependencies, definition.Hosts, definition.ProofWindow = dependents[block.ID], nil, nil
 		definitions = append(definitions, definition)
 	}
 	return NewPlan(Destroy, definitions)
@@ -1087,6 +1098,13 @@ func clone(definition BlockDefinition) BlockDefinition {
 		definition.Groups[index].Machines = slices.Clone(definition.Groups[index].Machines)
 	}
 	definition.Request = slices.Clone(definition.Request)
+	if definition.Hosts != nil {
+		hosts := slices.Clone(*definition.Hosts)
+		if hosts == nil {
+			hosts = []ApplyHost{}
+		}
+		definition.Hosts = &hosts
+	}
 	if definition.Inverse != nil {
 		inverse := *definition.Inverse
 		inverse.LeavesWith, inverse.KeptHosts = slices.Clone(inverse.LeavesWith), slices.Clone(inverse.KeptHosts)
@@ -1130,6 +1148,42 @@ func validHostNeeds(needs []HostNeed) bool {
 		}
 	}
 	return machines <= MaxMachines
+}
+
+func validApplyHosts(hosts []ApplyHost) bool {
+	if len(hosts) > MaxMachines {
+		return false
+	}
+	for index, host := range hosts {
+		if !ValidSegment(host.Machine) || !slices.Contains([]string{PowerOff, PowerOn, PowerNone}, host.Power) {
+			return false
+		}
+		if index != 0 && hosts[index-1].Machine >= host.Machine {
+			return false
+		}
+	}
+	return true
+}
+
+func (p Plan) WithHosts(columns map[string][]ApplyHost) (Plan, error) {
+	if p.Verb != Apply {
+		return Plan{}, planError("only an apply plan carries apply host columns")
+	}
+	frozen := p
+	frozen.Blocks = make([]Block, 0, len(p.Blocks))
+	for _, block := range p.Blocks {
+		block = cloneBlock(block)
+		hosts := slices.Clone(columns[block.ID])
+		if hosts == nil {
+			hosts = []ApplyHost{}
+		}
+		if !validApplyHosts(hosts) {
+			return Plan{}, planError("lifecycle block " + block.ID + " apply host column must be bounded, unique, ordered safe Machine names, each needing power off, on or none")
+		}
+		block.Hosts = &hosts
+		frozen.Blocks = append(frozen.Blocks, block)
+	}
+	return frozen, nil
 }
 
 func CompareHostNeeds(a, b HostNeed) int {

@@ -101,6 +101,7 @@ block machine-rhel-01
   group start-controller machines rhel-01
   group verify-controller machines rhel-01
   cluster-owner ceph-lab
+  host rhel-01 off placed
 block machine-rhel-02
   substrate-machine Machine/rhel-02 machine-libvirt-v1 stage machines request 675071ccc9dfc3e6
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -115,6 +116,7 @@ block machine-rhel-02
   group start-controller machines rhel-02
   group verify-controller machines rhel-02
   cluster-owner ceph-lab
+  host rhel-02 off placed
 block machine-rhel-03
   substrate-machine Machine/rhel-03 machine-libvirt-v1 stage machines request 26fcc5b33ee13cc7
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -129,6 +131,7 @@ block machine-rhel-03
   group start-controller machines rhel-03
   group verify-controller machines rhel-03
   cluster-owner ceph-lab
+  host rhel-03 off placed
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 3e658b3589925e13
   exclusive path:/var/lib/bootwright-hosted/libvirt-3-nodes-ceph-object/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -152,6 +155,7 @@ block os-install-rhel-01
   group converge-network machines rhel-01
   group verify-completion machines rhel-01
   cluster-owner ceph-lab
+  host rhel-01 off placed
 block os-install-rhel-02
   os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request 77693b2b2c86ed85
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-02 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -170,6 +174,7 @@ block os-install-rhel-02
   group converge-network machines rhel-02
   group verify-completion machines rhel-02
   cluster-owner ceph-lab
+  host rhel-02 off placed
 block os-install-rhel-03
   os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request 032b9e0188a345ab
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-03 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -188,6 +193,7 @@ block os-install-rhel-03
   group converge-network machines rhel-03
   group verify-completion machines rhel-03
   cluster-owner ceph-lab
+  host rhel-03 off placed
 block ceph-host-ceph-lab-rhel-01
   storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request a290a1eb72b085c5
   exclusive ceph-host/rhel-01
@@ -198,6 +204,7 @@ block ceph-host-ceph-lab-rhel-01
   group prove-runtime machines rhel-01
   group prove-route machines rhel-01
   group identify-devices machines rhel-01
+  host rhel-01 on placed
 block ceph-host-ceph-lab-rhel-02
   storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request b8fe0f56c77cbbf8
   exclusive ceph-host/rhel-02
@@ -208,6 +215,7 @@ block ceph-host-ceph-lab-rhel-02
   group prove-runtime machines rhel-02
   group prove-route machines rhel-02
   group identify-devices machines rhel-02
+  host rhel-02 on placed
 block ceph-host-ceph-lab-rhel-03
   storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request b83bc650c3dc3954
   exclusive ceph-host/rhel-03
@@ -218,65 +226,96 @@ block ceph-host-ceph-lab-rhel-03
   group prove-runtime machines rhel-03
   group prove-route machines rhel-03
   group identify-devices machines rhel-03
+  host rhel-03 on placed
 block ceph-cluster-ceph-lab
   storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request dd249bd8147344f0
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   depends ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-image-ceph-lab controller-prerequisites machine-rhel-01 machine-rhel-02 machine-rhel-03 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
   impact realize Ceph cluster ceph-lab
   throttle ceph/ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-gateway-objects-pool-buckets-data
   storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 320a7c22128566ae
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.buckets.data of object gateway objects
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-gateway-objects-pool-buckets-index
   storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 5c950acd98fafd0c
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.buckets.index of object gateway objects
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-gateway-objects-pool-buckets-non-ec
   storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request fafdd440dc35c922
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.buckets.non-ec of object gateway objects
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-gateway-objects-pool-control
   storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 5e029659f48d13f5
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.control of object gateway objects
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-gateway-objects-pool-dedup
   storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 059c2f0a6dcdd4e9
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.dedup of object gateway objects
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-gateway-objects-pool-log
   storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 720a2c227d90728a
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.log of object gateway objects
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-gateway-objects-pool-meta
   storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request bb158f61a4e23b89
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.meta of object gateway objects
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-gateway-objects-pool-otp
   storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request db5d6362f67c504b
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.otp of object gateway objects
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-service-ceph-lab-crash
   storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request dea2e20f3fe16390
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph service crash of ceph-lab
   throttle ceph/ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 block ceph-gateway-objects
   storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request fb8c8a4ac806b2fc
   exclusive ceph-rgw/ceph-lab
@@ -296,6 +335,9 @@ block ceph-gateway-objects
   impact object gateway objects lists OIDCProvider lab-sso: register it and its roles through RGW's IAM API after handoff
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host rhel-01 on placed
+  host rhel-02 on placed
+  host rhel-03 on placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request d563615b20542fee

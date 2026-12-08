@@ -38,7 +38,7 @@ func TestPhysicalCephMatrixPreservesCanonicalPlans(t *testing.T) {
 		name := profile.dir
 		t.Run(profile.id, func(t *testing.T) {
 			original, _ := compileAcceptance(t, exampleDirectory(t, name))
-			virtualPlan, err := reconciliation.NewPlan(reconciliation.Apply, productionDefinitions(t, original, name))
+			virtualPlan, err := productionPlan(t, original, name)
 			if err != nil {
 				t.Fatal(err)
 			}

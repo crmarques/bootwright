@@ -50,6 +50,7 @@ block machine-hardware-mirror
   depends controller-prerequisites
   impact claim-machine 203.0.113.20:22
   group read-hardware machines mirror
+  host mirror none placed
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request b4010c25c60304f6
   depends controller-prerequisites
@@ -65,6 +66,7 @@ block os-hostname-mirror
   exclusive provided-os/mirror
   depends controller-prerequisites machine-hardware-mirror
   impact set the static and kernel hostname of mirror to mirror.lab.example.test
+  host mirror none placed
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request c906715aa4e3137c
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-mirror-host/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -80,6 +82,7 @@ block registry-mirror-registry
   group publish-configuration machines mirror
   group start-service machines mirror
   group verify-readiness machines mirror
+  host mirror none placed
 block mirror-images-lab-rhel-mirror-host
   mirror-fill Registry/mirror-registry mirror-images-v1 stage infrastructure-services request b3268be014b543bb
   depends controller-prerequisites registry-mirror-registry
@@ -109,6 +112,7 @@ block machine-rhel-01
   group define-domain machines rhel-01
   group start-controller machines rhel-01
   group verify-controller machines rhel-01
+  host rhel-01 off placed
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 487b1a34b0f7d5f5
   depends controller-prerequisites mirror-images-lab-rhel-mirror-host registry-mirror-registry
@@ -146,11 +150,13 @@ block os-install-rhel-01
   group verify-installation machines rhel-01
   group converge-network machines rhel-01
   group verify-completion machines rhel-01
+  host rhel-01 off placed
 block os-time-mirror
   os-provided-time Machine/mirror os-provided-time-v1 stage machines request 219ffa886a5c1030
   exclusive provided-os/mirror
   depends controller-prerequisites machine-hardware-mirror ntp-lab-ntp os-hostname-mirror
   impact point the chrony time sources of mirror at 192.0.2.1 and prove its clock synchronized
+  host mirror none placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request a5bd370a99921870

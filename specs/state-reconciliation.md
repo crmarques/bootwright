@@ -1247,6 +1247,10 @@ of the exact registration in the same directory.
 | `.blocks[].groups[].description` | required | its description |
 | `.blocks[].groups[].machines` | required | the ordered Machines it covers |
 | `.blocks[].relaxation` | optional: absent means none | the removal-time relaxation method |
+| `.blocks[].hosts` | required on an apply block, `[]` when empty; absent on a removal block | the step's [apply host column](#apply-host-column), ordered by Machine |
+| `.blocks[].hosts[].machine` | required | a Machine the step lands on or reaches |
+| `.blocks[].hosts[].power` | required | `off`, `on` or `none` |
+| `.blocks[].hosts[].placed` | optional: absent means false | whether the step lands on it |
 | `.blocks[].inverse` | optional: absent means none; only a removal carries it | what the removal states, see [frozen requests](#frozen-requests-and-contract-guards) |
 | `.blocks[].inverse.leavesWith` | optional | the removal blocks its effect leaves with |
 | `.blocks[].inverse.keptHosts` | optional | the kept Machines a staged removal is complete on |
@@ -3979,7 +3983,8 @@ set, its own scope with what every staged destroy it `replaces` took back.
   on its own cluster's nodes and uses the Ceph hosts of its consumer. Its
   reach follows every such dependency whatever its owner; reach decides
   [power](#power-before-a-new-apply-or-destroy), placement the kept-host
-  proof. Any other dependency, an infrastructure service such as DNS, NTP, a
+  proof. Both are frozen in the step's [apply host column](#apply-host-column)
+  and read from it, never walked again. Any other dependency, an infrastructure service such as DNS, NTP, a
   proxy or an artifact server, or a substrate, and what a Machine it depends
   on depends on, such as a KubeVirt node's host cluster or a nested guest's
   host, is one it uses: its Machines stay kept, untouched and no power
@@ -5227,13 +5232,33 @@ boots its own Machines, `running` otherwise. Before a `running` step a
 restoring or additive apply adds runs, the attempt starts each kept managed
 Machine the step reaches, such as an fdf binding's nodes and Ceph hosts; one
 that does not start refuses `lifecycle.start-power` before the step's effect
-(`TestAnAddedStepStartsTheKeptMachinesItReaches`). The restore's proof-off
+(`TestAnAddedStepStartsTheKeptMachinesItReaches`), the `on` rows of its
+[apply host column](#apply-host-column). The restore's proof-off
 set and this start set read one table (`TestRestoreAndAdditionShareOneReachTable`),
 which the preview lists as `powersOn`. Cleanup revalidates identity, records
 its release before shutting down the Machine, and proves the required power
 state before destructive work continues. An interruption after release can
 therefore repeat shutdown without registering or unregistering the consumer
 again. A power reading supplies neither ownership nor authority to erase.
+
+#### Apply host column
+
+An apply freezes, on each block, its host column (`hosts`): one row per
+Machine the step reaches, as the [staged destroy](#staged-destroy) defines
+reach, marked `placed` when the step lands on it, with its apply power need:
+`off` on every Machine of a step whose capability declares `off` entry power
+and on the Machine a step realizes; `on` on every managed Machine (one a
+block of the plan realizes) of a step that declares `running`; `none`
+otherwise, so a provided Machine is never a start target. The freeze reads the
+plan the step's dependencies resolve in: the frozen plan, or the merged
+lineage of an addition or a restore. The column is part of the plan bytes
+and its digest, and no request comparison reads it. The kept-host proof reads
+`placed` rows; the restore's proof-off set reads every row; the start set and
+`powersOn` read `on` rows; the fresh apply's entry set stays every realizing
+Machine step. A frozen apply block without a column refuses
+`engine.other-build`. Held by
+`TestEveryApplyColumnEqualsTodaysPlacementAndReach`,
+`TestEveryMachineBlockDeclaresOffOnItselfInItsApplyColumn`.
 
 #### Removal power column
 

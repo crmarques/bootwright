@@ -92,6 +92,7 @@ block machine-rhel-01
   group define-domain machines rhel-01
   group start-controller machines rhel-01
   group verify-controller machines rhel-01
+  host rhel-01 off placed
 block machine-rhel-02
   substrate-machine Machine/rhel-02 machine-libvirt-v1 stage machines request 44516234528ee963
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -104,6 +105,7 @@ block machine-rhel-02
   group define-domain machines rhel-02
   group start-controller machines rhel-02
   group verify-controller machines rhel-02
+  host rhel-02 off placed
 block machine-rhel-03
   substrate-machine Machine/rhel-03 machine-libvirt-v1 stage machines request 95342a0f91fa028a
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -116,6 +118,7 @@ block machine-rhel-03
   group define-domain machines rhel-03
   group start-controller machines rhel-03
   group verify-controller machines rhel-03
+  host rhel-03 off placed
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request d10570c2941c8f5c
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-3-nodes/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -138,6 +141,7 @@ block os-install-rhel-01
   group verify-installation machines rhel-01
   group converge-network machines rhel-01
   group verify-completion machines rhel-01
+  host rhel-01 off placed
 block os-install-rhel-02
   os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request c79fd084f3c7a0e4
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-02 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -155,6 +159,7 @@ block os-install-rhel-02
   group verify-installation machines rhel-02
   group converge-network machines rhel-02
   group verify-completion machines rhel-02
+  host rhel-02 off placed
 block os-install-rhel-03
   os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request bf865717591bdeb9
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-03 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -172,6 +177,7 @@ block os-install-rhel-03
   group verify-installation machines rhel-03
   group converge-network machines rhel-03
   group verify-completion machines rhel-03
+  host rhel-03 off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request d563615b20542fee

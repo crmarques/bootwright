@@ -385,7 +385,7 @@ func (s Service) applyAdmitted(ctx context.Context, plan reconciliation.Plan, ca
 		return Result{Outcome: reconciliation.OutcomeFailed}, err
 	}
 	if operation.Predecessor != "" {
-		if err := s.startReach(ctx, capability, execution, operation.ID); err != nil {
+		if err := s.startReach(ctx, execution, operation.ID); err != nil {
 			return Result{Outcome: reconciliation.OutcomeFailed}, err
 		}
 	}

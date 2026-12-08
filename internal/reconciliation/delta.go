@@ -141,7 +141,7 @@ func differentRequest(frozen, fresh Block) bool {
 }
 
 func requestEffects(block Block) []byte {
-	block.Dependencies, block.Prerequisites, block.Exclusive, block.Throttle = nil, nil, nil, ""
+	block.Dependencies, block.Prerequisites, block.Exclusive, block.Throttle, block.Hosts = nil, nil, nil, "", nil
 	return effects(block)
 }
 

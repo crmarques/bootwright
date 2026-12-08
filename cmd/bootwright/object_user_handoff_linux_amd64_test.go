@@ -60,7 +60,7 @@ func TestCompiledObjectUserHandoffUsesPublicGatewayReference(t *testing.T) {
 	if gateway == "" || user.Spec().Get("gatewayRef").Text() != "" {
 		t.Fatal("fixture must use the actual public gateway reference")
 	}
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, productionDefinitions(t, state, "handoff"))
+	plan, err := productionPlan(t, state, "handoff")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,7 +16,7 @@
     ○ 4. install the add-on logging on ocp-01 · pending
 
     Concurrency  4 waves, widest 1 step
-    Plan digest  f9a5281b9e07
+    Plan digest  b4f9282c2449
 operation: none
 verb: plan
 state: preview

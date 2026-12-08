@@ -57,10 +57,10 @@ func ContractReach(capabilities CapabilityResolver, applied reconciliation.Plan)
 		row := BlockReach{Block: block.ID}
 		row.Entry = contractOf(s.capabilityOf(block)).EntryPower
 		var err error
-		if row.Placement, err = s.placement(applied, block); err != nil {
+		if row.Placement, err = landsOn(block); err != nil {
 			return nil, err
 		}
-		if row.Reach, err = s.reach(applied, block); err != nil {
+		if row.Reach, err = reachedBy(block); err != nil {
 			return nil, err
 		}
 		reaches = append(reaches, row)
@@ -78,7 +78,7 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 		if fact.Names, err = s.namedMachines(applied, block); err != nil {
 			return nil, nil, err
 		}
-		if fact.RunsOn, err = s.reach(applied, block); err != nil {
+		if fact.RunsOn, err = reachedBy(block); err != nil {
 			return nil, nil, err
 		}
 		if fact.ContainedBy, _, err = s.containers(applied.Blocks, block); err != nil {

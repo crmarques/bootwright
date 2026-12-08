@@ -36,6 +36,7 @@ block machine-hardware-enrolled
   machine-hardware Machine/enrolled machine-hardware-v1 stage infrastructure-services request dc1391a0666ec253
   impact claim-machine 192.0.2.222:22
   group read-hardware machines enrolled
+  host enrolled none placed
 block artifact-server-lab-artifacts
   managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 8afe3324a9e35c76
   depends controller-prerequisites
@@ -62,6 +63,7 @@ block machine-enrollment-enrolled
   depends machine-hardware-enrolled
   impact create root-equivalent SSH access for bootwright
   group enroll machines enrolled
+  host enrolled none placed
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request f63ed7c8fbe9c591
   depends controller-prerequisites
@@ -104,11 +106,13 @@ block machine-rhel-01
   group define-domain machines rhel-01
   group start-controller machines rhel-01
   group verify-controller machines rhel-01
+  host rhel-01 off placed
 block os-hostname-enrolled
   os-provided-hostname Machine/enrolled os-provided-hostname-v1 stage machines request bf3236ffbc7e222d
   exclusive provided-os/enrolled
   depends controller-prerequisites machine-enrollment-enrolled machine-hardware-enrolled
   impact set the static and kernel hostname of enrolled to enrolled.lab.example.test
+  host enrolled none placed
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request c1257fd6ae9d8850
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-enrollment/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -131,6 +135,7 @@ block os-install-rhel-01
   group verify-installation machines rhel-01
   group converge-network machines rhel-01
   group verify-completion machines rhel-01
+  host rhel-01 off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request a5bd370a99921870

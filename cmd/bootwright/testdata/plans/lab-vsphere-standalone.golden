@@ -33,12 +33,14 @@ block machine-rhel-clone
   impact create-virtual-machine /Lab/vm/Guests/bw-rhel-clone-409849e8090dc973
   group create-machine machines rhel-clone
   group verify-machine machines rhel-clone
+  host rhel-clone off placed
 block machine-rhel-iso
   substrate-machine Machine/rhel-iso machine-vsphere-v1 stage machines request 9f9982ad397f9b03
   depends controller-prerequisites
   impact create-virtual-machine /Lab/vm/Guests/bw-rhel-iso-5a6129310a94e3d4
   group create-machine machines rhel-iso
   group verify-machine machines rhel-iso
+  host rhel-iso off placed
 block os-install-rhel-clone
   os-install Machine/rhel-clone os-install-anaconda-v1 stage machines request 0d2cba3223690f13
   depends controller-prerequisites machine-rhel-clone
@@ -50,6 +52,7 @@ block os-install-rhel-clone
   group verify-installation machines rhel-clone
   group converge-network machines rhel-clone
   group verify-completion machines rhel-clone
+  host rhel-clone off placed
 block os-package-tree-rhel-iso-profile
   os-package-tree MachineInstallProfile/rhel-iso-profile os-package-tree-v1 stage machines request 2d921a85ef353f2a
   exclusive path:/var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/os/trees/rhel-iso-profile/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -71,6 +74,7 @@ block os-install-rhel-iso
   group verify-installation machines rhel-iso
   group converge-network machines rhel-iso
   group verify-completion machines rhel-iso
+  host rhel-iso off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request ea93024e3dd2307b

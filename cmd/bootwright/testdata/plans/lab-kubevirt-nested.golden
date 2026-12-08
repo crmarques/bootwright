@@ -114,6 +114,7 @@ block machine-host-01
   group start-controller machines host-01
   group verify-controller machines host-01
   cluster-owner host
+  host host-01 off placed
 block machine-host-02
   substrate-machine Machine/host-02 machine-libvirt-v1 stage machines request 3bd29f08bada54d0
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -127,6 +128,7 @@ block machine-host-02
   group start-controller machines host-02
   group verify-controller machines host-02
   cluster-owner host
+  host host-02 off placed
 block machine-host-03
   substrate-machine Machine/host-03 machine-libvirt-v1 stage machines request 76d873fb975deab5
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -140,6 +142,7 @@ block machine-host-03
   group start-controller machines host-03
   group verify-controller machines host-03
   cluster-owner host
+  host host-03 off placed
 block cluster-install-host
   cluster-install OpenShiftCluster/host cluster-install-agent-v1 stage clusters request ca3fd8e66f2deee4
   depends cluster-media-host controller-prerequisites dns-lab-dns machine-host-01 machine-host-02 machine-host-03 ntp-lab-ntp
@@ -157,30 +160,45 @@ block cluster-install-host
   group wait-bootstrap machines host-01 host-02 host-03
   group wait-install machines host-01 host-02 host-03
   group release-media machines host-01 host-02 host-03
+  host host-01 off placed
+  host host-02 off placed
+  host host-03 off placed
 block addon-kubevirt-host
   addon-instance ClusterAddonBinding/host.kubevirt addon-instance-v1 stage add-ons request 3a21161b06f41fdc
   depends cluster-install-host cluster-media-host controller-prerequisites
   impact install-addon kubevirt host
   group install-addon machines controller
   cluster-owner host
+  host host-01 on placed
+  host host-02 on placed
+  host host-03 on placed
 block addon-nmstate-host
   addon-instance ClusterAddonBinding/host.nmstate addon-instance-v1 stage add-ons request affa0aae8381ae42
   depends cluster-install-host cluster-media-host controller-prerequisites
   impact install-addon nmstate host
   group install-addon machines controller
   cluster-owner host
+  host host-01 on placed
+  host host-02 on placed
+  host host-03 on placed
 block cluster-network-host
   cluster-network OpenShiftClusterNetwork/host cluster-network-v1 stage add-ons request 0f7a6fa1693b63ae
   depends addon-nmstate-host cluster-install-host cluster-media-host controller-prerequisites
   impact configure-secondary-networks host
   group configure-networks machines controller
   cluster-owner host
+  host host-01 on placed
+  host host-02 on placed
+  host host-03 on placed
 block substrate-host-lab-kubevirt-nested
   substrate-host InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 07aebe23cda0c727
   depends addon-kubevirt-host addon-nmstate-host cluster-install-host cluster-media-host cluster-network-host controller-prerequisites
   impact read-namespace bootwright-nested
   group reach-host machines controller
   group prove-host machines controller
+  host host-01 on placed
+  host host-02 on placed
+  host host-03 on placed
 block machine-child-01
   substrate-machine Machine/child-01 machine-kubevirt-v1 stage machines request a266dfb179e3975a
   depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
@@ -189,6 +207,10 @@ block machine-child-01
   group create-machine machines child-01
   group verify-machine machines child-01
   cluster-owner child
+  host child-01 off placed
+  host host-01 off placed
+  host host-02 off placed
+  host host-03 off placed
 block machine-child-02
   substrate-machine Machine/child-02 machine-kubevirt-v1 stage machines request d6d7dfcff1be8e73
   depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
@@ -197,6 +219,10 @@ block machine-child-02
   group create-machine machines child-02
   group verify-machine machines child-02
   cluster-owner child
+  host child-02 off placed
+  host host-01 off placed
+  host host-02 off placed
+  host host-03 off placed
 block machine-child-03
   substrate-machine Machine/child-03 machine-kubevirt-v1 stage machines request aa90e7554403f8d2
   depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
@@ -205,6 +231,10 @@ block machine-child-03
   group create-machine machines child-03
   group verify-machine machines child-03
   cluster-owner child
+  host child-03 off placed
+  host host-01 off placed
+  host host-02 off placed
+  host host-03 off placed
 block cluster-install-child
   cluster-install OpenShiftCluster/child cluster-install-agent-v1 stage clusters request da9f255153e8f619
   depends cluster-install-host cluster-media-child controller-prerequisites dns-lab-dns machine-child-01 machine-child-02 machine-child-03 ntp-lab-ntp
@@ -219,6 +249,12 @@ block cluster-install-child
   group wait-bootstrap machines child-01 child-02 child-03
   group wait-install machines child-01 child-02 child-03
   group release-media machines child-01 child-02 child-03
+  host child-01 off placed
+  host child-02 off placed
+  host child-03 off placed
+  host host-01 off
+  host host-02 off
+  host host-03 off
 # removal
 block cluster-install-child
   OpenShiftCluster/child cluster-install-agent-v1 stage clusters request da9f255153e8f619

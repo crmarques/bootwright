@@ -373,3 +373,50 @@ func TestAFortyEightNodePhysicalRemovalFitsItsHostColumnInOnePlan(t *testing.T) 
 	}
 	t.Logf("the forty-eight-node destroy encodes %d of %d bytes", len(encoded), operationstore.MaxPlanBytes)
 }
+
+// Every corpus apply block carries its host column: a realizing Machine step
+// needs its own Machine off, a step that declares off entry power needs each
+// Machine it reaches off, a running step never needs one off, and only a
+// Machine a step of the plan realizes is ever an on target.
+func TestEveryMachineBlockDeclaresOffOnItselfInItsApplyColumn(t *testing.T) {
+	t.Parallel()
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	realized, started := 0, 0
+	for _, input := range plannedCorpus(t) {
+		managed := map[string]bool{}
+		for _, block := range input.plan.Plan.Blocks {
+			if bound, _ := resolver.Resolve(block.Kind, block.Implementation); bound.Contract().Role == capability.RealizesMachine {
+				managed[block.Object] = true
+			}
+		}
+		for _, block := range input.plan.Plan.Blocks {
+			if block.Hosts == nil {
+				t.Errorf("%s: the apply block %s carries no host column", input.name, block.ID)
+				continue
+			}
+			bound, _ := resolver.Resolve(block.Kind, block.Implementation)
+			entry := bound.Contract().EntryPower
+			for _, row := range *block.Hosts {
+				switch {
+				case entry == capability.EntryOff && row.Power != reconciliation.PowerOff:
+					t.Errorf("%s: the off step %s needs Machine/%s %s", input.name, block.ID, row.Machine, row.Power)
+				case entry == capability.EntryRunning && row.Power == reconciliation.PowerOff:
+					t.Errorf("%s: the running step %s needs Machine/%s off", input.name, block.ID, row.Machine)
+				case row.Power == reconciliation.PowerOn && !managed[row.Machine]:
+					t.Errorf("%s: the step %s starts Machine/%s, which no step of the plan realizes", input.name, block.ID, row.Machine)
+				case row.Power == reconciliation.PowerOn:
+					started++
+				}
+			}
+			if bound.Contract().Role == capability.RealizesMachine {
+				realized++
+				if !slices.Contains(*block.Hosts, reconciliation.ApplyHost{Machine: block.Object, Power: reconciliation.PowerOff, Placed: true}) {
+					t.Errorf("%s: the Machine step %s freezes %v, not its Machine %s off", input.name, block.ID, *block.Hosts, block.Object)
+				}
+			}
+		}
+	}
+	if realized == 0 || started == 0 {
+		t.Fatalf("the corpus holds %d realizing steps and %d on needs", realized, started)
+	}
+}

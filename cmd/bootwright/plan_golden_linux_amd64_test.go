@@ -86,6 +86,15 @@ func planGolden(families map[string]string, applied reconciliation.Plan, removal
 		planGoldenList(&out, "depends", block.Dependencies)
 		planGoldenList(&out, "prerequisite", block.Prerequisites)
 		planGoldenEffects(&out, block)
+		if block.Hosts != nil {
+			for _, host := range *block.Hosts {
+				placed := ""
+				if host.Placed {
+					placed = " placed"
+				}
+				fmt.Fprintf(&out, "  host %s %s%s\n", host.Machine, host.Power, placed)
+			}
+		}
 	}
 	out.WriteString("# removal\n")
 	for _, block := range removal.Plan.Blocks {
@@ -384,6 +393,17 @@ func TestTheCorpusPlanGoldenShowsEachPlantedChange(t *testing.T) {
 		if lines := changed(input.plan.Plan, needed); len(lines) != 1 || !strings.HasPrefix(lines[0], "  power-"+power+" ") || !strings.HasSuffix(lines[0], " zz-planted") {
 			t.Errorf("a planted power-%s row moves %q", power, lines)
 		}
+	}
+	plan = clone()
+	hosted := slices.IndexFunc(plan.Blocks, func(block reconciliation.Block) bool { return block.Hosts != nil && len(*block.Hosts) != 0 })
+	if hosted < 0 {
+		t.Fatal("env-ha-shape freezes no apply host row")
+	}
+	rows := slices.Clone(*plan.Blocks[hosted].Hosts)
+	rows[0].Power, rows[0].Placed = "planted", false
+	plan.Blocks[hosted].Hosts = &rows
+	if lines := changed(plan, removal); len(lines) != 1 || lines[0] != "  host "+rows[0].Machine+" planted" {
+		t.Errorf("a planted apply host row moves %q", lines)
 	}
 	influencing := slices.IndexFunc(removal.Plan.Blocks, func(block reconciliation.Block) bool {
 		return block.Inverse != nil && len(block.Inverse.Influence) != 0

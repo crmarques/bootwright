@@ -33,6 +33,10 @@ type descriptionPolicyPlanner struct {
 
 func (descriptionPolicyPlanner) Contract() capability.Contract { return capability.Contract{} }
 
+func (descriptionPolicyPlanner) Facts(reconciliation.Block) (lifecycle.Facts, error) {
+	return lifecycle.Facts{}, nil
+}
+
 func (p descriptionPolicyPlanner) Plan(context.Context, lifecycle.PlanInput) (lifecycle.CapabilityPlan, error) {
 	return lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{p.definition}}, nil
 }
@@ -52,6 +56,7 @@ func TestInertUpdatePolicyThroughCLI(t *testing.T) {
 	deps.Repository, deps.Workspace, deps.Trust = repository, repository, repository
 	definition := exitPlan(t).Blocks[0].BlockDefinition
 	definition.Family = string(api.ArtifactServer)
+	definition.Hosts = &[]reconciliation.ApplyHost{}
 	deps.Lifecycle = lifecycleDependencies{
 		Workspace: repository, Host: testLifecycleHost{}, Guard: testLifecycleGuard{},
 		Selection: deps.Selection, Confirmer: deps.Confirmer, Capabilities: descriptionPolicyCapabilities{definition: definition},

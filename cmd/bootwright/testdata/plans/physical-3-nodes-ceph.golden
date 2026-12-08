@@ -55,6 +55,7 @@ block machine-metal-01
   group reach-controller machines metal-01
   group prove-identity machines metal-01
   cluster-owner ceph-lab
+  host metal-01 off placed
 block machine-metal-02
   substrate-machine Machine/metal-02 machine-baremetal-v1 stage machines request 6bae71921921566f
   depends controller-prerequisites
@@ -62,6 +63,7 @@ block machine-metal-02
   group reach-controller machines metal-02
   group prove-identity machines metal-02
   cluster-owner ceph-lab
+  host metal-02 off placed
 block machine-metal-03
   substrate-machine Machine/metal-03 machine-baremetal-v1 stage machines request 7b98a038a907a79d
   depends controller-prerequisites
@@ -69,6 +71,7 @@ block machine-metal-03
   group reach-controller machines metal-03
   group prove-identity machines metal-03
   cluster-owner ceph-lab
+  host metal-03 off placed
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 04ccebab6d52e0b2
   depends controller-prerequisites
@@ -82,6 +85,9 @@ block ntp-lab-ntp
 block ceph-erase-ceph-lab
   storage-physical-retirement CephCluster/ceph-lab storage-ceph-physical-retirement-v1 stage machines request 582ff13da213a991
   depends controller-prerequisites machine-metal-01 machine-metal-02 machine-metal-03
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request e90e7281d0220e32
   exclusive path:/var/lib/bootwright-hosted/physical-3-nodes-ceph/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -92,16 +98,19 @@ block physical-erase-metal-01
   exclusive bmc-media:bmc-01.metal.example.test:443
   depends artifact-server-lab-artifacts ceph-erase-ceph-lab controller-prerequisites dns-lab-dns machine-metal-01 ntp-lab-ntp
   cluster-owner ceph-lab
+  host metal-01 off placed
 block physical-erase-metal-02
   physical-erase Machine/metal-02 physical-erase-v1 stage machines request dc23aabca844d5f4
   exclusive bmc-media:bmc-02.metal.example.test:443
   depends artifact-server-lab-artifacts ceph-erase-ceph-lab controller-prerequisites dns-lab-dns machine-metal-02 ntp-lab-ntp
   cluster-owner ceph-lab
+  host metal-02 off placed
 block physical-erase-metal-03
   physical-erase Machine/metal-03 physical-erase-v1 stage machines request b9074f0807de6125
   exclusive bmc-media:bmc-03.metal.example.test:443
   depends artifact-server-lab-artifacts ceph-erase-ceph-lab controller-prerequisites dns-lab-dns machine-metal-03 ntp-lab-ntp
   cluster-owner ceph-lab
+  host metal-03 off placed
 block os-install-metal-01
   os-install Machine/metal-01 os-install-anaconda-v1 stage machines request 7e4c66eb96a9c5da
   exclusive bmc-media:bmc-01.metal.example.test:443
@@ -123,6 +132,7 @@ block os-install-metal-01
   group converge-network machines metal-01
   group verify-completion machines metal-01
   cluster-owner ceph-lab
+  host metal-01 off placed
 block os-install-metal-02
   os-install Machine/metal-02 os-install-anaconda-v1 stage machines request 5222abb3c511d623
   exclusive bmc-media:bmc-02.metal.example.test:443
@@ -144,6 +154,7 @@ block os-install-metal-02
   group converge-network machines metal-02
   group verify-completion machines metal-02
   cluster-owner ceph-lab
+  host metal-02 off placed
 block os-install-metal-03
   os-install Machine/metal-03 os-install-anaconda-v1 stage machines request 4c941faa2ac40bc7
   exclusive bmc-media:bmc-03.metal.example.test:443
@@ -165,6 +176,7 @@ block os-install-metal-03
   group converge-network machines metal-03
   group verify-completion machines metal-03
   cluster-owner ceph-lab
+  host metal-03 off placed
 block ceph-host-ceph-lab-metal-01
   storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 94be7e2d816721f6
   exclusive ceph-host/metal-01
@@ -175,6 +187,9 @@ block ceph-host-ceph-lab-metal-01
   group prove-runtime machines metal-01
   group prove-route machines metal-01
   group identify-devices machines metal-01
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block ceph-host-ceph-lab-metal-02
   storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request bb8ada082d980a66
   exclusive ceph-host/metal-02
@@ -185,6 +200,9 @@ block ceph-host-ceph-lab-metal-02
   group prove-runtime machines metal-02
   group prove-route machines metal-02
   group identify-devices machines metal-02
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block ceph-host-ceph-lab-metal-03
   storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request b875cca0dbe7d4ee
   exclusive ceph-host/metal-03
@@ -195,65 +213,98 @@ block ceph-host-ceph-lab-metal-03
   group prove-runtime machines metal-03
   group prove-route machines metal-03
   group identify-devices machines metal-03
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block ceph-cluster-ceph-lab
   storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request d7fbbbef630c0926
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   depends ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 ceph-image-ceph-lab controller-prerequisites machine-metal-01 machine-metal-02 machine-metal-03 os-install-metal-01 os-install-metal-02 os-install-metal-03 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   impact realize Ceph cluster ceph-lab
   throttle ceph/ceph-lab
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block ceph-policy-ssd-hosts
   storage-core CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 7af6eb91045cbbbb
   depends ceph-cluster-ceph-lab controller-prerequisites
   impact realize Ceph policy ssd-hosts
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block ceph-pool-cephfs-data
   storage-core CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 6468405ce87a155b
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph pool cephfs-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block ceph-pool-cephfs-metadata
   storage-core CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request e284b49329efeb2f
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph pool cephfs-metadata
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block ceph-pool-rbd-data
   storage-core CephPool/rbd-data storage-ceph-core-v1 stage clusters request bcd97bdc94552187
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph pool rbd-data
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block ceph-service-ceph-lab-crash
   storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 93486d7d5413b086
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph service crash of ceph-lab
   throttle ceph/ceph-lab
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block ceph-client-rbd-canary
   storage-core CephClient/rbd-canary storage-ceph-core-v1 stage clusters request 77cf1c5cb8967dc2
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-pool-rbd-data controller-prerequisites
   impact realize Ceph client rbd-canary
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block ceph-filesystem-files
   storage-core CephFilesystem/files storage-ceph-core-v1 stage clusters request a774ec604014c4c3
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-pool-cephfs-data ceph-pool-cephfs-metadata controller-prerequisites
   impact realize Ceph filesystem files
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block ceph-rbd-rbd-disk
   storage-core CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request b4a5bf55a8d2bfc4
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-pool-rbd-data controller-prerequisites
   impact realize Ceph rbd rbd-disk
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 block ceph-subvolume-docs
   storage-core CephSubvolume/docs storage-ceph-core-v1 stage clusters request 4bfbe080cd8a1cf8
   depends ceph-cluster-ceph-lab ceph-filesystem-files ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph subvolume docs
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
+  host metal-01 on placed
+  host metal-02 on placed
+  host metal-03 on placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 38effc3d2fb6b51e

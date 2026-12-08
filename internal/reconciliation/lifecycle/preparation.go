@@ -340,6 +340,9 @@ func (d decider) preparationAddition(ctx context.Context, view View, store recor
 	if err != nil {
 		return nil, err
 	}
+	if added, merged, err = (Service{capabilities: d.capabilities}).mergedColumns(chain, added, merged); err != nil {
+		return nil, err
+	}
 	if err := d.planner.refuseUnfitRemoval(ctx, merged); err != nil {
 		return nil, err
 	}

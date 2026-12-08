@@ -180,7 +180,7 @@ func (s engine) planWith(ctx context.Context, identity ContextIdentity, state *c
 	}
 	graph := append(slices.Clone(definitions), shapes...)
 	trace := newGraphTrace(graph)
-	plan, outside, err := s.freezeTracedGraph(graph, scope, ExternalTargets(state.Effective()), roots, shapes, trace)
+	plan, outside, err := s.freezeRegistered(graph, scope, ExternalTargets(state.Effective()), roots, shapes, trace)
 	for _, reference := range outside {
 		binding.external = append(binding.external, reference.Kind+"/"+reference.Object)
 	}

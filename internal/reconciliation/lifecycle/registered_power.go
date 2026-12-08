@@ -11,22 +11,16 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
-	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 )
 
-func (s Service) startReach(ctx context.Context, bound Capability, execution Execution, current string) error {
-	if contractOf(bound).EntryPower != capability.EntryRunning {
-		return nil
-	}
-	known := reconciliation.Plan{Blocks: []reconciliation.Block{execution.Block}}
+func (s Service) startReach(ctx context.Context, execution Execution, current string) error {
 	kept := map[string]bool{}
 	for _, proof := range execution.ApplyProved {
-		known.Blocks = append(known.Blocks, proof.Block)
 		if s.realizes(proof.Block) && proof.Operation != current {
 			kept[proof.Block.Object] = true
 		}
 	}
-	machines, err := s.reach(known, execution.Block)
+	machines, err := startedFor(execution.Block)
 	if err != nil {
 		return err
 	}

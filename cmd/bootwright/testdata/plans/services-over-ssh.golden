@@ -33,6 +33,7 @@ block machine-hardware-mirror
   depends controller-prerequisites
   impact claim-machine 203.0.113.20:22
   group read-hardware machines mirror
+  host mirror none placed
 block artifact-server-mirror-artifacts
   managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 50eb4203e78e31fb
   depends controller-prerequisites machine-hardware-mirror
@@ -43,6 +44,7 @@ block artifact-server-mirror-artifacts
   group publish-configuration machines mirror
   group start-service machines mirror
   group verify-readiness machines mirror
+  host mirror none placed
 block mirror-files-lab-sno-mirror-host
   mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 130dfc6ce3dd4eea
   exclusive path:/var/lib/bootwright-hosted/services-over-ssh/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host/ctx-cccccccccccccccccccccccccccccccc
@@ -88,6 +90,7 @@ block dns-mirror-dns
   group publish-configuration machines mirror
   group start-service machines mirror
   group verify-readiness machines mirror
+  host mirror none placed
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 0718ed19c9af87ce
   depends controller-mirrored-clients controller-prerequisites
@@ -108,11 +111,13 @@ block ntp-mirror-ntp
   group publish-configuration machines mirror
   group start-service machines mirror
   group verify-readiness machines mirror
+  host mirror none placed
 block os-hostname-mirror
   os-provided-hostname Machine/mirror os-provided-hostname-v1 stage machines request f7336ab5df1892bb
   exclusive provided-os/mirror
   depends controller-mirrored-clients controller-prerequisites machine-hardware-mirror
   impact set the static and kernel hostname of mirror to mirror.lab.example.test
+  host mirror none placed
 block proxy-lab-proxy
   managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 5ee376ef2c1afa95
   depends controller-mirrored-clients controller-prerequisites
@@ -133,6 +138,7 @@ block proxy-mirror-proxy
   group publish-configuration machines mirror
   group start-service machines mirror
   group verify-readiness machines mirror
+  host mirror none placed
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request b9f928e44e63846a
   depends controller-mirrored-clients controller-prerequisites
@@ -163,6 +169,7 @@ block machine-sno-01
   group start-controller machines sno-01
   group verify-controller machines sno-01
   cluster-owner sno
+  host sno-01 off placed
 block cluster-install-sno
   cluster-install OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 7c5f9f5a9abf3b1b
   depends cluster-media-sno controller-mirrored-clients controller-prerequisites dns-lab-dns machine-sno-01 ntp-lab-ntp
@@ -174,6 +181,7 @@ block cluster-install-sno
   group wait-bootstrap machines sno-01
   group wait-install machines sno-01
   group release-media machines sno-01
+  host sno-01 off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 5232235f64eeb39c

@@ -102,6 +102,7 @@ block machine-anysize-01
   group start-controller machines anysize-01
   group verify-controller machines anysize-01
   cluster-owner anysize
+  host anysize-01 off placed
 block machine-anysize-02
   substrate-machine Machine/anysize-02 machine-libvirt-v1 stage machines request bdf543fbc7542f94
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -115,6 +116,7 @@ block machine-anysize-02
   group start-controller machines anysize-02
   group verify-controller machines anysize-02
   cluster-owner anysize
+  host anysize-02 off placed
 block machine-anysize-03
   substrate-machine Machine/anysize-03 machine-libvirt-v1 stage machines request 6181e00d74b0dcd4
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -128,6 +130,7 @@ block machine-anysize-03
   group start-controller machines anysize-03
   group verify-controller machines anysize-03
   cluster-owner anysize
+  host anysize-03 off placed
 block machine-anysize-04
   substrate-machine Machine/anysize-04 machine-libvirt-v1 stage machines request 6b9e6e158eb4c24e
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -141,6 +144,7 @@ block machine-anysize-04
   group start-controller machines anysize-04
   group verify-controller machines anysize-04
   cluster-owner anysize
+  host anysize-04 off placed
 block machine-anysize-05
   substrate-machine Machine/anysize-05 machine-libvirt-v1 stage machines request 59f8097662774a99
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -154,6 +158,7 @@ block machine-anysize-05
   group start-controller machines anysize-05
   group verify-controller machines anysize-05
   cluster-owner anysize
+  host anysize-05 off placed
 block machine-anysize-06
   substrate-machine Machine/anysize-06 machine-libvirt-v1 stage machines request 19f76253d7c0d510
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -167,6 +172,7 @@ block machine-anysize-06
   group start-controller machines anysize-06
   group verify-controller machines anysize-06
   cluster-owner anysize
+  host anysize-06 off placed
 block machine-anysize-07
   substrate-machine Machine/anysize-07 machine-libvirt-v1 stage machines request 4a0afad6c18c1cfc
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -180,6 +186,7 @@ block machine-anysize-07
   group start-controller machines anysize-07
   group verify-controller machines anysize-07
   cluster-owner anysize
+  host anysize-07 off placed
 block machine-anysize-08
   substrate-machine Machine/anysize-08 machine-libvirt-v1 stage machines request 8d81c7bcdb6d56f1
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -193,6 +200,7 @@ block machine-anysize-08
   group start-controller machines anysize-08
   group verify-controller machines anysize-08
   cluster-owner anysize
+  host anysize-08 off placed
 block machine-anysize-09
   substrate-machine Machine/anysize-09 machine-libvirt-v1 stage machines request 330991b3e8a3874a
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -206,6 +214,7 @@ block machine-anysize-09
   group start-controller machines anysize-09
   group verify-controller machines anysize-09
   cluster-owner anysize
+  host anysize-09 off placed
 block machine-anysize-10
   substrate-machine Machine/anysize-10 machine-libvirt-v1 stage machines request 9783a05c2aed60d9
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -219,6 +228,7 @@ block machine-anysize-10
   group start-controller machines anysize-10
   group verify-controller machines anysize-10
   cluster-owner anysize
+  host anysize-10 off placed
 block cluster-install-anysize
   cluster-install OpenShiftCluster/anysize cluster-install-agent-v1 stage clusters request b0661a27d0198032
   depends cluster-media-anysize controller-prerequisites dns-lab-dns machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10 ntp-lab-ntp
@@ -257,6 +267,16 @@ block cluster-install-anysize
   group wait-bootstrap machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
   group wait-install machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
   group release-media machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  host anysize-01 off placed
+  host anysize-02 off placed
+  host anysize-03 off placed
+  host anysize-04 off placed
+  host anysize-05 off placed
+  host anysize-06 off placed
+  host anysize-07 off placed
+  host anysize-08 off placed
+  host anysize-09 off placed
+  host anysize-10 off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 18b9eef4b2355d12

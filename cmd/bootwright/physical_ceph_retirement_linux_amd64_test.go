@@ -66,7 +66,7 @@ func physicalCephRetirementPlan(t *testing.T, omitted bool) reconciliation.Plan 
 func physicalCephPlanOf(t *testing.T, sources desiredstate.Sources) reconciliation.Plan {
 	t.Helper()
 	state, _ := compileAcceptance(t, sources)
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, productionDefinitions(t, state, "physical-3-nodes-ceph"))
+	plan, err := productionPlan(t, state, "physical-3-nodes-ceph")
 	if err != nil {
 		t.Fatal(err)
 	}

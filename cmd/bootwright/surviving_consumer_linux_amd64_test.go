@@ -114,7 +114,7 @@ func TestADestroyOfAPhysicalCompactConsumerReachesThePowerProof(t *testing.T) {
 		t.Fatal(diagnostics.Of(err))
 	}
 	state, _ := compileAcceptance(t, sources)
-	applied, err := reconciliation.NewPlan(reconciliation.Apply, productionDefinitions(t, state, "alpha"))
+	applied, err := productionPlan(t, state, "alpha")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -100,6 +100,7 @@ block machine-features-01
   group start-controller machines features-01
   group verify-controller machines features-01
   cluster-owner features
+  host features-01 off placed
 block machine-features-02
   substrate-machine Machine/features-02 machine-libvirt-v1 stage machines request 824f64fc6796aaa2
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -113,6 +114,7 @@ block machine-features-02
   group start-controller machines features-02
   group verify-controller machines features-02
   cluster-owner features
+  host features-02 off placed
 block machine-features-03
   substrate-machine Machine/features-03 machine-libvirt-v1 stage machines request f537746d08e6d1e4
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -126,6 +128,7 @@ block machine-features-03
   group start-controller machines features-03
   group verify-controller machines features-03
   cluster-owner features
+  host features-03 off placed
 block cluster-install-features
   cluster-install OpenShiftCluster/features cluster-install-agent-v1 stage clusters request 083a730dc114a8b0
   depends cluster-media-features controller-prerequisites dns-lab-dns machine-features-01 machine-features-02 machine-features-03 ntp-lab-ntp proxy-lab-proxy
@@ -143,6 +146,9 @@ block cluster-install-features
   group wait-bootstrap machines features-01 features-02 features-03
   group wait-install machines features-01 features-02 features-03
   group release-media machines features-01 features-02 features-03
+  host features-01 off placed
+  host features-02 off placed
+  host features-03 off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 0ddda0cd3f18ef33

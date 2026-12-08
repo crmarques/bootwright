@@ -71,6 +71,9 @@ func newLineageFixture(t *testing.T, h *harness, added ...reconciliation.BlockDe
 	if err != nil {
 		t.Fatalf("planning: %v", diagnostics.Of(err))
 	}
+	if fresh, err = h.service.withApplyColumn(fresh, fresh); err != nil {
+		t.Fatalf("freezing the host columns: %v", diagnostics.Of(err))
+	}
 	headPlan, err := reconciliation.Additive(fresh, rootPlan)
 	if err != nil {
 		t.Fatalf("adding: %v", diagnostics.Of(err))

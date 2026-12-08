@@ -45,6 +45,7 @@ block machine-metal-01
   impact claim-machine https://bmc-01.metal.example.test/redfish/v1/Systems/1
   group reach-controller machines metal-01
   group prove-identity machines metal-01
+  host metal-01 off placed
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request b516d3e3c5d5aabb
   depends controller-prerequisites
@@ -79,6 +80,7 @@ block os-install-metal-01
   group verify-installation machines metal-01
   group converge-network machines metal-01
   group verify-completion machines metal-01
+  host metal-01 off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 2949b28a43c596d9

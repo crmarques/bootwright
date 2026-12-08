@@ -48,8 +48,8 @@ func reachBlock(id, kind, implementation, object string, stage reconciliation.St
 
 // reachFixture is an add-on of cluster edge, whose installation runs on
 // node-a and node-b, using a consumer of the Ceph cluster ceph hosted on
-// ceph-1, and a sign-on of that Ceph cluster. With converged, node-a is also a
-// Ceph host.
+// ceph-1, and a sign-on of that Ceph cluster, ordered after the add-on when it
+// needs ceph-1 off. With converged, node-a is also a Ceph host.
 func reachFixture(addon, signon capability.EntryPower, converged bool) (Service, reconciliation.Plan) {
 	hosts := []string{"ceph-1"}
 	if converged {
@@ -73,7 +73,23 @@ func reachFixture(addon, signon capability.EntryPower, converged bool) (Service,
 		reachBlock("addon", "ClusterAddonBinding", "addon-v1", "fdf", reconciliation.StageAddOns, []string{"edge"}, "install", "consumer"),
 		reachBlock("signon", "CephSignOn", "signon-v1", "sso", reconciliation.StageClusters, []string{"ceph"}, "ceph-host"),
 	}}
-	return Service{capabilities: resolver}, plan
+	if converged {
+		plan.Blocks[4].Dependencies = append(plan.Blocks[4].Dependencies, "machine-node-a")
+	}
+	if signon == capability.EntryOff {
+		plan.Blocks[7].Dependencies = append(plan.Blocks[7].Dependencies, "addon")
+	}
+	service := Service{capabilities: resolver}
+	return service, frozenReach(service, plan)
+}
+
+func frozenReach(service Service, plan reconciliation.Plan) reconciliation.Plan {
+	plan.Verb = reconciliation.Apply
+	frozen, err := service.withApplyColumn(plan, plan)
+	if err != nil {
+		panic(diagnostics.Of(err))
+	}
+	return frozen
 }
 
 // An add-on lands only on its own cluster's nodes and uses the Ceph hosts of
@@ -83,13 +99,13 @@ func reachFixture(addon, signon capability.EntryPower, converged bool) (Service,
 func TestPlacementStopsAtAStepOfAnotherCluster(t *testing.T) {
 	t.Parallel()
 	for _, converged := range []bool{false, true} {
-		service, plan := reachFixture(capability.EntryRunning, capability.EntryRunning, converged)
+		_, plan := reachFixture(capability.EntryRunning, capability.EntryRunning, converged)
 		addon, _ := plan.Block("addon")
-		placement, err := service.placement(plan, addon)
+		placement, err := landsOn(addon)
 		if err != nil || !slices.Equal(placement, []string{"node-a", "node-b"}) {
 			t.Fatalf("converged %v: the add-on lands on %v (%v)", converged, placement, err)
 		}
-		reach, err := service.reach(plan, addon)
+		reach, err := reachedBy(addon)
 		if err != nil || !slices.Equal(reach, []string{"ceph-1", "node-a", "node-b"}) {
 			t.Fatalf("converged %v: the add-on reaches %v (%v)", converged, reach, err)
 		}
@@ -98,7 +114,7 @@ func TestPlacementStopsAtAStepOfAnotherCluster(t *testing.T) {
 		if converged {
 			want = []string{"ceph-1", "node-a"}
 		}
-		if placement, err := service.placement(plan, consumer); err != nil || !slices.Equal(placement, want) {
+		if placement, err := landsOn(consumer); err != nil || !slices.Equal(placement, want) {
 			t.Fatalf("converged %v: the consumer lands on %v (%v)", converged, placement, err)
 		}
 	}
@@ -149,13 +165,8 @@ func TestAnAddedStepStartsTheKeptMachinesItReaches(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			service, plan := reachFixture(test.entry, test.entry, false)
-			capability, _ := service.capabilities.Resolve(map[string]string{"addon": "ClusterAddonBinding", "signon": "CephSignOn", "install": "OpenShiftCluster"}[test.block],
-				map[string]string{"addon": "addon-v1", "signon": "signon-v1", "install": "install-v1"}[test.block])
-			if test.entry == "" {
-				capability = reachMachineCapability{}
-			}
 			var started []string
-			if err := service.startReach(context.Background(), capability, reachExecution(service, plan, test.block, "apply-2", &started), "apply-2"); err != nil || !slices.Equal(started, test.want) {
+			if err := service.startReach(context.Background(), reachExecution(service, plan, test.block, "apply-2", &started), "apply-2"); err != nil || !slices.Equal(started, test.want) {
 				t.Fatalf("started %v, error %v; want %v", started, err, test.want)
 			}
 		})
@@ -170,7 +181,7 @@ func TestAnAddedStepStartsTheKeptMachinesItReaches(t *testing.T) {
 		}
 		return nil
 	}
-	err := service.startReach(context.Background(), powerEntry{entry: capability.EntryRunning}, execution, "apply-2")
+	err := service.startReach(context.Background(), execution, "apply-2")
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != startPowerRefused.Code ||
 		!strings.Contains(reported[0].Message, "Machine/ceph-1, which addon needs running") || !strings.Contains(reported[0].Message, "management controller unreachable") {
 		t.Fatalf("a Machine that does not start returned %v", reported)
@@ -228,11 +239,12 @@ func TestAnAddedStepNeverStartsAProvidedMachine(t *testing.T) {
 			plan.Blocks[index].Dependencies = append(plan.Blocks[index].Dependencies, "machine-provided-1")
 		}
 	}
-	if reach, err := service.reach(plan, plan.Blocks[6]); err != nil || !slices.Contains(reach, "provided-1") {
+	plan = frozenReach(service, plan)
+	if reach, err := reachedBy(plan.Blocks[6]); err != nil || !slices.Contains(reach, "provided-1") {
 		t.Fatalf("the add-on reaches %v (%v), want the provided Machine among them", reach, err)
 	}
 	var started []string
-	if err := service.startReach(context.Background(), powerEntry{entry: capability.EntryRunning}, reachExecution(service, plan, "addon", "apply-2", &started), "apply-2"); err != nil ||
+	if err := service.startReach(context.Background(), reachExecution(service, plan, "addon", "apply-2", &started), "apply-2"); err != nil ||
 		!slices.Equal(started, []string{"ceph-1", "node-a"}) {
 		t.Fatalf("started %v (%v), want only the managed Machines", started, err)
 	}

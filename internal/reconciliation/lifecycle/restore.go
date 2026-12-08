@@ -306,6 +306,9 @@ func (d decider) restoring(ctx context.Context, view View, store decisionRecords
 	if err != nil {
 		return operationPlan{}, unremovable(head, err)
 	}
+	if added, merged, err = (Service{capabilities: d.capabilities}).mergedColumns(chain, added, merged); err != nil {
+		return operationPlan{}, err
+	}
 	if err := d.planner.refuseUnfitRemoval(ctx, merged); err != nil {
 		return operationPlan{}, err
 	}

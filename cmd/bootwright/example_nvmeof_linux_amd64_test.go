@@ -35,7 +35,7 @@ func TestExampleNVMeOFPlansOwnedImageAndGateway(t *testing.T) {
 	if refused := productionUnsupported(t, state); len(refused) != 0 {
 		t.Fatalf("refused %+v", refused)
 	}
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, productionDefinitions(t, state, "libvirt-5-nodes-ceph-nvmeof"))
+	plan, err := productionPlan(t, state, "libvirt-5-nodes-ceph-nvmeof")
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}

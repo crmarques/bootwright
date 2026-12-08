@@ -100,6 +100,7 @@ block machine-compact-01
   group start-controller machines compact-01
   group verify-controller machines compact-01
   cluster-owner compact
+  host compact-01 off placed
 block machine-compact-02
   substrate-machine Machine/compact-02 machine-libvirt-v1 stage machines request 6a721fa6af16ef41
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -113,6 +114,7 @@ block machine-compact-02
   group start-controller machines compact-02
   group verify-controller machines compact-02
   cluster-owner compact
+  host compact-02 off placed
 block machine-compact-03
   substrate-machine Machine/compact-03 machine-libvirt-v1 stage machines request 07be8eb544d9a046
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -126,6 +128,7 @@ block machine-compact-03
   group start-controller machines compact-03
   group verify-controller machines compact-03
   cluster-owner compact
+  host compact-03 off placed
 block cluster-install-compact
   cluster-install OpenShiftCluster/compact cluster-install-agent-v1 stage clusters request 18fbcdc43c18fadb
   depends cluster-media-compact controller-prerequisites dns-lab-dns machine-compact-01 machine-compact-02 machine-compact-03 ntp-lab-ntp
@@ -143,6 +146,9 @@ block cluster-install-compact
   group wait-bootstrap machines compact-01 compact-02 compact-03
   group wait-install machines compact-01 compact-02 compact-03
   group release-media machines compact-01 compact-02 compact-03
+  host compact-01 off placed
+  host compact-02 off placed
+  host compact-03 off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 46654cad69f687bd

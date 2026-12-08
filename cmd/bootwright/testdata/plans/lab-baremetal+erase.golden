@@ -46,12 +46,14 @@ block machine-metal-01
   impact claim-machine https://bmc-01.metal.example.test/redfish/v1/Systems/1
   group reach-controller machines metal-01
   group prove-identity machines metal-01
+  host metal-01 off placed
 block machine-metal-erase
   substrate-machine Machine/metal-erase machine-baremetal-v1 stage machines request 4b8ebfff32590e4a
   depends controller-prerequisites
   impact claim-machine https://bmc-erase.metal.example.test/redfish/v1/Systems/1
   group reach-controller machines metal-erase
   group prove-identity machines metal-erase
+  host metal-erase off placed
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 837d1f700fa309b2
   depends controller-prerequisites
@@ -71,6 +73,7 @@ block physical-erase-metal-erase
   physical-erase Machine/metal-erase physical-erase-v1 stage machines request f08b1bc6c141cd7f
   exclusive bmc-media:bmc-erase.metal.example.test:443
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-metal-erase ntp-lab-ntp
+  host metal-erase off placed
 block os-install-metal-01
   os-install Machine/metal-01 os-install-anaconda-v1 stage machines request 32e47702913d49fa
   exclusive bmc-media:bmc-01.metal.example.test:443
@@ -90,6 +93,7 @@ block os-install-metal-01
   group verify-installation machines metal-01
   group converge-network machines metal-01
   group verify-completion machines metal-01
+  host metal-01 off placed
 block os-install-metal-erase
   os-install Machine/metal-erase os-install-anaconda-v1 stage machines request 16678f5c8f7f741f
   exclusive bmc-media:bmc-erase.metal.example.test:443
@@ -109,6 +113,7 @@ block os-install-metal-erase
   group verify-installation machines metal-erase
   group converge-network machines metal-erase
   group verify-completion machines metal-erase
+  host metal-erase off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 3811884fcbff3b8e

@@ -92,6 +92,7 @@ block machine-nv-bond
   group define-domain machines nv-bond
   group start-controller machines nv-bond
   group verify-controller machines nv-bond
+  host nv-bond off placed
 block machine-nv-vlan
   substrate-machine Machine/nv-vlan machine-libvirt-v1 stage machines request 99413aa919797a33
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -104,6 +105,7 @@ block machine-nv-vlan
   group define-domain machines nv-vlan
   group start-controller machines nv-vlan
   group verify-controller machines nv-vlan
+  host nv-vlan off placed
 block machine-nv-vlan-bond
   substrate-machine Machine/nv-vlan-bond machine-libvirt-v1 stage machines request 0f5e68a621d03d79
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -116,6 +118,7 @@ block machine-nv-vlan-bond
   group define-domain machines nv-vlan-bond
   group start-controller machines nv-vlan-bond
   group verify-controller machines nv-vlan-bond
+  host nv-vlan-bond off placed
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 3402a563debf7dad
   exclusive path:/var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -138,6 +141,7 @@ block os-install-nv-bond
   group verify-installation machines nv-bond
   group converge-network machines nv-bond
   group verify-completion machines nv-bond
+  host nv-bond off placed
 block os-install-nv-vlan
   os-install Machine/nv-vlan os-install-anaconda-v1 stage machines request 7919d58a2a9f8eb9
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-nv-vlan ntp-lab-ntp os-package-tree-rhel-9-8
@@ -155,6 +159,7 @@ block os-install-nv-vlan
   group verify-installation machines nv-vlan
   group converge-network machines nv-vlan
   group verify-completion machines nv-vlan
+  host nv-vlan off placed
 block os-install-nv-vlan-bond
   os-install Machine/nv-vlan-bond os-install-anaconda-v1 stage machines request f65355b03ebf9334
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-nv-vlan-bond ntp-lab-ntp os-package-tree-rhel-9-8
@@ -172,6 +177,7 @@ block os-install-nv-vlan-bond
   group verify-installation machines nv-vlan-bond
   group converge-network machines nv-vlan-bond
   group verify-completion machines nv-vlan-bond
+  host nv-vlan-bond off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 534fa6e32c019f73

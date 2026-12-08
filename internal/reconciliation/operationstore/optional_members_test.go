@@ -52,6 +52,8 @@ var optionalRecordMembers = map[string]string{
 	"Plan.blocks[].exclusive":                            "No exclusive resource.",
 	"Plan.blocks[].throttle":                             "No throttle group.",
 	"Plan.blocks[].relaxation":                           "No removal relaxation.",
+	"Plan.blocks[].hosts":                                "A removal step, which carries no apply host column.",
+	"Plan.blocks[].hosts[].placed":                       "The step reaches this Machine without landing on it.",
 	"Plan.blocks[].inverse":                              "No inverse on this apply step.",
 	"Plan.blocks[].proofWindow":                          "The step's proof does not expire.",
 	"Plan.blocks[].inverse.leavesWith":                   "No step takes this effect away indirectly.",

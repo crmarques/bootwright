@@ -86,6 +86,7 @@ block machine-client
   group define-domain machines client
   group start-controller machines client
   group verify-controller machines client
+  host client off placed
 block machine-primary-01
   substrate-machine Machine/primary-01 machine-libvirt-v1 stage machines request b26ad9af0318acd3
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -100,6 +101,7 @@ block machine-primary-01
   group start-controller machines primary-01
   group verify-controller machines primary-01
   cluster-owner primary
+  host primary-01 off placed
 block machine-primary-02
   substrate-machine Machine/primary-02 machine-libvirt-v1 stage machines request 7bfb938a66232ad7
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -114,6 +116,7 @@ block machine-primary-02
   group start-controller machines primary-02
   group verify-controller machines primary-02
   cluster-owner primary
+  host primary-02 off placed
 block machine-primary-03
   substrate-machine Machine/primary-03 machine-libvirt-v1 stage machines request 70f761fb3944caaf
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -128,6 +131,7 @@ block machine-primary-03
   group start-controller machines primary-03
   group verify-controller machines primary-03
   cluster-owner primary
+  host primary-03 off placed
 block machine-primary-04
   substrate-machine Machine/primary-04 machine-libvirt-v1 stage machines request dd22e6002907de4f
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -142,6 +146,7 @@ block machine-primary-04
   group start-controller machines primary-04
   group verify-controller machines primary-04
   cluster-owner primary
+  host primary-04 off placed
 block machine-secondary-01
   substrate-machine Machine/secondary-01 machine-libvirt-v1 stage machines request 9faa496ebf954123
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -156,6 +161,7 @@ block machine-secondary-01
   group start-controller machines secondary-01
   group verify-controller machines secondary-01
   cluster-owner secondary
+  host secondary-01 off placed
 block machine-secondary-02
   substrate-machine Machine/secondary-02 machine-libvirt-v1 stage machines request be76ef99c652eb67
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -170,6 +176,7 @@ block machine-secondary-02
   group start-controller machines secondary-02
   group verify-controller machines secondary-02
   cluster-owner secondary
+  host secondary-02 off placed
 block machine-secondary-03
   substrate-machine Machine/secondary-03 machine-libvirt-v1 stage machines request b16be846ff867d11
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -184,6 +191,7 @@ block machine-secondary-03
   group start-controller machines secondary-03
   group verify-controller machines secondary-03
   cluster-owner secondary
+  host secondary-03 off placed
 block machine-secondary-04
   substrate-machine Machine/secondary-04 machine-libvirt-v1 stage machines request b9b77c86674cd0c5
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -198,6 +206,7 @@ block machine-secondary-04
   group start-controller machines secondary-04
   group verify-controller machines secondary-04
   cluster-owner secondary
+  host secondary-04 off placed
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 306b8c75f56bc8db
   depends controller-prerequisites substrate-host-lab-libvirt
@@ -240,6 +249,7 @@ block os-install-client
   group verify-installation machines client
   group converge-network machines client
   group verify-completion machines client
+  host client off placed
 block os-install-primary-01
   os-install Machine/primary-01 os-install-anaconda-v1 stage machines request fc432a6d56c4ef6e
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-primary-01 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -258,6 +268,7 @@ block os-install-primary-01
   group converge-network machines primary-01
   group verify-completion machines primary-01
   cluster-owner primary
+  host primary-01 off placed
 block os-install-primary-02
   os-install Machine/primary-02 os-install-anaconda-v1 stage machines request 9c6f303d8eb81dcc
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-primary-02 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -276,6 +287,7 @@ block os-install-primary-02
   group converge-network machines primary-02
   group verify-completion machines primary-02
   cluster-owner primary
+  host primary-02 off placed
 block os-install-primary-03
   os-install Machine/primary-03 os-install-anaconda-v1 stage machines request f776294a7408fabb
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-primary-03 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -294,6 +306,7 @@ block os-install-primary-03
   group converge-network machines primary-03
   group verify-completion machines primary-03
   cluster-owner primary
+  host primary-03 off placed
 block os-install-primary-04
   os-install Machine/primary-04 os-install-anaconda-v1 stage machines request bbcf86b0870a59dd
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-primary-04 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -312,6 +325,7 @@ block os-install-primary-04
   group converge-network machines primary-04
   group verify-completion machines primary-04
   cluster-owner primary
+  host primary-04 off placed
 block os-install-secondary-01
   os-install Machine/secondary-01 os-install-anaconda-v1 stage machines request 0b455aa5626b1406
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-secondary-01 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -330,6 +344,7 @@ block os-install-secondary-01
   group converge-network machines secondary-01
   group verify-completion machines secondary-01
   cluster-owner secondary
+  host secondary-01 off placed
 block os-install-secondary-02
   os-install Machine/secondary-02 os-install-anaconda-v1 stage machines request b7f2c17e15d1b6cd
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-secondary-02 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -348,6 +363,7 @@ block os-install-secondary-02
   group converge-network machines secondary-02
   group verify-completion machines secondary-02
   cluster-owner secondary
+  host secondary-02 off placed
 block os-install-secondary-03
   os-install Machine/secondary-03 os-install-anaconda-v1 stage machines request 2c3b7bd7c3d75509
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-secondary-03 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -366,6 +382,7 @@ block os-install-secondary-03
   group converge-network machines secondary-03
   group verify-completion machines secondary-03
   cluster-owner secondary
+  host secondary-03 off placed
 block os-install-secondary-04
   os-install Machine/secondary-04 os-install-anaconda-v1 stage machines request 95f08750007ead5c
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-secondary-04 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -384,6 +401,7 @@ block os-install-secondary-04
   group converge-network machines secondary-04
   group verify-completion machines secondary-04
   cluster-owner secondary
+  host secondary-04 off placed
 block ceph-host-primary-primary-01
   storage-host CephCluster/primary storage-ceph-host-v1 stage clusters request 6c0b5eb530140ce2
   exclusive ceph-host/primary-01
@@ -394,6 +412,7 @@ block ceph-host-primary-primary-01
   group prove-runtime machines primary-01
   group prove-route machines primary-01
   group identify-devices machines primary-01
+  host primary-01 on placed
 block ceph-host-primary-primary-02
   storage-host CephCluster/primary storage-ceph-host-v1 stage clusters request 0454dbd4aa767fb3
   exclusive ceph-host/primary-02
@@ -404,6 +423,7 @@ block ceph-host-primary-primary-02
   group prove-runtime machines primary-02
   group prove-route machines primary-02
   group identify-devices machines primary-02
+  host primary-02 on placed
 block ceph-host-primary-primary-03
   storage-host CephCluster/primary storage-ceph-host-v1 stage clusters request dd6e486239a95305
   exclusive ceph-host/primary-03
@@ -414,6 +434,7 @@ block ceph-host-primary-primary-03
   group prove-runtime machines primary-03
   group prove-route machines primary-03
   group identify-devices machines primary-03
+  host primary-03 on placed
 block ceph-host-primary-primary-04
   storage-host CephCluster/primary storage-ceph-host-v1 stage clusters request 2ecdbc07786b3981
   exclusive ceph-host/primary-04
@@ -424,6 +445,7 @@ block ceph-host-primary-primary-04
   group prove-runtime machines primary-04
   group prove-route machines primary-04
   group identify-devices machines primary-04
+  host primary-04 on placed
 block ceph-host-secondary-secondary-01
   storage-host CephCluster/secondary storage-ceph-host-v1 stage clusters request 927f149d67415177
   exclusive ceph-host/secondary-01
@@ -434,6 +456,7 @@ block ceph-host-secondary-secondary-01
   group prove-runtime machines secondary-01
   group prove-route machines secondary-01
   group identify-devices machines secondary-01
+  host secondary-01 on placed
 block ceph-host-secondary-secondary-02
   storage-host CephCluster/secondary storage-ceph-host-v1 stage clusters request 29eb610f3c34e886
   exclusive ceph-host/secondary-02
@@ -444,6 +467,7 @@ block ceph-host-secondary-secondary-02
   group prove-runtime machines secondary-02
   group prove-route machines secondary-02
   group identify-devices machines secondary-02
+  host secondary-02 on placed
 block ceph-host-secondary-secondary-03
   storage-host CephCluster/secondary storage-ceph-host-v1 stage clusters request 6f3e1e7ba515fe6d
   exclusive ceph-host/secondary-03
@@ -454,6 +478,7 @@ block ceph-host-secondary-secondary-03
   group prove-runtime machines secondary-03
   group prove-route machines secondary-03
   group identify-devices machines secondary-03
+  host secondary-03 on placed
 block ceph-host-secondary-secondary-04
   storage-host CephCluster/secondary storage-ceph-host-v1 stage clusters request 1591b1e784dbc6be
   exclusive ceph-host/secondary-04
@@ -464,184 +489,305 @@ block ceph-host-secondary-secondary-04
   group prove-runtime machines secondary-04
   group prove-route machines secondary-04
   group identify-devices machines secondary-04
+  host secondary-04 on placed
 block ceph-cluster-primary
   storage-core CephCluster/primary storage-ceph-core-v1 stage clusters request e16a2d4fa84f1d2b
   exclusive ceph-mgr/primary ceph/primary
   depends ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-image-primary controller-prerequisites machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04
   impact realize Ceph cluster primary
   throttle ceph/primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-cluster-secondary
   storage-core CephCluster/secondary storage-ceph-core-v1 stage clusters request fd741c322ef2a847
   exclusive ceph-mgr/secondary ceph/secondary
   depends ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 ceph-image-secondary controller-prerequisites machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04
   impact realize Ceph cluster secondary
   throttle ceph/secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-gateway-primary-objects-pool-buckets-data
   storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 3afa292f302924e8
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph zone pool primary.rgw.buckets.data of object gateway primary-objects
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-gateway-primary-objects-pool-buckets-index
   storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request d89dabfb7cb5306f
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph zone pool primary.rgw.buckets.index of object gateway primary-objects
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-gateway-primary-objects-pool-buckets-non-ec
   storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request d4aaac44d8068a20
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph zone pool primary.rgw.buckets.non-ec of object gateway primary-objects
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-gateway-primary-objects-pool-control
   storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request af8bbd923618f17b
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph zone pool primary.rgw.control of object gateway primary-objects
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-gateway-primary-objects-pool-dedup
   storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 75afd411697e350c
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph zone pool primary.rgw.dedup of object gateway primary-objects
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-gateway-primary-objects-pool-log
   storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request c97e24eb51f8df2c
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph zone pool primary.rgw.log of object gateway primary-objects
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-gateway-primary-objects-pool-meta
   storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 92d1340c520d2bb4
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph zone pool primary.rgw.meta of object gateway primary-objects
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-gateway-primary-objects-pool-otp
   storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request a151508f38c80789
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph zone pool primary.rgw.otp of object gateway primary-objects
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-gateway-secondary-objects-pool-buckets-data
   storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 9e23f199a55cf9ab
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph zone pool secondary.rgw.buckets.data of object gateway secondary-objects
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-gateway-secondary-objects-pool-buckets-index
   storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request b9ef7184b94f56ac
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph zone pool secondary.rgw.buckets.index of object gateway secondary-objects
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-gateway-secondary-objects-pool-buckets-non-ec
   storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 9ca699c98d495f19
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph zone pool secondary.rgw.buckets.non-ec of object gateway secondary-objects
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-gateway-secondary-objects-pool-control
   storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request d17d2a4d9a0604a7
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph zone pool secondary.rgw.control of object gateway secondary-objects
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-gateway-secondary-objects-pool-dedup
   storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request d7a6e59aea68f5e0
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph zone pool secondary.rgw.dedup of object gateway secondary-objects
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-gateway-secondary-objects-pool-log
   storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 7130ecf234448e75
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph zone pool secondary.rgw.log of object gateway secondary-objects
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-gateway-secondary-objects-pool-meta
   storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request f67d8be642860f1f
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph zone pool secondary.rgw.meta of object gateway secondary-objects
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-gateway-secondary-objects-pool-otp
   storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request d43c59824dc09301
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph zone pool secondary.rgw.otp of object gateway secondary-objects
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-pool-primary-data
   storage-core CephPool/primary-data storage-ceph-core-v1 stage clusters request 34a994d47e216249
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph pool primary-data
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-pool-primary-metadata
   storage-core CephPool/primary-metadata storage-ceph-core-v1 stage clusters request f699b2fd195317c7
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph pool primary-metadata
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-pool-primary-volumes
   storage-core CephPool/primary-volumes storage-ceph-core-v1 stage clusters request 152ed0329742e93f
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph pool primary-volumes
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-pool-secondary-data
   storage-core CephPool/secondary-data storage-ceph-core-v1 stage clusters request 225f5240fe009b37
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph pool secondary-data
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-pool-secondary-metadata
   storage-core CephPool/secondary-metadata storage-ceph-core-v1 stage clusters request a1a81fe66bba5297
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph pool secondary-metadata
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-pool-secondary-volumes
   storage-core CephPool/secondary-volumes storage-ceph-core-v1 stage clusters request 93a9c8bece7646df
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph pool secondary-volumes
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-service-primary-crash
   storage-core CephCluster/primary storage-ceph-core-v1 stage clusters request 782ccd6b8c4c5c95
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph service crash of primary
   throttle ceph/primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-service-primary-rbd-mirror
   storage-core CephCluster/primary storage-ceph-core-v1 stage clusters request 30f7fd506b6045c3
   exclusive ceph-mgr/primary ceph/primary
   depends ceph-cluster-primary ceph-image-primary controller-prerequisites
   impact realize Ceph service rbd-mirror of primary
   throttle ceph/primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-service-secondary-crash
   storage-core CephCluster/secondary storage-ceph-core-v1 stage clusters request 93abb46351052be6
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph service crash of secondary
   throttle ceph/secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-service-secondary-rbd-mirror
   storage-core CephCluster/secondary storage-ceph-core-v1 stage clusters request ad5c177556599069
   exclusive ceph-mgr/secondary ceph/secondary
   depends ceph-cluster-secondary ceph-image-secondary controller-prerequisites
   impact realize Ceph service rbd-mirror of secondary
   throttle ceph/secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-filesystem-primary-files
   storage-core CephFilesystem/primary-files storage-ceph-core-v1 stage clusters request 19f71b8c1b254a4d
   depends ceph-cluster-primary ceph-image-primary ceph-pool-primary-data ceph-pool-primary-metadata controller-prerequisites
   impact realize Ceph filesystem primary-files
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-filesystem-secondary-files
   storage-core CephFilesystem/secondary-files storage-ceph-core-v1 stage clusters request a0b0c4b81275c5c1
   depends ceph-cluster-secondary ceph-image-secondary ceph-pool-secondary-data ceph-pool-secondary-metadata controller-prerequisites
   impact realize Ceph filesystem secondary-files
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-gateway-primary-objects
   storage-core CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request db2ac3b30f8be7db
   exclusive ceph-rgw/primary
@@ -649,6 +795,10 @@ block ceph-gateway-primary-objects
   impact realize Ceph object gateway primary-objects
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-gateway-secondary-objects
   storage-core CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 31a5ee4326a7fdeb
   exclusive ceph-rgw/secondary
@@ -656,12 +806,20 @@ block ceph-gateway-secondary-objects
   impact realize Ceph object gateway secondary-objects
   throttle ceph/secondary
   cluster-owner secondary
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 block ceph-rbd-replicated-disk
   storage-core CephRBDImage/replicated-disk storage-ceph-core-v1 stage clusters request 284dfaa53412bae0
   depends ceph-cluster-primary ceph-image-primary ceph-pool-primary-volumes controller-prerequisites
   impact realize Ceph rbd replicated-disk
   throttle ceph/primary
   cluster-owner primary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
 block ceph-replication-volumes-to-secondary
   storage-replication CephReplication/volumes-to-secondary storage-ceph-replication-v1 stage clusters request e5446a9a063df4c6
   exclusive ceph-mgr/primary ceph-mgr/secondary ceph/primary ceph/secondary
@@ -669,6 +827,14 @@ block ceph-replication-volumes-to-secondary
   impact realize RBD replication volumes-to-secondary from primary to secondary
   throttle ceph/primary
   cluster-owner primary secondary
+  host primary-01 on placed
+  host primary-02 on placed
+  host primary-03 on placed
+  host primary-04 on placed
+  host secondary-01 on placed
+  host secondary-02 on placed
+  host secondary-03 on placed
+  host secondary-04 on placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request cf65335752f46439
