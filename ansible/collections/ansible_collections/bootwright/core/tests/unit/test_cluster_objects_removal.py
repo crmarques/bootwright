@@ -152,7 +152,8 @@ def test_a_type_no_version_of_its_group_serves_reads_absent_without_a_delete(tmp
     oc = ScriptedOC(tmp_path, [UNSERVED, UNSERVED, NO_TYPE, UNSERVED])
     result = remover(removal_request(receipt(SUBSCRIPTION, "uid-2")), oc).remove()
     assert result["state"]["postcondition"] and not result["changed"]
-    assert [call["argv"][3:5] for call in oc.calls()] == [["get", "--raw"], ["get", "--raw"], ["get", "Subscription.v1alpha1.operators.coreos.com"], ["get", "--raw"]]
+    assert [call["argv"][3:5] for call in oc.calls()] == [["get", "--raw"], ["get", "--raw"],
+                                                          ["get", "Subscription.v1alpha1.operators.coreos.com"], ["get", "--raw"]]
     assert oc.calls()[1]["argv"][5] == "/apis/operators.coreos.com"
 
 
@@ -344,22 +345,26 @@ UNMATCHED = {"type": "Ignored", "status": "True", "reason": "NoMatchingNode"}
 
 
 class Nmstate:
-    """kubernetes-nmstate as its handler reconciles: a policy is applied again only when its generation moves."""
+    """kubernetes-nmstate as its handler reconciles: a policy is applied again, and its conditions recomputed, only when its generation moves."""
 
     def __init__(self, healthy):
-        self.healthy, self.node, self.present = healthy, True, True
+        self.healthy, self.node, self.present, self.conditions, self.reconcile = healthy, True, True, [], True
         self.spec, self.generation, self.enacted, self.writes = {"desiredState": {"interfaces": []}}, 1, (1, "Available"), []
 
     def read(self, obj, fields):
         if obj["kind"] == POLICY["kind"]:
             if not self.present:
                 return {"answered": True, "object": None}
-            conditions = [] if self.node else [{"type": "Ignored", "status": "True", "reason": "NoMatchingNode"}]
             live = {"metadata": {"name": POLICY["name"], "uid": "uid-p", "generation": self.generation}, "spec": dict(self.spec),
-                    "status": {"conditions": conditions}}
+                    "status": {"conditions": list(self.conditions)}}
             return {"answered": True, "object": live}
         generation, condition = self.enacted
         return {"answered": True, "object": enactment(generation, (condition, "True")) if self.node else None}
+
+    def recomputed(self):
+        if not self.node:
+            return [{"type": "Ignored", "status": "True", "reason": "NoMatchingNode"}]
+        return [] if self.healthy else [{"type": "Degraded", "status": "True", "reason": "FailedToConfigure"}]
 
     def write(self, action, obj, extra):
         self.writes.append((action, extra.get("path"), extra.get("value")))
@@ -369,6 +374,8 @@ class Nmstate:
         member = extra["path"].split(".", 1)[1]
         if self.spec.get(member) != extra["value"]:
             self.spec[member], self.generation = extra["value"], self.generation + 1
+            if self.reconcile:
+                self.conditions = self.recomputed()
             if self.node:
                 self.enacted = (self.generation, "Available" if self.healthy else "Failing")
         return {"accepted": True, "generation": self.generation}
@@ -418,6 +425,32 @@ def test_a_node_gone_from_the_cluster_ends_the_removal_naming_it_without_a_delet
     assert engine.state["unenacted"] == {"object": model.ref(POLICY), "enactment": model.ref(ENACTED), "subject": "node node-1",
                                          "reason": "failure condition Ignored (NoMatchingNode)", "unmatched": True}
     assert "delete" not in [write[0] for write in cluster.writes] and "retriggered" not in engine.state
+
+
+def test_a_node_removed_after_a_failed_revert_is_found_unmatched_once_the_retrigger_has_nmstate_recompute_the_conditions():
+    cluster = Nmstate(healthy=False)
+    with pytest.raises(Refused, match="failure condition Failing$"):
+        nmstate_remover(retriggered_request(), cluster).remove()
+    cluster.node, cluster.writes = False, []
+    assert cluster.conditions == [{"type": "Degraded", "status": "True", "reason": "FailedToConfigure"}]
+    engine = nmstate_remover(retriggered_request(), cluster)
+    with pytest.raises(Refused, match="^node node-1 no longer matches .*failure condition Ignored [(]NoMatchingNode[)]$"):
+        engine.remove()
+    assert cluster.writes == [("revert", "spec.desiredState", ABSENT_STATE), ("revert", "spec.maxUnavailable", 1)]
+    assert engine.state["retriggered"] == [model.ref(POLICY)] and engine.state["unenacted"]["unmatched"] is True
+    assert "delete" not in [write[0] for write in cluster.writes]
+
+
+def test_a_node_removed_after_a_failed_revert_retriggers_only_once_and_waits_out_a_policy_that_never_recomputes():
+    cluster = Nmstate(healthy=False)
+    with pytest.raises(Refused):
+        nmstate_remover(retriggered_request(), cluster).remove()
+    cluster.node, cluster.writes = False, []
+    cluster.reconcile = False
+    engine = nmstate_remover(retriggered_request(), cluster, clock=itertools.count(0, 40).__next__)
+    with pytest.raises(Refused, match="deadline reached: node node-1 has not enacted"):
+        engine.remove()
+    assert cluster.writes == [("revert", "spec.desiredState", ABSENT_STATE), ("revert", "spec.maxUnavailable", 1)]
 
 
 def test_an_absent_enactment_of_a_policy_still_matching_its_node_waits_out_the_budget():

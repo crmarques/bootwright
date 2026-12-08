@@ -393,14 +393,26 @@ func TestANodeNetworkPolicyRevertNamesItsRetriggerAndItsUnmatchedCondition(t *te
 		t.Fatal(err)
 	}
 	invalid := map[string]func(*Revert){
-		"no retrigger":           func(r *Revert) { r.Retrigger = nil },
-		"no unmatched condition": func(r *Revert) { r.Enacted = []Enacted{{ConditionCheck: target.ConditionCheck, Generation: target.Generation, Subject: target.Subject}} },
-		"one value":              func(r *Revert) { r.Retrigger = &Retrigger{Path: retrigger.Path, Values: retrigger.Values[:1]} },
-		"equal values":           func(r *Revert) { r.Retrigger = &Retrigger{Path: retrigger.Path, Values: []json.RawMessage{json.RawMessage(`1`), json.RawMessage(` 1`)}} },
-		"invalid value":          func(r *Revert) { r.Retrigger = &Retrigger{Path: retrigger.Path, Values: []json.RawMessage{json.RawMessage(`1`), json.RawMessage(`{`)}} },
+		"no retrigger": func(r *Revert) { r.Retrigger = nil },
+		"no unmatched condition": func(r *Revert) {
+			r.Enacted = []Enacted{{ConditionCheck: target.ConditionCheck, Generation: target.Generation, Subject: target.Subject}}
+		},
+		"one value": func(r *Revert) { r.Retrigger = &Retrigger{Path: retrigger.Path, Values: retrigger.Values[:1]} },
+		"equal values": func(r *Revert) {
+			r.Retrigger = &Retrigger{Path: retrigger.Path, Values: []json.RawMessage{json.RawMessage(`1`), json.RawMessage(` 1`)}}
+		},
+		"invalid value": func(r *Revert) {
+			r.Retrigger = &Retrigger{Path: retrigger.Path, Values: []json.RawMessage{json.RawMessage(`1`), json.RawMessage(`{`)}}
+		},
 		"the revert path":        func(r *Revert) { r.Retrigger = &Retrigger{Path: r.Path, Values: retrigger.Values} },
-		"a path outside spec":    func(r *Revert) { r.Retrigger = &Retrigger{Path: "metadata.labels", Values: retrigger.Values} },
-		"an unnamed condition":   func(r *Revert) { r.Enacted = []Enacted{{ConditionCheck: target.ConditionCheck, Generation: target.Generation, Subject: target.Subject, Unmatched: &Failure{Status: "True"}}} },
+		"inside the revert path": func(r *Revert) { r.Retrigger = &Retrigger{Path: r.Path + ".interfaces", Values: retrigger.Values} },
+		"above the revert path": func(r *Revert) {
+			r.Path, r.Retrigger = "spec.desiredState.interfaces", &Retrigger{Path: "spec.desiredState", Values: retrigger.Values}
+		},
+		"a path outside spec": func(r *Revert) { r.Retrigger = &Retrigger{Path: "metadata.labels", Values: retrigger.Values} },
+		"an unnamed condition": func(r *Revert) {
+			r.Enacted = []Enacted{{ConditionCheck: target.ConditionCheck, Generation: target.Generation, Subject: target.Subject, Unmatched: &Failure{Status: "True"}}}
+		},
 	}
 	for name, change := range invalid {
 		revert := valid

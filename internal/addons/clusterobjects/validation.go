@@ -164,7 +164,7 @@ func validateReverts(program Program) error {
 
 func validRetrigger(revert Revert) bool {
 	retrigger := revert.Retrigger
-	if !revertPath.MatchString(retrigger.Path) || retrigger.Path == revert.Path || len(retrigger.Values) != 2 {
+	if !revertPath.MatchString(retrigger.Path) || overlaps(retrigger.Path, revert.Path) || len(retrigger.Values) != 2 {
 		return false
 	}
 	canonical := [2]string{}
@@ -180,6 +180,10 @@ func validRetrigger(revert Revert) bool {
 		canonical[i] = string(data)
 	}
 	return canonical[0] != canonical[1]
+}
+
+func overlaps(a, b string) bool {
+	return a == b || strings.HasPrefix(a, b+".") || strings.HasPrefix(b, a+".")
 }
 
 func groupOf(ref Ref) GroupKind {

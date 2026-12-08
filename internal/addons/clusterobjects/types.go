@@ -123,9 +123,9 @@ type Program struct {
 }
 
 type Revert struct {
-	Object  Ref             `json:"object"`
-	Path    string          `json:"path"`
-	Value   json.RawMessage `json:"value"`
+	Object    Ref             `json:"object"`
+	Path      string          `json:"path"`
+	Value     json.RawMessage `json:"value"`
 	Enacted   []Enacted       `json:"enacted"`
 	Leaves    []string        `json:"leaves,omitempty"`
 	Retrigger *Retrigger      `json:"retrigger,omitempty"`

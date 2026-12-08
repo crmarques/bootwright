@@ -731,7 +731,8 @@ class Remover(Engine):
 
         A restatement that leaves the generation where it was finds each target as an earlier attempt left it, and a target its
         tool retries only for a new generation, as kubernetes-nmstate does, never applies it again by itself: a target failing
-        at that generation is asked once, through the revert's retrigger member, to apply the same removal again."""
+        at that generation, or one gone while its object still shows no unmatched condition because the tool recomputes
+        conditions only when the object reconciles, is asked once, through the revert's retrigger member, to apply it again."""
         retrigger = revert.get("retrigger")
         live = self.probe(receipt, [retrigger["path"]] if retrigger else [], wait=True)
         if live is None:
@@ -776,14 +777,19 @@ class Remover(Engine):
         subject = model.native(target["subject"])
         while True:
             live = self.probe(target, ["status.conditions", target["generation"]], wait=True)
-            if live is None and target.get("unmatched") and self.unmatched(receipt, target, subject):
-                return None
+            if live is None and target.get("unmatched"):
+                if self.unmatched(receipt, target, subject):
+                    return None
+                if again:
+                    generation, again = self.retriggered(receipt, again), None
+                    if generation is None:
+                        return None
+                    continue
             reached = model.path_value(live, target["generation"]) if live else None
             if isinstance(reached, int) and not isinstance(reached, bool) and reached >= generation:
                 ready, ignored_stale, last, failed = model.condition(target, live)
                 if failed and again:
-                    generation, again = self.restated(receipt, *again), None
-                    self.state.setdefault("retriggered", []).append(model.ref(receipt))
+                    generation, again = self.retriggered(receipt, again), None
                     if generation is None:
                         return None
                     continue
@@ -794,6 +800,12 @@ class Remover(Engine):
                     return generation
             self.pause(subject + " has not enacted the revert of " + model.label(receipt))
 
+    def retriggered(self, receipt, again):
+        """Applies the revert's retrigger once, recording it; the generation it reaches, or None once the object is absent."""
+        generation = self.restated(receipt, *again)
+        self.state.setdefault("retriggered", []).append(model.ref(receipt))
+        return generation
+
     def unmatched(self, receipt, target, subject):
         """True once the object is absent; refuses once it reports that no target matches it: the target left, or its labels moved."""
         live = self.probe(receipt, ["status.conditions"], wait=True)
@@ -801,7 +813,7 @@ class Remover(Engine):
             return True
         if live.get("metadata", {}).get("uid") != receipt["uid"]:
             raise Refused(model.label(receipt) + " holds another uid, so it is not the object this block created")
-        ignored_ready, ignored_stale, last, failed = model.condition({"type": "", "failOn": [target["unmatched"]]}, live)
+        ignored_ready, ignored_stale, last, failed = model.condition({"type": "", "status": "", "failOn": [target["unmatched"]]}, live)
         if failed:
             self.state["unenacted"] = {"object": model.ref(receipt), "enactment": model.ref(target), "subject": subject, "reason": last,
                                        "unmatched": True}
